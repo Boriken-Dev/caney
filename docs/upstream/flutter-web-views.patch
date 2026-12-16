@@ -1,0 +1,523 @@
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/dom.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/dom.dart
+index 721aa3d..eee284a 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/dom.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/dom.dart
+@@ -106,6 +106,20 @@ extension type DomPropertyDataDescriptor._primary(JSObject _) implements JSObjec
+   external bool get writable;
+ }
+ 
++@JS('Object.prototype.toString')
++external JSFunction get _objectPrototypeToString;
++
++/// Whether [value] is a DOM object of the interface named [interfaceName], such as `KeyboardEvent` or `HTMLInputElement`.
++///
++/// Unlike `value.isA<T>()`, which is `instanceof` against this window's own constructor, it holds for an event or an element
++/// made by another window, such as the pop-up a view's host element is in. The browser names the interface by `toStringTag`.
++bool isDomObjectOf(JSAny? value, String interfaceName) {
++  if (value == null || !value.isA<JSObject>()) {
++    return false;
++  }
++  return (_objectPrototypeToString.callAsFunction(value) as JSString).toDart == '[object $interfaceName]';
++}
++
+ @JS('Window')
+ extension type DomWindow._(JSObject _) implements DomEventTarget {
+   external DomConsole get console;
+@@ -376,6 +390,9 @@ extension type DomNavigator._(JSObject _) implements JSObject {
+ 
+ @JS('Document')
+ extension type DomDocument._(JSObject _) implements DomNode {
++  /// The window this document is shown in; null for a document with none.
++  external DomWindow? get defaultView;
++
+   external DomElement? get documentElement;
+   external DomElement? querySelector(String selectors);
+ 
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/keyboard_binding.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/keyboard_binding.dart
+index be442c8..c454cfb 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/keyboard_binding.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/keyboard_binding.dart
+@@ -105,18 +105,23 @@ ValueGetter<T> _cached<T>(ValueGetter<T> body) {
+ 
+ class KeyboardBinding {
+   KeyboardBinding._() {
+-    _addEventListener('keydown', (DomEvent domEvent) {
+-      final event = FlutterHtmlKeyboardEvent(domEvent as DomKeyboardEvent);
+-      _converter.handleEvent(event);
+-      RawKeyboard.instance?.handleHtmlEvent(domEvent);
+-    });
+-    _addEventListener('keyup', (DomEvent domEvent) {
+-      final event = FlutterHtmlKeyboardEvent(domEvent as DomKeyboardEvent);
+-      _converter.handleEvent(event);
+-      RawKeyboard.instance?.handleHtmlEvent(domEvent);
+-    });
++    _handlers = <String, DartDomEventListener>{
++      'keydown': (DomEvent domEvent) {
++        final event = FlutterHtmlKeyboardEvent(domEvent as DomKeyboardEvent);
++        _converter.handleEvent(event);
++        RawKeyboard.instance?.handleHtmlEvent(domEvent);
++      },
++      'keyup': (DomEvent domEvent) {
++        final event = FlutterHtmlKeyboardEvent(domEvent as DomKeyboardEvent);
++        _converter.handleEvent(event);
++        RawKeyboard.instance?.handleHtmlEvent(domEvent);
++      },
++    };
++    _addEventListeners(domWindow, _listeners);
+   }
+ 
++  late final Map<String, DartDomEventListener> _handlers;
++
+   /// The singleton instance of this object.
+   static KeyboardBinding? get instance => _instance;
+   static KeyboardBinding? _instance;
+@@ -143,28 +148,72 @@ class KeyboardBinding {
+   late final KeyboardConverter _converter = KeyboardConverter(_onKeyData, localPlatform);
+   final Map<String, DomEventListener> _listeners = <String, DomEventListener>{};
+ 
+-  void _addEventListener(String eventName, DartDomEventListener handler) {
+-    void loggedHandler(DomEvent event) {
+-      if (_debugLogKeyEvents) {
+-        print(event.type);
++  /// The windows other than [domWindow] that a view's host element is in, such as a pop-up opened with `window.open`, and the
++  /// listeners on each. A key pressed in such a window is never sent to [domWindow].
++  final List<_WindowKeyListeners> _otherWindows = <_WindowKeyListeners>[];
++
++  void _addEventListeners(DomWindow window, Map<String, DomEventListener> listeners) {
++    _handlers.forEach((String eventName, DartDomEventListener handler) {
++      void loggedHandler(DomEvent event) {
++        if (_debugLogKeyEvents) {
++          print(event.type);
++        }
++        if (EngineSemantics.instance.receiveGlobalEvent(event)) {
++          handler(event);
++        }
+       }
+-      if (EngineSemantics.instance.receiveGlobalEvent(event)) {
+-        handler(event);
++
++      final DomEventListener wrappedHandler = loggedHandler.toJS;
++      assert(!listeners.containsKey(eventName));
++      listeners[eventName] = wrappedHandler;
++      window.addEventListener(eventName, wrappedHandler, true.toJS);
++    });
++  }
++
++  void _removeEventListeners(DomWindow window, Map<String, DomEventListener> listeners) {
++    listeners.forEach((String eventName, DomEventListener listener) {
++      window.removeEventListener(eventName, listener, true.toJS);
++    });
++    listeners.clear();
++  }
++
++  /// Starts listening for keys on [window], the window of a view's host element. Does nothing for [domWindow], which is always
++  /// listened to. Each call is matched by one [removeWindow].
++  void addWindow(DomWindow window) {
++    if (window == domWindow) {
++      return;
++    }
++    for (final _WindowKeyListeners known in _otherWindows) {
++      if (known.window == window) {
++        known.views++;
++        return;
+       }
+     }
++    final known = _WindowKeyListeners(window);
++    _addEventListeners(window, known.listeners);
++    _otherWindows.add(known);
++  }
+ 
+-    final DomEventListener wrappedHandler = loggedHandler.toJS;
+-    assert(!_listeners.containsKey(eventName));
+-    _listeners[eventName] = wrappedHandler;
+-    domWindow.addEventListener(eventName, wrappedHandler, true.toJS);
++  /// Stops listening for keys on [window] once every view that was added with it is gone.
++  void removeWindow(DomWindow window) {
++    for (final _WindowKeyListeners known in _otherWindows) {
++      if (known.window == window) {
++        if (--known.views == 0) {
++          _removeEventListeners(window, known.listeners);
++          _otherWindows.remove(known);
++        }
++        return;
++      }
++    }
+   }
+ 
+   /// Remove all active event listeners.
+   void _clearListeners() {
+-    _listeners.forEach((String eventName, DomEventListener listener) {
+-      domWindow.removeEventListener(eventName, listener, true.toJS);
+-    });
+-    _listeners.clear();
++    _removeEventListeners(domWindow, _listeners);
++    for (final _WindowKeyListeners known in _otherWindows) {
++      _removeEventListeners(known.window, known.listeners);
++    }
++    _otherWindows.clear();
+   }
+ 
+   bool _onKeyData(ui.KeyData data) {
+@@ -183,6 +232,16 @@ class KeyboardBinding {
+   }
+ }
+ 
++class _WindowKeyListeners {
++  _WindowKeyListeners(this.window);
++
++  final DomWindow window;
++  final Map<String, DomEventListener> listeners = <String, DomEventListener>{};
++
++  /// How many views in [window] asked for the listeners.
++  int views = 1;
++}
++
+ class AsyncKeyboardDispatching {
+   AsyncKeyboardDispatching({required this.keyData, this.callback});
+ 
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher/view_focus_binding.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher/view_focus_binding.dart
+index e080241..b8c32cf 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher/view_focus_binding.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher/view_focus_binding.dart
+@@ -125,7 +125,7 @@ final class ViewFocusBinding {
+     // The right event type needs to be checked because Chrome seems to be firing
+     // `Event` events instead of `KeyboardEvent` events when autofilling is used.
+     // See https://github.com/flutter/flutter/issues/149968 for more info.
+-    if (event.isA<DomKeyboardEvent>() && ((event as DomKeyboardEvent).shiftKey ?? false)) {
++    if (isDomObjectOf(event, 'KeyboardEvent') && ((event as DomKeyboardEvent).shiftKey ?? false)) {
+       _viewFocusDirection = ui.ViewFocusDirection.backward;
+     }
+   });
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/pointer_binding.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/pointer_binding.dart
+index 82edf19..bb098a0 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/pointer_binding.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/pointer_binding.dart
+@@ -652,7 +652,7 @@ abstract class _BaseAdapter {
+   void addEventListener(DomEventTarget target, String eventName, DartDomEventListener handler) {
+     void loggedHandler(DomEvent event) {
+       if (_debugLogPointerEvents) {
+-        if (event.isA<DomPointerEvent>()) {
++        if (isDomObjectOf(event, 'PointerEvent')) {
+           final pointerEvent = event as DomPointerEvent;
+           final ui.Offset offset = computeEventOffsetToTarget(event, _view);
+           print(
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/raw_keyboard.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/raw_keyboard.dart
+index eac91ba..59b001f 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/raw_keyboard.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/raw_keyboard.dart
+@@ -85,7 +85,7 @@ class RawKeyboard {
+   }
+ 
+   void handleHtmlEvent(DomEvent domEvent) {
+-    if (!domEvent.isA<DomKeyboardEvent>()) {
++    if (!isDomObjectOf(domEvent, 'KeyboardEvent')) {
+       return;
+     }
+ 
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/semantics_helper.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/semantics_helper.dart
+index 136189e..4afa92f 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/semantics_helper.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/semantics_helper.dart
+@@ -89,7 +89,7 @@ abstract class SemanticsEnabler {
+   bool shouldEnableSemantics(DomEvent event) {
+     // Simply tabbing into the placeholder element should not cause semantics
+     // to be enabled. The user should actually click on the placeholder.
+-    if (event.isA<DomKeyboardEvent>()) {
++    if (isDomObjectOf(event, 'KeyboardEvent')) {
+       event as DomKeyboardEvent;
+       if (event.key == 'Tab') {
+         return true;
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/text_field.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/text_field.dart
+index c067ae9..7faec1f 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/text_field.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/semantics/text_field.dart
+@@ -508,12 +508,12 @@ class SemanticTextField extends SemanticRole {
+       return;
+     }
+     final String value = semanticsObject.value ?? '';
+-    if (editableElement.isA<DomHTMLInputElement>()) {
++    if (isDomObjectOf(editableElement, 'HTMLInputElement')) {
+       final input = editableElement as DomHTMLInputElement;
+       if (input.value != value) {
+         input.value = value;
+       }
+-    } else if (editableElement.isA<DomHTMLTextAreaElement>()) {
++    } else if (isDomObjectOf(editableElement, 'HTMLTextAreaElement')) {
+       final textArea = editableElement as DomHTMLTextAreaElement;
+       if (textArea.value != value) {
+         textArea.value = value;
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/composition_aware_mixin.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/composition_aware_mixin.dart
+index 54bb635..1dbf729 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/composition_aware_mixin.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/composition_aware_mixin.dart
+@@ -74,7 +74,7 @@ mixin CompositionAwareMixin {
+   void _handleCompositionStart(DomEvent event) => resetComposition();
+ 
+   void _handleCompositionUpdate(DomEvent event) {
+-    if (event.isA<DomCompositionEvent>()) {
++    if (isDomObjectOf(event, 'CompositionEvent')) {
+       composingText = (event as DomCompositionEvent).data;
+     }
+   }
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_capitalization.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_capitalization.dart
+index e33db82..a4fd300 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_capitalization.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_capitalization.dart
+@@ -69,10 +69,10 @@ class TextCapitalizationConfig {
+       case TextCapitalization.none:
+         autocapitalize = 'off';
+     }
+-    if (domElement.isA<DomHTMLInputElement>()) {
++    if (isDomObjectOf(domElement, 'HTMLInputElement')) {
+       final element = domElement as DomHTMLInputElement;
+       element.setAttribute('autocapitalize', autocapitalize);
+-    } else if (domElement.isA<DomHTMLTextAreaElement>()) {
++    } else if (isDomObjectOf(domElement, 'HTMLTextAreaElement')) {
+       final element = domElement as DomHTMLTextAreaElement;
+       element.setAttribute('autocapitalize', autocapitalize);
+     }
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_editing.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_editing.dart
+index 445b323..fdfa3e5 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_editing.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/text_editing/text_editing.dart
+@@ -756,7 +756,7 @@ class AutofillInfo {
+   void applyToDomElement(DomHTMLElement domElement, {bool focusedElement = false}) {
+     final String? autofillHint = this.autofillHint;
+     final String? placeholder = this.placeholder;
+-    if (domElement.isA<DomHTMLInputElement>()) {
++    if (isDomObjectOf(domElement, 'HTMLInputElement')) {
+       final element = domElement as DomHTMLInputElement;
+       if (placeholder != null) {
+         element.placeholder = placeholder;
+@@ -771,7 +771,7 @@ class AutofillInfo {
+         }
+       }
+       element.autocomplete = autofillHint ?? 'on';
+-    } else if (domElement.isA<DomHTMLTextAreaElement>()) {
++    } else if (isDomObjectOf(domElement, 'HTMLTextAreaElement')) {
+       final element = domElement as DomHTMLTextAreaElement;
+       if (placeholder != null) {
+         element.placeholder = placeholder;
+@@ -1081,7 +1081,7 @@ class EditingState {
+   /// [domElement] can be a [InputElement] or a [TextAreaElement] depending on
+   /// the [InputType] of the text field.
+   factory EditingState.fromDomElement(DomHTMLElement domElement) {
+-    if (domElement.isA<DomHTMLInputElement>()) {
++    if (isDomObjectOf(domElement, 'HTMLInputElement')) {
+       final element = domElement as DomHTMLInputElement;
+       final int selectionEnd = element.selectionEnd?.toInt() ?? 0;
+       final int selectionStart = element.selectionStart?.toInt() ?? 0;
+@@ -1098,7 +1098,7 @@ class EditingState {
+           extentOffset: selectionEnd,
+         );
+       }
+-    } else if (domElement.isA<DomHTMLTextAreaElement>()) {
++    } else if (isDomObjectOf(domElement, 'HTMLTextAreaElement')) {
+       final element = domElement as DomHTMLTextAreaElement;
+       final int selectionEnd = element.selectionEnd?.toInt() ?? 0;
+       final int selectionStart = element.selectionStart?.toInt() ?? 0;
+@@ -1214,11 +1214,11 @@ class EditingState {
+   ///
+   ///  * [applyTextToDomElement], which is used for non-focused elements.
+   void applyToDomElement(DomHTMLElement? domElement) {
+-    if (domElement != null && domElement.isA<DomHTMLInputElement>()) {
++    if (domElement != null && isDomObjectOf(domElement, 'HTMLInputElement')) {
+       final element = domElement as DomHTMLInputElement;
+       element.value = text;
+       element.setSelectionRange(minOffset, maxOffset);
+-    } else if (domElement != null && domElement.isA<DomHTMLTextAreaElement>()) {
++    } else if (domElement != null && isDomObjectOf(domElement, 'HTMLTextAreaElement')) {
+       final element = domElement as DomHTMLTextAreaElement;
+       element.value = text;
+       element.setSelectionRange(minOffset, maxOffset);
+@@ -1237,10 +1237,10 @@ class EditingState {
+   ///
+   ///  * [applyToDomElement], which is used for focused elements.
+   void applyTextToDomElement(DomHTMLElement? domElement) {
+-    if (domElement != null && domElement.isA<DomHTMLInputElement>()) {
++    if (domElement != null && isDomObjectOf(domElement, 'HTMLInputElement')) {
+       final element = domElement as DomHTMLInputElement;
+       element.value = text;
+-    } else if (domElement != null && domElement.isA<DomHTMLTextAreaElement>()) {
++    } else if (domElement != null && isDomObjectOf(domElement, 'HTMLTextAreaElement')) {
+       final element = domElement as DomHTMLTextAreaElement;
+       element.value = text;
+     } else {
+@@ -1577,10 +1577,13 @@ abstract class DefaultTextEditingStrategy
+   @visibleForTesting
+   String? debugDocumentVisibilityStateOverride;
+ 
+-  bool get _documentHasFocus => debugDocumentHasFocusOverride ?? domDocument.hasFocus();
++  /// The document the editing element is in: the page's own, or a pop-up's when the view is shown in one.
++  DomDocument get _editingDocument => domElement?.ownerDocument ?? domDocument;
++
++  bool get _documentHasFocus => debugDocumentHasFocusOverride ?? _editingDocument.hasFocus();
+ 
+   String get _documentVisibilityState =>
+-      debugDocumentVisibilityStateOverride ?? domDocument.visibilityState;
++      debugDocumentVisibilityStateOverride ?? _editingDocument.visibilityState;
+ 
+   bool get hasAutofillGroup => inputConfiguration.autofillGroup != null;
+ 
+@@ -1706,7 +1709,11 @@ abstract class DefaultTextEditingStrategy
+     );
+ 
+     subscriptions.add(
+-      DomSubscription(domDocument, 'selectionchange', createDomEventListener(handleChange)),
++      DomSubscription(
++        activeDomElement.ownerDocument ?? domDocument,
++        'selectionchange',
++        createDomEventListener(handleChange),
++      ),
+     );
+ 
+     subscriptions.add(
+@@ -1944,7 +1951,7 @@ abstract class DefaultTextEditingStrategy
+         _pendingBlurConnectionCloseTimer?.cancel();
+         _pendingBlurConnectionCloseTimer = Timer(kTransientBlurSettleDelay, () {
+           _pendingBlurConnectionCloseTimer = null;
+-          if (domDocument.activeElement == activeDomElement) {
++          if (_editingDocument.activeElement == activeDomElement) {
+             // The input refocused: this was the transient mid-gesture blur.
+             return;
+           }
+@@ -1982,7 +1989,7 @@ abstract class DefaultTextEditingStrategy
+   }
+ 
+   void maybeSendAction(DomEvent e) {
+-    if (e.isA<DomKeyboardEvent>()) {
++    if (isDomObjectOf(e, 'KeyboardEvent')) {
+       final event = e as DomKeyboardEvent;
+       if (event.keyCode == _kReturnKeyCode) {
+         onAction!(inputConfiguration.inputAction);
+@@ -2158,7 +2165,11 @@ class IOSTextEditingStrategy extends GloballyPositionedTextEditingStrategy {
+     );
+ 
+     subscriptions.add(
+-      DomSubscription(domDocument, 'selectionchange', createDomEventListener(handleChange)),
++      DomSubscription(
++        activeDomElement.ownerDocument ?? domDocument,
++        'selectionchange',
++        createDomEventListener(handleChange),
++      ),
+     );
+ 
+     subscriptions.add(
+@@ -2304,7 +2315,11 @@ class AndroidTextEditingStrategy extends GloballyPositionedTextEditingStrategy {
+     );
+ 
+     subscriptions.add(
+-      DomSubscription(domDocument, 'selectionchange', createDomEventListener(handleChange)),
++      DomSubscription(
++        activeDomElement.ownerDocument ?? domDocument,
++        'selectionchange',
++        createDomEventListener(handleChange),
++      ),
+     );
+ 
+     subscriptions.add(
+diff --git a/engine/src/flutter/lib/web_ui/lib/src/engine/view_embedder/flutter_view_manager.dart b/engine/src/flutter/lib/web_ui/lib/src/engine/view_embedder/flutter_view_manager.dart
+index fe5e396..f427fa3 100644
+--- a/engine/src/flutter/lib/web_ui/lib/src/engine/view_embedder/flutter_view_manager.dart
++++ b/engine/src/flutter/lib/web_ui/lib/src/engine/view_embedder/flutter_view_manager.dart
+@@ -14,6 +14,9 @@ class FlutterViewManager {
+   // A map of EngineFlutterViews indexed by their viewId.
+   final Map<int, EngineFlutterView> _viewData = <int, EngineFlutterView>{};
+ 
++  /// The window each view's host element was in when the view was registered.
++  final Map<int, DomWindow> _hostWindows = <int, DomWindow>{};
++
+   // A map of (optional) JsFlutterViewOptions, indexed by their viewId.
+   final Map<int, JsFlutterViewOptions> _jsViewOptions = <int, JsFlutterViewOptions>{};
+ 
+@@ -58,6 +61,13 @@ class FlutterViewManager {
+     final int viewId = view.viewId;
+     assert(!_viewData.containsKey(viewId)); // Adding the same view twice?
+ 
++    // Keys pressed in the window of a view's host element (a pop-up has its own) are sent to the window the engine started in only.
++    final DomWindow? hostWindow = view.embeddingStrategy.hostElement.ownerDocument?.defaultView;
++    if (hostWindow != null) {
++      KeyboardBinding.instance?.addWindow(hostWindow);
++      _hostWindows[viewId] = hostWindow;
++    }
++
+     // Store the view, and the jsViewOptions, if any...
+     _viewData[viewId] = view;
+     if (jsViewOptions != null) {
+@@ -83,6 +93,10 @@ class FlutterViewManager {
+   /// Returns its [JsFlutterViewOptions] (if any).
+   JsFlutterViewOptions? unregisterView(int viewId) {
+     _viewData.remove(viewId);
++    final DomWindow? hostWindow = _hostWindows.remove(viewId);
++    if (hostWindow != null) {
++      KeyboardBinding.instance?.removeWindow(hostWindow);
++    }
+     final JsFlutterViewOptions? jsViewOptions = _jsViewOptions.remove(viewId);
+     _onViewDisposedController.add(viewId);
+     return jsViewOptions;
+diff --git a/engine/src/flutter/lib/web_ui/test/engine/dom_realm_test.dart b/engine/src/flutter/lib/web_ui/test/engine/dom_realm_test.dart
+new file mode 100644
+index 0000000..52c7bd2
+--- /dev/null
++++ b/engine/src/flutter/lib/web_ui/test/engine/dom_realm_test.dart
+@@ -0,0 +1,60 @@
++// Copyright 2013 The Flutter Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++import 'dart:js_interop';
++import 'dart:js_interop_unsafe';
++
++import 'package:test/bootstrap/browser.dart';
++import 'package:test/test.dart';
++import 'package:ui/src/engine.dart';
++
++import '../common/test_initialization.dart';
++
++void main() {
++  internalBootstrapBrowserTest(() => testMain);
++}
++
++void testMain() {
++  setUpImplicitView();
++
++  group('isDomObjectOf', () {
++    // A frame has its own constructors, as a pop-up window has: what it makes is not an `instanceof` the page's.
++    late JSObject frameWindow;
++
++    setUp(() {
++      final DomElement frame = createDomElement('iframe');
++      domDocument.body!.append(frame);
++      frameWindow = (frame as JSObject)['contentWindow']! as JSObject;
++    });
++
++    JSObject made(String interfaceName, [String? argument]) {
++      final constructor = frameWindow[interfaceName]! as JSObject;
++      return (argument == null ? constructor.callAsConstructor<JSObject>() : constructor.callAsConstructor<JSObject>(argument.toJS));
++    }
++
++    test('holds for an event of this window and of another', () {
++      final JSObject own = createDomEvent('Event', 'keydown') as JSObject;
++      expect(isDomObjectOf(own, 'Event'), isTrue);
++      expect(isDomObjectOf(own, 'KeyboardEvent'), isFalse);
++
++      final JSObject keyboardEvent = made('KeyboardEvent', 'keydown');
++      expect(keyboardEvent.isA<DomKeyboardEvent>(), isFalse, reason: 'instanceof is the page\'s own constructor');
++      expect(isDomObjectOf(keyboardEvent, 'KeyboardEvent'), isTrue);
++      expect(isDomObjectOf(keyboardEvent, 'CompositionEvent'), isFalse);
++    });
++
++    test('holds for an element of another window', () {
++      final JSObject document = frameWindow['document']! as JSObject;
++      final JSObject input = document.callMethod<JSObject>('createElement'.toJS, 'input'.toJS);
++      expect(isDomObjectOf(input, 'HTMLInputElement'), isTrue);
++      expect(isDomObjectOf(input, 'HTMLTextAreaElement'), isFalse);
++      expect(isDomObjectOf(createDomHTMLInputElement(), 'HTMLInputElement'), isTrue);
++    });
++
++    test('does not hold for what is not an object', () {
++      expect(isDomObjectOf(null, 'KeyboardEvent'), isFalse);
++      expect(isDomObjectOf('keydown'.toJS, 'KeyboardEvent'), isFalse);
++    });
++  });
++}
