@@ -1,0 +1,74 @@
+name: Test
+
+# On demand: workflow_dispatch (optionally at a ref), or a pushed "ci-*" tag, which is
+# throwaway and deleted after its run. Not run on every push.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to test (branch, tag, or SHA)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "ci-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package (Linux desktop)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Install the pinned Flutter
+        shell: bash
+        run: |
+          commit=$(awk '$1 == "flutter" { print $2 }' tool/flutter.lock)
+          url=$(awk '$1 == "flutter" { print $3 }' tool/flutter.lock)
+          git clone --filter=blob:none "$url" "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" checkout "$commit"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_WINDOWING=true" >> "$GITHUB_ENV"
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze --fatal-infos
+      - run: flutter test
+
+  browser:
+    name: Browser (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Install the pinned Flutter
+        shell: bash
+        run: |
+          commit=$(awk '$1 == "flutter" { print $2 }' tool/flutter.lock)
+          url=$(awk '$1 == "flutter" { print $3 }' tool/flutter.lock)
+          git clone --filter=blob:none "$url" "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" checkout "$commit"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_WINDOWING=true" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the page
+        working-directory: tool/browser_test/app
+        run: |
+          flutter pub get
+          flutter build web --release --no-web-resources-cdn
+      - name: Type, compose and press keys in a pop-up view
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node popup_view.mjs
