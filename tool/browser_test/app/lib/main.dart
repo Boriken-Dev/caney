@@ -3,6 +3,7 @@
 // composing, keys, focus, close) is read back through `window.probeState()`.
 //
 //   flutter build web --release --no-web-resources-cdn
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -16,10 +17,13 @@ import 'package:flutter/widgets.dart';
 final class _Probe {
   final a = TextEditingController();
   final b = TextEditingController();
+  final c = TextEditingController();
   final aFocus = FocusNode();
   final bFocus = FocusNode();
+  final cFocus = FocusNode();
   final aKey = GlobalKey();
   final bKey = GlobalKey();
+  final cKey = GlobalKey();
   final openKey = GlobalKey();
   final incKey = GlobalKey();
   double ratio = 0;
@@ -75,8 +79,10 @@ String _state() => jsonEncode({
             entry.value.a.value.composing.end,
           ],
           'b': entry.value.b.text,
+          'c': entry.value.c.text,
           'aFocus': entry.value.aFocus.hasFocus,
           'bFocus': entry.value.bFocus.hasFocus,
+          'cFocus': entry.value.cFocus.hasFocus,
           'submitted': entry.value.submitted,
           'pings': entry.value.pings,
           'ratio': entry.value.ratio,
@@ -84,6 +90,7 @@ String _state() => jsonEncode({
           'rects': {
             'a': _rect(entry.value.aKey),
             'b': _rect(entry.value.bKey),
+            'c': _rect(entry.value.cKey),
             'open': _rect(entry.value.openKey),
             'inc': _rect(entry.value.incKey),
           },
@@ -202,6 +209,28 @@ final class _SpinnerState extends State<_Spinner>
   );
 }
 
+/// The paste key of a field that pastes for itself: the clipboard's text goes in at the end, and the key is handled.
+KeyEventResult _paste(KeyEvent event, TextEditingController controller) {
+  final keyboard = HardwareKeyboard.instance;
+  if (event is! KeyDownEvent ||
+      event.logicalKey != LogicalKeyboardKey.keyV ||
+      !(keyboard.isControlPressed || keyboard.isMetaPressed)) {
+    return KeyEventResult.ignored;
+  }
+  unawaited(
+    Clipboard.getData(Clipboard.kTextPlain).then((data) {
+      final text = data?.text;
+      if (text == null) return;
+      final all = controller.text + text;
+      controller.value = TextEditingValue(
+        text: all,
+        selection: TextSelection.collapsed(offset: all.length),
+      );
+    }),
+  );
+  return KeyEventResult.handled;
+}
+
 final class _PingIntent extends Intent {
   const _PingIntent();
 }
@@ -238,6 +267,7 @@ final class _PanelState extends State<_Panel> {
       TextEditingController controller,
       FocusNode focus, {
       VoidCallback? submitted,
+      bool pastes = false,
     }) => GestureDetector(
       key: key,
       behavior: HitTestBehavior.opaque,
@@ -247,17 +277,24 @@ final class _PanelState extends State<_Panel> {
         decoration: BoxDecoration(
           border: Border.all(color: const Color(0xFF204060)),
         ),
-        child: EditableText(
-          controller: controller,
-          focusNode: focus,
-          style: style,
-          cursorColor: const Color(0xFF204060),
-          backgroundCursorColor: const Color(0xFFCCCCCC),
-          selectionControls: emptyTextSelectionControls,
-          textInputAction: TextInputAction.done,
-          // Done would take the focus away, and the checks after Enter need it kept.
-          onEditingComplete: () {},
-          onSubmitted: submitted == null ? null : (_) => submitted(),
+        // A field that pastes for itself reads the clipboard on the paste key and reports the key handled, as an app with its
+        // own composer does; the text field under it is the same as the others.
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: pastes ? (_, event) => _paste(event, controller) : null,
+          child: EditableText(
+            controller: controller,
+            focusNode: focus,
+            style: style,
+            cursorColor: const Color(0xFF204060),
+            backgroundCursorColor: const Color(0xFFCCCCCC),
+            selectionControls: emptyTextSelectionControls,
+            textInputAction: TextInputAction.done,
+            // Done would take the focus away, and the checks after Enter need it kept.
+            onEditingComplete: () {},
+            onSubmitted: submitted == null ? null : (_) => submitted(),
+          ),
         ),
       ),
     );
@@ -301,6 +338,8 @@ final class _PanelState extends State<_Panel> {
                 ),
                 const SizedBox(height: 12),
                 field(probe.bKey, probe.b, probe.bFocus),
+                const SizedBox(height: 12),
+                field(probe.cKey, probe.c, probe.cFocus, pastes: true),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<int>(
                   valueListenable: shared,

@@ -78,7 +78,8 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   and adds a view to it, a dialog, popup or tooltip controller throws `UnsupportedError`. `WindowsHost` installs it; do not.
   `ViewWindowFactory.open` returns null when the browser blocked the window and the owner throws `WindowBlockedException`.
 - Shims in a pop-up view (`web_views.dart`): keys re-dispatched on the opener's window (Tab is always prevented in the pop-up, a
-  key the framework handled is prevented, every other key keeps the browser's behaviour, so a paste key pastes natively),
+  key the framework handled is prevented whenever the engine cancels the copy, which is a microtask after the dispatch; every other
+  key keeps the browser's behaviour, so a text field's paste key pastes natively and an app that reads the clipboard for it pastes once),
   `selectionchange` forwarded, `instanceof` widened for `KeyboardEvent`, `CompositionEvent`, `InputEvent`, `PointerEvent`,
   `HTMLInputElement` and `HTMLTextAreaElement`, the opener's `activeElement` following the window focused last, and
   `visibilityState` and `requestAnimationFrame` served from a visible pop-up while the opener is hidden.

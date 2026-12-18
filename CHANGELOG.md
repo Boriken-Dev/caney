@@ -29,3 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   composition, Enter, arrows, Tab, a shortcut, a paste, focus switching, frames with the opener minimised, three ways a window
   ends, and a blocked pop-up; it passes in Chromium 156 on Linux and in Chrome 159 and Edge 159 on Windows.
 - `docs/upstream` holds the engine change and its pull request text.
+
+### Fixed
+
+- A paste key in a browser window that is a view of the app inserted the text twice when the app reads the clipboard for that key
+  itself: the page cancelled the pop-up's key only when the copy re-dispatched on the opener was already cancelled, and the engine
+  cancels it a microtask later, so the browser's native paste ran as well. The copy's cancellation is now forwarded to the pop-up's
+  key whenever it comes, as the engine does for a key in the opener's own view: a key the framework handled is the framework's, and
+  a key it did not handle (a text field's native paste) keeps the browser's behaviour. `tool/browser_test` has a field that pastes
+  for itself, in a window and in the opener, and finds the page with a relative `CANEY_PAGE`.

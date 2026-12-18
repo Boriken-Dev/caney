@@ -130,13 +130,21 @@ final class Shims {
               composed: true,
             ),
           );
+          // The engine learns what the framework made of a key after this listener has returned (the answer comes back as a
+          // microtask), and only then cancels the copy, so `copy.defaultPrevented` read here is always false. The copy's
+          // cancellation is forwarded to the popup's key instead: it is still being dispatched until the microtasks have run, and
+          // the browser's default (a paste key's native paste) has not happened yet. A key the framework handled is the
+          // framework's alone (an app that reads the clipboard for a paste key inserts the text itself, and the native paste would
+          // insert it again); a key it did not handle keeps the browser's own behaviour, so a text field's paste is native.
+          final cancel = copy['preventDefault'] as JSFunction;
+          copy['preventDefault'] = (() {
+            cancel.callAsFunction(copy);
+            event.preventDefault();
+          }).toJS;
           web.window.dispatchEvent(copy);
           // The framework moves the focus on Tab itself, and the engine does not report that key handled: the browser's own
-          // Tab, which would take the focus out of the view, is always refused here. Every other key keeps the browser's own
-          // behaviour (a paste key pastes natively) unless the framework handled it.
-          if (copy.defaultPrevented || event.key == 'Tab') {
-            event.preventDefault();
-          }
+          // Tab, which would take the focus out of the view, is always refused here.
+          if (event.key == 'Tab') event.preventDefault();
         }).toJS,
         true.toJS,
       );

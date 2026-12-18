@@ -28,7 +28,7 @@ const SHIFT = 8;
 
 const server = http.createServer((request, response) => {
   const name = decodeURIComponent(new URL(request.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
-  const file = path.join(pageDir, name);
+  const file = path.join(path.resolve(pageDir), name);
   const body = file.startsWith(path.resolve(pageDir)) && existsSync(file) ? readFileSync(file) : null;
   if (!body) {
     response.writeHead(404).end();
@@ -348,6 +348,23 @@ async function allowed(c) {
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].b, before + "pasted", `the field (clipboard reads: ${await opener.run("JSON.stringify(window.__clip)")}, keys the framework heard: ${JSON.stringify((await state()).keys.slice(-8))}, focus a/b: ${JSON.stringify([(await state()).views[c.popupId].aFocus, (await state()).views[c.popupId].bFocus])})`));
   });
 
+  // A field whose paste key is the app's own (it reads the clipboard and reports the key handled): the browser's paste must not
+  // insert the text a second time.
+  async function pasteOnce(page, id, text) {
+    await page.run(`navigator.clipboard.writeText(${JSON.stringify(text)})`, { gesture: true });
+    const view = (await state()).views[id];
+    await click(page, ...center(view.rects.c));
+    const before = (await state()).views[id].c;
+    await modifierKey(page, named.V);
+    await sleep(500);
+    await withDiag(page, async () => same((await state()).views[id].c, before + text, `the field that pastes for itself (keys the framework heard: ${JSON.stringify((await state()).keys.slice(-6))})`));
+  }
+
+  await check("clipboard: a paste key the app handles itself inserts the text once, not twice", async () => {
+    await pasteOnce(c.popup, c.popupId, "PASTE");
+    await pasteOnce(c.popup, c.popupId, "again");
+  });
+
   await check("control: the same composition in the opener's own view", async () => {
     await front(opener);
     await composeIn(opener, c.ownId, "b");
@@ -401,6 +418,12 @@ async function allowed(c) {
     const before = (await state()).views[c.ownId].b;
     await modifierKey(opener, named.V);
     await withDiag(opener, async () => same((await state()).views[c.ownId].b, before + "again", `the opener's field (clipboard reads: ${await opener.run("JSON.stringify(window.__clip)")})`));
+    await front(c.popup);
+  });
+
+  await check("control: the same self-pasting field in the opener's own view", async () => {
+    await front(opener);
+    await pasteOnce(opener, c.ownId, "own");
     await front(c.popup);
   });
 
