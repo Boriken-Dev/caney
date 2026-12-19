@@ -1,0 +1,214 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'passkey.dart';
+
+/// The ways a person can prove who they are, by the id a server names them with.
+enum SignInMethodKind {
+  password('password'),
+  certificate('certificate'),
+  totp('totp'),
+  recoveryCode('recovery_code'),
+  passkey('passkey');
+
+  const SignInMethodKind(this.id);
+
+  /// The id a server uses.
+  final String id;
+
+  /// The kind [id] names, or null for an id this screen has no form for.
+  static SignInMethodKind? fromId(String id) {
+    for (final kind in values) {
+      if (kind.id == id) return kind;
+    }
+    return null;
+  }
+}
+
+/// One way offered, with the label its tab or picker entry shows.
+@immutable
+class SignInMethod {
+  const SignInMethod(this.kind, this.label);
+
+  final SignInMethodKind kind;
+  final String label;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SignInMethod && other.kind == kind && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(kind, label);
+}
+
+/// Where the sign-in is: asking who and how ([first]), or the account already named and a further proof wanted ([next]).
+@immutable
+class SignInStep {
+  /// Nothing known yet: the screen asks for the account where the method needs one.
+  const SignInStep.first() : account = null;
+
+  /// [account] is already named, as after a password: the screen shows it and does not ask again.
+  const SignInStep.next({required String this.account});
+
+  final String? account;
+
+  bool get isNext => account != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SignInStep && other.account == account;
+
+  @override
+  int get hashCode => account.hashCode;
+}
+
+/// The name, mark and colour of the product being signed in to.
+@immutable
+class SignInBrand {
+  const SignInBrand({required this.name, this.mark, this.accent});
+
+  final String name;
+
+  /// Drawn above the name, 56 logical pixels high.
+  final ImageProvider? mark;
+
+  /// The colour of the buttons and the selected tab; the surrounding theme's primary when null.
+  final Color? accent;
+}
+
+/// What a callback answers, and the screen shows.
+sealed class SignInResult {
+  const SignInResult();
+}
+
+/// Signed in: the screen finishes the platform's autofill context and calls [SignInScreen.onSignedIn].
+final class SignedIn extends SignInResult {
+  const SignedIn();
+}
+
+/// Not signed in; [message] is shown and the person may try again.
+final class SignInRefused extends SignInResult {
+  const SignInRefused(this.message);
+
+  final String message;
+}
+
+/// Not now: the screen counts [seconds] down and takes no attempt until it is zero.
+final class SignInWait extends SignInResult {
+  const SignInWait(this.seconds, {this.message});
+
+  final int seconds;
+
+  /// Shown above the count; the screen's own text when null.
+  final String? message;
+}
+
+/// The first proof was accepted and another is wanted: the screen goes to [SignInStep.next] with [methods] to choose from.
+/// [account] names the account when the callback knows it more exactly than what was typed.
+final class SignInNextStep extends SignInResult {
+  const SignInNextStep(this.methods, {this.account});
+
+  final List<SignInMethod> methods;
+  final String? account;
+}
+
+typedef AccountSecret = FutureOr<SignInResult> Function(
+  String account,
+  String secret,
+);
+
+/// One callback per method. The screen calls the one of the selected method with what the person entered and shows the result.
+@immutable
+class SignInCallbacks {
+  const SignInCallbacks({
+    this.password,
+    this.totp,
+    this.recoveryCode,
+    this.certificate,
+    this.passkey,
+  });
+
+  /// `(account, password)`.
+  final AccountSecret? password;
+
+  /// `(account, one-time code)`.
+  final AccountSecret? totp;
+
+  /// `(account, recovery code)`.
+  final AccountSecret? recoveryCode;
+
+  /// The person asked to try again: the connection's certificate is the browser's or the system's to choose, so nothing is
+  /// entered. `account` is the step's account, if one is named.
+  final FutureOr<SignInResult> Function(String? account)? certificate;
+
+  /// The person pressed the passkey button. The callback fetches its challenge, asks [authenticator] for the assertion
+  /// (`authenticator.get`) and sends it. Only called when [PasskeyAuthenticator.available].
+  final FutureOr<SignInResult> Function(
+    String? account,
+    PasskeyAuthenticator authenticator,
+  )?
+  passkey;
+
+  bool offers(SignInMethodKind kind) => switch (kind) {
+    SignInMethodKind.password => password != null,
+    SignInMethodKind.totp => totp != null,
+    SignInMethodKind.recoveryCode => recoveryCode != null,
+    SignInMethodKind.certificate => certificate != null,
+    SignInMethodKind.passkey => passkey != null,
+  };
+}
+
+/// Every text the screen itself shows, English by default; an app passes its own translation.
+@immutable
+class SignInStrings {
+  const SignInStrings({
+    this.title = 'Sign in',
+    this.account = 'Account',
+    this.password = 'Password',
+    this.code = 'Code',
+    this.recoveryCode = 'Recovery code',
+    this.submit = 'Sign in',
+    this.working = 'Signing in',
+    this.signedIn = 'Signed in.',
+    this.signingInAs = _signingInAs,
+    this.chooseMethod = 'Sign in with',
+    this.waitMessage = 'Too many attempts.',
+    this.waitCountdown = _waitCountdown,
+    this.failed = 'Sign in failed. Try again.',
+    this.certificateNote = 'This connection is signed in with a certificate your browser or system chooses when it connects.',
+    this.certificateRetry = 'Try again',
+    this.passkeyButton = 'Use a passkey',
+    this.passkeyUnavailable = 'Passkeys are not available in this app yet.',
+    this.passkeyCancelled = 'The passkey was not used.',
+    this.accountRequired = 'Enter the account.',
+    this.secretRequired = 'Enter it to continue.',
+  });
+
+  final String title;
+  final String account;
+  final String password;
+  final String code;
+  final String recoveryCode;
+  final String submit;
+  final String working;
+  final String signedIn;
+  final String Function(String account) signingInAs;
+  final String chooseMethod;
+  final String waitMessage;
+  final String Function(int seconds) waitCountdown;
+  final String failed;
+  final String certificateNote;
+  final String certificateRetry;
+  final String passkeyButton;
+  final String passkeyUnavailable;
+  final String passkeyCancelled;
+  final String accountRequired;
+  final String secretRequired;
+
+  static String _signingInAs(String account) => 'Signing in as $account';
+
+  static String _waitCountdown(int seconds) => seconds == 1
+      ? 'Try again in 1 second.'
+      : 'Try again in $seconds seconds.';
+}
