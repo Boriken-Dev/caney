@@ -18,6 +18,10 @@ copy.** A browser that cannot do that gets a second copy of the app at a URL ins
   new window as they do in the page, in Chrome, Edge and Chromium; a blocked pop-up opens nothing and the caller shows the content inline.
 - **A fallback** — a second copy of the app told what to show by its address (`WindowLaunch`) and reached over a `WindowLink`, or a
   window a host owns, such as a browser extension's, over a `WindowBackend`.
+- **One sign-in screen** � `SignInScreen` takes the methods offered (password, one-time code, recovery code, passkey, certificate), a callback
+  for each that answers in, refused, wait or next step, a brand and a background design, and works for the web and the desktop: centred
+  tabs or a picker, password-manager autofill, passkeys through `navigator.credentials.get` in a browser, light and dark, and a
+  background picture under a panel that keeps 4.5:1 text contrast.
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
@@ -74,8 +78,33 @@ void openRun(BuildContext context, String id) {
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
 | `WindowLaunch`, `WindowLink`, `WindowCopy` | What a second copy of the app is told, the channel to its opener, and the copy's side |
 | `WindowBackend`, `BackendWindows` | Windows a host owns, such as a browser extension's worker |
+| `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
+| `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
+| `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn now |
 
 `AGENTS.md` has the signatures, defaults and the gotchas.
+
+### Sign in
+
+```dart
+SignInScreen(
+  brand: const SignInBrand(name: 'My app', accent: Color(0xFF1E6FD9)),
+  background: SignInBackground.asset('assets/sign_in.jpg'),
+  methods: const [
+    SignInMethod(SignInMethodKind.password, 'Password'),
+    SignInMethod(SignInMethodKind.passkey, 'Passkey'),
+  ],
+  callbacks: SignInCallbacks(
+    password: (account, password) async =>
+        await api.login(account, password) ? const SignedIn() : const SignInRefused('Wrong account or password.'),
+    passkey: (account, passkeys) async {
+      final assertion = await passkeys.get(await api.passkeyChallenge());
+      return await api.verify(assertion) ? const SignedIn() : const SignInRefused('The passkey was not accepted.');
+    },
+  ),
+  onSignedIn: () => navigator.pushReplacement(home),
+);
+```
 
 ## Development
 

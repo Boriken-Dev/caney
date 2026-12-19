@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SignInScreen`, one sign-in screen for the web and the desktop, over data and callbacks: the methods offered in order (password,
+  one-time code, recovery code, passkey, certificate) as centred tabs or, on a narrow screen or past four, a picker; one callback per
+  method answering `SignedIn`, `SignInRefused`, `SignInWait` or `SignInNextStep`; the account named and the methods replaced on a next
+  step; autofill hints in one `AutofillGroup` and `TextInput.finishAutofillContext` on success; brand, strings, light and dark.
+- `SignInBackground`, a background design as data (picture from an asset or an address, fit, alignment, tint, scrim, gradient, panel
+  opacity) drawn under a panel whose opacity `panelOpacityFor` raises until text keeps 4.5:1 contrast over any picture; the picture
+  fades in unless the person asked for reduced motion.
+- `PasskeyAuthenticator`: passkeys through `navigator.credentials.get` on the web (`package:web`); on the desktop it is not available.
+- Depends on `material_ui`.
 - `AppWindows.open(WindowRequest)` returns an `AppWindowHandle`, or null when the content must be shown inline (`lastRefusal`:
   `inline`, `unavailable` or `blocked`). `WindowPlacement` is `auto`, `window`, `tab` or `inline`.
 - `WindowsHost.wrap` draws the app's windows beside an app on the stock runner; `WindowsHost.run` starts an app, with a main window

@@ -1,7 +1,7 @@
 # caney: API header
 
-The shared Flutter app framework of Boriken Dev: multiple windows now, one package. Import `package:caney/caney.dart` (everything)
-or `package:caney/windows.dart` (the same windows, nothing else yet). Flutter `main` with windowing on; not on pub.dev, depend on a
+The shared Flutter app framework of Boriken Dev: multiple windows and a sign-in screen, one package. Import `package:caney/caney.dart` (everything),
+`package:caney/windows.dart` (the windows alone) or `package:caney/sign_in.dart` (the sign-in screen alone). Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -64,6 +64,76 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   app when it closes unless `onClosed` says otherwise. `run` calls `WidgetsFlutterBinding.ensureInitialized`.
 - `wrap` disposes windows it made, and leaves one it was given. Changing `webMode` closes the windows and opens the platform's again.
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
+
+## Sign in
+
+`package:caney/sign_in.dart` (also in `caney.dart`): one sign-in screen for every product, over data and callbacks; it knows no routes.
+It draws with `package:material_ui` and follows the surrounding `Theme` (light or dark).
+
+```dart
+class SignInScreen extends StatefulWidget {
+  SignInScreen({
+    required List<SignInMethod> methods,   // in order; at least one; each needs its callback
+    required SignInCallbacks callbacks,
+    required SignInBrand brand,
+    SignInStep step = const SignInStep.first(),
+    SignInBackground? background,
+    SignInStrings strings = const SignInStrings(),   // every text the screen shows, English by default
+    VoidCallback? onSignedIn,                        // after SignedIn and finishAutofillContext
+    PasskeyAuthenticator? passkeys,                  // PasskeyAuthenticator.platform when null
+  });
+}
+enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey'; static fromId(String) -> kind or null
+class SignInMethod { const SignInMethod(SignInMethodKind kind, String label); }
+class SignInStep { const SignInStep.first(); const SignInStep.next({required String account}); }
+class SignInBrand { const SignInBrand({required String name, ImageProvider? mark, Color? accent}); }
+
+class SignInCallbacks {   // one per method; each returns (or Futures) a SignInResult
+  const SignInCallbacks({
+    FutureOr<SignInResult> Function(String account, String password)? password,
+    FutureOr<SignInResult> Function(String account, String code)? totp,
+    FutureOr<SignInResult> Function(String account, String code)? recoveryCode,
+    FutureOr<SignInResult> Function(String? account)? certificate,                      // "try again": nothing is entered
+    FutureOr<SignInResult> Function(String? account, PasskeyAuthenticator auth)? passkey,
+  });
+}
+sealed class SignInResult;
+final class SignedIn;                                              // finishes autofill (save), calls onSignedIn
+final class SignInRefused { const SignInRefused(String message); } // shown, secret cleared
+final class SignInWait { const SignInWait(int seconds, {String? message}); }   // counts down, takes no attempt meanwhile
+final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {String? account}); }   // account named, methods replaced
+```
+
+- Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
+- A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
+- Fields carry `AutofillHints` (`username`, `password`, `oneTimeCode`) inside one `AutofillGroup`; the account field is asked only in
+  `SignInStep.first`, for password, code and recovery code.
+- Passkeys: `PasskeyAuthenticator { bool get available; Future<PasskeyAssertion> get(PasskeyRequest) }`. On the web `platform` calls
+  `navigator.credentials.get` (`package:web`); elsewhere `available` is false, the tab says passkeys are not available yet and the button is off.
+  `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings, no JSON: the app fetches the challenge, builds
+  the request, and posts what it chooses of the assertion.
+- Background, as data:
+
+```dart
+class SignInBackground {
+  const SignInBackground({ImageProvider? image, BoxFit fit = BoxFit.cover, Alignment alignment = Alignment.center,
+      double scrim = 0.35, Color? tint, SignInGradient? gradient, double panelOpacity = 0.92});
+  SignInBackground.asset(String name, {String? package, ...});   SignInBackground.network(Uri uri, ...);   // same options
+  const SignInBackground.gradient(SignInGradient gradient);
+}
+class SignInGradient { const SignInGradient({required List<Color> light, required List<Color> dark}); }   // two or more each
+double panelOpacityFor({required Color surface, required Color text, required double opacity, double minimum = 4.5});
+double contrastRatio(Color a, Color b);
+```
+
+  The text never sits on the picture: it sits on a panel of the theme's surface at `panelOpacity`, raised by `panelOpacityFor` until
+  text on it has 4.5:1 against both black and white below it. `scrim` darkens (dark theme) or lightens (light) the picture, `tint` is laid
+  under the scrim, `gradient` shows while the picture loads, when it fails and when there is none. The picture fades in over 300 ms
+  unless `MediaQuery.disableAnimations`. On the web the page's content policy usually allows only its own origin for the image: pass an
+  address there or an asset. No SVG (a raster the engine decodes).
+- The screen renders in the test font under `flutter test`; `test/goldens/` shows layout and colour, not letterforms. Regenerate with
+  `flutter test test/sign_in_golden_test.dart --update-goldens`. `test/passkey_web_test.dart` runs in a browser:
+  `flutter test --platform chrome test/passkey_web_test.dart` (`CHROME_EXECUTABLE`).
 
 ## The web
 
