@@ -21,7 +21,7 @@ copy.** A browser that cannot do that gets a second copy of the app at a URL ins
 - **One sign-in screen** — `SignInScreen` takes the methods offered (password, one-time code, recovery code, passkey, certificate), a callback
   for each that answers in, refused, wait or next step, a brand and a background design, and works for the web and the desktop: centred
   tabs or a picker, password-manager autofill, passkeys through `navigator.credentials.get` in a browser, light and dark, and a
-  background picture under a panel that keeps 4.5:1 text contrast.
+  background picture (or an SVG drawn in the theme's colours) under a panel that keeps 4.5:1 text contrast.
 - **One file at risk** â€” Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
@@ -90,6 +90,7 @@ void openRun(BuildContext context, String id) {
 SignInScreen(
   brand: const SignInBrand(name: 'My app', accent: Color(0xFF1E6FD9)),
   background: SignInBackground.asset('assets/sign_in.jpg'),
+  // or a vector drawing, recoloured to the theme: SignInBackground.svgAsset('assets/sign_in.svg', colours: {'#a00001': (s) => s.primaryContainer})
   methods: const [
     SignInMethod(SignInMethodKind.password, 'Password'),
     SignInMethod(SignInMethodKind.passkey, 'Passkey'),

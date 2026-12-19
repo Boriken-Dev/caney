@@ -16,8 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `SignInBackground`, a background design as data (picture from an asset or an address, fit, alignment, tint, scrim, gradient, panel
   opacity) drawn under a panel whose opacity `panelOpacityFor` raises until text keeps 4.5:1 contrast over any picture; the picture
   fades in unless the person asked for reduced motion.
+- `SignInBackground.svgAsset` and `SignInBackground.svgString`: a vector background that scales to any window, drawn in sentinel colours
+  (`#a00001`, ...) that `colours` replaces with the theme's `ColorScheme` colours, so one drawing serves light and dark. It is
+  recoloured once per theme change, takes the same panel, scrim, tint, gradient and reduced-motion rules as a picture, and falls
+  back to the gradient when it cannot be read. `recolourSvg` is the replacement on its own.
 - `PasskeyAuthenticator`: passkeys through `navigator.credentials.get` on the web (`package:web`); on the desktop it is not available.
-- Depends on `material_ui`.
+- Depends on `material_ui` and `flutter_svg`.
 - `AppWindows.open(WindowRequest)` returns an `AppWindowHandle`, or null when the content must be shown inline (`lastRefusal`:
   `inline`, `unavailable` or `blocked`). `WindowPlacement` is `auto`, `window`, `tab` or `inline`.
 - `WindowsHost.wrap` draws the app's windows beside an app on the stock runner; `WindowsHost.run` starts an app, with a main window

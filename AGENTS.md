@@ -116,11 +116,16 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 
 ```dart
 class SignInBackground {
-  const SignInBackground({ImageProvider? image, BoxFit fit = BoxFit.cover, Alignment alignment = Alignment.center,
+  const SignInBackground({ImageProvider? image, SignInSvg? svg, BoxFit fit = BoxFit.cover, Alignment alignment = Alignment.center,
       double scrim = 0.35, Color? tint, SignInGradient? gradient, double panelOpacity = 0.92});
   SignInBackground.asset(String name, {String? package, ...});   SignInBackground.network(Uri uri, ...);   // same options
+  SignInBackground.svgAsset(String name, {String? package, AssetBundle? bundle, Map<String, SignInColour> colours = const {}, ...});
+  SignInBackground.svgString(String source, {Map<String, SignInColour> colours = const {}, ...});   // same options as asset
   const SignInBackground.gradient(SignInGradient gradient);
 }
+typedef SignInColour = Color Function(ColorScheme scheme);
+class SignInSvg { const SignInSvg.asset(...); const SignInSvg.string(...); final Map<String, SignInColour> colours; }   // what `svg` holds
+String recolourSvg(String svg, Map<String, Color> colours);   // sentinel -> '#rrggbb', one pass, any case, never inside a longer hex
 class SignInGradient { const SignInGradient({required List<Color> light, required List<Color> dark}); }   // two or more each
 double panelOpacityFor({required Color surface, required Color text, required double opacity, double minimum = 4.5});
 double contrastRatio(Color a, Color b);
@@ -130,7 +135,13 @@ double contrastRatio(Color a, Color b);
   text on it has 4.5:1 against both black and white below it. `scrim` darkens (dark theme) or lightens (light) the picture, `tint` is laid
   under the scrim, `gradient` shows while the picture loads, when it fails and when there is none. The picture fades in over 300 ms
   unless `MediaQuery.disableAnimations`. On the web the page's content policy usually allows only its own origin for the image: pass an
-  address there or an asset. No SVG (a raster the engine decodes).
+  address there or an asset.
+- SVG (`flutter_svg`): the drawing is made in sentinel colours (`#a00001`, `#a00002`, ...) and `colours` maps each sentinel to a function of
+  the surrounding `ColorScheme`, so one drawing serves light and dark and scales to any window; a colour not in the map stays as drawn.
+  The text is recoloured once per distinct set of resolved colours (a theme change), never per frame, and a rebuild with the same scheme
+  reuses the string. The panel, `scrim`, `tint`, `gradient` and reduced-motion rules are those of a raster picture (an asset fades in;
+  a string does not). A drawing that is missing or does not parse paints nothing and the gradient shows. `svgAsset` reads `bundle`, or
+  the surrounding `DefaultAssetBundle`.
 - The screen renders in the test font under `flutter test`; `test/goldens/` shows layout and colour, not letterforms. Regenerate with
   `flutter test test/sign_in_golden_test.dart --update-goldens`. `test/passkey_web_test.dart` runs in a browser:
   `flutter test --platform chrome test/passkey_web_test.dart` (`CHROME_EXECUTABLE`).
