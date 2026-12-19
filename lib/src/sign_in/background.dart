@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'svg.dart';
+
 /// Contrast ratio of two opaque colours, as WCAG 2 defines it (1 to 21).
 double contrastRatio(Color a, Color b) {
   final la = a.computeLuminance();
@@ -40,13 +42,15 @@ double panelOpacityFor({
 class SignInBackground {
   const SignInBackground({
     this.image,
+    this.svg,
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
     this.scrim = 0.35,
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
-  }) : assert(scrim >= 0 && scrim <= 1),
+  }) : assert(image == null || svg == null, 'a picture or a drawing, not both'),
+       assert(scrim >= 0 && scrim <= 1),
        assert(panelOpacity >= 0 && panelOpacity <= 1);
 
   /// A picture from the app's assets.
@@ -59,7 +63,8 @@ class SignInBackground {
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
-  }) : image = AssetImage(name, package: package);
+  }) : image = AssetImage(name, package: package),
+       svg = null;
 
   /// A picture at [uri]. On the web the page's content policy usually allows only its own origin: give an address on it.
   SignInBackground.network(
@@ -70,19 +75,61 @@ class SignInBackground {
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
-  }) : image = NetworkImage(uri.toString());
+  }) : image = NetworkImage(uri.toString()),
+       svg = null;
+
+  /// A vector drawing from the app's assets, made in sentinel colours that [colours] replaces with the theme's (see [SignInSvg]).
+  /// It scales to any window without a raster copy.
+  SignInBackground.svgAsset(
+    String name, {
+    String? package,
+    AssetBundle? bundle,
+    Map<String, SignInColour> colours = const {},
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+    this.scrim = 0.35,
+    this.tint,
+    this.gradient,
+    this.panelOpacity = 0.92,
+  }) : image = null,
+       svg = SignInSvg.asset(
+         name,
+         package: package,
+         bundle: bundle,
+         colours: colours,
+       );
+
+  /// A vector drawing given as SVG text, recoloured as [SignInBackground.svgAsset] does.
+  SignInBackground.svgString(
+    String source, {
+    Map<String, SignInColour> colours = const {},
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+    this.scrim = 0.35,
+    this.tint,
+    this.gradient,
+    this.panelOpacity = 0.92,
+  }) : image = null,
+       svg = SignInSvg.string(source, colours: colours);
 
   /// Colours alone, no picture.
   const SignInBackground.gradient(SignInGradient this.gradient)
     : image = null,
+      svg = null,
       fit = BoxFit.cover,
       alignment = Alignment.center,
       scrim = 0,
       tint = null,
       panelOpacity = 0.92;
 
-  /// The picture; null draws only [gradient] (or the theme's background).
+  /// The picture; null draws only [gradient] (or the theme's background). At most one of [image] and [svg].
   final ImageProvider? image;
+
+  /// The vector drawing, in place of [image].
+  final SignInSvg? svg;
+
+  /// Whether there is a picture of either kind.
+  bool get hasPicture => image != null || svg != null;
   final BoxFit fit;
   final Alignment alignment;
 
@@ -135,6 +182,7 @@ class SignInBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final image = background.image;
+    final svg = background.svg;
     final tint = background.tint;
     final scrimColor =
         (brightness == Brightness.dark
@@ -175,9 +223,19 @@ class SignInBackdrop extends StatelessWidget {
               ),
             ),
           ),
-        if (image != null && tint != null)
+        if (svg != null)
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: SignInSvgLayer(
+                svg: svg,
+                fit: background.fit,
+                alignment: background.alignment,
+              ),
+            ),
+          ),
+        if (background.hasPicture && tint != null)
           Positioned.fill(child: ColoredBox(color: tint)),
-        if (image != null && background.scrim > 0)
+        if (background.hasPicture && background.scrim > 0)
           Positioned.fill(child: ColoredBox(color: scrimColor)),
         child,
       ],

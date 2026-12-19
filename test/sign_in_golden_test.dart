@@ -69,6 +69,22 @@ void main() {
     });
   }
 
+  for (final mode in ThemeMode.values.where((m) => m != ThemeMode.system)) {
+    testWidgets(
+      'a vector background, ${mode.name}',
+      (tester) => _scene(
+        tester,
+        'svg_${mode.name}',
+        mode: mode,
+        background: SignInBackground.svgString(
+          sentinelSvg,
+          colours: sentinelColours,
+          gradient: gradient,
+        ),
+      ),
+    );
+  }
+
   testWidgets(
     'a gradient alone',
     (tester) => _scene(

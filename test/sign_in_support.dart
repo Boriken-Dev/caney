@@ -1,8 +1,10 @@
 // Shared by the sign-in tests: the methods, a fake authenticator, a pump, finders and a generated picture.
-import 'dart:typed_data';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -116,4 +118,56 @@ Future<Uint8List> bandedPng(
   );
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   return data!.buffer.asUint8List();
+}
+
+/// A drawing in sentinel colours: a field, a disc and a band, with one colour that is not a sentinel.
+const sentinelSvg = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90">
+  <rect width="160" height="90" fill="#a00001"/>
+  <circle cx="110" cy="45" r="30" fill="#A00002"/>
+  <rect x="0" y="60" width="160" height="12" fill="#a00003"/>
+  <rect x="10" y="10" width="20" height="20" fill="#123456"/>
+</svg>
+''';
+
+/// What the test drawing's sentinels become: the scheme's colours.
+final sentinelColours = <String, SignInColour>{
+  '#a00001': (scheme) => scheme.primaryContainer,
+  '#a00002': (scheme) => scheme.tertiary,
+  '#a00003': (scheme) => scheme.secondary,
+};
+
+/// An asset bundle of text files.
+final class TextBundle extends AssetBundle {
+  TextBundle(this.files);
+
+  final Map<String, String> files;
+
+  @override
+  Future<ByteData> load(String key) async {
+    final text = files[key];
+    if (text == null) throw FlutterError('no asset $key');
+    return ByteData.sublistView(Uint8List.fromList(utf8.encode(text)));
+  }
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    final text = files[key];
+    if (text == null) throw FlutterError('no asset $key');
+    return text;
+  }
+}
+
+/// The text of the drawing the first [SvgPicture] under the tree was given.
+String drawnSvg(WidgetTester tester) {
+  final picture = tester.widget<SvgPicture>(find.byType(SvgPicture).first);
+  return (picture.bytesLoader as SvgStringLoader).provideSvg(null);
+}
+
+/// Lets the drawing load and parse (its parser runs outside the test's fake clock) and settles.
+Future<void> settleSvg(WidgetTester tester) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 200)),
+  );
+  await tester.pumpAndSettle();
 }

@@ -20,3 +20,4 @@ export 'src/sign_in/passkey.dart'
         PasskeyRequest;
 export 'src/sign_in/sign_in_screen.dart'
     show SignInScreen, signInMostTabs, signInNarrowWidth;
+export 'src/sign_in/svg.dart' show SignInColour, SignInSvg, recolourSvg;
