@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:caney/caney.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,11 +34,8 @@ void main() {
           ),
           onSignedIn: () => signedIn++,
         );
-        await tester.enterText(accountField(), ' alice ');
-        await tester.enterText(
-          secretField(SignInMethodKind.password),
-          'hunter2',
-        );
+        await type(tester, accountField(), ' alice ');
+        await type(tester, secretField(SignInMethodKind.password), 'hunter2');
         await tester.tap(submitButton());
         await tester.pump();
         expect(calls, [('alice', 'hunter2')]);
@@ -60,8 +58,8 @@ void main() {
           },
         ),
       );
-      await tester.enterText(accountField(), 'alice');
-      await tester.enterText(secretField(SignInMethodKind.password), 'pw');
+      await type(tester, accountField(), 'alice');
+      await type(tester, secretField(SignInMethodKind.password), 'pw');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       expect(calls, ['pw']);
@@ -85,8 +83,8 @@ void main() {
           secretField(SignInMethodKind.totp),
         );
         expect(field.autofillHints, [AutofillHints.oneTimeCode]);
-        await tester.enterText(accountField(), 'alice');
-        await tester.enterText(secretField(SignInMethodKind.totp), '123456');
+        await type(tester, accountField(), 'alice');
+        await type(tester, secretField(SignInMethodKind.totp), '123456');
         await tester.tap(submitButton());
         await tester.pump();
         expect(calls, [('alice', '123456')]);
@@ -107,8 +105,9 @@ void main() {
           },
         ),
       );
-      await tester.enterText(accountField(), 'alice');
-      await tester.enterText(
+      await type(tester, accountField(), 'alice');
+      await type(
+        tester,
         secretField(SignInMethodKind.recoveryCode),
         'abcd-efgh',
       );
@@ -240,29 +239,436 @@ void main() {
       );
     });
 
-    testWidgets('an empty account or secret is told and calls nothing', (
+    testWidgets(
+      'the button is off while a required field is empty, follows typing, and an empty press says nothing',
+      (tester) async {
+        var called = false;
+        await pumpSignIn(
+          tester,
+          methods: const [passwordMethod],
+          callbacks: SignInCallbacks(
+            password: (_, _) {
+              called = true;
+              return const SignedIn();
+            },
+          ),
+        );
+        expect(submitEnabled(tester), isFalse);
+        await type(tester, accountField(), 'alice');
+        await tester.pump();
+        expect(submitEnabled(tester), isFalse);
+        await type(tester, secretField(SignInMethodKind.password), 'pw');
+        await tester.pump();
+        expect(submitEnabled(tester), isTrue);
+        await type(tester, accountField(), '  ');
+        await tester.pump();
+        expect(submitEnabled(tester), isFalse);
+        await tester.tap(submitButton(), warnIfMissed: false);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(called, isFalse);
+        expect(find.text('Enter the account.'), findsNothing);
+        expect(find.byKey(const ValueKey('sign-in-notice')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'a fill that sets the controllers without typing, as a password manager does, enables the button',
+      (tester) async {
+        await pumpSignIn(
+          tester,
+          methods: const [passwordMethod],
+          callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+        );
+        expect(submitEnabled(tester), isFalse);
+        tester.widget<TextField>(accountField()).controller!.text = 'alice';
+        tester
+            .widget<TextField>(secretField(SignInMethodKind.password))
+            .controller!
+            .value = const TextEditingValue(
+          text: 'pw',
+        );
+        await tester.pump();
+        expect(submitEnabled(tester), isTrue);
+      },
+    );
+
+    testWidgets(
+      'a code step needs the code only when the account is named, and certificate and passkey need nothing',
+      (tester) async {
+        await pumpSignIn(
+          tester,
+          methods: const [totpMethod, certificateMethod],
+          step: const SignInStep.next(account: 'bob'),
+          callbacks: SignInCallbacks(
+            totp: (_, _) => const SignedIn(),
+            certificate: (_) => const SignedIn(),
+          ),
+        );
+        expect(submitEnabled(tester), isFalse);
+        await type(tester, secretField(SignInMethodKind.totp), '1');
+        await tester.pump();
+        expect(submitEnabled(tester), isTrue);
+        await tester.tap(tabFor(SignInMethodKind.certificate));
+        await tester.pump();
+        expect(submitEnabled(tester), isTrue);
+        await tester.tap(tabFor(SignInMethodKind.totp));
+        await tester.pump();
+        expect(submitEnabled(tester), isFalse, reason: 'the secret is cleared');
+      },
+    );
+
+    testWidgets('the show-password toggle reveals and hides the password', (
       tester,
     ) async {
-      var called = false;
       await pumpSignIn(
         tester,
         methods: const [passwordMethod],
-        callbacks: SignInCallbacks(
-          password: (_, _) {
-            called = true;
-            return const SignedIn();
-          },
+        callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+      );
+      bool obscured() => tester
+          .widget<TextField>(secretField(SignInMethodKind.password))
+          .obscureText;
+      final toggle = find.byKey(const ValueKey('sign-in-show-password'));
+      expect(obscured(), isTrue);
+      expect(tester.widget<IconButton>(toggle).tooltip, 'Show password');
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(obscured(), isFalse);
+      expect(tester.widget<IconButton>(toggle).tooltip, 'Hide password');
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(obscured(), isTrue);
+    });
+
+    testWidgets('only the password field has the toggle', (tester) async {
+      await pumpSignIn(
+        tester,
+        methods: const [totpMethod],
+        callbacks: SignInCallbacks(totp: (_, _) => const SignedIn()),
+      );
+      expect(find.byKey(const ValueKey('sign-in-show-password')), findsNothing);
+    });
+
+    testWidgets('the toggle has a semantics label from the strings', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpSignIn(
+        tester,
+        methods: const [passwordMethod],
+        callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+      );
+      expect(find.bySemanticsLabel('Show password'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('the account field takes the app\'s hints', (tester) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SignInScreen(
+            methods: const [passwordMethod],
+            callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+            brand: testBrand,
+            accountHints: const [AutofillHints.email, AutofillHints.username],
+          ),
         ),
       );
-      await tester.tap(submitButton());
-      await tester.pump();
-      expect(find.text('Enter the account.'), findsOneWidget);
-      await tester.enterText(accountField(), 'alice');
-      await tester.tap(submitButton());
-      await tester.pump();
-      expect(find.text('Enter it to continue.'), findsOneWidget);
-      expect(called, isFalse);
+      expect(tester.widget<TextField>(accountField()).autofillHints, [
+        AutofillHints.email,
+        AutofillHints.username,
+      ]);
     });
+  });
+
+  group('heading and brand', () {
+    testWidgets('the heading is the strings\' and a semantics header', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpSignIn(
+        tester,
+        methods: const [passwordMethod],
+        callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AutofillGroup),
+          matching: find.text('Sign in'),
+        ),
+        findsNWidgets(2),
+        reason: 'the heading and the button',
+      );
+      expect(
+        tester
+            .getSemantics(find.text('Sign in').first)
+            .flagsCollection
+            .isHeader,
+        isTrue,
+      );
+      expect(find.text('Canoa'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets(
+      'a wordmark takes the place of the visible name and keeps it as its label',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        tester.view.physicalSize = const Size(800, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SignInScreen(
+              methods: const [passwordMethod],
+              callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+              brand: const SignInBrand(
+                name: 'Canoa',
+                wordmark: SizedBox(
+                  key: ValueKey('wordmark'),
+                  width: 120,
+                  height: 24,
+                ),
+              ),
+              strings: const SignInStrings(heading: 'Welcome back'),
+            ),
+          ),
+        );
+        expect(find.byKey(const ValueKey('wordmark')), findsOneWidget);
+        expect(find.text('Canoa'), findsNothing);
+        expect(find.text('Welcome back'), findsOneWidget);
+        expect(find.bySemanticsLabel('Canoa'), findsOneWidget);
+        handle.dispose();
+      },
+    );
+  });
+
+  group('notice and start again', () {
+    testWidgets(
+      'a refusal is an inline notice above the button, in a live region',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpSignIn(
+          tester,
+          methods: const [passwordMethod],
+          callbacks: SignInCallbacks(
+            password: (_, _) => const SignInRefused('Wrong password.'),
+          ),
+        );
+        await type(tester, accountField(), 'alice');
+        await type(tester, secretField(SignInMethodKind.password), 'pw');
+        await tester.tap(submitButton());
+        await tester.pump();
+        final notice = find.byKey(const ValueKey('sign-in-notice'));
+        expect(
+          find.descendant(of: notice, matching: find.text('Wrong password.')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getBottomLeft(notice).dy,
+          lessThan(tester.getTopLeft(submitButton()).dy),
+        );
+        final node = tester.getSemantics(find.text('Wrong password.'));
+        var live = false;
+        for (SemanticsNode? n = node; n != null; n = n.parent) {
+          if (n.flagsCollection.isLiveRegion) live = true;
+        }
+        expect(live, isTrue);
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'a notice given at the start shows, and a new one replaces it',
+      (tester) async {
+        Future<void> pump(String? notice) => tester.pumpWidget(
+          MaterialApp(
+            home: SignInScreen(
+              methods: const [passwordMethod],
+              callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+              brand: testBrand,
+              notice: notice,
+            ),
+          ),
+        );
+        tester.view.physicalSize = const Size(800, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await pump('The session ended.');
+        expect(find.text('The session ended.'), findsOneWidget);
+        await pump('Another reason.');
+        expect(find.text('The session ended.'), findsNothing);
+        expect(find.text('Another reason.'), findsOneWidget);
+        await pump(null);
+        expect(find.byKey(const ValueKey('sign-in-notice')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'start again shows on a next step only, calls the app and returns to the first step',
+      (tester) async {
+        var again = 0;
+        await pumpSignIn(
+          tester,
+          methods: const [passwordMethod],
+          callbacks: SignInCallbacks(
+            password: (_, _) =>
+                const SignInNextStep([totpMethod], account: 'alice'),
+            totp: (_, _) => const SignedIn(),
+            startAgain: () => again++,
+          ),
+        );
+        final again0 = find.byKey(const ValueKey('sign-in-start-again'));
+        expect(again0, findsNothing);
+        await type(tester, accountField(), 'alice');
+        await type(tester, secretField(SignInMethodKind.password), 'pw');
+        await tester.tap(submitButton());
+        await tester.pump();
+        expect(find.text('Signing in as alice'), findsOneWidget);
+        expect(find.text('Start again'), findsOneWidget);
+        await tester.tap(again0);
+        await tester.pump();
+        expect(again, 1);
+        expect(accountField(), findsOneWidget);
+        expect(secretField(SignInMethodKind.password), findsOneWidget);
+        expect(find.text('Signing in as alice'), findsNothing);
+        expect(again0, findsNothing);
+      },
+    );
+
+    testWidgets('no startAgain callback, no action', (tester) async {
+      await pumpSignIn(
+        tester,
+        methods: const [totpMethod],
+        step: const SignInStep.next(account: 'bob'),
+        callbacks: SignInCallbacks(totp: (_, _) => const SignedIn()),
+      );
+      expect(find.text('Start again'), findsNothing);
+    });
+
+    testWidgets(
+      'started on a next step, start again calls the app and leaves the step to it',
+      (tester) async {
+        var again = 0;
+        await pumpSignIn(
+          tester,
+          methods: const [totpMethod],
+          step: const SignInStep.next(account: 'bob'),
+          callbacks: SignInCallbacks(
+            totp: (_, _) => const SignedIn(),
+            startAgain: () => again++,
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('sign-in-start-again')));
+        await tester.pump();
+        expect(again, 1);
+      },
+    );
+  });
+
+  group('background label', () {
+    const label = Text('Photo by A. Artist', key: ValueKey('credit'));
+    const gradient = SignInGradient(
+      light: [Color(0xFFEEEEEE), Color(0xFFCCCCCC)],
+      dark: [Color(0xFF222222), Color(0xFF000000)],
+    );
+    final labelBox = find.byKey(const ValueKey('sign-in-label'));
+
+    Future<void> pump(WidgetTester tester, Size size, ThemeMode mode) =>
+        pumpSignIn(
+          tester,
+          methods: const [passwordMethod],
+          callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+          size: size,
+          mode: mode,
+          background: const SignInBackground(gradient: gradient, label: label),
+        );
+
+    testWidgets('sits at the lower start corner clear of the panel', (
+      tester,
+    ) async {
+      await pump(tester, const Size(1000, 800), ThemeMode.light);
+      await tester.pump();
+      expect(find.text('Photo by A. Artist'), findsOneWidget);
+      final box = tester.getRect(labelBox);
+      expect(box.left, 16);
+      expect(box.bottom, 800 - 16);
+      expect(box.overlaps(tester.getRect(find.byType(AutofillGroup))), isFalse);
+      expect(
+        box.overlaps(
+          tester.getRect(find.byKey(const ValueKey('sign-in-submit'))),
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets('is on the end side in a right-to-left language', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: SignInScreen(
+              methods: const [passwordMethod],
+              callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+              brand: testBrand,
+              background: const SignInBackground(
+                gradient: gradient,
+                label: label,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.getRect(labelBox).right, 1000 - 16);
+    });
+
+    testWidgets('is left out when the window is too small to clear the panel', (
+      tester,
+    ) async {
+      await pump(tester, const Size(500, 420), ThemeMode.light);
+      await tester.pump();
+      expect(find.text('Photo by A. Artist'), findsNothing);
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'its panel keeps 4.5 contrast over black and white, ${mode.name}',
+        (tester) async {
+          await pump(tester, const Size(1000, 800), mode);
+          await tester.pump();
+          final context = tester.element(labelBox);
+          final scheme = Theme.of(context).colorScheme;
+          final decoration =
+              tester
+                      .widget<DecoratedBox>(
+                        find
+                            .descendant(
+                              of: labelBox,
+                              matching: find.byType(DecoratedBox),
+                            )
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration;
+          final fill = decoration.color!;
+          for (final below in const [Color(0xFF000000), Color(0xFFFFFFFF)]) {
+            expect(
+              contrastRatio(scheme.onSurface, Color.alphaBlend(fill, below)),
+              greaterThanOrEqualTo(4.5),
+            );
+          }
+        },
+      );
+    }
   });
 
   group('results', () {
@@ -277,8 +683,8 @@ void main() {
                 const SignInRefused('Wrong account or password.'),
           ),
         );
-        await tester.enterText(accountField(), 'alice');
-        await tester.enterText(secretField(SignInMethodKind.password), 'nope');
+        await type(tester, accountField(), 'alice');
+        await type(tester, secretField(SignInMethodKind.password), 'nope');
         await tester.tap(submitButton());
         await tester.pump();
         expect(find.text('Wrong account or password.'), findsOneWidget);
@@ -293,6 +699,9 @@ void main() {
           tester.widget<TextField>(accountField()).controller!.text,
           'alice',
         );
+        expect(submitEnabled(tester), isFalse, reason: 'the secret is empty');
+        await type(tester, secretField(SignInMethodKind.password), 'again');
+        await tester.pump();
         expect(submitEnabled(tester), isTrue);
         expect(_finished(tester), 0);
       },
@@ -312,8 +721,8 @@ void main() {
             },
           ),
         );
-        await tester.enterText(accountField(), 'alice');
-        await tester.enterText(secretField(SignInMethodKind.password), 'pw');
+        await type(tester, accountField(), 'alice');
+        await type(tester, secretField(SignInMethodKind.password), 'pw');
         await tester.tap(submitButton());
         await tester.pump();
         expect(find.textContaining('Try again in 3 seconds.'), findsOneWidget);
@@ -324,6 +733,8 @@ void main() {
         expect(find.textContaining('Try again in 1 second.'), findsOneWidget);
         await tester.pump(const Duration(seconds: 1));
         expect(find.textContaining('Try again'), findsNothing);
+        await type(tester, secretField(SignInMethodKind.password), 'pw');
+        await tester.pump();
         expect(submitEnabled(tester), isTrue);
         expect(calls, 1);
       },
@@ -346,8 +757,8 @@ void main() {
             recoveryCode: (_, _) => const SignedIn(),
           ),
         );
-        await tester.enterText(accountField(), 'alice');
-        await tester.enterText(secretField(SignInMethodKind.password), 'pw');
+        await type(tester, accountField(), 'alice');
+        await type(tester, secretField(SignInMethodKind.password), 'pw');
         await tester.tap(submitButton());
         await tester.pump();
         expect(find.text('Signing in as alice'), findsOneWidget);
@@ -355,7 +766,7 @@ void main() {
         expect(tabFor(SignInMethodKind.totp), findsOneWidget);
         expect(tabFor(SignInMethodKind.recoveryCode), findsOneWidget);
         expect(tabFor(SignInMethodKind.password), findsNothing);
-        await tester.enterText(secretField(SignInMethodKind.totp), '654321');
+        await type(tester, secretField(SignInMethodKind.totp), '654321');
         await tester.tap(submitButton());
         await tester.pump();
         expect(totp, [('alice', '654321')]);
@@ -374,8 +785,8 @@ void main() {
           totp: (_, _) => const SignedIn(),
         ),
       );
-      await tester.enterText(accountField(), 'alice');
-      await tester.enterText(secretField(SignInMethodKind.password), 'pw');
+      await type(tester, accountField(), 'alice');
+      await type(tester, secretField(SignInMethodKind.password), 'pw');
       await tester.tap(submitButton());
       await tester.pump();
       expect(find.text('Signing in as alice@example.org'), findsOneWidget);
@@ -397,7 +808,7 @@ void main() {
           ),
         );
         expect(accountField(), findsNothing);
-        await tester.enterText(secretField(SignInMethodKind.totp), '111111');
+        await type(tester, secretField(SignInMethodKind.totp), '111111');
         await tester.tap(submitButton());
         await tester.pump();
         expect(calls, [('bob', '111111')]);
@@ -414,11 +825,13 @@ void main() {
           password: (_, _) => throw StateError('network'),
         ),
       );
-      await tester.enterText(accountField(), 'alice');
-      await tester.enterText(secretField(SignInMethodKind.password), 'pw');
+      await type(tester, accountField(), 'alice');
+      await type(tester, secretField(SignInMethodKind.password), 'pw');
       await tester.tap(submitButton());
       await tester.pump();
       expect(find.text('Sign in failed. Try again.'), findsOneWidget);
+      await type(tester, secretField(SignInMethodKind.password), 'pw');
+      await tester.pump();
       expect(submitEnabled(tester), isTrue);
     });
 
@@ -437,8 +850,8 @@ void main() {
             },
           ),
         );
-        await tester.enterText(accountField(), 'alice');
-        await tester.enterText(secretField(SignInMethodKind.password), 'pw');
+        await type(tester, accountField(), 'alice');
+        await type(tester, secretField(SignInMethodKind.password), 'pw');
         await tester.tap(submitButton());
         await tester.pump();
         expect(find.text('Signing in'), findsOneWidget);

@@ -11,6 +11,7 @@ SignInCallbacks _all() => SignInCallbacks(
   recoveryCode: (_, _) => const SignedIn(),
   certificate: (_) => const SignedIn(),
   passkey: (_, _) => const SignedIn(),
+  startAgain: () {},
 );
 
 Future<void> _scene(
@@ -21,6 +22,8 @@ Future<void> _scene(
   Size size = const Size(800, 700),
   SignInBackground? background,
   SignInStep step = const SignInStep.first(),
+  SignInBrand brand = testBrand,
+  String? notice,
 }) async {
   await pumpSignIn(
     tester,
@@ -30,6 +33,8 @@ Future<void> _scene(
     size: size,
     background: background,
     step: step,
+    brand: brand,
+    notice: notice,
     passkeys: FakePasskeys(),
   );
   await tester.runAsync(
@@ -123,4 +128,57 @@ void main() {
       step: const SignInStep.next(account: 'alice'),
     ),
   );
+
+  testWidgets(
+    'a wordmark under the mark',
+    (tester) => _scene(
+      tester,
+      'wordmark',
+      brand: const SignInBrand(
+        name: 'Canoa',
+        accent: Color(0xFF1E6FD9),
+        wordmark: SizedBox(
+          width: 140,
+          height: 28,
+          child: ColoredBox(color: Color(0xFF1E6FD9)),
+        ),
+      ),
+    ),
+  );
+
+  testWidgets(
+    'a refusal notice above the button',
+    (tester) => _scene(
+      tester,
+      'refusal',
+      notice: 'This account is locked. Ask an administrator.',
+    ),
+  );
+
+  testWidgets(
+    'the next step with start again',
+    (tester) => _scene(
+      tester,
+      'next_step_start_again',
+      methods: const [totpMethod, recoveryMethod],
+      step: const SignInStep.next(account: 'alice'),
+      notice: 'The code was not accepted.',
+    ),
+  );
+
+  for (final mode in ThemeMode.values.where((m) => m != ThemeMode.system)) {
+    testWidgets(
+      'a background label, ${mode.name}',
+      (tester) => _scene(
+        tester,
+        'label_${mode.name}',
+        mode: mode,
+        size: const Size(900, 700),
+        background: const SignInBackground(
+          gradient: gradient,
+          label: Text('Dawn over the bay, A. Artist'),
+        ),
+      ),
+    );
+  }
 }

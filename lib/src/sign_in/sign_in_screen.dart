@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +31,8 @@ class SignInScreen extends StatefulWidget {
     this.step = const SignInStep.first(),
     this.background,
     this.strings = const SignInStrings(),
+    this.accountHints = const [AutofillHints.username],
+    this.notice,
     this.onSignedIn,
     this.passkeys,
     super.key,
@@ -44,6 +48,13 @@ class SignInScreen extends StatefulWidget {
   final SignInStep step;
   final SignInBackground? background;
   final SignInStrings strings;
+
+  /// The [AutofillHints] of the account field, for example `[AutofillHints.email, AutofillHints.username]`.
+  final List<String> accountHints;
+
+  /// A notice shown above the button when the screen appears, for example the reason a refusal gave before the screen was
+  /// shown. A new value replaces what the notice says.
+  final String? notice;
 
   /// Called once after a callback answered [SignedIn] and the autofill context was finished.
   final VoidCallback? onSignedIn;
@@ -64,16 +75,54 @@ class _SignInScreenState extends State<SignInScreen> {
   int _index = 0;
   bool _busy = false;
   bool _done = false;
-  String? _message;
-  bool _error = false;
+  late String? _message = widget.notice;
+  bool _error = true;
+  bool _reveal = false;
   int _waitLeft = 0;
   String? _waitText;
   Timer? _timer;
+  final _panelKey = GlobalKey();
+  final _panelSize = ValueNotifier<Size?>(null);
 
   SignInMethod get _method => _methods[_index];
   String? get _knownAccount => _step.account;
   PasskeyAuthenticator get _passkeys =>
       widget.passkeys ?? PasskeyAuthenticator.platform;
+
+  @override
+  void initState() {
+    super.initState();
+    _account.addListener(_typed);
+    _secret.addListener(_typed);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measurePanel());
+  }
+
+  void _measurePanel() {
+    if (!mounted) return;
+    _panelSize.value = _panelKey.currentContext?.size;
+  }
+
+  // Fires for typing and for a password manager's fill alike: both change a controller.
+  void _typed() {
+    if (!mounted) return;
+    // A change made while the tree builds is drawn by that build.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      return;
+    }
+    setState(() {});
+  }
+
+  /// Whether what the current method needs from the person is entered.
+  bool get _filled {
+    if (_needsAccount && _account.text.trim().isEmpty) return false;
+    return switch (_method.kind) {
+      SignInMethodKind.password ||
+      SignInMethodKind.totp ||
+      SignInMethodKind.recoveryCode => _secret.text.isNotEmpty,
+      SignInMethodKind.certificate || SignInMethodKind.passkey => true,
+    };
+  }
 
   @override
   void didUpdateWidget(SignInScreen old) {
@@ -85,10 +134,12 @@ class _SignInScreenState extends State<SignInScreen> {
       _secret.clear();
       _message = null;
     }
+    if (old.notice != widget.notice) _say(widget.notice);
   }
 
   @override
   void dispose() {
+    _panelSize.dispose();
     _timer?.cancel();
     _account.dispose();
     _secret.dispose();
@@ -144,23 +195,12 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _submit() async {
     if (_busy || _done || _waitLeft > 0) return;
-    final strings = widget.strings;
+    // The button is off while a field is empty; the keyboard action reaches here too.
+    if (!_filled) return;
     final kind = _method.kind;
     final account = _accountName;
     final secret = _secret.text;
     final callbacks = widget.callbacks;
-    if (_needsAccount && account.isEmpty) {
-      setState(() => _say(strings.accountRequired));
-      return;
-    }
-    final takesSecret =
-        kind == SignInMethodKind.password ||
-        kind == SignInMethodKind.totp ||
-        kind == SignInMethodKind.recoveryCode;
-    if (takesSecret && secret.isEmpty) {
-      setState(() => _say(strings.secretRequired));
-      return;
-    }
     await _run(() async {
       switch (kind) {
         case SignInMethodKind.password:
@@ -175,6 +215,21 @@ class _SignInScreenState extends State<SignInScreen> {
           return callbacks.passkey!(_knownAccount, _passkeys);
       }
     }, account: account);
+  }
+
+  void _startAgain() {
+    if (_busy) return;
+    setState(() {
+      // On a screen the app started at a next step the first step's methods are the app's to give.
+      if (!widget.step.isNext) {
+        _methods = widget.methods;
+        _step = const SignInStep.first();
+        _index = 0;
+      }
+      _secret.clear();
+      _say(null);
+    });
+    widget.callbacks.startAgain?.call();
   }
 
   Future<void> _run(
@@ -277,15 +332,24 @@ class _SignInScreenState extends State<SignInScreen> {
             text: scheme.onSurface,
             opacity: background.panelOpacity,
           );
-    final panel = DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: opacity),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: _content(context, theme),
+    final panel = NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measurePanel());
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: DecoratedBox(
+          key: _panelKey,
+          decoration: BoxDecoration(
+            color: scheme.surface.withValues(alpha: opacity),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: _content(context, theme),
+          ),
+        ),
       ),
     );
     final body = SafeArea(
@@ -307,7 +371,86 @@ class _SignInScreenState extends State<SignInScreen> {
           background: background ?? const SignInBackground(scrim: 0),
           brightness: scheme.brightness,
           base: scheme.surfaceContainerLow,
-          child: body,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              body,
+              if (background?.label case final label?)
+                _cornerLabel(label, scheme),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The background's label at the lower start corner, left out when its slot would touch the panel.
+  Widget _cornerLabel(Widget label, ColorScheme scheme) {
+    const margin = 16.0;
+    return Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, box) => ValueListenableBuilder<Size?>(
+          valueListenable: _panelSize,
+          builder: (context, panel, _) {
+            final width = math.min(
+              signInLabelMaxWidth,
+              box.maxWidth - 2 * margin,
+            );
+            if (panel == null || width <= 0) return const SizedBox.shrink();
+            final rtl = Directionality.of(context) == TextDirection.rtl;
+            final slot = Rect.fromLTWH(
+              rtl ? box.maxWidth - margin - width : margin,
+              box.maxHeight - margin - signInLabelMaxHeight,
+              width,
+              signInLabelMaxHeight,
+            );
+            final panelRect = Rect.fromCenter(
+              center: box.biggest.center(Offset.zero),
+              width: panel.width,
+              height: panel.height,
+            ).inflate(margin / 2);
+            if (slot.overlaps(panelRect)) return const SizedBox.shrink();
+            final opacity = panelOpacityFor(
+              surface: scheme.surface,
+              text: scheme.onSurface,
+              opacity: widget.background!.panelOpacity,
+            );
+            return Stack(
+              children: [
+                PositionedDirectional(
+                  start: margin,
+                  bottom: margin,
+                  child: ConstrainedBox(
+                    key: const ValueKey('sign-in-label'),
+                    constraints: BoxConstraints(
+                      maxWidth: width,
+                      maxHeight: signInLabelMaxHeight,
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surface.withValues(alpha: opacity),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: DefaultTextStyle.merge(
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurface),
+                            child: label,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -333,46 +476,96 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 56),
               ),
             ),
+          if (widget.brand.wordmark case final wordmark?)
+            Semantics(
+              label: widget.brand.name,
+              image: true,
+              child: ExcludeSemantics(child: Center(child: wordmark)),
+            )
+          else
+            Text(
+              widget.brand.name,
+              textAlign: TextAlign.center,
+              style: text.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          const SizedBox(height: 8),
           Semantics(
             header: true,
             child: Text(
-              widget.brand.name,
+              strings.heading,
               textAlign: TextAlign.center,
               style: text.headlineSmall,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            _knownAccount == null
-                ? strings.title
-                : strings.signingInAs(_knownAccount!),
-            textAlign: TextAlign.center,
-            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-          ),
+          if (_knownAccount case final account?) ...[
+            const SizedBox(height: 4),
+            Text(
+              strings.signingInAs(account),
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
           const SizedBox(height: 16),
           if (_methods.length > 1) _selector(context, scheme),
           if (_methods.length > 1) const SizedBox(height: 16),
-          _form(context, scheme),
-          Semantics(
-            liveRegion: true,
-            container: true,
-            child: _message == null
-                ? const SizedBox(height: 0)
-                : Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      _waitLeft > 0
-                          ? '$_message ${strings.waitCountdown(_waitLeft)}'
-                          : _message!,
-                      textAlign: TextAlign.center,
-                      style: text.bodyMedium?.copyWith(
-                        color: _error ? scheme.error : scheme.onSurface,
-                      ),
-                    ),
-                  ),
-          ),
+          _form(context, theme),
         ],
       ),
+    );
+  }
+
+  /// The message above the button, in a live region that exists before it has anything to say so a screen reader announces it.
+  Widget _notice(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final strings = widget.strings;
+    final message = _message;
+    final background = _error
+        ? scheme.errorContainer
+        : scheme.secondaryContainer;
+    final foreground = _error
+        ? scheme.onErrorContainer
+        : scheme.onSecondaryContainer;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: message == null
+          ? const SizedBox(height: 0)
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DecoratedBox(
+                key: const ValueKey('sign-in-notice'),
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _error ? Icons.error_outline : Icons.info_outline,
+                        size: 18,
+                        color: foreground,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _waitLeft > 0
+                              ? '$message ${strings.waitCountdown(_waitLeft)}'
+                              : message,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: foreground,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
     );
   }
 
@@ -428,7 +621,7 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
-  Widget _form(BuildContext context, ColorScheme scheme) {
+  Widget _form(BuildContext context, ThemeData theme) {
     final strings = widget.strings;
     final kind = _method.kind;
     final children = <Widget>[];
@@ -438,7 +631,7 @@ class _SignInScreenState extends State<SignInScreen> {
           key: const ValueKey('sign-in-account'),
           controller: _account,
           enabled: !_busy,
-          autofillHints: const [AutofillHints.username],
+          autofillHints: widget.accountHints,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           autocorrect: false,
@@ -458,6 +651,7 @@ class _SignInScreenState extends State<SignInScreen> {
             strings.password,
             obscure: true,
             hints: const [AutofillHints.password],
+            toggle: true,
           ),
         );
       case SignInMethodKind.totp:
@@ -482,6 +676,7 @@ class _SignInScreenState extends State<SignInScreen> {
         }
     }
     children.add(const SizedBox(height: 16));
+    children.add(_notice(theme));
     final unavailable =
         kind == SignInMethodKind.passkey && !_passkeys.available;
     final label = switch (kind) {
@@ -492,7 +687,7 @@ class _SignInScreenState extends State<SignInScreen> {
     children.add(
       FilledButton(
         key: const ValueKey('sign-in-submit'),
-        onPressed: _busy || _done || _waitLeft > 0 || unavailable
+        onPressed: _busy || _done || _waitLeft > 0 || unavailable || !_filled
             ? null
             : _submit,
         child: _busy
@@ -511,6 +706,16 @@ class _SignInScreenState extends State<SignInScreen> {
             : Text(label),
       ),
     );
+    if (_step.isNext && widget.callbacks.startAgain != null) {
+      children.add(const SizedBox(height: 8));
+      children.add(
+        TextButton(
+          key: const ValueKey('sign-in-start-again'),
+          onPressed: _busy || _done ? null : _startAgain,
+          child: Text(strings.startAgain),
+        ),
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -523,13 +728,15 @@ class _SignInScreenState extends State<SignInScreen> {
     bool obscure = false,
     List<String>? hints,
     TextInputType? keyboard,
+    bool toggle = false,
   }) {
+    final strings = widget.strings;
     return TextField(
       key: ValueKey('sign-in-secret-${_method.kind.id}'),
       controller: _secret,
       focusNode: _secretFocus,
       enabled: !_busy,
-      obscureText: obscure,
+      obscureText: obscure && !_reveal,
       autofillHints: hints,
       keyboardType: keyboard,
       autocorrect: false,
@@ -539,6 +746,21 @@ class _SignInScreenState extends State<SignInScreen> {
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
+        suffixIcon: toggle
+            ? IconButton(
+                key: const ValueKey('sign-in-show-password'),
+                tooltip: _reveal ? strings.hidePassword : strings.showPassword,
+                icon: Icon(
+                  _reveal ? Icons.visibility_off : Icons.visibility,
+                  semanticLabel: _reveal
+                      ? strings.hidePassword
+                      : strings.showPassword,
+                ),
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _reveal = !_reveal),
+              )
+            : null,
       ),
     );
   }

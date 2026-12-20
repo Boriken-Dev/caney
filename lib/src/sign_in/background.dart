@@ -49,6 +49,7 @@ class SignInBackground {
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
+    this.label,
   }) : assert(image == null || svg == null, 'a picture or a drawing, not both'),
        assert(scrim >= 0 && scrim <= 1),
        assert(panelOpacity >= 0 && panelOpacity <= 1);
@@ -63,6 +64,7 @@ class SignInBackground {
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
+    this.label,
   }) : image = AssetImage(name, package: package),
        svg = null;
 
@@ -75,6 +77,7 @@ class SignInBackground {
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
+    this.label,
   }) : image = NetworkImage(uri.toString()),
        svg = null;
 
@@ -91,6 +94,7 @@ class SignInBackground {
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
+    this.label,
   }) : image = null,
        svg = SignInSvg.asset(
          name,
@@ -109,11 +113,12 @@ class SignInBackground {
     this.tint,
     this.gradient,
     this.panelOpacity = 0.92,
+    this.label,
   }) : image = null,
        svg = SignInSvg.string(source, colours: colours);
 
   /// Colours alone, no picture.
-  const SignInBackground.gradient(SignInGradient this.gradient)
+  const SignInBackground.gradient(SignInGradient this.gradient, {this.label})
     : image = null,
       svg = null,
       fit = BoxFit.cover,
@@ -144,7 +149,18 @@ class SignInBackground {
 
   /// The panel's opacity before contrast raises it.
   final double panelOpacity;
+
+  /// The picture's credit or title, drawn at the lower start corner on a small panel of the theme's surface that keeps 4.5:1
+  /// contrast like the main panel. It gets at most [signInLabelMaxWidth] by [signInLabelMaxHeight] logical pixels and is left
+  /// out when the window is too small for that to clear the sign-in panel.
+  final Widget? label;
 }
+
+/// The widest the background's [SignInBackground.label] is drawn.
+const double signInLabelMaxWidth = 320;
+
+/// The tallest the background's [SignInBackground.label] is drawn.
+const double signInLabelMaxHeight = 48;
 
 /// Two or more colours for each brightness, top to bottom.
 @immutable

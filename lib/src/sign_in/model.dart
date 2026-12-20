@@ -66,12 +66,21 @@ class SignInStep {
 /// The name, mark and colour of the product being signed in to.
 @immutable
 class SignInBrand {
-  const SignInBrand({required this.name, this.mark, this.accent});
+  const SignInBrand({
+    required this.name,
+    this.mark,
+    this.wordmark,
+    this.accent,
+  });
 
+  /// Shown as text under the mark, and the accessible label of [wordmark] when there is one.
   final String name;
 
   /// Drawn above the name, 56 logical pixels high.
   final ImageProvider? mark;
+
+  /// The brand's wordmark or logo, drawn under [mark] in place of the visible [name] text; screen readers still read [name].
+  final Widget? wordmark;
 
   /// The colour of the buttons and the selected tab; the surrounding theme's primary when null.
   final Color? accent;
@@ -127,7 +136,12 @@ class SignInCallbacks {
     this.recoveryCode,
     this.certificate,
     this.passkey,
+    this.startAgain,
   });
+
+  /// The person pressed "start again" on a [SignInStep.next] step. The screen goes back to its first step with the methods it was
+  /// given; an app that started the screen on a next step shows its own first step in answer. The action is shown only when set.
+  final VoidCallback? startAgain;
 
   /// `(account, password)`.
   final AccountSecret? password;
@@ -163,7 +177,7 @@ class SignInCallbacks {
 @immutable
 class SignInStrings {
   const SignInStrings({
-    this.title = 'Sign in',
+    this.heading = 'Sign in',
     this.account = 'Account',
     this.password = 'Password',
     this.code = 'Code',
@@ -181,11 +195,13 @@ class SignInStrings {
     this.passkeyButton = 'Use a passkey',
     this.passkeyUnavailable = 'Passkeys are not available in this app yet.',
     this.passkeyCancelled = 'The passkey was not used.',
-    this.accountRequired = 'Enter the account.',
-    this.secretRequired = 'Enter it to continue.',
+    this.showPassword = 'Show password',
+    this.hidePassword = 'Hide password',
+    this.startAgain = 'Start again',
   });
 
-  final String title;
+  /// The heading of the panel, under the brand.
+  final String heading;
   final String account;
   final String password;
   final String code;
@@ -203,8 +219,9 @@ class SignInStrings {
   final String passkeyButton;
   final String passkeyUnavailable;
   final String passkeyCancelled;
-  final String accountRequired;
-  final String secretRequired;
+  final String showPassword;
+  final String hidePassword;
+  final String startAgain;
 
   static String _signingInAs(String account) => 'Signing in as $account';
 

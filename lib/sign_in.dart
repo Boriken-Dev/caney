@@ -10,7 +10,9 @@ export 'src/sign_in/background.dart'
         SignInBackground,
         SignInGradient,
         contrastRatio,
-        panelOpacityFor;
+        panelOpacityFor,
+        signInLabelMaxHeight,
+        signInLabelMaxWidth;
 export 'src/sign_in/model.dart';
 export 'src/sign_in/passkey.dart'
     show

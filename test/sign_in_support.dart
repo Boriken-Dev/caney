@@ -56,6 +56,8 @@ Future<void> pumpSignIn(
   Size size = const Size(800, 900),
   ThemeMode mode = ThemeMode.light,
   bool disableAnimations = false,
+  SignInBrand brand = testBrand,
+  String? notice,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -74,7 +76,8 @@ Future<void> pumpSignIn(
       home: SignInScreen(
         methods: methods,
         callbacks: callbacks,
-        brand: testBrand,
+        brand: brand,
+        notice: notice,
         step: step,
         background: background,
         passkeys: passkeys,
@@ -82,6 +85,12 @@ Future<void> pumpSignIn(
       ),
     ),
   );
+}
+
+/// Types [text] into [field] and draws the frame that follows, as a person's typing does: the button follows what is typed.
+Future<void> type(WidgetTester tester, Finder field, String text) async {
+  await tester.enterText(field, text);
+  await tester.pump();
 }
 
 Finder accountField() => find.byKey(const ValueKey('sign-in-account'));
