@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   recoloured once per theme change, takes the same panel, scrim, tint, gradient and reduced-motion rules as a picture, and falls
   back to the gradient when it cannot be read. `recolourSvg` is the replacement on its own.
 - `PasskeyAuthenticator`: passkeys through `navigator.credentials.get` on the web (`package:web`); on the desktop it is not available.
+- Sign-in slots: `SignInBrand.wordmark` (a widget drawn in place of the visible name, which stays its accessible label) and
+  `SignInStrings.heading` (the panel's heading, a semantics header); `SignInScreen.accountHints` for the account field's autofill
+  hints; a show-password button on the password field (`showPassword`, `hidePassword`); `SignInScreen.notice`, a message shown above
+  the button at the start; `SignInCallbacks.startAgain`, a "start again" action on a next step (`SignInStrings.startAgain`); and
+  `SignInBackground.label`, a picture credit at the lower start corner on a 4.5:1 panel, left out when the window leaves no room
+  (`signInLabelMaxWidth`, `signInLabelMaxHeight`).
+- The submit button is off while a field the current method needs is empty and follows typing and autofill. A refusal, a wait, a failure
+  and "Signed in." are one notice above the button, in a live region.
 - Depends on `material_ui` and `flutter_svg`.
 - `AppWindows.open(WindowRequest)` returns an `AppWindowHandle`, or null when the content must be shown inline (`lastRefusal`:
   `inline`, `unavailable` or `blocked`). `WindowPlacement` is `auto`, `window`, `tab` or `inline`.

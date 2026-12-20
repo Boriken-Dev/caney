@@ -79,6 +79,8 @@ class SignInScreen extends StatefulWidget {
     SignInStep step = const SignInStep.first(),
     SignInBackground? background,
     SignInStrings strings = const SignInStrings(),   // every text the screen shows, English by default
+    List<String> accountHints = const [AutofillHints.username],   // e.g. [AutofillHints.email, AutofillHints.username]
+    String? notice,                                  // shown above the button at the start (a refusal reason learned earlier); a new value replaces it
     VoidCallback? onSignedIn,                        // after SignedIn and finishAutofillContext
     PasskeyAuthenticator? passkeys,                  // PasskeyAuthenticator.platform when null
   });
@@ -86,7 +88,9 @@ class SignInScreen extends StatefulWidget {
 enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey'; static fromId(String) -> kind or null
 class SignInMethod { const SignInMethod(SignInMethodKind kind, String label); }
 class SignInStep { const SignInStep.first(); const SignInStep.next({required String account}); }
-class SignInBrand { const SignInBrand({required String name, ImageProvider? mark, Color? accent}); }
+class SignInBrand { const SignInBrand({required String name, ImageProvider? mark, Widget? wordmark, Color? accent}); }
+// mark: 56 px image; wordmark: a widget drawn under it in place of the visible name text (screen readers still read `name`);
+// the panel's heading is `strings.heading` ('Sign in'), a semantics header, under the brand.
 
 class SignInCallbacks {   // one per method; each returns (or Futures) a SignInResult
   const SignInCallbacks({
@@ -95,19 +99,28 @@ class SignInCallbacks {   // one per method; each returns (or Futures) a SignInR
     FutureOr<SignInResult> Function(String account, String code)? recoveryCode,
     FutureOr<SignInResult> Function(String? account)? certificate,                      // "try again": nothing is entered
     FutureOr<SignInResult> Function(String? account, PasskeyAuthenticator auth)? passkey,
+    VoidCallback? startAgain,   // when set, a "start again" action shows on a SignInStep.next step
   });
 }
 sealed class SignInResult;
 final class SignedIn;                                              // finishes autofill (save), calls onSignedIn
-final class SignInRefused { const SignInRefused(String message); } // shown, secret cleared
+final class SignInRefused { const SignInRefused(String message); } // an inline notice above the button, secret cleared
 final class SignInWait { const SignInWait(int seconds, {String? message}); }   // counts down, takes no attempt meanwhile
 final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {String? account}); }   // account named, methods replaced
 ```
 
 - Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
-- Fields carry `AutofillHints` (`username`, `password`, `oneTimeCode`) inside one `AutofillGroup`; the account field is asked only in
-  `SignInStep.first`, for password, code and recovery code.
+- Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
+  `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
+  show/hide button (`strings.showPassword`, `hidePassword` as tooltip and semantics label).
+- The submit button is off while a field the current method needs is empty (the account where asked, the password or code); it follows
+  the controllers, so typing and a password manager's fill both enable it. Nothing says "enter it": the empty case cannot be pressed.
+- Messages (a refusal, a wait, a failure, "Signed in.", `notice`) are one notice above the button, in a live region screen readers
+  announce; errors on the theme's error container, the rest on the secondary container.
+- `SignInCallbacks.startAgain` shows a "start again" button (`strings.startAgain`) on a next step: it calls the app and, on a screen
+  that began at the first step, returns to it with the methods given. A screen the app started on a next step stays until the app
+  passes its first step.
 - Passkeys: `PasskeyAuthenticator { bool get available; Future<PasskeyAssertion> get(PasskeyRequest) }`. On the web `platform` calls
   `navigator.credentials.get` (`package:web`); elsewhere `available` is false, the tab says passkeys are not available yet and the button is off.
   `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings, no JSON: the app fetches the challenge, builds
@@ -117,12 +130,13 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 ```dart
 class SignInBackground {
   const SignInBackground({ImageProvider? image, SignInSvg? svg, BoxFit fit = BoxFit.cover, Alignment alignment = Alignment.center,
-      double scrim = 0.35, Color? tint, SignInGradient? gradient, double panelOpacity = 0.92});
+      double scrim = 0.35, Color? tint, SignInGradient? gradient, double panelOpacity = 0.92, Widget? label});
   SignInBackground.asset(String name, {String? package, ...});   SignInBackground.network(Uri uri, ...);   // same options
   SignInBackground.svgAsset(String name, {String? package, AssetBundle? bundle, Map<String, SignInColour> colours = const {}, ...});
   SignInBackground.svgString(String source, {Map<String, SignInColour> colours = const {}, ...});   // same options as asset
-  const SignInBackground.gradient(SignInGradient gradient);
+  const SignInBackground.gradient(SignInGradient gradient, {Widget? label});
 }
+const double signInLabelMaxWidth = 320, signInLabelMaxHeight = 48;
 typedef SignInColour = Color Function(ColorScheme scheme);
 class SignInSvg { const SignInSvg.asset(...); const SignInSvg.string(...); final Map<String, SignInColour> colours; }   // what `svg` holds
 String recolourSvg(String svg, Map<String, Color> colours);   // sentinel -> '#rrggbb', one pass, any case, never inside a longer hex
@@ -136,6 +150,9 @@ double contrastRatio(Color a, Color b);
   under the scrim, `gradient` shows while the picture loads, when it fails and when there is none. The picture fades in over 300 ms
   unless `MediaQuery.disableAnimations`. On the web the page's content policy usually allows only its own origin for the image: pass an
   address there or an asset.
+- `label` (a picture's credit or title) is drawn at the lower start corner in a slot of at most `signInLabelMaxWidth` by
+  `signInLabelMaxHeight`, on a small panel of the theme's surface whose opacity `panelOpacityFor` raises to 4.5:1; it is left out when
+  that slot would touch the sign-in panel (a small window, or a panel that scrolls). Mirrored in right-to-left.
 - SVG (`flutter_svg`): the drawing is made in sentinel colours (`#a00001`, `#a00002`, ...) and `colours` maps each sentinel to a function of
   the surrounding `ColorScheme`, so one drawing serves light and dark and scales to any window; a colour not in the map stays as drawn.
   The text is recoloured once per distinct set of resolved colours (a theme change), never per frame, and a rebuild with the same scheme

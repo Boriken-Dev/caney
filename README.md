@@ -21,7 +21,8 @@ copy.** A browser that cannot do that gets a second copy of the app at a URL ins
 - **One sign-in screen**: `SignInScreen` takes the methods offered (password, one-time code, recovery code, passkey, certificate), a callback
   for each that answers in, refused, wait or next step, a brand and a background design, and works for the web and the desktop: centred
   tabs or a picker, password-manager autofill, passkeys through `navigator.credentials.get` in a browser, light and dark, and a
-  background picture (or an SVG drawn in the theme's colours) under a panel that keeps 4.5:1 text contrast.
+  background picture (or an SVG drawn in the theme's colours) under a panel that keeps 4.5:1 text contrast; a wordmark slot, a button that
+  follows what is typed, a show-password toggle, inline refusal notices announced to screen readers, a start-again action and a picture credit.
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
@@ -106,6 +107,11 @@ SignInScreen(
   onSignedIn: () => navigator.pushReplacement(home),
 );
 ```
+
+The brand can carry a `wordmark` widget under its `mark`; `SignInStrings.heading` is the panel's heading. The button stays off until what
+the method needs is entered. `accountHints` sets the account field's autofill hints, `notice` shows a message above the button when the screen
+appears, `SignInCallbacks.startAgain` adds a "start again" action to a next step, and `SignInBackground.label` draws a picture credit at the
+lower start corner when the window leaves room for it. The password field has a show/hide button.
 
 ## Development
 
