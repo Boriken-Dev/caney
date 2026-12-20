@@ -484,7 +484,7 @@ void main() {
     testWidgets(
       'a notice given at the start shows, and a new one replaces it',
       (tester) async {
-        Future<void> pump(String? notice) => tester.pumpWidget(
+        Future<void> pump(SignInNotice? notice) => tester.pumpWidget(
           MaterialApp(
             home: SignInScreen(
               methods: const [passwordMethod],
@@ -497,15 +497,164 @@ void main() {
         tester.view.physicalSize = const Size(800, 900);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        await pump('The session ended.');
+        await pump(const SignInNotice(message: 'The session ended.'));
         expect(find.text('The session ended.'), findsOneWidget);
-        await pump('Another reason.');
+        await pump(const SignInNotice(message: 'Another reason.'));
         expect(find.text('The session ended.'), findsNothing);
         expect(find.text('Another reason.'), findsOneWidget);
         await pump(null);
         expect(find.byKey(const ValueKey('sign-in-notice')), findsNothing);
       },
     );
+
+    testWidgets('a notice with an action shows a button that is pressed', (
+      tester,
+    ) async {
+      var pressed = 0;
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SignInScreen(
+            methods: const [passwordMethod],
+            callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+            brand: testBrand,
+            notice: SignInNotice(
+              message: 'This account needs a one-time code first.',
+              action: SignInNoticeAction(
+                label: 'Set up a code',
+                onPressed: () => pressed++,
+              ),
+            ),
+          ),
+        ),
+      );
+      final action = find.byKey(const ValueKey('sign-in-notice-action'));
+      expect(
+        find.descendant(of: action, matching: find.text('Set up a code')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('This account needs a one-time code first.'),
+        findsOneWidget,
+      );
+      await tester.tap(action);
+      expect(pressed, 1);
+      // Reachable by keyboard: it takes focus and Enter presses it.
+      final button = tester.widget<TextButton>(action);
+      expect(button.onPressed, isNotNull);
+      var reached = false;
+      for (var i = 0; i < 8 && !reached; i++) {
+        final primary = FocusManager.instance.primaryFocus;
+        reached =
+            primary?.context != null &&
+            find
+                .descendant(
+                  of: action,
+                  matching: find.byElementPredicate(
+                    (e) => identical(e, primary!.context),
+                  ),
+                )
+                .evaluate()
+                .isNotEmpty;
+        if (!reached) await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      }
+      expect(reached, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(pressed, 2);
+    });
+
+    testWidgets('the action is announced as a button', (tester) async {
+      final handle = tester.ensureSemantics();
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SignInScreen(
+            methods: const [passwordMethod],
+            callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+            brand: testBrand,
+            notice: SignInNotice(
+              message: 'Needs a code.',
+              action: SignInNoticeAction(
+                label: 'Set up a code',
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.text('Set up a code')),
+        matchesSemantics(
+          label: 'Set up a code',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a notice without an action has no button', (tester) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SignInScreen(
+            methods: const [passwordMethod],
+            callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
+            brand: testBrand,
+            notice: const SignInNotice(message: 'Plain.'),
+          ),
+        ),
+      );
+      expect(find.text('Plain.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sign-in-notice-action')), findsNothing);
+    });
+
+    testWidgets('a refusal can carry an action, gone on the next attempt', (
+      tester,
+    ) async {
+      var pressed = 0;
+      var first = true;
+      await pumpSignIn(
+        tester,
+        methods: const [passwordMethod],
+        callbacks: SignInCallbacks(
+          password: (_, _) {
+            if (!first) return const SignInRefused('Wrong password.');
+            first = false;
+            return SignInRefused(
+              'Needs a code.',
+              action: SignInNoticeAction(
+                label: 'Set up a code',
+                onPressed: () => pressed++,
+              ),
+            );
+          },
+        ),
+      );
+      await type(tester, accountField(), 'alice');
+      await type(tester, secretField(SignInMethodKind.password), 'pw');
+      await tester.tap(submitButton());
+      await tester.pump();
+      final action = find.byKey(const ValueKey('sign-in-notice-action'));
+      expect(find.text('Needs a code.'), findsOneWidget);
+      await tester.tap(action);
+      expect(pressed, 1);
+      await type(tester, secretField(SignInMethodKind.password), 'pw');
+      await tester.tap(submitButton());
+      await tester.pump();
+      expect(find.text('Wrong password.'), findsOneWidget);
+      expect(action, findsNothing);
+    });
 
     testWidgets(
       'start again shows on a next step only, calls the app and returns to the first step',

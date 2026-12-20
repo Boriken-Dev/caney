@@ -23,7 +23,7 @@ Future<void> _scene(
   SignInBackground? background,
   SignInStep step = const SignInStep.first(),
   SignInBrand brand = testBrand,
-  String? notice,
+  SignInNotice? notice,
 }) async {
   await pumpSignIn(
     tester,
@@ -151,7 +151,21 @@ void main() {
     (tester) => _scene(
       tester,
       'refusal',
-      notice: 'This account is locked. Ask an administrator.',
+      notice: const SignInNotice(
+        message: 'This account is locked. Ask an administrator.',
+      ),
+    ),
+  );
+
+  testWidgets(
+    'a notice with an action',
+    (tester) => _scene(
+      tester,
+      'notice_action',
+      notice: SignInNotice(
+        message: 'This account needs a one-time code first.',
+        action: SignInNoticeAction(label: 'Set up a code', onPressed: () {}),
+      ),
     ),
   );
 
@@ -162,7 +176,7 @@ void main() {
       'next_step_start_again',
       methods: const [totpMethod, recoveryMethod],
       step: const SignInStep.next(account: 'alice'),
-      notice: 'The code was not accepted.',
+      notice: const SignInNotice(message: 'The code was not accepted.'),
     ),
   );
 

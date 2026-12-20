@@ -57,7 +57,7 @@ Future<void> pumpSignIn(
   ThemeMode mode = ThemeMode.light,
   bool disableAnimations = false,
   SignInBrand brand = testBrand,
-  String? notice,
+  SignInNotice? notice,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
