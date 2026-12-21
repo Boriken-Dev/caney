@@ -1,5 +1,6 @@
 // The sign-in screen: each method's callback and each result, the tabs and the picker, autofill, passkeys, the background's contrast.
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:caney/caney.dart';
 import 'package:flutter/semantics.dart';
@@ -229,7 +230,7 @@ void main() {
       },
     );
 
-    testWidgets('the platform authenticator is the stub off the web', (
+    testWidgets('the platform authenticator is not available on Linux', (
       tester,
     ) async {
       expect(PasskeyAuthenticator.platform.available, isFalse);
@@ -237,7 +238,7 @@ void main() {
         PasskeyAuthenticator.platform.get(const PasskeyRequest(challenge: 'c')),
         throwsUnsupportedError,
       );
-    });
+    }, skip: !Platform.isLinux);
 
     testWidgets(
       'the button is off while a required field is empty, follows typing, and an empty press says nothing',
