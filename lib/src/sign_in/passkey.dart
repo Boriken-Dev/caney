@@ -22,13 +22,20 @@ class PasskeyRequest {
   /// outer `publicKey` of `CredentialRequestOptions`.
   ///
   /// Throws a [FormatException] naming a member that is not valid, or that the request says and this class does not carry
-  /// (a non-empty `extensions`, a credential's `transports`, any member not listed in the specification), never dropping it.
-  /// Only `hints` is ignored, being only hints. The message names members, never their values.
+  /// (a non-empty `extensions`, any member not listed in the specification), never dropping it. Only `hints` and a credential's
+  /// `transports` are ignored: to the specification both are hints. The message names members, never their values.
   factory PasskeyRequest.fromJson(Map<String, Object?> json) {
-    final options =
-        json['publicKey'] is Map<String, Object?> && json.length == 1
-        ? json['publicKey']! as Map<String, Object?>
-        : json;
+    var options = json;
+    if (json['publicKey'] case final Map<String, Object?> inner) {
+      for (final MapEntry(:key, :value) in json.entries) {
+        if (key != 'publicKey' && value != null) {
+          throw FormatException(
+            'The request has a member this app does not carry: $key.',
+          );
+        }
+      }
+      options = inner;
+    }
     const known = {
       'challenge',
       'timeout',
@@ -104,13 +111,6 @@ class PasskeyRequest {
       if (entry['type'] != 'public-key') {
         throw FormatException(
           'allowCredentials[$index] has a type other than public-key.',
-        );
-      }
-      final transports = entry['transports'];
-      if (transports != null &&
-          (transports is! List || transports.isNotEmpty)) {
-        throw FormatException(
-          'allowCredentials[$index] has transports, which this app does not carry.',
         );
       }
       final id = entry['id'];

@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   backend, after "start again" or after the time is up. It keeps no secret.
 - `SignInMethodKind.proxy` (id `proxy`), `SignInCallbacks.proxy` and the screen's panel for it, shown as `certificate` is.
 - `PasskeyRequest.fromJson` and `PasskeyAssertion.toJson`: WebAuthn's `PublicKeyCredentialRequestOptionsJSON` and
-  `AuthenticationResponseJSON`. A request member the class does not carry (a non-empty `extensions`, `transports`) is a `FormatException`.
+  `AuthenticationResponseJSON`. A request member the class does not carry (a non-empty `extensions`) is a `FormatException`.
 - `SignInStrings`: the words of the new panels and notices, `refusal` (English words for each refusal and method), the proxy and method
   words, and `copyWith`.
 - `WebWindowFallback.app`: returned when the app's `viewsReason` option refuses views on the page (such as `"app"`).

@@ -135,8 +135,8 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   the request, and posts what it chooses of the assertion. The two WebAuthn conversions are `PasskeyRequest.fromJson(Map<String, Object?>)`
   (`PublicKeyCredentialRequestOptionsJSON`, with or without the outer `publicKey`) and `PasskeyAssertion.toJson()`
   (`AuthenticationResponseJSON`, `clientExtensionResults` empty, `userHandle` left out when null). `fromJson` throws a `FormatException`
-  naming a member that is invalid or that the class does not carry (a non-empty `extensions`, a credential's `transports`, a member the
-  specification does not list); only `hints` is ignored. The message names members, never values. A desktop request must name `rpId` (no page host to default to).
+  naming a member that is invalid or that the class does not carry (a non-empty `extensions`, a member the
+  specification does not list); only `hints` and a credential's `transports`, hints to the specification, are ignored. The message names members, never values. A desktop request must name `rpId` (no page host to default to).
   `PasskeyRequest.origin` (default `https://<rpId>`) is the origin Windows' `clientDataJSON` states, the one the server expects; the
   browser and macOS state their own. `timeout` is honoured on the web and Windows (60 s when null there), not on macOS.
   macOS needs the app's Associated Domains entitlement `webcredentials:<rpId>` and the relying party's `apple-app-site-association`

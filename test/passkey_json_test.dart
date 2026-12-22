@@ -76,6 +76,44 @@ void main() {
       expect(request.timeout, isNull);
     });
 
+    test(
+      'reads what a server sends for a credential whose transports it knows',
+      () {
+        final request = PasskeyRequest.fromJson({
+          'publicKey': _options(
+            more: {
+              'allowCredentials': [
+                {
+                  'type': 'public-key',
+                  'id': _credential,
+                  'transports': ['internal', 'hybrid', 'a-new-one'],
+                },
+              ],
+            },
+          ),
+        });
+        expect(request.allowCredentials, [_credential]);
+      },
+    );
+
+    test('a member the class does not carry is refused, by name', () {
+      expect(
+        () =>
+            PasskeyRequest.fromJson(_options(more: {'attestation': 'direct'})),
+        _refuses('attestation'),
+      );
+    });
+
+    test('a member beside publicKey is named, not publicKey', () {
+      expect(
+        () => PasskeyRequest.fromJson({
+          'publicKey': _options(),
+          'mediation': 'conditional',
+        }),
+        _refuses('mediation', without: ['publicKey']),
+      );
+    });
+
     test('members that are null are absent', () {
       final request = PasskeyRequest.fromJson({
         'challenge': _challenge,
@@ -121,27 +159,6 @@ void main() {
           ),
         }),
         _refuses('largeBlob'),
-      );
-    });
-
-    test('a member the class does not carry is refused, by name', () {
-      expect(
-        () =>
-            PasskeyRequest.fromJson(_options(more: {'attestation': 'direct'})),
-        _refuses('attestation'),
-      );
-      expect(
-        () => PasskeyRequest.fromJson({
-          'allowCredentials': [
-            {
-              'type': 'public-key',
-              'id': _credential,
-              'transports': ['usb'],
-            },
-          ],
-          'challenge': _challenge,
-        }),
-        _refuses('transports'),
       );
     });
 
