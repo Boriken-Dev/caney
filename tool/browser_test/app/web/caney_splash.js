@@ -1,4 +1,4 @@
-// The splash of a page built with caney: follows the stages flutter_bootstrap.js reports and goes away at the app's first frame.
+// The splash of a page built with caney: follows the stages caney_bootstrap.js reports and goes away at the app's first frame.
 (function () {
   var splash = document.getElementById("caney-splash");
   if (!splash) return;

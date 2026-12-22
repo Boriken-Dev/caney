@@ -11,6 +11,7 @@ WebWindowFallback? webFallbackFor({
     return switch (pageReason) {
       'engine' => WebWindowFallback.engine,
       'frame' => WebWindowFallback.frame,
+      'app' => WebWindowFallback.app,
       _ => WebWindowFallback.start,
     };
   }

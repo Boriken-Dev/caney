@@ -22,7 +22,7 @@ void main() {
     });
 
     test('is what the page says when it started no views', () {
-      for (final reason in ['engine', 'frame']) {
+      for (final reason in ['engine', 'frame', 'app']) {
         expect(
           _reason(multiView: false, page: reason),
           WebWindowFallback.values.byName(reason),
@@ -66,7 +66,7 @@ void main() {
       windows.dispose();
     });
 
-    for (final reason in ['engine', 'frame', 'start', 'windowing']) {
+    for (final reason in ['engine', 'frame', 'start', 'windowing', 'app']) {
       testWidgets(
         '$reason: open from a click returns null, sets lastRefusal unavailable, and exposes the reason',
         (tester) async {

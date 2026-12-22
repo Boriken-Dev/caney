@@ -28,7 +28,7 @@ abstract final class WindowsHost {
 
   /// Starts [app] with its windows: the engine's one view is the main window, or [mainWindow] is one the app makes.
   ///
-  /// In a browser started in multi-view mode (`tool/web/flutter_bootstrap.js`) the page's own view is added by the bootstrap and
+  /// In a browser started in multi-view mode (`tool/web/caney_bootstrap.js`) the page's own view is added by the bootstrap and
   /// drawn with `runWidget`, and every other window is another view of the running app; elsewhere the page is one view.
   static void run(Widget app, {MainWindow? mainWindow}) {
     WidgetsFlutterBinding.ensureInitialized();
