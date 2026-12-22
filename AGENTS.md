@@ -639,8 +639,9 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 39 of 39 measurable cases pass, 3 IME
     composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 10 of 10; `first_paint.mjs`
     6 of 6).
-    A field that gets the focus back after the person was in the other window has its whole text selected in Firefox, so the next key
-    replaces the text (the case asks only that the key arrives); not fixed.
+    A field of one line that gets the focus back after the person was in the other window may have its whole text selected there, so the
+    next key replaces it: Flutter's own rule for such a field on the web and the desktop (`EditableText.selectAllOnFocus`), never for a
+    field of several lines.
   - WebKit: Safari 18.6 on macOS 15.7 (x86_64, a virtual machine with no Metal), headed, driven through `safaridriver` from a script
     run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 26 of 26 measurable cases pass, 16 are not
     measurable (3 input method composition, which WebDriver classic has no command for: an Option+E key reaches the page as the plain
@@ -755,3 +756,5 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - A paste or a drag target is dispatched on a node of the document it is made in; the opener's `document.activeElement` follows the window focused last (a shim), so a test that dispatches on it may reach a pop-up.
 - A window's `builder` runs in the window's own view, below the app's `ViewAnchor`: it sees what is above the app (`AppWindows`),
   not the app's own `MaterialApp` or `WidgetsApp`.
+- A message for the person in a window (a snack bar) is shown by a messenger inside that window's builder: the page's `ScaffoldMessenger` shows it
+  on the page only.
