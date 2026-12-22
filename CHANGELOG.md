@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `package:caney/look.dart` (also in `caney.dart`): `LookTokens`, a `ThemeExtension` of the semantic colours (`bg`, `surface`, `raised`, `border`, `text`, `muted`, `accent`, `onAccent`, `success`, `warning`, `danger`), `radius`, `controlRadius`, `gap`, `padding` and `density`, with `fromScheme`, `of(context)`, `copyWith`, `lerp` and value equality. `package:caney/testing.dart`: `checkContrast` names each pair below 4.5:1.
+
 - `AppWindows.attended`, a `ValueListenable<bool>`: whether any window of the app, the main one included, has the keyboard focus.
 - `package:caney/window_files.dart` (also in `caney.dart`): files and links from any window.
   - `FileDropArea` and `FilePasteArea` take files dropped or pasted in the document of the window they are drawn in and look it up again when they

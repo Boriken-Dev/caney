@@ -238,6 +238,37 @@ class SignInFlow extends StatefulWidget {
 - Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
   `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
 
+## Look
+
+`package:caney/look.dart` (also in `caney.dart`): one set of semantic theme values that a shell, widgets and an app's own theme draw from.
+
+```dart
+@immutable
+final class LookTokens extends ThemeExtension<LookTokens> {
+  const LookTokens({
+    required Color bg, surface, raised, border, text, muted, accent, onAccent, success, warning, danger,
+    double radius = 12, controlRadius = 8, gap = 16, padding = 12,
+    VisualDensity? density,                  // null reads as VisualDensity.adaptivePlatformDensity
+  });
+  factory LookTokens.fromScheme(ColorScheme scheme);
+  static LookTokens of(BuildContext context);   // the theme's own extension, else fromScheme of its colour scheme
+  LookTokens copyWith({...}); LookTokens lerp(LookTokens? other, double t); // == and hashCode by value
+}
+List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, not in caney.dart
+```
+
+- `fromScheme`: `bg` is `surface`, `surface` is `surfaceContainerLow`, `raised` is `surfaceContainerHigh`, `border` is `outlineVariant`,
+  `text` is `onSurface`, `muted` is `onSurfaceVariant`, `accent` is `primary`, `onAccent` is `onPrimary`, `danger` is `error`. `success` and
+  `warning` are a fixed green and amber chosen by the scheme's brightness (`#1B6B2F` and `#8A4F00` on light, `#7FD68F` and `#F2B866` on dark),
+  since no scheme role means them and `tertiary` and `secondary` miss 4.5:1 on some seeds.
+- No text styles: they stay in the `TextTheme`.
+- `checkContrast` gives one line per pair below 4.5:1 (WCAG 2 relative luminance, `contrastRatio`), empty when all pass: `text` and `muted`
+  on `bg`, `surface` and `raised`; `onAccent` on `accent`; `success`, `warning` and `danger` as text on `bg` and `surface`. `fromScheme` of a
+  light and a dark `ColorScheme.fromSeed` passes for the seeds tested.
+- An app or a widget package adds its own `ThemeExtension` built from these (`LookTokens.of(context)`), and never a second set of colours.
+- A `ThemeExtension` must come from `package:material_ui/material_ui.dart`, as the `Theme` and `ColorScheme` do: one from
+  `package:flutter/material.dart` is a different type that a `material_ui` theme does not hold, so `LookTokens.of` would not find it.
+
 ## Files and links
 
 `package:caney/window_files.dart` (also in `caney.dart`): take files dropped or pasted, ask for files, open a link and save a file, from the page
