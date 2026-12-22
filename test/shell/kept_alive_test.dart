@@ -154,7 +154,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(_state(tester).controller.value, frozen);
     expect(
-      TickerMode.of(tester.element(find.byType(_Counter, skipOffstage: false))),
+      TickerMode.valuesOf(tester.element(find.byType(_Counter))).enabled,
       isFalse,
     );
     expect(SchedulerBinding.instance.hasScheduledFrame, isFalse);
