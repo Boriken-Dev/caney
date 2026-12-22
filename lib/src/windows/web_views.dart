@@ -404,6 +404,8 @@ final class _ResolutionQuery {
 
   void _add(JSAny listener, bool capture, bool once) {
     if (_find(listener, capture) >= 0) return;
+    // Nobody was told of a change while it had no listener, so what is said next is a change from now.
+    if (_listeners.isEmpty) _last = matches;
     _listeners.add((listener, capture, once));
     _nativeAdd.callAsFunction(
       target,

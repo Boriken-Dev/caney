@@ -533,6 +533,19 @@ async function allowed(c) {
     same(await opener.run("window.__held.map((query) => query.matches)"), [true, true, true, true, false], "matches, read now");
   });
 
+  await check("matchMedia: a query listened to only after the ratio changed hears the change back", async () => {
+    await use(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    await opener.run("window.__late = matchMedia('(resolution: 1dppx)'); window.__lateSeen = []; void 0");
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await opener.run("window.__late.addEventListener('change', (event) => window.__lateSeen.push(event.matches)); void 0");
+    await use(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    same(await opener.run("window.__lateSeen"), [true], "what it heard");
+    await opener.run("window.__late = null; window.__lateSeen = null; void 0");
+  });
+
   await check("matchMedia: a hundred switches between two windows leave no more queries held than before", async () => {
     const held = async () => (await state()).ratioQueries;
     await opener.run("window.__held = null; window.__seen = null");

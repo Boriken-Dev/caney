@@ -231,7 +231,7 @@ double contrastRatio(Color a, Color b);
 - A pop-up closed by the person, `handle.close()` and the opener's `pagehide` all end the window: `onClosed` runs once, the view
   is removed in the frame after its widget left the tree, and the opener's `pagehide` closes every pop-up.
 - Wasm: windows, the pop-up view, the page's reasons and the first paint were run on `flutter build web --release --wasm` (Skwasm) in
-  Chrome 159 on Windows: `popup_view.mjs` 34 ok, `views_reason.mjs` 7 ok, `first_paint.mjs` 6 ok, the same as the JavaScript build (Chrome and
+  Chrome 159 on Windows: `popup_view.mjs` 34 of 34, `views_reason.mjs` 7 of 7, `first_paint.mjs` 6 of 6, the same as the JavaScript build then (Chrome and
   Edge 159: 34, 7 and 6). Nothing was found not to work. Windows and documents are compared as JavaScript objects (`===`, `sameObject`), so
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge.
