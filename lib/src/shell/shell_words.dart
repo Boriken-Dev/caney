@@ -1,0 +1,31 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Every word the shell shows or says to a screen reader, in English.
+///
+/// An app replaces them by extending the class and overriding what it translates or rewords, and
+/// putting the result in a [ShellWordsScope] above the shell.
+class ShellWords {
+  const ShellWords();
+
+  /// The words in scope at [context], else the English ones.
+  static ShellWords of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShellWordsScope>()?.words ??
+      const ShellWords();
+
+  /// The rail's name for a screen reader.
+  String get sections => 'Sections';
+
+  /// What a badge on an entry says: [count] things need a look.
+  String badge(int count) => '$count new';
+}
+
+/// Gives the widgets below it [words].
+class ShellWordsScope extends InheritedWidget {
+  const ShellWordsScope({super.key, required this.words, required super.child});
+
+  final ShellWords words;
+
+  @override
+  bool updateShouldNotify(ShellWordsScope oldWidget) =>
+      words != oldWidget.words;
+}

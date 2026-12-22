@@ -1,0 +1,6 @@
+/// The pieces a shell is built from: sections and their rail, splits, a layout that is remembered, a
+/// command palette, shortcuts and notices. Data and callbacks only; the app fills the slots.
+library;
+
+export 'src/shell/shell_look.dart';
+export 'src/shell/shell_words.dart';
