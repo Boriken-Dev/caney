@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'passkey_codec.dart' show decodeBase64Url;
 import 'passkey_stub.dart'
     if (dart.library.js_interop) 'passkey_web.dart'
     if (dart.library.io) 'passkey_io.dart'
@@ -16,6 +17,118 @@ class PasskeyRequest {
     this.timeout,
     this.origin,
   });
+
+  /// Reads WebAuthn's `PublicKeyCredentialRequestOptionsJSON` (what a server's WebAuthn library sends), with or without the
+  /// outer `publicKey` of `CredentialRequestOptions`.
+  ///
+  /// Throws a [FormatException] naming a member that is not valid, or that the request says and this class does not carry
+  /// (a non-empty `extensions`, a credential's `transports`, any member not listed in the specification), never dropping it.
+  /// Only `hints` is ignored, being only hints. The message names members, never their values.
+  factory PasskeyRequest.fromJson(Map<String, Object?> json) {
+    final options =
+        json['publicKey'] is Map<String, Object?> && json.length == 1
+        ? json['publicKey']! as Map<String, Object?>
+        : json;
+    const known = {
+      'challenge',
+      'timeout',
+      'rpId',
+      'allowCredentials',
+      'userVerification',
+      'hints',
+      'extensions',
+    };
+    for (final name in options.keys) {
+      if (!known.contains(name)) {
+        throw FormatException(
+          'The request has a member this app does not carry: $name.',
+        );
+      }
+    }
+    final extensions = options['extensions'];
+    if (extensions != null) {
+      if (extensions is! Map) {
+        throw const FormatException(
+          'The request\'s extensions is not an object.',
+        );
+      }
+      if (extensions.isNotEmpty) {
+        throw FormatException(
+          'The request asks for extensions this app does not carry: ${extensions.keys.join(', ')}.',
+        );
+      }
+    }
+    final challenge = options['challenge'];
+    if (challenge is! String || !_isBase64Url(challenge)) {
+      throw const FormatException(
+        'The request\'s challenge is missing or is not base64url.',
+      );
+    }
+    final timeout = options['timeout'];
+    if (timeout != null && timeout is! int) {
+      throw const FormatException(
+        'The request\'s timeout is not a whole number of milliseconds.',
+      );
+    }
+    final rpId = options['rpId'];
+    if (rpId != null && rpId is! String) {
+      throw const FormatException('The request\'s rpId is not a string.');
+    }
+    final verification = options['userVerification'];
+    if (verification != null &&
+        verification != 'required' &&
+        verification != 'preferred' &&
+        verification != 'discouraged') {
+      throw const FormatException(
+        'The request\'s userVerification is not required, preferred or discouraged.',
+      );
+    }
+    final allow = options['allowCredentials'];
+    if (allow != null && allow is! List) {
+      throw const FormatException(
+        'The request\'s allowCredentials is not a list.',
+      );
+    }
+    final ids = <String>[];
+    for (final (index, entry) in ((allow as List?) ?? const []).indexed) {
+      if (entry is! Map) {
+        throw FormatException('allowCredentials[$index] is not an object.');
+      }
+      for (final name in entry.keys) {
+        if (name != 'type' && name != 'id' && name != 'transports') {
+          throw FormatException(
+            'allowCredentials[$index] has a member this app does not carry: $name.',
+          );
+        }
+      }
+      if (entry['type'] != 'public-key') {
+        throw FormatException(
+          'allowCredentials[$index] has a type other than public-key.',
+        );
+      }
+      final transports = entry['transports'];
+      if (transports != null &&
+          (transports is! List || transports.isNotEmpty)) {
+        throw FormatException(
+          'allowCredentials[$index] has transports, which this app does not carry.',
+        );
+      }
+      final id = entry['id'];
+      if (id is! String || !_isBase64Url(id)) {
+        throw FormatException(
+          'allowCredentials[$index] has an id that is missing or not base64url.',
+        );
+      }
+      ids.add(id);
+    }
+    return PasskeyRequest(
+      challenge: challenge,
+      rpId: rpId as String?,
+      allowCredentials: ids,
+      userVerification: (verification as String?) ?? 'preferred',
+      timeout: timeout == null ? null : Duration(milliseconds: timeout as int),
+    );
+  }
 
   final String challenge;
 
@@ -52,6 +165,29 @@ class PasskeyAssertion {
   final String clientDataJson;
   final String signature;
   final String? userHandle;
+
+  /// WebAuthn's `AuthenticationResponseJSON`, which a server's WebAuthn library reads; encode it with `jsonEncode`.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'rawId': rawId,
+    'response': {
+      'clientDataJSON': clientDataJson,
+      'authenticatorData': authenticatorData,
+      'signature': signature,
+      'userHandle': ?userHandle,
+    },
+    'clientExtensionResults': <String, Object?>{},
+    'type': 'public-key',
+  };
+}
+
+bool _isBase64Url(String value) {
+  try {
+    decodeBase64Url(value);
+    return true;
+  } on FormatException {
+    return false;
+  }
 }
 
 /// The person dismissed the prompt, or the authenticator held no credential for the site.
