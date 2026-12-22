@@ -4,9 +4,11 @@ library;
 
 export 'src/shell/breakpoints.dart';
 export 'src/shell/command_palette.dart';
+export 'src/shell/frame.dart';
 export 'src/shell/kept_alive.dart';
 export 'src/shell/layout.dart';
 export 'src/shell/notices.dart';
+export 'src/shell/panels.dart';
 export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';
 export 'src/shell/shell_look.dart';

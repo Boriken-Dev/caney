@@ -1,0 +1,389 @@
+// The frame's panels: placement by width unless the person pinned one, the layout controls, a part that takes the work area and gives
+// it back to the pixel, the body kept between side, sheet and full screen, and a window opened in the click that falls back, gives the
+// room back, has its own notices and comes back as it was.
+import 'package:caney/caney.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'frame_support.dart';
+
+ShellLayout _layout([LayoutStore? store]) {
+  final layout = ShellLayout(store: store);
+  addTearDown(layout.dispose);
+  return layout;
+}
+
+ShellPanel _panel(String name, {double size = 360}) => ShellPanel(
+  title: 'Panel $name',
+  size: size,
+  windowTitle: 'The $name window',
+  windowSize: const Size(500, 600),
+  body: (_) => Counter(name),
+);
+
+Widget _frame(ShellLayout layout) => ShellFrame(
+  sections: threeSections(),
+  layout: layout,
+  right: _panel('right'),
+  bottom: _panel('bottom', size: 200),
+  dock: const SizedBox(height: 40, child: Text('dock')),
+);
+
+Rect _rectOf(WidgetTester tester, String name) => tester.getRect(
+  find.byWidgetPredicate((w) => w is Counter && w.name == name),
+);
+
+Finder _barrier() => find.byWidgetPredicate(
+  (w) => w is ModalBarrier && w.color != null && w.dismissible,
+);
+
+const _words = ShellWords();
+
+/// The panel as the frame draws it: its header and body.
+final _panelView = find.byWidgetPredicate(
+  (w) => w.runtimeType.toString() == '_PanelView',
+);
+
+void main() {
+  group('placement', () {
+    testWidgets('by width: side at 1300, sheet at 1000, full screen at 800', (
+      tester,
+    ) async {
+      for (final width in <double>[1300.0, 1000, 800]) {
+        setSize(tester, width);
+        final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+        await tester.pumpWidget(host(_frame(layout)));
+        await tester.pumpAndSettle();
+        final main = _rectOf(tester, 'a');
+        final panel = tester.getRect(
+          find.ancestor(of: find.text('Panel right'), matching: _panelView),
+        );
+        switch (width) {
+          case 1300:
+            expect(panel.left, greaterThan(main.right));
+            expect(panel.width, 360);
+            expect(_barrier(), findsNothing);
+          case 1000:
+            expect(panel.overlaps(main), isTrue, reason: 'over the main view');
+            expect(panel.right, 1000);
+            expect(panel.width, 360);
+            expect(_barrier(), findsOneWidget);
+          default:
+            expect(panel, const Rect.fromLTWH(0, 0, 800, 800));
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('the bottom panel lies under the main view', (tester) async {
+      setSize(tester, 1300);
+      final layout = _layout()..setPanelOpen(PanelSlot.bottom, true);
+      await tester.pumpWidget(host(_frame(layout)));
+      final main = _rectOf(tester, 'a');
+      final bottom = _rectOf(tester, 'bottom');
+      expect(bottom.top, greaterThan(main.bottom));
+      expect(bottom.bottom, lessThanOrEqualTo(800 - 40));
+    });
+
+    testWidgets('a pinned placement goes over the width, and is remembered', (
+      tester,
+    ) async {
+      setSize(tester, 1300);
+      final store = MemoryLayoutStore();
+      final layout = _layout(store)..setPanelOpen(PanelSlot.right, true);
+      await tester.pumpWidget(host(_frame(layout)));
+      await tester.tap(find.byTooltip(_words.panelPlace));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_words.panelPlacement(PanelPlacement.sheet)));
+      await tester.pumpAndSettle();
+      expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.sheet);
+      expect(_barrier(), findsOneWidget);
+      await layout.flush();
+      expect(store.kept, contains('sheet'));
+      await tester.tap(find.byTooltip(_words.panelPlace));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_words.panelPlacement(null)));
+      await tester.pumpAndSettle();
+      expect(layout.panelPlacement(PanelSlot.right), isNull);
+      expect(_barrier(), findsNothing);
+    });
+
+    testWidgets('the close control closes the panel', (tester) async {
+      setSize(tester, 1300);
+      final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+      await tester.pumpWidget(host(_frame(layout)));
+      final handle = tester.ensureSemantics();
+      expect(
+        tester.getSemantics(find.byTooltip(_words.panelClose)),
+        isSemantics(
+          label: _words.panelClose,
+          isButton: true,
+          hasTapAction: true,
+          isFocusable: true,
+          hasEnabledState: true,
+          isEnabled: true,
+        ),
+      );
+      handle.dispose();
+      await tester.tap(find.byTooltip(_words.panelClose));
+      await tester.pumpAndSettle();
+      expect(layout.panelOpen(PanelSlot.right), isFalse);
+      expect(find.text('Panel right'), findsNothing);
+    });
+
+    testWidgets(
+      'the body keeps its state between side, sheet and full screen',
+      (tester) async {
+        setSize(tester, 1300);
+        final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+        await tester.pumpWidget(host(_frame(layout)));
+        await tester.tap(find.byKey(const ValueKey('right button')));
+        await tester.pump();
+        final state = counter(tester, 'right');
+        for (final placement in [
+          PanelPlacement.sheet,
+          PanelPlacement.fullScreen,
+          PanelPlacement.side,
+          null,
+        ]) {
+          layout.setPanelPlacement(PanelSlot.right, placement);
+          await tester.pumpAndSettle();
+          expect(counter(tester, 'right'), same(state), reason: '$placement');
+        }
+        for (final width in <double>[1000.0, 800, 1300]) {
+          setSize(tester, width);
+          await tester.pumpAndSettle();
+          expect(counter(tester, 'right'), same(state), reason: 'at $width');
+        }
+        expect(state.count, 1);
+      },
+    );
+  });
+
+  group('PanelFocus', () {
+    testWidgets(
+      'one part takes the work area and leaving gives back the sizes to the pixel; not remembered',
+      (tester) async {
+        setSize(tester, 1400, 900);
+        final store = MemoryLayoutStore();
+        final layout = _layout(store)
+          ..setPanelOpen(PanelSlot.right, true)
+          ..setPanelOpen(PanelSlot.bottom, true);
+        await tester.pumpWidget(host(_frame(layout)));
+        await tester.pumpAndSettle();
+        final dividers = find.byType(ResizeDivider);
+        await tester.drag(dividers.at(1), const Offset(-37.5, 0));
+        await tester.pumpAndSettle();
+        Map<String, Rect> rects() => {
+          'side': tester.getRect(find.byType(SidePane)),
+          'main': _rectOf(tester, 'a'),
+          'right': _rectOf(tester, 'right'),
+          'bottom': _rectOf(tester, 'bottom'),
+        };
+        final before = rects();
+        expect(before['right']!.width, isNot(360));
+
+        final work = Rect.fromLTRB(
+          before['side']!.left,
+          before['side']!.top,
+          before['right']!.right,
+          before['bottom']!.bottom,
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text('Panel right'),
+              matching: _panelView,
+            ),
+            matching: find.byTooltip(_words.panelFocus),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final frame = ShellFrame.of(tester.element(find.byType(SidePane)));
+        expect(frame.focus, PanelFocus.right);
+        final panel = tester.getRect(
+          find.ancestor(of: find.text('Panel right'), matching: _panelView),
+        );
+        expect(panel, work);
+        expect(
+          find.byKey(const ValueKey('a button')).hitTestable(),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('bottom button')).hitTestable(),
+          findsNothing,
+        );
+        final main = counter(tester, 'a');
+        await tester.tap(find.byTooltip(_words.panelRestore));
+        await tester.pumpAndSettle();
+        expect(frame.focus, PanelFocus.none);
+        expect(rects(), before);
+        expect(counter(tester, 'a'), same(main));
+
+        for (final part in [PanelFocus.main, PanelFocus.bottom]) {
+          ShellFrame.of(tester.element(find.byType(SidePane))).setFocus(part);
+          await tester.pumpAndSettle();
+          final name = part == PanelFocus.main ? 'a' : 'bottom';
+          final rect = part == PanelFocus.main
+              ? _rectOf(tester, 'a')
+              : tester.getRect(
+                  find.ancestor(
+                    of: find.text('Panel bottom'),
+                    matching: _panelView,
+                  ),
+                );
+          expect(rect, work, reason: name);
+          ShellFrame.of(tester.element(find.byType(Counter).first))
+              .setFocus(PanelFocus.none);
+          await tester.pumpAndSettle();
+          expect(rects(), before, reason: 'after $name');
+        }
+        await layout.flush();
+        expect(store.kept, isNot(contains('focus')));
+      },
+    );
+  });
+
+  group('a window', () {
+    testWidgets('one that refuses: the panel falls back beside the main view', (
+      tester,
+    ) async {
+      setSize(tester, 1000);
+      final windows = FakeWindows(refusing: true);
+      addTearDown(windows.dispose);
+      final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+      await tester.pumpWidget(host(_frame(layout), windows: windows));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(_words.panelWindow));
+      await tester.pumpAndSettle();
+      expect(windows.asked, 1);
+      expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.side);
+      expect(_barrier(), findsNothing);
+      expect(
+        _rectOf(tester, 'right').left,
+        greaterThan(_rectOf(tester, 'a').right),
+      );
+    });
+
+    testWidgets(
+      'one that opens, in the click: the panel is drawn there, the room comes back, and it comes back as it was',
+      (tester) async {
+        setSize(tester, 1700, 800);
+        final windows = FakeWindows();
+        addTearDown(windows.dispose);
+        final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+        await tester.pumpWidget(hostWithWindows(_frame(layout), windows, 1300));
+        await tester.pumpAndSettle();
+        final mainBefore = _rectOf(tester, 'a');
+        final inFrame = counter(tester, 'right');
+        await tester.tap(find.byTooltip(_words.panelWindow));
+        expect(windows.asked, 1, reason: 'opened in the click, before a frame');
+        await tester.pumpAndSettle();
+        final window = windows.windows.single;
+        expect(window.request.title, 'The right window');
+        expect(window.request.size, const Size(500, 600));
+        expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.window);
+        final inWindow = find.descendant(
+          of: find.byKey(ValueKey('window ${window.id}')),
+          matching: find.byType(Counter),
+        );
+        expect(inWindow, findsOneWidget);
+        expect(
+          tester.state(inWindow),
+          isNot(same(inFrame)),
+          reason: 'built again in the window',
+        );
+        expect(
+          find.text('Panel right'),
+          findsOneWidget,
+          reason: 'the window only',
+        );
+        expect(
+          _rectOf(tester, 'a').right,
+          greaterThan(mainBefore.right + 300),
+          reason: 'the room is given back',
+        );
+
+        final windowNotices = ShellNotices.of(tester.element(inWindow));
+        final mainNotices = ShellNotices.of(
+          tester.element(find.byKey(const ValueKey('a button'))),
+        );
+        expect(windowNotices, isNot(same(mainNotices)));
+        windowNotices.show('In the window');
+        await tester.pump();
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('window ${window.id}')),
+            matching: find.text('In the window'),
+          ),
+          findsOneWidget,
+        );
+
+        window.close();
+        await tester.pumpAndSettle();
+        expect(layout.panelPlacement(PanelSlot.right), isNull);
+        expect(layout.panelOpen(PanelSlot.right), isTrue);
+        expect(_rectOf(tester, 'a'), mainBefore);
+
+        await tester.tap(find.byTooltip(_words.panelWindow));
+        await tester.pumpAndSettle();
+        final again = windows.windows.single;
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(ValueKey('window ${again.id}')),
+            matching: find.byTooltip(_words.panelBack),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(again.isClosed, isTrue);
+        expect(layout.panelPlacement(PanelSlot.right), isNull);
+
+        await tester.tap(find.byTooltip(_words.panelWindow));
+        await tester.pumpAndSettle();
+        final third = windows.windows.single;
+        layout.setPanelOpen(PanelSlot.right, false);
+        await tester.pumpAndSettle();
+        expect(third.isClosed, isTrue, reason: 'closing the panel closes it');
+        expect(find.text('Panel right'), findsNothing);
+      },
+    );
+
+    testWidgets('a panel remembered as a window opens none at start', (
+      tester,
+    ) async {
+      setSize(tester, 1300);
+      final windows = FakeWindows();
+      addTearDown(windows.dispose);
+      final store = MemoryLayoutStore()
+        ..kept = '{"panels":{"right":{"open":true,"placement":"window"}}}';
+      final layout = _layout(store);
+      await layout.load();
+      await tester.pumpWidget(host(_frame(layout), windows: windows));
+      await tester.pumpAndSettle();
+      expect(windows.asked, 0);
+      expect(
+        _rectOf(tester, 'right').left,
+        greaterThan(_rectOf(tester, 'a').right),
+      );
+      expect(find.byTooltip(_words.panelWindow), findsOneWidget);
+      expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.window);
+      setSize(tester, 1000);
+      await tester.pumpAndSettle();
+      expect(_barrier(), findsOneWidget, reason: 'as the width decides');
+      expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.window);
+      await tester.tap(find.byTooltip(_words.panelPlace));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_words.panelPlacement(PanelPlacement.side)));
+      await tester.pumpAndSettle();
+      expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.side);
+    });
+
+    testWidgets('no AppWindows: no window control', (tester) async {
+      setSize(tester, 1300);
+      final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+      await tester.pumpWidget(host(_frame(layout)));
+      expect(find.byTooltip(_words.panelWindow), findsNothing);
+      expect(find.byTooltip(_words.panelPlace), findsOneWidget);
+    });
+  });
+}

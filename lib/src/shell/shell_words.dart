@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'layout.dart' show PanelPlacement;
 import 'notices.dart' show NoticeKind;
 
 /// Every word the shell shows or says to a screen reader, in English.
@@ -61,6 +62,40 @@ class ShellWords {
   /// The palette's count of what matches, [count] commands.
   String paletteResults(int count) =>
       count == 1 ? '1 result' : '$count results';
+
+  /// The phone bar's entry that opens the sections it has no room for.
+  String get more => 'More';
+
+  /// What a screen reader calls the divider beside a side pane, the right panel and the bottom one.
+  String get resizeSide => 'Resize the side pane';
+  String get resizeRight => 'Resize the right panel';
+  String get resizeBottom => 'Resize the bottom panel';
+
+  /// The panel's button that sends it out to a window of its own.
+  String get panelWindow => 'Open in a window';
+
+  /// The window's button that brings the panel back into the main window.
+  String get panelBack => 'Back to the main window';
+
+  /// The panel's menu of placements.
+  String get panelPlace => 'Place the panel';
+
+  /// A placement in that menu; null is the one the window's width decides.
+  String panelPlacement(PanelPlacement? placement) => switch (placement) {
+    null => 'As the width decides',
+    PanelPlacement.side => 'Beside',
+    PanelPlacement.sheet => 'Over the page',
+    PanelPlacement.fullScreen => 'Full screen',
+    PanelPlacement.window => 'In a window',
+    PanelPlacement.hidden => 'Hidden',
+  };
+
+  /// The panel's button that gives it the whole work area, and the one that gives the area back.
+  String get panelFocus => 'Fill the work area';
+  String get panelRestore => 'Restore the layout';
+
+  /// The panel's close button.
+  String get panelClose => 'Close the panel';
 }
 
 /// Gives the widgets below it [words].
