@@ -5,16 +5,15 @@
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node views_reason.mjs
 //
-// The exit code is 1 when any item failed.
-import { spawn } from "node:child_process";
+// `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`) instead of Chrome or Edge over the DevTools protocol
+// (`cdp.mjs`). The exit code is 1 when any item failed.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Session } from "./cdp.mjs";
-
-const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir } = process.env;
+const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_DRIVER: driver = "cdp" } = process.env;
+const { launch } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
@@ -58,10 +57,10 @@ const watchdog = setTimeout(() => {
 
 const emptied = "window.caneyViewEngines = [];";
 const cases = [
-  { item: "a Chromium browser starts views: the page says views and the app reads none", expect: { reason: "views", multiView: true, fallback: null, available: true } },
+  { item: "a measured browser starts views: the page says views and the app reads none", expect: { reason: "views", multiView: true, fallback: null, available: true } },
   { item: "with the engine list emptied by the page, the browser starts without views, open refuses unavailable and the app reads engine", init: emptied, clickOpen: true, expect: { reason: "engine", multiView: false, fallback: "engine", available: false } },
   { item: "?caney_windows=views starts views whatever the list says", init: emptied, url: "/index.html?caney_windows=views", expect: { reason: "views", multiView: true, fallback: null, available: true } },
-  { item: "?caney_windows=copies is an ordinary address: a Chromium browser starts views", url: "/index.html?caney_windows=copies", expect: { reason: "views", multiView: true, fallback: null, available: true } },
+  { item: "?caney_windows=copies is an ordinary address: a measured browser starts views", url: "/index.html?caney_windows=copies", expect: { reason: "views", multiView: true, fallback: null, available: true } },
   { item: "in a frame, open refuses unavailable and the app reads frame", url: "/framed.html", framed: true, clickOpen: true, expect: { reason: "frame", multiView: false, fallback: "frame", available: false } },
   { item: "a bootstrap that does not start views, open refuses unavailable and the app reads start", variant: { bootstrapWithoutViews: true }, clickOpen: true, expect: { reason: null, multiView: false, fallback: "start", available: false } },
 ];
@@ -69,32 +68,17 @@ const cases = [
 const results = [];
 try {
   const profile = path.join(work, "profile");
-  chrome = spawn(browser, [
-    "--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
-    "--window-size=1000,720", "--no-sandbox", "about:blank",
-  ], { stdio: "ignore" });
-  let debug;
-  for (let i = 0; !debug && i < 600; i++) {
-    try {
-      debug = readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
-    } catch {
-      await sleep(100);
-    }
-  }
-  if (!debug) throw new Error("the browser did not start");
+  chrome = await launch({ path: browser, profile });
 
   for (const each of cases) {
     variant = each.variant ?? {};
     let record;
-    let target;
+    let page;
     try {
-      target = await (await fetch(`http://127.0.0.1:${debug}/json/new?about:blank`, { method: "PUT" })).json();
-      const page = new Session(target.webSocketDebuggerUrl);
-      await page.call("Page.enable");
-      await page.call("Runtime.enable");
-      await page.call("Page.bringToFront");
-      if (each.init) await page.call("Page.addScriptToEvaluateOnNewDocument", { source: each.init });
-      await page.call("Page.navigate", { url: `${origin}${each.url ?? "/index.html"}` });
+      page = await chrome.newPage();
+      await page.front();
+      if (each.init) await page.before(each.init);
+      await page.navigate(`${origin}${each.url ?? "/index.html"}`);
       const world = each.framed ? "document.querySelector('iframe').contentWindow" : "window";
       const read = `(() => { const w = ${world}; return JSON.stringify({ reason: w.caneyViewsReason ?? null, multiView: w.caneyMultiView ?? null, ready: typeof w.probeState === 'function' ? JSON.parse(w.probeState()).available : null, state: typeof w.probeState === 'function' ? JSON.parse(w.probeState()) : null }); })()`;
       const openRect = (state) => {
@@ -117,14 +101,13 @@ try {
       const got = { reason: seen.reason, multiView: seen.multiView, fallback: seen.state?.fallback ?? null, available: seen.state?.available ?? null };
       if (JSON.stringify(got) !== JSON.stringify(each.expect)) throw new Error(`expected ${JSON.stringify(each.expect)}, got ${JSON.stringify(got)}; console: ${page.logs.slice(-3).join(" // ")}`);
       if (each.clickOpen) {
-        const listTargets = async () => (await (await fetch(`http://127.0.0.1:${debug}/json/list`)).json()).filter((t) => t.type === "page");
-        const beforeTargets = (await listTargets()).length;
+        const beforeTargets = (await chrome.pageIds()).length;
         const rect = openRect(seen.state);
         const offset = each.framed ? JSON.parse(await page.run("(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return JSON.stringify({ x: r.left, y: r.top }); })()")) : { x: 0, y: 0 };
         const [x, y] = [offset.x + rect.x + rect.w / 2, offset.y + rect.y + rect.h / 2];
-        await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", clickCount: 1, buttons: 0 });
-        await page.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1, buttons: 1 });
-        await page.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1, buttons: 0 });
+        await page.pointer("move", x, y);
+        await page.pointer("down", x, y);
+        await page.pointer("up", x, y);
         let after = seen;
         const waitClick = Date.now() + 5000;
         while (Date.now() < waitClick) {
@@ -132,7 +115,7 @@ try {
           after = JSON.parse(await page.run(read));
           if ((after.state?.inline ?? 0) > 0 || (after.state?.windows?.length ?? 0) > 0) break;
         }
-        const afterTargets = (await listTargets()).length;
+        const afterTargets = (await chrome.pageIds()).length;
         if (afterTargets !== beforeTargets) throw new Error(`expected no second window, saw ${afterTargets} targets (was ${beforeTargets})`);
         if (after.state?.windows?.length !== 0) throw new Error(`expected no open handle, got ${JSON.stringify(after.state?.windows)}`);
         if (after.state?.inline !== 1) throw new Error(`expected open to fall back inline once, got inline=${after.state?.inline}`);
@@ -140,11 +123,10 @@ try {
         if (after.state?.fallback !== each.expect.fallback) throw new Error(`expected fallback ${each.expect.fallback}, got ${after.state?.fallback}`);
       }
       record = { item: each.item, ok: true };
-      page.close();
     } catch (error) {
       record = { item: each.item, ok: false, detail: String(error.message).slice(0, 700) };
     }
-    if (target) await fetch(`http://127.0.0.1:${debug}/json/close/${target.id}`).catch(() => {});
+    if (page) await chrome.closePage(page.id);
     results.push(record);
     console.log(`${record.ok ? "ok  " : "FAIL"} ${record.item}${record.detail ? `: ${record.detail}` : ""}`);
   }
@@ -154,7 +136,7 @@ try {
   console.log(`FAILED: ${error.stack ?? error}`);
 } finally {
   clearTimeout(watchdog);
-  chrome?.kill();
+  await chrome?.kill();
   server.close();
   await sleep(500);
   try {

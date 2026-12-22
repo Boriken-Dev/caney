@@ -226,12 +226,19 @@ final class _SpinnerState extends State<_Spinner>
   );
 }
 
-/// The paste key of a field that pastes for itself: the clipboard's text goes in at the end, and the key is handled.
+/// The copy and paste keys of a field that does both for itself: the field's text goes to the clipboard, or the clipboard's text goes
+/// in at the end, and the key is handled.
 KeyEventResult _paste(KeyEvent event, TextEditingController controller) {
   final keyboard = HardwareKeyboard.instance;
   if (event is! KeyDownEvent ||
-      event.logicalKey != LogicalKeyboardKey.keyV ||
       !(keyboard.isControlPressed || keyboard.isMetaPressed)) {
+    return KeyEventResult.ignored;
+  }
+  if (event.logicalKey == LogicalKeyboardKey.keyC) {
+    unawaited(Clipboard.setData(ClipboardData(text: controller.text)));
+    return KeyEventResult.handled;
+  }
+  if (event.logicalKey != LogicalKeyboardKey.keyV) {
     return KeyEventResult.ignored;
   }
   unawaited(
@@ -294,8 +301,8 @@ final class _PanelState extends State<_Panel> {
         decoration: BoxDecoration(
           border: Border.all(color: const Color(0xFF204060)),
         ),
-        // A field that pastes for itself reads the clipboard on the paste key and reports the key handled, as an app with its
-        // own composer does; the text field under it is the same as the others.
+        // A field that pastes for itself reads the clipboard on the paste key, and one that copies for itself writes it on the copy
+        // key, each reporting the key handled, as an app with its own composer does; the text field under it is the same as the others.
         child: Focus(
           canRequestFocus: false,
           skipTraversal: true,

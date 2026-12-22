@@ -26,11 +26,11 @@ function reached(stage) {
 // (caney's WindowsHost.run reads what this leaves in `window`). An app with a bootstrap of its own adds the `viewsReason` check
 // and the lines that set `caneyMultiView`, `caneyViewsReason`, `caneyMainView` and `caneyApp`.
 //
-// The shims a pop-up view needs lean on the engine's use of the opener's window and document, which was measured in Chromium only:
-// `measuredEngines` names the brands `navigator.userAgentData` reports for the browsers measured (Chrome and Edge both report
-// "Chromium"). A page may set `window.caneyViewEngines` before this script to name others; `?caney_windows=views` asks for views
-// in a browser that is not on the list.
-const measuredEngines = ["Chromium"];
+// The shims a pop-up view needs were measured in Chromium (Chrome, Edge) and Gecko (Firefox): `measuredEngines` names the
+// engines measured. Chromium reports "Chromium" through `navigator.userAgentData`; Gecko has no `userAgentData` and is recognised
+// by its own `window.mozInnerScreenX` getter and `-moz-orient` CSS property. A page may set `window.caneyViewEngines` before this
+// script to name others or drop one; `?caney_windows=views` asks for views in a browser that is not on the list.
+const measuredEngines = ["Chromium", "Gecko"];
 
 // Why this page starts no views, or null when it does. `caneyViewsReason` leaves it for the app (caney's WebWindowFallback):
 // "frame", "engine" (not on the list, or no `window.open`), else "views".
@@ -40,8 +40,11 @@ function viewsReason() {
   const asked = new URLSearchParams(location.search).get("caney_windows");
   if (asked === "views") return null;
   const engines = Array.isArray(window.caneyViewEngines) ? window.caneyViewEngines : measuredEngines;
-  const brands = navigator.userAgentData?.brands ?? [];
-  return brands.some((each) => engines.includes(each.brand)) ? null : "engine";
+  const brands = (navigator.userAgentData?.brands ?? []).map((each) => each.brand);
+  if (typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")) {
+    brands.push("Gecko");
+  }
+  return brands.some((each) => engines.includes(each)) ? null : "engine";
 }
 
 const settings = engineSettings();
