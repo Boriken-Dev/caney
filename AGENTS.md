@@ -393,7 +393,8 @@ class ShellLayout extends ChangeNotifier {
   held; `keep: true` at the end of the drag writes it, so a drag is written once, never per frame. `setScroll` never notifies and goes with the next write or `flush`.
   A width, size or scroll that is not finite or is negative is ignored. A call that changes nothing neither notifies nor writes.
 - Writes run one at a time, in order, each carrying the latest state; changes made during a write are coalesced into the next one. `flush` writes what is held and
-  completes when the writes are done. Nothing is written before `load` has finished, and a change made while it reads is the person's and wins over the text.
+  completes when the writes are done. Nothing is written before `load` has finished; a value set while it reads is the person's and wins over
+  the one in the text, and the rest of the text stands. A complete list of sections given meanwhile decides once it has been read.
 - A text that is not a layout is ignored, value by value: invalid JSON, another type, or a field of the wrong type leave the default for that field.
 - A store that throws is told to `onError` (read or write) and never thrown into a frame; the next change writes again.
 - Sections may be unknown when the text is read (a server's list arrives after the first frame). `section` is the remembered one while no list was given or while it is in the
@@ -424,7 +425,7 @@ class ShortcutTable {
 ```
 
 - The palette's field takes the focus. Every word typed must be in a label or detail (any case); a label equal to the text comes first, then labels that begin with it, the rest in the
-  given order. Up and Down choose (wrapping), the chosen row is brought into view and is `selected` to a screen reader; Enter (or the keyboard's done) runs it; Escape calls `onClose`. A
+  given order. Up and Down choose (wrapping), the chosen row is brought into view and is `selected` to a screen reader; Enter (or the keyboard's done) runs it; Escape calls `onClose`. While an input method composes a word these keys are its own. A
   choice calls `onClose` first, then `run`. A `source` is asked for the empty query when the palette opens and for each query after; it may answer at once or later, and the palette shows
   "searching" (no rows, Enter does nothing) until it answers; an answer to a query that is no longer the latest is dropped, and one that fails shows `ShellWords.paletteFailed`. A line under the
   field is a live region with the count, "nothing matches", "searching" or the failure. `showCommandPalette` shows it in a dialog near the top, closed by Escape, a click outside or a choice.

@@ -241,6 +241,68 @@ void main() {
       expect(layout.sideWidth('x'), 333);
     });
 
+    test('a change made while the text is being read leaves the rest of the text as it was', () async {
+      final store = _Store()..readGate = Completer<void>();
+      final other = _Store();
+      final seed = await _loaded(other);
+      seed
+        ..select('files')
+        ..setSideWidth('files', 310, keep: true)
+        ..setPanelOpen(PanelSlot.right, true);
+      await seed.flush();
+      store.text = other.text;
+
+      final layout = ShellLayout(store: store);
+      final reading = layout.load();
+      layout.setScroll('chats', 40);
+      layout.setSideWidth('chats', 200, keep: true);
+      store.readGate!.complete();
+      await reading;
+      await layout.flush();
+      expect(layout.section, 'files');
+      expect(layout.sideWidth('files'), 310);
+      expect(layout.panelOpen(PanelSlot.right), isTrue);
+      expect(layout.sideWidth('chats'), 200);
+      expect(layout.scroll('chats'), 40);
+      final again = ShellLayout(store: _Store()..text = store.text);
+      await again.load();
+      expect(again.sideWidth('files'), 310);
+      expect(again.sideWidth('chats'), 200);
+    });
+
+    test('a complete list that comes before the text does not replace the remembered section', () async {
+      final store = _Store()..readGate = Completer<void>();
+      final other = _Store();
+      (await _loaded(other)).select('b');
+      await Future<void>.delayed(Duration.zero);
+      store.text = other.text;
+
+      final layout = ShellLayout(store: store);
+      final reading = layout.load();
+      layout.knowSections(['a', 'b'], complete: true);
+      expect(layout.section, 'a');
+      store.readGate!.complete();
+      await reading;
+      expect(layout.section, 'b');
+    });
+
+    test('a complete list that comes before the text still replaces a section that is gone', () async {
+      final store = _Store()..readGate = Completer<void>();
+      final other = _Store();
+      (await _loaded(other)).select('gone');
+      await Future<void>.delayed(Duration.zero);
+      store.text = other.text;
+
+      final layout = ShellLayout(store: store);
+      final reading = layout.load();
+      layout.knowSections(['a', 'b'], complete: true);
+      store.readGate!.complete();
+      await reading;
+      await layout.flush();
+      expect(layout.section, 'a');
+      expect(store.writes.last, contains('"section":"a"'));
+    });
+
     test('a choice made while the text is being read wins, and is written after it', () async {
       final store = _Store()..readGate = Completer<void>();
       final other = _Store();

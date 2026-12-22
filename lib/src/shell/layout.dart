@@ -70,7 +70,10 @@ class ShellLayout extends ChangeNotifier {
   final _sections = <String, _Side>{};
   final _panels = <PanelSlot, _Panel>{};
 
-  bool _everChanged = false, _dirty = false, _disposed = false;
+  bool _dirty = false, _disposed = false;
+
+  // Whether the list of sections is whole, and whether the text is still being read: until it is, a list decides nothing.
+  bool _complete = false, _reading = false;
   Future<void>? _loading, _running;
 
   /// The section to show: the remembered one while it is in the list the app gave (or no list was
@@ -91,20 +94,26 @@ class ShellLayout extends ChangeNotifier {
 
   /// Tells the layout which sections the app has, in order. While [complete] is false more may
   /// come, and a remembered section that is not listed yet is kept. When it is true the list
-  /// decides: a remembered section that is not in it is replaced by the first one.
+  /// decides: a remembered section that is not in it is replaced by the first one, once the text
+  /// has been read if [load] is still reading it.
   void knowSections(List<String> ids, {bool complete = false}) {
     final before = section;
     _known = List.unmodifiable(ids);
-    var replaced = false;
-    if (complete && ids.isNotEmpty && !ids.contains(_section)) {
-      _section = ids.first;
-      replaced = true;
-    }
-    if (replaced) {
+    _complete = complete;
+    if (_settleSection()) {
       _touch(save: true);
     } else if (before != section) {
       _tell();
     }
+  }
+
+  /// Gives a section that a whole list does not have its first one; false when there is nothing to change.
+  bool _settleSection() {
+    if (_reading || !_complete || _known.isEmpty || _known.contains(_section)) {
+      return false;
+    }
+    _section = _known.first;
+    return true;
   }
 
   _Side? _side(String id) => _sections[id];
@@ -158,7 +167,7 @@ class ShellLayout extends ChangeNotifier {
     final side = _sideFor(id);
     if (side.scroll != offset) {
       side.scroll = offset;
-      _everChanged = _dirty = true;
+      _dirty = true;
     }
     if (keep) _save();
   }
@@ -206,7 +215,7 @@ class ShellLayout extends ChangeNotifier {
 
   /// Marks the state changed and tells the listeners; [save] writes it.
   void _touch({bool save = false}) {
-    _everChanged = _dirty = true;
+    _dirty = true;
     _tell();
     if (save) _save();
   }
@@ -215,30 +224,44 @@ class ShellLayout extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Reads what an earlier run kept. Values that are not readable are skipped; a change made
-  /// before the read finishes is the person's and is not replaced.
+  /// Reads what an earlier run kept. Values that are not readable are skipped; a value set before
+  /// the read finishes is the person's and is not replaced.
   Future<void> load() => _loading ??= _read();
 
   Future<void> _read() async {
     final store = _store;
     if (store == null) return;
+    _reading = true;
     String? text;
     try {
       text = await store.read();
     } on Object catch (error, stack) {
       onError?.call(error, stack);
-      return;
     }
-    if (text == null || _everChanged || _disposed) return;
-    final Object? json;
+    _reading = false;
+    if (_disposed) return;
+    final kept = _decode(text);
+    if (kept != null) {
+      // What was set meanwhile goes over what was kept.
+      final set = _toJson();
+      _apply(kept);
+      _apply(set);
+    }
+    if (_settleSection()) {
+      _touch(save: true);
+    } else if (kept != null) {
+      _tell();
+    }
+  }
+
+  static Map<Object?, Object?>? _decode(String? text) {
+    if (text == null) return null;
     try {
-      json = jsonDecode(text);
+      final json = jsonDecode(text);
+      return json is Map ? json : null;
     } on FormatException {
-      return;
+      return null;
     }
-    if (json is! Map) return;
-    _apply(json);
-    notifyListeners();
   }
 
   void _apply(Map<Object?, Object?> json) {

@@ -242,6 +242,35 @@ void main() {
       expect(log, ['closed', 'Close session']);
     });
 
+    testWidgets(
+      'Enter and the arrows belong to an input method while it is composing',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(_host(CommandPalette(items: _items(log))));
+        await tester.showKeyboard(_field);
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'open',
+            selection: TextSelection.collapsed(offset: 4),
+            composing: TextRange(start: 0, end: 4),
+          ),
+        );
+        await tester.pump();
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+        await _press(tester, LogicalKeyboardKey.enter);
+        expect(log, isEmpty);
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'open',
+            selection: TextSelection.collapsed(offset: 4),
+          ),
+        );
+        await tester.pump();
+        await _press(tester, LogicalKeyboardKey.enter);
+        expect(log, ['Open settings']);
+      },
+    );
+
     testWidgets('Enter with nothing matching runs nothing and does not close', (
       tester,
     ) async {

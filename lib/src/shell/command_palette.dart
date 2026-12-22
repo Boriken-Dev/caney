@@ -154,6 +154,8 @@ class _CommandPaletteState extends State<CommandPalette> {
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // An input method's own Enter, arrows and Escape while it composes a word.
+    if (_controller.value.isComposingRangeValid) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown) {
       _move(1);
