@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `tool/browser_test/window_calls.mjs` measures, in Chrome, Edge and Firefox, what a browser does with a `window.open`, a `target="_blank"`
+  link, a download and a file chooser made from a click in a page's view and in a pop-up's view, on the page's own window and document and
+  on the view's own: all four work from a view of the page itself; from a pop-up's view the three that need a click work only on the
+  pop-up's own window and document, and a download begins either way.
+- A page that cannot start says so. `caneyStart(options)` returns a promise that rejects with what failed in the chain it waits on (the
+  options, the loader, `initializeEngine`, `runApp`, `addView`) and dispatches `caney-load` with `detail` `failed`; it logs nothing, and
+  other scripts' failures are not its concern. The splash shows `data-text-failed` and a button with the words of `data-text-reload` that
+  loads the page again, with the bar gone; when nothing has arrived for `data-slow-seconds` (20, 0 for never) it shows
+  `data-text-slow` and the same button, and both go when the start goes on. A missing `main.dart.js` leaves the loader unsettled, so it
+  is only slow. `tool/browser_test/start_failure.mjs` runs the cases in Chrome, Edge and Firefox.
 - `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInSetup` and `SignInAnswer` (`SignInDone`, `SignInMore`, `SignInDenied`,
   `SignInHeld`): the app's half of a sign-in over a backend the product writes. The flow loads the offer; shows loading, "cannot reach
   the server" with a retry, "nothing set up" and "this app cannot use it" panels in the screen's look, each a live region; drops method
@@ -50,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   splash (the app's mark in a slot, light and dark colours as custom properties, reduced motion, a live region, no inline script or
   style) that steps through the loader's stages and goes at `flutter-first-frame`.
 - `tool/web/flutter_bootstrap.js` takes CanvasKit from the build's `canvaskit/` and the fallback fonts from `assets/fonts/fallback/`, under
-  the page's `<base href>`; Google's CDNs are opt-in with `<meta name="caney-engine-source" content="cdn">`.
+  the page's `<base href>`; Google's CDNs are opt-in with `caneyStart({ engineFiles: "cdn" })`; another value of `engineFiles` is an error naming it.
 - `tool/web/fallback_fonts.dart` puts the fallback fonts the engine asks for into a build from a folder the app names; it downloads nothing.
 - `servedBase()` in `package:caney/web.dart`: the document's base address as a folder, null off the web.
 - `tool/web/content_security_policy.txt`, the policy a page built with caney needs, and `tool/browser_test/first_paint.mjs`, which paints the

@@ -241,15 +241,23 @@ class SignInFlow extends StatefulWidget {
 - Start the engine in multi-view mode with `tool/web/caney_bootstrap.js` (loaded before `flutter_bootstrap.js` in `index.html`;
   copied with `dart run caney:web`) and call `caneyStart(options)` from `flutter_bootstrap.js`. It defines `window.caneyStart`
   alone and sets `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`,
-  `engine`, `frame`, `app`, or another reason from `viewsReason`). `caneyStart(options)` takes optional fields and throws an `Error`
-  naming any unknown option:
+  `engine`, `frame`, `app`, or another reason from `viewsReason`). `caneyStart(options)` takes optional fields and returns a promise (below); an unknown
+  option rejects it with an `Error` naming the option:
   - `viewsReason: () => string | null`: asked before caney's own checks; a reason means no views, null leaves the decision to them.
     `?caney_windows=views` does not pass over it.
   - `config: { ... }`: what the engine's loader and `initializeEngine` take (`canvasKitBaseUrl`, `fontFallbackBaseUrl`, ...), over
     what caney sets itself.
+  - `engineFiles: "build" | "cdn"`: where the engine's own files come from, `"build"` by default (see Engine files); another value is an
+    `Error` naming it. `config` goes over either.
   - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko"]`: Chromium by
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
     — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS).
+  The promise resolves when the app's view is added and rejects with what failed in the chain `caneyStart` waits on itself: the check of
+  the options, the loader, `initializeEngine`, `runApp`, `addView`. It also dispatches `caney-load` with `detail` `failed`, which the splash
+  shows, and logs nothing: an app that ignores the promise gets the browser's one report of an unhandled rejection, and one that handles
+  it, none. What other scripts do (`error`, `unhandledrejection` on the window) is not the app's and is not watched. A script that fails
+  to load never reaches the chain: the loader puts no error handler on its script tag, so a missing `main.dart.js` leaves it unsettled
+  (the splash's slow state covers it); a missing CanvasKit file rejects `initializeEngine` and fails the start.
   Without `caneyStart`, in an engine not on the list (Safari), in a frame, or when `viewsReason` returns a reason, the page is one
   view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
   the list (not in a frame, and not past `viewsReason`).
@@ -305,6 +313,19 @@ class SignInFlow extends StatefulWidget {
     composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
     6 of 6).
   - WebKit (Safari, and all iOS browsers): not measured; stopped by `engine` in `viewsReason`.
+  - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its
+    pop-up blocker on: a `window.open` with no click behind it returns null, one in a click on the same document opens a window).
+    The three browsers gave the same table. A `window.open`, a link with `target="_blank" rel="noopener"`, a download of a blob link and an
+    `<input type="file">` clicked, each made on the page's own window or document and on those of the clicked view's own window:
+
+    | click in a view of | `window.open`: page's / view's | link: page's / view's | download: page's / view's | file chooser: page's / view's |
+    | ------------------ | ------------------------------ | --------------------- | ------------------------- | ----------------------------- |
+    | the page           | opens / opens                  | opens / opens         | begins / begins           | opens / opens                 |
+    | a pop-up           | null / opens                   | nothing / opens       | begins / begins           | does not open / opens         |
+
+    A call that needs a click is the click's document's: the click in a pop-up's view gives its own window the activation, not the
+    page's, so `window.open`, a `target="_blank"` link or a file chooser made on the page's own window or document from there is refused.
+    Downloads begin either way. Not measured: a real person's blocker settings, a second download in a row (a browser may ask), WebKit.
   A headless browser reports every window focused, so the focus cases do not show whether an engine needs the focus shim, and
   fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Reading text copied
   on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
@@ -328,12 +349,22 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - **Progress.** The hint steps through the stages the loader reports: the app's script has arrived (40%), the engine runs (70%), the app's
   `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
   not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches
-  `caney-load` on the `window` with `detail` `script`, `engine` or `app`; the splash's `data-text-script`, `data-text-engine` and
+  `caney-load` on the `window` with `detail` `script`, `engine`, `app` or `failed`; the splash's `data-text-script`, `data-text-engine` and
   `data-text-app` attributes are the words shown at each (the block's own text before the first).
+- **Slow and failed.** On `failed` the splash sets `data-state="failed"` and shows the words of `data-text-failed` ("The app could not start.")
+  in its live region, drops the bar and shows a button with the words of `data-text-reload` ("Reload") that loads the page again; the
+  button takes the keyboard's focus only if nothing else of the page has it. When nothing has arrived for `data-slow-seconds` (20 by
+  default, 0 for never; each stage the bootstrap reports starts the count again) it sets `data-state="slow"` and shows the words of
+  `data-text-slow` ("The app is taking longer than usual to start.") and the same button; the bar stays, and both go, with the stage's
+  words back, when the start goes on. Slow is not a failure and stops nothing. `caney_splash.js` makes the button
+  (`.caney-splash-reload`); the words are the app's attributes, plain English where it gives none. Measured with
+  `tool/browser_test/start_failure.mjs` (15 cases) in Chrome 159, Edge 159 and Firefox 162.0.2: a missing CanvasKit file fails the start
+  and the splash says so; a missing or held-back `main.dart.js` is only slow; another script's unhandled rejection or error shows
+  nothing. Not measured: WebGL refused, `main()` throwing before the first frame.
 - **Engine files.** The bootstrap gives the loader and `initializeEngine` `canvasKitBaseUrl` = `canvaskit/` and `fontFallbackBaseUrl` =
   `assets/fonts/fallback/`, each resolved against `document.baseURI`, so under `<base href="/app/">` they are `/app/canvaskit/` and
-  `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `<meta name="caney-engine-source" content="cdn">` in the
-  page's `<head>`. Any other value, or none, is the build's files.
+  `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `caneyStart({ engineFiles: "cdn" })`. `"build"`, or no option, is the build's
+  files.
 - **Fallback fonts.** `flutter build web` ships `canvaskit/` but no `assets/fonts/fallback/`. The engine asks there, in the paths of Google's
   font host without its `/s/` (`notosans/v36/<name>.ttf`, `roboto/v32/<name>.woff2`); it asks only for a script the app's own fonts lack
   (a glyph of Japanese text, an emoji). `dart tool/web/fallback_fonts.dart --from <folder> --to build/web [--flutter <root>] [--strict]`
@@ -360,7 +391,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 
   `wasm-unsafe-eval` is for CanvasKit's WebAssembly; `'unsafe-inline'` for `<style>` elements only, since the engine writes its own
   `<style>` elements into the page (without it the browser refuses them and logs a violation, though the page still paints). Nothing of
-  Google's is needed. With `caney-engine-source` `cdn` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`
+  Google's is needed. With `engineFiles: "cdn"` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`
   (fallback fonts), so the policy must name them in the directives that load them (`script-src`, `connect-src`, `font-src`); only that the
   engine asks there is measured, not a full paint under such a policy. An app's own images, fonts and API belong in the matching
   directives. Measured in headless Chrome and Edge only.
@@ -375,5 +406,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - Flutter's windowing API is `@internal` and changes between commits. One file, `lib/src/windows/seam.dart`, imports it;
   `test/window_seam_test.dart` fails when another does. After a Flutter bump run `flutter test` and `tool/browser_test`.
 - `flutter test` runs with windowing on only when `FLUTTER_WINDOWING=true` (or `flutter config --enable-windowing`) is set.
+- A call that needs the person's click (`window.open`, a link with `target="_blank"`, a file chooser) from a view in a browser window is made
+  on that view's own window and document (`viewDocument(context)`, its `defaultView`), not on the page's own (`window`, `document`).
 - A window's `builder` runs in the window's own view, below the app's `ViewAnchor`: it sees what is above the app (`AppWindows`),
   not the app's own `MaterialApp` or `WidgetsApp`.

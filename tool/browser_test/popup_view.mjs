@@ -16,7 +16,7 @@
 // bootstrap does not start views in), and `CANEY_SHIMS_OFF` is the comma-separated names of the page-side shims to leave out
 // (`all`, or `types`, `focus`, `visibility`, `frames`, `keys`, `selection`, `ratio`).
 //
-// The page takes its fallback fonts from the CDN (`caney-engine-source`), since the build has none and the IME and paste items type
+// The page takes its fallback fonts from the CDN (`caneyStart({ engineFiles: "cdn" })`), since the build has none and the IME and paste items type
 // Japanese glyphs the app's own font lacks.
 //
 // `CANEY_OUT` writes the results as JSON. The exit code is 1 when any item failed.
@@ -35,14 +35,16 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
 const server = http.createServer((request, response) => {
   const name = decodeURIComponent(new URL(request.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
   const file = path.join(path.resolve(pageDir), name);
-  const body = file.startsWith(path.resolve(pageDir)) && existsSync(file) ? readFileSync(file) : null;
+  let body = file.startsWith(path.resolve(pageDir)) && existsSync(file) ? readFileSync(file) : null;
   if (!body) {
     response.writeHead(404).end();
     return;
   }
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
-  const head = '<meta name="caney-engine-source" content="cdn">' + (shimsOff ? `<script>window.caneyShimsOff = ${JSON.stringify(shimsOff.split(","))};</script>` : "");
-  response.end(name === "index.html" ? Buffer.from(body.toString("utf8").replace("<head>", `<head>${head}`)) : body);
+  const head = shimsOff ? `<script>window.caneyShimsOff = ${JSON.stringify(shimsOff.split(","))};</script>` : "";
+  if (name === "index.html") body = Buffer.from(body.toString("utf8").replace("<head>", `<head>${head}`));
+  if (name === "flutter_bootstrap.js") body = Buffer.from(body.toString("utf8").replace("caneyStart();", 'caneyStart({ engineFiles: "cdn" });'));
+  response.end(body);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;

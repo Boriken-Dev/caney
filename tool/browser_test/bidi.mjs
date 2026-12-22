@@ -157,6 +157,17 @@ class Page {
     await this.send("browsingContext.setViewport", { context: this.id, viewport: { width, height }, devicePixelRatio: scale });
   }
 
+  /** Counts (in `browser.choosers`) the file choosers the browser opens; not measurable where it has no `input.fileDialogOpened`. */
+  async watchFileChoosers() {
+    if (this.browser.chooserEvents) return;
+    try {
+      await this.send("session.subscribe", { events: ["input.fileDialogOpened"] });
+    } catch (error) {
+      throw new NotMeasurable(`this Firefox cannot report a file dialog: ${String(error.message).slice(0, 120)}`);
+    }
+    this.browser.chooserEvents = true;
+  }
+
   /** Runs [source] in every document of the page before its own script. */
   async before(source) {
     await this.send("script.addPreloadScript", { functionDeclaration: `() => { ${source} }`, contexts: [this.id] });
@@ -182,6 +193,9 @@ class Browser {
     this.pages = new Map();
     this.requestHandlers = new Map();
     this.canMinimize = true;
+    this.downloads = [];
+    this.choosers = 0;
+    this.chooserEvents = false;
     connection.listeners.push((method, params) => {
       if (method === "log.entryAdded") {
         const text = params.text ?? "";
@@ -190,6 +204,8 @@ class Browser {
         page?.logs.push(line);
         if (params.type !== "console") page?.entries.push(line);
       }
+      if (method === "browsingContext.downloadWillBegin") this.downloads.push(params.url);
+      if (method === "input.fileDialogOpened") this.choosers++;
       if (method === "network.beforeRequestSent" && params.isBlocked) {
         const decide = this.requestHandlers.get(params.context) ?? (() => "continue");
         const verdict = decide(params.request.url);
@@ -224,6 +240,16 @@ class Browser {
     const live = new Set(tree.contexts.map((each) => each.context));
     for (const id of [...this.pages.keys()]) if (!live.has(id)) this.pages.delete(id);
     return tree.contexts;
+  }
+
+  /** The pages open now, as `{ id, url }`. */
+  async listPages() {
+    return (await this.refresh()).map((each) => ({ id: each.context, url: each.url }));
+  }
+
+  /** Keeps the address of each download the browser starts in `downloads`; where the files go is the profile's setting. */
+  async watchDownloads() {
+    await this.connection.send("session.subscribe", { events: ["browsingContext.downloadWillBegin"] });
   }
 
   /** The ids of the pages open now, in the order the browser lists them. */
