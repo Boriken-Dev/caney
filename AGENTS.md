@@ -240,9 +240,9 @@ double contrastRatio(Color a, Color b);
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
 - Measured with `tool/browser_test` (headless):
-  - Chromium: Chrome and Edge on Windows (`cdp.mjs`: `popup_view.mjs` 39 of 39, `views_reason.mjs` 9 of 9, `first_paint.mjs`
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 39 of 39, `views_reason.mjs` 9 of 9, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
-  - Gecko: Firefox on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 36 of 36 measurable cases pass, 3 IME
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 36 of 36 measurable cases pass, 3 IME
     composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
     6 of 6).
   - WebKit (Safari, and all iOS browsers): not measured; stopped by `engine` in `viewsReason`.
@@ -289,7 +289,8 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - **`viewDocument(context)`.** `package:caney/web.dart` (also in `caney.dart`): `Object? viewDocument(BuildContext context)` (a
   `web.Document` on the web, `Object?` in the shared signature so desktop builds do not import `package:web`). The `ownerDocument`
   of `ui_web.views.getHostElement(View.of(context).viewId)`; null off the web. Listen on the view's own document (for `paste`,
-  `keydown` and the like), take it when the widget is mounted, and remove the listener when it goes.
+  `keydown` and the like), take it when the widget is mounted, and remove the listener when it goes. What a window's document gives is of that window's own
+  classes, so `isA<web.Node>()` is false for it: cast plainly.
 - **Content security policy.** `tool/web/content_security_policy.txt` is the policy of the test app, and the test app (`tool/browser_test/first_paint.mjs`)
   is served under `/some/prefix/` with it, with every request outside its origin blocked: it paints its first frame, the browser reports
   no violation and no request leaves the origin. In Chrome 159 and Edge 159:
