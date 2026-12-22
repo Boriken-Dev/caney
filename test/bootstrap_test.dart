@@ -28,12 +28,22 @@ void main() {
   group('the views check', () {
     final shipped = File('tool/web/flutter_bootstrap.js').readAsStringSync();
 
-    test('goes by a list of engines, not by the bare userAgentData', () {
-      expect(shipped, contains('caneyViewEngines'));
-      expect(shipped, contains('"Chromium"'));
-      expect(shipped, contains('brands'));
-      expect(shipped, isNot(contains('navigator.userAgentData !== undefined')));
-    });
+    test(
+      'goes by a list of engines, not by the bare userAgentData or userAgent',
+      () {
+        expect(shipped, contains('caneyViewEngines'));
+        expect(shipped, contains('"Chromium"'));
+        expect(shipped, contains('"Gecko"'));
+        expect(shipped, contains('brands'));
+        expect(shipped, contains('mozInnerScreenX'));
+        expect(shipped, contains('-moz-orient'));
+        expect(
+          shipped,
+          isNot(contains('navigator.userAgentData !== undefined')),
+        );
+        expect(shipped, isNot(matches(RegExp(r'navigator\.userAgent\b'))));
+      },
+    );
 
     test('leaves its reason where the app reads it', () {
       expect(shipped, contains('window.caneyViewsReason'));

@@ -109,8 +109,8 @@ bool shimOff(String name) {
 
 /// What the engine takes from the opener's window and document, answered for the window of the app that has the focus.
 ///
-/// The set is the smallest that gave typing, composition, Enter, arrows, shortcuts, Tab, focus switching and frames in a pop-up
-/// view in Chrome and Edge at Flutter 3.51.0-1.0.pre-291. The pixel ratio is [WindowRatio]'s.
+/// The set is the smallest that gave typing, composition, Enter, arrows, shortcuts, Tab, clipboard, focus switching and frames in a
+/// pop-up view in Chrome, Edge and Firefox at Flutter 3.51.0-1.0.pre-291. The pixel ratio is [WindowRatio]'s.
 final class Shims {
   Shims() {
     if (!shimOff('types')) _widenTypes();
@@ -289,13 +289,24 @@ final class Shims {
     );
   }
 
-  /// The pop-up whose document has a transient user activation: the one the person just pressed a key or the pointer in.
-  web.Window? get _activated => _live.where((popup) {
+  bool _isActivated(web.Window popup) {
     final activation = (popup.navigator as JSObject)['userActivation'];
     if (!activation.isA<JSObject>()) return false;
     final active = (activation as JSObject)['isActive'];
     return active.isA<JSBoolean>() && (active as JSBoolean).toDart;
-  }).firstOrNull;
+  }
+
+  /// The pop-up whose document has a transient user activation: the focused one if active, otherwise any live pop-up with one.
+  web.Window? get _activated {
+    final focused = _focused?.defaultView;
+    if (focused != null &&
+        !sameObject(focused, web.window) &&
+        !focused.closed &&
+        _isActivated(focused)) {
+      return focused;
+    }
+    return _live.where(_isActivated).firstOrNull;
+  }
 
   // The engine reads and writes the clipboard through the opener's `navigator.clipboard` (clipboard.dart). A browser that wants a
   // transient user activation in the calling document (Firefox) refuses the call, since the key or click was in a pop-up: a refused
@@ -310,7 +321,10 @@ final class Shims {
       if (!call.isA<JSFunction>()) continue;
       own[name] = (([JSAny? text]) {
         final first =
-            (call as JSFunction).callAsFunction(own, text) as JSObject;
+            (text == null
+                    ? (call as JSFunction).callAsFunction(own)
+                    : (call as JSFunction).callAsFunction(own, text))
+                as JSObject;
         return first.callMethod<JSAny?>(
           'then'.toJS,
           ((JSAny? value) => value).toJS,
@@ -325,7 +339,9 @@ final class Shims {
             if (!other.isA<JSObject>()) {
               return promise.callMethod<JSAny?>('reject'.toJS, error);
             }
-            return (other as JSObject).callMethod<JSAny?>(name.toJS, text);
+            return text == null
+                ? (other as JSObject).callMethod<JSAny?>(name.toJS)
+                : (other as JSObject).callMethod<JSAny?>(name.toJS, text);
           }).toJS,
         );
       }).toJS;
