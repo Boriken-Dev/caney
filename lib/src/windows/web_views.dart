@@ -7,7 +7,7 @@ import 'package:web/web.dart' as web;
 
 import 'view_backend.dart';
 
-// Browser windows that are views of the running app. The page's engine runs in multi-view mode (tool/web/flutter_bootstrap.js).
+// Browser windows that are views of the running app. The page's engine runs in multi-view mode (tool/web/caney_bootstrap.js).
 // A window is a `window.open` pop-up with a host element in its document and a view added to it, drawn from the same widget tree
 // and the same objects as the main view, as a desktop's windows are. The engine reads the opener's `window` and `document` for
 // several things a view in another window needs from its own; the [_Shims] below make those answer for the window that has the
@@ -26,7 +26,7 @@ JSObject? get webFlutterApp {
   return app.isA<JSObject>() ? app as JSObject : null;
 }
 
-/// Why the bootstrap started no views (`engine`, `frame`), or `views` when it did; null when it left nothing.
+/// Why the bootstrap started no views (`engine`, `frame`, `app`), or `views` when it did; null when it left nothing.
 String? get webViewsReason {
   final reason = globalContext['caneyViewsReason'];
   return reason.isA<JSString>() ? (reason as JSString).toDart : null;

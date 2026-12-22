@@ -33,12 +33,15 @@ const server = http.createServer((request, response) => {
     return;
   }
   if (name === "index.html") body = Buffer.from(body.toString("utf8").replace("<head>", '<head><meta name="caney-engine-source" content="cdn">'));
-  // A bootstrap that decides nothing about views and leaves nothing: an app's own, or one from before the check.
-  if (name === "flutter_bootstrap.js" && variant.bootstrapWithoutViews) {
+  // Replaces the app's `caneyStart(...)` call for a case that tests options or a bootstrap without caney.
+  if (name === "flutter_bootstrap.js" && (variant.call || variant.withoutCaney)) {
     const text = body.toString("utf8");
-    const check = /const reason = viewsReason\(\);\s+const views = reason === null;\s+window\.caneyViewsReason = [^;]*;/;
-    if (!check.test(text)) throw new Error("the bootstrap changed: the case cannot cut its check out");
-    body = Buffer.from(text.replace(check, "const views = false;"));
+    const call = /caneyStart\([^;]*\);/;
+    if (!call.test(text)) throw new Error("the bootstrap changed: the case cannot replace its caneyStart() call");
+    const replacement = variant.withoutCaney
+      ? `_flutter.loader.load({\n  onEntrypointLoaded: async (initializer) => {\n    const engine = await initializer.initializeEngine({ multiViewEnabled: false });\n    await engine.runApp();\n  },\n});`
+      : variant.call;
+    body = Buffer.from(text.replace(call, replacement));
   }
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
   response.end(body);
@@ -55,14 +58,16 @@ const watchdog = setTimeout(() => {
   process.exit(1);
 }, 300_000);
 
-const emptied = "window.caneyViewEngines = [];";
 const cases = [
   { item: "a measured browser starts views: the page says views and the app reads none", expect: { reason: "views", multiView: true, fallback: null, available: true } },
-  { item: "with the engine list emptied by the page, the browser starts without views, open refuses unavailable and the app reads engine", init: emptied, clickOpen: true, expect: { reason: "engine", multiView: false, fallback: "engine", available: false } },
-  { item: "?caney_windows=views starts views whatever the list says", init: emptied, url: "/index.html?caney_windows=views", expect: { reason: "views", multiView: true, fallback: null, available: true } },
+  { item: "with engines naming none, the browser starts without views, open refuses unavailable and the app reads engine", variant: { call: "caneyStart({ engines: [] });" }, clickOpen: true, expect: { reason: "engine", multiView: false, fallback: "engine", available: false } },
+  { item: "?caney_windows=views starts views whatever engines says", variant: { call: "caneyStart({ engines: [] });" }, url: "/index.html?caney_windows=views", expect: { reason: "views", multiView: true, fallback: null, available: true } },
   { item: "?caney_windows=copies is an ordinary address: a measured browser starts views", url: "/index.html?caney_windows=copies", expect: { reason: "views", multiView: true, fallback: null, available: true } },
   { item: "in a frame, open refuses unavailable and the app reads frame", url: "/framed.html", framed: true, clickOpen: true, expect: { reason: "frame", multiView: false, fallback: "frame", available: false } },
-  { item: "a bootstrap that does not start views, open refuses unavailable and the app reads start", variant: { bootstrapWithoutViews: true }, clickOpen: true, expect: { reason: null, multiView: false, fallback: "start", available: false } },
+  { item: "a bootstrap that does not start views, open refuses unavailable and the app reads start", variant: { withoutCaney: true }, clickOpen: true, expect: { reason: null, multiView: null, fallback: "start", available: false } },
+  { item: "with viewsReason returning app, the browser starts without views, open refuses unavailable and the app reads app", variant: { call: 'caneyStart({ viewsReason: () => "app" });' }, clickOpen: true, expect: { reason: "app", multiView: false, fallback: "app", available: false } },
+  { item: "?caney_windows=views does not pass over viewsReason returning app", variant: { call: 'caneyStart({ viewsReason: () => "app" });' }, url: "/index.html?caney_windows=views", clickOpen: true, expect: { reason: "app", multiView: false, fallback: "app", available: false } },
+  { item: "an unknown option to caneyStart throws an error naming it", variant: { call: "caneyStart({ unknownFlag: true });" }, expectError: "unknownFlag" },
 ];
 
 const results = [];
@@ -80,6 +85,20 @@ try {
       if (each.init) await page.before(each.init);
       await page.navigate(`${origin}${each.url ?? "/index.html"}`);
       const world = each.framed ? "document.querySelector('iframe').contentWindow" : "window";
+      if (each.expectError) {
+        const until = Date.now() + 15_000;
+        let seenError = false;
+        while (Date.now() < until) {
+          if (page.logs.some((line) => line.includes(each.expectError))) {
+            seenError = true;
+            break;
+          }
+          await sleep(150);
+        }
+        if (!seenError) throw new Error(`expected an error naming ${each.expectError}; console: ${page.logs.slice(-5).join(" // ")}`);
+        const started = JSON.parse(await page.run("JSON.stringify({ reason: window.caneyViewsReason ?? null, multiView: window.caneyMultiView ?? null })"));
+        if (started.reason !== null || started.multiView !== null) throw new Error(`expected engine not to start, got ${JSON.stringify(started)}`);
+      } else {
       const read = `(() => { const w = ${world}; return JSON.stringify({ reason: w.caneyViewsReason ?? null, multiView: w.caneyMultiView ?? null, ready: typeof w.probeState === 'function' ? JSON.parse(w.probeState()).available : null, state: typeof w.probeState === 'function' ? JSON.parse(w.probeState()) : null }); })()`;
       const openRect = (state) => {
         for (const view of Object.values(state?.views ?? {})) {
@@ -121,6 +140,7 @@ try {
         if (after.state?.inline !== 1) throw new Error(`expected open to fall back inline once, got inline=${after.state?.inline}`);
         if (after.state?.refusal !== "unavailable") throw new Error(`expected lastRefusal unavailable, got ${after.state?.refusal}`);
         if (after.state?.fallback !== each.expect.fallback) throw new Error(`expected fallback ${each.expect.fallback}, got ${after.state?.fallback}`);
+      }
       }
       record = { item: each.item, ok: true };
     } catch (error) {

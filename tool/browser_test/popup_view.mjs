@@ -419,6 +419,37 @@ async function allowed(c) {
     await front(c.popup);
   });
 
+  await check("viewDocument: a paste listener on the pop-up's document hears a paste key there once, and the opener's hears none", async () => {
+    await front(c.popup);
+    await c.popup.run("navigator.clipboard.writeText('doc-popup')", { gesture: true });
+    const before = await state();
+    const view = before.views[c.popupId];
+    await click(c.popup, ...center(view.rects.b));
+    await modifierKey(c.popup, named.V);
+    await sleep(400);
+    await withDiag(c.popup, async () => {
+      const after = await state();
+      same(after.views[c.popupId].pastes, before.views[c.popupId].pastes + 1, "pop-up pastes");
+      same(after.views[c.ownId].pastes, before.views[c.ownId].pastes, "opener pastes");
+    });
+  });
+
+  await check("viewDocument: a paste listener on the opener's document hears a paste key there once, and the pop-up's hears none", async () => {
+    await front(opener);
+    await opener.run("navigator.clipboard.writeText('doc-opener')", { gesture: true });
+    const before = await state();
+    const own = before.views[c.ownId];
+    await click(opener, ...center(own.rects.b));
+    await modifierKey(opener, named.V);
+    await sleep(400);
+    await withDiag(opener, async () => {
+      const after = await state();
+      same(after.views[c.ownId].pastes, before.views[c.ownId].pastes + 1, "opener pastes");
+      same(after.views[c.popupId].pastes, before.views[c.popupId].pastes, "pop-up pastes");
+    });
+    await front(c.popup);
+  });
+
   await check("control: the same self-pasting field in the opener's own view", async () => {
     await front(opener);
     await pasteOnce(opener, c.ownId, "own");

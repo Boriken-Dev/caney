@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `WebWindowFallback.app`: returned when the app's `viewsReason` option refuses views on the page (such as `"app"`).
+- `viewDocument(BuildContext)` in `package:caney/web.dart`: returns the `ownerDocument` of the view's host element on the web, or null
+  off the web.
+- `bin/web.dart` (`dart run caney:web [--to web] [--check]`): copies or checks `caney_bootstrap.js`, `caney_splash.css` and
+  `caney_splash.js` with LF line endings without touching `flutter_bootstrap.js` or `index.html`.
 - Multi-view browser windows in Firefox (Gecko):
   - `Shims` in `lib/src/windows/web_views.dart` retries `NotAllowedError` `navigator.clipboard.readText` and `writeText` calls from the
     focused activated pop-up (`_clipboardFromPopups`), because Firefox requires transient user activation in the calling document.
@@ -79,10 +84,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `tool/web/caney_bootstrap.js` holds the shared web start (`caneyStart(options)`), leaving `tool/web/flutter_bootstrap.js` as the
+  app's template. An app that copied the old `flutter_bootstrap.js` now:
+  run `dart run caney:web` (`--check` to verify) to copy `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into `web/`,
+  load `caney_bootstrap.js` before `flutter_bootstrap.js` in `index.html` and drop `window.caneyViewEngines`,
+  and replace `flutter_bootstrap.js` with `{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart({ viewsReason, config, engines })`.
 - The bootstrap no longer starts views in any browser that has `navigator.userAgentData`: it starts them in an engine on its list.
 
 ### Removed
 
+- `window.caneyViewEngines`: pass `engines` to `caneyStart` instead.
 - The second-copy window fallback: `WebWindowMode`, the `webMode` argument on `WindowsHost.run` and `WindowsHost.wrap`,
   `WindowRequest.location`, `AppWindowHandle.link`, `AppWindows.drawsWidgets`, `WebWindowFallback.asked`, `WindowLaunch`,
   `WindowLink`, `StringWindowLink`, `MemoryWindowLink`, `newWindowLinkId`, `WindowBackend`, `BackendWindows`, `BackendWindow`,

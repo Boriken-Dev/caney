@@ -113,6 +113,9 @@ enum WebWindowFallback {
 
   /// Flutter's windowing is not on in this build.
   windowing,
+
+  /// The app itself chose not to start views on this page.
+  app,
 }
 
 /// Opens windows and keeps the list of the ones open.

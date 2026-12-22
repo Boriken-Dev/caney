@@ -14,6 +14,7 @@ import 'package:caney/src/windows/web_views.dart' show WindowRatio;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:web/web.dart' as web;
 
 /// One view's widgets, kept by view id so `probeState()` reads them while they are alive.
 final class _Probe {
@@ -37,6 +38,7 @@ final class _Probe {
   double width = 0;
   int submitted = 0;
   int pings = 0;
+  int pastes = 0;
 }
 
 final _probes = <int, _Probe>{};
@@ -94,6 +96,7 @@ String _state() => jsonEncode({
           'cFocus': entry.value.cFocus.hasFocus,
           'submitted': entry.value.submitted,
           'pings': entry.value.pings,
+          'pastes': entry.value.pastes,
           'ratio': entry.value.ratio,
           'width': entry.value.width,
           'drag': {
@@ -259,6 +262,44 @@ final class _PingIntent extends Intent {
   const _PingIntent();
 }
 
+final class _PasteListener extends StatefulWidget {
+  const _PasteListener({required this.onPaste});
+
+  final VoidCallback onPaste;
+
+  @override
+  State<_PasteListener> createState() => _PasteListenerState();
+}
+
+final class _PasteListenerState extends State<_PasteListener> {
+  web.Document? _document;
+  JSFunction? _listener;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_document != null) return;
+    final doc = viewDocument(context) as web.Document?;
+    if (doc == null) return;
+    _document = doc;
+    _listener = ((web.Event _) => widget.onPaste()).toJS;
+    doc.addEventListener('paste', _listener);
+  }
+
+  @override
+  void dispose() {
+    if (_document != null && _listener != null) {
+      _document!.removeEventListener('paste', _listener);
+    }
+    _document = null;
+    _listener = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 final class _Panel extends StatefulWidget {
   const _Panel();
 
@@ -372,6 +413,7 @@ final class _PanelState extends State<_Panel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _PasteListener(onPaste: () => probe.pastes++),
                 Text('view ${View.of(context).viewId}', style: style),
                 const SizedBox(height: 12),
                 field(

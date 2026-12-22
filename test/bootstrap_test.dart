@@ -1,67 +1,15 @@
-// The web bootstrap is one file, shipped for apps to copy, and the browser test's page uses the same text.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'the browser test page starts the engine as the shipped bootstrap does',
-    () {
-      final shipped = File('tool/web/flutter_bootstrap.js').readAsStringSync();
-      final page = File('tool/browser_test/app/web/flutter_bootstrap.js')
-          .readAsStringSync();
-      expect(page, shipped);
-    },
-  );
-
-  test('the bootstrap leaves what WindowsHost reads', () {
-    final shipped = File('tool/web/flutter_bootstrap.js').readAsStringSync();
-    for (final name in ['caneyMultiView', 'caneyMainView', 'caneyApp']) {
-      expect(shipped, contains('window.$name'));
-    }
-    final reader = File('lib/src/windows/web_views.dart').readAsStringSync();
-    for (final name in ['caneyMultiView', 'caneyMainView', 'caneyApp']) {
-      expect(reader, contains("'$name'"));
-    }
-  });
-
-  group('the views check', () {
-    final shipped = File('tool/web/flutter_bootstrap.js').readAsStringSync();
-
-    test(
-      'goes by a list of engines, not by the bare userAgentData or userAgent',
-      () {
-        expect(shipped, contains('caneyViewEngines'));
-        expect(shipped, contains('"Chromium"'));
-        expect(shipped, contains('"Gecko"'));
-        expect(shipped, contains('brands'));
-        expect(shipped, contains('mozInnerScreenX'));
-        expect(shipped, contains('-moz-orient'));
-        expect(
-          shipped,
-          isNot(contains('navigator.userAgentData !== undefined')),
-        );
-        expect(shipped, isNot(matches(RegExp(r'navigator\.userAgent\b'))));
-      },
-    );
-
-    test('leaves its reason where the app reads it', () {
-      expect(shipped, contains('window.caneyViewsReason'));
-      final reader = File('lib/src/windows/web_views.dart').readAsStringSync();
-      expect(reader, contains("'caneyViewsReason'"));
-      for (final reason in ['engine', 'frame', 'views']) {
-        expect(shipped, contains('"$reason"'), reason: reason);
-      }
-    });
-
-    test('still lets the address ask for views', () {
-      expect(shipped, contains('caney_windows'));
-      expect(shipped, contains('"views"'));
-    });
-  });
-
-  test('the browser test page has the files the splash is made of', () {
-    for (final name in ['caney_splash.css', 'caney_splash.js']) {
+  test('the browser test page uses the shared bootstrap and splash files', () {
+    for (final name in [
+      'caney_bootstrap.js',
+      'caney_splash.css',
+      'caney_splash.js',
+      'flutter_bootstrap.js',
+    ]) {
       final shipped = File('tool/web/$name').readAsStringSync();
       final page = File('tool/browser_test/app/web/$name').readAsStringSync();
       expect(page, shipped, reason: name);
@@ -72,27 +20,102 @@ void main() {
     );
   });
 
+  test(
+    'the example flutter_bootstrap.js calls caneyStart with template lines',
+    () {
+      final example = File('tool/web/flutter_bootstrap.js').readAsStringSync();
+      expect(example, contains('{{flutter_js}}'));
+      expect(example, contains('{{flutter_build_config}}'));
+      expect(example, contains('caneyStart('));
+      expect(example, contains('viewsReason'));
+      expect(example, contains('config'));
+      expect(example, contains('engines'));
+
+      final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
+      expect(shared, isNot(contains('{{flutter_js}}')));
+      expect(shared, isNot(contains('{{flutter_build_config}}')));
+      expect(shared, contains('window.caneyStart'));
+    },
+  );
+
+  test('caney_bootstrap.js leaves what WindowsHost reads', () {
+    final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
+    for (final name in ['caneyMultiView', 'caneyMainView', 'caneyApp']) {
+      expect(shared, contains('window.$name'));
+    }
+    final reader = File('lib/src/windows/web_views.dart').readAsStringSync();
+    for (final name in ['caneyMultiView', 'caneyMainView', 'caneyApp']) {
+      expect(reader, contains("'$name'"));
+    }
+  });
+
+  group('caneyStart options and views check', () {
+    final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
+
+    test('accepts options and rejects unknown option names', () {
+      expect(shared, contains('"viewsReason"'));
+      expect(shared, contains('"config"'));
+      expect(shared, contains('"engines"'));
+      expect(shared, isNot(contains('caneyViewEngines')));
+      expect(shared, contains('throw new Error'));
+    });
+
+    test(
+      'goes by a list of engines, not by the bare userAgentData or userAgent',
+      () {
+        expect(shared, contains('"Chromium"'));
+        expect(shared, contains('"Gecko"'));
+        expect(shared, contains('brands'));
+        expect(shared, contains('mozInnerScreenX'));
+        expect(shared, contains('-moz-orient'));
+        expect(
+          shared,
+          isNot(contains('navigator.userAgentData !== undefined')),
+        );
+        expect(shared, isNot(matches(RegExp(r'navigator\.userAgent\b'))));
+      },
+    );
+
+    test('leaves its reason where the app reads it', () {
+      expect(shared, contains('window.caneyViewsReason'));
+      final reader = File('lib/src/windows/web_views.dart').readAsStringSync();
+      expect(reader, contains("'caneyViewsReason'"));
+      for (final reason in ['engine', 'frame', 'views']) {
+        expect(shared, contains('"$reason"'), reason: reason);
+      }
+    });
+
+    test('checks viewsReason before caney checks and caney_windows=views', () {
+      final reasonPos = shared.indexOf('options.viewsReason');
+      final framePos = shared.indexOf('window.top !== window');
+      final queryPos = shared.indexOf('caney_windows');
+      expect(reasonPos, greaterThan(0));
+      expect(framePos, greaterThan(reasonPos));
+      expect(queryPos, greaterThan(reasonPos));
+    });
+  });
+
   group('the engine files', () {
-    final shipped = File('tool/web/flutter_bootstrap.js').readAsStringSync();
+    final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
 
     test('are the build\'s own, resolved against the page\'s base', () {
-      expect(shipped, contains('canvasKitBaseUrl'));
-      expect(shipped, contains('"canvaskit/"'));
-      expect(shipped, contains('fontFallbackBaseUrl'));
-      expect(shipped, contains('"assets/fonts/fallback/"'));
-      expect(shipped, contains('document.baseURI'));
+      expect(shared, contains('canvasKitBaseUrl'));
+      expect(shared, contains('"canvaskit/"'));
+      expect(shared, contains('fontFallbackBaseUrl'));
+      expect(shared, contains('"assets/fonts/fallback/"'));
+      expect(shared, contains('document.baseURI'));
     });
 
     test('go to the loader and to initializeEngine', () {
-      expect(shipped, matches(RegExp(r'load\(\{\s*config')));
-      expect(shipped, matches(RegExp(r'initializeEngine\(\{\s*\.\.\.')));
+      expect(shared, matches(RegExp(r'load\(\{\s*config')));
+      expect(shared, matches(RegExp(r'initializeEngine\(\{\s*\.\.\.')));
     });
 
     test('come from a CDN only where the page says so', () {
-      expect(shipped, isNot(contains('gstatic')));
-      expect(shipped, isNot(contains('http')));
-      expect(shipped, contains('caney-engine-source'));
-      expect(shipped, contains('"cdn"'));
+      expect(shared, isNot(contains('gstatic')));
+      expect(shared, isNot(contains('http')));
+      expect(shared, contains('caney-engine-source'));
+      expect(shared, contains('"cdn"'));
     });
   });
 
@@ -107,8 +130,8 @@ void main() {
     });
 
     test('takes the stages the bootstrap reports', () {
-      final shipped = File('tool/web/flutter_bootstrap.js').readAsStringSync();
-      expect(shipped, contains('caney-load'));
+      final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
+      expect(shared, contains('caney-load'));
       expect(script, contains('caney-load'));
     });
 
@@ -119,6 +142,11 @@ void main() {
       expect(page, contains('aria-live'));
       expect(page, contains('caney_splash.css'));
       expect(page, contains('caney_splash.js'));
+      expect(page, contains('caney_bootstrap.js'));
+      expect(
+        page.indexOf('caney_bootstrap.js'),
+        lessThan(page.indexOf('flutter_bootstrap.js')),
+      );
     });
 
     test('follows the colour scheme and the reduced-motion setting', () {

@@ -9,7 +9,7 @@ git commit. `tool/flutter.lock` names the Flutter commit it is built and tested 
 ```dart
 enum WindowPlacement { auto, window, tab, inline }
 enum WindowRefusal { inline, unavailable, blocked }
-enum WebWindowFallback { engine, frame, start, windowing }
+enum WebWindowFallback { engine, frame, start, windowing, app }
 
 class WindowRequest {
   const WindowRequest({
@@ -179,20 +179,28 @@ double contrastRatio(Color a, Color b);
 
 ## The web
 
-- Start the engine in multi-view mode with `tool/web/flutter_bootstrap.js` (copy it to the app's `web/`, with the files of "The page" below). It sets
-  `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`, `engine` or `frame`).
-  It starts views only in an engine on its list (`measuredEngines`: `["Chromium", "Gecko"]`): Chromium by `navigator.userAgentData.brands`
-  (Chrome and Edge), and Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")` (Firefox and
-  other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS). A page sets
-  `window.caneyViewEngines` before the bootstrap to name others or drop one. Without the bootstrap, in an engine not on the list (Safari),
-  or in a frame, the page is one view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views
-  in an engine not on the list (not in a frame).
+- Start the engine in multi-view mode with `tool/web/caney_bootstrap.js` (loaded before `flutter_bootstrap.js` in `index.html`;
+  copied with `dart run caney:web`) and call `caneyStart(options)` from `flutter_bootstrap.js`. It defines `window.caneyStart`
+  alone and sets `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`,
+  `engine`, `frame`, `app`, or another reason from `viewsReason`). `caneyStart(options)` takes optional fields and throws an `Error`
+  naming any unknown option:
+  - `viewsReason: () => string | null`: asked before caney's own checks; a reason means no views, null leaves the decision to them.
+    `?caney_windows=views` does not pass over it.
+  - `config: { ... }`: what the engine's loader and `initializeEngine` take (`canvasKitBaseUrl`, `fontFallbackBaseUrl`, ...), over
+    what caney sets itself.
+  - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko"]`: Chromium by
+    `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
+    — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS).
+  Without `caneyStart`, in an engine not on the list (Safari), in a frame, or when `viewsReason` returns a reason, the page is one
+  view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
+  the list (not in a frame, and not past `viewsReason`).
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
-  - `engine`: the browser's engine is not on the list. The app shows content inline, or adds the engine to
-    `window.caneyViewEngines` after measuring it itself.
+  - `app`: the app's `viewsReason` refused views on this page (for example `"app"`). Show content inline.
+  - `engine`: the browser's engine is not on the list. The app shows content inline, or passes `engines` to `caneyStart` after
+    measuring it itself.
   - `frame`: the page is in a frame, where the shims do not apply. Show content inline.
-  - `start`: the engine was not started in multi-view mode: no bootstrap of caney's, or one without the check (an app's own must set
-    the `caney…` values above). Copy the current bootstrap.
+  - `start`: the engine was not started in multi-view mode by `caneyStart`: no `caney_bootstrap.js`, `caneyStart` was not called,
+    or an unknown reason. Run `dart run caney:web` and call `caneyStart` from `flutter_bootstrap.js`.
   - `windowing`: Flutter's windowing is not on in this web build; `flutter config --enable-windowing` and build again.
   `InlineWindows(webFallback:)` and `AppWindowList.webFallback` carry it for windows an app makes itself.
 - `WebWindowingOwner(ViewWindowFactory)` is Flutter's `WindowingOwner` for a browser: `WindowController` opens a pop-up (or a tab)
@@ -232,21 +240,25 @@ double contrastRatio(Color a, Color b);
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
 - Measured with `tool/browser_test` (headless):
-  - Chromium: Chromium 156 on Linux, Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 37 of 37, `views_reason.mjs` 6 of 6,
-    `first_paint.mjs` 6 of 6).
-  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 34 of 34 measurable cases pass, 3 IME
-    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 6 of 6; `first_paint.mjs`
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 39 of 39, `views_reason.mjs` 9 of 9, `first_paint.mjs`
+    6 of 6; Chromium 156 on Linux was 37, 6 and 6).
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 36 of 36 measurable cases pass, 3 IME
+    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
     6 of 6).
   - WebKit (Safari, and all iOS browsers): not measured; stopped by `engine` in `viewsReason`.
-  A headless browser reports every window focused and fires no focus event on `bringToFront`, so the tests press the pointer in a window
-  to make it the one in use. Also not measured: a headed run (`document.hasFocus`), IME composition in Firefox, a real screen of another
-  scale (the scale is emulated).
+  A headless browser reports every window focused, so the focus cases do not show whether an engine needs the focus shim, and
+  fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Reading text copied
+  on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
+  run cannot answer). Also not measured: a headed run (`document.hasFocus`), IME composition in Firefox, a real screen of another scale
+  (the scale is emulated).
 
 ## The page
 
-A page built with caney copies four files from `tool/web/` to the app's `web/`: `flutter_bootstrap.js`, `caney_splash.css`,
-`caney_splash.js`, and the splash block of `index.html` (`tool/web/index.html` is an example; the block sits between its
-`<!-- caney splash -->` comments, with the stylesheet `<link>` in the head and the script before the bootstrap's).
+A page built with caney copies `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into the app's `web/` folder with
+`dart run caney:web [--to web]` (`--check` checks them with LF line endings and writes nothing). `flutter_bootstrap.js` stays the
+app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), and `index.html` keeps the splash block between its
+`<!-- caney splash -->` comments, with the stylesheet `<link>` in the head, `caney_splash.js` and `caney_bootstrap.js` before
+`flutter_bootstrap.js` (`tool/web/index.html` is an example).
 
 - **Splash.** The block is in the page's first bytes, so it shows before any script of the build arrives, and `caney_splash.js` removes it
   on `flutter-first-frame` (captured on the `window`, so multi-view mode as well). No inline script, no inline style, no `style=`.
@@ -274,6 +286,11 @@ A page built with caney copies four files from `tool/web/` to the app's `web/`: 
 - **`servedBase()`.** `package:caney/web.dart` (also in `caney.dart`): `Uri? servedBase()`. On the web the document's base address
   (`document.baseURI`, so a `<base href>` counts) as a folder: ending in `/`, no query, no fragment (a base naming a file gives its
   folder). Null off the web.
+- **`viewDocument(context)`.** `package:caney/web.dart` (also in `caney.dart`): `Object? viewDocument(BuildContext context)` (a
+  `web.Document` on the web, `Object?` in the shared signature so desktop builds do not import `package:web`). The `ownerDocument`
+  of `ui_web.views.getHostElement(View.of(context).viewId)`; null off the web. Listen on the view's own document (for `paste`,
+  `keydown` and the like), take it when the widget is mounted, and remove the listener when it goes. What a window's document gives is of that window's own
+  classes, so `isA<web.Node>()` is false for it: cast plainly.
 - **Content security policy.** `tool/web/content_security_policy.txt` is the policy of the test app, and the test app (`tool/browser_test/first_paint.mjs`)
   is served under `/some/prefix/` with it, with every request outside its origin blocked: it paints its first frame, the browser reports
   no violation and no request leaves the origin. In Chrome 159 and Edge 159:

@@ -40,10 +40,12 @@ dependencies:
       ref: <commit>
 ```
 
-A web build starts the engine in multi-view mode with the bootstrap in `tool/web/flutter_bootstrap.js`: copy it to the app's
-`web/` folder. It starts views in Chromium (Chrome and Edge) and Gecko (Firefox), the engines measured to work; in another browser (Safari), or in a frame, `open` returns
-null (`lastRefusal` `unavailable`), the content stays in the page, and `AppWindows.webFallback` says why. A window draws at the
-pixel ratio of its own screen while it is the one in use.
+A web build copies `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into the app's `web/` folder with
+`dart run caney:web` (`--check` to verify), loads `caney_bootstrap.js` before `flutter_bootstrap.js` in `index.html`, and calls
+`caneyStart()` from `flutter_bootstrap.js` (with optional `viewsReason`, `config` and `engines`). It starts views in Chromium (Chrome
+and Edge) and Gecko (Firefox), the engines measured to work; in another browser (Safari), in a frame, or when `viewsReason` returns
+a reason, `open` returns null (`lastRefusal` `unavailable`), the content stays in the page, and `AppWindows.webFallback` says why.
+A window draws at the pixel ratio of its own screen while it is the one in use.
 
 ## Quick start
 
@@ -77,9 +79,9 @@ void openRun(BuildContext context, String id) {
 | `WindowRequest`, `WindowPlacement` | What a window shows and where: `auto`, `window`, `tab` or `inline` |
 | `AppWindowHandle` | A window that opened: title, size, `activate`, `close`, `closed` |
 | `WindowsHost` | `wrap` an app with its windows, or `run` it, in a browser too |
-| `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `engine`, `frame`, `start`, `windowing` |
+| `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `engine`, `frame`, `start`, `windowing`, `app` |
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
-| `servedBase` | Where the page is served from, below its `<base href>`; null off the web |
+| `servedBase`, `viewDocument` | Where the page is served from (below `<base href>`), and the view's `ownerDocument`; null off the web |
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
