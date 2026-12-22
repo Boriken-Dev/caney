@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'focus_ring.dart';
 import 'section.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
@@ -329,26 +330,7 @@ class _Entry extends StatelessWidget {
             ),
           ),
         );
-        entry = ListenableBuilder(
-          listenable: node,
-          builder: (context, child) {
-            final ring =
-                node.hasFocus &&
-                FocusManager.instance.highlightMode ==
-                    FocusHighlightMode.traditional;
-            return DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                border: ring
-                    ? Border.all(color: tokens.accent, width: 2)
-                    : null,
-              ),
-              child: child,
-            );
-          },
-          child: entry,
-        );
+        entry = FocusRing(radius: radius, child: entry);
         if (!labelled) {
           entry = Tooltip(
             message: section.label,

@@ -7,3 +7,5 @@ export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';
 export 'src/shell/shell_look.dart';
 export 'src/shell/shell_words.dart';
+export 'src/shell/side_pane.dart';
+export 'src/shell/split.dart';

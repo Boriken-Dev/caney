@@ -17,6 +17,15 @@ class ShellWords {
 
   /// What a badge on an entry says: [count] things need a look.
   String badge(int count) => '$count new';
+
+  /// A divider's name for a screen reader when the app gave none.
+  String get resize => 'Resize';
+
+  /// How a divider is used, said after its name.
+  String get resizeHint => 'Drag, or use the arrow keys; Home resets';
+
+  /// A divider's value: the size of the pane it moves, [count] logical pixels.
+  String pixels(int count) => '$count pixels';
 }
 
 /// Gives the widgets below it [words].
