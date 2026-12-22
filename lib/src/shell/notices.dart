@@ -35,16 +35,37 @@ class ShellNotice {
 
 /// One queue of short notices, shown one at a time by a [NoticeView].
 ///
-/// A notice stays [duration], or [actionDuration] when it has an action, and is held while
-/// [held] is true, the time starting again when it is let go. The same notice shown again right
-/// behind itself is not queued twice.
+/// A notice stays as long as [durations] gives its kind, and at least [actionDuration] when it
+/// has an action; a kind given null, or left out, stays until it is dismissed (an error, by
+/// default). It is held while [held] is true, the time starting again when it is let go. The
+/// next notice waits behind one that stays, and the [NoticeView] shows how many wait. The same
+/// notice shown again right behind itself is not queued twice.
 class ShellNotices extends ChangeNotifier {
   ShellNotices({
-    this.duration = const Duration(seconds: 5),
+    this.durations = defaultDurations,
     this.actionDuration = const Duration(seconds: 10),
   });
 
-  final Duration duration, actionDuration;
+  /// Five seconds for information, success and a warning; an error stays.
+  static const Map<NoticeKind, Duration?> defaultDurations = {
+    NoticeKind.info: Duration(seconds: 5),
+    NoticeKind.success: Duration(seconds: 5),
+    NoticeKind.warning: Duration(seconds: 5),
+    NoticeKind.error: null,
+  };
+
+  /// How long a notice of each kind stays; null, or a kind left out, until it is dismissed.
+  final Map<NoticeKind, Duration?> durations;
+
+  /// The least a notice with an action stays, when its kind does not stay.
+  final Duration actionDuration;
+
+  /// How long [notice] stays, or null when it stays until it is dismissed.
+  Duration? durationOf(ShellNotice notice) {
+    final kind = durations[notice.kind];
+    if (kind == null || notice.action == null) return kind;
+    return kind > actionDuration ? kind : actionDuration;
+  }
 
   final _waiting = Queue<ShellNotice>();
   ShellNotice? _current;
@@ -73,6 +94,7 @@ class ShellNotices extends ChangeNotifier {
       _arm();
     } else {
       _waiting.add(notice);
+      notifyListeners();
     }
   }
 
@@ -104,7 +126,8 @@ class ShellNotices extends ChangeNotifier {
     _timer?.cancel();
     final notice = _current;
     if (notice == null || _held) return;
-    _timer = Timer(notice.action == null ? duration : actionDuration, dismiss);
+    final duration = durationOf(notice);
+    if (duration != null) _timer = Timer(duration, dismiss);
   }
 
   @override
@@ -260,6 +283,24 @@ class _NoticeViewState extends State<NoticeView> {
                           ),
                         ],
                       ),
+                      if (widget.notices.waiting > 0)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            start: 32,
+                            bottom: 4,
+                          ),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              words.noticesWaiting(widget.notices.waiting),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: tokens.muted,
+                              ),
+                            ),
+                          ),
+                        ),
                       if (action != null)
                         Align(
                           alignment: AlignmentDirectional.centerEnd,

@@ -47,6 +47,9 @@ class ShellWords {
   /// A notice's close button, for a tooltip and a screen reader.
   String get dismissNotice => 'Dismiss';
 
+  /// Under a notice: [count] more wait behind it.
+  String noticesWaiting(int count) => '$count more';
+
   /// What a screen reader hears before a notice of [kind]; nothing for a plain one.
   String noticeKind(NoticeKind kind) => switch (kind) {
     NoticeKind.info => '',

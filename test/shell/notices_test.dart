@@ -116,9 +116,14 @@ void main() {
       expect(find.text('With action'), findsNothing);
     });
 
-    testWidgets('the times are the app\'s to set', (tester) async {
+    testWidgets('the times go by kind and are the app\'s to set', (
+      tester,
+    ) async {
       final notices = ShellNotices(
-        duration: const Duration(seconds: 1),
+        durations: const {
+          NoticeKind.info: Duration(seconds: 1),
+          NoticeKind.warning: Duration(seconds: 3),
+        },
         actionDuration: const Duration(seconds: 2),
       );
       addTearDown(notices.dispose);
@@ -127,7 +132,73 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1100));
       expect(find.text('Quick'), findsNothing);
+      notices.show('Careful', kind: NoticeKind.warning);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2900));
+      expect(find.text('Careful'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Careful'), findsNothing);
+      notices.show(
+        'Quick, with an action',
+        action: NoticeAction(label: 'Undo', onPressed: () {}),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1900));
+      expect(find.text('Quick, with an action'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Quick, with an action'), findsNothing);
+      notices.show('Done', kind: NoticeKind.success);
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 10));
+      expect(
+        find.text('Done'),
+        findsOneWidget,
+        reason: 'a kind left out stays until it is dismissed',
+      );
     });
+
+    testWidgets('an error stays until it is dismissed, by default', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      notices.show('Disk full', kind: NoticeKind.error);
+      await tester.pump();
+      await tester.pump(const Duration(hours: 1));
+      expect(find.text('Disk full'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump();
+      expect(find.text('Disk full'), findsNothing);
+    });
+
+    testWidgets(
+      'one that stays shows how many wait behind it, and the next comes when it is dismissed',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final notices = await _show(tester);
+        notices.show('Disk full', kind: NoticeKind.error);
+        await tester.pump();
+        expect(find.text(const ShellWords().noticesWaiting(1)), findsNothing);
+        notices
+          ..show('Saved')
+          ..show('Copied');
+        await tester.pump();
+        await tester.pump(const Duration(minutes: 5));
+        expect(find.text('Disk full'), findsOneWidget);
+        expect(find.text('2 more'), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text('2 more')),
+          isSemantics(label: '2 more', isLiveRegion: true),
+        );
+        notices.dismiss();
+        await tester.pump();
+        expect(find.text('Saved'), findsOneWidget);
+        expect(find.text('1 more'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 6));
+        expect(find.text('Copied'), findsOneWidget);
+        expect(find.textContaining('more'), findsNothing);
+        handle.dispose();
+      },
+    );
 
     testWidgets(
       'the same notice again right behind itself is not queued twice',
