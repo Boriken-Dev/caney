@@ -28,6 +28,7 @@ do that, `open` returns null and the caller shows the content inline.
   content security policy such a page needs. See `AGENTS.md`, "The page".
 - **Files and links from any window** — `FileDropArea` and `FilePasteArea` take the files dropped or pasted in whichever window they are drawn, each file to one place, and `WindowsHost` makes a file dropped anywhere else never open in the browser; `pickFiles`, `openLink`, `openLinkWhen` and `saveFile` go through the window the person's click was in (a browser gives a chooser or a tab only to that window), refuse at once when the browser does not count the click, and are `file_selector` and `url_launcher` on a desktop.
 - **One look** — `LookTokens`, a `material_ui` `ThemeExtension` of the semantic colours (`bg`, `surface`, `raised`, `border`, `text`, `muted`, `accent`, `onAccent`, `success`, `warning`, `danger`) and sizes, taken from the theme or derived from its `ColorScheme`; `checkContrast` in `package:caney/testing.dart` names each pair below 4.5:1.
+- **The pieces of a shell** — `package:caney/shell.dart`: a rail of sections (icons or labels, groups, entries at the foot, badges, arrow keys, a list that scrolls under the app's own head and foot), `KeptAlive` (a view built when first shown, then kept laid out with its ticker off, never `Offstage`), `SplitPane` and `ResizeDivider` (drag, arrow keys, a spoken value), a side pane, `ShellBreakpoints`, a `ShellLayout` remembered through a `LayoutStore` the app writes, a command palette over items or an async source, a shortcut table with overrides, and one queue of notices. Data and callbacks only, drawn from `LookTokens`, with every word replaceable through `ShellWords`.
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
@@ -93,6 +94,15 @@ void openRun(BuildContext context, String id) {
 | `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | Ask for files, open a link (also one that comes later), save a file, from the window of a click |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
 | `LookTokens`, `checkContrast` | The semantic colours and sizes a shell, widgets and an app's theme share, from a `ColorScheme` or the theme's own; a test of their 4.5:1 contrast |
+| `AppSection`, `SectionGroup`, `SectionRail` | The sections of an app and the rail that chooses between them: icon or labelled, groups, foot entries, badges, keys, a scrolling list |
+| `KeptAlive` | A view built when first shown and kept laid out, ticker off and unreachable, while hidden |
+| `SplitPane`, `ResizeDivider`, `SidePane`, `SideRow` | Two panes on either axis with a divider the person drags or moves by keys, and a section's side view |
+| `ShellBreakpoints`, `ShellForm` | The widths at which the shell changes form: phone bar, drawer, icon rail, labelled rail |
+| `ShellLayout`, `LayoutStore`, `MemoryLayoutStore` | What the shell remembers (section, side widths, panels) as one text in a store the app writes |
+| `CommandPalette`, `CommandItem`, `showCommandPalette` | A filtered list of commands, from items or an async source, run from the keyboard |
+| `ShortcutTable`, `ShortcutSpec`, `chord` | Keyboard shortcuts as one table, with the person's overrides and Command or Control by platform |
+| `ShellNotices`, `NoticeView` | One queue of short notices, announced to screen readers, held while the pointer or focus is on one |
+| `ShellLook`, `ShellWords`, `ShellWordsScope` | The shell's own colours and sizes from `LookTokens`, and every word it shows, replaceable |
 
 `AGENTS.md` has the signatures, defaults and the gotchas.
 

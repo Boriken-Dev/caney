@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `package:caney/look.dart` (also in `caney.dart`): `LookTokens`, a `ThemeExtension` of the semantic colours (`bg`, `surface`, `raised`, `border`, `text`, `muted`, `accent`, `onAccent`, `success`, `warning`, `danger`), `radius`, `controlRadius`, `gap`, `padding` and `density`, with `fromScheme`, `of(context)`, `copyWith`, `lerp` and value equality. `package:caney/testing.dart`: `checkContrast` names each pair below 4.5:1.
+- `package:caney/shell.dart` (also in `caney.dart`): the pieces a shell is built from, over data and callbacks, in `LookTokens` colours, with every word through a replaceable `ShellWords`.
+  - `ShellLook` (rail and bar grounds, the selected entry, rail widths 56 and 226, bar height) and `ShellWords` with a `ShellWordsScope`.
+  - `AppSection`, `SectionGroup` and `SectionRail`: icon or labelled, group headings, entries at the foot, `head` and `foot` slots, badges, arrow keys, Home and End; a list longer than the rail scrolls between the slots.
+  - `KeptAlive`: built when first shown, then laid out at the full size with its ticker off and no pointer, focus or reading while hidden, never an `Offstage`.
+  - `ResizeDivider` (drag, arrow keys, Shift for larger steps, Home and double click reset, a spoken label and value), `SplitPane` (either axis, nestable, minimum and maximum, no overflow when both minimums do not fit), `SidePane` and `SideRow`.
+  - `ShellBreakpoints` and `ShellForm`: phone bar, drawer, icon rail or labelled rail for a width; neighbouring numbers may be equal and that step is then never answered.
+  - `ShellLayout` over a `LayoutStore` (and `MemoryLayoutStore`): the section, each section's side width, collapse, item and scroll, each panel's open state, size and placement, as one JSON text written on a choice and at a drag's end, one write at a time. A text that is not a layout is ignored; sections may be unknown when it is read; a store that fails is told to `onError`.
+  - `CommandPalette` and `showCommandPalette` over `CommandItem`s or an async source (a late answer to an old query is dropped), `ShortcutTable` and `ShortcutSpec` (overrides as chord text with bad ones named in `rejected`, `chord` is Cmd on macOS and Ctrl elsewhere, a letter shortcut does not fire while a field has the focus).
+  - `ShellNotices` and `NoticeView`: one queue of short notices, one at a time, announced to screen readers, held while the pointer or the focus is on one, longer with an action.
 
 - `AppWindows.attended`, a `ValueListenable<bool>`: whether any window of the app, the main one included, has the keyboard focus.
 - `package:caney/window_files.dart` (also in `caney.dart`): files and links from any window.
