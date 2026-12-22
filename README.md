@@ -15,7 +15,7 @@ do that, `open` returns null and the caller shows the content inline.
 - **Windows on the desktop** — `AppWindows.open` over Flutter's multi-window API on Windows, Linux and macOS, with the main window
   either the stock runner's view or one the app makes.
 - **Windows on the web** — `window.open` and `app.addView`, so typing, IME composition, Enter, Tab, shortcuts and focus work in the
-  new window as they do in the page, in Chrome, Edge, Chromium and Firefox (IME composition is not measurable over WebDriver BiDi); a blocked pop-up opens nothing and the caller shows the content inline.
+  new window as they do in the page, in Chrome, Edge, Chromium and Firefox (typing with an input method is not tested in Firefox); a blocked pop-up opens nothing and the caller shows the content inline.
 - **One sign-in screen**: `SignInScreen` takes the methods offered (password, one-time code, recovery code, passkey, certificate), a callback
   for each that answers in, refused, wait or next step, a brand and a background design, and works for the web and the desktop: centred
   tabs or a picker, password-manager autofill, passkeys through the platform (`navigator.credentials.get` in a browser, Windows Hello through webauthn.dll, macOS through AuthenticationServices), light and dark, and a
