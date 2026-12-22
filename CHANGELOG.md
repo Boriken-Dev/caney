@@ -14,6 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   off the web.
 - `bin/web.dart` (`dart run caney:web [--to web] [--check]`): copies or checks `caney_bootstrap.js`, `caney_splash.css` and
   `caney_splash.js` with LF line endings without touching `flutter_bootstrap.js` or `index.html`.
+- Multi-view browser windows in Safari (WebKit, on a Mac):
+  - `Shims` in `lib/src/windows/web_views.dart` holds back the opener window's own `focus` and `blur` and tells the engine when no
+    window of the app has the focus, or has it again (`lifecycle`), so that a window's field keeps the keyboard after the person
+    went to the other window and came back: the framework put the focus away on the opener's `blur` and never gave it back.
+    `window.caneyShimsOff` names it `lifecycle`.
+  - `tool/web/caney_bootstrap.js` includes `"WebKit"` in `measuredEngines`, detected by `window.safari`, `GestureEvent`, no
+    `TouchEvent` and no touch points.
+  - `tool/browser_test/webdriver.mjs` (`CANEY_DRIVER=webdriver`) drives `popup_view.mjs`, `views_reason.mjs` and `first_paint.mjs` through
+    `safaridriver` against Safari 18.6 on macOS 15.7: `popup_view.mjs` 25 of 25 measurable cases pass, 15 cases are not measurable
+    there (input method composition, another device pixel ratio, a pop-up with no click), `views_reason.mjs` 8 of 8.
+  - `popup_view.mjs` has a case for typing in a window with no click after the person was in the other window (40 cases);
+    its readings of the app go through the window in use, so a driver does not bring the opener's window to the front between the keys.
 - Multi-view browser windows in Firefox (Gecko):
   - `Shims` in `lib/src/windows/web_views.dart` retries `NotAllowedError` `navigator.clipboard.readText` and `writeText` calls from the
     focused activated pop-up (`_clipboardFromPopups`), because Firefox requires transient user activation in the calling document.

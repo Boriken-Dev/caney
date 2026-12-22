@@ -15,7 +15,7 @@ do that, `open` returns null and the caller shows the content inline.
 - **Windows on the desktop** — `AppWindows.open` over Flutter's multi-window API on Windows, Linux and macOS, with the main window
   either the stock runner's view or one the app makes.
 - **Windows on the web** — `window.open` and `app.addView`, so typing, IME composition, Enter, Tab, shortcuts and focus work in the
-  new window as they do in the page, in Chrome, Edge, Chromium and Firefox (typing with an input method is not tested in Firefox); a blocked pop-up opens nothing and the caller shows the content inline.
+  new window as they do in the page, in Chrome, Edge, Chromium, Firefox and Safari on a Mac (typing with an input method is not tested in Firefox or Safari); a blocked pop-up opens nothing and the caller shows the content inline.
 - **One sign-in screen**: `SignInScreen` takes the methods offered (password, one-time code, recovery code, passkey, certificate), a callback
   for each that answers in, refused, wait or next step, a brand and a background design, and works for the web and the desktop: centred
   tabs or a picker, password-manager autofill, passkeys through the platform (`navigator.credentials.get` in a browser, Windows Hello through webauthn.dll, macOS through AuthenticationServices), light and dark, and a
@@ -43,8 +43,8 @@ dependencies:
 A web build copies `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into the app's `web/` folder with
 `dart run caney:web` (`--check` to verify), loads `caney_bootstrap.js` before `flutter_bootstrap.js` in `index.html`, and calls
 `caneyStart()` from `flutter_bootstrap.js` (with optional `viewsReason`, `config` and `engines`). It starts views in Chromium (Chrome
-and Edge) and Gecko (Firefox), the engines measured to work; in another browser (Safari), in a frame, or when `viewsReason` returns
-a reason, `open` returns null (`lastRefusal` `unavailable`), the content stays in the page, and `AppWindows.webFallback` says why.
+and Edge), Gecko (Firefox) and WebKit on a Mac (Safari), the engines measured to work; in another browser (every iPhone and iPad
+browser is WebKit, and was not measured), in a frame, or when `viewsReason` returns a reason, `open` returns null (`lastRefusal` `unavailable`), the content stays in the page, and `AppWindows.webFallback` says why.
 A window draws at the pixel ratio of its own screen while it is the one in use.
 
 ## Quick start
@@ -128,8 +128,8 @@ flutter test
 ```
 
 The browser test builds `tool/browser_test/app` for the web and drives Chromium or Edge headless over the DevTools protocol (or Firefox
-headless over WebDriver BiDi with `CANEY_DRIVER=bidi`), typing,
-composing and pressing keys in a window that is another view of the app:
+headless over WebDriver BiDi with `CANEY_DRIVER=bidi`, or Safari on a Mac through its own `safaridriver` with `CANEY_DRIVER=webdriver`),
+typing, composing and pressing keys in a window that is another view of the app:
 
 ```bash
 cd tool/browser_test/app && flutter build web --release
@@ -137,7 +137,14 @@ cd .. && CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node popup_view
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
 CANEY_DRIVER=bidi CANEY_BROWSER=path/to/firefox CANEY_PAGE=app/build/web node popup_view.mjs
+CANEY_DRIVER=webdriver CANEY_BROWSER=http://127.0.0.1:4467 CANEY_PAGE=app/build/web node popup_view.mjs
 ```
+
+The last line is for Safari: run it on the Mac itself, in the login session of an account that has turned on Safari's remote automation (`safaridriver --enable`), with `safaridriver -p 4467` already running there (the address is the one the driver answers on, or
+the path of `safaridriver` to have it started). A case Safari cannot be driven to do (an input method's composition, another screen
+scale, a pop-up with no click behind it) prints "not measurable here" and is counted apart from the passes and the failures. Safari
+shows a prompt before a page reads text another page copied, which no driver answers, so the test reads the Mac's clipboard with
+`pbpaste` instead; keep the Mac's screen unlocked while it runs.
 
 `views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
 bootstrap), reads the reason the page and the app give, and checks `open` returns null and opens no window when views are unavailable. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and checks the canvas has one pixel per device pixel and that input lands in the right place.
