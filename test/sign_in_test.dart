@@ -1239,7 +1239,35 @@ void main() {
     expect(SignInMethodKind.fromId('sms'), isNull);
     expect(
       [for (final k in SignInMethodKind.values) k.id],
-      ['password', 'certificate', 'totp', 'recovery_code', 'passkey'],
+      ['password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy'],
     );
   });
+
+  testWidgets(
+    'proxy: a note and a button, the callback gets the step\'s account',
+    (tester) async {
+      final calls = <String?>[];
+      await pumpSignIn(
+        tester,
+        methods: const [SignInMethod(SignInMethodKind.proxy, 'Organisation')],
+        step: const SignInStep.next(account: 'alice'),
+        callbacks: SignInCallbacks(
+          proxy: (account) {
+            calls.add(account);
+            return const SignedIn();
+          },
+        ),
+      );
+      expect(accountField(), findsNothing);
+      expect(
+        find.text('Continue as the account your organisation says you are.'),
+        findsOneWidget,
+      );
+      expect(submitEnabled(tester), isTrue);
+      expect(find.text('Continue with your organisation'), findsOneWidget);
+      await tester.tap(submitButton());
+      await tester.pump();
+      expect(calls, ['alice']);
+    },
+  );
 }

@@ -19,6 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   loads the page again, with the bar gone; when nothing has arrived for `data-slow-seconds` (20, 0 for never) it shows
   `data-text-slow` and the same button, and both go when the start goes on. A missing `main.dart.js` leaves the loader unsettled, so it
   is only slow. `tool/browser_test/start_failure.mjs` runs the cases in Chrome, Edge and Firefox.
+- `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInSetup` and `SignInAnswer` (`SignInDone`, `SignInMore`, `SignInDenied`,
+  `SignInHeld`): the app's half of a sign-in over a backend the product writes. The flow loads the offer; shows loading, "cannot reach
+  the server" with a retry, "nothing set up" and "this app cannot use it" panels in the screen's look, each a live region; drops method
+  ids it does not know and a passkey or certificate that cannot be used (unless nothing else remains); opens at a later step and moves
+  to one; turns refusals into words (`SignInStrings.refusal`, or `reasonText` given the method just tried); counts a waiting sign-in's
+  time from when its offer arrived and goes back to the start, saying so, when it is up; offers "set one up" or "ask an administrator";
+  wraps every panel in `frame`; begins again for a new `backend`; and ignores answers that come after the widget is gone, after a new
+  backend, after "start again" or after the time is up. It keeps no secret.
+- `SignInMethodKind.proxy` (id `proxy`), `SignInCallbacks.proxy` and the screen's panel for it, shown as `certificate` is.
+- `PasskeyRequest.fromJson` and `PasskeyAssertion.toJson`: WebAuthn's `PublicKeyCredentialRequestOptionsJSON` and
+  `AuthenticationResponseJSON`. A request member the class does not carry (a non-empty `extensions`) is a `FormatException`.
+- `SignInStrings`: the words of the new panels and notices, `refusal` (English words for each refusal and method), the proxy and method
+  words, and `copyWith`.
 - `WebWindowFallback.app`: returned when the app's `viewsReason` option refuses views on the page (such as `"app"`).
 - `viewDocument(BuildContext)` in `package:caney/web.dart`: returns the `ownerDocument` of the view's host element on the web, or null
   off the web.

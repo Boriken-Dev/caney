@@ -21,6 +21,8 @@ do that, `open` returns null and the caller shows the content inline.
   tabs or a picker, password-manager autofill, passkeys through the platform (`navigator.credentials.get` in a browser, Windows Hello through webauthn.dll, macOS through AuthenticationServices), light and dark, and a
   background picture (or an SVG drawn in the theme's colours) under a panel that keeps 4.5:1 text contrast; a wordmark slot, a button that
   follows what is typed, a show-password toggle, inline refusal notices announced to screen readers, a start-again action and a picture credit.
+- **The app's half of a sign-in**: `SignInFlow` turns what a server offers into the screen: loading, "cannot reach the server" with a retry, a later step
+  (also when the page is loaded in the middle of one), refusals in words, a waiting sign-in that ends, a factor to set up. The product writes a `SignInBackend`.
 - **A page that paints at once** — a loading splash (the app's mark, light and dark, reduced motion, a live region) that goes at the first
   frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
   content security policy such a page needs. See `AGENTS.md`, "The page".
@@ -83,6 +85,7 @@ void openRun(BuildContext context, String id) {
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
 | `servedBase`, `viewDocument` | Where the page is served from (below `<base href>`), and the view's `ownerDocument`; null off the web |
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
+| `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInAnswer` | The app's half of a sign-in over a backend: loads the offer, the panels, the later step, the refusals |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
 
@@ -115,6 +118,71 @@ The brand can carry a `wordmark` widget under its `mark`; `SignInStrings.heading
 the method needs is entered. `accountHints` sets the account field's autofill hints, `notice` (a `SignInNotice`, with an optional action button) shows a message above the button when the screen
 appears (`SignInRefused` takes an action too), `SignInCallbacks.startAgain` adds a "start again" action to a next step, and `SignInBackground.label` draws a picture credit at the
 lower start corner when the window leaves room for it. The password field has a show/hide button.
+
+### Sign-in flow
+
+`SignInFlow` does what each app otherwise does by hand around `SignInScreen`. A whole example with a small backend (here in memory; yours
+calls your server, and anything that fails throws):
+
+```dart
+import 'package:caney/sign_in.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Password `open sesame`, then the code `123456` (or a recovery code) within five minutes.
+class DemoBackend extends SignInBackend {
+  static const _next = SignInOffer(
+    methods: ['totp', 'recovery_code'],
+    next: true,
+    endsIn: Duration(minutes: 5),
+  );
+  bool _waiting = false;
+
+  // A page loaded in the middle of a step gets the step back.
+  @override
+  Future<SignInOffer?> offer() async =>
+      _waiting ? _next : const SignInOffer(methods: ['password']);
+
+  @override
+  Future<SignInAnswer> password(String account, String password) async {
+    if (password != 'open sesame') return const SignInDenied('failed');
+    _waiting = true;
+    return const SignInMore(_next);
+  }
+
+  @override
+  Future<SignInAnswer> code(String code, {required bool recovery}) async {
+    if (code != '123456') return const SignInDenied('failed');
+    _waiting = false;
+    return const SignInDone();
+  }
+
+  @override
+  Future<void> startAgain() async => _waiting = false;
+
+  // A passkey asks the server for WebAuthn's options, the device for the assertion, and posts it:
+  //   final request = PasskeyRequest.fromJson(await fetchOptions());
+  //   final assertion = await authenticator.get(request);
+  //   final ok = await post(assertion.toJson());
+}
+
+void main() => runApp(
+  MaterialApp(
+    home: SignInFlow(
+      backend: DemoBackend(),
+      brand: const SignInBrand(name: 'My app'),
+      onSignedIn: () => debugPrint('signed in'),
+      // Optional: the app's own words for a refusal, told by the method just tried.
+      reasonText: (reason, method) => reason == 'failed' && method == SignInMethodKind.totp
+          ? 'That code is wrong.'
+          : const SignInStrings().refusal(reason, method) ?? 'Sign in was refused.',
+    ),
+  ),
+);
+```
+
+`passkey` takes `PasskeyAuthenticator.platform` unless `SignInFlow.passkeys` is given. A new `backend` makes the flow begin again with its
+offer; `frame` wraps every panel (for an app's own "another node" button); `onSetUp` is the button of a step that needs a code set up.
+`AGENTS.md` has the rules.
 
 ## Development
 
