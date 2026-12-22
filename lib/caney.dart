@@ -7,9 +7,12 @@
 ///
 /// The page: [servedBase], where the app is served from. See `web.dart`.
 ///
+/// Look: [LookTokens], the semantic colours and sizes a shell, widgets and an app's theme share. See `look.dart`.
+///
 /// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
+export 'look.dart';
 export 'sign_in.dart';
 export 'src/windows/app_windows.dart';
 export 'src/windows/seam.dart' show WebWindowingOwner;
