@@ -2,6 +2,7 @@
 /// command palette, shortcuts and notices. Data and callbacks only; the app fills the slots.
 library;
 
+export 'src/shell/kept_alive.dart';
 export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';
 export 'src/shell/shell_look.dart';
