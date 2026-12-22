@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   splash (the app's mark in a slot, light and dark colours as custom properties, reduced motion, a live region, no inline script or
   style) that steps through the loader's stages and goes at `flutter-first-frame`.
 - `tool/web/flutter_bootstrap.js` takes CanvasKit from the build's `canvaskit/` and the fallback fonts from `assets/fonts/fallback/`, under
-  the page's `<base href>`; Google's CDNs are opt-in with `<meta name="caney-engine-source" content="cdn">`.
+  the page's `<base href>`; Google's CDNs are opt-in with `caneyStart({ engineFiles: "cdn" })`; another value of `engineFiles` is an error naming it.
 - `tool/web/fallback_fonts.dart` puts the fallback fonts the engine asks for into a build from a folder the app names; it downloads nothing.
 - `servedBase()` in `package:caney/web.dart`: the document's base address as a folder, null off the web.
 - `tool/web/content_security_policy.txt`, the policy a page built with caney needs, and `tool/browser_test/first_paint.mjs`, which paints the

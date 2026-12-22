@@ -5,14 +5,16 @@
   // through `navigator.userAgentData`; Gecko has no `userAgentData` and is recognised by `window.mozInnerScreenX` and
   // `-moz-orient`.
   const measuredEngines = ["Chromium", "Gecko"];
-  const knownOptions = ["viewsReason", "config", "engines"];
+  const knownOptions = ["viewsReason", "config", "engines", "engineFiles"];
 
   // The engine's own files come from the build: CanvasKit from `canvaskit/` and the fonts for glyphs the app's fonts lack from
   // `assets/fonts/fallback/`, both below `<base href>`, so a network reaching nothing but the page's server still paints.
-  // `<meta name="caney-engine-source" content="cdn">` opts into Flutter's CDN defaults.
-  function engineSettings() {
-    const source = document.querySelector('meta[name="caney-engine-source"]')?.getAttribute("content");
-    if (source === "cdn") return {};
+  // `engineFiles: "cdn"` opts into Flutter's CDN defaults.
+  function engineSettings(files) {
+    if (files === "cdn") return {};
+    if (files !== undefined && files !== "build") {
+      throw new Error(`Unknown caneyStart engineFiles: ${JSON.stringify(files)} (use "build" or "cdn")`);
+    }
     return {
       canvasKitBaseUrl: new URL("canvaskit/", document.baseURI).href,
       fontFallbackBaseUrl: new URL("assets/fonts/fallback/", document.baseURI).href,
@@ -50,7 +52,7 @@
         throw new Error(`Unknown caneyStart option: ${key}`);
       }
     }
-    const settings = { ...engineSettings(), ...opts.config };
+    const settings = { ...engineSettings(opts.engineFiles), ...opts.config };
 
     _flutter.loader.load({
       config: settings,

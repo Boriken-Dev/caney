@@ -42,7 +42,7 @@ dependencies:
 
 A web build copies `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into the app's `web/` folder with
 `dart run caney:web` (`--check` to verify), loads `caney_bootstrap.js` before `flutter_bootstrap.js` in `index.html`, and calls
-`caneyStart()` from `flutter_bootstrap.js` (with optional `viewsReason`, `config` and `engines`). It starts views in Chromium (Chrome
+`caneyStart()` from `flutter_bootstrap.js` (with optional `viewsReason`, `config`, `engines` and `engineFiles`: `"build"`, the default, or `"cdn"` for Flutter's own CDNs). It starts views in Chromium (Chrome
 and Edge) and Gecko (Firefox), the engines measured to work; in another browser (Safari), in a frame, or when `viewsReason` returns
 a reason, `open` returns null (`lastRefusal` `unavailable`), the content stays in the page, and `AppWindows.webFallback` says why.
 A window draws at the pixel ratio of its own screen while it is the one in use.

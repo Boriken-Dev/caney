@@ -6,4 +6,5 @@
 //   viewsReason: () => string | null   // asked before caney's checks; return e.g. "app" to keep this page single-view, or null
 //   config: { ... }                    // overrides engine settings (canvasKitBaseUrl, fontFallbackBaseUrl, ...)
 //   engines: ["Chromium", "Gecko"]     // browser engines to start multi-view in
+//   engineFiles: "build" | "cdn"       // where the engine's own files come from: this build (the default) or Flutter's CDNs
 caneyStart();

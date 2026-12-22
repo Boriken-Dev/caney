@@ -32,7 +32,6 @@ const server = http.createServer((request, response) => {
     response.writeHead(404).end();
     return;
   }
-  if (name === "index.html") body = Buffer.from(body.toString("utf8").replace("<head>", '<head><meta name="caney-engine-source" content="cdn">'));
   // Replaces the app's `caneyStart(...)` call for a case that tests options or a bootstrap without caney.
   if (name === "flutter_bootstrap.js" && (variant.call || variant.withoutCaney)) {
     const text = body.toString("utf8");
@@ -43,6 +42,7 @@ const server = http.createServer((request, response) => {
       : variant.call;
     body = Buffer.from(text.replace(call, replacement));
   }
+  if (name === "flutter_bootstrap.js" && !variant.withoutCaney) body = Buffer.from(body.toString("utf8").replace(/caneyStart\(\{?/, (open) => (open.endsWith("{") ? 'caneyStart({ engineFiles: "cdn", ' : 'caneyStart({ engineFiles: "cdn" }')));
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
   response.end(body);
 });
@@ -68,6 +68,7 @@ const cases = [
   { item: "with viewsReason returning app, the browser starts without views, open refuses unavailable and the app reads app", variant: { call: 'caneyStart({ viewsReason: () => "app" });' }, clickOpen: true, expect: { reason: "app", multiView: false, fallback: "app", available: false } },
   { item: "?caney_windows=views does not pass over viewsReason returning app", variant: { call: 'caneyStart({ viewsReason: () => "app" });' }, url: "/index.html?caney_windows=views", clickOpen: true, expect: { reason: "app", multiView: false, fallback: "app", available: false } },
   { item: "an unknown option to caneyStart throws an error naming it", variant: { call: "caneyStart({ unknownFlag: true });" }, expectError: "unknownFlag" },
+  { item: "an unknown engineFiles value throws an error naming it", variant: { call: 'caneyStart({ engineFiles: "cloud" });' }, expectError: "cloud" },
 ];
 
 const results = [];

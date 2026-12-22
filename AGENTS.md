@@ -188,6 +188,8 @@ double contrastRatio(Color a, Color b);
     `?caney_windows=views` does not pass over it.
   - `config: { ... }`: what the engine's loader and `initializeEngine` take (`canvasKitBaseUrl`, `fontFallbackBaseUrl`, ...), over
     what caney sets itself.
+  - `engineFiles: "build" | "cdn"`: where the engine's own files come from, `"build"` by default (see Engine files); another value is an
+    `Error` naming it. `config` goes over either.
   - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko"]`: Chromium by
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
     — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS).
@@ -273,8 +275,8 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   `data-text-app` attributes are the words shown at each (the block's own text before the first).
 - **Engine files.** The bootstrap gives the loader and `initializeEngine` `canvasKitBaseUrl` = `canvaskit/` and `fontFallbackBaseUrl` =
   `assets/fonts/fallback/`, each resolved against `document.baseURI`, so under `<base href="/app/">` they are `/app/canvaskit/` and
-  `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `<meta name="caney-engine-source" content="cdn">` in the
-  page's `<head>`. Any other value, or none, is the build's files.
+  `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `caneyStart({ engineFiles: "cdn" })`. `"build"`, or no option, is the build's
+  files.
 - **Fallback fonts.** `flutter build web` ships `canvaskit/` but no `assets/fonts/fallback/`. The engine asks there, in the paths of Google's
   font host without its `/s/` (`notosans/v36/<name>.ttf`, `roboto/v32/<name>.woff2`); it asks only for a script the app's own fonts lack
   (a glyph of Japanese text, an emoji). `dart tool/web/fallback_fonts.dart --from <folder> --to build/web [--flutter <root>] [--strict]`
@@ -301,7 +303,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 
   `wasm-unsafe-eval` is for CanvasKit's WebAssembly; `'unsafe-inline'` for `<style>` elements only, since the engine writes its own
   `<style>` elements into the page (without it the browser refuses them and logs a violation, though the page still paints). Nothing of
-  Google's is needed. With `caney-engine-source` `cdn` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`
+  Google's is needed. With `engineFiles: "cdn"` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`
   (fallback fonts), so the policy must name them in the directives that load them (`script-src`, `connect-src`, `font-src`); only that the
   engine asks there is measured, not a full paint under such a policy. An app's own images, fonts and API belong in the matching
   directives. Measured in headless Chrome and Edge only.

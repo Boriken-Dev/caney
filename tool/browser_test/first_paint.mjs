@@ -7,7 +7,7 @@
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node first_paint.mjs
 //
 // `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`) instead of Chrome or Edge over the DevTools protocol
-// (`cdp.mjs`). `CANEY_CDN=1` serves the page with the setting that lets the engine use Google's CDNs (and the policy that allows them), and
+// (`cdp.mjs`). `CANEY_CDN=1` serves the page starting with `engineFiles: "cdn"`, which lets the engine use Google's CDNs (and the policy that allows them), and
 // then only checks that the engine asked there. The exit code is 1 when any item failed.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
@@ -38,9 +38,9 @@ const server = http.createServer((request, response) => {
   let body = readFileSync(file);
   if (name === "index.html") {
     let text = body.toString("utf8").replace(/<base href="[^"]*">/, `<base href="${prefix}">`);
-    if (cdn) text = text.replace("<head>", '<head><meta name="caney-engine-source" content="cdn">');
     body = Buffer.from(text);
   }
+  if (cdn && name === "flutter_bootstrap.js") body = Buffer.from(body.toString("utf8").replace("caneyStart();", 'caneyStart({ engineFiles: "cdn" });'));
   response.writeHead(200, {
     "content-type": TYPES[path.extname(name)] ?? "application/octet-stream",
     "cache-control": "no-store",

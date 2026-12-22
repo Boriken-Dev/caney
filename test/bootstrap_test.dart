@@ -30,6 +30,7 @@ void main() {
       expect(example, contains('viewsReason'));
       expect(example, contains('config'));
       expect(example, contains('engines'));
+      expect(example, contains('engineFiles'));
 
       final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
       expect(shared, isNot(contains('{{flutter_js}}')));
@@ -111,10 +112,12 @@ void main() {
       expect(shared, matches(RegExp(r'initializeEngine\(\{\s*\.\.\.')));
     });
 
-    test('come from a CDN only where the page says so', () {
+    test('come from a CDN only where the app says so', () {
       expect(shared, isNot(contains('gstatic')));
       expect(shared, isNot(contains('http')));
-      expect(shared, contains('caney-engine-source'));
+      expect(shared, isNot(contains('caney-engine-source')));
+      expect(shared, contains('"engineFiles"'));
+      expect(shared, contains('"build"'));
       expect(shared, contains('"cdn"'));
     });
   });
