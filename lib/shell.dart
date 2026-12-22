@@ -3,11 +3,13 @@
 library;
 
 export 'src/shell/breakpoints.dart';
+export 'src/shell/command_palette.dart';
 export 'src/shell/kept_alive.dart';
 export 'src/shell/layout.dart';
 export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';
 export 'src/shell/shell_look.dart';
 export 'src/shell/shell_words.dart';
+export 'src/shell/shortcuts.dart';
 export 'src/shell/side_pane.dart';
 export 'src/shell/split.dart';

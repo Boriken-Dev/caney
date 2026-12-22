@@ -26,6 +26,25 @@ class ShellWords {
 
   /// A divider's value: the size of the pane it moves, [count] logical pixels.
   String pixels(int count) => '$count pixels';
+
+  /// The command palette's name for a screen reader.
+  String get paletteLabel => 'Command palette';
+
+  /// What the palette's field says while it is empty.
+  String get paletteHint => 'Type to find a command';
+
+  /// The palette when nothing matches what was typed.
+  String get paletteNothing => 'Nothing matches';
+
+  /// The palette while it waits for an answer.
+  String get paletteSearching => 'Searching…';
+
+  /// The palette when the search failed.
+  String get paletteFailed => 'The search failed';
+
+  /// The palette's count of what matches, [count] commands.
+  String paletteResults(int count) =>
+      count == 1 ? '1 result' : '$count results';
 }
 
 /// Gives the widgets below it [words].

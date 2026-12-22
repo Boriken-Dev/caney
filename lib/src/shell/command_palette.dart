@@ -1,0 +1,366 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../look.dart';
+import 'shell_look.dart';
+import 'shell_words.dart';
+
+/// Something the palette can do.
+@immutable
+class CommandItem {
+  const CommandItem({
+    required this.label,
+    this.detail,
+    this.icon,
+    required this.run,
+  });
+
+  /// What it is called; the palette filters on it and shows it.
+  final String label;
+
+  /// A second line, also filtered on.
+  final String? detail;
+
+  final IconData? icon;
+
+  /// What choosing it does. The palette has been closed when this runs.
+  final VoidCallback run;
+}
+
+/// Answers a query with the commands to show, now or later. The palette shows exactly what it
+/// returns, in its order.
+typedef CommandSource = FutureOr<List<CommandItem>> Function(String query);
+
+/// A field and a list of commands under it: type to narrow the list, Up and Down to choose, Enter
+/// to run the chosen one, Escape to close.
+///
+/// Give [items] to have the palette filter them (every word typed must be in a label or detail;
+/// a label equal to the text comes first, then labels that begin with it), or a [source] to
+/// have it asked for each query; one of the two. An answer from a [source] that comes after a
+/// newer query was typed is dropped. At most [limit] rows are drawn. [onClose] is called when
+/// the palette should go, before a command runs.
+class CommandPalette extends StatefulWidget {
+  const CommandPalette({
+    super.key,
+    this.items,
+    this.source,
+    this.onClose,
+    this.limit = 100,
+  }) : assert(
+         (items == null) != (source == null),
+         'give items or a source, not both and not neither',
+       );
+
+  /// The key of the row at [index] in the list as drawn.
+  static Key rowKey(int index) => ValueKey('command $index');
+
+  final List<CommandItem>? items;
+  final CommandSource? source;
+  final VoidCallback? onClose;
+  final int limit;
+
+  @override
+  State<CommandPalette> createState() => _CommandPaletteState();
+}
+
+class _CommandPaletteState extends State<CommandPalette> {
+  final _controller = TextEditingController();
+  final _scroll = ScrollController();
+  late final FocusNode _node = FocusNode(
+    debugLabel: 'command palette',
+    onKeyEvent: _key,
+  );
+
+  List<CommandItem> _results = const [];
+  bool _pending = false, _failed = false, _used = false;
+  int _chosen = 0, _asked = 0;
+  var _rows = <GlobalKey>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh('');
+  }
+
+  @override
+  void didUpdateWidget(CommandPalette old) {
+    super.didUpdateWidget(old);
+    if (old.items != widget.items || old.source != widget.source) {
+      _refresh(_controller.text);
+    }
+  }
+
+  @override
+  void dispose() {
+    _asked++;
+    _node.dispose();
+    _scroll.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _refresh(String query) {
+    final source = widget.source;
+    if (source == null) {
+      _results = _filter(widget.items!, query);
+      _chosen = 0;
+      return;
+    }
+    final asked = ++_asked;
+    _results = const [];
+    _pending = true;
+    _failed = false;
+    _chosen = 0;
+    void answer(List<CommandItem>? items) {
+      if (!mounted || asked != _asked) return;
+      setState(() {
+        _pending = false;
+        _failed = items == null;
+        _results = items ?? const [];
+        _chosen = 0;
+      });
+    }
+
+    Future<List<CommandItem>>.sync(() => source(query))
+        .then(answer, onError: (Object _) => answer(null));
+  }
+
+  static List<CommandItem> _filter(List<CommandItem> items, String query) {
+    final text = query.trim().toLowerCase();
+    if (text.isEmpty) return items;
+    final words = text.split(RegExp(r'\s+'));
+    final ranked =
+        <(int, int, CommandItem)>[
+          for (final (index, item) in items.indexed)
+            if (words.every(
+              '${item.label} ${item.detail ?? ''}'.toLowerCase().contains,
+            ))
+              (_rank(item.label.toLowerCase(), text), index, item),
+        ]..sort(
+          (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2),
+        );
+    return [for (final (_, _, item) in ranked) item];
+  }
+
+  static int _rank(String label, String text) => label == text
+      ? 0
+      : label.startsWith(text)
+      ? 1
+      : 2;
+
+  List<CommandItem> get _visible => _results.take(widget.limit).toList();
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _move(1);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _move(-1);
+    } else if (key == LogicalKeyboardKey.escape) {
+      widget.onClose?.call();
+    } else if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _runChosen();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _move(int step) {
+    final count = _visible.length;
+    if (count == 0) return;
+    setState(() => _chosen = (_chosen + step) % count);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _chosen < _rows.length
+          ? _rows[_chosen].currentContext
+          : null;
+      if (mounted && context != null) Scrollable.ensureVisible(context);
+    });
+  }
+
+  void _runChosen() {
+    final visible = _visible;
+    if (_chosen < visible.length) _run(visible[_chosen]);
+  }
+
+  void _run(CommandItem item) {
+    if (_used) return;
+    _used = true;
+    scheduleMicrotask(() => _used = false);
+    widget.onClose?.call();
+    item.run();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = ShellWords.of(context);
+    final tokens = LookTokens.of(context);
+    final look = ShellLook.of(context);
+    final theme = Theme.of(context);
+    final visible = _visible;
+    if (_rows.length != visible.length) {
+      _rows = [for (var i = 0; i < visible.length; i++) GlobalKey()];
+    }
+    final message = _pending
+        ? words.paletteSearching
+        : _failed
+        ? words.paletteFailed
+        : _results.isEmpty
+        ? words.paletteNothing
+        : words.paletteResults(_results.length);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560, maxHeight: 480),
+      child: Material(
+        color: tokens.raised,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.radius),
+          side: BorderSide(color: tokens.border),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Semantics(
+                label: words.paletteLabel,
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _node,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    hintText: words.paletteHint,
+                    prefixIcon: const Icon(Icons.search),
+                  ),
+                  onChanged: (query) => setState(() => _refresh(query)),
+                  onSubmitted: (_) => _runChosen(),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: tokens.muted,
+                  ),
+                ),
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                controller: _scroll,
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, item) in visible.indexed)
+                      Semantics(
+                        key: CommandPalette.rowKey(index),
+                        button: true,
+                        selected: index == _chosen,
+                        child: Material(
+                          color: index == _chosen
+                              ? look.selected
+                              : Colors.transparent,
+                          child: InkWell(
+                            canRequestFocus: false,
+                            onTap: () => _run(item),
+                            child: Padding(
+                              key: _rows[index],
+                              padding: const EdgeInsetsDirectional.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              child: _Row(item: item, chosen: index == _chosen),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.item, required this.chosen});
+
+  final CommandItem item;
+  final bool chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = ShellLook.of(context);
+    final tokens = LookTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final main = chosen ? look.onSelected : tokens.text;
+    final quiet = chosen ? look.onSelected : tokens.muted;
+    return Row(
+      children: [
+        if (item.icon != null) ...[
+          Icon(item.icon, size: 18, color: quiet),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodyLarge?.copyWith(color: main),
+              ),
+              if (item.detail != null)
+                Text(
+                  item.detail!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall?.copyWith(color: quiet),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Shows a [CommandPalette] in a dialog near the top of the window, closed by Escape, by a
+/// click outside it and by choosing a command.
+Future<void> showCommandPalette(
+  BuildContext context, {
+  List<CommandItem>? items,
+  CommandSource? source,
+  int limit = 100,
+}) => showDialog<void>(
+  context: context,
+  builder: (dialog) => Dialog(
+    alignment: Alignment.topCenter,
+    insetPadding: const EdgeInsets.fromLTRB(16, 64, 16, 16),
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    child: CommandPalette(
+      items: items,
+      source: source,
+      limit: limit,
+      onClose: () => Navigator.of(dialog).pop(),
+    ),
+  ),
+);
