@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A browser window draws at the pixel ratio of its own screen. The engine keeps one ratio for the page, so the page now takes that of
+  the window in use (the opener or the pop-up last focused, pressed or opened) and follows a change of it while the window is open
+  (`WindowRatio`, installed by `WindowsHost.run`). The other window is drawn at that ratio until it is used. Measured with an emulated
+  scale in Chrome and Edge.
+- `AppWindows.webFallback`, a `WebWindowFallback?` (`asked`, `engine`, `frame`, `start`, `windowing`): why a browser page's windows are
+  not views, null where they are. `InlineWindows(webFallback:)` and `AppWindowList.webFallback` carry it for windows an app makes.
+- `tool/web/flutter_bootstrap.js` leaves `window.caneyViewsReason` and starts views by a list of engines measured to work
+  (`["Chromium"]` by `navigator.userAgentData.brands`), which a page may replace with `window.caneyViewEngines`;
+  `tool/browser_test/views_reason.mjs` checks each reason in a browser.
 - A web bootstrap that paints at once: `tool/web/caney_splash.css`, `caney_splash.js` and the example `tool/web/index.html` give a loading
   splash (the app's mark in a slot, light and dark colours as custom properties, reduced motion, a live region, no inline script or
   style) that steps through the loader's stages and goes at `flutter-first-frame`.
@@ -60,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   composition, Enter, arrows, Tab, a shortcut, a paste, focus switching, frames with the opener minimised, three ways a window
   ends, and a blocked pop-up; it passes in Chromium 156 on Linux and in Chrome 159 and Edge 159 on Windows.
 - `docs/upstream` holds the engine change and its pull request text.
+
+### Changed
+
+- The bootstrap no longer starts views in any browser that has `navigator.userAgentData`: it starts them in an engine on its list.
 
 ### Fixed
 
