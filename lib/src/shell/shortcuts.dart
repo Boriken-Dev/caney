@@ -123,16 +123,24 @@ class ShortcutTable {
   /// A shortcut with no Control, Command or Alt and a character key (`J`, `Space`, `?`) does not
   /// fire while a text field has the focus, so typing is not taken. Chords and keys like `Esc`
   /// fire there.
+  ///
+  /// [leaveTo] is told the context of the widget that has the focus; when it answers true no
+  /// shortcut of the table fires and the key goes on to that widget (a terminal, which takes
+  /// `Ctrl+K` for itself).
   Map<ShortcutActivator, VoidCallback> bindings(
-    Map<String, VoidCallback> actions,
-  ) {
+    Map<String, VoidCallback> actions, {
+    bool Function(BuildContext focused)? leaveTo,
+  }) {
     final byKeys = <String, (ShortcutActivator, VoidCallback)>{};
     for (final spec in specs) {
       final activator = _entries[spec.id]!.activator;
       final action = actions[spec.id];
       if (activator == null || action == null) continue;
+      final letter = _isLetter(activator);
       byKeys[activator.debugDescribeKeys()] = (
-        _isLetter(activator) ? _OutsideFields(activator) : activator,
+        letter || leaveTo != null
+            ? _Guarded(activator, outsideFields: letter, leaveTo: leaveTo)
+            : activator,
         action,
       );
     }
@@ -192,35 +200,43 @@ String _label(String text) =>
 bool _isLetter(SingleActivator a) =>
     !a.control && !a.meta && !a.alt && a.trigger.keyLabel.runes.length == 1;
 
-bool _fieldHasFocus() {
-  final context = FocusManager.instance.primaryFocus?.context;
-  if (context == null) return false;
-  return context.widget is EditableText ||
-      context.findAncestorWidgetOfExactType<EditableText>() != null;
-}
+bool _isField(BuildContext context) =>
+    context.widget is EditableText ||
+    context.findAncestorWidgetOfExactType<EditableText>() != null;
 
-/// An activator that does not accept a key event while a text field has the focus.
-final class _OutsideFields implements ShortcutActivator {
-  const _OutsideFields(this.inner);
+/// An activator that does not accept a key event while a text field has the focus
+/// ([outsideFields]) or while [leaveTo] says the focused widget keeps its keys.
+final class _Guarded implements ShortcutActivator {
+  const _Guarded(this.inner, {required this.outsideFields, this.leaveTo});
 
   final SingleActivator inner;
+  final bool outsideFields;
+  final bool Function(BuildContext focused)? leaveTo;
 
   @override
   Iterable<LogicalKeyboardKey>? get triggers => inner.triggers;
 
   @override
-  bool accepts(KeyEvent event, HardwareKeyboard state) =>
-      inner.accepts(event, state) && !_fieldHasFocus();
+  bool accepts(KeyEvent event, HardwareKeyboard state) {
+    if (!inner.accepts(event, state)) return false;
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused == null) return true;
+    if (outsideFields && _isField(focused)) return false;
+    return !(leaveTo?.call(focused) ?? false);
+  }
 
   @override
   String debugDescribeKeys() => inner.debugDescribeKeys();
 
   @override
   bool operator ==(Object other) =>
-      other is _OutsideFields && other.inner == inner;
+      other is _Guarded &&
+      other.inner == inner &&
+      other.outsideFields == outsideFields &&
+      other.leaveTo == leaveTo;
 
   @override
-  int get hashCode => Object.hash(_OutsideFields, inner);
+  int get hashCode => Object.hash(_Guarded, inner, outsideFields, leaveTo);
 }
 
 const _letters = [

@@ -308,6 +308,72 @@ void main() {
     });
 
     testWidgets(
+      'leaveTo, told the focused widget, keeps every shortcut of the table out of it and the key reaches it',
+      (tester) async {
+        final log = <String>[];
+        final heard = <String>[];
+        final terminal = FocusNode(debugLabel: 'terminal');
+        addTearDown(terminal.dispose);
+        final outside = FocusNode(debugLabel: 'outside');
+        addTearDown(outside.dispose);
+        final told = <BuildContext>[];
+        final bindings = ShortcutTable(_specs).bindings(
+          {
+            'palette': () => log.add('palette'),
+            'stop': () => log.add('stop'),
+            'next': () => log.add('next'),
+          },
+          leaveTo: (focused) {
+            told.add(focused);
+            return focused.findAncestorWidgetOfExactType<KeyedSubtree>()?.key ==
+                const Key('terminal');
+          },
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CallbackShortcuts(
+              bindings: bindings,
+              child: Column(
+                children: [
+                  KeyedSubtree(
+                    key: const Key('terminal'),
+                    child: Focus(
+                      focusNode: terminal,
+                      onKeyEvent: (_, event) {
+                        if (event is KeyDownEvent) {
+                          heard.add(event.logicalKey.keyLabel);
+                        }
+                        return KeyEventResult.ignored;
+                      },
+                      child: const SizedBox(height: 40),
+                    ),
+                  ),
+                  Focus(focusNode: outside, child: const SizedBox(height: 40)),
+                ],
+              ),
+            ),
+          ),
+        );
+        terminal.requestFocus();
+        await tester.pump();
+        await key(tester, LogicalKeyboardKey.keyK, ctrl: true);
+        await key(tester, LogicalKeyboardKey.escape);
+        await key(tester, LogicalKeyboardKey.keyJ);
+        expect(log, isEmpty);
+        expect(heard, ['Control Left', 'K', 'Escape', 'J']);
+        expect(told, isNotEmpty);
+        expect(told.last.widget, isA<Focus>());
+
+        outside.requestFocus();
+        await tester.pump();
+        await key(tester, LogicalKeyboardKey.keyK, ctrl: true);
+        await key(tester, LogicalKeyboardKey.escape);
+        await key(tester, LogicalKeyboardKey.keyJ);
+        expect(log, ['palette', 'stop', 'next']);
+      },
+    );
+
+    testWidgets(
       'the same activator in two specs is bound once, to the later action',
       (tester) async {
         final log = <String>[];
