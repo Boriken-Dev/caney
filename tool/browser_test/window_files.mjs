@@ -323,6 +323,23 @@ try {
     expect(got.length === 1 && got[0].area === "mover" && got[0].view === Number(page.view), JSON.stringify(got));
   });
 
+  await check("a widget moved to the window while a drag is over it does not go on showing the drag", async () => {
+    const [page, window] = wheres;
+    const at = centre(await rectOf(page.view, "mover"));
+    await page.page.front();
+    await page.page.drag("enter", at[0], at[1], [NOTE]);
+    await page.page.drag("over", at[0], at[1], [NOTE]);
+    await waitFor("the area to show the drag", async () => (await files()).views[page.view].over.mover === true);
+    await opener.run(`window.probeSet(${JSON.stringify(JSON.stringify({ mover: Number(window.view) }))})`);
+    await waitFor("the area in the window", async () => (await files()).views[window.view].rects.mover);
+    await sleep(300);
+    expect((await files()).views[window.view].over.mover === false, "the area still shows a drag in the window");
+    await page.page.drag("cancel", at[0], at[1], [NOTE]);
+    await opener.run(`window.probeSet(${JSON.stringify(JSON.stringify({ mover: Number(page.view) }))})`);
+    await waitFor("the area back in the page", async () => (await files()).views[page.view].rects.mover);
+    await reset();
+  });
+
   async function clipboard(w, { files: list = [], text = null } = {}) {
     const given = list.map(({ name, text: body, type }) => ({ name, text: body, type }));
     return JSON.parse(await w.page.run(`JSON.stringify(((files, text) => {
@@ -618,13 +635,19 @@ try {
     });
   }
 
-  await check("window: openLinkWhen closes its empty tab when the person closes the window meanwhile", async () => {
+  await check("window: when the person closes the window, openLinkWhen closes its empty tab and a pickFiles still waiting is cancelled", async () => {
     const window = wheres[1];
+    await reset();
+    chrome.chooserAnswer = null;
+    await click(window.page, window.view, "pick_one");
+    await sleep(500);
     const known = await pageIds();
     await click(window.page, window.view, "when");
     const tab = await blank(known);
     await chrome.closePage(popupId);
     await waitFor("the empty tab to close", async () => !(await pageIds()).includes(tab.id));
+    const answer = await waitFor("the answer of pickFiles", async () => (await files()).calls.find((each) => each.name === "pick_one"));
+    expect(answer.result === "cancelled", JSON.stringify(answer));
   });
 
   if (chrome.chooserErrors?.length) console.log(`the driver could not answer a chooser: ${chrome.chooserErrors.join(" | ")}`);

@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     (measured on Windows 11 with Flutter's windowing), so it is not a dependency.
 - `WindowsHost` answers every drag of files over the page and over each browser window of the app, with or without a `FileDropArea`, so a file
   dropped where nothing takes it does not open in the browser and take the app away; a drag of text is left to the browser.
-- `tool/browser_test/window_files.mjs` runs the cases in Chrome, Edge and Firefox (65, 65 and 61 with 4 not measurable), each in the page and in
+- `tool/browser_test/window_files.mjs` runs the cases in Chrome, Edge and Firefox (66, 66 and 62 with 4 not measurable), each in the page and in
   a window of its own, and says which inputs are the browser's own (the drag over the DevTools protocol, the clicks) and which the test makes
   (the drag over WebDriver BiDi, every paste). `bidi.mjs` and `cdp.mjs` gained `drag` and the chooser's answer.
 - `tool/desktop_test/app`, a small Windows app of two windows that draws the calls; `flutter build windows` builds it.
@@ -65,7 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `tool/web/caney_bootstrap.js` includes `"WebKit"` in `measuredEngines`, detected by `window.safari`, `GestureEvent`, no
     `TouchEvent` and no touch points.
   - `tool/browser_test/webdriver.mjs` (`CANEY_DRIVER=webdriver`) drives `popup_view.mjs`, `views_reason.mjs` and `first_paint.mjs` through
-    `safaridriver` against Safari 18.6 on macOS 15.7: `popup_view.mjs` 25 of 25 measurable cases pass, 15 cases are not measurable
+    `safaridriver` against Safari 18.6 on macOS 15.7: `popup_view.mjs` 25 of 25 measurable cases pass, 16 cases are not measurable
     there (input method composition, another device pixel ratio, a pop-up with no click), `views_reason.mjs` 8 of 8.
   - `popup_view.mjs` has a case for typing in a window with no click after the person was in the other window, and one for the opener coming to the front with no press in it (41 cases);
     its readings of the app go through the window in use, so a driver does not bring the opener's window to the front between the keys.

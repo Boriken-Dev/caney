@@ -63,10 +63,9 @@ class _FileDropAreaState extends State<FileDropArea> {
     _stop = null;
     _listening = widget.enabled;
     _viewId = view;
-    if (!widget.enabled) {
-      if (_over) setState(() => _over = false);
-      return;
-    }
+    // The old document's drag is not this one's; the area is built again after this.
+    _over = false;
+    if (!widget.enabled) return;
     _stop = listenFileDrops(
       view,
       hit: _hit,

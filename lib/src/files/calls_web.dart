@@ -57,10 +57,18 @@ Future<PickAnswer> pickFilesIn(
       if (!done.isCompleted) done.complete(const PickCancelled());
     }).toJS,
   );
+  // A window that goes takes its chooser along, and the input hears nothing.
+  final leaves = ((web.Event _) {
+    if (!done.isCompleted) done.complete(const PickCancelled());
+  }).toJS;
+  window.addEventListener('pagehide', leaves);
   // Some browsers only report a choice for an input that is in the page.
   body.append(input);
   input.click();
-  return done.future.whenComplete(() => input.remove());
+  return done.future.whenComplete(() {
+    window.removeEventListener('pagehide', leaves);
+    input.remove();
+  });
 }
 
 void _follow(web.Document document, Uri address) {

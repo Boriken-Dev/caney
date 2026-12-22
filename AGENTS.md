@@ -284,7 +284,7 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 - **No wait without end.** A browser that refuses a chooser says nothing, so `pickFiles` first asks `navigator.userActivation` whether the click
   still counts and answers `PickRefused` at once when it does not. Called later than the click, each call works while the browser still counts it
   (a few seconds, its own rule) and answers "refused" (`false`, `PickRefused`) once it does not. `pickFiles` builds an `<input type="file">` in
-  the view's document with `multiple` and `accept` as given; it answers `PickCancelled` on the input's `cancel` event or on a change with no file.
+  the view's document with `multiple` and `accept` as given; it answers `PickCancelled` on the input's `cancel` event, on a change with no file, and when the window closes before an answer.
 - **`openLink`** takes `http`, `https` and `mailto`; anything else is an `ArgumentError`, thrown by the call itself. In a browser it clicks, in the
   view's document, a link with `target="_blank"` and `rel="noopener"` (a `mailto` link has no target). `true` means the click still counted and
   the tab was asked for; with `noopener` a browser answers the same whether it opened one or not, so nothing says it was seen to open.
@@ -318,7 +318,7 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
   includes `file_selector_web` and `url_launcher_web` whether or not the app calls them); the licences are the Flutter team's BSD-3-Clause.
   Every app that depends on caney gets them, on every platform.
-- **Measured** with `tool/browser_test/window_files.mjs` (65 cases in Chrome 159 and Edge 159; 61 in Firefox 162.0.2, 4 not measurable), each in the page
+- **Measured** with `tool/browser_test/window_files.mjs` (66 cases in Chrome 159 and Edge 159; 62 in Firefox 162.0.2, 4 not measurable), each in the page
   and in an undocked window, the app drawn by `tool/browser_test/app` with `?files`. What is the browser's own and what the test makes:
   over the DevTools protocol the drop is the browser's own drag input (`Input.dispatchDragEvent`); over WebDriver BiDi there is none, so the
   test makes `dragenter`, `dragover` and `drop` events with a `DataTransfer` that holds the files, which is weaker (a browser opens nothing for
@@ -326,7 +326,11 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   event made by the test, and the chooser's cancel over the DevTools protocol is a `cancel` event made by the test. Firefox cancels the input as
   WebDriver takes its dialog, before the driver sets the files, so a chosen file cannot be told from a cancel there: the four "chosen" cases are
   not measurable, and "called later" is measured by the chooser opening. Clicks are the browser's own pointer input. Not measured: a real
-  clipboard (a person's paste of a picture), a real drag from the operating system into Firefox, WebKit, a page in a frame.
+  clipboard in Chromium and Firefox (a person's paste of a picture), a real drag from the operating system into Firefox, a page in a frame.
+  In Safari 18.6 on macOS 15.7, by hand-written calls to its driver, from the page and from a window: `openLink` and `openLinkWhen` open the
+  tab, whose page has no `opener`; a file on the system clipboard pasted with Cmd+V reaches the area, also when the clipboard holds the
+  file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`. Not measured in
+  Chrome and Firefox on a Mac: whether they give that name as text, which would make it a paste of text and files.
 
 ## The web
 
@@ -407,19 +411,19 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
 - Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
-  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (1 needs a focus event, which a headless Chromium does not fire), `views_reason.mjs` 9 of 9, `first_paint.mjs`
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (1 needs a focus event, which a headless Chromium does not fire), `views_reason.mjs` 10 of 10, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
   - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 38 of 38 measurable cases pass, 3 IME
-    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
+    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 10 of 10; `first_paint.mjs`
     6 of 6).
     A field that gets the focus back after the person was in the other window has its whole text selected in Firefox, so the next key
     replaces the text (the case asks only that the key arrives); not fixed.
   - WebKit: Safari 18.6 on macOS 15.7 (x86_64, a virtual machine with no Metal), headed, driven through `safaridriver` from a script
-    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 25 of 25 measurable cases pass, 15 are not
+    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 25 of 25 measurable cases pass, 16 are not
     measurable (3 input method composition, which WebDriver classic has no command for: an Option+E key reaches the page as the plain
-    character "´" with no composition event; 11 another device pixel ratio, which cannot be emulated; 1 a pop-up with no click behind
+    character "´" with no composition event; 12 another device pixel ratio, which cannot be emulated; 1 a pop-up with no click behind
     it, since `window.open` opens a window under automation, on a page with no caney as well); `views_reason.mjs` 8 of 8 measurable
-    (1 needs a console stream); `first_paint.mjs` 1 of 1 measurable (5 need a preload script or request interception). With one shim left
+    (2 need a console stream); `first_paint.mjs` 1 of 1 measurable (5 need a preload script or request interception). With one shim left
     out at a time, a case fails without: `keys` (Ctrl+K, Tab, and a copy key the framework handles), `types` (Enter), `selection`
     (the caret after Left), `focus` (typing in a window after the other was used), `visibility` or `frames` (the app's frames with
     the opener minimized: each alone stops them), `lifecycle` (typing in a window with no click after the person was in the other

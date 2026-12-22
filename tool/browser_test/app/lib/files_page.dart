@@ -224,6 +224,10 @@ Widget filesPanel(BuildContext context, VoidCallback open) {
     key: _moverKey,
     child: FileDropArea(
       onFiles: (files) => unawaited(_record('mover', context, files)),
+      builder: (context, over, child) {
+        view.over['mover'] = over;
+        return child;
+      },
       child: FilePasteArea(
         onFiles: (files) => unawaited(_record('mover_paste', context, files)),
         child: Builder(
