@@ -85,9 +85,6 @@ final class _FlutterWindow implements AppWindowHandle {
   Future<void> get closed => _closed.future;
 
   @override
-  Null get link => null;
-
-  @override
   void setTitle(String title) {
     if (!_closed.isCompleted && !controller.isDestroyed) {
       controller.setTitle(title);
@@ -145,9 +142,6 @@ final class FlutterWindows extends AppWindowList {
 
   @override
   bool get available => isWindowingEnabled;
-
-  @override
-  bool get drawsWidgets => available;
 
   @override
   AppWindowHandle? open(WindowRequest request) {

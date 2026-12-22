@@ -39,7 +39,7 @@ void main() {
       expect(shipped, contains('window.caneyViewsReason'));
       final reader = File('lib/src/windows/web_views.dart').readAsStringSync();
       expect(reader, contains("'caneyViewsReason'"));
-      for (final reason in ['asked', 'engine', 'frame', 'views']) {
+      for (final reason in ['engine', 'frame', 'views']) {
         expect(shipped, contains('"$reason"'), reason: reason);
       }
     });

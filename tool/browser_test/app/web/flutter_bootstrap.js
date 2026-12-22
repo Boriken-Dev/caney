@@ -29,19 +29,15 @@ function reached(stage) {
 // The shims a pop-up view needs lean on the engine's use of the opener's window and document, which was measured in Chromium only:
 // `measuredEngines` names the brands `navigator.userAgentData` reports for the browsers measured (Chrome and Edge both report
 // "Chromium"). A page may set `window.caneyViewEngines` before this script to name others; `?caney_windows=views` asks for views
-// in a browser that is not on the list, and `?caney_windows=copies` for a second copy of the app in each window instead.
+// in a browser that is not on the list.
 const measuredEngines = ["Chromium"];
 
 // Why this page starts no views, or null when it does. `caneyViewsReason` leaves it for the app (caney's WebWindowFallback):
-// "asked" (the address asks for copies, or the page is itself a second copy, `caney_window`), "frame", "engine" (not on the list, or
-// no `window.open`), else "views".
+// "frame", "engine" (not on the list, or no `window.open`), else "views".
 function viewsReason() {
-  const query = new URLSearchParams(location.search);
-  if (query.has("caney_window")) return "asked";
   if (window.top !== window) return "frame";
   if (typeof window.open !== "function") return "engine";
-  const asked = query.get("caney_windows");
-  if (asked === "copies") return "asked";
+  const asked = new URLSearchParams(location.search).get("caney_windows");
   if (asked === "views") return null;
   const engines = Array.isArray(window.caneyViewEngines) ? window.caneyViewEngines : measuredEngines;
   const brands = navigator.userAgentData?.brands ?? [];
