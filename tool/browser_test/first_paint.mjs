@@ -8,8 +8,8 @@
 //
 // `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`), and `CANEY_DRIVER=webdriver` drives Safari over
 // WebDriver classic (`webdriver.mjs`), instead of Chrome or Edge over the DevTools protocol (`cdp.mjs`). `CANEY_CDN=1` serves the
-// page with the setting that lets the engine use Google's CDNs (and the policy that allows them), and then only checks that the
-// engine asked there. The exit code is 1 when any item failed.
+// page starting with `engineFiles: "cdn"`, which lets the engine use Google's CDNs (and the policy that allows them), and then only
+// checks that the engine asked there. The exit code is 1 when any item failed.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -43,9 +43,9 @@ const server = http.createServer((request, response) => {
   let body = readFileSync(file);
   if (name === "index.html") {
     let text = body.toString("utf8").replace(/<base href="[^"]*">/, `<base href="${prefix}">`);
-    if (cdn) text = text.replace("<head>", '<head><meta name="caney-engine-source" content="cdn">');
     body = Buffer.from(text);
   }
+  if (cdn && name === "flutter_bootstrap.js") body = Buffer.from(body.toString("utf8").replace("caneyStart();", 'caneyStart({ engineFiles: "cdn" });'));
   response.writeHead(200, {
     "content-type": TYPES[path.extname(name)] ?? "application/octet-stream",
     "cache-control": "no-store",

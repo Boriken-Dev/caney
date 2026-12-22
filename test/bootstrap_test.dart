@@ -30,6 +30,7 @@ void main() {
       expect(example, contains('viewsReason'));
       expect(example, contains('config'));
       expect(example, contains('engines'));
+      expect(example, contains('engineFiles'));
 
       final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
       expect(shared, isNot(contains('{{flutter_js}}')));
@@ -111,10 +112,12 @@ void main() {
       expect(shared, matches(RegExp(r'initializeEngine\(\{\s*\.\.\.')));
     });
 
-    test('come from a CDN only where the page says so', () {
+    test('come from a CDN only where the app says so', () {
       expect(shared, isNot(contains('gstatic')));
       expect(shared, isNot(contains('http')));
-      expect(shared, contains('caney-engine-source'));
+      expect(shared, isNot(contains('caney-engine-source')));
+      expect(shared, contains('"engineFiles"'));
+      expect(shared, contains('"build"'));
       expect(shared, contains('"cdn"'));
     });
   });
@@ -147,6 +150,25 @@ void main() {
         page.indexOf('caney_bootstrap.js'),
         lessThan(page.indexOf('flutter_bootstrap.js')),
       );
+    });
+
+    test('says so when the start is slow or failed, with the app\'s words', () {
+      final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
+      expect(shared, contains('"failed"'));
+      expect(shared, isNot(contains('unhandledrejection')));
+      expect(shared, isNot(contains("addEventListener('error'")));
+      expect(shared, isNot(contains('console.')));
+      for (final name in ['slow', 'failed', 'reload']) {
+        expect(script, contains('data-text-'), reason: name);
+        expect(script, contains('"$name"'), reason: name);
+      }
+      expect(script, contains('data-slow-seconds'));
+      expect(script, contains('location.reload'));
+      expect(script, isNot(contains('innerHTML')));
+      expect(script, isNot(contains('eval(')));
+      expect(style, contains('data-state="failed"'));
+      expect(page, contains('data-text-failed'));
+      expect(page, contains('data-slow-seconds'));
     });
 
     test('follows the colour scheme and the reduced-motion setting', () {

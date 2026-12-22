@@ -156,6 +156,12 @@ class Page {
     await this.call("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: scale, mobile: false });
   }
 
+  /** Counts (in `browser.choosers`) the file choosers the page opens, without showing one. */
+  async watchFileChoosers() {
+    this.session.on("Page.fileChooserOpened", () => this.browser.choosers++);
+    await this.call("Page.setInterceptFileChooserDialog", { enabled: true });
+  }
+
   /** Runs [source] in every document of the page before its own script. */
   async before(source) {
     await this.call("Page.addScriptToEvaluateOnNewDocument", { source });
@@ -183,6 +189,19 @@ class Browser {
     this.root = root;
     this.canMinimize = true;
     this.pages = new Map();
+    this.downloads = [];
+    this.choosers = 0;
+  }
+
+  /** The pages open now, as `{ id, url }`. */
+  async listPages() {
+    return (await this.targets()).map((each) => ({ id: each.id, url: each.url }));
+  }
+
+  /** Keeps the address of each download the browser starts in `downloads`; the files go to the folder [dir]. */
+  async watchDownloads(dir) {
+    this.root.on("Browser.downloadWillBegin", (event) => this.downloads.push(event.url));
+    await this.root.call("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir, eventsEnabled: true });
   }
 
   async targets() {

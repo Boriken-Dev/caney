@@ -83,7 +83,7 @@ class SignInScreen extends StatefulWidget {
     PasskeyAuthenticator? passkeys,                  // PasskeyAuthenticator.platform when null
   });
 }
-enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey'; static fromId(String) -> kind or null
+enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey, proxy }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy'; static fromId(String) -> kind or null
 class SignInMethod { const SignInMethod(SignInMethodKind kind, String label); }
 class SignInStep { const SignInStep.first(); const SignInStep.next({required String account}); }
 class SignInBrand { const SignInBrand({required String name, ImageProvider? mark, Widget? wordmark, Color? accent}); }
@@ -97,6 +97,7 @@ class SignInCallbacks {   // one per method; each returns (or Futures) a SignInR
     FutureOr<SignInResult> Function(String account, String code)? recoveryCode,
     FutureOr<SignInResult> Function(String? account)? certificate,                      // "try again": nothing is entered
     FutureOr<SignInResult> Function(String? account, PasskeyAuthenticator auth)? passkey,
+    FutureOr<SignInResult> Function(String? account)? proxy,                            // "continue as who your organisation says": nothing is entered; shown as certificate is
     VoidCallback? startAgain,   // when set, a "start again" action shows on a SignInStep.next step
   });
 }
@@ -130,13 +131,18 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   `WebAuthnError`); on macOS, AuthenticationServices through caney's macOS plugin (`macos/`, channel `caney/passkeys`; `available` is
   true, a build without the plugin throws `UnsupportedError`); on Linux `available` is false, the tab says passkeys are not available
   and the button is off.
-  `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings, no JSON: the app fetches the challenge, builds
-  the request, and posts what it chooses of the assertion. A desktop request must name `rpId` (no page host to default to).
+  `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings: the app fetches the challenge, builds
+  the request, and posts what it chooses of the assertion. The two WebAuthn conversions are `PasskeyRequest.fromJson(Map<String, Object?>)`
+  (`PublicKeyCredentialRequestOptionsJSON`, with or without the outer `publicKey`) and `PasskeyAssertion.toJson()`
+  (`AuthenticationResponseJSON`, `clientExtensionResults` empty, `userHandle` left out when null). `fromJson` throws a `FormatException`
+  naming a member that is invalid or that the class does not carry (a non-empty `extensions`, a member the
+  specification does not list); only `hints` and a credential's `transports`, hints to the specification, are ignored. The message names members, never values. A desktop request must name `rpId` (no page host to default to).
   `PasskeyRequest.origin` (default `https://<rpId>`) is the origin Windows' `clientDataJSON` states, the one the server expects; the
   browser and macOS state their own. `timeout` is honoured on the web and Windows (60 s when null there), not on macOS.
   macOS needs the app's Associated Domains entitlement `webcredentials:<rpId>` and the relying party's `apple-app-site-association`
   (macOS 12 or later). The Windows ceremony asks for a user-verification requirement and any passkey for the site; extensions,
   attachment and hybrid transports are not set.
+- `SignInStrings` also holds the words of the flow (below) and `copyWith(password:, loading:, refusal:, signingInAs:)`.
 - Background, as data:
 
 ```dart
@@ -177,23 +183,84 @@ double contrastRatio(Color a, Color b);
   Windows and macOS mappings against stand-ins everywhere; its webauthn.dll structure tests run on Windows only. A real assertion needs a
   person at Windows Hello, so no test makes one.
 
+## Sign-in flow
+
+`package:caney/sign_in.dart` (also in `caney.dart`): `SignInFlow`, the app's half of a sign-in, over a backend the product writes. It draws
+`SignInScreen` and the panels around it (loading, cannot reach the server, nothing set up, this app cannot use it) in one look.
+
+```dart
+class SignInOffer { const SignInOffer({required List<String> methods, bool next = false, Duration? endsIn, SignInSetup? setup, bool? certificate, String? passwordLabel}); }
+enum SignInSetup { allowed, administrator }
+
+abstract class SignInBackend {        // what fails throws; only `offer` must be written, the rest answer SignInDenied('not_offered')
+  const SignInBackend();
+  Future<SignInOffer?> offer();       // null: somebody is signed in already
+  Future<SignInAnswer> password(String account, String password);
+  Future<SignInAnswer> code(String code, {required bool recovery});   // no account: it belongs to the sign-in that waits
+  Future<SignInAnswer> certificate();
+  Future<SignInAnswer> proxy();
+  Future<SignInAnswer> passkey(PasskeyAuthenticator authenticator);   // asks its server, then the device, then posts
+  Future<void> startAgain();
+}
+sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason), SignInHeld(int seconds, {String? reason})
+
+class SignInFlow extends StatefulWidget {
+  const SignInFlow({required SignInBackend backend, required SignInBrand brand, required VoidCallback onSignedIn,
+      SignInStrings strings, SignInBackground? background, String Function(String reason, SignInMethodKind? method)? reasonText,
+      Map<SignInMethodKind, String> labels, VoidCallback? onSetUp, SignInNotice? notice, PasskeyAuthenticator? passkeys,
+      List<String> accountHints, Widget Function(BuildContext, Widget panel)? frame});
+}
+```
+
+- Reasons are words a program compares: `failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `no_certificate`,
+  `certificate_expired`, `certificate_not_enrolled`, `disabled`; any other word is the app's own and reads `SignInStrings.unknownReason`
+  unless `reasonText` says otherwise. `reasonText` is given the method just tried, so "wrong code" and "that passkey was not accepted"
+  differ while the server says `failed`; without it `SignInStrings.refusal` has English words for each reason and method.
+- Methods: ids the app does not know are dropped; an offer with none left for that reason shows `notUsable`, an offer with none at all
+  `nothingSetUp`. A passkey this device cannot use, and a certificate when `certificate` is false, are left out unless nothing else
+  remains, when they are shown and the screen says why. The password tab and field take `passwordLabel`, else `labels`, else
+  `strings.password`; the other tabs take `labels`, else `strings`' method words. `proxy` is shown as `certificate` is.
+- A later step (`next`) opens at it, the account not asked, under `strings.continuing`; `SignInMore` after a password moves on with the
+  account typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
+  without one.
+- `endsIn` counts from the moment the offer arrived (one `Timer`, not restarted by a refused code); when it is up the flow goes back to
+  the start with `strings.timeUp`, calling `offer()` and not `startAgain()`. `SignInDenied('ended')` does the same with the reason's words.
+  A non-positive `endsIn` is not counted. `SignInDenied('unavailable')` keeps the step and what was typed, but the secret.
+  `SignInHeld` counts down as `SignInWait` does. "Start again" on a step calls `startAgain()`, then `offer()`.
+- `SignInDone` finishes the autofill context, then calls `onSignedIn`; an `offer()` of null calls `onSignedIn` without finishing it.
+  No browser is assumed.
+- `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer.
+- An answer that comes after the widget is gone, after a new backend, after "start again" or after the step's time is up changes nothing
+  (an epoch counter); a second press while a call is out makes no second call. The flow keeps no password, code or token, shows no error's
+  text, and logs nothing; the screen under it keeps what is typed in its fields until the step ends.
+- Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
+  `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
+
 ## The web
 
 - Start the engine in multi-view mode with `tool/web/caney_bootstrap.js` (loaded before `flutter_bootstrap.js` in `index.html`;
   copied with `dart run caney:web`) and call `caneyStart(options)` from `flutter_bootstrap.js`. It defines `window.caneyStart`
   alone and sets `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`,
-  `engine`, `frame`, `app`, or another reason from `viewsReason`). `caneyStart(options)` takes optional fields and throws an `Error`
-  naming any unknown option:
+  `engine`, `frame`, `app`, or another reason from `viewsReason`). `caneyStart(options)` takes optional fields and returns a promise (below); an unknown
+  option rejects it with an `Error` naming the option:
   - `viewsReason: () => string | null`: asked before caney's own checks; a reason means no views, null leaves the decision to them.
     `?caney_windows=views` does not pass over it.
   - `config: { ... }`: what the engine's loader and `initializeEngine` take (`canvasKitBaseUrl`, `fontFallbackBaseUrl`, ...), over
     what caney sets itself.
+  - `engineFiles: "build" | "cdn"`: where the engine's own files come from, `"build"` by default (see Engine files); another value is an
+    `Error` naming it. `config` goes over either.
   - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko", "WebKit"]`: Chromium by
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
     — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS —
     and WebKit by `typeof window.safari === "object" && typeof window.GestureEvent === "function" && typeof window.TouchEvent === "undefined"
     && navigator.maxTouchPoints === 0`: Safari on a Mac; the three conditions are false in Chrome, Edge and Firefox on Windows (measured),
     and an iPhone or iPad browser has `TouchEvent` and touch points, so none of them matches, as far as that is known: iOS was not measured).
+  The promise resolves when the app's view is added and rejects with what failed in the chain `caneyStart` waits on itself: the check of
+  the options, the loader, `initializeEngine`, `runApp`, `addView`. It also dispatches `caney-load` with `detail` `failed`, which the splash
+  shows, and logs nothing: an app that ignores the promise gets the browser's one report of an unhandled rejection, and one that handles
+  it, none. What other scripts do (`error`, `unhandledrejection` on the window) is not the app's and is not watched. A script that fails
+  to load never reaches the chain: the loader puts no error handler on its script tag, so a missing `main.dart.js` leaves it unsettled
+  (the splash's slow state covers it); a missing CanvasKit file rejects `initializeEngine` and fails the start.
   Without `caneyStart`, in an engine not on the list (a browser on iOS or iPadOS), in a frame, or when `viewsReason` returns a reason, the page is one
   view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
   the list (not in a frame, and not past `viewsReason`).
@@ -268,6 +335,19 @@ double contrastRatio(Color a, Color b);
     that no driver answers (paste keys worked, with text from another program too). Not measured: iOS and iPadOS (every browser there
     is WebKit; an iPhone or iPad has touch events, which the bootstrap's test for Safari requires absent), a real second screen, an
     input method, and Safari outside automation (its own setting for pop-ups).
+  - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its
+    pop-up blocker on: a `window.open` with no click behind it returns null, one in a click on the same document opens a window).
+    The three browsers gave the same table. A `window.open`, a link with `target="_blank" rel="noopener"`, a download of a blob link and an
+    `<input type="file">` clicked, each made on the page's own window or document and on those of the clicked view's own window:
+
+    | click in a view of | `window.open`: page's / view's | link: page's / view's | download: page's / view's | file chooser: page's / view's |
+    | ------------------ | ------------------------------ | --------------------- | ------------------------- | ----------------------------- |
+    | the page           | opens / opens                  | opens / opens         | begins / begins           | opens / opens                 |
+    | a pop-up           | null / opens                   | nothing / opens       | begins / begins           | does not open / opens         |
+
+    A call that needs a click is the click's document's: the click in a pop-up's view gives its own window the activation, not the
+    page's, so `window.open`, a `target="_blank"` link or a file chooser made on the page's own window or document from there is refused.
+    Downloads begin either way. Not measured: a real person's blocker settings, a second download in a row (a browser may ask), WebKit.
   A headless Chromium or Firefox reports every window focused and fires no focus event on `bringToFront`, so the focus cases do not show
   whether those need the focus and lifecycle shims, and the tests press the pointer in a window to make it the one in use (Safari ran
   headed: its windows were really activated and deactivated). Reading text copied
@@ -292,12 +372,22 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - **Progress.** The hint steps through the stages the loader reports: the app's script has arrived (40%), the engine runs (70%), the app's
   `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
   not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches
-  `caney-load` on the `window` with `detail` `script`, `engine` or `app`; the splash's `data-text-script`, `data-text-engine` and
+  `caney-load` on the `window` with `detail` `script`, `engine`, `app` or `failed`; the splash's `data-text-script`, `data-text-engine` and
   `data-text-app` attributes are the words shown at each (the block's own text before the first).
+- **Slow and failed.** On `failed` the splash sets `data-state="failed"` and shows the words of `data-text-failed` ("The app could not start.")
+  in its live region, drops the bar and shows a button with the words of `data-text-reload` ("Reload") that loads the page again; the
+  button takes the keyboard's focus only if nothing else of the page has it. When nothing has arrived for `data-slow-seconds` (20 by
+  default, 0 for never; each stage the bootstrap reports starts the count again) it sets `data-state="slow"` and shows the words of
+  `data-text-slow` ("The app is taking longer than usual to start.") and the same button; the bar stays, and both go, with the stage's
+  words back, when the start goes on. Slow is not a failure and stops nothing. `caney_splash.js` makes the button
+  (`.caney-splash-reload`); the words are the app's attributes, plain English where it gives none. Measured with
+  `tool/browser_test/start_failure.mjs` (15 cases) in Chrome 159, Edge 159 and Firefox 162.0.2: a missing CanvasKit file fails the start
+  and the splash says so; a missing or held-back `main.dart.js` is only slow; another script's unhandled rejection or error shows
+  nothing. Not measured: WebGL refused, `main()` throwing before the first frame.
 - **Engine files.** The bootstrap gives the loader and `initializeEngine` `canvasKitBaseUrl` = `canvaskit/` and `fontFallbackBaseUrl` =
   `assets/fonts/fallback/`, each resolved against `document.baseURI`, so under `<base href="/app/">` they are `/app/canvaskit/` and
-  `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `<meta name="caney-engine-source" content="cdn">` in the
-  page's `<head>`. Any other value, or none, is the build's files.
+  `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `caneyStart({ engineFiles: "cdn" })`. `"build"`, or no option, is the build's
+  files.
 - **Fallback fonts.** `flutter build web` ships `canvaskit/` but no `assets/fonts/fallback/`. The engine asks there, in the paths of Google's
   font host without its `/s/` (`notosans/v36/<name>.ttf`, `roboto/v32/<name>.woff2`); it asks only for a script the app's own fonts lack
   (a glyph of Japanese text, an emoji). `dart tool/web/fallback_fonts.dart --from <folder> --to build/web [--flutter <root>] [--strict]`
@@ -324,7 +414,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 
   `wasm-unsafe-eval` is for CanvasKit's WebAssembly; `'unsafe-inline'` for `<style>` elements only, since the engine writes its own
   `<style>` elements into the page (without it the browser refuses them and logs a violation, though the page still paints). Nothing of
-  Google's is needed. With `caney-engine-source` `cdn` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`
+  Google's is needed. With `engineFiles: "cdn"` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`
   (fallback fonts), so the policy must name them in the directives that load them (`script-src`, `connect-src`, `font-src`); only that the
   engine asks there is measured, not a full paint under such a policy. An app's own images, fonts and API belong in the matching
   directives. Measured in headless Chrome and Edge only.
@@ -339,5 +429,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - Flutter's windowing API is `@internal` and changes between commits. One file, `lib/src/windows/seam.dart`, imports it;
   `test/window_seam_test.dart` fails when another does. After a Flutter bump run `flutter test` and `tool/browser_test`.
 - `flutter test` runs with windowing on only when `FLUTTER_WINDOWING=true` (or `flutter config --enable-windowing`) is set.
+- A call that needs the person's click (`window.open`, a link with `target="_blank"`, a file chooser) from a view in a browser window is made
+  on that view's own window and document (`viewDocument(context)`, its `defaultView`), not on the page's own (`window`, `document`).
 - A window's `builder` runs in the window's own view, below the app's `ViewAnchor`: it sees what is above the app (`AppWindows`),
   not the app's own `MaterialApp` or `WidgetsApp`.

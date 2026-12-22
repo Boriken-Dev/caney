@@ -78,6 +78,12 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node first_paint.mjs
+      - name: Say so when the page cannot start
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node start_failure.mjs
       - name: Say why a page got no views
         working-directory: tool/browser_test
         env:
