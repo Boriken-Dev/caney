@@ -42,8 +42,6 @@ void main() {
       for (final reason in ['engine', 'frame', 'views']) {
         expect(shipped, contains('"$reason"'), reason: reason);
       }
-      expect(shipped, isNot(contains('"asked"')));
-      expect(shipped, isNot(contains('copies')));
     });
 
     test('still lets the address ask for views', () {

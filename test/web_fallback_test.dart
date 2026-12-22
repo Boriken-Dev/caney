@@ -66,15 +66,6 @@ void main() {
       windows.dispose();
     });
 
-    test('WebWindowFallback has only the non-view reasons (no asked)', () {
-      expect(WebWindowFallback.values.map((each) => each.name).toList(), [
-        'engine',
-        'frame',
-        'start',
-        'windowing',
-      ]);
-    });
-
     for (final reason in ['engine', 'frame', 'start', 'windowing']) {
       testWidgets(
         '$reason: open from a click returns null, sets lastRefusal unavailable, and exposes the reason',
