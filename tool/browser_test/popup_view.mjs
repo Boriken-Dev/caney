@@ -10,25 +10,29 @@
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node popup_view.mjs
 //
+// `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`) instead of Chrome or Edge over the DevTools protocol
+// (`cdp.mjs`). A case the driver cannot make (an input method's composition over BiDi) says "not measurable here" and is counted
+// apart from the passes and the failures. `CANEY_QUERY` is appended to the page's address (`?caney_windows=views` for a browser the
+// bootstrap does not start views in), and `CANEY_SHIMS_OFF` is the comma-separated names of the page-side shims to leave out
+// (`all`, or `types`, `focus`, `visibility`, `frames`, `keys`, `selection`, `ratio`).
+//
 // The page takes its fallback fonts from the CDN (`caney-engine-source`), since the build has none and the IME and paste items type
 // Japanese glyphs the app's own font lacks.
 //
 // `CANEY_OUT` writes the results as JSON. The exit code is 1 when any item failed.
-import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { lastCall, Session } from "./cdp.mjs";
+import { lastCall } from "./cdp.mjs";
+import { NotMeasurable } from "./bidi.mjs";
 
-const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_OUT: out } = process.env;
+const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_OUT: out, CANEY_DRIVER: driver = "cdp", CANEY_QUERY: query = "", CANEY_SHIMS_OFF: shimsOff = "" } = process.env;
+const { launch } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
-const CTRL = 2;
-const SHIFT = 8;
-
 const server = http.createServer((request, response) => {
   const name = decodeURIComponent(new URL(request.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
   const file = path.join(path.resolve(pageDir), name);
@@ -38,7 +42,8 @@ const server = http.createServer((request, response) => {
     return;
   }
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
-  response.end(name === "index.html" ? Buffer.from(body.toString("utf8").replace("<head>", '<head><meta name="caney-engine-source" content="cdn">')) : body);
+  const head = '<meta name="caney-engine-source" content="cdn">' + (shimsOff ? `<script>window.caneyShimsOff = ${JSON.stringify(shimsOff.split(","))};</script>` : "");
+  response.end(name === "index.html" ? Buffer.from(body.toString("utf8").replace("<head>", `<head>${head}`)) : body);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -65,31 +70,14 @@ const watchdog = setTimeout(() => {
   process.exit(1);
 }, 1_200_000);
 
-/** One browser: every item's outcome, as `{ item, ok, detail }`. */
-async function runBrowser(name, flags, items) {
+/** One browser: every item's outcome, as `{ item, ok, detail }`, with `ok` null for a case the driver cannot make. */
+async function runBrowser(name, items) {
   const results = [];
   const profile = path.join(work, `profile-${name}`);
-  chrome = spawn(browser, [
-    "--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
-    "--window-size=1000,720", "--no-sandbox", ...flags, "about:blank",
-  ], { stdio: "ignore" });
-  const debug = await waitFor("the browser", () => {
-    try {
-      return readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
-    } catch {
-      return null;
-    }
-  }, 60_000);
-  const root = new Session((await (await fetch(`http://127.0.0.1:${debug}/json/version`)).json()).webSocketDebuggerUrl);
-  await root.call("Browser.grantPermissions", { origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
-  const targets = async () => (await (await fetch(`http://127.0.0.1:${debug}/json/list`)).json()).filter((each) => each.type === "page");
-  async function attach(target) {
-    const page = new Session(target.webSocketDebuggerUrl);
-    page.id = target.id;
-    await page.call("Page.enable");
-    await page.call("Runtime.enable");
-    return page;
-  }
+  chrome = await launch({ path: browser, profile });
+  await chrome.allowClipboard(origin);
+  const targets = () => chrome.pageIds();
+  const attach = (id) => chrome.attach(id);
 
   async function check(item, run) {
     let record;
@@ -97,39 +85,41 @@ async function runBrowser(name, flags, items) {
       const detail = await run();
       record = { item, ok: true, detail: detail ?? "" };
     } catch (error) {
-      let seen = "";
-      try {
-        const now = JSON.parse(await opener.run("window.probeState()"));
-        seen = ` | app: ${JSON.stringify({ frames: now.frames, inline: now.inline, refusal: now.refusal, available: now.available, windows: now.windows, popupViews: now.popupViews, views: Object.keys(now.views) })} console: ${opener.logs.slice(-5).join(" // ")}`;
-      } catch (reading) {
-        seen = ` | the app could not be read: ${String(reading.message).slice(0, 100)}`;
+      if (error instanceof NotMeasurable) {
+        record = { item, ok: null, detail: `not measurable here: ${error.message}` };
+      } else {
+        let seen = "";
+        try {
+          const now = JSON.parse(await opener.run("window.probeState()"));
+          seen = ` | app: ${JSON.stringify({ frames: now.frames, inline: now.inline, refusal: now.refusal, available: now.available, windows: now.windows, popupViews: now.popupViews, views: Object.keys(now.views) })} console: ${opener.logs.slice(-5).join(" // ")}`;
+        } catch (reading) {
+          seen = ` | the app could not be read: ${String(reading.message).slice(0, 100)}`;
+        }
+        record = { item, ok: false, detail: `${String(error.message).slice(0, 700)}${seen}` };
       }
-      record = { item, ok: false, detail: `${String(error.message).slice(0, 700)}${seen}` };
     }
     results.push({ browser: name, ...record });
-    console.log(`[${name}] ${record.ok ? "ok  " : "FAIL"} ${item}${record.detail ? `: ${record.detail}` : ""}`);
+    console.log(`[${name}] ${record.ok ? "ok  " : record.ok === null ? "n/a " : "FAIL"} ${item}${record.detail ? `: ${record.detail}` : ""}`);
   }
 
-  const made = await (await fetch(`http://127.0.0.1:${debug}/json/new?about:blank`, { method: "PUT" })).json();
-  const opener = await attach(made);
-  await opener.call("Page.bringToFront");
-  await opener.call("Page.navigate", { url: `${origin}/index.html` });
+  const opener = await chrome.newPage();
+  await opener.front();
+  await opener.navigate(`${origin}/index.html${query}`);
   await waitFor("the page", () => opener.run("typeof window.probeState === 'function' && Boolean(window.caneyApp) && Boolean(document.querySelector('flutter-view'))").catch(() => false), 60_000).catch((error) => {
     throw new Error(`${error.message}; the page's console: ${opener.logs.slice(-8).join(" // ")}`);
   });
   await sleep(1500);
 
   const state = async () => JSON.parse(await opener.run("window.probeState()"));
-  const mouse = (page, type, x, y) => page.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, buttons: type === "mousePressed" ? 1 : 0 });
   async function click(page, x, y) {
-    await mouse(page, "mouseMoved", x, y);
-    await mouse(page, "mousePressed", x, y);
-    await mouse(page, "mouseReleased", x, y);
+    await page.pointer("move", x, y);
+    await page.pointer("down", x, y);
+    await page.pointer("up", x, y);
     await sleep(500);
   }
   const center = (rect) => [rect.x + rect.w / 2, rect.y + rect.h / 2];
   const front = async (page) => {
-    await page.call("Page.bringToFront");
+    await page.front();
     await sleep(300);
   };
   const ids = async () => {
@@ -138,32 +128,22 @@ async function runBrowser(name, flags, items) {
     const own = Object.keys(now.views).find((key) => !now.popupViews.includes(Number(key)));
     return { now, popup: popup === undefined ? undefined : String(popup), own };
   };
-  async function modifierKey(page, { key: keyName, code, vk, modifiers = 0, text }) {
-    const held = [[CTRL, "Control", "ControlLeft", 17], [SHIFT, "Shift", "ShiftLeft", 16]].filter(([flag]) => modifiers & flag);
-    let down = 0;
-    for (const [flag, modifierName, modifierCode, modifierVk] of held) {
-      down |= flag;
-      await page.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: modifierName, code: modifierCode, windowsVirtualKeyCode: modifierVk, nativeVirtualKeyCode: modifierVk, modifiers: down });
-    }
-    const base = { key: keyName, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers };
-    await page.call("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, ...(text ? { text, unmodifiedText: text } : {}) });
-    await page.call("Input.dispatchKeyEvent", { type: "keyUp", ...base });
-    for (const [flag, modifierName, modifierCode, modifierVk] of held.reverse()) {
-      down &= ~flag;
-      await page.call("Input.dispatchKeyEvent", { type: "keyUp", key: modifierName, code: modifierCode, windowsVirtualKeyCode: modifierVk, nativeVirtualKeyCode: modifierVk, modifiers: down });
-    }
+  /** Presses [key] with the modifiers held, and waits for what it did to settle. */
+  async function modifierKey(page, [key, modifiers]) {
+    await page.press(key, modifiers);
     await sleep(350);
   }
   const named = {
-    Backspace: { key: "Backspace", code: "Backspace", vk: 8 },
-    Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
-    Tab: { key: "Tab", code: "Tab", vk: 9 },
-    Left: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
-    K: { key: "k", code: "KeyK", vk: 75, modifiers: CTRL },
-    V: { key: "v", code: "KeyV", vk: 86, modifiers: CTRL },
+    Backspace: ["Backspace", {}],
+    Enter: ["Enter", {}],
+    Tab: ["Tab", {}],
+    Left: ["ArrowLeft", {}],
+    K: ["k", { ctrl: true }],
+    C: ["c", { ctrl: true }],
+    V: ["v", { ctrl: true }],
   };
   async function typeAscii(page, text) {
-    for (const character of text) await modifierKey(page, { key: character, code: `Key${character.toUpperCase()}`, vk: character.toUpperCase().charCodeAt(0), text: character });
+    for (const character of text) await modifierKey(page, [character, {}]);
   }
   /** What the window's document says, for the evidence of a failure. */
   const diag = async (page) => {
@@ -175,20 +155,21 @@ async function runBrowser(name, flags, items) {
     try {
       return await run();
     } catch (error) {
+      if (error instanceof NotMeasurable) throw error;
       throw new Error(`${error.message} | ${await diag(page)}`);
     }
   };
 
-  const context = { mouse, opener, root, debug, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
+  const context = { opener, browser: chrome, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
 
   /** Clicks "open" in the opener's own view and waits for the window's target and the view drawn in it. */
   context.openPopup = async () => {
-    const known = (await targets()).map((each) => each.id);
+    const known = await targets();
     await front(opener);
     const view = (await state()).views[(await ids()).own];
     await click(opener, ...center(view.rects.open));
-    const target = await waitFor("the popup's target", async () => (await targets()).find((each) => !known.includes(each.id)), 15_000);
-    const page = await attach(target);
+    const found = await waitFor("the popup's target", async () => (await targets()).find((each) => !known.includes(each)), 15_000);
+    const page = await attach(found);
     await waitFor("the popup's view", async () => {
       const now = await state();
       const id = now.popupViews.at(-1);
@@ -196,22 +177,21 @@ async function runBrowser(name, flags, items) {
     }, 15_000);
     await front(page);
     context.popup = page;
-    const found = await ids();
-    context.popupId = found.popup;
-    context.ownId = found.own;
-    return found;
+    const seen = await ids();
+    context.popupId = seen.popup;
+    context.ownId = seen.own;
+    return seen;
   };
 
   await items(context);
-  root.close();
-  chrome.kill();
+  await chrome.kill();
   await sleep(800);
   return results;
 }
 
 /** The browser that lets pop-ups open. */
 async function allowed(c) {
-  const { mouse, opener, root, debug, targets, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep } = c;
+  const { browser: chrome, opener, targets, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep } = c;
 
   await check("open: window.open in the click, a view added to the window's document, drawn", async () => {
     const found = await c.openPopup();
@@ -219,10 +199,10 @@ async function allowed(c) {
     if (!view.width || view.width < 100) throw new Error(`the view has no size: ${JSON.stringify(view.width)}`);
     same(await c.popup.run("document.querySelectorAll('flutter-view').length"), 1, "flutter-view elements in the window's document");
     same(await c.popup.run("document.title"), "caney probe window", "the window's title");
-    const shot = await c.popup.call("Page.captureScreenshot", { format: "png" });
-    const bytes = Buffer.from(shot.data, "base64").length;
+    const shot = await c.popup.screenshot();
+    const bytes = shot.length;
     if (bytes < 2500) throw new Error(`the window's picture is ${bytes} bytes, blank`);
-    if (process.env.CANEY_SHOT) writeFileSync(path.join(process.env.CANEY_SHOT, "popup.png"), Buffer.from(shot.data, "base64"));
+    if (process.env.CANEY_SHOT) writeFileSync(path.join(process.env.CANEY_SHOT, "popup.png"), shot);
     const windows = (await state()).windows;
     same(windows.length, 1, "AppWindows.windows");
     return `view ${found.popup} ${view.width}px wide, picture ${bytes} bytes`;
@@ -255,14 +235,13 @@ async function allowed(c) {
   });
 
   await check("type non-ASCII: inserted text (é, a CJK character, an emoji) reaches the field", async () => {
-    await c.popup.call("Input.insertText", { text: "é你😀" });
+    await c.popup.insertText("é你😀");
     await sleep(400);
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].a, "helloé你😀", "the field"));
   });
 
   await check("arrow keys: Left moves the caret, and the framework's selection follows", async () => {
-    await c.popup.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "End", code: "End", windowsVirtualKeyCode: 35, nativeVirtualKeyCode: 35 });
-    await c.popup.call("Input.dispatchKeyEvent", { type: "keyUp", key: "End", code: "End", windowsVirtualKeyCode: 35, nativeVirtualKeyCode: 35 });
+    await c.popup.press("End");
     await sleep(300);
     const length = [..."helloé你😀"].join("").length;
     await modifierKey(c.popup, named.Left);
@@ -307,16 +286,16 @@ async function allowed(c) {
     let seen;
     const view = (await state()).views[id];
     await click(page, ...center(view.rects[field]));
-    await page.call("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
+    await page.compose("ni", 2);
     await sleep(500);
     await withDiag(page, async () => {
       const during = (await state()).views[id];
       same(during[field], "ni", "the field during composition");
       seen = during.composing;
     });
-    await page.call("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+    await page.compose("に", 1);
     await sleep(300);
-    await page.call("Input.insertText", { text: "に" });
+    await page.insertText("に");
     await sleep(500);
     await withDiag(page, async () => {
       const after = (await state()).views[id];
@@ -331,9 +310,9 @@ async function allowed(c) {
   await check("Enter after a composition: the field's submit action fires", async () => {
     const view = (await state()).views[c.popupId];
     await click(c.popup, ...center(view.rects.a));
-    await c.popup.call("Input.imeSetComposition", { text: "ka", selectionStart: 2, selectionEnd: 2 });
+    await c.popup.compose("ka", 2);
     await sleep(300);
-    await c.popup.call("Input.insertText", { text: "か" });
+    await c.popup.insertText("か");
     await sleep(300);
     await opener.run("window.probeReset()");
     await modifierKey(c.popup, named.Enter);
@@ -368,6 +347,20 @@ async function allowed(c) {
     await pasteOnce(c.popup, c.popupId, "again");
   });
 
+  // The same field's copy key: the clipboard, read back as a person's own paste would, holds the field's text.
+  async function copyOnce(page, id) {
+    const view = (await state()).views[id];
+    await click(page, ...center(view.rects.c));
+    await typeAscii(page, "x");
+    const text = (await state()).views[id].c;
+    await page.run("navigator.clipboard.writeText('before the copy')", { gesture: true });
+    await modifierKey(page, c.named.C);
+    await sleep(500);
+    await withDiag(page, async () => same(await page.run("navigator.clipboard.readText()", { gesture: true }), text, "the clipboard after the copy key of the field that copies for itself"));
+  }
+
+  await check("clipboard: a copy key the app handles itself puts the field's text on the clipboard", () => copyOnce(c.popup, c.popupId));
+
   await check("control: the same composition in the opener's own view", async () => {
     await front(opener);
     await composeIn(opener, c.ownId, "b");
@@ -395,8 +388,11 @@ async function allowed(c) {
 
   await check("frames: they keep coming with the opener minimized (the window's own animation frames as the control)", async () => {
     await c.popup.run("window.__raf = 0; (function loop() { window.__raf++; requestAnimationFrame(loop); })()");
-    const { windowId } = await root.call("Browser.getWindowForTarget", { targetId: opener.id });
-    await root.call("Browser.setWindowBounds", { windowId, bounds: { windowState: "minimized" } });
+    try {
+      await chrome.minimize(opener);
+    } catch (error) {
+      throw new NotMeasurable(`the browser would not minimize the opener's window: ${error.message}`);
+    }
     await sleep(1000);
     const hidden = await opener.run("Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState').get.call(document)");
     try {
@@ -408,7 +404,7 @@ async function allowed(c) {
       if (after[0] - before[0] < 20) throw new Error(`the app's frames went ${before[0]} to ${after[0]} while the window's own went ${before[1]} to ${after[1]}`);
       return `app frames ${before[0]} to ${after[0]}, the window's own ${before[1]} to ${after[1]}`;
     } finally {
-      await root.call("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+      await chrome.restore(opener).catch(() => {});
       await sleep(500);
     }
   });
@@ -430,10 +426,16 @@ async function allowed(c) {
     await front(c.popup);
   });
 
+  await check("control: the same self-copying field in the opener's own view", async () => {
+    await front(opener);
+    await copyOnce(opener, c.ownId);
+    await front(c.popup);
+  });
+
   // The window sits on a screen of another scale than the opener: the target's device scale factor is emulated through the protocol,
   // the opener's stays 1. What the view draws at is read three ways: the ratio the framework reports, the canvas's pixels against
   // the view's CSS pixels, and the screenshot the browser takes of the window.
-  const scaleOf = (page, scale) => page.call("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: scale, mobile: false });
+  const scaleOf = (page, scale) => page.setScale(scale);
   // A headless browser reports every window as focused and fires no focus event on `bringToFront`, so the window is also pressed in
   // (a corner of the view, where nothing is), as a person's click does.
   const use = async (page) => {
@@ -450,7 +452,7 @@ async function allowed(c) {
       const view = document.querySelector('flutter-view');
       return JSON.stringify({ dpr: devicePixelRatio, inner: [innerWidth, innerHeight], canvasPx: canvas ? [canvas.width, canvas.height] : null, viewCss: view ? [view.clientWidth, view.clientHeight] : null });
     })()`));
-    const shot = Buffer.from((await page.call("Page.captureScreenshot", { format: "png" })).data, "base64");
+    const shot = await page.screenshot();
     const view = (await state()).views[id];
     const pxPerCss = seen.canvasPx && seen.viewCss ? seen.canvasPx[0] / seen.viewCss[0] : null;
     return { dpr: seen.dpr, viewRatio: view?.ratio, canvasPx: seen.canvasPx, viewCss: seen.viewCss, inner: seen.inner, pxPerCss, shot: [shot.readUInt32BE(16), shot.readUInt32BE(20)], shotBytes: shot.length };
@@ -551,9 +553,9 @@ async function allowed(c) {
     await opener.run("window.__held = null; window.__seen = null");
     const before = await held();
     const press = async (page) => {
-      await mouse(page, "mouseMoved", 4, 4);
-      await mouse(page, "mousePressed", 4, 4);
-      await mouse(page, "mouseReleased", 4, 4);
+      await page.pointer("move", 4, 4);
+      await page.pointer("down", 4, 4);
+      await page.pointer("up", 4, 4);
       await sleep(60);
     };
     for (let round = 0; round < 100; round++) await press(round % 2 === 0 ? c.popup : opener);
@@ -572,11 +574,11 @@ async function allowed(c) {
     same((await state()).shared, shared + 1, "the counter after a tap on its button");
     const area = view.rects.drag;
     const [x, y] = [area.x + 20, area.y + 10];
-    const move = (type, at) => page.call("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1, buttons: type === "mouseReleased" ? 0 : 1 });
-    await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-    await move("mousePressed", [x, y]);
-    for (let step = 1; step <= 8; step++) await move("mouseMoved", [x + step * 10, y + step * 2]);
-    await move("mouseReleased", [x + 80, y + 16]);
+    const move = (type, at) => page.pointer(type, at[0], at[1]);
+    await move("move", [x, y]);
+    await move("down", [x, y]);
+    for (let step = 1; step <= 8; step++) await move("move", [x + step * 10, y + step * 2]);
+    await move("up", [x + 80, y + 16]);
     await sleep(400);
     const drag = (await state()).views[id].drag;
     if (!drag.down || !near(drag.down[0], 20, 1.5) || !near(drag.down[1], 10, 1.5)) throw new Error(`the drag began at ${JSON.stringify(drag.down)}, not at [20,10] of the area`);
@@ -624,7 +626,7 @@ async function allowed(c) {
 
   await check("close by the person: the window's view is removed, AppWindows forgets it, and the opener keeps running", async () => {
     const closing = c.popup;
-    await fetch(`http://127.0.0.1:${debug}/json/close/${closing.id}`);
+    await closing.close();
     await waitFor("the view removed", async () => {
       const now = await state();
       return now.popupViews.length === 0 && Object.keys(now.views).length === 1 && now.windows.length === 0;
@@ -640,19 +642,19 @@ async function allowed(c) {
     await opener.run("window.probeClose()");
     await waitFor("the view and window gone", async () => {
       const now = await state();
-      return now.popupViews.length === 0 && Object.keys(now.views).length === 1 && now.windows.length === 0 && !(await targets()).some((each) => each.id === c.popup.id);
+      return now.popupViews.length === 0 && Object.keys(now.views).length === 1 && now.windows.length === 0 && !(await targets()).includes(c.popup.id);
     }, 8000);
   });
 
   await check("blocked pop-up: window.open with no click behind it returns null, nothing opens, and the content is shown inline", async () => {
-    const known = (await targets()).map((each) => each.id);
+    const known = await targets();
     const before = (await state()).inline;
     same(await opener.run("window.probeOpenWithoutClick()"), "blocked", "the answer");
     const now = await state();
     same(now.refusal, "blocked", "AppWindows.lastRefusal");
     same(now.inline, before + 1, "the content shown inline");
     same(now.windows.length, 0, "AppWindows.windows");
-    same((await targets()).map((each) => each.id).filter((id) => !known.includes(id)), [], "new browser windows");
+    same((await targets()).filter((id) => !known.includes(id)), [], "new browser windows");
     same(now.popupViews, [], "views other than the page's");
   });
 
@@ -675,21 +677,24 @@ async function allowed(c) {
     const second = c.popup.id;
     same((await state()).windows.length, 2, "two windows open");
     await front(opener);
-    await opener.call("Page.navigate", { url: "about:blank" });
-    await waitFor("both windows gone", async () => !(await targets()).some((each) => each.id === first || each.id === second), 10_000);
+    await opener.navigate("about:blank");
+    await waitFor("both windows gone", async () => !(await targets()).some((id) => id === first || id === second), 10_000);
   });
 }
 
 try {
-  const all = await runBrowser(path.basename(browser).replace(/\.exe$/, ""), [], allowed);
-  console.log(`\n${all.filter((each) => each.ok).length} ok, ${all.filter((each) => !each.ok).length} failed`);
+  const all = await runBrowser(driver === "bidi" ? "firefox" : path.basename(browser).replace(/\.exe$/, ""), allowed);
+  const passed = all.filter((each) => each.ok).length;
+  const failed = all.filter((each) => each.ok === false).length;
+  const unmeasured = all.filter((each) => each.ok === null).length;
+  console.log(`\n${passed} ok, ${failed} failed, ${unmeasured} not measurable here`);
   if (out) writeFileSync(out, JSON.stringify(all, null, 2));
-  exitCode = all.every((each) => each.ok) ? 0 : 1;
+  exitCode = failed === 0 ? 0 : 1;
 } catch (error) {
   console.log(`FAILED: ${error.stack ?? error}`);
 } finally {
   clearTimeout(watchdog);
-  chrome?.kill();
+  await chrome?.kill();
   server.close();
   await sleep(500);
   try {

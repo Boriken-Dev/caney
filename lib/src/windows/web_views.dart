@@ -96,16 +96,28 @@ void _define(
   _object.callMethod('defineProperty'.toJS, target, key, descriptor);
 }
 
+/// Whether the page left the shim [name] out: `window.caneyShimsOff` is an array naming `all`, or one of `types`, `focus`,
+/// `visibility`, `frames`, `keys`, `selection`, `clipboard` and `ratio`. For finding which shims a browser needs.
+bool shimOff(String name) {
+  final off = globalContext['caneyShimsOff'];
+  if (!off.isA<JSArray>()) return false;
+  return (off as JSArray<JSAny?>).toDart.any((each) {
+    final value = each.isA<JSString>() ? (each as JSString).toDart : null;
+    return value == 'all' || value == name;
+  });
+}
+
 /// What the engine takes from the opener's window and document, answered for the window of the app that has the focus.
 ///
 /// The set is the smallest that gave typing, composition, Enter, arrows, shortcuts, Tab, focus switching and frames in a pop-up
 /// view in Chrome and Edge at Flutter 3.51.0-1.0.pre-291. The pixel ratio is [WindowRatio]'s.
 final class Shims {
   Shims() {
-    _widenTypes();
-    _followFocus();
-    _followVisibility();
-    _paintFromPopups();
+    if (!shimOff('types')) _widenTypes();
+    if (!shimOff('focus')) _followFocus();
+    if (!shimOff('visibility')) _followVisibility();
+    if (!shimOff('frames')) _paintFromPopups();
+    if (!shimOff('clipboard')) _clipboardFromPopups();
   }
 
   final _popups = <web.Window>[];
@@ -116,10 +128,11 @@ final class Shims {
   /// Starts answering for [popup], whose document the engine has not seen yet.
   void attach(web.Window popup) {
     _popups.add(popup);
-    _focus(popup.document);
+    if (!shimOff('focus')) _focus(popup.document);
     // Hardware keys: engine/keyboard_binding.dart listens on the opener's window, and a key pressed in the popup is never sent
     // there. The popup's key becomes the opener's, with what the engine reads from it, and what the framework handled comes back.
-    for (final type in ['keydown', 'keyup']) {
+    for (final type
+        in shimOff('keys') ? const <String>[] : ['keydown', 'keyup']) {
       popup.addEventListener(
         type,
         ((web.KeyboardEvent event) {
@@ -162,6 +175,7 @@ final class Shims {
       );
     }
     // The caret and selection: engine/text_editing/text_editing.dart hears `selectionchange` on the opener's document only.
+    if (shimOff('selection')) return;
     popup.document.addEventListener(
       'selectionchange',
       ((web.Event _) {
@@ -273,6 +287,49 @@ final class Shims {
       'hidden'.toJS,
       get: (() => (_popupShown ? false : _openerState == 'hidden').toJS).toJS,
     );
+  }
+
+  /// The pop-up whose document has a transient user activation: the one the person just pressed a key or the pointer in.
+  web.Window? get _activated => _live.where((popup) {
+    final activation = (popup.navigator as JSObject)['userActivation'];
+    if (!activation.isA<JSObject>()) return false;
+    final active = (activation as JSObject)['isActive'];
+    return active.isA<JSBoolean>() && (active as JSBoolean).toDart;
+  }).firstOrNull;
+
+  // The engine reads and writes the clipboard through the opener's `navigator.clipboard` (clipboard.dart). A browser that wants a
+  // transient user activation in the calling document (Firefox) refuses the call, since the key or click was in a pop-up: a refused
+  // call is made again from the pop-up that has the activation. A call that is not refused is left as it was.
+  void _clipboardFromPopups() {
+    final clipboard = (web.window.navigator as JSObject)['clipboard'];
+    if (!clipboard.isA<JSObject>()) return;
+    final own = clipboard as JSObject;
+    final promise = globalContext['Promise'] as JSObject;
+    for (final name in ['readText', 'writeText']) {
+      final call = own[name];
+      if (!call.isA<JSFunction>()) continue;
+      own[name] = (([JSAny? text]) {
+        final first =
+            (call as JSFunction).callAsFunction(own, text) as JSObject;
+        return first.callMethod<JSAny?>(
+          'then'.toJS,
+          ((JSAny? value) => value).toJS,
+          ((JSAny? error) {
+            final refused =
+                error.isA<JSObject>() &&
+                (error as JSObject)['name'].dartify() == 'NotAllowedError';
+            final popup = refused ? _activated : null;
+            final other = popup == null
+                ? null
+                : (popup.navigator as JSObject)['clipboard'];
+            if (!other.isA<JSObject>()) {
+              return promise.callMethod<JSAny?>('reject'.toJS, error);
+            }
+            return (other as JSObject).callMethod<JSAny?>(name.toJS, text);
+          }).toJS,
+        );
+      }).toJS;
+    }
   }
 
   // Frames come from the opener's `requestAnimationFrame` (frame_service.dart), which a hidden opener stops running, and the frame
@@ -464,6 +521,7 @@ final class WindowRatio {
   /// engine's first view is added, so that its subscription to a change is the one made here.
   static WindowRatio? install() {
     if (_page != null) return _page;
+    if (shimOff('ratio')) return null;
     final window = web.window as JSObject;
     final descriptor = _object.callMethod<JSAny?>(
       'getOwnPropertyDescriptor'.toJS,
