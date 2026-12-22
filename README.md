@@ -137,11 +137,12 @@ cd .. && CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node popup_view
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node start_failure.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_calls.mjs
 CANEY_DRIVER=bidi CANEY_BROWSER=path/to/firefox CANEY_PAGE=app/build/web node popup_view.mjs
 ```
 
 `start_failure.mjs` starts the page with a file missing or held back, an unknown option, another script's failure and the app's own words, and
-reads what the splash shows (the failed or slow words and the reload button). `views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
+reads what the splash shows (the failed or slow words and the reload button). `window_calls.mjs` prints a table of what a browser does with `window.open`, links, downloads and file choosers made from a click in a page's view and a pop-up's view. `views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
 bootstrap), reads the reason the page and the app give, and checks `open` returns null and opens no window when views are unavailable. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and checks the canvas has one pixel per device pixel and that input lands in the right place.
 
 `first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every

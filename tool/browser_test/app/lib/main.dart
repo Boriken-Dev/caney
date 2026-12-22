@@ -1,4 +1,5 @@
-// The page `tool/browser_test/popup_view.mjs` drives: two text fields, a counter and two buttons in the page's own view, and the same
+// The page `tool/browser_test/popup_view.mjs` drives (and, with `?calls` in its address, `window_calls.mjs`, which draws buttons that
+// open windows, click links, start downloads and open file choosers from the click): two text fields, a counter and two buttons in the page's own view, and the same
 // panel in each window the "open" button opens, which is another view of this one app. What the person does in a view (typing,
 // composing, keys, focus, close) is read back through `window.probeState()`.
 //
@@ -30,6 +31,7 @@ final class _Probe {
   final openKey = GlobalKey();
   final incKey = GlobalKey();
   final dragKey = GlobalKey();
+  final callKeys = {for (final name in _callNames) name: GlobalKey()};
   // Where the pointer went down and was last seen, in the drag area's own logical pixels.
   Offset? dragDown;
   Offset? dragLast;
@@ -49,6 +51,21 @@ String _refusal = '';
 final _keys = <String>[];
 AppWindows? _windows;
 
+/// The calls `window_calls.mjs` measures: what to do, and in whose window and document (`main` is the page's own, `view` the one the
+/// clicked view is drawn in).
+const _callNames = [
+  'open_main',
+  'open_view',
+  'link_main',
+  'link_view',
+  'download_main',
+  'download_view',
+  'file_main',
+  'file_view',
+];
+final _callsMode = Uri.base.queryParameters.containsKey('calls');
+final _calls = <Map<String, Object?>>[];
+
 JSObject get _globals => globalContext;
 
 Map<String, Object?>? _rect(GlobalKey key) {
@@ -64,6 +81,7 @@ String _state() => jsonEncode({
   'keys': _keys,
   'inline': inline.value,
   'refusal': _refusal,
+  'calls': _calls,
   'ratioQueries': WindowRatio.page?.queriesHeld,
   'available': _windows?.available,
   'fallback': _windows?.webFallback?.name,
@@ -109,6 +127,10 @@ String _state() => jsonEncode({
             'b': _rect(entry.value.bKey),
             'c': _rect(entry.value.cKey),
             'open': _rect(entry.value.openKey),
+            'calls': {
+              for (final call in entry.value.callKeys.entries)
+                call.key: _rect(call.value),
+            },
             'inc': _rect(entry.value.incKey),
             'drag': _rect(entry.value.dragKey),
           },
@@ -174,6 +196,54 @@ String _open() {
   }
   _refusal = '';
   return 'window';
+}
+
+/// One call of `window_calls.mjs`, made in the click that asked: the window or document is the page's own (`_main`) or the one of the
+/// view's browser window (`_view`).
+void _call(BuildContext context, String name) {
+  final own = viewDocument(context) as web.Document;
+  final inMain = name.endsWith('_main');
+  final web.Document doc = inMain ? web.document : own;
+  final web.Window win = inMain ? web.window : own.defaultView!;
+  final landing = Uri.base.resolve('landing.html?from=$name').toString();
+  Object? result;
+  switch (name.substring(0, name.lastIndexOf('_'))) {
+    case 'open':
+      result = win.open(landing, '_blank') == null ? 'null' : 'window';
+    case 'link':
+      final a = doc.createElement('a') as web.HTMLAnchorElement
+        ..href = landing
+        ..target = '_blank'
+        ..rel = 'noopener';
+      doc.body!.append(a);
+      a.click();
+      a.remove();
+      result = 'clicked';
+    case 'download':
+      // The blob is made by the window whose document makes the link.
+      final JSObject scope = win;
+      final blob = (scope['Blob'] as JSFunction).callAsConstructor<JSObject>(
+        <JSAny>['caney'.toJS].toJS,
+      );
+      final url = (scope['URL'] as JSObject)
+          .callMethod<JSString>('createObjectURL'.toJS, blob)
+          .toDart;
+      final a = doc.createElement('a') as web.HTMLAnchorElement
+        ..href = url
+        ..download = 'caney.txt';
+      doc.body!.append(a);
+      a.click();
+      a.remove();
+      result = 'clicked';
+    case 'file':
+      final input = doc.createElement('input') as web.HTMLInputElement
+        ..type = 'file';
+      doc.body!.append(input);
+      input.click();
+      Timer(const Duration(seconds: 5), () => input.remove());
+      result = 'clicked';
+  }
+  _calls.add({'name': name, 'view': View.of(context).viewId, 'result': result});
 }
 
 /// The widgets app a view draws: shortcuts, text editing and focus traversal are the framework's, as an app has them.
@@ -393,6 +463,35 @@ final class _PanelState extends State<_Panel> {
         ),
       ),
     );
+    if (_callsMode) {
+      return ColoredBox(
+        color: const Color(0xFFFFFFFF),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('view ${View.of(context).viewId}', style: style),
+              const SizedBox(height: 12),
+              Row(children: [button(probe.openKey, 'open', _open)]),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final name in _callNames)
+                    button(
+                      probe.callKeys[name]!,
+                      name,
+                      () => _call(context, name),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Shortcuts(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.keyK, control: true): _PingIntent(),

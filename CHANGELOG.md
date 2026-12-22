@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `tool/browser_test/window_calls.mjs` measures, in Chrome, Edge and Firefox, what a browser does with a `window.open`, a `target="_blank"`
+  link, a download and a file chooser made from a click in a page's view and in a pop-up's view, on the page's own window and document and
+  on the view's own: all four work from a view of the page itself; from a pop-up's view the three that need a click work only on the
+  pop-up's own window and document, and a download begins either way.
 - A page that cannot start says so. `caneyStart(options)` returns a promise that rejects with what failed in the chain it waits on (the
   options, the loader, `initializeEngine`, `runApp`, `addView`) and dispatches `caney-load` with `detail` `failed`; it logs nothing, and
   other scripts' failures are not its concern. The splash shows `data-text-failed` and a button with the words of `data-text-reload` that

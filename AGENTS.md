@@ -254,6 +254,19 @@ double contrastRatio(Color a, Color b);
     composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
     6 of 6).
   - WebKit (Safari, and all iOS browsers): not measured; stopped by `engine` in `viewsReason`.
+  - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its
+    pop-up blocker on: a `window.open` with no click behind it returns null, one in a click on the same document opens a window).
+    The three browsers gave the same table. A `window.open`, a link with `target="_blank" rel="noopener"`, a download of a blob link and an
+    `<input type="file">` clicked, each made on the page's own window or document and on those of the clicked view's own window:
+
+    | click in a view of | `window.open`: page's / view's | link: page's / view's | download: page's / view's | file chooser: page's / view's |
+    | ------------------ | ------------------------------ | --------------------- | ------------------------- | ----------------------------- |
+    | the page           | opens / opens                  | opens / opens         | begins / begins           | opens / opens                 |
+    | a pop-up           | null / opens                   | nothing / opens       | begins / begins           | does not open / opens         |
+
+    A call that needs a click is the click's document's: the click in a pop-up's view gives its own window the activation, not the
+    page's, so `window.open`, a `target="_blank"` link or a file chooser made on the page's own window or document from there is refused.
+    Downloads begin either way. Not measured: a real person's blocker settings, a second download in a row (a browser may ask), WebKit.
   A headless browser reports every window focused, so the focus cases do not show whether an engine needs the focus shim, and
   fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Reading text copied
   on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
@@ -334,5 +347,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - Flutter's windowing API is `@internal` and changes between commits. One file, `lib/src/windows/seam.dart`, imports it;
   `test/window_seam_test.dart` fails when another does. After a Flutter bump run `flutter test` and `tool/browser_test`.
 - `flutter test` runs with windowing on only when `FLUTTER_WINDOWING=true` (or `flutter config --enable-windowing`) is set.
+- A call that needs the person's click (`window.open`, a link with `target="_blank"`, a file chooser) from a view in a browser window is made
+  on that view's own window and document (`viewDocument(context)`, its `defaultView`), not on the page's own (`window`, `document`).
 - A window's `builder` runs in the window's own view, below the app's `ViewAnchor`: it sees what is above the app (`AppWindows`),
   not the app's own `MaterialApp` or `WidgetsApp`.
