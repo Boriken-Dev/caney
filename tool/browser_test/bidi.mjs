@@ -157,6 +157,33 @@ class Page {
     await this.send("browsingContext.setViewport", { context: this.id, viewport: { width, height }, devicePixelRatio: scale });
   }
 
+  /** Whether a drag of files is the browser's own input (it is not where the protocol has none). */
+  get realDrag() {
+    return false;
+  }
+
+  /**
+   * One step of a drag of [files] (`{ name, text, type }`) at [x], [y]: WebDriver BiDi has no drag input, so the events are made by
+   * the test, on the element under the point, with a `DataTransfer` that holds the files. A browser opens nothing for them.
+   */
+  async drag(type, x, y, files) {
+    return this.run(`((type, x, y, files) => {
+      if (type === "enter" || !window.__caneyDrag) {
+        const transfer = new DataTransfer();
+        for (const file of files) transfer.items.add(new File([file.text], file.name, { type: file.type }));
+        window.__caneyDrag = transfer;
+      }
+      const transfer = window.__caneyDrag;
+      if (type === "cancel") { window.__caneyDrag = null; return null; }
+      const target = document.elementFromPoint(x, y) ?? document.body;
+      const name = { enter: "dragenter", over: "dragover", drop: "drop" }[type];
+      const event = new DragEvent(name, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: transfer });
+      const notCancelled = target.dispatchEvent(event);
+      if (type === "drop") window.__caneyDrag = null;
+      return { cancelled: !notCancelled };
+    })(...${JSON.stringify([type, x, y, files])})`);
+  }
+
   /** Counts (in `browser.choosers`) the file choosers the browser opens; not measurable where it has no `input.fileDialogOpened`. */
   async watchFileChoosers() {
     if (this.browser.chooserEvents) return;
@@ -196,6 +223,9 @@ class Browser {
     this.downloads = [];
     this.choosers = 0;
     this.chooserEvents = false;
+    this.chooserAnswer = null;
+    this.chooserErrors = [];
+    this.cancelsFirst = true;
     connection.listeners.push((method, params) => {
       if (method === "log.entryAdded") {
         const text = params.text ?? "";
@@ -205,13 +235,23 @@ class Browser {
         if (params.type !== "console") page?.entries.push(line);
       }
       if (method === "browsingContext.downloadWillBegin") this.downloads.push(params.url);
-      if (method === "input.fileDialogOpened") this.choosers++;
+      if (method === "input.fileDialogOpened") {
+        this.choosers++;
+        this.answerChooser(params).catch((error) => this.chooserErrors.push(String(error.message)));
+      }
       if (method === "network.beforeRequestSent" && params.isBlocked) {
         const decide = this.requestHandlers.get(params.context) ?? (() => "continue");
         const verdict = decide(params.request.url);
         connection.send(verdict === "block" ? "network.failRequest" : "network.continueRequest", { request: params.request.request }).catch(() => {});
       }
     });
+  }
+
+  /** Answers a chooser as `chooserAnswer` says: `{ files: [paths] }`, or `"cancel"` (no files, which makes the browser fire `cancel`). */
+  async answerChooser(params) {
+    const answer = this.chooserAnswer;
+    if (!answer || !params.element) return;
+    await this.connection.send("input.setFiles", { context: params.context, element: params.element, files: answer === "cancel" ? [] : answer.files });
   }
 
   /** The top-level page a context belongs to (a frame's logs go to its page). */

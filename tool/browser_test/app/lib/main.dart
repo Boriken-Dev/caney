@@ -17,6 +17,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import 'files_page.dart';
+
 /// One view's widgets, kept by view id so `probeState()` reads them while they are alive.
 final class _Probe {
   final a = TextEditingController();
@@ -82,6 +84,9 @@ String _state() => jsonEncode({
   'inline': inline.value,
   'refusal': _refusal,
   'calls': _calls,
+  'files': filesState(
+    (id) => WidgetsBinding.instance.platformDispatcher.view(id: id) != null,
+  ),
   'ratioQueries': WindowRatio.page?.queriesHeld,
   'available': _windows?.available,
   'fallback': _windows?.webFallback?.name,
@@ -159,6 +164,7 @@ void main() {
     return false;
   });
   SchedulerBinding.instance.addPersistentFrameCallback((_) => _frames++);
+  installFilesGlobals();
   _globals['probeState'] = (() => _state().toJS).toJS;
   _globals['probeReset'] = (() {
     _keys.clear();
@@ -185,7 +191,7 @@ String _open() {
     WindowRequest(
       kind: 'probe',
       title: 'caney probe window',
-      size: const Size(640, 520),
+      size: filesMode ? const Size(900, 820) : const Size(640, 520),
       builder: (_) => const _Panel(),
     ),
   );
@@ -463,6 +469,7 @@ final class _PanelState extends State<_Panel> {
         ),
       ),
     );
+    if (filesMode) return filesPanel(context, _open);
     if (_callsMode) {
       return ColoredBox(
         color: const Color(0xFFFFFFFF),
