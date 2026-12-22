@@ -570,6 +570,18 @@ async function allowed(c) {
     return `${brief(own)}; then ${brief(await drawsAt(c.popup, c.popupId, 2, "the window's view"))}`;
   });
 
+  await check("ratio: the opener brought to the front with no press in it and nothing focused in it draws at 1", async () => {
+    if (chrome.canScale === false) throw new NotMeasurable("WebDriver classic cannot emulate devicePixelRatio");
+    if (driver === "cdp") throw new NotMeasurable("a headless Chromium fires no focus event when a window comes to the front");
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await opener.run("document.activeElement?.blur()");
+    await front(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view, again");
+  });
+
   await check("ratio: a change of the window's scale is followed while it is open (1.25, 2, 1)", async () => {
     const steps = [];
     for (const scale of [1.25, 2, 1]) {

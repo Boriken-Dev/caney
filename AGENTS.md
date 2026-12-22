@@ -253,8 +253,8 @@ class SignInFlow extends StatefulWidget {
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
     — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS —
     and WebKit by `typeof window.safari === "object" && typeof window.GestureEvent === "function" && typeof window.TouchEvent === "undefined"
-    && navigator.maxTouchPoints === 0`: Safari on a Mac; the three conditions are false in Chrome, Edge and Firefox on Windows (measured),
-    and an iPhone or iPad browser has `TouchEvent` and touch points, so none of them matches, as far as that is known: iOS was not measured).
+    && navigator.maxTouchPoints === 0`: Safari on a Mac; false in Chrome, Edge and Firefox on Windows (measured),
+    and an iPhone or iPad browser has `TouchEvent` and touch points, so it should not match: iOS was not measured).
   The promise resolves when the app's view is added and rejects with what failed in the chain `caneyStart` waits on itself: the check of
   the options, the loader, `initializeEngine`, `runApp`, `addView`. It also dispatches `caney-load` with `detail` `failed`, which the splash
   shows, and logs nothing: an app that ignores the promise gets the browser's one report of an unhandled rejection, and one that handles
@@ -286,8 +286,9 @@ class SignInFlow extends StatefulWidget {
   transient user activation in the calling document), and the app's focus: the engine takes the app's lifecycle from the opener window's
   `focus` and `blur` alone, and the framework puts the primary focus away while the app is not resumed, so the opener's `blur` as a
   pop-up is used and its `focus` as the person comes back would leave the pop-up's field without the keyboard until it is clicked again.
-  The opener's own `focus` and `blur` are held back and the engine hears one when no window of the app has the focus, or when one has
-  it again, a few milliseconds after the browser has moved it (the `lifecycle` shim).
+  Once a pop-up has been opened, the opener's own `focus` and `blur` are held back, from an app's own listeners on `window` too, and
+  one is dispatched there when a window of the app has the focus again (at once) or none has it any more (60 ms after the browser moved
+  it): the `lifecycle` shim.
 - Device pixel ratio (`WindowRatio`, installed by `WindowsHost.run` before the page's view exists): the engine keeps one ratio for the whole
   page (it reads the opener's `window.devicePixelRatio` for every view, and hears a change through `matchMedia('(resolution: <n>dppx)')`
   on the opener), so a view cannot have its own. The page's ratio is that of **the window in use**: the opener or the pop-up last
@@ -314,9 +315,9 @@ class SignInFlow extends StatefulWidget {
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
 - Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
-  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40, `views_reason.mjs` 9 of 9, `first_paint.mjs`
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (1 needs a focus event, which a headless Chromium does not fire), `views_reason.mjs` 9 of 9, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
-  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 37 of 37 measurable cases pass, 3 IME
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 38 of 38 measurable cases pass, 3 IME
     composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
     6 of 6).
     A field that gets the focus back after the person was in the other window has its whole text selected in Firefox, so the next key

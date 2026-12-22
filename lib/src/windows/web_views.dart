@@ -131,7 +131,8 @@ final class Shims {
     _popups.add(popup);
     if (!shimOff('focus')) _focus(popup.document);
     if (!shimOff('lifecycle')) {
-      for (final type in ['focus', 'blur']) {
+      // A window that closes with the focus fires no `blur`.
+      for (final type in ['focus', 'blur', 'pagehide']) {
         popup.addEventListener(type, ((web.Event _) => _settleAppFocus()).toJS);
       }
     }
@@ -224,18 +225,25 @@ final class Shims {
     }
   }
 
-  // The browser moves the focus from one window to the other in two steps; the answer is read when they are over.
+  bool get _anyFocused =>
+      web.document.hasFocus() ||
+      _live.any((popup) => popup.document.hasFocus());
+
+  // The browser moves the focus from one window to the other in two steps, so a loss is read when they are over. A gain is told
+  // at once: a hidden opener's timers are slowed, and a key pressed meanwhile would find the field without the focus.
   void _settleAppFocus() {
     _settling?.cancel();
+    if (_anyFocused) _tellAppFocus(true);
     _settling = Timer(const Duration(milliseconds: 60), () {
       _settling = null;
-      final focused =
-          web.document.hasFocus() ||
-          _live.any((popup) => popup.document.hasFocus());
-      if (focused == _appFocused) return;
-      _appFocused = focused;
-      web.window.dispatchEvent(web.Event(focused ? 'focus' : 'blur'));
+      _tellAppFocus(_anyFocused);
     });
+  }
+
+  void _tellAppFocus(bool focused) {
+    if (focused == _appFocused) return;
+    _appFocused = focused;
+    web.window.dispatchEvent(web.Event(focused ? 'focus' : 'blur'));
   }
 
   // The engine's `isA<DomKeyboardEvent>` and the like (text_editing/text_editing.dart `Enter`, composition_aware_mixin.dart,
@@ -689,7 +697,8 @@ final class WindowRatio {
   // The window is in use from its first focus or pointer press, whichever the browser reports.
   void _track(web.Window window) {
     final use = ((web.Event _) => _use(window)).toJS;
-    window.addEventListener('focus', use);
+    // Capturing: the opener's own `focus` is held back from the listeners after this one (`Shims._followAppFocus`).
+    window.addEventListener('focus', use, true.toJS);
     window.addEventListener('pointerdown', use, true.toJS);
     window.document.addEventListener('focusin', use, true.toJS);
   }

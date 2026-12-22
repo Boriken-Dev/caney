@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `tool/browser_test/webdriver.mjs` (`CANEY_DRIVER=webdriver`) drives `popup_view.mjs`, `views_reason.mjs` and `first_paint.mjs` through
     `safaridriver` against Safari 18.6 on macOS 15.7: `popup_view.mjs` 25 of 25 measurable cases pass, 15 cases are not measurable
     there (input method composition, another device pixel ratio, a pop-up with no click), `views_reason.mjs` 8 of 8.
-  - `popup_view.mjs` has a case for typing in a window with no click after the person was in the other window (40 cases);
+  - `popup_view.mjs` has a case for typing in a window with no click after the person was in the other window, and one for the opener coming to the front with no press in it (41 cases);
     its readings of the app go through the window in use, so a driver does not bring the opener's window to the front between the keys.
 - Multi-view browser windows in Firefox (Gecko):
   - `Shims` in `lib/src/windows/web_views.dart` retries `NotAllowedError` `navigator.clipboard.readText` and `writeText` calls from the
