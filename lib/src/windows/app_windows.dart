@@ -124,6 +124,24 @@ enum WebWindowMode {
   copies,
 }
 
+/// Why a browser page's windows are not views of the running app: [AppWindows.webFallback].
+enum WebWindowFallback {
+  /// The page or the app asked for copies: `?caney_windows=copies`, [WebWindowMode.copies], or the page is itself a second copy.
+  asked,
+
+  /// The browser's engine is not one measured to work with views (the bootstrap's list), or it has no `window.open`.
+  engine,
+
+  /// The page is in a frame.
+  frame,
+
+  /// The engine was not started in multi-view mode by the bootstrap: the page has no bootstrap of caney's, or an older one.
+  start,
+
+  /// Flutter's windowing is not on in this build.
+  windowing,
+}
+
 /// Opens windows and keeps the list of the ones open.
 ///
 /// `AppWindows.of(context)` is the one the app's [WindowsHost] gave. [open] is synchronous on purpose: a browser
@@ -163,6 +181,9 @@ abstract interface class AppWindows implements Listenable {
   /// Why the last [open] returned null; null after one that opened a window.
   WindowRefusal? get lastRefusal;
 
+  /// Why a browser page's windows are not views of the running app; null where they are views, and off the web.
+  WebWindowFallback? get webFallback;
+
   /// Opens a window for [request], or returns null when the content must be shown inline: [lastRefusal] says why.
   AppWindowHandle? open(WindowRequest request);
 
@@ -193,6 +214,9 @@ abstract class AppWindowList extends ChangeNotifier implements AppWindows {
   final _windows = <AppWindowHandle>[];
   WindowRefusal? _refusal;
   bool _disposed = false;
+
+  @override
+  WebWindowFallback? webFallback;
 
   @override
   List<AppWindowHandle> get windows => List.unmodifiable(_windows);
@@ -237,7 +261,12 @@ abstract class AppWindowList extends ChangeNotifier implements AppWindows {
 
 /// Where a window cannot open: every [AppWindows.open] returns null and the caller shows the content inline.
 final class InlineWindows extends AppWindowList {
-  InlineWindows({this.reason = WindowRefusal.unavailable});
+  InlineWindows({
+    this.reason = WindowRefusal.unavailable,
+    WebWindowFallback? webFallback,
+  }) {
+    this.webFallback = webFallback;
+  }
 
   /// What [AppWindows.lastRefusal] says.
   final WindowRefusal reason;

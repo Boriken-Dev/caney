@@ -78,3 +78,9 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node first_paint.mjs
+      - name: Say why a page got no views
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node views_reason.mjs

@@ -61,6 +61,7 @@ String _state() => jsonEncode({
   'inline': inline.value,
   'refusal': _refusal,
   'available': _windows?.available,
+  'fallback': _windows?.webFallback?.name,
   'windows': [
     for (final window in _windows?.windows ?? const <AppWindowHandle>[])
       {'id': window.id, 'title': window.title, 'closed': window.isClosed},
