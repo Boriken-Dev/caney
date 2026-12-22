@@ -65,10 +65,16 @@ jobs:
         working-directory: tool/browser_test/app
         run: |
           flutter pub get
-          flutter build web --release --no-web-resources-cdn
+          flutter build web --release
       - name: Type, compose and press keys in a pop-up view
         working-directory: tool/browser_test
         env:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node popup_view.mjs
+      - name: Paint with nothing but the page's own origin reachable
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node first_paint.mjs

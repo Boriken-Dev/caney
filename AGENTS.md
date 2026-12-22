@@ -181,7 +181,7 @@ double contrastRatio(Color a, Color b);
 
 ## The web
 
-- Start the engine in multi-view mode with `tool/web/flutter_bootstrap.js` (copy it to the app's `web/`). It sets
+- Start the engine in multi-view mode with `tool/web/flutter_bootstrap.js` (copy it to the app's `web/`, with the files of "The page" below). It sets
   `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`) and `caneyMainView`. Without it, or in a frame, or in a browser
   with no `navigator.userAgentData` (the shims were measured in Chromium only), the page is one view and `webMode` `auto` falls
   back to `copies`. `?caney_windows=copies|views` overrides the check.
@@ -202,6 +202,53 @@ double contrastRatio(Color a, Color b);
   is removed in the frame after its widget left the tree, and the opener's `pagehide` closes every pop-up.
 - Measured with `tool/browser_test` (headless): Chromium 156 on Linux, Chrome 159 and Edge 159 on Windows. Not measured: Firefox,
   Safari, a headed run (`document.hasFocus`), a screen of another scale.
+
+## The page
+
+A page built with caney copies four files from `tool/web/` to the app's `web/`: `flutter_bootstrap.js`, `caney_splash.css`,
+`caney_splash.js`, and the splash block of `index.html` (`tool/web/index.html` is an example; the block sits between its
+`<!-- caney splash -->` comments, with the stylesheet `<link>` in the head and the script before the bootstrap's).
+
+- **Splash.** The block is in the page's first bytes, so it shows before any script of the build arrives, and `caney_splash.js` removes it
+  on `flutter-first-frame` (captured on the `window`, so multi-view mode as well). No inline script, no inline style, no `style=`.
+  The mark is the app's: put an `<img>` or an inline `<svg>` in `.caney-splash-mark` (a 72 px slot; an `<svg>` takes `--caney-splash-mark`
+  as its fill). Colours are the custom properties `--caney-splash-bg`, `-fg`, `-mark`, `-track`, `-bar`, light and dark by
+  `prefers-color-scheme`; set them in the page's own stylesheet to take the app's. `prefers-reduced-motion` stops the animation. The text
+  (`<p role="status" aria-live="polite">`) is a live region.
+- **Progress.** The hint steps through the stages the loader reports: the app's script has arrived (40%), the engine runs (70%), the app's
+  `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
+  not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches
+  `caney-load` on the `window` with `detail` `script`, `engine` or `app`; the splash's `data-text-script`, `data-text-engine` and
+  `data-text-app` attributes are the words shown at each (the block's own text before the first).
+- **Engine files.** The bootstrap gives the loader and `initializeEngine` `canvasKitBaseUrl` = `canvaskit/` and `fontFallbackBaseUrl` =
+  `assets/fonts/fallback/`, each resolved against `document.baseURI`, so under `<base href="/app/">` they are `/app/canvaskit/` and
+  `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `<meta name="caney-engine-source" content="cdn">` in the
+  page's `<head>`. Any other value, or none, is the build's files.
+- **Fallback fonts.** `flutter build web` ships `canvaskit/` but no `assets/fonts/fallback/`. The engine asks there, in the paths of Google's
+  font host without its `/s/` (`notosans/v36/<name>.ttf`, `roboto/v32/<name>.woff2`); it asks only for a script the app's own fonts lack
+  (a glyph of Japanese text, an emoji). `dart tool/web/fallback_fonts.dart --from <folder> --to build/web [--flutter <root>] [--strict]`
+  copies those files from a folder the app names, which holds them under those paths, to `<to>/assets/fonts/fallback/`; it downloads
+  nothing and reads the list from the Flutter SDK it runs with (728 files for the pinned Flutter), so it is right for that Flutter.
+  A file the folder lacks is listed, and `--strict` exits 1. Where a file is absent the engine gets a 404, logs a warning, and the
+  glyphs it would have given show as the missing-glyph box; text the app's own fonts cover is not affected. Font files are not in
+  this package.
+- **`servedBase()`.** `package:caney/web.dart` (also in `caney.dart`): `Uri? servedBase()`. On the web the document's base address
+  (`document.baseURI`, so a `<base href>` counts) as a folder: ending in `/`, no query, no fragment (a base naming a file gives its
+  folder). Null off the web.
+- **Content security policy.** `tool/web/content_security_policy.txt` is the policy of the test app, and the test app (`tool/browser_test/first_paint.mjs`)
+  is served under `/some/prefix/` with it, with every request outside its origin blocked: it paints its first frame, the browser reports
+  no violation and no request leaves the origin. In Chrome 159 and Edge 159:
+
+  ```
+  default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'none'
+  ```
+
+  `wasm-unsafe-eval` is for CanvasKit's WebAssembly; `'unsafe-inline'` for `<style>` elements only, since the engine writes its own
+  `<style>` elements into the page (without it the browser refuses them and logs a violation, though the page still paints). Nothing of
+  Google's is needed. With `caney-engine-source` `cdn` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`
+  (fallback fonts), so the policy must name them in the directives that load them (`script-src`, `connect-src`, `font-src`); only that the
+  engine asks there is measured, not a full paint under such a policy. An app's own images, fonts and API belong in the matching
+  directives. Measured in headless Chrome and Edge only.
 
 ## The fallback
 

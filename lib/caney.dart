@@ -4,6 +4,8 @@
 /// the running app on the web, with a second copy of the app as the fallback. See [WindowsHost].
 ///
 /// Sign-in: [SignInScreen], one screen for every product, over callbacks and data. See `sign_in.dart`.
+///
+/// The page: [servedBase], where the app is served from. See `web.dart`.
 library;
 
 export 'sign_in.dart';
@@ -17,3 +19,4 @@ export 'src/windows/view_backend.dart'
         ViewWindowSpec,
         WindowBlockedException;
 export 'src/windows/windows_host.dart';
+export 'web.dart';

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A web bootstrap that paints at once: `tool/web/caney_splash.css`, `caney_splash.js` and the example `tool/web/index.html` give a loading
+  splash (the app's mark in a slot, light and dark colours as custom properties, reduced motion, a live region, no inline script or
+  style) that steps through the loader's stages and goes at `flutter-first-frame`.
+- `tool/web/flutter_bootstrap.js` takes CanvasKit from the build's `canvaskit/` and the fallback fonts from `assets/fonts/fallback/`, under
+  the page's `<base href>`; Google's CDNs are opt-in with `<meta name="caney-engine-source" content="cdn">`.
+- `tool/web/fallback_fonts.dart` puts the fallback fonts the engine asks for into a build from a folder the app names; it downloads nothing.
+- `servedBase()` in `package:caney/web.dart`: the document's base address as a folder, null off the web.
+- `tool/web/content_security_policy.txt`, the policy a page built with caney needs, and `tool/browser_test/first_paint.mjs`, which paints the
+  test app under a path prefix with it and every outside request blocked.
 - `SignInNotice` and `SignInNoticeAction`: a notice above the sign-in button can offer an action (a text button the app handles), on `SignInScreen.notice` and on `SignInRefused.action`; `SignInScreen.notice` is now a `SignInNotice?`.
 - `SignInScreen`, one sign-in screen for the web and the desktop, over data and callbacks: the methods offered in order (password,
   one-time code, recovery code, passkey, certificate) as centred tabs or, on a narrow screen or past four, a picker; one callback per
