@@ -10,7 +10,8 @@ enum SignInMethodKind {
   certificate('certificate'),
   totp('totp'),
   recoveryCode('recovery_code'),
-  passkey('passkey');
+  passkey('passkey'),
+  proxy('proxy');
 
   const SignInMethodKind(this.id);
 
@@ -174,6 +175,7 @@ class SignInCallbacks {
     this.recoveryCode,
     this.certificate,
     this.passkey,
+    this.proxy,
     this.startAgain,
   });
 
@@ -202,16 +204,21 @@ class SignInCallbacks {
   )?
   passkey;
 
+  /// The person asked to continue as the account their organisation's proxy vouches for: nothing is entered. `account` is the
+  /// step's account, if one is named.
+  final FutureOr<SignInResult> Function(String? account)? proxy;
+
   bool offers(SignInMethodKind kind) => switch (kind) {
     SignInMethodKind.password => password != null,
     SignInMethodKind.totp => totp != null,
     SignInMethodKind.recoveryCode => recoveryCode != null,
     SignInMethodKind.certificate => certificate != null,
     SignInMethodKind.passkey => passkey != null,
+    SignInMethodKind.proxy => proxy != null,
   };
 }
 
-/// Every text the screen itself shows, English by default; an app passes its own translation.
+/// Every text the screen and the flow show, English by default; an app passes its own translation.
 @immutable
 class SignInStrings {
   const SignInStrings({
@@ -236,6 +243,27 @@ class SignInStrings {
     this.showPassword = 'Show password',
     this.hidePassword = 'Hide password',
     this.startAgain = 'Start again',
+    this.proxyNote = 'Continue as the account your organisation says you are.',
+    this.proxyButton = 'Continue with your organisation',
+    this.certificateMethod = 'Certificate',
+    this.proxyMethod = 'Organisation',
+    this.passkeyMethod = 'Passkey',
+    this.loading = 'Loading',
+    this.unreachable = 'Cannot reach the server.',
+    this.retry = 'Try again',
+    this.nothingSetUp = 'No way to sign in is set up here.',
+    this.notUsable =
+        'This app cannot use the way of signing in that the server asks for.',
+    this.timeUp = 'The time to finish signing in ran out. Start again.',
+    this.setupAllowed =
+        'This account needs a code set up before it can sign in.',
+    this.setupAction = 'Set one up',
+    this.setupAdministrator =
+        'This account needs a code set up. Ask an administrator.',
+    this.unknownReason = 'Sign in was refused.',
+    this.continuing = 'Continuing your sign-in',
+    this.certificateMissing = 'This connection did not present a certificate.',
+    this.refusal = _refusal,
   });
 
   /// The heading of the panel, under the brand.
@@ -261,9 +289,122 @@ class SignInStrings {
   final String hidePassword;
   final String startAgain;
 
+  /// The note of a [SignInMethodKind.proxy] panel, and its button.
+  final String proxyNote;
+  final String proxyButton;
+
+  /// What a tab or picker entry says when the app gives no label for the method.
+  final String certificateMethod;
+  final String proxyMethod;
+  final String passkeyMethod;
+
+  /// [SignInFlow]'s loading panel, its "cannot reach the server" panel and the button that asks again.
+  final String loading;
+  final String unreachable;
+  final String retry;
+
+  /// The panel for an offer with no method, and for one whose methods this app does not know.
+  final String nothingSetUp;
+  final String notUsable;
+
+  /// The notice when the time of a waiting sign-in is up and the flow went back to the start.
+  final String timeUp;
+
+  /// The notices about a factor the person has not set up, and the button of the first.
+  final String setupAllowed;
+  final String setupAction;
+  final String setupAdministrator;
+
+  /// The words for a refusal reason nothing else names.
+  final String unknownReason;
+
+  /// Under the heading of a later step whose account the flow does not know.
+  final String continuing;
+
+  /// Why a certificate is shown that the request did not carry.
+  final String certificateMissing;
+
+  /// The words for a refusal reason (`failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`,
+  /// `no_certificate`, `certificate_expired`, `certificate_not_enrolled`, `disabled`) of the method just tried; null for a
+  /// reason it does not know, which [unknownReason] then says.
+  final String? Function(String reason, SignInMethodKind? method) refusal;
+
+  SignInStrings copyWith({
+    String? password,
+    String? loading,
+    String? Function(String reason, SignInMethodKind? method)? refusal,
+    String Function(String account)? signingInAs,
+  }) => SignInStrings(
+    heading: heading,
+    account: account,
+    password: password ?? this.password,
+    code: code,
+    recoveryCode: recoveryCode,
+    submit: submit,
+    working: working,
+    signedIn: signedIn,
+    signingInAs: signingInAs ?? this.signingInAs,
+    chooseMethod: chooseMethod,
+    waitMessage: waitMessage,
+    waitCountdown: waitCountdown,
+    failed: failed,
+    certificateNote: certificateNote,
+    certificateRetry: certificateRetry,
+    passkeyButton: passkeyButton,
+    passkeyUnavailable: passkeyUnavailable,
+    passkeyCancelled: passkeyCancelled,
+    showPassword: showPassword,
+    hidePassword: hidePassword,
+    startAgain: startAgain,
+    proxyNote: proxyNote,
+    proxyButton: proxyButton,
+    certificateMethod: certificateMethod,
+    proxyMethod: proxyMethod,
+    passkeyMethod: passkeyMethod,
+    loading: loading ?? this.loading,
+    unreachable: unreachable,
+    retry: retry,
+    nothingSetUp: nothingSetUp,
+    notUsable: notUsable,
+    timeUp: timeUp,
+    setupAllowed: setupAllowed,
+    setupAction: setupAction,
+    setupAdministrator: setupAdministrator,
+    unknownReason: unknownReason,
+    continuing: continuing,
+    certificateMissing: certificateMissing,
+    refusal: refusal ?? this.refusal,
+  );
+
   static String _signingInAs(String account) => 'Signing in as $account';
 
   static String _waitCountdown(int seconds) => seconds == 1
       ? 'Try again in 1 second.'
       : 'Try again in $seconds seconds.';
+
+  static String? _refusal(
+    String reason,
+    SignInMethodKind? method,
+  ) => switch (reason) {
+    'failed' => switch (method) {
+      SignInMethodKind.password => 'The account or password was not accepted.',
+      SignInMethodKind.totp => 'That code was not accepted.',
+      SignInMethodKind.recoveryCode => 'That recovery code was not accepted.',
+      SignInMethodKind.passkey => 'That passkey was not accepted.',
+      SignInMethodKind.certificate => 'That certificate was not accepted.',
+      SignInMethodKind.proxy =>
+        'Your organisation\'s sign-in was not accepted.',
+      null => 'Sign in failed. Try again.',
+    },
+    'ended' => 'This sign in has ended. Start again.',
+    'not_offered' => 'This way of signing in is not offered here.',
+    'too_many_attempts' => 'Too many attempts.',
+    'unavailable' => 'Sign in is not available right now. Try again.',
+    'no_certificate' => 'No certificate was presented.',
+    'certificate_expired' => 'The certificate has expired.',
+    'certificate_not_enrolled' =>
+      'This certificate is not set up for any account.',
+    'disabled' => 'This account is disabled. Ask an administrator.',
+    _ => null,
+  };
 }
