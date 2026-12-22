@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A browser window draws at the pixel ratio of its own screen. The engine keeps one ratio for the page, so the page now takes that of
   the window in use (the opener or the pop-up last focused, pressed or opened) and follows a change of it while the window is open
   (`WindowRatio`, installed by `WindowsHost.run`). The other window is drawn at that ratio until it is used. Measured with an emulated
-  scale in Chrome and Edge.
+  scale in Chrome and Edge. A page's own `matchMedia('(resolution: <n>dppx)')` query hears the change too, as a real one does (`change`
+  on each flip of `matches`, `onchange`, `addListener`); the engine's and a page's queries are held only while they have a listener.
+- The browser tests also run on a Wasm build (`flutter build web --release --wasm`) in Chrome; their servers send `.mjs` as JavaScript.
 - `AppWindows.webFallback`, a `WebWindowFallback?` (`asked`, `engine`, `frame`, `start`, `windowing`): why a browser page's windows are
   not views, null where they are. `InlineWindows(webFallback:)` and `AppWindowList.webFallback` carry it for windows an app makes.
 - `tool/web/flutter_bootstrap.js` leaves `window.caneyViewsReason` and starts views by a list of engines measured to work

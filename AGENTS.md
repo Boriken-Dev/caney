@@ -217,12 +217,24 @@ double contrastRatio(Color a, Color b);
   window, `resize`, and a read every 250 ms while a pop-up is open, since a browser may not say a change). When the window in use closes,
   the opener's ratio is back. With two windows on two screens at once, the one being used is sharp and the other is drawn at its ratio:
   blurry if its screen is denser, sharp but costlier if it is not. Layout and input are in CSS pixels and do not move or change on a
-  switch. `window.devicePixelRatio` of the opener answers for the window in use. Measured with the target's scale emulated through
+  switch. `window.devicePixelRatio` of the opener answers for the window in use. A `matchMedia` query written exactly
+  `(resolution: <n>dppx)` (an optional space after the colon) is answered by `WindowRatio` for any code on the page, the engine's or an
+  app's: it says `change` (a `MediaQueryListEvent` with `matches` and `media`) each time its own `matches` flips, both ways, and not
+  when it does not; `addEventListener` (with `once`), `removeEventListener`, `onchange`, `addListener` and `removeListener` work. A
+  query is held from its first listener to its last, so the engine's (it listens `once` and asks again after each change) is let go on
+  each change and a query nobody listens to is never held: a page open for days collects none. Any other form of the question
+  (`(resolution:2dppx)`, `(-webkit-device-pixel-ratio: 2)`, `min-resolution`, `max-resolution`, `dpi`) goes to the browser's own, which
+  answers for the opener. Measured with the target's scale emulated through
   the protocol (2 and 1.25 for the pop-up, 1 for the opener): the canvas has one pixel per device pixel, and a tap, a drag and typing
   land in the right place in both windows. Not measured: a real second screen. Installed after the page's view exists
   (`WindowsHost.wrap` in multi-view mode) the engine's first subscription is the browser's own and the first change is not followed.
 - A pop-up closed by the person, `handle.close()` and the opener's `pagehide` all end the window: `onClosed` runs once, the view
   is removed in the frame after its widget left the tree, and the opener's `pagehide` closes every pop-up.
+- Wasm: windows, the pop-up view, the page's reasons and the first paint were run on `flutter build web --release --wasm` (Skwasm) in
+  Chrome 159 on Windows: `popup_view.mjs` 34 ok, `views_reason.mjs` 7 ok, `first_paint.mjs` 6 ok, the same as the JavaScript build (Chrome and
+  Edge 159: 34, 7 and 6). Nothing was found not to work. Windows and documents are compared as JavaScript objects (`===`, `sameObject`), so
+  the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
+  Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge.
 - Measured with `tool/browser_test` (headless): Chromium 156 on Linux, Chrome 159 and Edge 159 on Windows. A headless browser reports every
   window focused and fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Not
   measured: Firefox, Safari, a headed run (`document.hasFocus`), a real screen of another scale (the scale is emulated).
