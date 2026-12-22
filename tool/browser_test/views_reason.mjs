@@ -5,15 +5,20 @@
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node views_reason.mjs
 //
-// `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`) instead of Chrome or Edge over the DevTools protocol
-// (`cdp.mjs`). The exit code is 1 when any item failed.
+// `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`), and `CANEY_DRIVER=webdriver` drives Safari over
+// WebDriver classic (`webdriver.mjs`), instead of Chrome or Edge over the DevTools protocol (`cdp.mjs`). The exit code is 1 when
+// any item failed.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { NotMeasurable } from "./bidi.mjs";
+
+const DRIVERS = { cdp: "./cdp.mjs", bidi: "./bidi.mjs", webdriver: "./webdriver.mjs" };
 const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_DRIVER: driver = "cdp" } = process.env;
-const { launch } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
+if (!DRIVERS[driver]) throw new Error(`unknown CANEY_DRIVER: ${driver}`);
+const { launch } = await import(DRIVERS[driver]);
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
@@ -87,6 +92,7 @@ try {
       await page.navigate(`${origin}${each.url ?? "/index.html"}`);
       const world = each.framed ? "document.querySelector('iframe').contentWindow" : "window";
       if (each.expectError) {
+        if (chrome.hasLogs === false) throw new NotMeasurable("the driver has no console log stream");
         const until = Date.now() + 15_000;
         let seenError = false;
         while (Date.now() < until) {
@@ -145,14 +151,21 @@ try {
       }
       record = { item: each.item, ok: true };
     } catch (error) {
-      record = { item: each.item, ok: false, detail: String(error.message).slice(0, 700) };
+      if (error instanceof NotMeasurable) {
+        record = { item: each.item, ok: null, detail: `not measurable here: ${error.message}` };
+      } else {
+        record = { item: each.item, ok: false, detail: String(error.message).slice(0, 700) };
+      }
     }
     if (page) await chrome.closePage(page.id);
     results.push(record);
-    console.log(`${record.ok ? "ok  " : "FAIL"} ${record.item}${record.detail ? `: ${record.detail}` : ""}`);
+    console.log(`${record.ok ? "ok  " : record.ok === null ? "n/a " : "FAIL"} ${record.item}${record.detail ? `: ${record.detail}` : ""}`);
   }
-  console.log(`\n${results.filter((each) => each.ok).length} ok, ${results.filter((each) => !each.ok).length} failed`);
-  exitCode = results.every((each) => each.ok) ? 0 : 1;
+  const passed = results.filter((each) => each.ok).length;
+  const failed = results.filter((each) => each.ok === false).length;
+  const unmeasured = results.filter((each) => each.ok === null).length;
+  console.log(`\n${passed} ok, ${failed} failed${unmeasured ? `, ${unmeasured} not measurable here` : ""}`);
+  exitCode = failed === 0 ? 0 : 1;
 } catch (error) {
   console.log(`FAILED: ${error.stack ?? error}`);
 } finally {

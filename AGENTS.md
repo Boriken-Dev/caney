@@ -341,16 +341,19 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
     what caney sets itself.
   - `engineFiles: "build" | "cdn"`: where the engine's own files come from, `"build"` by default (see Engine files); another value is an
     `Error` naming it. `config` goes over either.
-  - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko"]`: Chromium by
+  - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko", "WebKit"]`: Chromium by
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
-    — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS).
+    — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS —
+    and WebKit by `typeof window.safari === "object" && typeof window.GestureEvent === "function" && typeof window.TouchEvent === "undefined"
+    && navigator.maxTouchPoints === 0`: Safari on a Mac; false in Chrome, Edge and Firefox on Windows (measured),
+    and an iPhone or iPad browser has `TouchEvent` and touch points, so it should not match: iOS was not measured).
   The promise resolves when the app's view is added and rejects with what failed in the chain `caneyStart` waits on itself: the check of
   the options, the loader, `initializeEngine`, `runApp`, `addView`. It also dispatches `caney-load` with `detail` `failed`, which the splash
   shows, and logs nothing: an app that ignores the promise gets the browser's one report of an unhandled rejection, and one that handles
   it, none. What other scripts do (`error`, `unhandledrejection` on the window) is not the app's and is not watched. A script that fails
   to load never reaches the chain: the loader puts no error handler on its script tag, so a missing `main.dart.js` leaves it unsettled
   (the splash's slow state covers it); a missing CanvasKit file rejects `initializeEngine` and fails the start.
-  Without `caneyStart`, in an engine not on the list (Safari), in a frame, or when `viewsReason` returns a reason, the page is one
+  Without `caneyStart`, in an engine not on the list (a browser on iOS or iPadOS), in a frame, or when `viewsReason` returns a reason, the page is one
   view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
   the list (not in a frame, and not past `viewsReason`).
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
@@ -372,7 +375,12 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   `HTMLInputElement` and `HTMLTextAreaElement`, the opener's `activeElement` following the window focused last,
   `visibilityState` and `requestAnimationFrame` served from a visible pop-up while the opener is hidden, and `navigator.clipboard`
   `readText`/`writeText` calls refused with `NotAllowedError` retried from the focused activated pop-up (for Firefox, which requires
-  transient user activation in the calling document).
+  transient user activation in the calling document), and the app's focus: the engine takes the app's lifecycle from the opener window's
+  `focus` and `blur` alone, and the framework puts the primary focus away while the app is not resumed, so the opener's `blur` as a
+  pop-up is used and its `focus` as the person comes back would leave the pop-up's field without the keyboard until it is clicked again.
+  Once a pop-up has been opened, the opener's own `focus` and `blur` are held back, from an app's own listeners on `window` too, and
+  one is dispatched there when a window of the app has the focus again (at once) or none has it any more (60 ms after the browser moved
+  it): the `lifecycle` shim.
 - Device pixel ratio (`WindowRatio`, installed by `WindowsHost.run` before the page's view exists): the engine keeps one ratio for the whole
   page (it reads the opener's `window.devicePixelRatio` for every view, and hears a change through `matchMedia('(resolution: <n>dppx)')`
   on the opener), so a view cannot have its own. The page's ratio is that of **the window in use**: the opener or the pop-up last
@@ -398,13 +406,28 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   Edge 159: 34, 7 and 6). Nothing was found not to work. Windows and documents are compared as JavaScript objects (`===`, `sameObject`), so
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
-- Measured with `tool/browser_test` (headless):
-  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 39 of 39, `views_reason.mjs` 9 of 9, `first_paint.mjs`
+- Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (1 needs a focus event, which a headless Chromium does not fire), `views_reason.mjs` 9 of 9, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
-  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 36 of 36 measurable cases pass, 3 IME
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 38 of 38 measurable cases pass, 3 IME
     composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
     6 of 6).
-  - WebKit (Safari, and all iOS browsers): not measured; stopped by `engine` in `viewsReason`.
+    A field that gets the focus back after the person was in the other window has its whole text selected in Firefox, so the next key
+    replaces the text (the case asks only that the key arrives); not fixed.
+  - WebKit: Safari 18.6 on macOS 15.7 (x86_64, a virtual machine with no Metal), headed, driven through `safaridriver` from a script
+    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 25 of 25 measurable cases pass, 15 are not
+    measurable (3 input method composition, which WebDriver classic has no command for: an Option+E key reaches the page as the plain
+    character "´" with no composition event; 11 another device pixel ratio, which cannot be emulated; 1 a pop-up with no click behind
+    it, since `window.open` opens a window under automation, on a page with no caney as well); `views_reason.mjs` 8 of 8 measurable
+    (1 needs a console stream); `first_paint.mjs` 1 of 1 measurable (5 need a preload script or request interception). With one shim left
+    out at a time, a case fails without: `keys` (Ctrl+K, Tab, and a copy key the framework handles), `types` (Enter), `selection`
+    (the caret after Left), `focus` (typing in a window after the other was used), `visibility` or `frames` (the app's frames with
+    the opener minimized: each alone stops them), `lifecycle` (typing in a window with no click after the person was in the other
+    window). Without `clipboard` 25 of 25 still pass: Safari does not need that shim. With all left out 16 pass and 9 fail.
+    `writeText` works in Safari inside a click; a script's `readText` of text another document wrote waits on a prompt of Safari's own
+    that no driver answers (paste keys worked, with text from another program too). Not measured: iOS and iPadOS (every browser there
+    is WebKit; an iPhone or iPad has touch events, which the bootstrap's test for Safari requires absent), a real second screen, an
+    input method, and Safari outside automation (its own setting for pop-ups).
   - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its
     pop-up blocker on: a `window.open` with no click behind it returns null, one in a click on the same document opens a window).
     The three browsers gave the same table. A `window.open`, a link with `target="_blank" rel="noopener"`, a download of a blob link and an
@@ -418,10 +441,11 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
     A call that needs a click is the click's document's: the click in a pop-up's view gives its own window the activation, not the
     page's, so `window.open`, a `target="_blank"` link or a file chooser made on the page's own window or document from there is refused.
     Downloads begin either way. Not measured: a real person's blocker settings, a second download in a row (a browser may ask), WebKit.
-  A headless browser reports every window focused, so the focus cases do not show whether an engine needs the focus shim, and
-  fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Reading text copied
+  A headless Chromium or Firefox reports every window focused and fires no focus event on `bringToFront`, so the focus cases do not show
+  whether those need the focus and lifecycle shims, and the tests press the pointer in a window to make it the one in use (Safari ran
+  headed: its windows were really activated and deactivated). Reading text copied
   on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
-  run cannot answer). Also not measured: a headed run (`document.hasFocus`), IME composition in Firefox, a real screen of another scale
+  run cannot answer). Also not measured: a headed run of Chromium or Firefox (`document.hasFocus`), IME composition in Firefox and Safari, a real screen of another scale
   (the scale is emulated).
 
 ## The page

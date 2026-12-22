@@ -10,11 +10,12 @@
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node popup_view.mjs
 //
-// `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`) instead of Chrome or Edge over the DevTools protocol
-// (`cdp.mjs`). A case the driver cannot make (an input method's composition over BiDi) says "not measurable here" and is counted
-// apart from the passes and the failures. `CANEY_QUERY` is appended to the page's address (`?caney_windows=views` for a browser the
-// bootstrap does not start views in), and `CANEY_SHIMS_OFF` is the comma-separated names of the page-side shims to leave out
-// (`all`, or `types`, `focus`, `visibility`, `frames`, `keys`, `selection`, `ratio`).
+// `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`), and `CANEY_DRIVER=webdriver` drives Safari over
+// WebDriver classic (`webdriver.mjs`), instead of Chrome or Edge over the DevTools protocol (`cdp.mjs`). A case the driver cannot
+// make (an input method's composition over BiDi or WebDriver classic) says "not measurable here" and is counted apart from the
+// passes and the failures. `CANEY_QUERY` is appended to the page's address (`?caney_windows=views` for a browser the bootstrap does
+// not start views in), and `CANEY_SHIMS_OFF` is the comma-separated names of the page-side shims to leave out (`all`, or `types`,
+// `focus`, `visibility`, `frames`, `keys`, `selection`, `ratio`).
 //
 // The page takes its fallback fonts from the CDN (`caneyStart({ engineFiles: "cdn" })`), since the build has none and the IME and paste items type
 // Japanese glyphs the app's own font lacks.
@@ -27,8 +28,10 @@ import path from "node:path";
 
 import { NotMeasurable } from "./bidi.mjs";
 
+const DRIVERS = { cdp: "./cdp.mjs", bidi: "./bidi.mjs", webdriver: "./webdriver.mjs" };
 const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_OUT: out, CANEY_DRIVER: driver = "cdp", CANEY_QUERY: query = "", CANEY_SHIMS_OFF: shimsOff = "" } = process.env;
-const { launch, lastCall } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
+if (!DRIVERS[driver]) throw new Error(`unknown CANEY_DRIVER: ${driver}`);
+const { launch, lastCall } = await import(DRIVERS[driver]);
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
@@ -111,8 +114,16 @@ async function runBrowser(name, items) {
   });
   await sleep(1500);
 
-  const state = async () => JSON.parse(await opener.run("window.probeState()"));
+  /** Calls a function of the app's probe from the window in use: a call made through the opener makes WebDriver bring the opener's window to the front, which takes the keyboard from the window the keys are for. */
+  const probe = (call) => (driver === "webdriver" && context.activePage && context.activePage !== opener ? context.activePage.run(`window.opener.${call}`) : opener.run(`window.${call}`));
+  const state = async () => {
+    if (driver === "webdriver" && context.activePage && context.activePage !== opener) {
+      return JSON.parse(await context.activePage.run("window.opener.probeState()"));
+    }
+    return JSON.parse(await opener.run("window.probeState()"));
+  };
   async function click(page, x, y) {
+    context.activePage = page;
     await page.pointer("move", x, y);
     await page.pointer("down", x, y);
     await page.pointer("up", x, y);
@@ -120,6 +131,7 @@ async function runBrowser(name, items) {
   }
   const center = (rect) => [rect.x + rect.w / 2, rect.y + rect.h / 2];
   const front = async (page) => {
+    context.activePage = page;
     await page.front();
     await sleep(300);
   };
@@ -134,14 +146,15 @@ async function runBrowser(name, items) {
     await page.press(key, modifiers);
     await sleep(350);
   }
+  const mac = (await opener.run("navigator.platform")).includes("Mac");
   const named = {
     Backspace: ["Backspace", {}],
     Enter: ["Enter", {}],
     Tab: ["Tab", {}],
     Left: ["ArrowLeft", {}],
     K: ["k", { ctrl: true }],
-    C: ["c", { ctrl: true }],
-    V: ["v", { ctrl: true }],
+    C: ["c", mac ? { meta: true } : { ctrl: true }],
+    V: ["v", mac ? { meta: true } : { ctrl: true }],
   };
   async function typeAscii(page, text) {
     for (const character of text) await modifierKey(page, [character, {}]);
@@ -149,7 +162,9 @@ async function runBrowser(name, items) {
   /** What the window's document says, for the evidence of a failure. */
   const diag = async (page) => {
     const text = await page.run(`(() => { const active = document.activeElement; return JSON.stringify({ active: active?.tagName, value: active?.value, hasFocus: document.hasFocus(), visible: document.visibilityState, dpr: devicePixelRatio, views: document.querySelectorAll('flutter-view').length }); })()`).catch((error) => String(error.message));
-    const own = await opener.run("JSON.stringify({ openerHasFocus: document.hasFocus(), visible: document.visibilityState })").catch(() => "?");
+    const own = (driver === "webdriver" && page !== opener
+      ? await page.run("JSON.stringify({ openerHasFocus: window.opener.document.hasFocus(), visible: window.opener.document.visibilityState })").catch(() => "?")
+      : await opener.run("JSON.stringify({ openerHasFocus: document.hasFocus(), visible: document.visibilityState })").catch(() => "?"));
     return `${text} ${own} console: ${opener.logs.slice(-4).join(" // ")}`;
   };
   const withDiag = async (page, run) => {
@@ -161,7 +176,7 @@ async function runBrowser(name, items) {
     }
   };
 
-  const context = { opener, browser: chrome, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
+  const context = { probe, opener, activePage: opener, browser: chrome, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
 
   /** Clicks "open" in the opener's own view and waits for the window's target and the view drawn in it. */
   context.openPopup = async () => {
@@ -261,7 +276,7 @@ async function allowed(c) {
   });
 
   await check("Enter: the field's submit action fires once", async () => {
-    await opener.run("window.probeReset()");
+    await c.probe("probeReset()");
     await modifierKey(c.popup, named.Enter);
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].submitted, 1, "submitted"));
   });
@@ -315,7 +330,7 @@ async function allowed(c) {
     await sleep(300);
     await c.popup.insertText("か");
     await sleep(300);
-    await opener.run("window.probeReset()");
+    await c.probe("probeReset()");
     await modifierKey(c.popup, named.Enter);
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].submitted, 1, "submitted after the composition"));
   });
@@ -357,7 +372,10 @@ async function allowed(c) {
     await page.run("navigator.clipboard.writeText('before the copy')", { gesture: true });
     await modifierKey(page, c.named.C);
     await sleep(500);
-    await withDiag(page, async () => same(await page.run("navigator.clipboard.readText()", { gesture: true }), text, "the clipboard after the copy key of the field that copies for itself"));
+    // Safari asks the person to allow a read of text another document wrote (a prompt no driver answers): where the browser can
+    // read the system clipboard itself, it does.
+    const read = chrome.readClipboard ? () => chrome.readClipboard() : () => page.run("navigator.clipboard.readText()", { gesture: true });
+    await withDiag(page, async () => same(await read(), text, "the clipboard after the copy key of the field that copies for itself"));
   }
 
   await check("clipboard: a copy key the app handles itself puts the field's text on the clipboard", () => copyOnce(c.popup, c.popupId));
@@ -385,6 +403,37 @@ async function allowed(c) {
       same(now.views[c.popupId].a, before + "z", "the window's field after typing there");
       same(now.views[c.ownId].a, "q", "the opener's field is left alone");
     });
+  });
+
+  // A person who goes to the other window and comes back finds the cursor where it was: the field keeps the keyboard with no click.
+  await check("focus and blur: back in a window after the other one was used, typing reaches the field it had, with no click", async () => {
+    await front(c.popup);
+    const before = (await state()).views[c.popupId].a;
+    await front(opener);
+    await sleep(700);
+    await front(c.popup);
+    await sleep(700);
+    await typeAscii(c.popup, "y");
+    let now = await state();
+    // The key arrives in the field. What was in it is not asked here: Firefox selects the whole text of a field it gives the focus
+    // back to, so the key replaces it.
+    await withDiag(c.popup, async () => {
+      if (!now.views[c.popupId].a.endsWith("y")) throw new Error(`the window's field after coming back to it: expected to end with "y", got ${JSON.stringify(now.views[c.popupId].a)} (it held ${JSON.stringify(before)})`);
+    });
+    await front(opener);
+    await sleep(700);
+    await click(opener, ...center(now.views[c.ownId].rects.a));
+    const own = (await state()).views[c.ownId].a;
+    await front(c.popup);
+    await sleep(700);
+    await front(opener);
+    await sleep(700);
+    await typeAscii(opener, "w");
+    now = await state();
+    await withDiag(opener, async () => {
+      if (!now.views[c.ownId].a.endsWith("w")) throw new Error(`the opener's field after coming back to it: expected to end with "w", got ${JSON.stringify(now.views[c.ownId].a)} (it held ${JSON.stringify(own)})`);
+    });
+    await front(c.popup);
   });
 
   await check("frames: they keep coming with the opener minimized (the window's own animation frames as the control)", async () => {
@@ -467,7 +516,10 @@ async function allowed(c) {
   // The window sits on a screen of another scale than the opener: the target's device scale factor is emulated through the protocol,
   // the opener's stays 1. What the view draws at is read three ways: the ratio the framework reports, the canvas's pixels against
   // the view's CSS pixels, and the screenshot the browser takes of the window.
-  const scaleOf = (page, scale) => page.setScale(scale);
+  const scaleOf = async (page, scale) => {
+    if (chrome.canScale === false) throw new NotMeasurable("WebDriver classic cannot emulate devicePixelRatio");
+    await page.setScale(scale);
+  };
   // A headless browser reports every window as focused and fires no focus event on `bringToFront`, so the window is also pressed in
   // (a corner of the view, where nothing is), as a person's click does.
   const use = async (page) => {
@@ -511,10 +563,23 @@ async function allowed(c) {
   });
 
   await check("ratio: the opener in front draws at 1, the window back in front at 2", async () => {
+    if (chrome.canScale === false) throw new NotMeasurable("WebDriver classic cannot emulate devicePixelRatio");
     await use(opener);
     const own = await drawsAt(opener, c.ownId, 1, "the opener's view");
     await use(c.popup);
     return `${brief(own)}; then ${brief(await drawsAt(c.popup, c.popupId, 2, "the window's view"))}`;
+  });
+
+  await check("ratio: the opener brought to the front with no press in it and nothing focused in it draws at 1", async () => {
+    if (chrome.canScale === false) throw new NotMeasurable("WebDriver classic cannot emulate devicePixelRatio");
+    if (driver === "cdp") throw new NotMeasurable("a headless Chromium fires no focus event when a window comes to the front");
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await opener.run("document.activeElement?.blur()");
+    await front(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view, again");
   });
 
   await check("ratio: a change of the window's scale is followed while it is open (1.25, 2, 1)", async () => {
@@ -559,6 +624,7 @@ async function allowed(c) {
   });
 
   await check("matchMedia: onchange and addListener hear them; a removed listener does not; a query that does not flip stays quiet", async () => {
+    if (chrome.canScale === false) throw new NotMeasurable("WebDriver classic cannot emulate devicePixelRatio");
     const seen = await heard();
     same(seen.on, [[false, "(resolution: 1dppx)"], [true, "(resolution: 1dppx)"]], "onchange");
     same(seen.legacy, [false, true], "addListener");
@@ -568,6 +634,7 @@ async function allowed(c) {
   });
 
   await check("matchMedia: a query listened to only after the ratio changed hears the change back", async () => {
+    if (chrome.canScale === false) throw new NotMeasurable("WebDriver classic cannot emulate devicePixelRatio");
     await use(opener);
     await drawsAt(opener, c.ownId, 1, "the opener's view");
     await opener.run("window.__late = matchMedia('(resolution: 1dppx)'); window.__lateSeen = []; void 0");
@@ -658,6 +725,7 @@ async function allowed(c) {
 
   await check("close by the person: the window's view is removed, AppWindows forgets it, and the opener keeps running", async () => {
     const closing = c.popup;
+    c.activePage = opener;
     await closing.close();
     await waitFor("the view removed", async () => {
       const now = await state();
@@ -679,6 +747,7 @@ async function allowed(c) {
   });
 
   await check("blocked pop-up: window.open with no click behind it returns null, nothing opens, and the content is shown inline", async () => {
+    if (chrome.canBlockPopups === false) throw new NotMeasurable("safaridriver allows window.open without a click");
     const known = await targets();
     const before = (await state()).inline;
     same(await opener.run("window.probeOpenWithoutClick()"), "blocked", "the answer");
@@ -691,6 +760,7 @@ async function allowed(c) {
   });
 
   await check("ratio: when the window in use closes, the opener's view draws at its own again", async () => {
+    if (chrome.canScale === false) throw new NotMeasurable("WebDriver classic cannot emulate devicePixelRatio");
     await c.openPopup();
     await scaleOf(c.popup, 2);
     await use(c.popup);
@@ -715,7 +785,8 @@ async function allowed(c) {
 }
 
 try {
-  const all = await runBrowser(driver === "bidi" ? "firefox" : path.basename(browser).replace(/\.exe$/, ""), allowed);
+  const browserName = driver === "bidi" ? "firefox" : driver === "webdriver" ? "safari" : path.basename(browser).replace(/\.exe$/, "");
+  const all = await runBrowser(browserName, allowed);
   const passed = all.filter((each) => each.ok).length;
   const failed = all.filter((each) => each.ok === false).length;
   const unmeasured = all.filter((each) => each.ok === null).length;
