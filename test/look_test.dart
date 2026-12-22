@@ -1,7 +1,6 @@
 // The look tokens: the scheme's mapping, a theme's own tokens, lerp, copyWith, equality and the contrast check.
 import 'package:caney/caney.dart';
 import 'package:caney/testing.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -1,6 +1,5 @@
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show immutable;
 import 'package:material_ui/material_ui.dart';
 
 /// The semantic values a shell, widgets and an app's own theme draw from.
@@ -26,7 +25,7 @@ final class LookTokens extends ThemeExtension<LookTokens> {
     this.gap = 16,
     this.padding = 12,
     VisualDensity? density,
-  }) : _density = density;
+  }) : _density = density; // ignore: prefer_initializing_formals (a named parameter cannot be private)
 
   /// The tokens of [scheme]: the page, a card on it, a control raised above the card, a hairline,
   /// the text, its quiet form, the accent and the text on it, and the error.
