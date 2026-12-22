@@ -256,6 +256,79 @@ void main() {
     );
   });
 
+  group('the queue of a window', () {
+    testWidgets('ShellNotices.of finds the queue of the scope above', (
+      tester,
+    ) async {
+      final notices = ShellNotices();
+      addTearDown(notices.dispose);
+      ShellNotices? found, missing;
+      await tester.pumpWidget(
+        Column(
+          children: [
+            ShellNoticesScope(
+              notices: notices,
+              child: Builder(
+                builder: (context) {
+                  found = ShellNotices.of(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+            Builder(
+              builder: (context) {
+                missing = ShellNotices.maybeOf(context);
+                return const SizedBox();
+              },
+            ),
+          ],
+        ),
+      );
+      expect(found, same(notices));
+      expect(missing, isNull);
+    });
+
+    testWidgets('two views over one queue is an assertion', (tester) async {
+      final notices = ShellNotices();
+      addTearDown(notices.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              NoticeView(notices: notices),
+              NoticeView(notices: notices),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isAssertionError);
+    });
+
+    testWidgets('a view that takes the place of another is not a second one', (
+      tester,
+    ) async {
+      final notices = ShellNotices();
+      addTearDown(notices.dispose);
+      Widget app(bool first) => MaterialApp(
+        home: Column(
+          children: [
+            if (first)
+              NoticeView(key: const ValueKey('a'), notices: notices)
+            else
+              const SizedBox(),
+            if (!first) NoticeView(key: const ValueKey('b'), notices: notices),
+          ],
+        ),
+      );
+      await tester.pumpWidget(app(true));
+      await tester.pumpWidget(app(false));
+      expect(tester.takeException(), isNull);
+      notices.show('Shown once');
+      await tester.pump();
+      expect(find.text('Shown once'), findsOneWidget);
+    });
+  });
+
   group('held', () {
     testWidgets('while the pointer is on it, then the full time again after', (
       tester,

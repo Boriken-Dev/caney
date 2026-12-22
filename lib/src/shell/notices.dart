@@ -67,6 +67,23 @@ class ShellNotices extends ChangeNotifier {
     return kind > actionDuration ? kind : actionDuration;
   }
 
+  /// The queue of the window [context] is in: the [ShellNoticesScope] above it. Asserts there is
+  /// one.
+  static ShellNotices of(BuildContext context) {
+    final notices = maybeOf(context);
+    assert(notices != null, 'no ShellNoticesScope above this widget');
+    return notices!;
+  }
+
+  /// The queue of the window [context] is in, or null when there is no [ShellNoticesScope].
+  static ShellNotices? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShellNoticesScope>()?.notices;
+
+  // The NoticeViews that show this queue: one at the end of a frame, so that a notice is drawn and
+  // read out once. A view that takes another's place may come before the other goes.
+  final _views = <Object>{};
+  bool _checking = false;
+
   final _waiting = Queue<ShellNotice>();
   ShellNotice? _current;
   Timer? _timer;
@@ -138,11 +155,26 @@ class ShellNotices extends ChangeNotifier {
   }
 }
 
+/// Gives the widgets of one window its queue of notices, which [ShellNotices.of] finds.
+class ShellNoticesScope extends InheritedWidget {
+  const ShellNoticesScope({
+    super.key,
+    required this.notices,
+    required super.child,
+  });
+
+  final ShellNotices notices;
+
+  @override
+  bool updateShouldNotify(ShellNoticesScope oldWidget) =>
+      notices != oldWidget.notices;
+}
+
 /// Draws the current notice of [notices], if any, as a card at most 480 wide. The frame puts it
 /// above the phone bar or the status bar.
 ///
 /// The text is a live region, so a screen reader announces it with its kind. The pointer or the
-/// focus on the card holds it.
+/// focus on the card holds it. One queue has one view at a time: a second is an assertion.
 class NoticeView extends StatefulWidget {
   const NoticeView({super.key, required this.notices});
 
@@ -159,21 +191,56 @@ class _NoticeViewState extends State<NoticeView> {
   @override
   void initState() {
     super.initState();
+    _attach(widget.notices);
     widget.notices.addListener(_changed);
     _shown = widget.notices.current;
   }
+
+  void _attach(ShellNotices notices) {
+    notices._views.add(this);
+    assert(() {
+      if (!notices._checking) {
+        notices._checking = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          notices._checking = false;
+          assert(
+            notices._views.length <= 1,
+            'two NoticeViews show one ShellNotices; a notice would be drawn and read out twice',
+          );
+        });
+      }
+      return true;
+    }());
+  }
+
+  void _detach(ShellNotices notices) => notices._views.remove(this);
 
   @override
   void didUpdateWidget(NoticeView old) {
     super.didUpdateWidget(old);
     if (old.notices != widget.notices) {
+      _detach(old.notices);
+      _attach(widget.notices);
       old.notices.removeListener(_changed);
       widget.notices.addListener(_changed);
     }
   }
 
   @override
+  void activate() {
+    super.activate();
+    _attach(widget.notices);
+  }
+
+  @override
+  void deactivate() {
+    _detach(widget.notices);
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
+    _detach(widget.notices);
     widget.notices.removeListener(_changed);
     super.dispose();
   }
