@@ -33,7 +33,11 @@ AppWindows createAppWindows(WebWindowMode mode) {
 
 /// Runs [app], which already has its windows: in multi-view mode the page's own view is added by the bootstrap and drawn here.
 void startApp(Widget app) {
-  if (webMultiView) return runWidget(MainView(child: app));
+  if (webMultiView) {
+    // Before the bootstrap adds the page's view, whose engine subscribes to the ratio's changes once.
+    WindowRatio.install();
+    return runWidget(MainView(child: app));
+  }
   runApp(app);
 }
 

@@ -86,8 +86,7 @@ void _define(JSObject target, JSAny key, {JSAny? value, JSFunction? get}) {
 /// What the engine takes from the opener's window and document, answered for the window of the app that has the focus.
 ///
 /// The set is the smallest that gave typing, composition, Enter, arrows, shortcuts, Tab, focus switching and frames in a pop-up
-/// view in Chrome and Edge at Flutter 3.51.0-1.0.pre-291; the pixel ratio of a pop-up on a screen of another scale is an engine
-/// gap no shim reaches (docs/upstream).
+/// view in Chrome and Edge at Flutter 3.51.0-1.0.pre-291. The pixel ratio is [WindowRatio]'s.
 final class Shims {
   Shims() {
     _widenTypes();
@@ -302,6 +301,162 @@ final class Shims {
   }
 }
 
+/// The device pixel ratio the engine draws every view at: that of the window the person last used.
+///
+/// The engine keeps one ratio for the page (`EngineFlutterDisplay.devicePixelRatio`, engine/display.dart), read from the opener's
+/// `window.devicePixelRatio`, and hears it change through `matchMedia('(resolution: <n>dppx)')` on the opener
+/// (view_embedder/display_dpr_stream.dart). A view cannot have its own, so this answers both for the window used last: the opener
+/// or a pop-up, each at its own screen's ratio, followed while it is open (moved to another screen, zoomed). A window not in use
+/// is drawn at the ratio of the one that is: blurry where its screen is denser, sharp but costlier where it is not.
+final class WindowRatio {
+  WindowRatio._(this._realRatio, this._realMatchMedia);
+
+  static WindowRatio? _page;
+
+  /// Starts answering for the page; null where the browser's `devicePixelRatio` is not an accessor that can be replaced. Before the
+  /// engine's first view is added, so that its subscription to a change is the one made here.
+  static WindowRatio? install() {
+    if (_page != null) return _page;
+    final window = web.window as JSObject;
+    final descriptor = _object.callMethod<JSAny?>(
+      'getOwnPropertyDescriptor'.toJS,
+      window,
+      'devicePixelRatio'.toJS,
+    );
+    final getter = descriptor.isA<JSObject>()
+        ? (descriptor as JSObject)['get']
+        : null;
+    final matchMedia = window['matchMedia'];
+    if (!getter.isA<JSFunction>() || !matchMedia.isA<JSFunction>()) return null;
+    return _page = WindowRatio._(getter as JSFunction, matchMedia as JSFunction)
+      .._start();
+  }
+
+  final JSFunction _realRatio;
+  final JSFunction _realMatchMedia;
+  final _popups = <web.Window>[];
+  // Subscriptions to the engine's `(resolution: <n>dppx)` queries, which fire once and are asked for again.
+  final _queries = <web.EventTarget>[];
+  web.Window _inUse = web.window;
+  double _announced = 1;
+  Timer? _poll;
+
+  static final _resolution = RegExp(r'^\(resolution: ?([0-9.]+)dppx\)$');
+
+  double _of(web.Window window) {
+    final value = window == web.window
+        ? (_realRatio.callAsFunction(
+            window as JSObject,
+          ) as JSNumber).toDartDouble
+        : window.devicePixelRatio;
+    return value == 0 ? 1 : value;
+  }
+
+  web.Window get _current =>
+      _inUse != web.window && _inUse.closed ? web.window : _inUse;
+
+  /// The ratio of the window in use.
+  double get ratio => _of(_current);
+
+  void _start() {
+    _announced = ratio;
+    _define(
+      web.window as JSObject,
+      'devicePixelRatio'.toJS,
+      get: (() => ratio.toJS).toJS,
+    );
+    (web.window as JSObject)['matchMedia'] = ((JSString query) {
+      final match = _resolution.firstMatch(query.toDart);
+      if (match == null) {
+        return _realMatchMedia.callAsFunction(web.window as JSObject, query);
+      }
+      final value = double.parse(match.group(1)!);
+      final target = web.EventTarget() as JSObject;
+      _define(
+        target,
+        'matches'.toJS,
+        get: (() => ((value - ratio).abs() < 1e-6).toJS).toJS,
+      );
+      _define(target, 'media'.toJS, value: query);
+      _queries.add(target as web.EventTarget);
+      return target;
+    }).toJS;
+    _track(web.window);
+    _watch(web.window);
+  }
+
+  /// Follows [popup]: it is in use from the moment it opens.
+  void attach(web.Window popup) {
+    _popups.add(popup);
+    _track(popup);
+    _watch(popup);
+    popup.addEventListener('pagehide', ((web.Event _) => detach(popup)).toJS);
+    // A browser says a screen change through the media query, but not every change (an emulated scale does not): the ratio in use
+    // is also read now and then while a pop-up is open.
+    _poll ??= Timer.periodic(
+      const Duration(milliseconds: 250),
+      (_) => _announce(),
+    );
+    _use(popup);
+  }
+
+  /// Lets go of [popup], which is gone or going: the opener is in use again unless another window was used since.
+  void detach(web.Window popup) {
+    if (!_popups.remove(popup)) return;
+    if (_inUse == popup) _inUse = web.window;
+    if (_popups.isEmpty) {
+      _poll?.cancel();
+      _poll = null;
+    }
+    _announce();
+  }
+
+  void _use(web.Window window) {
+    if (_inUse == window) return;
+    _inUse = window;
+    _announce();
+  }
+
+  // The window is in use from its first focus or pointer press, whichever the browser reports.
+  void _track(web.Window window) {
+    final use = ((web.Event _) => _use(window)).toJS;
+    window.addEventListener('focus', use);
+    window.addEventListener('pointerdown', use, true.toJS);
+    window.document.addEventListener('focusin', use, true.toJS);
+  }
+
+  // A window's own ratio changes when it moves to a screen of another scale or is zoomed: the browser says so through the media
+  // query of the ratio it has now, once, so the query is made again each time.
+  void _watch(web.Window window) {
+    final query = '(resolution: ${_of(window)}dppx)';
+    final list = window == web.window
+        ? _realMatchMedia.callAsFunction(window as JSObject, query.toJS)
+        : window.matchMedia(query);
+    (list as web.EventTarget).addEventListener(
+      'change',
+      ((web.Event _) {
+        if (window != web.window && window.closed) return;
+        _watch(window);
+        _announce();
+      }).toJS,
+      web.AddEventListenerOptions(once: true),
+    );
+  }
+
+  /// Tells the engine's subscribers when the ratio it would read is not the one it was last told.
+  void _announce() {
+    final now = ratio;
+    if (now == _announced) return;
+    _announced = now;
+    // The engine asks again inside its handler, so the list is emptied first.
+    final asked = [..._queries];
+    _queries.clear();
+    for (final query in asked) {
+      query.dispatchEvent(web.Event('change'));
+    }
+  }
+}
+
 final class _BrowserWindow implements ViewWindowBackend {
   _BrowserWindow({
     required this.owner,
@@ -424,6 +579,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
 
   final _open = <_BrowserWindow>[];
   late final _shims = Shims();
+  final _ratio = WindowRatio.install();
   var _next = 0;
 
   @override
@@ -448,6 +604,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
     host.style.cssText = 'position:absolute;inset:0';
     body.append(host);
     _shims.attach(popup);
+    _ratio?.attach(popup);
     final viewId = (app.callMethod(
       'addView'.toJS,
       JSObject()..['hostElement'] = host,
@@ -465,6 +622,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
   // The window's widget leaves the tree in the frame its removal draws, and only then does the engine lose the view.
   void _release(_BrowserWindow window) {
     if (!_open.remove(window)) return;
+    _ratio?.detach(window.popup);
     unawaited(
       WidgetsBinding.instance.endOfFrame.then(
         (_) => webFlutterApp?.callMethod('removeView'.toJS, window.viewId.toJS),
