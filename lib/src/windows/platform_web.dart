@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:web/web.dart' as web;
 
+import '../files/listen_web.dart' show guardDocument;
 import 'app_windows.dart';
 import 'seam.dart';
 import 'web_fallback.dart';
@@ -34,6 +36,10 @@ void startApp(Widget app) {
   }
   runApp(app);
 }
+
+/// Answers every drag of files over the page's own document until the returned function is called: a file dropped where no area
+/// takes it does not open in the browser and take the page away from the app.
+VoidCallback guardDrops() => guardDocument(web.document);
 
 /// A browser has no window of the managed kind: its windows are views the engine adds.
 bool get nativeWindows => false;

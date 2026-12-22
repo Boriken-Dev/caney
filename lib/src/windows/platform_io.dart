@@ -15,6 +15,9 @@ AppWindows createAppWindows() {
 /// Runs [app], which already has its windows.
 void startApp(Widget app) => runApp(app);
 
+/// A drop reaches an app through the platform, not through a document: nothing to guard.
+VoidCallback guardDrops() => () {};
+
 /// Whether this platform draws a main window the app makes itself.
 bool get nativeWindows =>
     windowingEnabled &&

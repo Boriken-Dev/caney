@@ -5,6 +5,7 @@ import 'dart:js_interop_unsafe';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import '../files/listen_web.dart' show guardDocument;
 import 'view_backend.dart';
 
 // Browser windows that are views of the running app. The page's engine runs in multi-view mode (tool/web/caney_bootstrap.js).
@@ -685,6 +686,7 @@ final class _BrowserWindow implements ViewWindowBackend {
     required this.popup,
     required this.viewId,
     required this.spec,
+    required this.unguard,
   }) {
     // A window the person closes says `pagehide` and nothing else reaches the page; the poll catches a window that went without it.
     popup.addEventListener('pagehide', ((web.Event _) => _requestClose()).toJS);
@@ -699,6 +701,9 @@ final class _BrowserWindow implements ViewWindowBackend {
   final BrowserViewWindows owner;
   final web.Window popup;
   final ViewWindowSpec spec;
+
+  /// Lets go of the answer to a drag of files over the window's document.
+  final VoidCallback unguard;
   @override
   final int viewId;
   late final Timer _poll;
@@ -773,6 +778,7 @@ final class _BrowserWindow implements ViewWindowBackend {
     if (_gone) return;
     _gone = true;
     _poll.cancel();
+    unguard();
     if (closePopup && !popup.closed) popup.close();
     owner._release(this);
   }
@@ -825,6 +831,8 @@ final class BrowserViewWindows implements ViewWindowFactory {
     final host = document.createElement('div') as web.HTMLElement;
     host.style.cssText = 'position:absolute;inset:0';
     body.append(host);
+    // From the moment the window is there, a file dragged over it is answered, whether or not an area is drawn in it.
+    final unguard = guardDocument(document);
     _shims.attach(popup);
     _ratio?.attach(popup);
     final viewId = (app.callMethod(
@@ -836,6 +844,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
       popup: popup,
       viewId: viewId,
       spec: spec,
+      unguard: unguard,
     );
     _open.add(window);
     return window;

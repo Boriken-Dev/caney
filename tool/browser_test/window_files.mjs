@@ -628,6 +628,59 @@ try {
   });
 
   if (chrome.chooserErrors?.length) console.log(`the driver could not answer a chooser: ${chrome.chooserErrors.join(" | ")}`);
+  // A page and a window with no area in them (the test app without `?files`): the guard of `WindowsHost` answers every drag of files.
+  {
+    const bare = await chrome.newPage();
+    await bare.front();
+    await bare.navigate(`${origin}/index.html`);
+    await waitFor("the page with no area", () => bare.run("typeof window.probeState === 'function' && Boolean(window.caneyApp) && Boolean(document.querySelector('flutter-view'))").catch(() => false), 60_000);
+    await sleep(1500);
+    const bareState = async () => JSON.parse(await bare.run("window.probeState()"));
+    const bareView = Object.keys((await bareState()).views)[0];
+    const knownBare = await pageIds();
+    const openRect = (await bareState()).views[bareView].rects.open;
+    await bare.pointer("move", openRect.x + openRect.w / 2, openRect.y + openRect.h / 2);
+    await bare.pointer("down", openRect.x + openRect.w / 2, openRect.y + openRect.h / 2);
+    await bare.pointer("up", openRect.x + openRect.w / 2, openRect.y + openRect.h / 2);
+    const barePopupPage = await waitFor("the window with no area", async () => (await newPages(knownBare))[0]?.id);
+    const barePopup = await chrome.attach(barePopupPage);
+    await waitFor("its view", async () => (await bareState()).popupViews.length > 0);
+    await sleep(1000);
+    const record = `(() => { window.__ev = []; for (const type of ['dragenter', 'dragover', 'drop']) window.addEventListener(type, (event) => window.__ev.push({ type, cancelled: event.defaultPrevented, effect: event.dataTransfer?.dropEffect })); })()`;
+    await bare.run(record);
+    await barePopup.run(record);
+    for (const [name, page, point] of [["page", bare, [300, 300]], ["window", barePopup, [200, 200]]]) {
+      await check(`${name} with no area: a file dropped anywhere is answered, not opened (cancelled, effect none) and the page stays`, async () => {
+        await page.front();
+        await sleep(200);
+        const url = await page.run("location.href");
+        const known = await pageIds();
+        await page.run("window.__ev.length = 0");
+        await page.drag("enter", point[0], point[1], [NOTE]);
+        await page.drag("over", point[0], point[1], [NOTE]);
+        await sleep(200);
+        await page.drag("drop", point[0], point[1], [NOTE]);
+        await sleep(500);
+        const events = await page.run("window.__ev");
+        const overs = events.filter((event) => event.type === "dragover");
+        expect(overs.length > 0, "no dragover reached the page (the drag did not arrive)");
+        expect(overs.every((event) => event.cancelled && event.effect === "none"), JSON.stringify(overs.at(-1)));
+        expect(events.filter((event) => event.type === "drop").every((event) => event.cancelled), JSON.stringify(events));
+        expect((await page.run("location.href")) === url, "the page navigated");
+        expect((await newPages(known)).length === 0, "a window opened for the file");
+      });
+      await check(`${name} with no area: a drag of text is the browser's own and is not answered`, async () => {
+        const answered = await page.run(`(() => {
+          const transfer = new DataTransfer();
+          transfer.setData('text/plain', 'some words');
+          const event = new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: ${point[0]}, clientY: ${point[1]}, dataTransfer: transfer });
+          return !document.body.dispatchEvent(event);
+        })()`);
+        expect(answered === false, "a drag of text was cancelled");
+      });
+    }
+  }
+
   const count = (status) => outcomes.filter((each) => each.status === status).length;
   console.log(`\n${count("pass")} passed, ${count("fail")} failed, ${count("not measurable")} not measurable`);
   console.log(opener.realDrag ? "drops: the browser's own drag input" : "drops: events made by the test (weaker than the browser's own input)");
