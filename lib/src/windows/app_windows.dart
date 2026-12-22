@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import 'fallback.dart' show WindowLink;
-
 /// Where a window opens.
 enum WindowPlacement {
   /// The best the platform has: a native window on the desktop, a browser window as a view of the running
@@ -41,13 +39,12 @@ class WindowRequest {
     required this.title,
     required this.builder,
     this.size = const Size(960, 720),
-    this.location,
     this.args = const {},
     this.placement = WindowPlacement.auto,
     this.onClosed,
   });
 
-  /// Names what the window shows (`run`, `chat`); a second copy of the app is told it.
+  /// Names what the window shows (`run`, `chat`).
   final String kind;
 
   /// The window's title.
@@ -59,11 +56,7 @@ class WindowRequest {
   /// The size of the window's drawable area.
   final Size size;
 
-  /// Where a second copy of the app shows the same content, resolved against the page's own address. Used only
-  /// by the fallback ([WebWindowMode.copies]); a request without one cannot fall back.
-  final Uri? location;
-
-  /// Text arguments a second copy of the app is told with [kind].
+  /// Text arguments passed with [kind].
   final Map<String, String> args;
 
   /// Where the window opens.
@@ -96,10 +89,6 @@ abstract interface class AppWindowHandle {
   /// Completes when the window is gone, however it went.
   Future<void> get closed;
 
-  /// This end of the link to the window, for a window that is a second copy of the app and only shows what it is
-  /// sent; null for a window that draws the content itself.
-  WindowLink? get link;
-
   void setTitle(String title);
 
   void setSize(Size size);
@@ -111,24 +100,8 @@ abstract interface class AppWindowHandle {
   void close();
 }
 
-/// How the browser shows another window of the app.
-enum WebWindowMode {
-  /// [views] where the browser can, else [copies].
-  auto,
-
-  /// A browser window that is another view of the one running app: the same isolate, state and connections.
-  /// Needs the multi-view bootstrap and Flutter's windowing.
-  views,
-
-  /// The fallback: a second copy of the app at a URL, reached over a [WindowLink].
-  copies,
-}
-
 /// Why a browser page's windows are not views of the running app: [AppWindows.webFallback].
 enum WebWindowFallback {
-  /// The page or the app asked for copies: `?caney_windows=copies`, [WebWindowMode.copies], or the page is itself a second copy.
-  asked,
-
   /// The browser's engine is not one measured to work with views (the bootstrap's list), or it has no `window.open`.
   engine,
 
@@ -170,10 +143,6 @@ abstract interface class AppWindows implements Listenable {
 
   /// Whether this platform can open a window of its own.
   bool get available;
-
-  /// Whether a window draws a widget this isolate gives it. False for a second copy of the app, which only shows
-  /// what it is linked to.
-  bool get drawsWidgets;
 
   /// The windows open now, oldest first.
   List<AppWindowHandle> get windows;
@@ -220,9 +189,6 @@ abstract class AppWindowList extends ChangeNotifier implements AppWindows {
 
   @override
   List<AppWindowHandle> get windows => List.unmodifiable(_windows);
-
-  @override
-  bool get drawsWidgets => false;
 
   @override
   WindowRefusal? get lastRefusal => _refusal;
