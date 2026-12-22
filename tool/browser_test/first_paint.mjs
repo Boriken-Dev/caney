@@ -6,18 +6,17 @@
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node first_paint.mjs
 //
-// `CANEY_CDN=1` serves the page with the setting that lets the engine use Google's CDNs (and the policy that allows them), and
+// `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`) instead of Chrome or Edge over the DevTools protocol
+// (`cdp.mjs`). `CANEY_CDN=1` serves the page with the setting that lets the engine use Google's CDNs (and the policy that allows them), and
 // then only checks that the engine asked there. The exit code is 1 when any item failed.
-import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Session } from "./cdp.mjs";
-
-const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_CDN: cdn } = process.env;
+const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_CDN: cdn, CANEY_DRIVER: driver = "cdp" } = process.env;
+const { launch } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const prefix = "/some/prefix/";
@@ -89,39 +88,17 @@ async function check(item, run) {
 
 try {
   const profile = path.join(work, "profile");
-  chrome = spawn(browser, [
-    "--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
-    "--window-size=1000,720", "--no-sandbox", "about:blank",
-  ], { stdio: "ignore" });
-  let debug;
-  for (let i = 0; !debug && i < 600; i++) {
-    try {
-      debug = readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
-    } catch {
-      await sleep(100);
-    }
-  }
-  if (!debug) throw new Error("the browser did not start");
-  const made = await (await fetch(`http://127.0.0.1:${debug}/json/new?about:blank`, { method: "PUT" })).json();
-  const page = new Session(made.webSocketDebuggerUrl);
+  chrome = await launch({ path: browser, profile });
+  const page = await chrome.newPage();
   const outside = [];
-  const entries = [];
-  page.on("Fetch.requestPaused", (event) => {
-    const own = event.request.url.startsWith(origin) || !/^https?:/.test(event.request.url);
-    if (own) {
-      page.call("Fetch.continueRequest", { requestId: event.requestId }).catch(() => {});
-    } else {
-      outside.push(event.request.url);
-      page.call("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(() => {});
-    }
+  await page.requests((url) => {
+    const own = url.startsWith(origin) || !/^https?:/.test(url);
+    if (own) return "continue";
+    outside.push(url);
+    return "block";
   });
-  page.on("Log.entryAdded", (event) => entries.push(`${event.entry.source}/${event.entry.level}: ${event.entry.text} ${event.entry.url ?? ""}`));
-  await page.call("Page.enable");
-  await page.call("Runtime.enable");
-  await page.call("Log.enable");
-  await page.call("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: probe });
-  await page.call("Page.navigate", { url: `${origin}${prefix}` });
+  await page.before(probe);
+  await page.navigate(`${origin}${prefix}`);
 
   let painted = true;
   const until = Date.now() + 40_000;
@@ -161,7 +138,7 @@ try {
       return stages.join(",");
     });
     await check("the content security policy refused nothing", async () => {
-      const refused = [...(now.violations ?? []), ...entries.filter((entry) => /security|violat|refused/i.test(entry))];
+      const refused = [...(now.violations ?? []), ...page.entries.filter((entry) => /security|violat|refused/i.test(entry))];
       if (refused.length) throw new Error(refused.join(" | "));
     });
     await check("no request left the page's origin", async () => {
@@ -170,12 +147,12 @@ try {
   }
   console.log(`\n${results.filter((each) => each.ok).length} ok, ${results.filter((each) => !each.ok).length} failed`);
   exitCode = results.every((each) => each.ok) ? 0 : 1;
-  page.close();
+  await page.close();
 } catch (error) {
   console.log(`FAILED: ${error.stack ?? error}`);
 } finally {
   clearTimeout(watchdog);
-  chrome?.kill();
+  await chrome?.kill();
   server.close();
   await sleep(500);
   try {

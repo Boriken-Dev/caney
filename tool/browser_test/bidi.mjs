@@ -11,6 +11,11 @@ import path from "node:path";
 
 export class NotMeasurable extends Error {}
 
+let last = "";
+
+/** What a run was doing when it stopped, for a watchdog's report. */
+export const lastCall = () => last;
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The WebDriver code points of the keys a case presses. */
@@ -62,6 +67,7 @@ class Connection {
   }
 
   async send(method, params = {}) {
+    last = `${method} ${String(params.expression ?? "").slice(0, 120)}`;
     await this.opened;
     const id = this.next++;
     return new Promise((resolve, reject) => {
@@ -77,6 +83,8 @@ class Page {
     this.browser = browser;
     this.id = id;
     this.logs = [];
+    this.entries = [];
+    this.frames = new Set();
     this.down = false;
   }
 
@@ -178,7 +186,9 @@ class Browser {
       if (method === "log.entryAdded") {
         const text = params.text ?? "";
         const line = params.type === "javascript" ? `exception: ${text}` : `${params.method ?? params.level}: ${(params.args ?? []).map((arg) => plain(arg)).join(" ") || text}`;
-        this.pageOf(params.source?.context)?.logs.push(line);
+        const page = this.pageOf(params.source?.context);
+        page?.logs.push(line);
+        if (params.type !== "console") page?.entries.push(line);
       }
       if (method === "network.beforeRequestSent" && params.isBlocked) {
         const decide = this.requestHandlers.get(params.context) ?? (() => "continue");
@@ -196,8 +206,20 @@ class Browser {
   /** Reads the top-level contexts and keeps a [Page] for each. */
   async refresh() {
     const tree = await this.connection.send("browsingContext.getTree", {});
+    const collect = (node, set) => {
+      for (const child of node.children ?? []) {
+        set.add(child.context);
+        collect(child, set);
+      }
+    };
     for (const each of tree.contexts) {
-      if (!this.pages.has(each.context)) this.pages.set(each.context, new Page(this, each.context));
+      let page = this.pages.get(each.context);
+      if (!page) {
+        page = new Page(this, each.context);
+        this.pages.set(each.context, page);
+      }
+      page.frames.clear();
+      collect(each, page.frames);
     }
     const live = new Set(tree.contexts.map((each) => each.context));
     for (const id of [...this.pages.keys()]) if (!live.has(id)) this.pages.delete(id);
@@ -246,13 +268,16 @@ class Browser {
   }
 
   async kill() {
+    const exited = this.child.exitCode !== null || this.child.signalCode !== null
+      ? Promise.resolve()
+      : new Promise((resolve) => this.child.once("exit", resolve));
     try {
       await Promise.race([this.connection.send("browser.close", {}), sleep(3000)]);
     } catch {
       // The browser may already be going.
     }
-    await sleep(500);
-    this.child.kill();
+    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill();
+    await Promise.race([exited, sleep(3000)]);
   }
 }
 

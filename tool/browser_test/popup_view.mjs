@@ -25,11 +25,10 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { lastCall } from "./cdp.mjs";
 import { NotMeasurable } from "./bidi.mjs";
 
 const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_OUT: out, CANEY_DRIVER: driver = "cdp", CANEY_QUERY: query = "", CANEY_SHIMS_OFF: shimsOff = "" } = process.env;
-const { launch } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
+const { launch, lastCall } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
