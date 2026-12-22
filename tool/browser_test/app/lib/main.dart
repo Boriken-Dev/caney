@@ -9,6 +9,8 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:caney/caney.dart';
+// ignore: implementation_imports
+import 'package:caney/src/windows/web_views.dart' show WindowRatio;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -26,6 +28,11 @@ final class _Probe {
   final cKey = GlobalKey();
   final openKey = GlobalKey();
   final incKey = GlobalKey();
+  final dragKey = GlobalKey();
+  // Where the pointer went down and was last seen, in the drag area's own logical pixels.
+  Offset? dragDown;
+  Offset? dragLast;
+  int dragEnds = 0;
   double ratio = 0;
   double width = 0;
   int submitted = 0;
@@ -55,7 +62,9 @@ String _state() => jsonEncode({
   'keys': _keys,
   'inline': inline.value,
   'refusal': _refusal,
+  'ratioQueries': WindowRatio.page?.queriesHeld,
   'available': _windows?.available,
+  'fallback': _windows?.webFallback?.name,
   'windows': [
     for (final window in _windows?.windows ?? const <AppWindowHandle>[])
       {'id': window.id, 'title': window.title, 'closed': window.isClosed},
@@ -87,16 +96,24 @@ String _state() => jsonEncode({
           'pings': entry.value.pings,
           'ratio': entry.value.ratio,
           'width': entry.value.width,
+          'drag': {
+            'down': _point(entry.value.dragDown),
+            'last': _point(entry.value.dragLast),
+            'ends': entry.value.dragEnds,
+          },
           'rects': {
             'a': _rect(entry.value.aKey),
             'b': _rect(entry.value.bKey),
             'c': _rect(entry.value.cKey),
             'open': _rect(entry.value.openKey),
             'inc': _rect(entry.value.incKey),
+            'drag': _rect(entry.value.dragKey),
           },
         },
   },
 });
+
+List<double>? _point(Offset? at) => at == null ? null : [at.dx, at.dy];
 
 int? get _mainViewId {
   final id = _globals['caneyMainView'];
@@ -308,6 +325,26 @@ final class _PanelState extends State<_Panel> {
             child: Text(label, style: style),
           ),
         );
+    // A pan that records where the pointer is, so a test can tell where in the view a drag landed.
+    final drag = Listener(
+      onPointerDown: (event) {
+        probe.dragDown = event.localPosition;
+        probe.dragLast = event.localPosition;
+      },
+      onPointerMove: (event) => probe.dragLast = event.localPosition,
+      onPointerUp: (event) {
+        probe.dragLast = event.localPosition;
+        probe.dragEnds++;
+      },
+      child: GestureDetector(
+        key: probe.dragKey,
+        onPanUpdate: (_) {},
+        child: const SizedBox(
+          height: 48,
+          child: ColoredBox(color: Color(0xFFCCDDEE)),
+        ),
+      ),
+    );
     return Shortcuts(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.keyK, control: true): _PingIntent(),
@@ -350,6 +387,8 @@ final class _PanelState extends State<_Panel> {
                   builder: (_, value, _) => Text('inline $value', style: style),
                 ),
                 const _Spinner(),
+                const SizedBox(height: 12),
+                drag,
                 const SizedBox(height: 12),
                 Row(
                   children: [

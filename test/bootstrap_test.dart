@@ -25,6 +25,31 @@ void main() {
     }
   });
 
+  group('the views check', () {
+    final shipped = File('tool/web/flutter_bootstrap.js').readAsStringSync();
+
+    test('goes by a list of engines, not by the bare userAgentData', () {
+      expect(shipped, contains('caneyViewEngines'));
+      expect(shipped, contains('"Chromium"'));
+      expect(shipped, contains('brands'));
+      expect(shipped, isNot(contains('navigator.userAgentData !== undefined')));
+    });
+
+    test('leaves its reason where the app reads it', () {
+      expect(shipped, contains('window.caneyViewsReason'));
+      final reader = File('lib/src/windows/web_views.dart').readAsStringSync();
+      expect(reader, contains("'caneyViewsReason'"));
+      for (final reason in ['asked', 'engine', 'frame', 'views']) {
+        expect(shipped, contains('"$reason"'), reason: reason);
+      }
+    });
+
+    test('still lets the address ask for views', () {
+      expect(shipped, contains('caney_windows'));
+      expect(shipped, contains('"views"'));
+    });
+  });
+
   test('the browser test page has the files the splash is made of', () {
     for (final name in ['caney_splash.css', 'caney_splash.js']) {
       final shipped = File('tool/web/$name').readAsStringSync();

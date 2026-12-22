@@ -43,7 +43,9 @@ dependencies:
 ```
 
 A web build starts the engine in multi-view mode with the bootstrap in `tool/web/flutter_bootstrap.js`: copy it to the app's
-`web/` folder.
+`web/` folder. It starts views in Chrome and Edge (the engines measured to work); in another browser, or in a frame, the windows
+are second copies of the app, and `AppWindows.webFallback` says why. A window draws at the pixel ratio of its own screen while it is
+the one in use.
 
 ## Quick start
 
@@ -79,6 +81,7 @@ void openRun(BuildContext context, String id) {
 | `AppWindowHandle` | A window that opened: title, size, `activate`, `close`, `closed` |
 | `WindowsHost` | `wrap` an app with its windows, or `run` it, in a browser too |
 | `WebWindowMode` | `views` (one app, several views), `copies` (the fallback) or `auto` |
+| `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `asked`, `engine`, `frame`, `start`, `windowing` |
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
 | `WindowLaunch`, `WindowLink`, `WindowCopy` | What a second copy of the app is told, the channel to its opener, and the copy's side |
 | `WindowBackend`, `BackendWindows` | Windows a host owns, such as a browser extension's worker |
@@ -135,7 +138,12 @@ composing and pressing keys in a window that is another view of the app:
 cd tool/browser_test/app && flutter build web --release
 cd .. && CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node popup_view.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
 ```
+
+`views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, copies asked, a frame, no check in the
+bootstrap) and reads the reason the page and the app give. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and
+checks the canvas has one pixel per device pixel and that input lands in the right place.
 
 `first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every
 request outside its origin blocked, and checks the splash, the first frame and that nothing was refused.

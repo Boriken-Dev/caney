@@ -23,19 +23,29 @@ function reached(stage) {
 }
 
 // Starts the engine in multi-view mode, so that a window the app opens in the browser is another view of the running app
-// (caney's WindowsHost.run reads what this leaves in `window`). An app with a bootstrap of its own adds the `startsViews`
-// check and the lines that set `caneyMultiView`, `caneyMainView` and `caneyApp`.
+// (caney's WindowsHost.run reads what this leaves in `window`). An app with a bootstrap of its own adds the `viewsReason` check
+// and the lines that set `caneyMultiView`, `caneyViewsReason`, `caneyMainView` and `caneyApp`.
 //
-// Not where this page is itself a second copy of the app (`caney_window`, the fallback), nor in a frame, nor in a browser whose
-// navigator has no `userAgentData`: the shims a pop-up view needs lean on the engine's use of the opener's window and document,
-// which was measured in Chromium only. `?caney_windows=copies` asks for a second copy of the app in each window instead, and
-// `?caney_windows=views` for views in a browser that is not measured.
-function startsViews() {
+// The shims a pop-up view needs lean on the engine's use of the opener's window and document, which was measured in Chromium only:
+// `measuredEngines` names the brands `navigator.userAgentData` reports for the browsers measured (Chrome and Edge both report
+// "Chromium"). A page may set `window.caneyViewEngines` before this script to name others; `?caney_windows=views` asks for views
+// in a browser that is not on the list, and `?caney_windows=copies` for a second copy of the app in each window instead.
+const measuredEngines = ["Chromium"];
+
+// Why this page starts no views, or null when it does. `caneyViewsReason` leaves it for the app (caney's WebWindowFallback):
+// "asked" (the address asks for copies, or the page is itself a second copy, `caney_window`), "frame", "engine" (not on the list, or
+// no `window.open`), else "views".
+function viewsReason() {
   const query = new URLSearchParams(location.search);
-  if (query.has("caney_window") || window.top !== window || typeof window.open !== "function") return false;
+  if (query.has("caney_window")) return "asked";
+  if (window.top !== window) return "frame";
+  if (typeof window.open !== "function") return "engine";
   const asked = query.get("caney_windows");
-  if (asked === "copies") return false;
-  return asked === "views" || navigator.userAgentData !== undefined;
+  if (asked === "copies") return "asked";
+  if (asked === "views") return null;
+  const engines = Array.isArray(window.caneyViewEngines) ? window.caneyViewEngines : measuredEngines;
+  const brands = navigator.userAgentData?.brands ?? [];
+  return brands.some((each) => engines.includes(each.brand)) ? null : "engine";
 }
 
 const settings = engineSettings();
@@ -44,7 +54,9 @@ _flutter.loader.load({
   config: settings,
   onEntrypointLoaded: async (initializer) => {
     reached("script");
-    const views = startsViews();
+    const reason = viewsReason();
+    const views = reason === null;
+    window.caneyViewsReason = reason ?? "views";
     const engine = await initializer.initializeEngine({ ...settings, multiViewEnabled: views });
     reached("engine");
     // The app's main() runs inside runApp() and reads this; the engine's handle exists only once it returns.

@@ -10,6 +10,7 @@ git commit. `tool/flutter.lock` names the Flutter commit it is built and tested 
 enum WindowPlacement { auto, window, tab, inline }
 enum WindowRefusal { inline, unavailable, blocked }
 enum WebWindowMode { auto, views, copies }
+enum WebWindowFallback { asked, engine, frame, start, windowing }
 
 class WindowRequest {
   const WindowRequest({
@@ -31,6 +32,7 @@ abstract interface class AppWindows implements Listenable {
   bool get drawsWidgets;                             // false for a second copy of the app
   List<AppWindowHandle> get windows;                 // oldest first
   WindowRefusal? get lastRefusal;                    // why the last open returned null; null after one that opened
+  WebWindowFallback? get webFallback;                // why a browser page's windows are not views; null where they are, and off the web
   AppWindowHandle? open(WindowRequest request);      // synchronous; null means: show the content inline
   Widget host(Widget app);
   void dispose();                                    // closes every window
@@ -182,9 +184,20 @@ double contrastRatio(Color a, Color b);
 ## The web
 
 - Start the engine in multi-view mode with `tool/web/flutter_bootstrap.js` (copy it to the app's `web/`, with the files of "The page" below). It sets
-  `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`) and `caneyMainView`. Without it, or in a frame, or in a browser
-  with no `navigator.userAgentData` (the shims were measured in Chromium only), the page is one view and `webMode` `auto` falls
-  back to `copies`. `?caney_windows=copies|views` overrides the check.
+  `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`, `asked`, `engine` or `frame`).
+  It starts views only in an engine on its list: the brands `navigator.userAgentData.brands` reports, `["Chromium"]` (Chrome and Edge; the
+  shims were measured in Chromium only); a page sets `window.caneyViewEngines` before the bootstrap to name others. Without the
+  bootstrap, in an engine not on the list (Firefox, Safari), or in a frame, the page is one view and `webMode` `auto` falls back to
+  `copies`. `?caney_windows=copies` asks for copies and `?caney_windows=views` for views in an engine not on the list (not in a frame).
+- `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
+  - `asked`: the address (`?caney_windows=copies`), `WebWindowMode.copies` or being a second copy asked for it. Nothing to do.
+  - `engine`: the browser's engine is not on the list. The app can show content inline, accept copies, or add the engine to
+    `window.caneyViewEngines` after measuring it itself.
+  - `frame`: the page is in a frame, where the shims do not apply. Copies, or inline content.
+  - `start`: the engine was not started in multi-view mode: no bootstrap of caney's, or one without the check (an app's own must set
+    the `caney…` values above). Copy the current bootstrap.
+  - `windowing`: Flutter's windowing is not on in this web build; `flutter config --enable-windowing` and build again.
+  `InlineWindows(webFallback:)` and `AppWindowList.webFallback` carry it for windows an app makes itself.
 - `WebWindowMode.views` needs Flutter's windowing on in the web build and the multi-view start; otherwise windows are
   unavailable. `copies` opens the app again at `request.location` with a `WindowLaunch` in the address; a request with no
   `location` cannot use it.
@@ -197,11 +210,34 @@ double contrastRatio(Color a, Color b);
   `selectionchange` forwarded, `instanceof` widened for `KeyboardEvent`, `CompositionEvent`, `InputEvent`, `PointerEvent`,
   `HTMLInputElement` and `HTMLTextAreaElement`, the opener's `activeElement` following the window focused last, and
   `visibilityState` and `requestAnimationFrame` served from a visible pop-up while the opener is hidden.
-  Not fixed by any shim: the device pixel ratio of a pop-up on a screen of another scale (a view reports the opener's).
+- Device pixel ratio (`WindowRatio`, installed by `WindowsHost.run` before the page's view exists): the engine keeps one ratio for the whole
+  page (it reads the opener's `window.devicePixelRatio` for every view, and hears a change through `matchMedia('(resolution: <n>dppx)')`
+  on the opener), so a view cannot have its own. The page's ratio is that of **the window in use**: the opener or the pop-up last
+  focused, pressed (`pointerdown`) or opened, each at its own screen's ratio, followed while the window is open (media query of that
+  window, `resize`, and a read every 250 ms while a pop-up is open, since a browser may not say a change). When the window in use closes,
+  the opener's ratio is back. With two windows on two screens at once, the one being used is sharp and the other is drawn at its ratio:
+  blurry if its screen is denser, sharp but costlier if it is not. Layout and input are in CSS pixels and do not move or change on a
+  switch. `window.devicePixelRatio` of the opener answers for the window in use. A `matchMedia` query written exactly
+  `(resolution: <n>dppx)` (an optional space after the colon) is answered by `WindowRatio` for any code on the page, the engine's or an
+  app's: it says `change` (a `MediaQueryListEvent` with `matches` and `media`) each time its own `matches` flips, both ways, and not
+  when it does not; `addEventListener` (with `once`), `removeEventListener`, `onchange`, `addListener` and `removeListener` work. A
+  query is held from its first listener to its last, so the engine's (it listens `once` and asks again after each change) is let go on
+  each change and a query nobody listens to is never held: a page open for days collects none. Any other form of the question
+  (`(resolution:2dppx)`, `(-webkit-device-pixel-ratio: 2)`, `min-resolution`, `max-resolution`, `dpi`) goes to the browser's own, which
+  answers for the opener. Measured with the target's scale emulated through
+  the protocol (2 and 1.25 for the pop-up, 1 for the opener): the canvas has one pixel per device pixel, and a tap, a drag and typing
+  land in the right place in both windows. Not measured: a real second screen. Installed after the page's view exists
+  (`WindowsHost.wrap` in multi-view mode) the engine's first subscription is the browser's own and the first change is not followed.
 - A pop-up closed by the person, `handle.close()` and the opener's `pagehide` all end the window: `onClosed` runs once, the view
   is removed in the frame after its widget left the tree, and the opener's `pagehide` closes every pop-up.
-- Measured with `tool/browser_test` (headless): Chromium 156 on Linux, Chrome 159 and Edge 159 on Windows. Not measured: Firefox,
-  Safari, a headed run (`document.hasFocus`), a screen of another scale.
+- Wasm: windows, the pop-up view, the page's reasons and the first paint were run on `flutter build web --release --wasm` (Skwasm) in
+  Chrome 159 on Windows: `popup_view.mjs` 34 of 34, `views_reason.mjs` 7 of 7, `first_paint.mjs` 6 of 6, the same as the JavaScript build then (Chrome and
+  Edge 159: 34, 7 and 6). Nothing was found not to work. Windows and documents are compared as JavaScript objects (`===`, `sameObject`), so
+  the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
+  Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge.
+- Measured with `tool/browser_test` (headless): Chromium 156 on Linux, Chrome 159 and Edge 159 on Windows. A headless browser reports every
+  window focused and fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Not
+  measured: Firefox, Safari, a headed run (`document.hasFocus`), a real screen of another scale (the scale is emulated).
 
 ## The page
 

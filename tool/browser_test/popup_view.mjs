@@ -25,7 +25,7 @@ import { lastCall, Session } from "./cdp.mjs";
 const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_OUT: out } = process.env;
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
 const CTRL = 2;
 const SHIFT = 8;
 
@@ -179,7 +179,7 @@ async function runBrowser(name, flags, items) {
     }
   };
 
-  const context = { opener, root, debug, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
+  const context = { mouse, opener, root, debug, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
 
   /** Clicks "open" in the opener's own view and waits for the window's target and the view drawn in it. */
   context.openPopup = async () => {
@@ -211,7 +211,7 @@ async function runBrowser(name, flags, items) {
 
 /** The browser that lets pop-ups open. */
 async function allowed(c) {
-  const { opener, root, debug, targets, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep } = c;
+  const { mouse, opener, root, debug, targets, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep } = c;
 
   await check("open: window.open in the click, a view added to the window's document, drawn", async () => {
     const found = await c.openPopup();
@@ -430,6 +430,198 @@ async function allowed(c) {
     await front(c.popup);
   });
 
+  // The window sits on a screen of another scale than the opener: the target's device scale factor is emulated through the protocol,
+  // the opener's stays 1. What the view draws at is read three ways: the ratio the framework reports, the canvas's pixels against
+  // the view's CSS pixels, and the screenshot the browser takes of the window.
+  const scaleOf = (page, scale) => page.call("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: scale, mobile: false });
+  // A headless browser reports every window as focused and fires no focus event on `bringToFront`, so the window is also pressed in
+  // (a corner of the view, where nothing is), as a person's click does.
+  const use = async (page) => {
+    await front(page);
+    await click(page, 4, 4);
+  };
+  const near = (value, expected, tolerance = 0.02) => typeof value === "number" && Math.abs(value - expected) <= tolerance;
+  async function measure(page, id) {
+    const seen = JSON.parse(await page.run(`(() => {
+      const canvases = [];
+      const walk = (root) => { for (const element of root.querySelectorAll('*')) { if (element.tagName === 'CANVAS') canvases.push(element); if (element.shadowRoot) walk(element.shadowRoot); } };
+      walk(document);
+      const canvas = canvases.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      const view = document.querySelector('flutter-view');
+      return JSON.stringify({ dpr: devicePixelRatio, inner: [innerWidth, innerHeight], canvasPx: canvas ? [canvas.width, canvas.height] : null, viewCss: view ? [view.clientWidth, view.clientHeight] : null });
+    })()`));
+    const shot = Buffer.from((await page.call("Page.captureScreenshot", { format: "png" })).data, "base64");
+    const view = (await state()).views[id];
+    const pxPerCss = seen.canvasPx && seen.viewCss ? seen.canvasPx[0] / seen.viewCss[0] : null;
+    return { dpr: seen.dpr, viewRatio: view?.ratio, canvasPx: seen.canvasPx, viewCss: seen.viewCss, inner: seen.inner, pxPerCss, shot: [shot.readUInt32BE(16), shot.readUInt32BE(20)], shotBytes: shot.length };
+  }
+  /** Waits for the view of [page] to draw at [scale]: the framework's ratio, one canvas pixel per device pixel, and the view the size of its window. */
+  async function drawsAt(page, id, scale, what) {
+    let seen;
+    try {
+      await waitFor(what, async () => {
+        seen = await measure(page, id);
+        return near(seen.dpr, scale) && near(seen.viewRatio, scale) && near(seen.pxPerCss, scale, 0.03) && seen.viewCss.every((side, index) => near(side, seen.inner[index], 1));
+      }, 5000);
+    } catch {
+      throw new Error(`${what}: the window is at scale ${scale} and measured ${JSON.stringify(seen)}`);
+    }
+    return seen;
+  }
+  const brief = (seen) => `ratio ${seen.viewRatio}, canvas ${seen.canvasPx} px for ${seen.viewCss} CSS px, screenshot ${seen.shot}`;
+
+  await check("ratio: a window on a screen at scale 2, the opener at 1, draws its view at 2", async () => {
+    await scaleOf(c.popup, 2);
+    await use(c.popup);
+    return brief(await drawsAt(c.popup, c.popupId, 2, "the window's view"));
+  });
+
+  await check("ratio: the opener in front draws at 1, the window back in front at 2", async () => {
+    await use(opener);
+    const own = await drawsAt(opener, c.ownId, 1, "the opener's view");
+    await use(c.popup);
+    return `${brief(own)}; then ${brief(await drawsAt(c.popup, c.popupId, 2, "the window's view"))}`;
+  });
+
+  await check("ratio: a change of the window's scale is followed while it is open (1.25, 2, 1)", async () => {
+    const steps = [];
+    for (const scale of [1.25, 2, 1]) {
+      await scaleOf(c.popup, scale);
+      steps.push(`${scale}: ${brief(await drawsAt(c.popup, c.popupId, scale, `the window's view after a change to ${scale}`))}`);
+    }
+    return steps.join("; ");
+  });
+
+  // A page's own code, not the engine, asks `matchMedia` for the ratio too: its query hears every change that flips it, as a real one does.
+  const observe = () => opener.run(`(() => {
+    window.__seen = { change: [], on: [], legacy: [], removed: [], quiet: [] };
+    const first = matchMedia('(resolution: 1dppx)');
+    first.addEventListener('change', (event) => window.__seen.change.push([event.matches, event.media, first.matches]));
+    const handler = matchMedia('(resolution: 1dppx)');
+    handler.onchange = (event) => window.__seen.on.push([event.matches, event.media]);
+    const legacy = matchMedia('(resolution: 1dppx)');
+    legacy.addListener((event) => window.__seen.legacy.push(event.matches));
+    const gone = () => window.__seen.removed.push(true);
+    const removed = matchMedia('(resolution: 1dppx)');
+    removed.addListener(gone);
+    removed.removeListener(gone);
+    const quiet = matchMedia('(resolution: 3dppx)');
+    quiet.addEventListener('change', () => window.__seen.quiet.push(true));
+    window.__held = [first, handler, legacy, removed, quiet];
+  })()`);
+  const heard = async () => JSON.parse(await opener.run("JSON.stringify(window.__seen)"));
+
+  await check("matchMedia: a query of the page's own hears two changes in a row, with the right matches each time", async () => {
+    await use(opener);
+    await observe();
+    await scaleOf(c.popup, 2);
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await use(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    const seen = await heard();
+    same(seen.change, [[false, "(resolution: 1dppx)", false], [true, "(resolution: 1dppx)", true]], "the change events of a query held by the page");
+    return JSON.stringify(seen.change);
+  });
+
+  await check("matchMedia: onchange and addListener hear them; a removed listener does not; a query that does not flip stays quiet", async () => {
+    const seen = await heard();
+    same(seen.on, [[false, "(resolution: 1dppx)"], [true, "(resolution: 1dppx)"]], "onchange");
+    same(seen.legacy, [false, true], "addListener");
+    same(seen.removed, [], "removeListener");
+    same(seen.quiet, [], "a query for 3dppx");
+    same(await opener.run("window.__held.map((query) => query.matches)"), [true, true, true, true, false], "matches, read now");
+  });
+
+  await check("matchMedia: a query listened to only after the ratio changed hears the change back", async () => {
+    await use(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    await opener.run("window.__late = matchMedia('(resolution: 1dppx)'); window.__lateSeen = []; void 0");
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await opener.run("window.__late.addEventListener('change', (event) => window.__lateSeen.push(event.matches)); void 0");
+    await use(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    same(await opener.run("window.__lateSeen"), [true], "what it heard");
+    await opener.run("window.__late = null; window.__lateSeen = null; void 0");
+  });
+
+  await check("matchMedia: a hundred switches between two windows leave no more queries held than before", async () => {
+    const held = async () => (await state()).ratioQueries;
+    await opener.run("window.__held = null; window.__seen = null");
+    const before = await held();
+    const press = async (page) => {
+      await mouse(page, "mouseMoved", 4, 4);
+      await mouse(page, "mousePressed", 4, 4);
+      await mouse(page, "mouseReleased", 4, 4);
+      await sleep(60);
+    };
+    for (let round = 0; round < 100; round++) await press(round % 2 === 0 ? c.popup : opener);
+    await sleep(500);
+    await use(opener);
+    const after = await held();
+    if (typeof before !== "number" || after > before) throw new Error(`queries held: ${before} before, ${after} after`);
+    return `${before} before, ${after} after`;
+  });
+
+  /** A tap, a drag and typing in the view [id] of [page]: each lands where it was made. */
+  async function inputIn(page, id) {
+    const view = (await state()).views[id];
+    const shared = (await state()).shared;
+    await click(page, ...center(view.rects.inc));
+    same((await state()).shared, shared + 1, "the counter after a tap on its button");
+    const area = view.rects.drag;
+    const [x, y] = [area.x + 20, area.y + 10];
+    const move = (type, at) => page.call("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1, buttons: type === "mouseReleased" ? 0 : 1 });
+    await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await move("mousePressed", [x, y]);
+    for (let step = 1; step <= 8; step++) await move("mouseMoved", [x + step * 10, y + step * 2]);
+    await move("mouseReleased", [x + 80, y + 16]);
+    await sleep(400);
+    const drag = (await state()).views[id].drag;
+    if (!drag.down || !near(drag.down[0], 20, 1.5) || !near(drag.down[1], 10, 1.5)) throw new Error(`the drag began at ${JSON.stringify(drag.down)}, not at [20,10] of the area`);
+    if (!drag.last || !near(drag.last[0], 100, 1.5) || !near(drag.last[1], 26, 1.5)) throw new Error(`the drag ended at ${JSON.stringify(drag.last)}, not at [100,26] of the area`);
+    await click(page, ...center(view.rects.a));
+    const before = (await state()).views[id].a;
+    await typeAscii(page, "k");
+    same((await state()).views[id].a, before + "k", "the field after typing in it");
+  }
+
+  for (const scale of [2, 1.25]) {
+    await check(`input at scale ${scale}: a tap, a drag and typing in the window land where they are made, the opener at 1`, async () => {
+      await scaleOf(c.popup, scale);
+      await use(c.popup);
+      await drawsAt(c.popup, c.popupId, scale, "the window's view");
+      await withDiag(c.popup, () => inputIn(c.popup, c.popupId));
+    });
+  }
+
+  await check("input in the opener with the window open at scale 2: a tap, a drag and typing land where they are made", async () => {
+    await scaleOf(c.popup, 2);
+    await use(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    await withDiag(opener, () => inputIn(opener, c.ownId));
+    await scaleOf(c.popup, 1);
+    await use(c.popup);
+  });
+
+  await check("zoom: the opener zoomed while a window is in use, then used again, draws at its new ratio", async () => {
+    await scaleOf(c.popup, 2);
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await scaleOf(opener, 1.5);
+    await sleep(700);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view, still in use");
+    await use(opener);
+    try {
+      return brief(await drawsAt(opener, c.ownId, 1.5, "the opener's view after its zoom"));
+    } finally {
+      await scaleOf(opener, 1);
+      await scaleOf(c.popup, 1);
+      await use(c.popup);
+    }
+  });
+
   await check("close by the person: the window's view is removed, AppWindows forgets it, and the opener keeps running", async () => {
     const closing = c.popup;
     await fetch(`http://127.0.0.1:${debug}/json/close/${closing.id}`);
@@ -462,6 +654,18 @@ async function allowed(c) {
     same(now.windows.length, 0, "AppWindows.windows");
     same((await targets()).map((each) => each.id).filter((id) => !known.includes(id)), [], "new browser windows");
     same(now.popupViews, [], "views other than the page's");
+  });
+
+  await check("ratio: when the window in use closes, the opener's view draws at its own again", async () => {
+    await c.openPopup();
+    await scaleOf(c.popup, 2);
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await use(opener);
+    await use(c.popup);
+    await opener.run("window.probeClose()");
+    await waitFor("the window gone", async () => (await state()).popupViews.length === 0, 8000);
+    return brief(await drawsAt(opener, c.ownId, 1, "the opener's view"));
   });
 
   await check("close by the opener: its pagehide closes every window", async () => {
