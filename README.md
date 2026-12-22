@@ -23,6 +23,9 @@ copy.** A browser that cannot do that gets a second copy of the app at a URL ins
   tabs or a picker, password-manager autofill, passkeys through the platform (`navigator.credentials.get` in a browser, Windows Hello through webauthn.dll, macOS through AuthenticationServices), light and dark, and a
   background picture (or an SVG drawn in the theme's colours) under a panel that keeps 4.5:1 text contrast; a wordmark slot, a button that
   follows what is typed, a show-password toggle, inline refusal notices announced to screen readers, a start-again action and a picture credit.
+- **A page that paints at once** — a loading splash (the app's mark, light and dark, reduced motion, a live region) that goes at the first
+  frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
+  content security policy such a page needs. See `AGENTS.md`, "The page".
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
@@ -79,6 +82,7 @@ void openRun(BuildContext context, String id) {
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
 | `WindowLaunch`, `WindowLink`, `WindowCopy` | What a second copy of the app is told, the channel to its opener, and the copy's side |
 | `WindowBackend`, `BackendWindows` | Windows a host owns, such as a browser extension's worker |
+| `servedBase` | Where the page is served from, below its `<base href>`; null off the web |
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
@@ -128,9 +132,13 @@ The browser test builds `tool/browser_test/app` for the web and drives Chromium 
 composing and pressing keys in a window that is another view of the app:
 
 ```bash
-cd tool/browser_test/app && flutter build web --release --no-web-resources-cdn
+cd tool/browser_test/app && flutter build web --release
 cd .. && CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node popup_view.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
 ```
+
+`first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every
+request outside its origin blocked, and checks the splash, the first frame and that nothing was refused.
 
 `docs/upstream/` holds the engine change that would make the shims in `lib/src/windows/web_views.dart` unnecessary, ready to send.
 
