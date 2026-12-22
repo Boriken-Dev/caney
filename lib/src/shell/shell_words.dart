@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'notices.dart' show NoticeKind;
+
 /// Every word the shell shows or says to a screen reader, in English.
 ///
 /// An app replaces them by extending the class and overriding what it translates or rewords, and
@@ -41,6 +43,17 @@ class ShellWords {
 
   /// The palette when the search failed.
   String get paletteFailed => 'The search failed';
+
+  /// A notice's close button, for a tooltip and a screen reader.
+  String get dismissNotice => 'Dismiss';
+
+  /// What a screen reader hears before a notice of [kind]; nothing for a plain one.
+  String noticeKind(NoticeKind kind) => switch (kind) {
+    NoticeKind.info => '',
+    NoticeKind.success => 'Success',
+    NoticeKind.warning => 'Warning',
+    NoticeKind.error => 'Error',
+  };
 
   /// The palette's count of what matches, [count] commands.
   String paletteResults(int count) =>
