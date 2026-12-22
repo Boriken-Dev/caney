@@ -179,7 +179,7 @@ async function runBrowser(name, flags, items) {
     }
   };
 
-  const context = { opener, root, debug, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
+  const context = { mouse, opener, root, debug, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
 
   /** Clicks "open" in the opener's own view and waits for the window's target and the view drawn in it. */
   context.openPopup = async () => {
@@ -211,7 +211,7 @@ async function runBrowser(name, flags, items) {
 
 /** The browser that lets pop-ups open. */
 async function allowed(c) {
-  const { opener, root, debug, targets, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep } = c;
+  const { mouse, opener, root, debug, targets, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep } = c;
 
   await check("open: window.open in the click, a view added to the window's document, drawn", async () => {
     const found = await c.openPopup();
@@ -492,6 +492,65 @@ async function allowed(c) {
     return steps.join("; ");
   });
 
+  // A page's own code, not the engine, asks `matchMedia` for the ratio too: its query hears every change that flips it, as a real one does.
+  const observe = () => opener.run(`(() => {
+    window.__seen = { change: [], on: [], legacy: [], removed: [], quiet: [] };
+    const first = matchMedia('(resolution: 1dppx)');
+    first.addEventListener('change', (event) => window.__seen.change.push([event.matches, event.media, first.matches]));
+    const handler = matchMedia('(resolution: 1dppx)');
+    handler.onchange = (event) => window.__seen.on.push([event.matches, event.media]);
+    const legacy = matchMedia('(resolution: 1dppx)');
+    legacy.addListener((event) => window.__seen.legacy.push(event.matches));
+    const gone = () => window.__seen.removed.push(true);
+    const removed = matchMedia('(resolution: 1dppx)');
+    removed.addListener(gone);
+    removed.removeListener(gone);
+    const quiet = matchMedia('(resolution: 3dppx)');
+    quiet.addEventListener('change', () => window.__seen.quiet.push(true));
+    window.__held = [first, handler, legacy, removed, quiet];
+  })()`);
+  const heard = async () => JSON.parse(await opener.run("JSON.stringify(window.__seen)"));
+
+  await check("matchMedia: a query of the page's own hears two changes in a row, with the right matches each time", async () => {
+    await use(opener);
+    await observe();
+    await scaleOf(c.popup, 2);
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await use(opener);
+    await drawsAt(opener, c.ownId, 1, "the opener's view");
+    const seen = await heard();
+    same(seen.change, [[false, "(resolution: 1dppx)", false], [true, "(resolution: 1dppx)", true]], "the change events of a query held by the page");
+    return JSON.stringify(seen.change);
+  });
+
+  await check("matchMedia: onchange and addListener hear them; a removed listener does not; a query that does not flip stays quiet", async () => {
+    const seen = await heard();
+    same(seen.on, [[false, "(resolution: 1dppx)"], [true, "(resolution: 1dppx)"]], "onchange");
+    same(seen.legacy, [false, true], "addListener");
+    same(seen.removed, [], "removeListener");
+    same(seen.quiet, [], "a query for 3dppx");
+    same(await opener.run("window.__held.map((query) => query.matches)"), [true, true, true, true, false], "matches, read now");
+  });
+
+  await check("matchMedia: a hundred switches between two windows leave no more queries held than before", async () => {
+    const held = async () => (await state()).ratioQueries;
+    await opener.run("window.__held = null; window.__seen = null");
+    const before = await held();
+    const press = async (page) => {
+      await mouse(page, "mouseMoved", 4, 4);
+      await mouse(page, "mousePressed", 4, 4);
+      await mouse(page, "mouseReleased", 4, 4);
+      await sleep(60);
+    };
+    for (let round = 0; round < 100; round++) await press(round % 2 === 0 ? c.popup : opener);
+    await sleep(500);
+    await use(opener);
+    const after = await held();
+    if (typeof before !== "number" || after > before) throw new Error(`queries held: ${before} before, ${after} after`);
+    return `${before} before, ${after} after`;
+  });
+
   /** A tap, a drag and typing in the view [id] of [page]: each lands where it was made. */
   async function inputIn(page, id) {
     const view = (await state()).views[id];
@@ -531,6 +590,23 @@ async function allowed(c) {
     await withDiag(opener, () => inputIn(opener, c.ownId));
     await scaleOf(c.popup, 1);
     await use(c.popup);
+  });
+
+  await check("zoom: the opener zoomed while a window is in use, then used again, draws at its new ratio", async () => {
+    await scaleOf(c.popup, 2);
+    await use(c.popup);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view");
+    await scaleOf(opener, 1.5);
+    await sleep(700);
+    await drawsAt(c.popup, c.popupId, 2, "the window's view, still in use");
+    await use(opener);
+    try {
+      return brief(await drawsAt(opener, c.ownId, 1.5, "the opener's view after its zoom"));
+    } finally {
+      await scaleOf(opener, 1);
+      await scaleOf(c.popup, 1);
+      await use(c.popup);
+    }
   });
 
   await check("close by the person: the window's view is removed, AppWindows forgets it, and the opener keeps running", async () => {

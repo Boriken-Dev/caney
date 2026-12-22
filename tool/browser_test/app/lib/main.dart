@@ -9,6 +9,8 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:caney/caney.dart';
+// ignore: implementation_imports
+import 'package:caney/src/windows/web_views.dart' show WindowRatio;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -60,6 +62,7 @@ String _state() => jsonEncode({
   'keys': _keys,
   'inline': inline.value,
   'refusal': _refusal,
+  'ratioQueries': WindowRatio.page?.queriesHeld,
   'available': _windows?.available,
   'fallback': _windows?.webFallback?.name,
   'windows': [

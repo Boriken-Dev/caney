@@ -82,9 +82,16 @@ JSObject get _object => globalContext['Object'] as JSObject;
 JSObject _prototype(String name) =>
     (globalContext[name] as JSObject)['prototype'] as JSObject;
 
-void _define(JSObject target, JSAny key, {JSAny? value, JSFunction? get}) {
+void _define(
+  JSObject target,
+  JSAny key, {
+  JSAny? value,
+  JSFunction? get,
+  JSFunction? set,
+}) {
   final descriptor = JSObject()..['configurable'] = true.toJS;
   if (get != null) descriptor['get'] = get;
+  if (set != null) descriptor['set'] = set;
   if (value != null) descriptor['value'] = value;
   _object.callMethod('defineProperty'.toJS, target, key, descriptor);
 }
@@ -230,7 +237,7 @@ final class Shims {
       get: (() {
         final last = _focused;
         if (last != null &&
-            last != web.document &&
+            !sameObject(last, web.document) &&
             !(last.defaultView?.closed ?? true)) {
           return last.activeElement;
         }
@@ -307,6 +314,132 @@ final class Shims {
   }
 }
 
+/// Whether [a] and [b] are the same JavaScript object (`===`), which is what two windows or documents being one means. Dart's `==`
+/// on two interop values is this under dart2js; under dart2wasm it goes through the wrapper, so the question is asked of JavaScript.
+bool sameObject(JSAny? a, JSAny? b) => a.strictEquals(b).toDart;
+
+/// A `MediaQueryList` for `(resolution: <n>dppx)`, answered for the window in use. It keeps its listeners itself (to count them and to
+/// say a change when its own `matches` flips) and leaves dispatching to a native `EventTarget`, so an event has its `target`.
+final class _ResolutionQuery {
+  _ResolutionQuery(this._ratio, this._value, this.media)
+    : target = web.EventTarget() as JSObject {
+    _define(target, 'matches'.toJS, get: (() => matches.toJS).toJS);
+    _define(target, 'media'.toJS, value: media.toJS);
+    _define(
+      target,
+      'onchange'.toJS,
+      get: (() => _onchange).toJS,
+      set: ((JSAny? handler) {
+        _onchange = handler.isA<JSFunction>() ? handler as JSFunction : null;
+        if (_onchange == null) {
+          _remove(_trampoline, false);
+        } else {
+          _add(_trampoline, false, false);
+        }
+      }).toJS,
+    );
+    target['addEventListener'] =
+        ((JSAny? type, JSAny? listener, [JSAny? options]) {
+          if (type.isA<JSString>() &&
+              (type as JSString).toDart == 'change' &&
+              listener != null) {
+            final (capture, once) = _flags(options);
+            _add(listener, capture, once);
+          } else {
+            _nativeAdd.callAsFunction(target, type, listener, options);
+          }
+        }).toJS;
+    target['removeEventListener'] =
+        ((JSAny? type, JSAny? listener, [JSAny? options]) {
+          if (type.isA<JSString>() &&
+              (type as JSString).toDart == 'change' &&
+              listener != null) {
+            _remove(listener, _flags(options).$1);
+          } else {
+            _nativeRemove.callAsFunction(target, type, listener, options);
+          }
+        }).toJS;
+    target['addListener'] = ((JSAny? listener) {
+      if (listener != null) _add(listener, false, false);
+    }).toJS;
+    target['removeListener'] = ((JSAny? listener) {
+      if (listener != null) _remove(listener, false);
+    }).toJS;
+    _last = matches;
+  }
+
+  static final JSFunction _nativeAdd =
+      _prototype('EventTarget')['addEventListener'] as JSFunction;
+  static final JSFunction _nativeRemove =
+      _prototype('EventTarget')['removeEventListener'] as JSFunction;
+
+  final WindowRatio _ratio;
+  final double _value;
+  final String media;
+  final JSObject target;
+  final _listeners = <(JSAny, bool, bool)>[];
+  JSFunction? _onchange;
+  bool _last = false;
+
+  late final JSFunction _trampoline = ((JSAny? event) {
+    _onchange?.callAsFunction(target, event);
+  }).toJS;
+
+  bool get matches => (_value - _ratio.ratio).abs() < 1e-6;
+
+  static (bool, bool) _flags(JSAny? options) {
+    if (options.isA<JSBoolean>()) return ((options as JSBoolean).toDart, false);
+    if (!options.isA<JSObject>()) return (false, false);
+    bool flag(String name) {
+      final value = (options as JSObject)[name];
+      return value.isA<JSBoolean>() && (value as JSBoolean).toDart;
+    }
+
+    return (flag('capture'), flag('once'));
+  }
+
+  int _find(JSAny listener, bool capture) => _listeners.indexWhere(
+    (each) => sameObject(each.$1, listener) && each.$2 == capture,
+  );
+
+  void _add(JSAny listener, bool capture, bool once) {
+    if (_find(listener, capture) >= 0) return;
+    _listeners.add((listener, capture, once));
+    _nativeAdd.callAsFunction(
+      target,
+      'change'.toJS,
+      listener,
+      (JSObject()
+        ..['capture'] = capture.toJS
+        ..['once'] = once.toJS),
+    );
+    _ratio._hold(this);
+  }
+
+  void _remove(JSAny listener, bool capture) {
+    final at = _find(listener, capture);
+    if (at < 0) return;
+    _listeners.removeAt(at);
+    _nativeRemove.callAsFunction(target, 'change'.toJS, listener, capture.toJS);
+    if (_listeners.isEmpty) _ratio._release(this);
+  }
+
+  /// Says `change` if [matches] is not what it was last said to be.
+  void announce() {
+    final now = matches;
+    if (now == _last) return;
+    _last = now;
+    // A `once` listener is not held once it is called: it is let go before the event, so a handler that asks again is held anew.
+    _listeners.removeWhere((each) => each.$3);
+    final event = web.MediaQueryListEvent(
+      'change',
+      web.MediaQueryListEventInit(matches: now, media: media),
+    );
+    (target as web.EventTarget).dispatchEvent(event);
+    if (_listeners.isEmpty) _ratio._release(this);
+  }
+}
+
 /// The device pixel ratio the engine draws every view at: that of the window the person last used.
 ///
 /// The engine keeps one ratio for the page (`EngineFlutterDisplay.devicePixelRatio`, engine/display.dart), read from the opener's
@@ -318,6 +451,12 @@ final class WindowRatio {
   WindowRatio._(this._realRatio, this._realMatchMedia);
 
   static WindowRatio? _page;
+
+  /// The page's, once installed.
+  static WindowRatio? get page => _page;
+
+  /// How many `(resolution: <n>dppx)` queries are being held to be told of a change.
+  int get queriesHeld => _held.length;
 
   /// Starts answering for the page; null where the browser's `devicePixelRatio` is not an accessor that can be replaced. Before the
   /// engine's first view is added, so that its subscription to a change is the one made here.
@@ -341,16 +480,23 @@ final class WindowRatio {
   final JSFunction _realRatio;
   final JSFunction _realMatchMedia;
   final _popups = <web.Window>[];
-  // Subscriptions to the engine's `(resolution: <n>dppx)` queries, which fire once and are asked for again.
-  final _queries = <web.EventTarget>[];
+  // The `(resolution: <n>dppx)` queries that have a listener: a query is held from its first listener to its last, so the engine's,
+  // which listens once and asks again, is let go on each change and a query nobody listens to is never held.
+  final _held = <_ResolutionQuery>{};
   web.Window _inUse = web.window;
   double _announced = 1;
   Timer? _poll;
 
   static final _resolution = RegExp(r'^\(resolution: ?([0-9.]+)dppx\)$');
 
+  void _hold(_ResolutionQuery query) => _held.add(query);
+
+  void _release(_ResolutionQuery query) => _held.remove(query);
+
+  bool _opener(web.Window window) => sameObject(window, web.window);
+
   double _of(web.Window window) {
-    final value = window == web.window
+    final value = _opener(window)
         ? (_realRatio.callAsFunction(
             window as JSObject,
           ) as JSNumber).toDartDouble
@@ -359,7 +505,7 @@ final class WindowRatio {
   }
 
   web.Window get _current =>
-      _inUse != web.window && _inUse.closed ? web.window : _inUse;
+      !_opener(_inUse) && _inUse.closed ? web.window : _inUse;
 
   /// The ratio of the window in use.
   double get ratio => _of(_current);
@@ -376,16 +522,11 @@ final class WindowRatio {
       if (match == null) {
         return _realMatchMedia.callAsFunction(web.window as JSObject, query);
       }
-      final value = double.parse(match.group(1)!);
-      final target = web.EventTarget() as JSObject;
-      _define(
-        target,
-        'matches'.toJS,
-        get: (() => ((value - ratio).abs() < 1e-6).toJS).toJS,
-      );
-      _define(target, 'media'.toJS, value: query);
-      _queries.add(target as web.EventTarget);
-      return target;
+      return _ResolutionQuery(
+        this,
+        double.parse(match.group(1)!),
+        query.toDart,
+      ).target;
     }).toJS;
     _track(web.window);
     _watch(web.window);
@@ -408,8 +549,10 @@ final class WindowRatio {
 
   /// Lets go of [popup], which is gone or going: the opener is in use again unless another window was used since.
   void detach(web.Window popup) {
-    if (!_popups.remove(popup)) return;
-    if (_inUse == popup) _inUse = web.window;
+    final at = _popups.indexWhere((each) => sameObject(each, popup));
+    if (at < 0) return;
+    _popups.removeAt(at);
+    if (sameObject(_inUse, popup)) _inUse = web.window;
     if (_popups.isEmpty) {
       _poll?.cancel();
       _poll = null;
@@ -418,7 +561,7 @@ final class WindowRatio {
   }
 
   void _use(web.Window window) {
-    if (_inUse == window) return;
+    if (sameObject(_inUse, window)) return;
     _inUse = window;
     _announce();
   }
@@ -435,13 +578,13 @@ final class WindowRatio {
   // query of the ratio it has now, once, so the query is made again each time.
   void _watch(web.Window window) {
     final query = '(resolution: ${_of(window)}dppx)';
-    final list = window == web.window
+    final list = _opener(window)
         ? _realMatchMedia.callAsFunction(window as JSObject, query.toJS)
         : window.matchMedia(query);
     (list as web.EventTarget).addEventListener(
       'change',
       ((web.Event _) {
-        if (window != web.window && window.closed) return;
+        if (!_opener(window) && window.closed) return;
         _watch(window);
         _announce();
       }).toJS,
@@ -454,11 +597,8 @@ final class WindowRatio {
     final now = ratio;
     if (now == _announced) return;
     _announced = now;
-    // The engine asks again inside its handler, so the list is emptied first.
-    final asked = [..._queries];
-    _queries.clear();
-    for (final query in asked) {
-      query.dispatchEvent(web.Event('change'));
+    for (final query in [..._held]) {
+      query.announce();
     }
   }
 }
