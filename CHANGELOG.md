@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Multi-view browser windows in Firefox (Gecko):
+  - `Shims` in `lib/src/windows/web_views.dart` retries `NotAllowedError` `navigator.clipboard.readText` and `writeText` calls from the
+    focused activated pop-up (`_clipboardFromPopups`), because Firefox requires transient user activation in the calling document.
+  - `tool/web/flutter_bootstrap.js` includes `"Gecko"` in `measuredEngines`, detected via `window.mozInnerScreenX` and
+    `CSS.supports("-moz-orient", "vertical")`.
+  - `tool/browser_test/bidi.mjs` drives `popup_view.mjs` (34 of 34 measurable cases pass, 3 IME composition cases unmeasurable over BiDi),
+    `views_reason.mjs` (6 of 6) and `first_paint.mjs` (6 of 6) against Firefox 162.0.2 over WebDriver BiDi (`CANEY_DRIVER=bidi`);
+    `window.caneyShimsOff` disables individual shims for measurement.
 - A browser window draws at the pixel ratio of its own screen. The engine keeps one ratio for the page, so the page now takes that of
   the window in use (the opener or the pop-up last focused, pressed or opened) and follows a change of it while the window is open
   (`WindowRatio`, installed by `WindowsHost.run`). The other window is drawn at that ratio until it is used. Measured with an emulated

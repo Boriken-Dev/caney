@@ -181,10 +181,12 @@ double contrastRatio(Color a, Color b);
 
 - Start the engine in multi-view mode with `tool/web/flutter_bootstrap.js` (copy it to the app's `web/`, with the files of "The page" below). It sets
   `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`, `engine` or `frame`).
-  It starts views only in an engine on its list: the brands `navigator.userAgentData.brands` reports, `["Chromium"]` (Chrome and Edge; the
-  shims were measured in Chromium only); a page sets `window.caneyViewEngines` before the bootstrap to name others. Without the
-  bootstrap, in an engine not on the list (Firefox, Safari), or in a frame, the page is one view and `AppWindows.open` returns null
-  (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on the list (not in a frame).
+  It starts views only in an engine on its list (`measuredEngines`: `["Chromium", "Gecko"]`): Chromium by `navigator.userAgentData.brands`
+  (Chrome and Edge), and Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")` (Firefox and
+  other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS). A page sets
+  `window.caneyViewEngines` before the bootstrap to name others or drop one. Without the bootstrap, in an engine not on the list (Safari),
+  or in a frame, the page is one view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views
+  in an engine not on the list (not in a frame).
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
   - `engine`: the browser's engine is not on the list. The app shows content inline, or adds the engine to
     `window.caneyViewEngines` after measuring it itself.
@@ -200,8 +202,10 @@ double contrastRatio(Color a, Color b);
   key the framework handled is prevented whenever the engine cancels the copy, which is a microtask after the dispatch; every other
   key keeps the browser's behaviour, so a text field's paste key pastes natively and an app that reads the clipboard for it pastes once),
   `selectionchange` forwarded, `instanceof` widened for `KeyboardEvent`, `CompositionEvent`, `InputEvent`, `PointerEvent`,
-  `HTMLInputElement` and `HTMLTextAreaElement`, the opener's `activeElement` following the window focused last, and
-  `visibilityState` and `requestAnimationFrame` served from a visible pop-up while the opener is hidden.
+  `HTMLInputElement` and `HTMLTextAreaElement`, the opener's `activeElement` following the window focused last,
+  `visibilityState` and `requestAnimationFrame` served from a visible pop-up while the opener is hidden, and `navigator.clipboard`
+  `readText`/`writeText` calls refused with `NotAllowedError` retried from the focused activated pop-up (for Firefox, which requires
+  transient user activation in the calling document).
 - Device pixel ratio (`WindowRatio`, installed by `WindowsHost.run` before the page's view exists): the engine keeps one ratio for the whole
   page (it reads the opener's `window.devicePixelRatio` for every view, and hears a change through `matchMedia('(resolution: <n>dppx)')`
   on the opener), so a view cannot have its own. The page's ratio is that of **the window in use**: the opener or the pop-up last
@@ -226,10 +230,17 @@ double contrastRatio(Color a, Color b);
   Chrome 159 on Windows: `popup_view.mjs` 34 of 34, `views_reason.mjs` 7 of 7, `first_paint.mjs` 6 of 6, the same as the JavaScript build then (Chrome and
   Edge 159: 34, 7 and 6). Nothing was found not to work. Windows and documents are compared as JavaScript objects (`===`, `sameObject`), so
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
-  Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge.
-- Measured with `tool/browser_test` (headless): Chromium 156 on Linux, Chrome 159 and Edge 159 on Windows. A headless browser reports every
-  window focused and fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Not
-  measured: Firefox, Safari, a headed run (`document.hasFocus`), a real screen of another scale (the scale is emulated).
+  Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
+- Measured with `tool/browser_test` (headless):
+  - Chromium: Chromium 156 on Linux, Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 37 of 37, `views_reason.mjs` 6 of 6,
+    `first_paint.mjs` 6 of 6).
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 34 of 34 measurable cases pass, 3 IME
+    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 6 of 6; `first_paint.mjs`
+    6 of 6).
+  - WebKit (Safari, and all iOS browsers): not measured; stopped by `engine` in `viewsReason`.
+  A headless browser reports every window focused and fires no focus event on `bringToFront`, so the tests press the pointer in a window
+  to make it the one in use. Also not measured: a headed run (`document.hasFocus`), IME composition in Firefox, a real screen of another
+  scale (the scale is emulated).
 
 ## The page
 
