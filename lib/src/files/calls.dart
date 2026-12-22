@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
-import 'calls_none.dart' if (dart.library.js_interop) 'calls_web.dart' as calls;
+import 'calls_io.dart' if (dart.library.js_interop) 'calls_web.dart' as calls;
 import 'rules.dart';
 import 'window_file.dart';
 
