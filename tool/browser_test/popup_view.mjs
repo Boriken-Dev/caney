@@ -436,6 +436,29 @@ async function allowed(c) {
     await front(c.popup);
   });
 
+  await check("attended: going between the app's windows tells nothing; another window tells false, and coming back true", async () => {
+    if (driver === "cdp") throw new NotMeasurable("a headless Chromium says every window is focused");
+    // The changes are read from the app's log once back in the window: reading while the other window is in front would, in Safari,
+    // bring one of the app's to the front.
+    const told = async () => (await state()).attendedLog;
+    await front(c.popup);
+    await sleep(300);
+    same((await state()).attended, true, "in the window");
+    const before = (await told()).length;
+    for (const page of [opener, c.popup, opener, c.popup]) {
+      await front(page);
+      await sleep(400);
+    }
+    same((await told()).slice(before), [], "between the app's windows");
+    const other = await chrome.newPage();
+    await other.front();
+    await sleep(600);
+    await other.close();
+    await front(c.popup);
+    await sleep(400);
+    same((await told()).slice(before), [false, true], "another window, then back");
+  });
+
   await check("frames: they keep coming with the opener minimized (the window's own animation frames as the control)", async () => {
     await c.popup.run("window.__raf = 0; (function loop() { window.__raf++; requestAnimationFrame(loop); })()");
     try {

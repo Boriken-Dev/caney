@@ -1,6 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+
+import 'attention_io.dart'
+    if (dart.library.js_interop) 'attention_web.dart'
+    as attention;
 
 /// Where a window opens.
 enum WindowPlacement {
@@ -156,6 +161,10 @@ abstract interface class AppWindows implements Listenable {
   /// Why a browser page's windows are not views of the running app; null where they are views, and off the web.
   WebWindowFallback? get webFallback;
 
+  /// Whether any window of the app, the main one included, has the keyboard focus, so that the person is at the app: false when they
+  /// are in another program or, in a browser, another tab. For deciding whether to raise a notification or keep a sign-in alive.
+  ValueListenable<bool> get attended;
+
   /// Opens a window for [request], or returns null when the content must be shown inline: [lastRefusal] says why.
   AppWindowHandle? open(WindowRequest request);
 
@@ -195,6 +204,9 @@ abstract class AppWindowList extends ChangeNotifier implements AppWindows {
 
   @override
   WindowRefusal? get lastRefusal => _refusal;
+
+  @override
+  ValueListenable<bool> get attended => attention.appAttention;
 
   @override
   Widget host(Widget app) => app;

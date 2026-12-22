@@ -53,6 +53,9 @@ String _refusal = '';
 final _keys = <String>[];
 AppWindows? _windows;
 
+/// Each change of [AppWindows.attended], in order.
+final _attendedLog = <bool>[];
+
 /// The calls `window_calls.mjs` measures: what to do, and in whose window and document (`main` is the page's own, `view` the one the
 /// clicked view is drawn in).
 const _callNames = [
@@ -89,6 +92,8 @@ String _state() => jsonEncode({
   ),
   'ratioQueries': WindowRatio.page?.queriesHeld,
   'available': _windows?.available,
+  'attended': _windows?.attended.value,
+  'attendedLog': _attendedLog,
   'fallback': _windows?.webFallback?.name,
   'windows': [
     for (final window in _windows?.windows ?? const <AppWindowHandle>[])
@@ -393,6 +398,10 @@ final class _PanelState extends State<_Panel> {
     if (_id != id) {
       _id = id;
       _probe = _probes.putIfAbsent(id, _Probe.new);
+    }
+    if (_windows == null) {
+      final attended = AppWindows.of(context).attended;
+      attended.addListener(() => _attendedLog.add(attended.value));
     }
     _windows = AppWindows.of(context);
     return _App(child: Builder(builder: (context) => _body(context, _probe!)));
