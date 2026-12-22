@@ -340,6 +340,133 @@ void main() {
     );
   });
 
+  group('symbols, keywords and groups', () {
+    List<CommandItem> grouped(List<String> log) => [
+      CommandItem(
+        label: 'Go to runs',
+        group: 'Go to',
+        run: () => log.add('runs'),
+      ),
+      CommandItem(label: 'Sign out', run: () => log.add('out')),
+      CommandItem(
+        label: 'New run',
+        group: 'Make',
+        keywords: const ['create', 'start'],
+        run: () => log.add('new'),
+      ),
+      CommandItem(
+        label: 'Go to settings',
+        group: 'Go to',
+        run: () => log.add('settings'),
+      ),
+      CommandItem(label: 'Help', run: () => log.add('help')),
+    ];
+
+    testWidgets('a symbol is drawn in place of the icon', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          CommandPalette(
+            items: [
+              CommandItem(
+                label: 'Drawn',
+                icon: Icons.add,
+                symbol: const SizedBox(key: ValueKey('symbol'), width: 18),
+                run: () {},
+              ),
+            ],
+            onClose: () {},
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('symbol')), findsOneWidget);
+      expect(find.byIcon(Icons.add), findsNothing);
+    });
+
+    testWidgets(
+      'keywords match after the label and the detail and are never shown',
+      (tester) async {
+        await tester.pumpWidget(
+          _host(CommandPalette(items: grouped([]), onClose: () {})),
+        );
+        expect(find.text('create'), findsNothing);
+        await _type(tester, 'create');
+        expect(_shown(tester), ['New run']);
+        expect(
+          find.textContaining('create'),
+          findsOneWidget,
+          reason: 'the field',
+        );
+        await _type(tester, 'run');
+        expect(
+          _shown(tester),
+          ['Go to runs', 'New run'],
+          reason:
+              'a label that begins with the text is not ranked by a keyword',
+        );
+      },
+    );
+
+    testWidgets(
+      'ungrouped rows come first, then the groups in the order they first appear, each under its heading',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _host(CommandPalette(items: grouped([]), onClose: () {})),
+        );
+        expect(_shown(tester), [
+          'Sign out',
+          'Help',
+          'Go to runs',
+          'Go to settings',
+          'New run',
+        ]);
+        final goTo = tester.getRect(find.text('Go to'));
+        final make = tester.getRect(find.text('Make'));
+        expect(goTo.top, greaterThan(tester.getRect(_row('Help')).bottom - 1));
+        expect(
+          goTo.bottom,
+          lessThan(tester.getRect(_row('Go to runs')).top + 1),
+        );
+        expect(
+          make.top,
+          greaterThan(tester.getRect(_row('Go to settings')).bottom - 1),
+        );
+        expect(
+          tester.getSemantics(find.text('Make')),
+          isSemantics(label: 'Make', isHeader: true),
+          reason: 'a screen reader hears the group',
+        );
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'the arrows pass over headings, and Enter runs the row chosen',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(
+          _host(CommandPalette(items: grouped(log), onClose: () {})),
+        );
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+        await _press(tester, LogicalKeyboardKey.enter);
+        expect(log, ['runs']);
+      },
+    );
+
+    testWidgets('a filter that empties a group hides its heading', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(CommandPalette(items: grouped([]), onClose: () {})),
+      );
+      await _type(tester, 'settings');
+      expect(_shown(tester), ['Go to settings']);
+      expect(find.text('Go to'), findsOneWidget);
+      expect(find.text('Make'), findsNothing);
+    });
+  });
+
   group('an async source', () {
     testWidgets(
       'is asked for the empty query, then for each query, and its answer is shown',

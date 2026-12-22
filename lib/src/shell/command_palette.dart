@@ -14,6 +14,9 @@ class CommandItem {
     required this.label,
     this.detail,
     this.icon,
+    this.symbol,
+    this.keywords = const [],
+    this.group,
     required this.run,
   });
 
@@ -24,6 +27,16 @@ class CommandItem {
   final String? detail;
 
   final IconData? icon;
+
+  /// A widget drawn in place of [icon], about 18 logical pixels, in the row's colour.
+  final Widget? symbol;
+
+  /// Words the filter also matches, after the label and the detail; never shown.
+  final List<String> keywords;
+
+  /// The heading the row is listed under. Rows with none come first, then each group in the order
+  /// its first row comes.
+  final String? group;
 
   /// What choosing it does. The palette has been closed when this runs.
   final VoidCallback run;
@@ -135,7 +148,9 @@ class _CommandPaletteState extends State<CommandPalette> {
         <(int, int, CommandItem)>[
           for (final (index, item) in items.indexed)
             if (words.every(
-              '${item.label} ${item.detail ?? ''}'.toLowerCase().contains,
+              '${item.label} ${item.detail ?? ''} ${item.keywords.join(' ')}'
+                  .toLowerCase()
+                  .contains,
             ))
               (_rank(item.label.toLowerCase(), text), index, item),
         ]..sort(
@@ -150,7 +165,19 @@ class _CommandPaletteState extends State<CommandPalette> {
       ? 1
       : 2;
 
-  List<CommandItem> get _visible => _results.take(widget.limit).toList();
+  List<CommandItem> get _visible =>
+      _grouped(_results).take(widget.limit).toList();
+
+  /// [items] with the ungrouped first, then each group where its first row comes, the order kept
+  /// within each.
+  static List<CommandItem> _grouped(List<CommandItem> items) {
+    if (items.every((item) => item.group == null)) return items;
+    final groups = <String?, List<CommandItem>>{null: []};
+    for (final item in items) {
+      groups.putIfAbsent(item.group, () => []).add(item);
+    }
+    return [for (final rows in groups.values) ...rows];
+  }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
@@ -266,7 +293,11 @@ class _CommandPaletteState extends State<CommandPalette> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final (index, item) in visible.indexed)
+                    for (final (index, item) in visible.indexed) ...[
+                      if (item.group != null &&
+                          (index == 0 ||
+                              visible[index - 1].group != item.group))
+                        _Heading(item.group!),
                       Semantics(
                         key: CommandPalette.rowKey(index),
                         button: true,
@@ -289,6 +320,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -315,8 +347,11 @@ class _Row extends StatelessWidget {
     final quiet = chosen ? look.onSelected : tokens.muted;
     return Row(
       children: [
-        if (item.icon != null) ...[
-          Icon(item.icon, size: 18, color: quiet),
+        if (item.symbol != null || item.icon != null) ...[
+          IconTheme.merge(
+            data: IconThemeData(color: quiet, size: 18),
+            child: item.symbol ?? Icon(item.icon),
+          ),
           const SizedBox(width: 12),
         ],
         Expanded(
@@ -342,6 +377,28 @@ class _Row extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A group's heading over its rows.
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: LookTokens.of(context).muted),
+      ),
+    ),
+  );
 }
 
 /// Shows a [CommandPalette] in a dialog near the top of the window, closed by Escape, by a
