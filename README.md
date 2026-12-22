@@ -26,6 +26,7 @@ do that, `open` returns null and the caller shows the content inline.
 - **A page that paints at once** — a loading splash (the app's mark, light and dark, reduced motion, a live region) that goes at the first
   frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
   content security policy such a page needs. See `AGENTS.md`, "The page".
+- **Files and links from any window** — `FileDropArea` and `FilePasteArea` take the files dropped or pasted in whichever window they are drawn, each file to one place, and `WindowsHost` makes a file dropped anywhere else never open in the browser; `pickFiles`, `openLink`, `openLinkWhen` and `saveFile` go through the window the person's click was in (a browser gives a chooser or a tab only to that window), refuse at once when the browser does not count the click, and are `file_selector` and `url_launcher` on a desktop.
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
@@ -87,9 +88,42 @@ void openRun(BuildContext context, String id) {
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
 | `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInAnswer` | The app's half of a sign-in over a backend: loads the offer, the panels, the later step, the refusals |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
+| `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser; nothing yet on a desktop) |
+| `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | Ask for files, open a link (also one that comes later), save a file, from the window of a click |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
 
 `AGENTS.md` has the signatures, defaults and the gotchas.
+
+### Files and links
+
+```dart
+import 'package:caney/window_files.dart';
+
+// Files dropped on the area, in whichever window it is drawn.
+FileDropArea(
+  onFiles: (files) async {
+    for (final file in files) {
+      if ((file.size ?? 0) > 5 << 20) continue; // the size is known before reading
+      upload(file.name, await file.readAsBytes());
+    }
+  },
+  builder: (context, over, child) => DecoratedBox(
+    decoration: BoxDecoration(border: over ? Border.all() : null),
+    child: child,
+  ),
+  child: const Text('Drop files here'),
+);
+
+// In a click handler, with the context of what was clicked:
+final answer = await pickFiles(context, accept: ['image/*']);   // PickedFiles, PickCancelled or PickRefused
+final opened = await openLink(context, Uri.parse('https://example.com/')); // false: show the address
+await openLinkWhen(context, api.makeShareLink());                // a tab is opened in the click, sent when the address comes
+await saveFile(context, name: 'report.csv', bytes: bytes);       // a download; on a desktop a dialog, or `folder:` with no dialog
+```
+
+A browser opens a chooser or a tab only for the window that has the person's click, so these take the `BuildContext` of what was clicked. A
+file dropped on a window where no area takes it does not open in the browser. On a desktop the drop does nothing (`desktop_drop` registers
+the first window only; `AGENTS.md` has the measurement). `AGENTS.md` has the rules.
 
 ### Sign in
 
@@ -206,15 +240,18 @@ CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node start_failure.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_calls.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_files.mjs
 CANEY_DRIVER=bidi CANEY_BROWSER=path/to/firefox CANEY_PAGE=app/build/web node popup_view.mjs
 ```
 
 `start_failure.mjs` starts the page with a file missing or held back, an unknown option, another script's failure and the app's own words, and
-reads what the splash shows (the failed or slow words and the reload button). `window_calls.mjs` prints a table of what a browser does with `window.open`, links, downloads and file choosers made from a click in a page's view and a pop-up's view. `views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
+reads what the splash shows (the failed or slow words and the reload button). `window_calls.mjs` prints a table of what a browser does with `window.open`, links, downloads and file choosers made from a click in a page's view and a pop-up's view. `window_files.mjs` drops, pastes, picks, opens links (also ones that come later) and saves from the page and from a window of its own, and prints which inputs are the browser's own and which the test makes. `views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
 bootstrap), reads the reason the page and the app give, and checks `open` returns null and opens no window when views are unavailable. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and checks the canvas has one pixel per device pixel and that input lands in the right place.
 
 `first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every
 request outside its origin blocked, and checks the splash, the first frame and that nothing was refused.
+
+`tool/desktop_test/app` is a small Windows app of two windows that draws the file and link calls (`flutter build windows`).
 
 `docs/upstream/` holds the engine change that would make the shims in `lib/src/windows/web_views.dart` unnecessary, ready to send.
 

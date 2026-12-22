@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `package:caney/window_files.dart` (also in `caney.dart`): files and links from any window.
+  - `FileDropArea` and `FilePasteArea` take files dropped or pasted in the document of the window they are drawn in and look it up again when they
+    move between the page and a window. A drop goes to the innermost area on Flutter's hit-test path, so a hidden tab, a place under a dialog and
+    one scrolled out of sight take nothing; each file goes to one place. A paste goes to the innermost area with the focus; text with files is the
+    field's, and the files are given only with `alsoWithText`. `WindowFile` carries `name`, `mimeType`, `size` and `path` and is read when asked.
+  - `pickFiles`, `openLink`, `openLinkWhen` and `saveFile` go through the window of the click: a browser opens a chooser or a tab only for
+    that window. `pickFiles`, `openLink` and `openLinkWhen` ask `navigator.userActivation` first and refuse at once when the click is not
+    counted by the browser. `openLinkWhen` opens an empty tab in the click (its `opener` cut) and sends it to the address when it comes. `openLink` takes only
+    `http`, `https` and `mailto`; `saveFile` takes a file name with no folder, drive or control character.
+  - On a desktop they are `file_selector` (1.0.0 and later) and `url_launcher` (6.2.0 and later), new dependencies that every app gets on every
+    platform (web build: +2,151 bytes of `main.dart.js`, +13,166 bytes of licence list). `saveFile(folder:)` saves without asking and never over a
+    file that is there (`name (2).txt`). `FileDropArea` does nothing on a desktop: `desktop_drop` registers a drop target on the first window only
+    (measured on Windows 11 with Flutter's windowing), so it is not a dependency.
+- `WindowsHost` answers every drag of files over the page and over each browser window of the app, with or without a `FileDropArea`, so a file
+  dropped where nothing takes it does not open in the browser and take the app away; a drag of text is left to the browser.
+- `tool/browser_test/window_files.mjs` runs the cases in Chrome, Edge and Firefox (65, 65 and 61 with 4 not measurable), each in the page and in
+  a window of its own, and says which inputs are the browser's own (the drag over the DevTools protocol, the clicks) and which the test makes
+  (the drag over WebDriver BiDi, every paste). `bidi.mjs` and `cdp.mjs` gained `drag` and the chooser's answer.
+- `tool/desktop_test/app`, a small Windows app of two windows that draws the calls; `flutter build windows` builds it.
+
 - `tool/browser_test/window_calls.mjs` measures, in Chrome, Edge and Firefox, what a browser does with a `window.open`, a `target="_blank"`
   link, a download and a file chooser made from a click in a page's view and in a pop-up's view, on the page's own window and document and
   on the view's own: all four work from a view of the page itself; from a pop-up's view the three that need a click work only on the
