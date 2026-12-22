@@ -11,6 +11,7 @@ import 'shell_words.dart';
 @immutable
 class CommandItem {
   const CommandItem({
+    this.id,
     required this.label,
     this.detail,
     this.icon,
@@ -19,6 +20,9 @@ class CommandItem {
     this.group,
     required this.run,
   });
+
+  /// What the palette knows it by when the list is asked again; without one, its label and group.
+  final String? id;
 
   /// What it is called; the palette filters on it and shows it.
   final String label;
@@ -54,11 +58,16 @@ typedef CommandSource = FutureOr<List<CommandItem>> Function(String query);
 /// have it asked for each query; one of the two. An answer from a [source] that comes after a
 /// newer query was typed is dropped. At most [limit] rows are drawn. [onClose] is called when
 /// the palette should go, before a command runs.
+///
+/// When [refresh] tells, the items are filtered again, or the source asked again, for the text as
+/// typed; the chosen row stays chosen while it is there ([CommandItem.id], else its label and
+/// group), else the first is, and the rows stay on screen until the source answers.
 class CommandPalette extends StatefulWidget {
   const CommandPalette({
     super.key,
     this.items,
     this.source,
+    this.refresh,
     this.onClose,
     this.limit = 100,
   }) : assert(
@@ -71,6 +80,10 @@ class CommandPalette extends StatefulWidget {
 
   final List<CommandItem>? items;
   final CommandSource? source;
+
+  /// Tells when the items or what the source answers have changed.
+  final Listenable? refresh;
+
   final VoidCallback? onClose;
   final int limit;
 
@@ -94,12 +107,17 @@ class _CommandPaletteState extends State<CommandPalette> {
   @override
   void initState() {
     super.initState();
+    widget.refresh?.addListener(_again);
     _refresh('');
   }
 
   @override
   void didUpdateWidget(CommandPalette old) {
     super.didUpdateWidget(old);
+    if (old.refresh != widget.refresh) {
+      old.refresh?.removeListener(_again);
+      widget.refresh?.addListener(_again);
+    }
     if (old.items != widget.items || old.source != widget.source) {
       _refresh(_controller.text);
     }
@@ -107,6 +125,7 @@ class _CommandPaletteState extends State<CommandPalette> {
 
   @override
   void dispose() {
+    widget.refresh?.removeListener(_again);
     _asked++;
     _node.dispose();
     _scroll.dispose();
@@ -114,25 +133,46 @@ class _CommandPaletteState extends State<CommandPalette> {
     super.dispose();
   }
 
-  void _refresh(String query) {
+  /// The list asked again for the text as typed, keeping the chosen row and the rows on screen.
+  void _again() {
+    if (!mounted) return;
+    final visible = _visible;
+    final chosen = _chosen < visible.length ? _same(visible[_chosen]) : null;
+    setState(() => _refresh(_controller.text, again: true, keep: chosen));
+  }
+
+  static Object _same(CommandItem item) => item.id ?? (item.label, item.group);
+
+  void _choose(Object? kept) {
+    final at = kept == null
+        ? -1
+        : _visible.indexWhere((item) => _same(item) == kept);
+    _chosen = at < 0 ? 0 : at;
+  }
+
+  /// Filters the items for [query], or asks the source; [again] keeps the rows shown until the
+  /// answer, and the row [keep] names chosen.
+  void _refresh(String query, {bool again = false, Object? keep}) {
     final source = widget.source;
     if (source == null) {
       _results = _filter(widget.items!, query);
-      _chosen = 0;
+      _choose(keep);
       return;
     }
     final asked = ++_asked;
-    _results = const [];
-    _pending = true;
-    _failed = false;
-    _chosen = 0;
+    if (!again) {
+      _results = const [];
+      _pending = true;
+      _failed = false;
+      _chosen = 0;
+    }
     void answer(List<CommandItem>? items) {
       if (!mounted || asked != _asked) return;
       setState(() {
         _pending = false;
         _failed = items == null;
         _results = items ?? const [];
-        _chosen = 0;
+        _choose(keep);
       });
     }
 
@@ -142,7 +182,8 @@ class _CommandPaletteState extends State<CommandPalette> {
 
   static List<CommandItem> _filter(List<CommandItem> items, String query) {
     final text = query.trim().toLowerCase();
-    if (text.isEmpty) return items;
+    // A copy: the app may change its list before it tells.
+    if (text.isEmpty) return List.of(items);
     final words = text.split(RegExp(r'\s+'));
     final ranked =
         <(int, int, CommandItem)>[
@@ -407,6 +448,7 @@ Future<void> showCommandPalette(
   BuildContext context, {
   List<CommandItem>? items,
   CommandSource? source,
+  Listenable? refresh,
   int limit = 100,
 }) => showDialog<void>(
   context: context,
@@ -418,6 +460,7 @@ Future<void> showCommandPalette(
     child: CommandPalette(
       items: items,
       source: source,
+      refresh: refresh,
       limit: limit,
       onClose: () => Navigator.of(dialog).pop(),
     ),

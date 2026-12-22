@@ -605,6 +605,156 @@ void main() {
     );
   });
 
+  group('asked again', () {
+    bool chosen(WidgetTester tester, String label) =>
+        tester.widget<Semantics>(_row(label)).properties.selected ?? false;
+
+    testWidgets(
+      'items are filtered again for the text typed when refresh tells',
+      (tester) async {
+        final refresh = ChangeNotifier();
+        addTearDown(refresh.dispose);
+        final items = [
+          CommandItem(id: 'a', label: 'Alpha run', run: () {}),
+          CommandItem(id: 'b', label: 'Beta run', run: () {}),
+          CommandItem(id: 'c', label: 'Gamma run', run: () {}),
+        ];
+        await tester.pumpWidget(
+          _host(CommandPalette(items: items, refresh: refresh, onClose: () {})),
+        );
+        await _type(tester, 'run');
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+        expect(chosen(tester, 'Beta run'), isTrue);
+        items.insert(0, CommandItem(id: 'z', label: 'Zeta run', run: () {}));
+        items[2] = CommandItem(id: 'b', label: 'Beta run, renamed', run: () {});
+        refresh.notifyListeners();
+        await tester.pump();
+        expect(_shown(tester), [
+          'Zeta run',
+          'Alpha run',
+          'Beta run, renamed',
+          'Gamma run',
+        ]);
+        expect(
+          chosen(tester, 'Beta run, renamed'),
+          isTrue,
+          reason: 'the same id stays chosen',
+        );
+        items.removeAt(2);
+        refresh.notifyListeners();
+        await tester.pump();
+        expect(chosen(tester, 'Zeta run'), isTrue, reason: 'gone: the first');
+      },
+    );
+
+    testWidgets('without an id the row is known by its label and group', (
+      tester,
+    ) async {
+      final refresh = ChangeNotifier();
+      addTearDown(refresh.dispose);
+      final items = [
+        CommandItem(label: 'Open', group: 'Files', run: () {}),
+        CommandItem(label: 'Open', group: 'Runs', run: () {}),
+      ];
+      await tester.pumpWidget(
+        _host(CommandPalette(items: items, refresh: refresh, onClose: () {})),
+      );
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      items.insert(0, CommandItem(label: 'Open', group: 'Apps', run: () {}));
+      refresh.notifyListeners();
+      await tester.pump();
+      final rows = find.byWidgetPredicate(_isRow).evaluate().toList();
+      expect(rows, hasLength(3));
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(CommandPalette.rowKey(2)))
+            .properties
+            .selected,
+        isTrue,
+        reason: 'Open in Runs, now third',
+      );
+    });
+
+    testWidgets(
+      'a source is asked again for the text typed, and its rows stay meanwhile',
+      (tester) async {
+        final refresh = ChangeNotifier();
+        addTearDown(refresh.dispose);
+        final asked = <String>[];
+        var answer = Completer<List<CommandItem>>();
+        await tester.pumpWidget(
+          _host(
+            CommandPalette(
+              source: (query) {
+                asked.add(query);
+                return answer.future;
+              },
+              refresh: refresh,
+              onClose: () {},
+            ),
+          ),
+        );
+        answer.complete([
+          CommandItem(id: '1', label: 'One', run: () {}),
+          CommandItem(id: '2', label: 'Two', run: () {}),
+        ]);
+        await tester.pump();
+        await _type(tester, 'o');
+        answer = Completer();
+        final typed = answer;
+        typed.complete([
+          CommandItem(id: '1', label: 'One', run: () {}),
+          CommandItem(id: '2', label: 'Two', run: () {}),
+        ]);
+        await tester.pump();
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+        answer = Completer();
+        refresh.notifyListeners();
+        await tester.pump();
+        expect(asked, ['', 'o', 'o']);
+        expect(_shown(tester), ['One', 'Two'], reason: 'no flicker');
+        expect(find.text(const ShellWords().paletteSearching), findsNothing);
+        answer.complete([
+          CommandItem(id: '0', label: 'Zero', run: () {}),
+          CommandItem(id: '2', label: 'Two', run: () {}),
+        ]);
+        await tester.pump();
+        expect(_shown(tester), ['Zero', 'Two']);
+        expect(
+          tester
+              .widget<Semantics>(find.byKey(CommandPalette.rowKey(1)))
+              .properties
+              .selected,
+          isTrue,
+          reason: 'Two stays chosen',
+        );
+      },
+    );
+
+    testWidgets('showCommandPalette passes refresh on', (tester) async {
+      final refresh = ChangeNotifier();
+      addTearDown(refresh.dispose);
+      final items = [CommandItem(label: 'Before', run: () {})];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showCommandPalette(context, items: items, refresh: refresh),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      items.add(CommandItem(label: 'After', run: () {}));
+      refresh.notifyListeners();
+      await tester.pump();
+      expect(find.text('After'), findsOneWidget);
+    });
+  });
+
   group('shown in a dialog', () {
     Widget app(List<String> log) => MaterialApp(
       home: Builder(
