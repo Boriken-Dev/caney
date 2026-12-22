@@ -83,7 +83,7 @@ class SignInScreen extends StatefulWidget {
     PasskeyAuthenticator? passkeys,                  // PasskeyAuthenticator.platform when null
   });
 }
-enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey'; static fromId(String) -> kind or null
+enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey, proxy }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy'; static fromId(String) -> kind or null
 class SignInMethod { const SignInMethod(SignInMethodKind kind, String label); }
 class SignInStep { const SignInStep.first(); const SignInStep.next({required String account}); }
 class SignInBrand { const SignInBrand({required String name, ImageProvider? mark, Widget? wordmark, Color? accent}); }
@@ -97,6 +97,7 @@ class SignInCallbacks {   // one per method; each returns (or Futures) a SignInR
     FutureOr<SignInResult> Function(String account, String code)? recoveryCode,
     FutureOr<SignInResult> Function(String? account)? certificate,                      // "try again": nothing is entered
     FutureOr<SignInResult> Function(String? account, PasskeyAuthenticator auth)? passkey,
+    FutureOr<SignInResult> Function(String? account)? proxy,                            // "continue as who your organisation says": nothing is entered; shown as certificate is
     VoidCallback? startAgain,   // when set, a "start again" action shows on a SignInStep.next step
   });
 }
@@ -130,13 +131,18 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   `WebAuthnError`); on macOS, AuthenticationServices through caney's macOS plugin (`macos/`, channel `caney/passkeys`; `available` is
   true, a build without the plugin throws `UnsupportedError`); on Linux `available` is false, the tab says passkeys are not available
   and the button is off.
-  `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings, no JSON: the app fetches the challenge, builds
-  the request, and posts what it chooses of the assertion. A desktop request must name `rpId` (no page host to default to).
+  `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings: the app fetches the challenge, builds
+  the request, and posts what it chooses of the assertion. The two WebAuthn conversions are `PasskeyRequest.fromJson(Map<String, Object?>)`
+  (`PublicKeyCredentialRequestOptionsJSON`, with or without the outer `publicKey`) and `PasskeyAssertion.toJson()`
+  (`AuthenticationResponseJSON`, `clientExtensionResults` empty, `userHandle` left out when null). `fromJson` throws a `FormatException`
+  naming a member that is invalid or that the class does not carry (a non-empty `extensions`, a credential's `transports`, a member the
+  specification does not list); only `hints` is ignored. The message names members, never values. A desktop request must name `rpId` (no page host to default to).
   `PasskeyRequest.origin` (default `https://<rpId>`) is the origin Windows' `clientDataJSON` states, the one the server expects; the
   browser and macOS state their own. `timeout` is honoured on the web and Windows (60 s when null there), not on macOS.
   macOS needs the app's Associated Domains entitlement `webcredentials:<rpId>` and the relying party's `apple-app-site-association`
   (macOS 12 or later). The Windows ceremony asks for a user-verification requirement and any passkey for the site; extensions,
   attachment and hybrid transports are not set.
+- `SignInStrings` also holds the words of the flow (below) and `copyWith(password:, loading:, refusal:, signingInAs:)`.
 - Background, as data:
 
 ```dart
@@ -176,6 +182,59 @@ double contrastRatio(Color a, Color b);
   `flutter test --platform chrome test/passkey_web_test.dart` (`CHROME_EXECUTABLE`). `test/passkey_desktop_test.dart` runs the
   Windows and macOS mappings against stand-ins everywhere; its webauthn.dll structure tests run on Windows only. A real assertion needs a
   person at Windows Hello, so no test makes one.
+
+## Sign-in flow
+
+`package:caney/sign_in.dart` (also in `caney.dart`): `SignInFlow`, the app's half of a sign-in, over a backend the product writes. It draws
+`SignInScreen` and the panels around it (loading, cannot reach the server, nothing set up, this app cannot use it) in one look.
+
+```dart
+class SignInOffer { const SignInOffer({required List<String> methods, bool next = false, Duration? endsIn, SignInSetup? setup, bool? certificate, String? passwordLabel}); }
+enum SignInSetup { allowed, administrator }
+
+abstract class SignInBackend {        // what fails throws; only `offer` must be written, the rest answer SignInDenied('not_offered')
+  const SignInBackend();
+  Future<SignInOffer?> offer();       // null: somebody is signed in already
+  Future<SignInAnswer> password(String account, String password);
+  Future<SignInAnswer> code(String code, {required bool recovery});   // no account: it belongs to the sign-in that waits
+  Future<SignInAnswer> certificate();
+  Future<SignInAnswer> proxy();
+  Future<SignInAnswer> passkey(PasskeyAuthenticator authenticator);   // asks its server, then the device, then posts
+  Future<void> startAgain();
+}
+sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason), SignInHeld(int seconds, {String? reason})
+
+class SignInFlow extends StatefulWidget {
+  const SignInFlow({required SignInBackend backend, required SignInBrand brand, required VoidCallback onSignedIn,
+      SignInStrings strings, SignInBackground? background, String Function(String reason, SignInMethodKind? method)? reasonText,
+      Map<SignInMethodKind, String> labels, VoidCallback? onSetUp, SignInNotice? notice, PasskeyAuthenticator? passkeys,
+      List<String> accountHints, Widget Function(BuildContext, Widget panel)? frame});
+}
+```
+
+- Reasons are words a program compares: `failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `no_certificate`,
+  `certificate_expired`, `certificate_not_enrolled`, `disabled`; any other word is the app's own and reads `SignInStrings.unknownReason`
+  unless `reasonText` says otherwise. `reasonText` is given the method just tried, so "wrong code" and "that passkey was not accepted"
+  differ while the server says `failed`; without it `SignInStrings.refusal` has English words for each reason and method.
+- Methods: ids the app does not know are dropped; an offer with none left for that reason shows `notUsable`, an offer with none at all
+  `nothingSetUp`. A passkey this device cannot use, and a certificate when `certificate` is false, are left out unless nothing else
+  remains, when they are shown and the screen says why. The password tab and field take `passwordLabel`, else `labels`, else
+  `strings.password`; the other tabs take `labels`, else `strings`' method words. `proxy` is shown as `certificate` is.
+- A later step (`next`) opens at it, the account not asked, under `strings.continuing`; `SignInMore` after a password moves on with the
+  account typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
+  without one.
+- `endsIn` counts from the moment the offer arrived (one `Timer`, not restarted by a refused code); when it is up the flow goes back to
+  the start with `strings.timeUp`, calling `offer()` and not `startAgain()`. `SignInDenied('ended')` does the same with the reason's words.
+  A non-positive `endsIn` is not counted. `SignInDenied('unavailable')` keeps the step and what was typed, but the secret.
+  `SignInHeld` counts down as `SignInWait` does. "Start again" on a step calls `startAgain()`, then `offer()`.
+- `SignInDone` finishes the autofill context, then calls `onSignedIn`; an `offer()` of null calls `onSignedIn` without finishing it.
+  No browser is assumed.
+- `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer.
+- An answer that comes after the widget is gone, after a new backend, after "start again" or after the step's time is up changes nothing
+  (an epoch counter); a second press while a call is out makes no second call. The flow keeps no password, code or token, shows no error's
+  text, and logs nothing; the screen under it keeps what is typed in its fields until the step ends.
+- Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
+  `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
 
 ## The web
 
