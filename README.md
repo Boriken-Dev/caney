@@ -7,8 +7,8 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/caney/test.yml)](https://github.com/Boriken-Dev/caney/actions/workflows/test.yml)
 
 caney is the shared Flutter app framework of Boriken Dev. **One call opens a window of your app: a native window on the desktop, and
-on the web a browser window that is another view of the same running app, with the same state and connections and no second
-copy.** A browser that cannot do that gets a second copy of the app at a URL instead, behind one setting.
+on the web a browser window that is another view of the same running app, with the same state and connections.** Where a browser cannot
+do that, `open` returns null and the caller shows the content inline.
 
 ## Features
 
@@ -16,8 +16,6 @@ copy.** A browser that cannot do that gets a second copy of the app at a URL ins
   either the stock runner's view or one the app makes.
 - **Windows on the web** — `window.open` and `app.addView`, so typing, IME composition, Enter, Tab, shortcuts and focus work in the
   new window as they do in the page, in Chrome, Edge and Chromium; a blocked pop-up opens nothing and the caller shows the content inline.
-- **A fallback** — a second copy of the app told what to show by its address (`WindowLaunch`) and reached over a `WindowLink`, or a
-  window a host owns, such as a browser extension's, over a `WindowBackend`.
 - **One sign-in screen**: `SignInScreen` takes the methods offered (password, one-time code, recovery code, passkey, certificate), a callback
   for each that answers in, refused, wait or next step, a brand and a background design, and works for the web and the desktop: centred
   tabs or a picker, password-manager autofill, passkeys through the platform (`navigator.credentials.get` in a browser, Windows Hello through webauthn.dll, macOS through AuthenticationServices), light and dark, and a
@@ -43,9 +41,9 @@ dependencies:
 ```
 
 A web build starts the engine in multi-view mode with the bootstrap in `tool/web/flutter_bootstrap.js`: copy it to the app's
-`web/` folder. It starts views in Chrome and Edge (the engines measured to work); in another browser, or in a frame, the windows
-are second copies of the app, and `AppWindows.webFallback` says why. A window draws at the pixel ratio of its own screen while it is
-the one in use.
+`web/` folder. It starts views in Chrome and Edge (the engines measured to work); in another browser, or in a frame, `open` returns
+null (`lastRefusal` `unavailable`), the content stays in the page, and `AppWindows.webFallback` says why. A window draws at the
+pixel ratio of its own screen while it is the one in use.
 
 ## Quick start
 
@@ -62,7 +60,6 @@ void openRun(BuildContext context, String id) {
       kind: 'run',
       title: 'Run $id',
       size: const Size(960, 720),
-      location: Uri(path: '/runs/$id'), // only a second copy of the app uses this
       builder: (_) => RunView(id: id),
     ),
   );
@@ -80,11 +77,8 @@ void openRun(BuildContext context, String id) {
 | `WindowRequest`, `WindowPlacement` | What a window shows and where: `auto`, `window`, `tab` or `inline` |
 | `AppWindowHandle` | A window that opened: title, size, `activate`, `close`, `closed` |
 | `WindowsHost` | `wrap` an app with its windows, or `run` it, in a browser too |
-| `WebWindowMode` | `views` (one app, several views), `copies` (the fallback) or `auto` |
-| `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `asked`, `engine`, `frame`, `start`, `windowing` |
+| `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `engine`, `frame`, `start`, `windowing` |
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
-| `WindowLaunch`, `WindowLink`, `WindowCopy` | What a second copy of the app is told, the channel to its opener, and the copy's side |
-| `WindowBackend`, `BackendWindows` | Windows a host owns, such as a browser extension's worker |
 | `servedBase` | Where the page is served from, below its `<base href>`; null off the web |
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
@@ -141,9 +135,8 @@ CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
 ```
 
-`views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, copies asked, a frame, no check in the
-bootstrap) and reads the reason the page and the app give. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and
-checks the canvas has one pixel per device pixel and that input lands in the right place.
+`views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
+bootstrap), reads the reason the page and the app give, and checks `open` returns null and opens no window when views are unavailable. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and checks the canvas has one pixel per device pixel and that input lands in the right place.
 
 `first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every
 request outside its origin blocked, and checks the splash, the first frame and that nothing was refused.

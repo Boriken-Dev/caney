@@ -70,7 +70,6 @@ void main() {
         isTrue,
         reason: 'flutter test runs with the windowing feature on',
       );
-      expect(windows.drawsWidgets, isTrue);
     });
 
     testWidgets(
@@ -87,11 +86,6 @@ void main() {
 
         expect(windows.windows, [window]);
         expect(seen, [1]);
-        expect(
-          window.link,
-          isNull,
-          reason: 'a window of the engine draws the content itself',
-        );
         expect(window.title, 'Fix calc');
         expect(window.size, const Size(400, 500));
         expect(window.placement, WindowPlacement.window);

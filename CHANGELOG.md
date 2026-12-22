@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   scale in Chrome and Edge. A page's own `matchMedia('(resolution: <n>dppx)')` query hears the change too, as a real one does (`change`
   on each flip of `matches`, `onchange`, `addListener`); the engine's and a page's queries are held only while they have a listener.
 - The browser tests also run on a Wasm build (`flutter build web --release --wasm`) in Chrome; their servers send `.mjs` as JavaScript.
-- `AppWindows.webFallback`, a `WebWindowFallback?` (`asked`, `engine`, `frame`, `start`, `windowing`): why a browser page's windows are
+- `AppWindows.webFallback`, a `WebWindowFallback?` (`engine`, `frame`, `start`, `windowing`): why a browser page's windows are
   not views, null where they are. `InlineWindows(webFallback:)` and `AppWindowList.webFallback` carry it for windows an app makes.
 - `tool/web/flutter_bootstrap.js` leaves `window.caneyViewsReason` and starts views by a list of engines measured to work
   (`["Chromium"]` by `navigator.userAgentData.brands`), which a page may replace with `window.caneyViewEngines`;
@@ -64,9 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Page-side shims that give a pop-up's view what the engine reads from the opener's window and document: keys re-dispatched on the
   opener, `selectionchange` forwarded, widened `instanceof` for the checked constructors, the opener's `activeElement` following
   the window focused last, and frames and visibility from a visible pop-up while the opener is hidden.
-- The fallback: `WindowLaunch` (an address query or text), `WindowLink` (`MemoryWindowLink`, and a `BroadcastChannel` link in the
-  browser), `WindowBackend` with `BackendWindows` for windows a host owns, and `CopyWindows`, a second copy of the app at a URL.
-  `WebWindowMode` chooses between them.
 - `tool/web/flutter_bootstrap.js` starts the engine in multi-view mode; `tool/browser_test` drives a real browser through typing,
   composition, Enter, arrows, Tab, a shortcut, a paste, focus switching, frames with the opener minimised, three ways a window
   ends, and a blocked pop-up; it passes in Chromium 156 on Linux and in Chrome 159 and Edge 159 on Windows.
@@ -75,6 +72,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The bootstrap no longer starts views in any browser that has `navigator.userAgentData`: it starts them in an engine on its list.
+
+### Removed
+
+- The second-copy window fallback: `WebWindowMode`, the `webMode` argument on `WindowsHost.run` and `WindowsHost.wrap`,
+  `WindowRequest.location`, `AppWindowHandle.link`, `AppWindows.drawsWidgets`, `WebWindowFallback.asked`, `WindowLaunch`,
+  `WindowLink`, `StringWindowLink`, `MemoryWindowLink`, `newWindowLinkId`, `WindowBackend`, `BackendWindows`, `BackendWindow`,
+  `CopyWindows`, `BroadcastWindowLink`, `WindowCopy`, `fallback.dart`, `web_copies.dart`, and the `?caney_windows=copies` and
+  `caney_window` address parameters (addresses carrying them are treated as ordinary addresses). Pass nothing in place of `webMode`;
+  when a browser cannot open views, `AppWindows.open` returns null (`lastRefusal`: `unavailable`) and the app shows the content
+  inline.
 
 ### Fixed
 

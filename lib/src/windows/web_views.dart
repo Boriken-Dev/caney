@@ -26,7 +26,7 @@ JSObject? get webFlutterApp {
   return app.isA<JSObject>() ? app as JSObject : null;
 }
 
-/// Why the bootstrap started no views (`asked`, `engine`, `frame`), or `views` when it did; null when it left nothing.
+/// Why the bootstrap started no views (`engine`, `frame`), or `views` when it did; null when it left nothing.
 String? get webViewsReason {
   final reason = globalContext['caneyViewsReason'];
   return reason.isA<JSString>() ? (reason as JSString).toDart : null;

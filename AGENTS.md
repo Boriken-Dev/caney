@@ -9,16 +9,14 @@ git commit. `tool/flutter.lock` names the Flutter commit it is built and tested 
 ```dart
 enum WindowPlacement { auto, window, tab, inline }
 enum WindowRefusal { inline, unavailable, blocked }
-enum WebWindowMode { auto, views, copies }
-enum WebWindowFallback { asked, engine, frame, start, windowing }
+enum WebWindowFallback { engine, frame, start, windowing }
 
 class WindowRequest {
   const WindowRequest({
-    required String kind,            // what the window shows ('run'); a second copy is told it
+    required String kind,            // what the window shows ('run')
     required String title,
     required WidgetBuilder builder,  // draws the window, in this isolate, from this app's objects
     Size size = const Size(960, 720),
-    Uri? location,                   // only a second copy of the app uses it, resolved against the page's address
     Map<String, String> args = const {},
     WindowPlacement placement = WindowPlacement.auto,
     VoidCallback? onClosed,          // once, whoever closed the window
@@ -29,7 +27,6 @@ abstract interface class AppWindows implements Listenable {
   static AppWindows of(BuildContext context);        // asserts there is one
   static AppWindows? maybeOf(BuildContext context);
   bool get available;                                // can this platform open a window of its own
-  bool get drawsWidgets;                             // false for a second copy of the app
   List<AppWindowHandle> get windows;                 // oldest first
   WindowRefusal? get lastRefusal;                    // why the last open returned null; null after one that opened
   WebWindowFallback? get webFallback;                // why a browser page's windows are not views; null where they are, and off the web
@@ -43,15 +40,14 @@ abstract interface class AppWindowHandle {
   WindowPlacement get placement;                     // window or tab: what actually opened
   String get title; Size get size;                   // Size.zero once gone
   bool get isClosed; Future<void> get closed;
-  WindowLink? get link;                              // only a second copy of the app has one
   void setTitle(String title); void setSize(Size size);
   void activate();                                   // a browser may ignore it
   void close();                                      // twice does nothing; never stops what the window showed
 }
 
 abstract final class WindowsHost {
-  static Widget wrap(Widget app, {AppWindows? windows, WebWindowMode webMode = WebWindowMode.auto});
-  static void run(Widget app, {WebWindowMode webMode = WebWindowMode.auto, MainWindow? mainWindow});
+  static Widget wrap(Widget app, {AppWindows? windows});
+  static void run(Widget app, {MainWindow? mainWindow});
 }
 class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed}); }
 ```
@@ -64,7 +60,7 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   (`ViewAnchor`), so a window's `builder` sees what is above the app and not the app's own `Theme` or `Directionality`: wrap its
   content in the app's. `run` with `mainWindow` makes the main window in Dart, as Flutter's `WindowManager` does, and exits the
   app when it closes unless `onClosed` says otherwise. `run` calls `WidgetsFlutterBinding.ensureInitialized`.
-- `wrap` disposes windows it made, and leaves one it was given. Changing `webMode` closes the windows and opens the platform's again.
+- `wrap` disposes windows it made, and leaves one it was given.
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
 ## Sign in
@@ -184,23 +180,19 @@ double contrastRatio(Color a, Color b);
 ## The web
 
 - Start the engine in multi-view mode with `tool/web/flutter_bootstrap.js` (copy it to the app's `web/`, with the files of "The page" below). It sets
-  `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`, `asked`, `engine` or `frame`).
+  `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`, `engine` or `frame`).
   It starts views only in an engine on its list: the brands `navigator.userAgentData.brands` reports, `["Chromium"]` (Chrome and Edge; the
   shims were measured in Chromium only); a page sets `window.caneyViewEngines` before the bootstrap to name others. Without the
-  bootstrap, in an engine not on the list (Firefox, Safari), or in a frame, the page is one view and `webMode` `auto` falls back to
-  `copies`. `?caney_windows=copies` asks for copies and `?caney_windows=views` for views in an engine not on the list (not in a frame).
+  bootstrap, in an engine not on the list (Firefox, Safari), or in a frame, the page is one view and `AppWindows.open` returns null
+  (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on the list (not in a frame).
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
-  - `asked`: the address (`?caney_windows=copies`), `WebWindowMode.copies` or being a second copy asked for it. Nothing to do.
-  - `engine`: the browser's engine is not on the list. The app can show content inline, accept copies, or add the engine to
+  - `engine`: the browser's engine is not on the list. The app shows content inline, or adds the engine to
     `window.caneyViewEngines` after measuring it itself.
-  - `frame`: the page is in a frame, where the shims do not apply. Copies, or inline content.
+  - `frame`: the page is in a frame, where the shims do not apply. Show content inline.
   - `start`: the engine was not started in multi-view mode: no bootstrap of caney's, or one without the check (an app's own must set
     the `caney…` values above). Copy the current bootstrap.
   - `windowing`: Flutter's windowing is not on in this web build; `flutter config --enable-windowing` and build again.
   `InlineWindows(webFallback:)` and `AppWindowList.webFallback` carry it for windows an app makes itself.
-- `WebWindowMode.views` needs Flutter's windowing on in the web build and the multi-view start; otherwise windows are
-  unavailable. `copies` opens the app again at `request.location` with a `WindowLaunch` in the address; a request with no
-  `location` cannot use it.
 - `WebWindowingOwner(ViewWindowFactory)` is Flutter's `WindowingOwner` for a browser: `WindowController` opens a pop-up (or a tab)
   and adds a view to it, a dialog, popup or tooltip controller throws `UnsupportedError`. `WindowsHost` installs it; do not.
   `ViewWindowFactory.open` returns null when the browser blocked the window and the owner throws `WindowBlockedException`.
@@ -285,43 +277,6 @@ A page built with caney copies four files from `tool/web/` to the app's `web/`: 
   (fallback fonts), so the policy must name them in the directives that load them (`script-src`, `connect-src`, `font-src`); only that the
   engine asks there is measured, not a full paint under such a policy. An app's own images, fonts and API belong in the matching
   directives. Measured in headless Chrome and Edge only.
-
-## The fallback
-
-```dart
-class WindowLaunch {
-  const WindowLaunch({required String link, required String kind, required String title, String? session, Map<String, String> args = const {}});
-  factory WindowLaunch.of(WindowRequest request, String link, {String? session});
-  Map<String, String> toQuery();  Uri applyTo(Uri location);  static WindowLaunch? fromUri(Uri uri);
-  String encode();                static WindowLaunch? decode(String text);
-}
-abstract interface class WindowLink {   // JSON objects, both ways; only the two ends know the name
-  Stream<Map<String, Object?>> get messages;  void send(Map<String, Object?> message);  Future<void> close();
-}
-abstract class StringWindowLink implements WindowLink { void write(String text); Future<void> release(); void receive(String? text); }
-final class MemoryWindowLink implements WindowLink { static (MemoryWindowLink, MemoryWindowLink) pair(); }
-String newWindowLinkId();
-
-abstract interface class WindowBackend {  // a host that owns windows: a browser extension's worker
-  String get client;                      // only 'panel' opens windows
-  Future<int> open(WindowLaunch launch, Size size);  Future<void> focus(String link);  Future<void> close(String link);
-  Stream<int> get closed;
-}
-final class BackendWindows extends AppWindowList {
-  BackendWindows(WindowBackend backend, {required WindowLink Function(String id) linkFor, String Function()? newLinkId});
-  BackendWindow? open(WindowRequest request);   // the window is made after this returns: await BackendWindow.opened
-}
-
-abstract final class WindowCopy {   // what a page that is a second copy of the app does
-  static WindowLaunch? get launch;  static WindowLink connect(WindowLaunch launch);
-  static void prepare(WindowLaunch launch);  static void closeSelf();  static bool get openerGone;
-}
-```
-
-- A second copy is the app started at an address with `caney_window=<link>` (and `caney_kind`, `caney_title`, `caney_args`,
-  `caney_session`). The app checks `WindowCopy.launch` before it starts and draws what `kind` names, with the link to its opener.
-  `BroadcastChannel` links are named `caney.window/<link>` and carry JSON text.
-- A second copy has no shared state with its opener: whatever must be shared goes over the link.
 
 ## Also public
 
