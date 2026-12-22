@@ -6,6 +6,8 @@
 /// Sign-in: [SignInScreen], one screen for every product, over callbacks and data. See `sign_in.dart`.
 ///
 /// The page: [servedBase], where the app is served from. See `web.dart`.
+///
+/// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
 export 'sign_in.dart';
@@ -19,3 +21,4 @@ export 'src/windows/view_backend.dart'
         WindowBlockedException;
 export 'src/windows/windows_host.dart';
 export 'web.dart';
+export 'window_files.dart';

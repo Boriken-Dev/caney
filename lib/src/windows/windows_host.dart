@@ -60,11 +60,13 @@ final class _WindowsHost extends StatefulWidget {
 final class _WindowsHostState extends State<_WindowsHost> {
   late AppWindows _windows;
   late bool _owned;
+  late final VoidCallback _unguard;
 
   @override
   void initState() {
     super.initState();
     _make();
+    _unguard = platform.guardDrops();
   }
 
   void _make() {
@@ -85,6 +87,7 @@ final class _WindowsHostState extends State<_WindowsHost> {
 
   @override
   void dispose() {
+    _unguard();
     if (_owned) _windows.dispose();
     super.dispose();
   }

@@ -5,6 +5,7 @@ import 'dart:js_interop_unsafe';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import '../files/listen_web.dart' show guardDocument;
 import 'view_backend.dart';
 
 // Browser windows that are views of the running app. The page's engine runs in multi-view mode (tool/web/caney_bootstrap.js).
@@ -97,7 +98,7 @@ void _define(
 }
 
 /// Whether the page left the shim [name] out: `window.caneyShimsOff` is an array naming `all`, or one of `types`, `focus`,
-/// `visibility`, `frames`, `keys`, `selection`, `clipboard` and `ratio`. For finding which shims a browser needs.
+/// `visibility`, `frames`, `keys`, `selection`, `clipboard`, `lifecycle` and `ratio`. For finding which shims a browser needs.
 bool shimOff(String name) {
   final off = globalContext['caneyShimsOff'];
   if (!off.isA<JSArray>()) return false;
@@ -118,6 +119,7 @@ final class Shims {
     if (!shimOff('visibility')) _followVisibility();
     if (!shimOff('frames')) _paintFromPopups();
     if (!shimOff('clipboard')) _clipboardFromPopups();
+    if (!shimOff('lifecycle')) _followAppFocus();
   }
 
   final _popups = <web.Window>[];
@@ -129,6 +131,12 @@ final class Shims {
   void attach(web.Window popup) {
     _popups.add(popup);
     if (!shimOff('focus')) _focus(popup.document);
+    if (!shimOff('lifecycle')) {
+      // A window that closes with the focus fires no `blur`.
+      for (final type in ['focus', 'blur', 'pagehide']) {
+        popup.addEventListener(type, ((web.Event _) => _settleAppFocus()).toJS);
+      }
+    }
     // Hardware keys: engine/keyboard_binding.dart listens on the opener's window, and a key pressed in the popup is never sent
     // there. The popup's key becomes the opener's, with what the engine reads from it, and what the framework handled comes back.
     for (final type
@@ -192,6 +200,51 @@ final class Shims {
       }).toJS,
       true.toJS,
     );
+  }
+
+  // The engine takes the app's lifecycle from the opener window's `focus` and `blur` alone (platform_dispatcher/
+  // app_lifecycle_state.dart), and the framework's FocusManager puts the primary focus away while the app is not `resumed` and
+  // gives it back only when nothing else asked for it. The opener's `blur` as a window takes the keyboard would take it from that
+  // window's field, and the opener's `focus` as the person came back through it would not return it. The app has the focus while
+  // any of its windows has: the opener's own events are held back, and the engine hears a `focus` or `blur` once the whole has changed.
+  var _appFocused = true;
+  Timer? _settling;
+
+  void _followAppFocus() {
+    _appFocused = web.document.hasFocus();
+    for (final type in ['focus', 'blur']) {
+      web.window.addEventListener(
+        type,
+        ((web.Event event) {
+          // The events of elements pass here in the capture phase; the ones this shim makes are not the browser's.
+          if (!event.isTrusted || !sameObject(event.target, web.window)) return;
+          event.stopImmediatePropagation();
+          _settleAppFocus();
+        }).toJS,
+        true.toJS,
+      );
+    }
+  }
+
+  bool get _anyFocused =>
+      web.document.hasFocus() ||
+      _live.any((popup) => popup.document.hasFocus());
+
+  // The browser moves the focus from one window to the other in two steps, so a loss is read when they are over. A gain is told
+  // at once: a hidden opener's timers are slowed, and a key pressed meanwhile would find the field without the focus.
+  void _settleAppFocus() {
+    _settling?.cancel();
+    if (_anyFocused) _tellAppFocus(true);
+    _settling = Timer(const Duration(milliseconds: 60), () {
+      _settling = null;
+      _tellAppFocus(_anyFocused);
+    });
+  }
+
+  void _tellAppFocus(bool focused) {
+    if (focused == _appFocused) return;
+    _appFocused = focused;
+    web.window.dispatchEvent(web.Event(focused ? 'focus' : 'blur'));
   }
 
   // The engine's `isA<DomKeyboardEvent>` and the like (text_editing/text_editing.dart `Enter`, composition_aware_mixin.dart,
@@ -645,7 +698,8 @@ final class WindowRatio {
   // The window is in use from its first focus or pointer press, whichever the browser reports.
   void _track(web.Window window) {
     final use = ((web.Event _) => _use(window)).toJS;
-    window.addEventListener('focus', use);
+    // Capturing: the opener's own `focus` is held back from the listeners after this one (`Shims._followAppFocus`).
+    window.addEventListener('focus', use, true.toJS);
     window.addEventListener('pointerdown', use, true.toJS);
     window.document.addEventListener('focusin', use, true.toJS);
   }
@@ -685,6 +739,7 @@ final class _BrowserWindow implements ViewWindowBackend {
     required this.popup,
     required this.viewId,
     required this.spec,
+    required this.unguard,
   }) {
     // A window the person closes says `pagehide` and nothing else reaches the page; the poll catches a window that went without it.
     popup.addEventListener('pagehide', ((web.Event _) => _requestClose()).toJS);
@@ -699,6 +754,9 @@ final class _BrowserWindow implements ViewWindowBackend {
   final BrowserViewWindows owner;
   final web.Window popup;
   final ViewWindowSpec spec;
+
+  /// Lets go of the answer to a drag of files over the window's document.
+  final VoidCallback unguard;
   @override
   final int viewId;
   late final Timer _poll;
@@ -773,6 +831,7 @@ final class _BrowserWindow implements ViewWindowBackend {
     if (_gone) return;
     _gone = true;
     _poll.cancel();
+    unguard();
     if (closePopup && !popup.closed) popup.close();
     owner._release(this);
   }
@@ -812,6 +871,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
     final features = spec.tab
         ? ''
         : 'popup=yes,width=${spec.size.width.round()},height=${spec.size.height.round()}';
+    final shims = _shims;
     final popup = web.window.open('', 'caney-window-${_next++}', features);
     // A blocker may hand back a window it has already closed.
     if (popup == null || popup.closed) return null;
@@ -825,7 +885,9 @@ final class BrowserViewWindows implements ViewWindowFactory {
     final host = document.createElement('div') as web.HTMLElement;
     host.style.cssText = 'position:absolute;inset:0';
     body.append(host);
-    _shims.attach(popup);
+    // From the moment the window is there, a file dragged over it is answered, whether or not an area is drawn in it.
+    final unguard = guardDocument(document);
+    shims.attach(popup);
     _ratio?.attach(popup);
     final viewId = (app.callMethod(
       'addView'.toJS,
@@ -836,6 +898,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
       popup: popup,
       viewId: viewId,
       spec: spec,
+      unguard: unguard,
     );
     _open.add(window);
     return window;

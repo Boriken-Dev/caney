@@ -90,3 +90,9 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node views_reason.mjs
+      - name: Drop, paste, pick, open a link and save from the page and from a window
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node window_files.mjs

@@ -1,7 +1,7 @@
 # caney: API header
 
-The shared Flutter app framework of Boriken Dev: multiple windows and a sign-in screen, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone) or `package:caney/sign_in.dart` (the sign-in screen alone). Flutter `main` with windowing on; not on pub.dev, depend on a
+The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen and files and links from any window, one package. Import `package:caney/caney.dart` (everything),
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone) or `package:caney/window_files.dart` (files and links alone). Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -61,6 +61,7 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   content in the app's. `run` with `mainWindow` makes the main window in Dart, as Flutter's `WindowManager` does, and exits the
   app when it closes unless `onClosed` says otherwise. `run` calls `WidgetsFlutterBinding.ensureInitialized`.
 - `wrap` disposes windows it made, and leaves one it was given.
+- `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
 ## Sign in
@@ -236,6 +237,101 @@ class SignInFlow extends StatefulWidget {
 - Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
   `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
 
+## Files and links
+
+`package:caney/window_files.dart` (also in `caney.dart`): take files dropped or pasted, ask for files, open a link and save a file, from the page
+and from every window of the app. Each works through the window of the widget it is given, which in a browser is the window the person's click
+was in: a browser opens a tab or a chooser only for the window that has the click, and `url_launcher` and the usual file pickers use the page's.
+
+```dart
+abstract interface class WindowFile {                    // a file the person gave; read when asked, never before
+  String get name;  String? get mimeType;  int? get size;
+  String? get path;                                      // on a desktop; null in a browser
+  Future<Uint8List> readAsBytes();
+}
+
+class FileDropArea extends StatefulWidget {
+  const FileDropArea({required void Function(List<WindowFile> files) onFiles, bool enabled = true,
+      Widget Function(BuildContext, bool over, Widget child)? builder, required Widget child});
+}
+class FilePasteArea extends StatefulWidget {
+  const FilePasteArea({required void Function(List<WindowFile> files) onFiles, bool enabled = true, bool alsoWithText = false, required Widget child});
+}
+
+Future<PickAnswer> pickFiles(BuildContext context, {bool multiple = true, List<String> accept = const []});
+Future<bool> openLink(BuildContext context, Uri address);            // true: asked for; false: refused, so show the address
+Future<bool> openLinkWhen(BuildContext context, Future<Uri> address);  // for an address not known yet at the click
+Future<SaveAnswer> saveFile(BuildContext context, {required String name, required Uint8List bytes, String? mimeType, String? folder});
+sealed class PickAnswer {}   // PickedFiles(files), PickCancelled(), PickRefused()
+sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
+```
+
+- **Where an area listens.** In the document of the window its view is drawn in (`View.maybeOf(context)`; the page's when there is no view), looked
+  up again when the widget moves between the page and a window: the old document's listener goes and the new one's comes. One pair of drag
+  listeners and one paste listener answer for all the areas of a document, and let go of it when none is left.
+- **A drop goes to what the person sees.** Flutter's hit test at the point, in that view, decides: the innermost `FileDropArea` on the path takes
+  it, so a tab kept under `Offstage`, a place under a dialog and one scrolled out of sight take nothing. The area counts wherever its box is
+  (`MetaData`, translucent). `builder` is told whether a drag of files is over the area. Each file goes to one place only.
+- **A file dropped anywhere else never opens in the browser.** `WindowsHost` (`wrap` and `run`) answers every drag of files over the page's document
+  from the first build, and over each undocked window's document from the moment the window exists, whether or not an area is drawn there: the
+  drag is cancelled and its drop effect is `none` (the browser shows that it cannot be dropped), the drop is cancelled and given to no one. A
+  drag with no files in it (text dragged inside a field) is the browser's own. The listeners go with the window.
+- **A paste goes to the innermost `FilePasteArea` that has the focus**, and to none when nobody has. Only the `paste` event is read, never the
+  clipboard by itself (a browser may ask the person first, and that question was seen to hang in an undocked Firefox window): a paste button
+  stays the app's. A paste of files alone is given and cancelled, so nothing goes into the field. A paste that carries text (a non-empty
+  `text/plain`) as well is the field's: the text goes in, and the files are given only with `alsoWithText` (cells copied from a spreadsheet carry
+  a picture of themselves nobody asked for; a message box may want the picture beside the text). A paste of text alone is left alone.
+- **No wait without end.** A browser that refuses a chooser says nothing, so `pickFiles` first asks `navigator.userActivation` whether the click
+  still counts and answers `PickRefused` at once when it does not. Called later than the click, each call works while the browser still counts it
+  (a few seconds, its own rule) and answers "refused" (`false`, `PickRefused`) once it does not. `pickFiles` builds an `<input type="file">` in
+  the view's document with `multiple` and `accept` as given; it answers `PickCancelled` on the input's `cancel` event, on a change with no file, and when the window closes before an answer.
+- **`openLink`** takes `http`, `https` and `mailto`; anything else is an `ArgumentError`, thrown by the call itself. In a browser it clicks, in the
+  view's document, a link with `target="_blank"` and `rel="noopener"` (a `mailto` link has no target). `true` means the click still counted and
+  the tab was asked for; with `noopener` a browser answers the same whether it opened one or not, so nothing says it was seen to open.
+- **`openLinkWhen`** is for an address that comes after the click. In a browser it opens an empty tab in the click itself, cuts its `opener`, and
+  sends it to the address when that arrives: opened after an `await`, a browser takes it for a pop-up nobody asked for. A future that fails closes
+  the tab and its error reaches the caller; an address that is not allowed closes it too and is an `ArgumentError`; a window the person closed
+  meanwhile closes it. A tab the person closed gets nothing and the result is `false`. Without a click that counts it is `false` at once, and
+  nobody awaits the future but the caller. A `mailto` address closes the tab and goes to the mail program.
+- **`saveFile`** takes a file name and nothing with a place in it: an empty name, `.`, `..`, a `/`, a `\`, a `:` or a control character is an
+  `ArgumentError`, on every platform. In a browser the bytes are downloaded through a link with `download` in the view's document;
+  `Saved.path` is null because a browser says neither where nor whether the person kept it (`SaveRefused` when the document has no body).
+- **Desktop.** `pickFiles` and `saveFile` are `file_selector` (1.0.0 and later), `openLink` and `openLinkWhen` are `url_launcher` (6.2.0 and
+  later; 6.3.3 with web 2.4.3, windows 3.1.6, macos 3.2.6, linux 3.2.3 and platform interface 2.3.2 is accepted). A `WindowFile` has its `path` and
+  its `size` is read from the file system when the object is made; `mimeType` is null. `accept` is one type group: `.pdf` an extension, `image/*`,
+  `audio/*` and `video/*` the media type plus the extensions and type identifier of the wildcard, any other `type/subtype` a media type (which
+  Windows and macOS do not filter by). Without `folder`, `saveFile` asks (`SaveCancelled` when the person closes the dialog, `SaveRefused` on a
+  platform with no save dialog) and writes where the person chose. With `folder` it saves there without asking, makes the folder if it is not
+  there, and never writes over a file that is there: the new one is `name (2).ext`, `name (3).ext`, taken with an exclusive create so that two
+  saves at once do not meet; `Saved.path` is where it went. A failed write throws a `FileSystemException`. `openLinkWhen` awaits the address and
+  then opens it; a desktop has no pop-up rule. The dialog's owner window and the program that opens an address are the platform's choice.
+- **`FileDropArea` does nothing on a desktop, and `FilePasteArea` does nothing there at first.** Measured on Windows 11 (Arm64) with `desktop_drop`
+  0.8.4 and Flutter's windowing: the plug-in registers an `IDropTarget` (`RegisterDragDrop`) on the one `FLUTTERVIEW` window its registrar names,
+  the first window's. In an app of two windows the second window, its `FLUTTER_HOST_WINDOW` and its `FLUTTERVIEW`, has none, so the system has no
+  target to drop on. And the plug-in's one channel carries no view id: a drop on the first window was told to the `DropTarget` widget in the
+  second window as well. The drop was made as the system makes it, by calling `IDropTarget`'s `DragEnter`, `DragOver` and `Drop` in the
+  process on the interface found as the window's `OleDropTargetInterface` property, with a shell data object that holds a file (a real drag
+  with the mouse was not made). So `desktop_drop` is not a dependency, and the area draws its child. `tool/desktop_test/app` is a small
+  Windows app of two windows that draws the calls (`flutter build windows` builds it).
+- **Cost of the two packages.** Measured on the web test app (`flutter build web --release`): `main.dart.js` 1,842,808 to 1,844,959 bytes
+  (+2,151) and the licence list `assets/NOTICES` 1,384,177 to 1,397,543 bytes (+13,166, +249 lines), which now names `cross_file`,
+  `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
+  includes `file_selector_web` and `url_launcher_web` whether or not the app calls them); the licences are the Flutter team's BSD-3-Clause.
+  Every app that depends on caney gets them, on every platform.
+- **Measured** with `tool/browser_test/window_files.mjs` (66 cases in Chrome 159 and Edge 159; 62 in Firefox 162.0.2, 4 not measurable), each in the page
+  and in an undocked window, the app drawn by `tool/browser_test/app` with `?files`. What is the browser's own and what the test makes:
+  over the DevTools protocol the drop is the browser's own drag input (`Input.dispatchDragEvent`); over WebDriver BiDi there is none, so the
+  test makes `dragenter`, `dragover` and `drop` events with a `DataTransfer` that holds the files, which is weaker (a browser opens nothing for
+  such events, so "the file does not open" is read from the events' `defaultPrevented`, and the drop effect from the drag's data). Every paste is an
+  event made by the test, and the chooser's cancel over the DevTools protocol is a `cancel` event made by the test. Firefox cancels the input as
+  WebDriver takes its dialog, before the driver sets the files, so a chosen file cannot be told from a cancel there: the four "chosen" cases are
+  not measurable, and "called later" is measured by the chooser opening. Clicks are the browser's own pointer input. Not measured: a real
+  clipboard in Chromium and Firefox (a person's paste of a picture), a real drag from the operating system into Firefox, a page in a frame.
+  In Safari 18.6 on macOS 15.7, by hand-written calls to its driver, from the page and from a window: `openLink` and `openLinkWhen` open the
+  tab, whose page has no `opener`; a file on the system clipboard pasted with Cmd+V reaches the area, also when the clipboard holds the
+  file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`. Not measured in
+  Chrome and Firefox on a Mac: whether they give that name as text, which would make it a paste of text and files.
+
 ## The web
 
 - Start the engine in multi-view mode with `tool/web/caney_bootstrap.js` (loaded before `flutter_bootstrap.js` in `index.html`;
@@ -249,16 +345,19 @@ class SignInFlow extends StatefulWidget {
     what caney sets itself.
   - `engineFiles: "build" | "cdn"`: where the engine's own files come from, `"build"` by default (see Engine files); another value is an
     `Error` naming it. `config` goes over either.
-  - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko"]`: Chromium by
+  - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko", "WebKit"]`: Chromium by
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
-    — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS).
+    — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS —
+    and WebKit by `typeof window.safari === "object" && typeof window.GestureEvent === "function" && typeof window.TouchEvent === "undefined"
+    && navigator.maxTouchPoints === 0`: Safari on a Mac; false in Chrome, Edge and Firefox on Windows (measured),
+    and an iPhone or iPad browser has `TouchEvent` and touch points, so it should not match: iOS was not measured).
   The promise resolves when the app's view is added and rejects with what failed in the chain `caneyStart` waits on itself: the check of
   the options, the loader, `initializeEngine`, `runApp`, `addView`. It also dispatches `caney-load` with `detail` `failed`, which the splash
   shows, and logs nothing: an app that ignores the promise gets the browser's one report of an unhandled rejection, and one that handles
   it, none. What other scripts do (`error`, `unhandledrejection` on the window) is not the app's and is not watched. A script that fails
   to load never reaches the chain: the loader puts no error handler on its script tag, so a missing `main.dart.js` leaves it unsettled
   (the splash's slow state covers it); a missing CanvasKit file rejects `initializeEngine` and fails the start.
-  Without `caneyStart`, in an engine not on the list (Safari), in a frame, or when `viewsReason` returns a reason, the page is one
+  Without `caneyStart`, in an engine not on the list (a browser on iOS or iPadOS), in a frame, or when `viewsReason` returns a reason, the page is one
   view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
   the list (not in a frame, and not past `viewsReason`).
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
@@ -280,7 +379,12 @@ class SignInFlow extends StatefulWidget {
   `HTMLInputElement` and `HTMLTextAreaElement`, the opener's `activeElement` following the window focused last,
   `visibilityState` and `requestAnimationFrame` served from a visible pop-up while the opener is hidden, and `navigator.clipboard`
   `readText`/`writeText` calls refused with `NotAllowedError` retried from the focused activated pop-up (for Firefox, which requires
-  transient user activation in the calling document).
+  transient user activation in the calling document), and the app's focus: the engine takes the app's lifecycle from the opener window's
+  `focus` and `blur` alone, and the framework puts the primary focus away while the app is not resumed, so the opener's `blur` as a
+  pop-up is used and its `focus` as the person comes back would leave the pop-up's field without the keyboard until it is clicked again.
+  Once a pop-up has been opened, the opener's own `focus` and `blur` are held back, from an app's own listeners on `window` too, and
+  one is dispatched there when a window of the app has the focus again (at once) or none has it any more (60 ms after the browser moved
+  it): the `lifecycle` shim.
 - Device pixel ratio (`WindowRatio`, installed by `WindowsHost.run` before the page's view exists): the engine keeps one ratio for the whole
   page (it reads the opener's `window.devicePixelRatio` for every view, and hears a change through `matchMedia('(resolution: <n>dppx)')`
   on the opener), so a view cannot have its own. The page's ratio is that of **the window in use**: the opener or the pop-up last
@@ -306,13 +410,28 @@ class SignInFlow extends StatefulWidget {
   Edge 159: 34, 7 and 6). Nothing was found not to work. Windows and documents are compared as JavaScript objects (`===`, `sameObject`), so
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
-- Measured with `tool/browser_test` (headless):
-  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 39 of 39, `views_reason.mjs` 9 of 9, `first_paint.mjs`
+- Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (1 needs a focus event, which a headless Chromium does not fire), `views_reason.mjs` 10 of 10, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
-  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 36 of 36 measurable cases pass, 3 IME
-    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 9 of 9; `first_paint.mjs`
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 38 of 38 measurable cases pass, 3 IME
+    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 10 of 10; `first_paint.mjs`
     6 of 6).
-  - WebKit (Safari, and all iOS browsers): not measured; stopped by `engine` in `viewsReason`.
+    A field that gets the focus back after the person was in the other window has its whole text selected in Firefox, so the next key
+    replaces the text (the case asks only that the key arrives); not fixed.
+  - WebKit: Safari 18.6 on macOS 15.7 (x86_64, a virtual machine with no Metal), headed, driven through `safaridriver` from a script
+    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 25 of 25 measurable cases pass, 16 are not
+    measurable (3 input method composition, which WebDriver classic has no command for: an Option+E key reaches the page as the plain
+    character "´" with no composition event; 12 another device pixel ratio, which cannot be emulated; 1 a pop-up with no click behind
+    it, since `window.open` opens a window under automation, on a page with no caney as well); `views_reason.mjs` 8 of 8 measurable
+    (2 need a console stream); `first_paint.mjs` 1 of 1 measurable (5 need a preload script or request interception). With one shim left
+    out at a time, a case fails without: `keys` (Ctrl+K, Tab, and a copy key the framework handles), `types` (Enter), `selection`
+    (the caret after Left), `focus` (typing in a window after the other was used), `visibility` or `frames` (the app's frames with
+    the opener minimized: each alone stops them), `lifecycle` (typing in a window with no click after the person was in the other
+    window). Without `clipboard` 25 of 25 still pass: Safari does not need that shim. With all left out 16 pass and 9 fail.
+    `writeText` works in Safari inside a click; a script's `readText` of text another document wrote waits on a prompt of Safari's own
+    that no driver answers (paste keys worked, with text from another program too). Not measured: iOS and iPadOS (every browser there
+    is WebKit; an iPhone or iPad has touch events, which the bootstrap's test for Safari requires absent), a real second screen, an
+    input method, and Safari outside automation (its own setting for pop-ups).
   - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its
     pop-up blocker on: a `window.open` with no click behind it returns null, one in a click on the same document opens a window).
     The three browsers gave the same table. A `window.open`, a link with `target="_blank" rel="noopener"`, a download of a blob link and an
@@ -326,10 +445,11 @@ class SignInFlow extends StatefulWidget {
     A call that needs a click is the click's document's: the click in a pop-up's view gives its own window the activation, not the
     page's, so `window.open`, a `target="_blank"` link or a file chooser made on the page's own window or document from there is refused.
     Downloads begin either way. Not measured: a real person's blocker settings, a second download in a row (a browser may ask), WebKit.
-  A headless browser reports every window focused, so the focus cases do not show whether an engine needs the focus shim, and
-  fires no focus event on `bringToFront`, so the tests press the pointer in a window to make it the one in use. Reading text copied
+  A headless Chromium or Firefox reports every window focused and fires no focus event on `bringToFront`, so the focus cases do not show
+  whether those need the focus and lifecycle shims, and the tests press the pointer in a window to make it the one in use (Safari ran
+  headed: its windows were really activated and deactivated). Reading text copied
   on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
-  run cannot answer). Also not measured: a headed run (`document.hasFocus`), IME composition in Firefox, a real screen of another scale
+  run cannot answer). Also not measured: a headed run of Chromium or Firefox (`document.hasFocus`), IME composition in Firefox and Safari, a real screen of another scale
   (the scale is emulated).
 
 ## The page
@@ -408,5 +528,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - `flutter test` runs with windowing on only when `FLUTTER_WINDOWING=true` (or `flutter config --enable-windowing`) is set.
 - A call that needs the person's click (`window.open`, a link with `target="_blank"`, a file chooser) from a view in a browser window is made
   on that view's own window and document (`viewDocument(context)`, its `defaultView`), not on the page's own (`window`, `document`).
+- What a window's document gives is of that window's own classes: cast it plainly (`as web.Node`), never `isA<web.Node>()`, which is false for it.
+- A paste or a drag target is dispatched on a node of the document it is made in; the opener's `document.activeElement` follows the window focused last (a shim), so a test that dispatches on it may reach a pop-up.
 - A window's `builder` runs in the window's own view, below the app's `ViewAnchor`: it sees what is above the app (`AppWindows`),
   not the app's own `MaterialApp` or `WidgetsApp`.

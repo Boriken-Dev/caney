@@ -156,10 +156,38 @@ class Page {
     await this.call("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: scale, mobile: false });
   }
 
-  /** Counts (in `browser.choosers`) the file choosers the page opens, without showing one. */
+  /**
+   * Counts (in `browser.choosers`) the file choosers the page opens, without showing one, and answers each as
+   * `browser.chooserAnswer` says: `{ files: [paths] }` sets them on the input, `"cancel"` fires its `cancel` event (the protocol has
+   * no way to close a chooser, so that event is made by the test).
+   */
   async watchFileChoosers() {
-    this.session.on("Page.fileChooserOpened", () => this.browser.choosers++);
+    this.session.on("Page.fileChooserOpened", (event) => {
+      this.browser.choosers++;
+      this.answerChooser(event).catch(() => {});
+    });
     await this.call("Page.setInterceptFileChooserDialog", { enabled: true });
+  }
+
+  async answerChooser(event) {
+    const answer = this.browser.chooserAnswer;
+    if (answer?.files) {
+      await this.call("DOM.setFileInputFiles", { files: answer.files, backendNodeId: event.backendNodeId });
+    } else if (answer === "cancel") {
+      const { object } = await this.call("DOM.resolveNode", { backendNodeId: event.backendNodeId });
+      await this.call("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: "function () { this.dispatchEvent(new Event('cancel')); }" });
+    }
+  }
+
+  /** Whether a drag of files is the browser's own input (it is not where the protocol has none). */
+  get realDrag() {
+    return true;
+  }
+
+  /** One step of a drag of [files] (`{ path }`) at [x], [y] of the viewport: [type] is "enter", "over", "drop" or "cancel". */
+  async drag(type, x, y, files) {
+    const kind = { enter: "dragEnter", over: "dragOver", drop: "drop", cancel: "dragCancel" }[type];
+    await this.call("Input.dispatchDragEvent", { type: kind, x, y, data: { items: [], files: files.map((file) => file.path), dragOperationsMask: 1 } });
   }
 
   /** Runs [source] in every document of the page before its own script. */
@@ -191,6 +219,7 @@ class Browser {
     this.pages = new Map();
     this.downloads = [];
     this.choosers = 0;
+    this.chooserAnswer = null;
   }
 
   /** The pages open now, as `{ id, url }`. */
