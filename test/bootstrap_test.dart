@@ -152,6 +152,25 @@ void main() {
       );
     });
 
+    test('says so when the start is slow or failed, with the app\'s words', () {
+      final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
+      expect(shared, contains('"failed"'));
+      expect(shared, isNot(contains('unhandledrejection')));
+      expect(shared, isNot(contains("addEventListener('error'")));
+      expect(shared, isNot(contains('console.')));
+      for (final name in ['slow', 'failed', 'reload']) {
+        expect(script, contains('data-text-'), reason: name);
+        expect(script, contains('"$name"'), reason: name);
+      }
+      expect(script, contains('data-slow-seconds'));
+      expect(script, contains('location.reload'));
+      expect(script, isNot(contains('innerHTML')));
+      expect(script, isNot(contains('eval(')));
+      expect(style, contains('data-state="failed"'));
+      expect(page, contains('data-text-failed'));
+      expect(page, contains('data-slow-seconds'));
+    });
+
     test('follows the colour scheme and the reduced-motion setting', () {
       expect(style, contains('prefers-color-scheme: dark'));
       expect(style, contains('prefers-reduced-motion: reduce'));

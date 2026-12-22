@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A page that cannot start says so. `caneyStart(options)` returns a promise that rejects with what failed in the chain it waits on (the
+  options, the loader, `initializeEngine`, `runApp`, `addView`) and dispatches `caney-load` with `detail` `failed`; it logs nothing, and
+  other scripts' failures are not its concern. The splash shows `data-text-failed` and a button with the words of `data-text-reload` that
+  loads the page again, with the bar gone; when nothing has arrived for `data-slow-seconds` (20, 0 for never) it shows
+  `data-text-slow` and the same button, and both go when the start goes on. A missing `main.dart.js` leaves the loader unsettled, so it
+  is only slow. `tool/browser_test/start_failure.mjs` runs the cases in Chrome, Edge and Firefox.
 - `WebWindowFallback.app`: returned when the app's `viewsReason` option refuses views on the page (such as `"app"`).
 - `viewDocument(BuildContext)` in `package:caney/web.dart`: returns the `ownerDocument` of the view's host element on the web, or null
   off the web.

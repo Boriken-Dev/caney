@@ -182,8 +182,8 @@ double contrastRatio(Color a, Color b);
 - Start the engine in multi-view mode with `tool/web/caney_bootstrap.js` (loaded before `flutter_bootstrap.js` in `index.html`;
   copied with `dart run caney:web`) and call `caneyStart(options)` from `flutter_bootstrap.js`. It defines `window.caneyStart`
   alone and sets `window.caneyMultiView`, `caneyApp` (the engine's `FlutterApp`), `caneyMainView` and `caneyViewsReason` (`views`,
-  `engine`, `frame`, `app`, or another reason from `viewsReason`). `caneyStart(options)` takes optional fields and throws an `Error`
-  naming any unknown option:
+  `engine`, `frame`, `app`, or another reason from `viewsReason`). `caneyStart(options)` takes optional fields and returns a promise (below); an unknown
+  option rejects it with an `Error` naming the option:
   - `viewsReason: () => string | null`: asked before caney's own checks; a reason means no views, null leaves the decision to them.
     `?caney_windows=views` does not pass over it.
   - `config: { ... }`: what the engine's loader and `initializeEngine` take (`canvasKitBaseUrl`, `fontFallbackBaseUrl`, ...), over
@@ -193,6 +193,12 @@ double contrastRatio(Color a, Color b);
   - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko"]`: Chromium by
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
     — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS).
+  The promise resolves when the app's view is added and rejects with what failed in the chain `caneyStart` waits on itself: the check of
+  the options, the loader, `initializeEngine`, `runApp`, `addView`. It also dispatches `caney-load` with `detail` `failed`, which the splash
+  shows, and logs nothing: an app that ignores the promise gets the browser's one report of an unhandled rejection, and one that handles
+  it, none. What other scripts do (`error`, `unhandledrejection` on the window) is not the app's and is not watched. A script that fails
+  to load never reaches the chain: the loader puts no error handler on its script tag, so a missing `main.dart.js` leaves it unsettled
+  (the splash's slow state covers it); a missing CanvasKit file rejects `initializeEngine` and fails the start.
   Without `caneyStart`, in an engine not on the list (Safari), in a frame, or when `viewsReason` returns a reason, the page is one
   view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
   the list (not in a frame, and not past `viewsReason`).
@@ -271,8 +277,18 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 - **Progress.** The hint steps through the stages the loader reports: the app's script has arrived (40%), the engine runs (70%), the app's
   `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
   not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches
-  `caney-load` on the `window` with `detail` `script`, `engine` or `app`; the splash's `data-text-script`, `data-text-engine` and
+  `caney-load` on the `window` with `detail` `script`, `engine`, `app` or `failed`; the splash's `data-text-script`, `data-text-engine` and
   `data-text-app` attributes are the words shown at each (the block's own text before the first).
+- **Slow and failed.** On `failed` the splash sets `data-state="failed"` and shows the words of `data-text-failed` ("The app could not start.")
+  in its live region, drops the bar and shows a button with the words of `data-text-reload` ("Reload") that loads the page again; the
+  button takes the keyboard's focus only if nothing else of the page has it. When nothing has arrived for `data-slow-seconds` (20 by
+  default, 0 for never; each stage the bootstrap reports starts the count again) it sets `data-state="slow"` and shows the words of
+  `data-text-slow` ("The app is taking longer than usual to start.") and the same button; the bar stays, and both go, with the stage's
+  words back, when the start goes on. Slow is not a failure and stops nothing. `caney_splash.js` makes the button
+  (`.caney-splash-reload`); the words are the app's attributes, plain English where it gives none. Measured with
+  `tool/browser_test/start_failure.mjs` (15 cases) in Chrome 159, Edge 159 and Firefox 162.0.2: a missing CanvasKit file fails the start
+  and the splash says so; a missing or held-back `main.dart.js` is only slow; another script's unhandled rejection or error shows
+  nothing. Not measured: WebGL refused, `main()` throwing before the first frame.
 - **Engine files.** The bootstrap gives the loader and `initializeEngine` `canvasKitBaseUrl` = `canvaskit/` and `fontFallbackBaseUrl` =
   `assets/fonts/fallback/`, each resolved against `document.baseURI`, so under `<base href="/app/">` they are `/app/canvaskit/` and
   `/app/assets/fonts/fallback/`. Flutter's own CDN defaults (Google's) are opt-in: `caneyStart({ engineFiles: "cdn" })`. `"build"`, or no option, is the build's

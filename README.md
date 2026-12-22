@@ -42,7 +42,7 @@ dependencies:
 
 A web build copies `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into the app's `web/` folder with
 `dart run caney:web` (`--check` to verify), loads `caney_bootstrap.js` before `flutter_bootstrap.js` in `index.html`, and calls
-`caneyStart()` from `flutter_bootstrap.js` (with optional `viewsReason`, `config`, `engines` and `engineFiles`: `"build"`, the default, or `"cdn"` for Flutter's own CDNs). It starts views in Chromium (Chrome
+`caneyStart()` from `flutter_bootstrap.js` (with optional `viewsReason`, `config`, `engines` and `engineFiles`: `"build"`, the default, or `"cdn"` for Flutter's own CDNs). It returns a promise that rejects when the start fails, and the splash then says so with a button that loads the page again; it does the same, without stopping, when nothing arrives for `data-slow-seconds`. It starts views in Chromium (Chrome
 and Edge) and Gecko (Firefox), the engines measured to work; in another browser (Safari), in a frame, or when `viewsReason` returns
 a reason, `open` returns null (`lastRefusal` `unavailable`), the content stays in the page, and `AppWindows.webFallback` says why.
 A window draws at the pixel ratio of its own screen while it is the one in use.
@@ -135,11 +135,13 @@ composing and pressing keys in a window that is another view of the app:
 cd tool/browser_test/app && flutter build web --release
 cd .. && CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node popup_view.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node start_failure.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
 CANEY_DRIVER=bidi CANEY_BROWSER=path/to/firefox CANEY_PAGE=app/build/web node popup_view.mjs
 ```
 
-`views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
+`start_failure.mjs` starts the page with a file missing or held back, an unknown option, another script's failure and the app's own words, and
+reads what the splash shows (the failed or slow words and the reload button). `views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
 bootstrap), reads the reason the page and the app give, and checks `open` returns null and opens no window when views are unavailable. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and checks the canvas has one pixel per device pixel and that input lands in the right place.
 
 `first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every
