@@ -156,7 +156,7 @@ void main() {
     'the shell imports only Flutter, material_ui and caney\'s look and windows',
     () {
       final allowed = RegExp(
-        r"^import '(dart:[a-z_]+|package:(flutter|material_ui|caney)/[^']*|\.\.?/[^']*)'",
+        r"^import '(dart:[a-z_]+|package:(flutter|material_ui|caney)/[^']*|[^:']+)'",
       );
       for (final file in Directory('lib/src/shell').listSync(recursive: true)) {
         if (file is! File || !file.path.endsWith('.dart')) continue;
