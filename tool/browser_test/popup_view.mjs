@@ -7,8 +7,11 @@
 //    three ways a window ends (the person closes it, the app closes it, the opener closes), and a window the browser refuses to
 //    open, which falls back inline.
 //
-//   cd app && flutter build web --release --no-web-resources-cdn
+//   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node popup_view.mjs
+//
+// The page takes its fallback fonts from the CDN (`caney-engine-source`), since the build has none and the IME and paste items type
+// Japanese glyphs the app's own font lacks.
 //
 // `CANEY_OUT` writes the results as JSON. The exit code is 1 when any item failed.
 import { spawn } from "node:child_process";
@@ -35,7 +38,7 @@ const server = http.createServer((request, response) => {
     return;
   }
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
-  response.end(body);
+  response.end(name === "index.html" ? Buffer.from(body.toString("utf8").replace("<head>", '<head><meta name="caney-engine-source" content="cdn">')) : body);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;

@@ -9,6 +9,7 @@ export class Session {
     this.socket = new WebSocket(url);
     this.pending = new Map();
     this.logs = [];
+    this.handlers = new Map();
     this.next = 1;
     this.opened = new Promise((resolve, reject) => {
       this.socket.onopen = resolve;
@@ -23,12 +24,17 @@ export class Session {
       const message = JSON.parse(event.data);
       if (message.method === "Runtime.consoleAPICalled") this.logs.push(`${message.params.type}: ${message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ")}`);
       if (message.method === "Runtime.exceptionThrown") this.logs.push(`exception: ${message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text}`);
+      if (message.method) this.handlers.get(message.method)?.(message.params);
       const waiting = this.pending.get(message.id);
       if (!waiting) return;
       this.pending.delete(message.id);
       if (message.error) waiting.reject(new Error(message.error.message));
       else waiting.resolve(message.result);
     };
+  }
+  /** Runs [handler] with the parameters of each event named [method]. */
+  on(method, handler) {
+    this.handlers.set(method, handler);
   }
   async call(method, params = {}) {
     last = `${method} ${String(params.expression ?? "").slice(0, 120)}`;
