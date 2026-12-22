@@ -112,6 +112,8 @@ async function runBrowser(name, items) {
   });
   await sleep(1500);
 
+  /** Calls a function of the app's probe from the window in use: a call made through the opener makes WebDriver bring the opener's window to the front, which takes the keyboard from the window the keys are for. */
+  const probe = (call) => (driver === "webdriver" && context.activePage && context.activePage !== opener ? context.activePage.run(`window.opener.${call}`) : opener.run(`window.${call}`));
   const state = async () => {
     if (driver === "webdriver" && context.activePage && context.activePage !== opener) {
       return JSON.parse(await context.activePage.run("window.opener.probeState()"));
@@ -172,7 +174,7 @@ async function runBrowser(name, items) {
     }
   };
 
-  const context = { opener, activePage: opener, browser: chrome, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
+  const context = { probe, opener, activePage: opener, browser: chrome, targets, attach, state, click, center, front, ids, modifierKey, named, typeAscii, withDiag, check, waitFor, same, sleep, popup: undefined, popupId: undefined, ownId: undefined };
 
   /** Clicks "open" in the opener's own view and waits for the window's target and the view drawn in it. */
   context.openPopup = async () => {
@@ -272,7 +274,7 @@ async function allowed(c) {
   });
 
   await check("Enter: the field's submit action fires once", async () => {
-    await opener.run("window.probeReset()");
+    await c.probe("probeReset()");
     await modifierKey(c.popup, named.Enter);
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].submitted, 1, "submitted"));
   });
@@ -326,7 +328,7 @@ async function allowed(c) {
     await sleep(300);
     await c.popup.insertText("か");
     await sleep(300);
-    await opener.run("window.probeReset()");
+    await c.probe("probeReset()");
     await modifierKey(c.popup, named.Enter);
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].submitted, 1, "submitted after the composition"));
   });
@@ -368,7 +370,10 @@ async function allowed(c) {
     await page.run("navigator.clipboard.writeText('before the copy')", { gesture: true });
     await modifierKey(page, c.named.C);
     await sleep(500);
-    await withDiag(page, async () => same(await page.run("navigator.clipboard.readText()", { gesture: true }), text, "the clipboard after the copy key of the field that copies for itself"));
+    // Safari asks the person to allow a read of text another document wrote (a prompt no driver answers): where the browser can
+    // read the system clipboard itself, it does.
+    const read = chrome.readClipboard ? () => chrome.readClipboard() : () => page.run("navigator.clipboard.readText()", { gesture: true });
+    await withDiag(page, async () => same(await read(), text, "the clipboard after the copy key of the field that copies for itself"));
   }
 
   await check("clipboard: a copy key the app handles itself puts the field's text on the clipboard", () => copyOnce(c.popup, c.popupId));
@@ -396,6 +401,37 @@ async function allowed(c) {
       same(now.views[c.popupId].a, before + "z", "the window's field after typing there");
       same(now.views[c.ownId].a, "q", "the opener's field is left alone");
     });
+  });
+
+  // A person who goes to the other window and comes back finds the cursor where it was: the field keeps the keyboard with no click.
+  await check("focus and blur: back in a window after the other one was used, typing reaches the field it had, with no click", async () => {
+    await front(c.popup);
+    const before = (await state()).views[c.popupId].a;
+    await front(opener);
+    await sleep(700);
+    await front(c.popup);
+    await sleep(700);
+    await typeAscii(c.popup, "y");
+    let now = await state();
+    // The key arrives in the field. What was in it is not asked here: Firefox selects the whole text of a field it gives the focus
+    // back to, so the key replaces it.
+    await withDiag(c.popup, async () => {
+      if (!now.views[c.popupId].a.endsWith("y")) throw new Error(`the window's field after coming back to it: expected to end with "y", got ${JSON.stringify(now.views[c.popupId].a)} (it held ${JSON.stringify(before)})`);
+    });
+    await front(opener);
+    await sleep(700);
+    await click(opener, ...center(now.views[c.ownId].rects.a));
+    const own = (await state()).views[c.ownId].a;
+    await front(c.popup);
+    await sleep(700);
+    await front(opener);
+    await sleep(700);
+    await typeAscii(opener, "w");
+    now = await state();
+    await withDiag(opener, async () => {
+      if (!now.views[c.ownId].a.endsWith("w")) throw new Error(`the opener's field after coming back to it: expected to end with "w", got ${JSON.stringify(now.views[c.ownId].a)} (it held ${JSON.stringify(own)})`);
+    });
+    await front(c.popup);
   });
 
   await check("frames: they keep coming with the opener minimized (the window's own animation frames as the control)", async () => {
@@ -675,7 +711,7 @@ async function allowed(c) {
 
   await check("close by the person: the window's view is removed, AppWindows forgets it, and the opener keeps running", async () => {
     const closing = c.popup;
-    context.activePage = opener;
+    c.activePage = opener;
     await closing.close();
     await waitFor("the view removed", async () => {
       const now = await state();

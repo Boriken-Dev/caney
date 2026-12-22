@@ -97,7 +97,7 @@ void _define(
 }
 
 /// Whether the page left the shim [name] out: `window.caneyShimsOff` is an array naming `all`, or one of `types`, `focus`,
-/// `visibility`, `frames`, `keys`, `selection`, `clipboard` and `ratio`. For finding which shims a browser needs.
+/// `visibility`, `frames`, `keys`, `selection`, `clipboard`, `lifecycle` and `ratio`. For finding which shims a browser needs.
 bool shimOff(String name) {
   final off = globalContext['caneyShimsOff'];
   if (!off.isA<JSArray>()) return false;
@@ -118,6 +118,7 @@ final class Shims {
     if (!shimOff('visibility')) _followVisibility();
     if (!shimOff('frames')) _paintFromPopups();
     if (!shimOff('clipboard')) _clipboardFromPopups();
+    if (!shimOff('lifecycle')) _followAppFocus();
   }
 
   final _popups = <web.Window>[];
@@ -129,6 +130,11 @@ final class Shims {
   void attach(web.Window popup) {
     _popups.add(popup);
     if (!shimOff('focus')) _focus(popup.document);
+    if (!shimOff('lifecycle')) {
+      for (final type in ['focus', 'blur']) {
+        popup.addEventListener(type, ((web.Event _) => _settleAppFocus()).toJS);
+      }
+    }
     // Hardware keys: engine/keyboard_binding.dart listens on the opener's window, and a key pressed in the popup is never sent
     // there. The popup's key becomes the opener's, with what the engine reads from it, and what the framework handled comes back.
     for (final type
@@ -192,6 +198,44 @@ final class Shims {
       }).toJS,
       true.toJS,
     );
+  }
+
+  // The engine takes the app's lifecycle from the opener window's `focus` and `blur` alone (platform_dispatcher/
+  // app_lifecycle_state.dart), and the framework's FocusManager puts the primary focus away while the app is not `resumed` and
+  // gives it back only when nothing else asked for it. The opener's `blur` as a window takes the keyboard would take it from that
+  // window's field, and the opener's `focus` as the person came back through it would not return it. The app has the focus while
+  // any of its windows has: the opener's own events are held back, and the engine hears a `focus` or `blur` once the whole has changed.
+  var _appFocused = true;
+  Timer? _settling;
+
+  void _followAppFocus() {
+    _appFocused = web.document.hasFocus();
+    for (final type in ['focus', 'blur']) {
+      web.window.addEventListener(
+        type,
+        ((web.Event event) {
+          // The events of elements pass here in the capture phase; the ones this shim makes are not the browser's.
+          if (!event.isTrusted || !sameObject(event.target, web.window)) return;
+          event.stopImmediatePropagation();
+          _settleAppFocus();
+        }).toJS,
+        true.toJS,
+      );
+    }
+  }
+
+  // The browser moves the focus from one window to the other in two steps; the answer is read when they are over.
+  void _settleAppFocus() {
+    _settling?.cancel();
+    _settling = Timer(const Duration(milliseconds: 60), () {
+      _settling = null;
+      final focused =
+          web.document.hasFocus() ||
+          _live.any((popup) => popup.document.hasFocus());
+      if (focused == _appFocused) return;
+      _appFocused = focused;
+      web.window.dispatchEvent(web.Event(focused ? 'focus' : 'blur'));
+    });
   }
 
   // The engine's `isA<DomKeyboardEvent>` and the like (text_editing/text_editing.dart `Enter`, composition_aware_mixin.dart,
@@ -812,6 +856,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
     final features = spec.tab
         ? ''
         : 'popup=yes,width=${spec.size.width.round()},height=${spec.size.height.round()}';
+    final shims = _shims;
     final popup = web.window.open('', 'caney-window-${_next++}', features);
     // A blocker may hand back a window it has already closed.
     if (popup == null || popup.closed) return null;
@@ -825,7 +870,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
     final host = document.createElement('div') as web.HTMLElement;
     host.style.cssText = 'position:absolute;inset:0';
     body.append(host);
-    _shims.attach(popup);
+    shims.attach(popup);
     _ratio?.attach(popup);
     final viewId = (app.callMethod(
       'addView'.toJS,

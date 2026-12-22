@@ -6,7 +6,7 @@
 // `path` is a WebDriver endpoint URL (`http://127.0.0.1:4467`) or a driver executable (`/usr/bin/safaridriver`). Where WebDriver
 // classic has no way to do what a case asks (an input method's composition, device pixel ratio emulation, preload scripts, network
 // interception), the call throws `NotMeasurable`, which a case counts apart from a pass and a failure.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import net from "node:net";
 
 import { NotMeasurable } from "./bidi.mjs";
@@ -289,6 +289,15 @@ class Browser {
 
   /** WebDriver classic has no permission API for the clipboard. */
   async allowClipboard() {}
+
+  /**
+   * The system clipboard's text, read by `pbpaste` when the run is on a Mac (the test then runs in the browser's own login
+   * session). Safari asks the person before a page reads text another document wrote, which no driver can answer.
+   */
+  async readClipboard() {
+    if (process.platform !== "darwin") throw new NotMeasurable("the system clipboard can be read only on the Mac the browser runs on");
+    return execFileSync("pbpaste", { encoding: "utf8" });
+  }
 
   async minimize(page) {
     await page.focusWindow();
