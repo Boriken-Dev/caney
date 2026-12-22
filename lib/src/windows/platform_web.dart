@@ -3,6 +3,7 @@ import 'package:web/web.dart' as web;
 
 import '../files/listen_web.dart' show guardDocument;
 import 'app_windows.dart';
+import 'attention_web.dart';
 import 'seam.dart';
 import 'web_fallback.dart';
 import 'web_views.dart';
@@ -14,6 +15,8 @@ BrowserViewWindows? _factory;
 
 /// The windows this page opens.
 AppWindows createAppWindows() {
+  // Before a window's shims hold the page's own `focus` and `blur` back from later listeners.
+  pageAttention;
   final factory = _factory ??= BrowserViewWindows.ofPage();
   final fallback = webFallbackFor(
     multiView: factory != null,

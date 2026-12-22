@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../files/listen_web.dart' show guardDocument;
+import 'attention_web.dart';
 import 'view_backend.dart';
 
 // Browser windows that are views of the running app. The page's engine runs in multi-view mode (tool/web/caney_bootstrap.js).
@@ -131,12 +132,6 @@ final class Shims {
   void attach(web.Window popup) {
     _popups.add(popup);
     if (!shimOff('focus')) _focus(popup.document);
-    if (!shimOff('lifecycle')) {
-      // A window that closes with the focus fires no `blur`.
-      for (final type in ['focus', 'blur', 'pagehide']) {
-        popup.addEventListener(type, ((web.Event _) => _settleAppFocus()).toJS);
-      }
-    }
     // Hardware keys: engine/keyboard_binding.dart listens on the opener's window, and a key pressed in the popup is never sent
     // there. The popup's key becomes the opener's, with what the engine reads from it, and what the framework handled comes back.
     for (final type
@@ -207,44 +202,24 @@ final class Shims {
   // gives it back only when nothing else asked for it. The opener's `blur` as a window takes the keyboard would take it from that
   // window's field, and the opener's `focus` as the person came back through it would not return it. The app has the focus while
   // any of its windows has: the opener's own events are held back, and the engine hears a `focus` or `blur` once the whole has changed.
-  var _appFocused = true;
-  Timer? _settling;
-
   void _followAppFocus() {
-    _appFocused = web.document.hasFocus();
     for (final type in ['focus', 'blur']) {
       web.window.addEventListener(
         type,
         ((web.Event event) {
           // The events of elements pass here in the capture phase; the ones this shim makes are not the browser's.
-          if (!event.isTrusted || !sameObject(event.target, web.window)) return;
-          event.stopImmediatePropagation();
-          _settleAppFocus();
+          if (event.isTrusted && sameObject(event.target, web.window)) {
+            event.stopImmediatePropagation();
+          }
         }).toJS,
         true.toJS,
       );
     }
-  }
-
-  bool get _anyFocused =>
-      web.document.hasFocus() ||
-      _live.any((popup) => popup.document.hasFocus());
-
-  // The browser moves the focus from one window to the other in two steps, so a loss is read when they are over. A gain is told
-  // at once: a hidden opener's timers are slowed, and a key pressed meanwhile would find the field without the focus.
-  void _settleAppFocus() {
-    _settling?.cancel();
-    if (_anyFocused) _tellAppFocus(true);
-    _settling = Timer(const Duration(milliseconds: 60), () {
-      _settling = null;
-      _tellAppFocus(_anyFocused);
+    pageAttention.addListener(() {
+      web.window.dispatchEvent(
+        web.Event(pageAttention.value ? 'focus' : 'blur'),
+      );
     });
-  }
-
-  void _tellAppFocus(bool focused) {
-    if (focused == _appFocused) return;
-    _appFocused = focused;
-    web.window.dispatchEvent(web.Event(focused ? 'focus' : 'blur'));
   }
 
   // The engine's `isA<DomKeyboardEvent>` and the like (text_editing/text_editing.dart `Enter`, composition_aware_mixin.dart,
@@ -887,6 +862,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
     body.append(host);
     // From the moment the window is there, a file dragged over it is answered, whether or not an area is drawn in it.
     final unguard = guardDocument(document);
+    pageAttention.attach(popup);
     shims.attach(popup);
     _ratio?.attach(popup);
     final viewId = (app.callMethod(

@@ -30,6 +30,7 @@ abstract interface class AppWindows implements Listenable {
   List<AppWindowHandle> get windows;                 // oldest first
   WindowRefusal? get lastRefusal;                    // why the last open returned null; null after one that opened
   WebWindowFallback? get webFallback;                // why a browser page's windows are not views; null where they are, and off the web
+  ValueListenable<bool> get attended;                // whether any window of the app has the keyboard focus
   AppWindowHandle? open(WindowRequest request);      // synchronous; null means: show the content inline
   Widget host(Widget app);
   void dispose();                                    // closes every window
@@ -360,6 +361,10 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   Without `caneyStart`, in an engine not on the list (a browser on iOS or iPadOS), in a frame, or when `viewsReason` returns a reason, the page is one
   view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
   the list (not in a frame, and not past `viewsReason`).
+- `AppWindows.attended` answers for the page and every window it opened, where `document.hasFocus()` answers for one document: read it
+  to decide whether to notify the person. A gain of the focus is told at once, a loss 60 ms later, so going from one window of the app to
+  another tells nothing. On a desktop it is the app's lifecycle (`resumed`), which the engine keeps for all its windows together (read
+  in the engine's source for Windows, not run in an app of two windows on any desktop).
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
   - `app`: the app's `viewsReason` refused views on this page (for example `"app"`). Show content inline.
   - `engine`: the browser's engine is not on the list. The app shows content inline, or passes `engines` to `caneyStart` after
@@ -411,15 +416,15 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
 - Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
-  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (1 needs a focus event, which a headless Chromium does not fire), `views_reason.mjs` 10 of 10, `first_paint.mjs`
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (2 need windows that lose and gain the focus, which headless Chromium's do not), `views_reason.mjs` 10 of 10, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
-  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 38 of 38 measurable cases pass, 3 IME
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 39 of 39 measurable cases pass, 3 IME
     composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 10 of 10; `first_paint.mjs`
     6 of 6).
     A field that gets the focus back after the person was in the other window has its whole text selected in Firefox, so the next key
     replaces the text (the case asks only that the key arrives); not fixed.
   - WebKit: Safari 18.6 on macOS 15.7 (x86_64, a virtual machine with no Metal), headed, driven through `safaridriver` from a script
-    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 25 of 25 measurable cases pass, 16 are not
+    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 26 of 26 measurable cases pass, 16 are not
     measurable (3 input method composition, which WebDriver classic has no command for: an Option+E key reaches the page as the plain
     character "´" with no composition event; 12 another device pixel ratio, which cannot be emulated; 1 a pop-up with no click behind
     it, since `window.open` opens a window under automation, on a page with no caney as well); `views_reason.mjs` 8 of 8 measurable
