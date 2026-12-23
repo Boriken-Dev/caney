@@ -30,8 +30,15 @@ void main() {
   }
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
   if (Platform.isMacOS) {
+    // The runner makes no view (macos/Runner/AppDelegate.swift): the main window is made here, as Flutter's windowing asks.
     if (folder != null) prepareMacChecks();
-    WindowsHost.run(const _App());
+    WindowsHost.run(
+      const _App(),
+      mainWindow: const MainWindow(
+        size: Size(800, 600),
+        title: 'caney desktop test',
+      ),
+    );
     if (folder != null) runMacChecks(folder);
     return;
   }

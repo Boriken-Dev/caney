@@ -10,7 +10,6 @@
 // window, which ends it.
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 // ignore_for_file: implementation_imports
 import 'package:caney/caney.dart' show WindowFile;
@@ -60,8 +59,9 @@ Future<bool> _until(
 }
 
 /// Reads the driver's pasteboard (`CheckDriver.pasteboard`, named by the process) in place of the general one, before the app's
-/// areas ask for the files.
+/// areas ask for the files. The plug-in is asked over a channel at once, so the binding is made first.
 void prepareMacChecks() {
+  WidgetsFlutterBinding.ensureInitialized();
   // This app is the test of the package's drops and pastes.
   // ignore: invalid_use_of_visible_for_testing_member
   desktopFilesForTesting = macDesktopFiles(
@@ -99,6 +99,11 @@ const _copy = 1, _none = 0;
 
 List<String> _since(int mark) => heard.sublist(mark);
 
+/// [path] as macOS gives it back: its file URLs name a file in decomposed form, so the `Ñandú` written here comes back as `N` and a
+/// combining tilde, `u` and a combining acute. Only the characters of these checks' names are mapped.
+String _asGiven(String path) =>
+    path.replaceAll('Ñ', 'N\u0303').replaceAll('ú', 'u\u0301');
+
 bool _overNow(int view, String area) {
   final prefix = 'view $view $area over ';
   final last = heard.lastWhere(
@@ -113,7 +118,7 @@ Future<void> _drops(int view, List<String> files, String tag) async {
   final has = await _drive.invokeMethod<bool>('hasDropView', {'view': view});
   _check('$tag: caney\'s drop view is over view $view', has == true);
   if (has != true) return;
-  final names = files.map((path) => path.split('/').last).join(', ');
+  final names = files.map((path) => _asGiven(path).split('/').last).join(', ');
   final inner = _point(panel.inner);
   final outer = _point(panel.outer, dx: 40);
   final hidden = _point(panel.hidden);
@@ -209,7 +214,7 @@ Future<void> _droppedFiles(int view, List<String> files) async {
   final sizes = [for (final path in files) File(path).lengthSync()];
   _check(
     'view $view: the files dropped have their paths and sizes',
-    given.map((file) => file.path).join('|') == files.join('|') &&
+    given.map((file) => file.path).join('|') == files.map(_asGiven).join('|') &&
         given.map((file) => file.size).join('|') == sizes.join('|'),
     '${given.map((file) => '${file.path} ${file.size}')}',
   );
@@ -244,16 +249,76 @@ Future<void> _folderDrop(int view, String parent) async {
   );
 }
 
-Future<Uint8List> _png() async {
-  final recorder = ui.PictureRecorder();
-  ui.Canvas(recorder).drawRect(
-    const Rect.fromLTWH(0, 0, 3, 3),
-    ui.Paint()..color = const Color(0xFF00FF00),
-  );
-  final image = await recorder.endRecording().toImage(3, 3);
-  final data = await image.toByteData(format: ui.ImageByteFormat.png);
-  image.dispose();
-  return data!.buffer.asUint8List();
+/// A PNG of 3 by 3 green pixels, made here and not by the engine: under a Metal stand-in the engine draws nothing, so a picture it
+/// renders or decodes reads back empty.
+Uint8List _png() {
+  List<int> chunk(String type, List<int> data) {
+    final body = [...type.codeUnits, ...data];
+    return [..._bigEndian(data.length), ...body, ..._bigEndian(_crc(body))];
+  }
+
+  final rows = [
+    for (var y = 0; y < 3; y++) ...[
+      0,
+      for (var x = 0; x < 3; x++) ...[0, 255, 0, 255],
+    ],
+  ];
+  return Uint8List.fromList([
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+    ...chunk('IHDR', [..._bigEndian(3), ..._bigEndian(3), 8, 6, 0, 0, 0]),
+    ...chunk('IDAT', ZLibCodec().encode(rows)),
+    ...chunk('IEND', const []),
+  ]);
+}
+
+List<int> _bigEndian(int value) => [
+  (value >> 24) & 0xFF,
+  (value >> 16) & 0xFF,
+  (value >> 8) & 0xFF,
+  value & 0xFF,
+];
+
+int _crc(List<int> bytes) {
+  var crc = 0xFFFFFFFF;
+  for (final byte in bytes) {
+    crc ^= byte;
+    for (var bit = 0; bit < 8; bit++) {
+      crc = crc & 1 != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+    }
+  }
+  return crc ^ 0xFFFFFFFF;
+}
+
+/// The size of an 8-bit RGB or RGBA [png] and whether its first pixel is green, give or take a colour profile, read without the
+/// engine. The first pixel of the first row is stored as it is whatever the row's filter.
+String _sizeAndGreen(Uint8List png) {
+  final data = ByteData.sublistView(png);
+  var at = 8;
+  var width = 0, height = 0, channels = 0;
+  final compressed = <int>[];
+  while (at + 8 <= png.length) {
+    final length = data.getUint32(at);
+    final type = String.fromCharCodes(png.sublist(at + 4, at + 8));
+    final body = png.sublist(at + 8, at + 8 + length);
+    if (type == 'IHDR') {
+      width = data.getUint32(at + 8);
+      height = data.getUint32(at + 12);
+      if (body[8] != 8) return '${width}x$height depth ${body[8]}';
+      channels = switch (body[9]) {
+        2 => 3,
+        6 => 4,
+        _ => 0,
+      };
+    } else if (type == 'IDAT') {
+      compressed.addAll(body);
+    }
+    at += 12 + length;
+  }
+  if (channels == 0) return '${width}x$height not RGB';
+  final rows = ZLibCodec().decode(compressed);
+  final alpha = channels == 4 ? rows[4] : 255;
+  final green = rows[1] < 60 && rows[2] > 200 && rows[3] < 60 && alpha == 255;
+  return '${width}x$height $green';
 }
 
 bool _same(Uint8List a, Uint8List b) {
@@ -269,7 +334,7 @@ Future<void> _pastes(int view, List<String> files) async {
   panel.field.requestFocus();
   await _frames();
   _check('view $view: the field has the focus', panel.field.hasFocus);
-  final png = await _png();
+  final png = _png();
 
   // What the area was given, whether the key went on toward the field, and the field's text. The field reads the general
   // pasteboard through the engine, so its text is not checked: the key going on is.
@@ -293,7 +358,7 @@ Future<void> _pastes(int view, List<String> files) async {
     );
   }
 
-  final names = files.map((path) => path.split('/').last);
+  final names = files.map((path) => _asGiven(path).split('/').last);
   var (lines, wentOn) = await pasteOf({'paths': files});
   _check(
     'view $view: Cmd+V of files gives them, with their paths, and the key stops there',
@@ -301,7 +366,8 @@ Future<void> _pastes(int view, List<String> files) async {
         lines.single ==
             'view $view pasted ${names.map((name) => '$name null true').join(', ')}' &&
         !wentOn &&
-        pasted.last.map((file) => file.path).join('|') == files.join('|'),
+        pasted.last.map((file) => file.path).join('|') ==
+            files.map(_asGiven).join('|'),
     '$lines $wentOn',
   );
 
@@ -333,20 +399,9 @@ Future<void> _pastes(int view, List<String> files) async {
   );
 
   (lines, wentOn) = await pasteOf({'png': png, 'tiff': true});
-  var decoded = '';
-  if (lines.length == 1) {
-    final codec = await ui.instantiateImageCodec(
-      await pasted.last.single.readAsBytes(),
-    );
-    final frame = await codec.getNextFrame();
-    final pixels = (await frame.image.toByteData())!.buffer.asUint8List();
-    // Green, give or take a colour profile.
-    final green =
-        pixels[0] < 60 && pixels[1] > 200 && pixels[2] < 60 && pixels[3] == 255;
-    decoded = '${frame.image.width}x${frame.image.height} $green';
-    frame.image.dispose();
-    codec.dispose();
-  }
+  final decoded = lines.length == 1
+      ? _sizeAndGreen(await pasted.last.single.readAsBytes())
+      : '';
   _check(
     'view $view: Cmd+V of a TIFF gives a PNG of it',
     lines.length == 1 && !wentOn && decoded == '3x3 true',

@@ -10,9 +10,12 @@ void main() {
     expect(opensBesideStockView('linux'), isTrue);
   });
 
-  test('not on macOS, whose engine takes no second view after the runner made one', () {
-    expect(opensBesideStockView('macos'), isFalse);
-  });
+  test(
+    'not on macOS, whose engine takes no second view after the runner made one',
+    () {
+      expect(opensBesideStockView('macos'), isFalse);
+    },
+  );
 
   test('nor where there are no native windows', () {
     expect(opensBesideStockView('android'), isFalse);

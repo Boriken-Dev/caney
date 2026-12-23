@@ -8,9 +8,8 @@ enum CheckDriver {
   /// The pasteboard the checks paste from; `prepareMacChecks` names it the same way.
   static let pasteboard = NSPasteboard(name: NSPasteboard.Name("caney.check.\(getpid())"))
 
-  static func register(_ controller: FlutterViewController) {
-    let channel = FlutterMethodChannel(
-      name: "caney_check/drive", binaryMessenger: controller.engine.binaryMessenger)
+  static func register(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "caney_check/drive", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       let arguments = call.arguments as? [String: Any] ?? [:]
       switch call.method {
@@ -115,7 +114,10 @@ enum CheckDriver {
     guard let window = window(viewId) else { return false }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
-    let flags: NSEvent.ModifierFlags = command ? .command : .control
+    // With the left key's device bit (NX_DEVICELCMDKEYMASK, NX_DEVICELCTLKEYMASK), as a keyboard sends it: the engine takes a
+    // modifier as pressed from that bit, not from .command or .control.
+    let flags: NSEvent.ModifierFlags =
+      command ? [.command, NSEvent.ModifierFlags(rawValue: 0x8)] : [.control, NSEvent.ModifierFlags(rawValue: 0x1)]
     let modifierKey: UInt16 = command ? 55 : 59
     func event(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags, _ key: UInt16, _ text: String)
       -> NSEvent
