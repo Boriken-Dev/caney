@@ -349,7 +349,7 @@ enum SplitPart { first, second }
 class SplitPane extends StatefulWidget {
   const SplitPane({required Widget first, second, Axis axis = Axis.horizontal, SplitPart sized = SplitPart.first, required double size,
       double? defaultSize, double minSize = 120, double maxSize = double.infinity, double otherMin = 120,
-      ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, String? label, double step = 16, Key? dividerKey});
+      ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, VoidCallback? onReset, String? label, double step = 16, Key? dividerKey});
 }
 class SidePane extends StatelessWidget { const SidePane({required String title, required Widget body, Widget? trailing, List<Widget> aboveDivider = const [], Widget? footer, EdgeInsetsGeometry titlePadding}); }
 class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? title, Widget? titleWidget, String? subtitle, bool selected = false, required VoidCallback onTap, List<Widget> trailing = const []}); }
@@ -364,7 +364,8 @@ class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? 
 - `SplitPane` has one pane, `sized`, whose `size` the person changes; the other takes the rest. `size` is the start and what the app gives afterwards (a new
   value replaces the held one). The size stays within `minSize`, `maxSize` and what `otherMin` leaves; when the room is smaller than both minimums the
   sized pane gives way first, then the other, so nothing overflows. `onChanged` is told every step, `onEnd` at the end of a drag, a key press or a reset, with the
-  size held. Home and a double click return to `defaultSize` (the first `size` when null). Its divider's value is `ShellWords.pixels(size)`. A `SplitPane` may
+  size held. Home and a double click return to `defaultSize` (the first `size` when null), told to `onReset` where it is given in place of the other two: the
+  frame's dividers forget the size in the layout then. Its divider's value is `ShellWords.pixels(size)`. A `SplitPane` may
   hold others and needs a bounded extent along `axis`.
 - `SidePane` is a title (a semantics header, two lines at most), a `trailing` control, `aboveDivider` widgets, a divider, `body` filling the rest, and a `footer`, on
   `ShellLook.rail`. `SideRow` is a button with `selected` on `ShellLook.selected`, an icon or picture, a title and a second line, each one line with ellipsis.
@@ -478,7 +479,8 @@ class ShellNotices extends ChangeNotifier {
   static const Map<NoticeKind, Duration?> defaultDurations;   // 5 s for info, success and warning; error: null, it stays
   static ShellNotices of(BuildContext context);   static ShellNotices? maybeOf(BuildContext context);   // the queue of the context's window
   Duration? durationOf(ShellNotice notice);
-  void show(String text, {NoticeKind kind = NoticeKind.info, NoticeAction? action});   void dismiss();
+  static const Duration stays;                                // a duration: until it is dismissed
+  void show(String text, {NoticeKind kind = NoticeKind.info, NoticeAction? action, Duration? duration});   void dismiss();
   ShellNotice? get current;  int get waiting;  bool held;   // set by NoticeView
 }
 class ShellNoticesScope extends InheritedWidget { const ShellNoticesScope({required ShellNotices notices, required Widget child}); }
@@ -486,14 +488,16 @@ class NoticeView extends StatefulWidget { const NoticeView({required ShellNotice
 ```
 
 - One queue, one notice at a time, in order. A notice stays as long as `durations` gives its kind, and at least `actionDuration` with an action; a kind given null,
-  or left out, stays until it is dismissed (an error, by default). The next notice waits behind one that stays, and the card shows how many wait
+  or left out, stays until it is dismissed (an error, by default). `show(duration:)` gives one notice its own time, `ShellNotices.stays` none. The next notice waits behind one that stays, and the card shows how many wait
   (`ShellWords.noticesWaiting`), so nothing is lost and nothing is drawn twice. While the pointer or the focus is on a notice (`held`) it does not time out, and the
   full time starts again when it is let go. The same notice (text, kind, action label) shown again right behind itself is not queued twice. An action runs and then dismisses its notice; the close
   button dismisses. `NoticeView` draws the current notice as a card at most 480 wide on `LookTokens.raised`, its icon in the kind's colour (`accent`, `success`, `warning`, `danger`); the text is a live
   region whose label is `ShellWords.noticeKind(kind)` and the text. The frame places it; it draws nothing when there is no notice.
 - A window shows its own notices: `ShellNotices.of(context)` finds the queue of the `ShellNoticesScope` above, which the frame gives its window and each window a
   panel goes out to, each with its `NoticeView`, so a notice is shown and read out once, where the person is. Two `NoticeView`s over one queue at the end of a
-  frame are an assertion.
+  frame are an assertion. A panel's window keeps the frame's `durations` and `actionDuration`.
+- While a page, a dialog or a menu of the app's navigator covers the frame, its notice is drawn in the root overlay above it, at the same place of the
+  window, and can be pressed there.
 
 ### Frame and panels
 
@@ -519,7 +523,7 @@ abstract interface class ShellFrameControl {
 enum PanelFocus { none, main, right, bottom }
 class ShellPanel {
   const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
-      double maxShare = 1, bool keep = true, bool atStart = false, Widget Function(BuildContext context, Widget controls)? header,
+      double maxShare = 1, bool keep = true, bool atStart = false, bool underMain = false, Widget Function(BuildContext context, Widget controls)? header,
       bool windowed = true, String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
 }
 enum LayoutButton { window, place, fill, close }
@@ -559,6 +563,7 @@ class LayoutControls extends StatelessWidget {
   tickers off, `KeptAlive.shownOf` false. `ShellPanel.keep: false` disposes it.
 - **A section's own panels.** `AppSection.right` and `bottom` are shown in place of the frame's while the section is, each with a body of its own; whether a slot is
   open, its size and its placement are one for every section. One out in a window stays there while other sections are shown. They go with a section whose `keep` is false.
+- **Under the main view.** `ShellPanel.underMain` puts a bottom panel under the main view alone, with the section's side pane at its full height beside both.
 - **At the start.** `ShellPanel.atStart` puts the right panel between the rail and the section (its sheet at the start edge), taking room from it as at the end; its
   body keeps its `State` when the app changes this.
 - **`PanelFocus`.** `setFocus(right)` gives the right panel the whole work area (rail and bars stay), `main` the main view, `bottom` the bottom panel;
@@ -567,11 +572,14 @@ class LayoutControls extends StatelessWidget {
   shortcut that opens one while the main view is alone shows it. A panel takes it while it is beside the main
   view or a sheet over it; asked of any other, `setFocus` does nothing.
 - **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is pinned `side`.
-  While it is out the frame gives its room back; the window has the app's theme, localizations, words and direction, what `wrapWindow` puts around it
+  While it is out the frame gives its room back; the window has the app's theme, localizations, words and direction, an `Overlay` of its own, under it what `wrapWindow` puts around the panel
   (the app's own inherited widgets, read from the frame's context and asked again when they change), its own `ShellNoticesScope` and `NoticeView`, and a
   button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel, or an app that
   no longer gives it, closes the window.
-  The body is built again in the window and again when it comes back: its `State` does not cross. A panel remembered as `window` opens none at start (a
+  The body goes out and comes back with its `State` (its scroll, what was typed, the focus as the window gives it): it is one widget moved between two views
+  of the app. A field of it loses the focus first and is moved one frame later, since its handles and menu belong to the old view; in a browser the autofill forms of
+  the page are forgotten then too (`TextInput.finishAutofillContext`), as the engine would give the field back the one in the old window's page. A body that
+  holds a platform view was not tried. A panel remembered as `window` opens none at start (a
   browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
   person makes another.
 - **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
@@ -588,9 +596,10 @@ class LayoutControls extends StatelessWidget {
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
 - Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
-- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 6 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 7 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
   headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
-  the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there. Clicks and
+  the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there; what was typed goes out and
+  comes back with it. Clicks and
   typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
 - Tests: `flutter test test/shell`.
 
