@@ -40,6 +40,7 @@ class ShellPanel {
     this.keep = true,
     this.atStart = false,
     this.header,
+    this.windowed = true,
     this.windowTitle,
     this.windowSize = const Size(480, 640),
   }) : assert(maxShare > 0 && maxShare <= 1, 'maxShare is a part of the frame');
@@ -71,6 +72,10 @@ class ShellPanel {
   /// this changes.
   final bool atStart;
 
+  /// Whether the panel may go out to a window of its own where the app has windows; false leaves the
+  /// button out.
+  final bool windowed;
+
   /// The title of the window the panel goes out to; [title] when null.
   final String? windowTitle;
 
@@ -78,14 +83,40 @@ class ShellPanel {
   final Size windowSize;
 }
 
+/// One of the [LayoutControls].
+enum LayoutButton {
+  /// Out to a window of its own.
+  window,
+
+  /// The menu of placements.
+  place,
+
+  /// Fill the work area, or give it back.
+  fill,
+
+  /// Close the panel.
+  close,
+}
+
 /// The buttons that place, focus and close the panel in [slot]: out to a window (where the app
 /// has windows), a menu of placements, fill the work area or give it back (beside the main view),
 /// and close. The frame draws them in each panel's header; an app may draw them elsewhere in the
-/// frame too.
+/// frame too, with [buttons] alone where there is no room for all (40 logical pixels each).
 class LayoutControls extends StatelessWidget {
-  const LayoutControls({super.key, required this.slot});
+  const LayoutControls({
+    super.key,
+    required this.slot,
+    this.buttons = const {...LayoutButton.values},
+    this.shortcuts = const {},
+  });
 
   final PanelSlot slot;
+
+  /// The buttons to draw, in their own order.
+  final Set<LayoutButton> buttons;
+
+  /// The keys the app bound to what a button does ([ShortcutTable.keys]), shown in its tooltip.
+  final Map<LayoutButton, String> shortcuts;
 
   @override
   Widget build(BuildContext context) {
@@ -96,61 +127,82 @@ class LayoutControls extends StatelessWidget {
     final pinned = frame.pinned(slot);
     final mine = slot == PanelSlot.right ? PanelFocus.right : PanelFocus.bottom;
     final focused = frame.focus == mine;
-    Widget button(String tip, IconData icon, VoidCallback onPressed) =>
-        IconButton(
-          tooltip: tip,
-          visualDensity: VisualDensity.compact,
-          color: tokens.muted,
-          icon: Icon(icon, size: 18),
-          onPressed: onPressed,
-        );
+    Widget button(
+      LayoutButton which,
+      String tip,
+      IconData icon,
+      VoidCallback onPressed,
+    ) => IconButton(
+      tooltip: switch (shortcuts[which]) {
+        final keys? => words.withKeys(tip, keys),
+        null => tip,
+      },
+      visualDensity: VisualDensity.compact,
+      color: tokens.muted,
+      icon: Icon(icon, size: 18),
+      onPressed: onPressed,
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (frame.canOpenWindows && placement != PanelPlacement.window)
+        if (buttons.contains(LayoutButton.window) &&
+            frame.canOpenWindow(slot) &&
+            placement != PanelPlacement.window)
           // A browser opens a window only inside the click: this calls AppWindows.open in it.
           button(
+            LayoutButton.window,
             words.panelWindow,
             Icons.open_in_new,
             () => frame.openWindow(slot),
           ),
-        MenuAnchor(
-          menuChildren: [
-            for (final each in const [
-              null,
-              PanelPlacement.side,
-              PanelPlacement.sheet,
-              PanelPlacement.fullScreen,
-            ])
-              MenuItemButton(
-                leadingIcon: Icon(
-                  pinned == each ? Icons.check : null,
-                  size: 18,
+        if (buttons.contains(LayoutButton.place))
+          MenuAnchor(
+            menuChildren: [
+              for (final each in const [
+                null,
+                PanelPlacement.side,
+                PanelPlacement.sheet,
+                PanelPlacement.fullScreen,
+              ])
+                MenuItemButton(
+                  leadingIcon: Icon(
+                    pinned == each ? Icons.check : null,
+                    size: 18,
+                  ),
+                  onPressed: () => frame.place(slot, each),
+                  child: Text(words.panelPlacement(each)),
                 ),
-                onPressed: () => frame.place(slot, each),
-                child: Text(words.panelPlacement(each)),
-              ),
-          ],
-          builder: (context, menu, _) => button(
-            words.panelPlace,
-            Icons.view_quilt_outlined,
-            () => menu.isOpen ? menu.close() : menu.open(),
+            ],
+            builder: (context, menu, _) => button(
+              LayoutButton.place,
+              words.panelPlace,
+              Icons.view_quilt_outlined,
+              () => menu.isOpen ? menu.close() : menu.open(),
+            ),
           ),
-        ),
-        if (placement == PanelPlacement.side ||
-            placement == PanelPlacement.sheet)
+        if (buttons.contains(LayoutButton.fill) &&
+            (placement == PanelPlacement.side ||
+                placement == PanelPlacement.sheet))
           focused
               ? button(
+                  LayoutButton.fill,
                   words.panelRestore,
                   Icons.close_fullscreen,
                   () => frame.setFocus(PanelFocus.none),
                 )
               : button(
+                  LayoutButton.fill,
                   words.panelFocus,
                   Icons.open_in_full,
                   () => frame.setFocus(mine),
                 ),
-        button(words.panelClose, Icons.close, () => frame.closePanel(slot)),
+        if (buttons.contains(LayoutButton.close))
+          button(
+            LayoutButton.close,
+            words.panelClose,
+            Icons.close,
+            () => frame.closePanel(slot),
+          ),
       ],
     );
   }

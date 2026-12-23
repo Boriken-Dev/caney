@@ -298,7 +298,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
   entries at the foot too. A glow is cut at the edge of the scrolling part, so give it `railPadding` as wide as its blur.
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
-  `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `dismissNotice`, `noticeKind(kind)`,
+  `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `paletteFirst(shown, count)`, `withKeys(what, keys)`, `dismissNotice`, `noticeKind(kind)`,
   `noticesWaiting(count)`.
 
 ### Sections and the rail
@@ -307,7 +307,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 class SectionGroup { const SectionGroup({required String id, required String label}); }   // equal by id and label
 class AppSection {
   const AppSection({required String id, required String label, String? tooltip, IconData? icon, Widget? symbol, SectionGroup? group,
-      bool atFoot = false, ValueListenable<int>? badge, bool keep = true, required WidgetBuilder main, WidgetBuilder? side,
+      bool atFoot = false, bool listed = true, ValueListenable<int>? badge, bool keep = true, required WidgetBuilder main, WidgetBuilder? side,
       double sideMin = 160, double sideMax = double.infinity, ShellPanel? right, bottom});   // an icon or a symbol
 }
 class SectionRail extends StatefulWidget {
@@ -320,6 +320,8 @@ class SectionRail extends StatefulWidget {
 - The rail is `ShellLook.iconRailWidth` (56) wide with icons alone, `railWidth` (226) with `labelled`. Icon entries have a tooltip (`AppSection.tooltip`, else the label), labelled ones
   only a `tooltip` given; labelled entries show the label (one line, ellipsis). A heading (`group.label`, upper case, a semantics header) stands where the group changes in the labelled rail; the icon rail has a
   divider there that a screen reader names. Entries with `atFoot` sit below the others, above `foot`. `head` and `foot` are the app's slots.
+- A section with `listed: false` has no entry in a `ShellFrame`'s rail, phone bar or More: the app shows it by its id (an address, a button of its own), and no entry
+  is selected meanwhile. It is never the section shown for want of another while one is listed. (`SectionRail` itself draws every section it is given.)
 - The entries above the foot are one scrolling column, built together, between `head` and the foot, which stay in place: fifty sections in a rail 400 high
   scroll and nothing overflows. The rail needs a bounded height. The selected entry is brought into view when
   it changes, by the least scroll that shows it whole; one in view does not move, and the first entry shows its heading too.
@@ -339,13 +341,13 @@ from its constraints keeps its size. `KeptAlive.shownOf(context)` says whether t
 ```dart
 class ResizeDivider extends StatefulWidget {
   const ResizeDivider({Axis axis = Axis.horizontal, String? label, String? value, String? increasedValue, decreasedValue, bool growsTowardEnd = true,
-      required ValueChanged<double> onDelta, required VoidCallback onEnd, required VoidCallback onReset});
+      double step = 16, required ValueChanged<double> onDelta, required VoidCallback onEnd, required VoidCallback onReset});
 }
 enum SplitPart { first, second }
 class SplitPane extends StatefulWidget {
   const SplitPane({required Widget first, second, Axis axis = Axis.horizontal, SplitPart sized = SplitPart.first, required double size,
       double? defaultSize, double minSize = 120, double maxSize = double.infinity, double otherMin = 120,
-      ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, String? label});
+      ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, String? label, double step = 16});
 }
 class SidePane extends StatelessWidget { const SidePane({required String title, required Widget body, Widget? trailing, List<Widget> aboveDivider = const [], Widget? footer, EdgeInsetsGeometry titlePadding}); }
 class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? title, Widget? titleWidget, String? subtitle, bool selected = false, required VoidCallback onTap, List<Widget> trailing = const []}); }
@@ -353,7 +355,7 @@ class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? 
 
 - `axis` is the axis the panes lie along: `Axis.horizontal` is a vertical bar between panes side by side. The bar is 9 logical pixels thick with a 1 px line
   (3 px, accent, while hovered, focused or dragged). `ResizeDivider` reports the distance asked, positive toward the end of the axis (left in right-to-left
-  text), and leaves limits to its owner: a drag reports each move and then `onEnd` once; an arrow key moves 16 (Shift: 64) and calls `onEnd`; Home and a
+  text), and leaves limits to its owner: a drag reports each move and then `onEnd` once; an arrow key moves `step` (Shift: four times that) and calls `onEnd`; Home and a
   double click call `onReset`. Up and Down are for `Axis.vertical`, Left and Right for `Axis.horizontal` (reversed in right-to-left text). It takes the focus on a
   press, a drag start and a double click. It is a slider to a screen reader, with `label` (`ShellWords.resize`), `value`, `ShellWords.resizeHint`, and increase and decrease actions,
   which make the size larger and smaller whichever side of the bar the sized pane is on (`growsTowardEnd`).
@@ -447,7 +449,8 @@ class ShortcutTable {
   given order. Up and Down choose (wrapping), the chosen row is brought into view and is `selected` to a screen reader; Enter (or the keyboard's done) runs it; Escape calls `onClose`. While an input method composes a word these keys are its own. A
   choice calls `onClose` first, then `run`. A `source` is asked for the empty query when the palette opens and for each query after; it may answer at once or later, and the palette shows
   "searching" (no rows, Enter does nothing) until it answers; an answer to a query that is no longer the latest is dropped, and one that fails shows `ShellWords.paletteFailed`. A line under the
-  field is a live region with the count, "nothing matches", "searching" or the failure. `showCommandPalette` shows it in a dialog near the top, closed by Escape, a click outside or a choice.
+  field is a live region with the count (`ShellWords.paletteFirst`, "First 20 of 143 results", when more match than `limit`, which cuts the best ones before
+  they are grouped), "nothing matches", "searching" or the failure. `showCommandPalette` shows it in a dialog near the top, closed by Escape, a click outside or a choice.
 - `group` is a heading over its rows (a semantics header): rows with none come first, then each group in the order its first row comes. Up and Down pass over
   headings, and a filter that empties a group leaves its heading out.
 - When `refresh` tells, the items are filtered again, or the source asked again, for the text as typed. The row chosen when they come stays chosen while it is still there (by
@@ -458,7 +461,8 @@ class ShortcutTable {
 - `overrides` map an id to chord text; a blank one is the default. One that is not a chord, names no spec or names a note is skipped, its id is in `rejected`, and the default stays. `keys` shows
   a default with `Mod` written as `⌘` or `Ctrl`, and an override as the person wrote it. A `note` is a line for the help sheet with no binding.
 - `bindings` is for a `CallbackShortcuts`: only the specs that have an action. Two specs with the same keys are bound once, to the later. A shortcut with no Ctrl, Cmd or Alt
-  (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire while a text field has the focus, so typing and editing are not taken; chords, `Esc` and function keys fire there. `leaveTo` is told the
+  (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire while a text field has the focus, so typing and editing are not taken; chords, `Esc` and function keys fire there. A chord with Ctrl and Alt does not
+  fire for a character typed with AltGr, which Windows reports as those two. `leaveTo` is told the
   context of the widget that has the focus; when it answers true, no shortcut of the table fires and the key goes on to that widget (a terminal that takes `Ctrl+K`).
 
 ### Notices
@@ -497,7 +501,7 @@ class ShellFrame extends StatefulWidget {
       Widget? topBar, Set<ShellForm> topBarOver = const {}, List<Widget> strips = const [], Widget? railHead, railFoot,
       ShellPanel? right, bottom, Widget? dock, statusBar, ShellNotices? notices, Widget? over,
       ShellFrameController? controller, Widget Function(BuildContext context, Widget child)? wrapWindow,
-      int phoneBarCount = 4, double sideWidth = 280, bool drawerIcons = false});
+      int phoneBarCount = 4, double sideWidth = 280, double dividerStep = 16, bool drawerIcons = false});
   static ShellFrameControl of(BuildContext context);   static Rect areaOf(BuildContext context);
 }
 class ShellFrameController { ShellFrameControl? get frame; }       // for what is above the frame; null while none is built
@@ -506,15 +510,18 @@ abstract interface class ShellFrameControl {
   bool get hasNavigation;   void openNavigation();                 // the drawer
   PanelFocus get focus;   void setFocus(PanelFocus focus);
   PanelPlacement? placement(PanelSlot slot);   PanelPlacement? pinned(PanelSlot slot);
-  bool get canOpenWindows;   void openWindow(PanelSlot slot);   void place(PanelSlot slot, PanelPlacement? placement);   void closePanel(PanelSlot slot);
+  bool get canOpenWindows;   bool canOpenWindow(PanelSlot slot);   void openWindow(PanelSlot slot);   void place(PanelSlot slot, PanelPlacement? placement);   void closePanel(PanelSlot slot);
 }
 enum PanelFocus { none, main, right, bottom }
 class ShellPanel {
   const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
       double maxShare = 1, bool keep = true, bool atStart = false, Widget Function(BuildContext context, Widget controls)? header,
-      String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
+      bool windowed = true, String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
 }
-class LayoutControls extends StatelessWidget { const LayoutControls({required PanelSlot slot}); }
+enum LayoutButton { window, place, fill, close }
+class LayoutControls extends StatelessWidget {
+  const LayoutControls({required PanelSlot slot, Set<LayoutButton> buttons = all, Map<LayoutButton, String> shortcuts = const {}});
+}
 ```
 
 - **Form.** `breakpoints` decide: the labelled rail from `wide`, the icon rail from `compact`, a drawer below it (the labelled rail and, under it, the
@@ -541,7 +548,9 @@ class LayoutControls extends StatelessWidget { const LayoutControls({required Pa
   remembered by `panelSize`), `sheet` (over the frame on a scrim; Escape or the scrim closes it), `fullScreen`. The body keeps its `State` between those and through a change of width. Under a sheet the
   frame takes no focus; under a full-screen panel it is not drawn either. Each panel's header holds its `LayoutControls`: out to a window (where
   `AppWindows` has them), a menu of placements (`ShellWords.panelPlacement`), take the work area and give it back (beside the main view or a sheet), and close.
-  `ShellPanel.header` draws the bar instead, given those buttons (in a window, the one that brings the panel back): the app's tabs, for one.
+  `ShellPanel.header` draws the bar instead, given those buttons (in a window, the one that brings the panel back): the app's tabs, for one. A bar with no room
+  for all of them (40 pixels each) draws its own `LayoutControls` with some `buttons`; `shortcuts` puts the keys the app bound in a button's tooltip
+  (`ShellWords.withKeys`). `windowed: false` keeps a panel from going out to a window: no button, and `openWindow` does nothing.
 - **Kept panels.** A panel's body is built when first shown and stays built, at its size, while the panel is closed or another section is shown: not painted, its
   tickers off, `KeptAlive.shownOf` false. `ShellPanel.keep: false` disposes it.
 - **A section's own panels.** `AppSection.right` and `bottom` are shown in place of the frame's while the section is, each with a body of its own; whether a slot is
@@ -549,7 +558,8 @@ class LayoutControls extends StatelessWidget { const LayoutControls({required Pa
 - **At the start.** `ShellPanel.atStart` puts the right panel between the rail and the section (its sheet at the start edge), taking room from it as at the end; its
   body keeps its `State` when the app changes this.
 - **`PanelFocus`.** `setFocus(right)` gives the right panel the whole work area (rail and bars stay), `main` the main view, `bottom` the bottom panel;
-  `none` gives back each size to the pixel. It is not remembered: opening or closing a panel ends it, so a
+  `none` gives back each size to the pixel. The panel's bar and body keep their `State`, and what had the focus in it has it still, as when a
+  panel goes from beside to a sheet. It is not remembered: opening or closing a panel ends it, so a
   shortcut that opens one while the main view is alone shows it. A panel takes it while it is beside the main
   view or a sheet over it; asked of any other, `setFocus` does nothing.
 - **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is pinned `side`.

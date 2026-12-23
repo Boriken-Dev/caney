@@ -55,6 +55,9 @@ abstract interface class ShellFrameControl {
   /// Whether a panel can go out to a window: there is an [AppWindows] that has them.
   bool get canOpenWindows;
 
+  /// Whether the panel in [slot] can: [canOpenWindows], and its [ShellPanel.windowed].
+  bool canOpenWindow(PanelSlot slot);
+
   /// Sends the panel in [slot] out to a window of its own, through [AppWindows.open]: call it in the
   /// person's click, with nothing awaited first. Where no window opens it is pinned beside the main
   /// view.
@@ -123,6 +126,7 @@ class ShellFrame extends StatefulWidget {
     this.wrapWindow,
     this.phoneBarCount = 4,
     this.sideWidth = 280,
+    this.dividerStep = 16,
     this.drawerIcons = false,
   }) : assert(
          (section == null) == (onSection == null),
@@ -190,6 +194,10 @@ class ShellFrame extends StatefulWidget {
   /// The side pane's width before the person changes it.
   final double sideWidth;
 
+  /// How far an arrow key moves a divider of the frame's, in logical pixels; four times as far with
+  /// Shift.
+  final double dividerStep;
+
   /// Whether the drawer of a section that has a side pane holds the icon rail beside the pane, which
   /// then has the whole height, rather than the labelled rail above it.
   final bool drawerIcons;
@@ -227,6 +235,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   final _overBarKey = GlobalKey(debugLabel: 'bar over');
   final _noticeKey = GlobalKey(debugLabel: 'notice');
   final _bodyKeys = <_PanelId, GlobalKey>{};
+  // A panel's bar and buttons keep their state and the focus from one placement to another.
+  final _viewKeys = <_PanelId, GlobalKey>{};
   // Takes the focus nothing else has at start, so that shortcuts bound above the frame work at once.
   final _rootNode = FocusNode(debugLabel: 'frame', skipTraversal: true);
   late final _routes = _Routes(_routesChanged);
@@ -242,6 +252,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   ShellForm _form = ShellForm.labelledRail;
   double _width = 0, _height = 0;
   PanelFocus _focus = PanelFocus.none;
+  (String?, PanelFocus, PanelPlacement?, PanelPlacement?)? _arranged;
   bool _measuring = false;
   Rect _area = Rect.zero;
   double? _overHeight;
@@ -367,13 +378,19 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
 
   List<AppSection> get _sections => widget.sections;
 
+  /// The sections with an entry in the rail or the phone bar.
+  List<AppSection> get _listed => [
+    for (final each in _sections)
+      if (each.listed) each,
+  ];
+
   @override
   String? get section {
     final want = widget.section ?? _layout.section;
     for (final each in _sections) {
       if (each.id == want) return want;
     }
-    return _sections.firstOrNull?.id;
+    return (_listed.firstOrNull ?? _sections.firstOrNull)?.id;
   }
 
   AppSection? get _current {
@@ -399,7 +416,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   }
 
   bool get _hasRail =>
-      _sections.length >= 2 ||
+      _sections.where((each) => each.listed).skip(1).isNotEmpty ||
       widget.railHead != null ||
       widget.railFoot != null;
 
@@ -481,11 +498,16 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   bool get canOpenWindows => AppWindows.maybeOf(context)?.available ?? false;
 
   @override
+  bool canOpenWindow(PanelSlot slot) =>
+      canOpenWindows && (_panel(slot)?.windowed ?? false);
+
+  @override
   void openWindow(PanelSlot slot) {
     final id = _idOf(slot);
     final panel = _panelOf(id);
     final windows = AppWindows.maybeOf(context);
-    if (panel == null || windows == null || _out.containsKey(id)) return;
+    if (panel == null || !panel.windowed) return;
+    if (windows == null || _out.containsKey(id)) return;
     final pinned = _layout.panelPlacement(slot);
     AppWindowHandle? opened;
     opened = windows.open(
@@ -603,6 +625,33 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     });
   }
 
+  /// Gives the focus back to what had it when a part moves (to the whole work area, to a sheet) and
+  /// is shown on: the place it leaves is closed to the focus before it is in the new one.
+  void _holdFocus() {
+    final before = _arranged;
+    final now = _arranged = (
+      section,
+      focus,
+      placement(PanelSlot.right),
+      placement(PanelSlot.bottom),
+    );
+    if (before == null || before == now || before.$1 != now.$1) return;
+    // A panel that opens or closes may take the focus, or lose it, for good.
+    if ((before.$3 == null) != (now.$3 == null) ||
+        (before.$4 == null) != (now.$4 == null)) {
+      return;
+    }
+    final node = FocusManager.instance.primaryFocus;
+    if (node == null || !_rootNode.descendants.contains(node)) return;
+    // What the frame's build takes the focus from is told in a microtask after it.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      scheduleMicrotask(() {
+        if (!mounted || node.hasPrimaryFocus || !node.canRequestFocus) return;
+        if (_rootNode.descendants.contains(node)) node.requestFocus();
+      });
+    });
+  }
+
   // Building.
 
   Widget _region(double order, Widget child) => FocusTraversalOrder(
@@ -610,15 +659,14 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     child: FocusTraversalGroup(child: child),
   );
 
-  Widget _rail({required bool labelled, List<AppSection>? sections}) =>
-      SectionRail(
-        sections: sections ?? _sections,
-        selected: section ?? '',
-        onSelect: select,
-        labelled: labelled,
-        head: widget.railHead,
-        foot: widget.railFoot,
-      );
+  Widget _rail({required bool labelled}) => SectionRail(
+    sections: _listed,
+    selected: section ?? '',
+    onSelect: select,
+    labelled: labelled,
+    head: widget.railHead,
+    foot: widget.railFoot,
+  );
 
   Widget? _sideView() {
     final current = _current;
@@ -659,7 +707,10 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     final id = _idOf(slot);
     return PanelView(
       // Another section's panel in the same slot is another panel.
-      key: ValueKey(id),
+      key: _viewKeys.putIfAbsent(
+        id,
+        () => GlobalKey(debugLabel: '${id.section ?? ''} ${id.slot.name} view'),
+      ),
       panel: _panelOf(id)!,
       bodyKey: _bodyKey(id),
       controls: LayoutControls(slot: slot),
@@ -683,6 +734,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
             (!drawn.contains(id) && !_panelOf(id)!.keep),
       );
     _bodyKeys.removeWhere((id, _) => !_keptPanels.contains(id));
+    _viewKeys.removeWhere((id, _) => !drawn.contains(id));
     return [
       for (final id in _keptPanels)
         if (!drawn.contains(id)) _keptBody(id, _panelOf(id)!),
@@ -753,6 +805,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
             _lastShown = shown;
           }
           _measureLater();
+          _holdFocus();
           return _FrameScope(
             state: this,
             // Every build tells the widgets that asked: the frame's state is read through it.
@@ -940,7 +993,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     if (_form != ShellForm.phone || !_hasRail) return null;
     final extra = widget.railHead != null || widget.railFoot != null;
     final (:bar, :rest) = phoneBarSplit(
-      _sections,
+      _listed,
       widget.phoneBarCount,
       extra: extra,
     );
@@ -952,7 +1005,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         sections: bar,
         selected: shown,
         onSelect: select,
-        moreSelected: more && !bar.any((s) => s.id == shown),
+        moreSelected: rest.any((s) => s.id == shown),
         onMore: more
             ? () => showMoreSheet(
                 context,
@@ -1043,6 +1096,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         maxSize: current.sideMax,
         otherMin: 240,
         label: words.resizeSide,
+        step: widget.dividerStep,
         onChanged: (width) => _layout.setSideWidth(id, width),
         onEnd: (width) => _layout.setSideWidth(id, width, keep: true),
       );
@@ -1081,6 +1135,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         ),
         otherMin: 120,
         label: words.resizePanel(panel.title),
+        step: widget.dividerStep,
         onChanged: (size) => _layout.setPanelSize(slot, size),
         onEnd: (size) => _layout.setPanelSize(slot, size, keep: true),
       );

@@ -34,6 +34,7 @@ class AppSection {
     this.symbol,
     this.group,
     this.atFoot = false,
+    this.listed = true,
     this.badge,
     this.keep = true,
     required this.main,
@@ -69,6 +70,11 @@ class AppSection {
 
   /// Whether the rail puts the entry below the others, beside its foot slot.
   final bool atFoot;
+
+  /// Whether the rail, the phone bar and its More sheet have an entry for the section. One without is
+  /// reached by its [id] alone (an address, a button of the app's own); while it is shown no entry is
+  /// selected.
+  final bool listed;
 
   /// How many things in the section want a look; nothing is drawn for zero.
   final ValueListenable<int>? badge;
