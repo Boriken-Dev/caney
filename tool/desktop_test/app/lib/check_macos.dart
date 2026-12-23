@@ -4,7 +4,8 @@
 // - drops: the runner's driver (`macos/Runner/CheckDriver.swift`) calls caney's drop view in each window as AppKit calls a drag
 //   destination, with a stand-in NSDraggingInfo over a pasteboard holding real files; the view asks this isolate synchronously;
 // - pastes: the driver fills a pasteboard of its own, which caney reads in place of the general one (so the person's is left
-//   alone), and posts Cmd+V to the view's window as key events.
+//   alone), and posts Cmd+V to the view's window as key events;
+// - drag sessions: AppKit runs a real one from a window of the driver's to a point of the view, and finds the destination itself.
 //
 // Each result is a line of `results.txt`: `PASS name`, `FAIL name: why` or `NOTE text`; `DONE` ends it, and the app closes its main
 // window, which ends it.
@@ -39,10 +40,16 @@ void _check(String name, bool ok, [String why = '']) {
   }
 }
 
+/// Frames waited for that did not come within 5 seconds: a check goes on and says so at the end, rather than waiting forever.
+var _framesMissed = 0;
+
 Future<void> _frames([int count = 3]) async {
   for (var i = 0; i < count; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => _framesMissed++,
+    );
   }
 }
 
@@ -198,6 +205,52 @@ Future<void> _drops(int view, List<String> files, String tag) async {
         got[1] == 0 &&
         _since(mark).every((line) => !line.contains('dropped')),
     '$got ${_since(mark)}',
+  );
+}
+
+/// Drag sessions AppKit runs itself (`CheckDriver.sessionDrag`): AppKit's own search finds caney's drop view and calls it, and
+/// the files come from the session's pasteboard.
+Future<void> _sessionDrops(int view, List<String> files) async {
+  final names = files.map((path) => _asGiven(path).split('/').last).join(', ');
+  final inner = _point(panels[view]!.inner);
+  var mark = heard.length;
+  var got = await _drive.invokeMethod<int>('sessionDrag', {
+    'view': view,
+    'x': inner[0],
+    'y': inner[1],
+    'paths': files,
+  });
+  await _frames();
+  var lines = _since(mark);
+  final dropped = lines.where((line) => line.contains('dropped')).toList();
+  _check(
+    'view $view: a drag session AppKit runs onto the inner area: it is given the files once, nothing is over after, and the source sees a copy',
+    got == 1 &&
+        dropped.length == 1 &&
+        dropped.single == 'view $view inner dropped $names' &&
+        !_overNow(view, 'inner'),
+    '$got $lines',
+  );
+  // While AppKit runs the session the main run loop's timers barely fire (once in a second, measured in a plain AppKit
+  // program), so whether a frame shows the area as over before the drop is told, not checked.
+  _line(
+    'NOTE view $view: during the session the inner area was '
+    '${lines.contains('view $view inner over true') ? '' : 'not '}built as over',
+  );
+  // Inside the view, in the panel's margin, outside every area.
+  mark = heard.length;
+  got = await _drive.invokeMethod<int>('sessionDrag', {
+    'view': view,
+    'x': 8.0,
+    'y': 8.0,
+    'paths': files,
+  });
+  await _frames();
+  lines = _since(mark);
+  _check(
+    'view $view: a drag session that ends outside every area ends with none, and nobody is given anything',
+    got == 0 && lines.every((line) => !line.contains('dropped')),
+    '$got $lines',
   );
 }
 
@@ -500,10 +553,16 @@ Future<void> runMacRestartCheck(String folderPath) async {
       );
       await _drops(view, paths, 'after the restarts');
       await _pastes(view, paths);
+      await _sessionDrops(view, paths);
     }
   } catch (error, stack) {
     _check('the checks ran to the end', false, '$error\n$stack');
   }
+  _check(
+    'every frame waited for came',
+    _framesMissed == 0,
+    '$_framesMissed missed',
+  );
   _line('DONE $_passed passed, $_failed failed');
   await _drive.invokeMethod<void>('end');
   await _drive.invokeMethod<void>('close', {'view': panels.keys.first});
@@ -539,6 +598,8 @@ Future<void> runMacChecks(String folderPath) async {
     await _folderDrop(first, files.path);
     await _pastes(first, paths);
     await _pastes(second, paths);
+    await _sessionDrops(first, paths);
+    await _sessionDrops(second, paths);
 
     // The app's onFiles closes the window the drop is on, inside the drop.
     onDropped = (view) {
@@ -595,6 +656,11 @@ Future<void> runMacChecks(String folderPath) async {
   } catch (error, stack) {
     _check('the checks ran to the end', false, '$error\n$stack');
   }
+  _check(
+    'every frame waited for came',
+    _framesMissed == 0,
+    '$_framesMissed missed',
+  );
   _line('DONE $_passed passed, $_failed failed');
   await _drive.invokeMethod<void>('end');
   await _drive.invokeMethod<void>('close', {'view': panels.keys.first});

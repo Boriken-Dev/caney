@@ -2,8 +2,9 @@ import Cocoa
 import FlutterMacOS
 
 /// What the app's checks (`lib/check_macos.dart`) ask of AppKit on the `caney_check/drive` channel: drags through caney's drop
-/// views with a stand-in NSDraggingInfo (`tool/desktop_test/macos_native/DraggingStandIn.swift`), a private pasteboard, Cmd+V,
-/// and closing a window as a person would. Nothing of it is caney's: it calls caney as AppKit does.
+/// views with a stand-in NSDraggingInfo (`tool/desktop_test/macos_native/DraggingStandIn.swift`), drag sessions that AppKit runs
+/// itself, a private pasteboard, Cmd+V, and closing a window as a person would. Nothing of it is caney's: it calls caney as AppKit
+/// does.
 enum CheckDriver {
   /// The pasteboard the checks paste from; `prepareMacChecks` names it the same way.
   static let pasteboard = NSPasteboard(name: NSPasteboard.Name("caney.check.\(getpid())"))
@@ -17,6 +18,8 @@ enum CheckDriver {
         result(dropView(arguments["view"] as! Int64) != nil)
       case "drag":
         result(drag(arguments))
+      case "sessionDrag":
+        sessionDrag(arguments, result)
       case "setPasteboard":
         setPasteboard(arguments)
         result(nil)
@@ -38,10 +41,14 @@ enum CheckDriver {
     }
   }
 
-  /// The first Flutter view controller in [controller] or its children whose view is [viewId] (any when nil).
+  /// The first attached Flutter view controller in [controller] or its children whose view is [viewId] (any when nil).
   static func flutter(in controller: NSViewController?, viewId: Int64? = nil) -> FlutterViewController? {
     guard let controller = controller else { return nil }
-    if let flutter = controller as? FlutterViewController, viewId == nil || flutter.viewIdentifier == viewId {
+    // A window closed is still listed while something holds it (AppKit's drag does), its controller detached: asking that one
+    // for its view throws, and the call would never be answered.
+    if let flutter = controller as? FlutterViewController, flutter.attached(),
+      viewId == nil || flutter.viewIdentifier == viewId
+    {
       return flutter
     }
     return controller.children.lazy.compactMap { flutter(in: $0, viewId: viewId) }.first
@@ -145,5 +152,122 @@ enum CheckDriver {
       NSApp.postEvent(next, atStart: false)
     }
     return true
+  }
+
+  /// A drag session AppKit runs itself, from a small window of the driver's to a point of the view `x`, `y` (logical pixels from
+  /// its top left), carrying file URLs of `paths`: AppKit finds the destination and calls it, and reads the files from the
+  /// session's own pasteboard. macOS takes no pointer event from a program without the person's leave (CGEventPost needs
+  /// Accessibility), so the pointer is placed (CGWarpMouseCursorPosition, which posts no event) and the session's mouse-dragged
+  /// and mouse-up events are posted to this app's own queue, where AppKit's drag reads them. Answers the operation the session
+  /// ended with (1 copy, 0 none), or -1 when there is no such view or the session did not end in 10 seconds. The pointer is put
+  /// back. The source offers nothing to another application, so a session that strays never gives it the files (Finder's desktop
+  /// would copy them); one that ends anywhere but over the target answers -2.
+  static func sessionDrag(_ arguments: [String: Any], _ result: @escaping FlutterResult) {
+    guard let target = window(arguments["view"] as! Int64), let host = controller(arguments["view"] as! Int64)?.view
+    else {
+      result(-1)
+      return
+    }
+    let x = arguments["x"] as! Double
+    let yDown = arguments["y"] as! Double
+    let paths = arguments["paths"] as? [String] ?? []
+    let screen = target.screen ?? NSScreen.screens[0]
+    let screenHeight = NSScreen.screens[0].frame.height
+    let destination = target.convertPoint(
+      toScreen: host.convert(NSPoint(x: x, y: host.isFlipped ? yDown : host.bounds.height - yDown), to: nil))
+    // The source sits in a corner of the screen away from the destination.
+    let visible = screen.visibleFrame
+    let size = NSSize(width: 120, height: 80)
+    let origin =
+      destination.x > visible.midX
+      ? NSPoint(x: visible.minX + 20, y: visible.minY + 20) : NSPoint(x: visible.maxX - size.width - 20, y: visible.minY + 20)
+    let window = NSWindow(
+      contentRect: NSRect(origin: origin, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let source = SessionSource(frame: NSRect(origin: .zero, size: size))
+    window.contentView!.addSubview(source)
+    NSApp.activate(ignoringOtherApps: true)
+    window.orderFront(nil)
+    target.makeKeyAndOrderFront(nil)
+
+    let before = NSEvent.mouseLocation
+    func warp(_ point: NSPoint) { CGWarpMouseCursorPosition(CGPoint(x: point.x, y: screenHeight - point.y)) }
+    func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+      NSEvent.mouseEvent(
+        with: type, location: window.convertPoint(fromScreen: point), modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+        clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
+    }
+    var answered = false
+    var ended = false
+    func answer(_ value: Int) {
+      guard !answered else { return }
+      answered = true
+      warp(before)
+      window.close()
+      result(value)
+    }
+    source.ended = { operation, point in
+      ended = true
+      // A session that ended anywhere but over the target is told apart (-2). Answered once AppKit is out of its drag.
+      let onTarget = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == target.windowNumber
+      DispatchQueue.main.async { answer(onTarget ? (operation.contains(.copy) ? 1 : 0) : -2) }
+    }
+    let start = window.convertPoint(toScreen: NSPoint(x: size.width / 2, y: size.height / 2))
+    let items = paths.map { path -> NSDraggingItem in
+      let item = NSDraggingItem(pasteboardWriter: URL(fileURLWithPath: path) as NSURL)
+      item.setDraggingFrame(NSRect(x: size.width / 2 - 8, y: size.height / 2 - 8, width: 16, height: 16), contents: nil)
+      return item
+    }
+    // Each event is posted only while this session runs: one left in the queue would end the next session.
+    func post(_ type: NSEvent.EventType, _ point: NSPoint) {
+      if !ended { NSApp.postEvent(event(type, point), atStart: false) }
+    }
+    // The drop must land on the target and nowhere else: the session is begun only once the window server has the target in
+    // front at that point, and released over the source window, which takes nothing, when it has not within 2 seconds.
+    let inFront = { NSWindow.windowNumber(at: destination, belowWindowWithWindowNumber: 0) == target.windowNumber }
+    func begin(_ tries: Int) {
+      guard inFront() || tries == 0 else {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { begin(tries - 1) }
+        return
+      }
+      let release = inFront() ? destination : start
+      NSApp.discardEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp], before: nil)
+      warp(start)
+      let session = source.beginDraggingSession(with: items, event: event(.leftMouseDown, start), source: source)
+      session.animatesToStartingPositionsOnCancelOrFail = false
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        if !ended { warp(release) }
+        post(.leftMouseDragged, release)
+        // Held over the point for a while, as a person's hand is, before letting go.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+          post(.leftMouseDragged, release)
+          post(.leftMouseUp, release)
+        }
+      }
+      // A session that has not ended is let go over its source, which takes nothing.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+        if !ended { warp(start) }
+        post(.leftMouseUp, start)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { answer(-1) }
+      }
+    }
+    begin(20)
+  }
+}
+
+/// The view a session drag starts from: it offers a copy within this app and nothing to another, and tells how and where the
+/// session ended.
+final class SessionSource: NSView, NSDraggingSource {
+  var ended: ((NSDragOperation, NSPoint) -> Void)?
+
+  func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
+    -> NSDragOperation
+  {
+    context == .withinApplication ? .copy : []
+  }
+
+  func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+    ended?(operation, screenPoint)
   }
 }
