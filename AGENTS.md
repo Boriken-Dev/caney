@@ -536,6 +536,10 @@ class LayoutControls extends StatelessWidget { const LayoutControls({required Pa
   bar, rail, side, main, right, bottom, dock, from the bar at start; Tab stays in a sheet or a full-screen panel. Right to left mirrors the frame.
 - Words: `more`, `resizeSide`, `resizeRight`, `resizeBottom`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 6 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+  headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
+  the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there. Clicks and
+  typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
 - Tests: `flutter test test/shell`.
 
 ## Files and links
