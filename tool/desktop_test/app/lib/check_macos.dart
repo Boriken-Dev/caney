@@ -803,7 +803,7 @@ Future<void> _notices(int main, int other) async {
   );
   await _drive.invokeMethod<bool>('respond', {'id': 'one'});
   final told = await _until(() => opened.isNotEmpty);
-  // The window is key at once and leaves the Dock in an animation, after which it is no longer miniaturized.
+  // The window is key at once and leaves the Dock in an animation; isMiniaturized is false when that ends.
   await _untilAsync(() async {
     final state = await _windowState(main);
     return state['key'] == true && state['miniaturized'] == false;
