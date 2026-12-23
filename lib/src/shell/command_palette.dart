@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'reveal.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 
@@ -250,10 +251,13 @@ class _CommandPaletteState extends State<CommandPalette> {
     if (count == 0) return;
     setState(() => _chosen = (_chosen + step) % count);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final context = _chosen < _rows.length
-          ? _rows[_chosen].currentContext
-          : null;
-      if (mounted && context != null) Scrollable.ensureVisible(context);
+      if (!mounted || _chosen >= _rows.length) return;
+      revealRow(
+        _scroll,
+        _rows[_chosen].currentContext,
+        first: _chosen == 0,
+        last: _chosen == _rows.length - 1,
+      );
     });
   }
 

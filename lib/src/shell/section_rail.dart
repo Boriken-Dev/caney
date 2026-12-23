@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'focus_ring.dart';
+import 'reveal.dart';
 import 'section.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
@@ -105,9 +106,21 @@ class _SectionRailState extends State<SectionRail> {
   }
 
   void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final context = _nodes[widget.selected]?.context;
-    if (mounted && context != null) Scrollable.ensureVisible(context);
+    if (mounted) _show(widget.selected);
   });
+
+  /// Brings the entry [id] into view; one at the foot always is.
+  void _show(String id) {
+    final top = _top;
+    final at = top.indexWhere((section) => section.id == id);
+    if (at < 0) return;
+    revealRow(
+      _scroll,
+      _nodes[id]?.context,
+      first: at == 0,
+      last: at == top.length - 1,
+    );
+  }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
@@ -125,8 +138,8 @@ class _SectionRailState extends State<SectionRail> {
         ? order.length - 1
         : null;
     if (to == null) return KeyEventResult.ignored;
-    final node = _nodes[order[to]]!..requestFocus();
-    if (node.context != null) Scrollable.ensureVisible(node.context!);
+    _nodes[order[to]]!.requestFocus();
+    _show(order[to]);
     return KeyEventResult.handled;
   }
 
@@ -154,7 +167,7 @@ class _SectionRailState extends State<SectionRail> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       vertical: 6,
-                      horizontal: 10,
+                      horizontal: 4,
                     ),
                     child: Divider(height: 1, color: tokens.border),
                   ),
@@ -167,7 +180,7 @@ class _SectionRailState extends State<SectionRail> {
               : Padding(
                   padding: const EdgeInsets.symmetric(
                     vertical: 6,
-                    horizontal: 10,
+                    horizontal: 4,
                   ),
                   child: Divider(height: 1, color: tokens.border),
                 ),
@@ -183,6 +196,7 @@ class _SectionRailState extends State<SectionRail> {
   Widget build(BuildContext context) {
     final look = ShellLook.of(context);
     final words = ShellWords.of(context);
+    final padding = look.railPadding.resolve(Directionality.of(context));
     return Material(
       color: look.rail,
       child: SizedBox(
@@ -202,14 +216,18 @@ class _SectionRailState extends State<SectionRail> {
                   child: SingleChildScrollView(
                     controller: _scroll,
                     primary: false,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: padding,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: _topEntries(context),
                     ),
                   ),
                 ),
-                for (final section in _bottom) _entry(section),
+                for (final section in _bottom)
+                  Padding(
+                    padding: padding.copyWith(top: 0, bottom: 0),
+                    child: _entry(section),
+                  ),
                 ?widget.foot,
               ],
             ),
@@ -228,7 +246,7 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(18, 14, 14, 6),
+    padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 8, 6),
     child: Semantics(
       header: true,
       label: text,
@@ -266,22 +284,28 @@ class _Entry extends StatelessWidget {
     final tokens = LookTokens.of(context);
     final words = ShellWords.of(context);
     final color = selected ? look.onSelected : tokens.muted;
-    final radius = BorderRadius.circular(tokens.controlRadius + 2);
+    final decoration = selected ? look.selectedDecoration : null;
+    final radius =
+        _radiusOf(decoration)?.resolve(Directionality.of(context)) ??
+        BorderRadius.circular(tokens.controlRadius + 2);
     return ValueListenableBuilder<int>(
       valueListenable: section.badge ?? _noBadge,
       builder: (context, count, _) {
         final icon = IconTheme.merge(
-          data: IconThemeData(color: color, size: labelled ? 20 : 22),
+          data: IconThemeData(
+            color: selected ? look.selectedIcon ?? color : color,
+            size: labelled ? 20 : 22,
+          ),
           child: section.symbol ?? Icon(section.icon),
         );
         final pill = count > 0 ? _Pill(count) : null;
         final Widget content = labelled
             ? ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
+                constraints: BoxConstraints(minHeight: look.rowHeight),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 10,
+                    vertical: 6,
                   ),
                   child: Row(
                     children: [
@@ -305,7 +329,7 @@ class _Entry extends StatelessWidget {
                 ),
               )
             : SizedBox(
-                height: 44,
+                height: look.rowHeight,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -316,9 +340,11 @@ class _Entry extends StatelessWidget {
                 ),
               );
         Widget entry = DecoratedBox(
-          decoration: BoxDecoration(borderRadius: radius),
+          decoration: decoration ?? const BoxDecoration(),
           child: Material(
-            color: selected ? look.selected : Colors.transparent,
+            color: selected && decoration == null
+                ? look.selected
+                : Colors.transparent,
             borderRadius: radius,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -340,7 +366,7 @@ class _Entry extends StatelessWidget {
           );
         }
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          padding: EdgeInsets.symmetric(vertical: look.rowGap / 2),
           child: Semantics(
             container: true,
             button: true,
@@ -357,6 +383,14 @@ class _Entry extends StatelessWidget {
     );
   }
 }
+
+/// The corners [decoration] draws, which the ink and the focus ring follow.
+BorderRadiusGeometry? _radiusOf(Decoration? decoration) => switch (decoration) {
+  BoxDecoration(:final borderRadius) => borderRadius,
+  ShapeDecoration(shape: RoundedRectangleBorder(:final borderRadius)) =>
+    borderRadius,
+  _ => null,
+};
 
 class _Pill extends StatelessWidget {
   const _Pill(this.count);

@@ -417,6 +417,84 @@ void main() {
       expect(tester.getRect(_entry('s40')).bottom, lessThanOrEqualTo(400));
       expect(tester.getRect(_entry('s40')).top, greaterThanOrEqualTo(0));
     });
+
+    List<AppSection> grouped() => [
+      for (var i = 0; i < 50; i++)
+        AppSection(
+          id: 's$i',
+          label: 'Library $i',
+          icon: Icons.folder,
+          group: i < 25 ? _library : _system,
+          main: _main,
+        ),
+    ];
+    double offset(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(SectionRail),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position
+        .pixels;
+
+    testWidgets(
+      'opens on the first entry with its heading shown and no scroll bar',
+      (tester) async {
+        await _show(
+          tester,
+          _rail(sections: grouped(), selected: 's0', labelled: true),
+          size: const Size(800, 400),
+          theme: ThemeData(platform: TargetPlatform.windows),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(offset(tester), 0);
+        expect(tester.getRect(find.text('LIBRARY')).top, greaterThan(0));
+        // The bar's thumb fades in with a scroll, and there was none.
+        final painted = tester.widget<CustomPaint>(
+          find.descendant(
+            of: find.byType(SectionRail),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is CustomPaint && w.foregroundPainter is ScrollbarPainter,
+            ),
+          ),
+        );
+        final fade = (painted.foregroundPainter! as ScrollbarPainter)
+            .fadeoutOpacityAnimation;
+        expect(fade.value, 0);
+      },
+    );
+
+    testWidgets('an entry in view does not move when it is chosen', (
+      tester,
+    ) async {
+      Widget rail(String selected) =>
+          _rail(sections: grouped(), selected: selected, labelled: true);
+      await _show(tester, rail('s0'), size: const Size(800, 400));
+      await tester.pumpAndSettle();
+      final before = tester.getRect(_entry('s4'));
+      await tester.pumpWidget(_app(rail('s4')));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_entry('s4')), before);
+    });
+
+    testWidgets('one out of view comes in by the nearer edge, clear of it', (
+      tester,
+    ) async {
+      Widget rail(String selected) =>
+          _rail(sections: grouped(), selected: selected, labelled: true);
+      await _show(tester, rail('s0'), size: const Size(800, 400));
+      await tester.pumpWidget(_app(rail('s20')));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_entry('s20')).bottom, closeTo(392, .5));
+      await tester.pumpWidget(_app(rail('s10')));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_entry('s10')).top, closeTo(8, .5));
+      await tester.pumpWidget(_app(rail('s0')));
+      await tester.pumpAndSettle();
+      expect(offset(tester), 0);
+    });
   });
 
   group('right to left', () {
@@ -522,6 +600,98 @@ void main() {
             .first,
       );
       expect(railMaterial.color, own.rail);
+    });
+
+    const edge = BoxDecoration(
+      borderRadius: BorderRadius.all(Radius.circular(10)),
+      gradient: LinearGradient(colors: [Color(0xFF332200), Color(0xFF221100)]),
+      border: Border.fromBorderSide(BorderSide(color: Color(0xFFCCAA00))),
+      boxShadow: [BoxShadow(color: Color(0x66CCAA00), blurRadius: 10)],
+    );
+    const drawn = ShellLook(
+      rail: Color(0xFF000000),
+      bar: Color(0xFF000000),
+      selected: Color(0xFFAA00AA),
+      onSelected: Color(0xFFFFFFFF),
+      selectedDecoration: edge,
+      selectedIcon: Color(0xFFCCAA00),
+      railPadding: EdgeInsets.fromLTRB(12, 16, 12, 20),
+      rowHeight: 40,
+      rowGap: 4,
+    );
+
+    for (final labelled in [false, true]) {
+      testWidgets(
+        'the selected entry is drawn as the look says (labelled: $labelled)',
+        (tester) async {
+          await _show(
+            tester,
+            _rail(labelled: labelled),
+            theme: ThemeData(extensions: const [drawn]),
+          );
+          Finder box(String id) => find.ancestor(
+            of: _entry(id),
+            matching: find.byWidgetPredicate(
+              (w) => w is DecoratedBox && w.decoration == edge,
+            ),
+          );
+          expect(box('movies'), findsOneWidget);
+          expect(box('shows'), findsNothing);
+          final ink = tester.widget<Material>(
+            find
+                .ancestor(of: _entry('movies'), matching: find.byType(Material))
+                .first,
+          );
+          expect(ink.color, Colors.transparent);
+          expect(ink.borderRadius, edge.borderRadius);
+          Color? icon(IconData data) =>
+              IconTheme.of(tester.element(find.byIcon(data))).color;
+          expect(icon(Icons.movie), drawn.selectedIcon);
+          expect(icon(Icons.tv), isNot(drawn.selectedIcon));
+          if (labelled) {
+            expect(
+              tester.widget<Text>(find.text('Movies')).style?.color,
+              drawn.onSelected,
+            );
+          }
+        },
+      );
+
+      testWidgets(
+        'rows and the room around them are the look\'s (labelled: $labelled)',
+        (tester) async {
+          await _show(
+            tester,
+            _rail(labelled: labelled),
+            theme: ThemeData(extensions: const [drawn]),
+          );
+          final movies = tester.getRect(_entry('movies'));
+          final shows = tester.getRect(_entry('shows'));
+          final settings = tester.getRect(_entry('settings'));
+          expect(movies.height, 40);
+          expect(shows.top - movies.top, 44);
+          expect(movies.left, 12);
+          expect(settings.left, 12);
+          expect(
+            movies.right,
+            (labelled ? drawn.railWidth : drawn.iconRailWidth) - 12,
+          );
+          if (labelled) {
+            expect(tester.getRect(find.text('LIBRARY')).top, 16 + 14);
+          }
+        },
+      );
+    }
+
+    testWidgets('rows are 48 apart and 6 from the edge unless told otherwise', (
+      tester,
+    ) async {
+      await _show(tester, _rail(labelled: true));
+      final movies = tester.getRect(_entry('movies'));
+      expect(movies.height, 44);
+      expect(tester.getRect(_entry('shows')).top - movies.top, 48);
+      expect(movies.left, 6);
+      expect(tester.getRect(find.text('LIBRARY')).left, 18);
     });
   });
 }
