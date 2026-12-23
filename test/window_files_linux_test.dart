@@ -285,25 +285,49 @@ void main() {
       },
     );
 
-    testWidgets('leaving tells the area; coming back enters again', (
-      tester,
-    ) async {
-      final log = <String>[];
-      await tester.pumpWidget(areas(log));
-      final drag = events(tester);
-      drag.motion(_context, 50, 50, 1);
-      drag.received(_context, _bytes('file:///a'), 2);
-      await tester.pump();
-      log.clear();
-      drag.leave(_context, 3);
-      await tester.pump();
-      expect(log, ['inner over false']);
-      log.clear();
-      drag.motion(_context, 50, 50, 4);
-      expect(gtk.log.last, 'status $_context $gdkActionCopy 4');
-      await tester.pump();
-      expect(log, ['inner over true']);
-    });
+    testWidgets(
+      'leaving tells the area; coming back asks for the addresses again and enters when they come',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(areas(log));
+        final drag = events(tester);
+        drag.motion(_context, 50, 50, 1);
+        drag.received(_context, _bytes('file:///a'), 2);
+        await tester.pump();
+        log.clear();
+        drag.leave(_context, 3);
+        await tester.pump();
+        expect(log, ['inner over false']);
+        log.clear();
+        gtk.log.clear();
+        drag.motion(_context, 50, 50, 4);
+        expect(gtk.log, ['ask $_context 4']);
+        drag.received(_context, _bytes('file:///a'), 5);
+        expect(gtk.log.last, 'status $_context $gdkActionCopy 4');
+        await tester.pump();
+        expect(log, ['inner over true']);
+      },
+    );
+
+    // GTK 3 on Wayland keeps one drop context for every drag of a device.
+    testWidgets(
+      'a drag that passed over the view and left, then another through the same context, gives the second one\'s files',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(areas(log));
+        final drag = events(tester);
+        drag.motion(_context, 250, 250, 1);
+        drag.received(_context, _bytes('file:///first'), 2);
+        drag.leave(_context, 3);
+        drag.motion(_context, 50, 50, 10);
+        drag.received(_context, _bytes('file:///second'), 11);
+        drag.leave(_context, 12);
+        drag.drop(_context, 50, 50, 13);
+        expect(gtk.log.last, 'finish $_context true 13');
+        await tester.pump();
+        expect(log.where((line) => !line.contains('over')), ['inner /second']);
+      },
+    );
 
     testWidgets('a drop before the addresses arrive is taken when they do', (
       tester,

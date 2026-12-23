@@ -233,6 +233,9 @@ final class _Paths implements DropData {
 const _noPaths = _Paths([]);
 
 /// One drag over one view: its addresses are asked for at the first motion, and the motion is answered when they come.
+///
+/// GTK 3 on Wayland keeps one drop context for every drag of a device, so a motion after a leave may be another drag through
+/// the same context: its addresses are asked for again. A drop follows its own leave, and keeps the addresses.
 final class _ViewDrags implements LinuxDragEvents {
   _ViewDrags(this.system, this.view, this.sink);
 
@@ -244,6 +247,7 @@ final class _ViewDrags implements LinuxDragEvents {
   int? _context;
   _Paths? _data;
   bool _entered = false;
+  bool _left = false;
   int _x = 0, _y = 0, _time = 0;
   ({int x, int y, int time})? _dropping;
 
@@ -264,6 +268,7 @@ final class _ViewDrags implements LinuxDragEvents {
     _context = context;
     _data = null;
     _entered = false;
+    _left = false;
     _dropping = null;
     final targets = _gtk.targets(context);
     if (targets.contains(_uriList)) {
@@ -282,7 +287,7 @@ final class _ViewDrags implements LinuxDragEvents {
   @override
   void motion(int context, int x, int y, int time) {
     if (gone) return;
-    if (context != _context) _begin(context, time);
+    if (context != _context || _left) _begin(context, time);
     _x = x;
     _y = y;
     _time = time;
@@ -307,7 +312,9 @@ final class _ViewDrags implements LinuxDragEvents {
 
   @override
   void leave(int context, int time) {
-    if (gone || context != _context || !_entered) return;
+    if (gone || context != _context) return;
+    _left = true;
+    if (!_entered) return;
     _entered = false;
     sink.leave();
   }
