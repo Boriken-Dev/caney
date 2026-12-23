@@ -5,8 +5,8 @@
 //
 // With CANEY_DESKTOP_CHECK set to a folder, it checks drops and pastes in both windows by itself and writes what it found there
 // (`check.dart`, run by `tool/desktop_test/check.ps1`; on macOS `check_macos.dart`, run by `check_macos.sh`). With
-// CANEY_DESKTOP_RESTART set to a folder (Windows), it opens its second window at each start and, after the restarts asked for,
-// drops files on each window's target (`restart.ps1` runs it under `flutter run`).
+// CANEY_DESKTOP_RESTART set to a folder, it opens its second window at each start and, after the restarts asked for, drops files
+// on each window and pastes in it (`restart.ps1` runs it under `flutter run`, `restart_macos.sh` under `flutter attach`).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area.
 import 'dart:io';
 
@@ -20,8 +20,19 @@ import 'check_macos.dart';
 /// Whether the panels draw their drop and paste areas.
 final drawAreas = Platform.environment['CANEY_DESKTOP_AREAS'] != 'none';
 
+const _macMainWindow = MainWindow(
+  size: Size(800, 600),
+  title: 'caney desktop test',
+);
+
 void main() {
   final restart = Platform.environment['CANEY_DESKTOP_RESTART'];
+  if (restart != null && Platform.isMacOS) {
+    prepareMacChecks();
+    WindowsHost.run(const _App(), mainWindow: _macMainWindow);
+    runMacRestartCheck(restart);
+    return;
+  }
   if (restart != null) {
     prepareChecks();
     WindowsHost.run(const _App());
@@ -32,13 +43,7 @@ void main() {
   if (Platform.isMacOS) {
     // The runner makes no view (macos/Runner/AppDelegate.swift): the main window is made here, as Flutter's windowing asks.
     if (folder != null) prepareMacChecks();
-    WindowsHost.run(
-      const _App(),
-      mainWindow: const MainWindow(
-        size: Size(800, 600),
-        title: 'caney desktop test',
-      ),
-    );
+    WindowsHost.run(const _App(), mainWindow: _macMainWindow);
     if (folder != null) runMacChecks(folder);
     return;
   }

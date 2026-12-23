@@ -55,22 +55,9 @@ if [ ! -x "$binary" ]; then
   exit 2
 fi
 
-# Whether this Mac has a Metal device; without one the app is started over the stand-in.
-printf '%s\n' '#import <Metal/Metal.h>' 'int main(void) { return MTLCreateSystemDefaultDevice() != nil ? 0 : 1; }' > "$work/metal.m"
-insert=""
-if ! xcrun clang -fobjc-arc -framework Metal -o "$work/metal" "$work/metal.m"; then
-  echo "the Metal probe did not compile"
-  exit 2
-fi
-if ! "$work/metal"; then
-  if ! xcrun clang -dynamiclib -fno-objc-arc -framework Foundation -framework Metal -framework IOSurface \
-    -o "$work/libNoMetal.dylib" "$here/macos_no_metal/NoMetal.m"; then
-    echo "the Metal stand-in did not compile"
-    exit 2
-  fi
-  insert="$work/libNoMetal.dylib"
-  echo "NOTE no Metal device: the app runs over a stand-in that draws nothing"
-fi
+# Without a Metal device the app is started over the stand-in.
+insert=$(sh "$here/macos_no_metal/standin.sh" "$work") || exit 2
+[ -n "$insert" ] && echo "NOTE no Metal device: the app runs over a stand-in that draws nothing"
 
 failed_runs=0
 run=1

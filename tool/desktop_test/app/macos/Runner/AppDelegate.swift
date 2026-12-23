@@ -2,7 +2,8 @@ import Cocoa
 import FlutterMacOS
 
 /// Starts the engine with no view of its own: the app makes its main window in Dart (`WindowsHost.run` with a `MainWindow`), as
-/// Flutter's windowing asks on macOS, and its second window beside it.
+/// Flutter's windowing asks on macOS, and its second window beside it. The app does not end when its last window closes: a hot
+/// restart closes the windows Dart made before making them again, and the main window's closing ends the app (`MainWindow`).
 @main
 class AppDelegate: FlutterAppDelegate {
   var engine: FlutterEngine?
@@ -13,10 +14,6 @@ class AppDelegate: FlutterAppDelegate {
     CheckDriver.register(engine.binaryMessenger)
     engine.run(withEntrypoint: nil)
     self.engine = engine
-  }
-
-  override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    return true
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {

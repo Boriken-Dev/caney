@@ -5,9 +5,9 @@
 //   clang -dynamiclib -fno-objc-arc -framework Foundation -framework Metal -framework IOSurface -o libNoMetal.dylib NoMetal.m
 //   DYLD_INSERT_LIBRARIES=$PWD/libNoMetal.dylib caney_desktop_test.app/Contents/MacOS/caney_desktop_test
 //
-// (check_macos.sh and restart_macos.sh do this when the Mac has no Metal device.) The app must be unsigned or signed without the
-// hardened runtime, and the variable must be set by whatever starts the app's executable itself: macOS drops it on the way
-// through a protected program such as /bin/sh.
+// (check_macos.sh and restart_macos.sh do this, through standin.sh, when the Mac has no Metal device.) The app must be unsigned
+// or signed without the hardened runtime, and the variable must be set by whatever starts the app's executable itself: macOS
+// drops it from a protected program such as /bin/sh that it is given to, and so from what that one starts.
 //
 // MTLCreateSystemDefaultDevice and MTLCopyAllDevices are interposed and answer a stand-in device. Every object it gives takes
 // every message of the Metal protocols: a method is answered from the protocol's own description, an object of a Metal protocol
@@ -16,9 +16,11 @@
 // with a completion handler are handed to it. Frames run through and nothing is drawn: Dart, layout, hit tests, windows,
 // focus, channels and plug-ins are the real ones; pixels, and any picture read back from the engine, are not.
 //
-// NO_METAL_LOG=1 prints each selector answered without a description, once.
+// NO_METAL_LOG=1 prints each selector answered without a description, once, every Objective-C exception, and a crash's stack.
 
 #import <Foundation/Foundation.h>
+#import <execinfo.h>
+#import <signal.h>
 #import <Metal/Metal.h>
 #import <objc/objc-exception.h>
 #import <objc/runtime.h>
@@ -693,9 +695,26 @@ static id NMSeeException(id exception) {
   return gPreviousPreprocessor != NULL ? gPreviousPreprocessor(exception) : exception;
 }
 
+// With NO_METAL_LOG, a crash prints the stack of the thread it happened on before the process ends as it would have: a crash
+// report is not always written for an app started in another user's session.
+static void NMSeeCrash(int signal) {
+  void *frames[64];
+  int count = backtrace(frames, 64);
+  fprintf(stderr, "NoMetal: signal %d\n", signal);
+  backtrace_symbols_fd(frames, count, 2);
+  struct sigaction fallback = {.sa_handler = SIG_DFL};
+  sigaction(signal, &fallback, NULL);
+  raise(signal);
+}
+
 __attribute__((constructor)) static void NMStart(void) {
   NMCollectProtocols();
-  if (gLog) gPreviousPreprocessor = objc_setExceptionPreprocessor(NMSeeException);
+  if (gLog) {
+    gPreviousPreprocessor = objc_setExceptionPreprocessor(NMSeeException);
+    struct sigaction seen = {.sa_handler = NMSeeCrash};
+    sigaction(SIGSEGV, &seen, NULL);
+    sigaction(SIGBUS, &seen, NULL);
+  }
   gDevice = [[NMDevice alloc] initWithProtocol:@"MTLDevice"];
   if (gLog) fprintf(stderr, "NoMetal: %u Metal protocols, stand-in device %p\n", gProtocolCount, (void *)gDevice);
 }

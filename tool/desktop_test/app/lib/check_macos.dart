@@ -437,6 +437,78 @@ Future<void> _pastes(int view, List<String> files) async {
   _check('view $view: Ctrl+V is no paste on a Mac', lines.isEmpty, '$lines');
 }
 
+/// Whether caney's drop view is over [view] within 10 seconds: the plug-in answers its channel after the first frames, and the
+/// areas attach then.
+Future<bool> _attached(int view) async {
+  final end = DateTime.now().add(const Duration(seconds: 10));
+  while (DateTime.now().isBefore(end)) {
+    if (await _drive.invokeMethod<bool>('hasDropView', {'view': view}) ==
+        true) {
+      return true;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  return false;
+}
+
+/// Three files made in [folder], one with a name that is not ASCII; their paths.
+List<String> _files(Directory folder) => [
+  for (final name in ['a.txt', 'Ñandú 日本 ✓.txt', 'b c.pdf'])
+    (File(
+      '${folder.path}/$name',
+    )..writeAsStringSync('caney $name')).resolveSymbolicLinksSync(),
+];
+
+/// Under `restart_macos.sh`: at each start opens the second window and says so in `starts.txt`; after the restarts asked for
+/// (CANEY_DESKTOP_RESTARTS, 3 by default), checks drops and pastes in both windows and closes the app.
+Future<void> runMacRestartCheck(String folderPath) async {
+  final folder = Directory(folderPath)..createSync(recursive: true);
+  final starts = File('${folder.path}/starts.txt');
+  final start = starts.existsSync() ? starts.readAsLinesSync().length + 1 : 1;
+  final restarts =
+      int.tryParse(Platform.environment['CANEY_DESKTOP_RESTARTS'] ?? '') ?? 3;
+  WidgetsBinding.instance.focusManager.lifecyclePolicy = .keepFocused;
+  await _until(() => panels.isNotEmpty);
+  await _frames(5);
+  final handle = panels[panels.keys.first]!.openWindow!();
+  await _until(() => panels.length == 2);
+  await _frames(10);
+  if (start <= restarts) {
+    starts.writeAsStringSync(
+      'ready $start $pid ${panels.length}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+    return;
+  }
+  _results = File('${folder.path}/results.txt')..writeAsStringSync('');
+  try {
+    _line('NOTE start $start, after $restarts restarts');
+    _check('the second window opens again', handle != null);
+    final windows = await _drive.invokeMethod<int>('flutterWindows');
+    _check(
+      'the app has its two windows, none left from an earlier start',
+      windows == 2,
+      '$windows',
+    );
+    final files = Directory('${folder.path}/files')..createSync();
+    final paths = _files(files);
+    for (final view in panels.keys.toList()) {
+      _check(
+        'view $view: caney\'s drop view is over it',
+        await _attached(view),
+      );
+      await _drops(view, paths, 'after the restarts');
+      await _pastes(view, paths);
+    }
+  } catch (error, stack) {
+    _check('the checks ran to the end', false, '$error\n$stack');
+  }
+  _line('DONE $_passed passed, $_failed failed');
+  await _drive.invokeMethod<void>('end');
+  await _drive.invokeMethod<void>('close', {'view': panels.keys.first});
+}
+
 /// Runs the checks and closes the app.
 Future<void> runMacChecks(String folderPath) async {
   final folder = Directory(folderPath)..createSync(recursive: true);
@@ -448,27 +520,12 @@ Future<void> runMacChecks(String folderPath) async {
     );
     await _until(() => panels.isNotEmpty);
     await _frames(5);
-    // The plug-in answers its channel after the first frames: the areas attach then.
-    final end = DateTime.now().add(const Duration(seconds: 10));
-    var attached = false;
-    while (!attached && DateTime.now().isBefore(end)) {
-      attached =
-          await _drive.invokeMethod<bool>('hasDropView', {
-            'view': panels.keys.first,
-          }) ==
-          true;
-      if (!attached) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-    }
-    _check('caney\'s drop view is over the first view', attached);
+    _check(
+      'caney\'s drop view is over the first view',
+      await _attached(panels.keys.first),
+    );
     final files = Directory('${folder.path}/files')..createSync();
-    final paths = <String>[];
-    for (final name in ['a.txt', 'Ñandú 日本 ✓.txt', 'b c.pdf']) {
-      final file = File('${files.path}/$name')
-        ..writeAsStringSync('caney $name');
-      paths.add(file.resolveSymbolicLinksSync());
-    }
+    final paths = _files(files);
     final first = panels.keys.single;
     final handle = panels[first]!.openWindow!();
     _check('a second window opens', handle != null);
@@ -524,6 +581,17 @@ Future<void> runMacChecks(String folderPath) async {
     withoutAreas.value = const {};
     await _frames(5);
     await _drops(first, paths, 'after the second window closed');
+
+    // The app quits with a drop area in a second window: AppKit closes that window after the engine ended Dart, and the app
+    // still ends with exit code 0 (check_macos.sh reads it).
+    final last = panels[first]!.openWindow!();
+    await _until(() => panels.length == 2);
+    await _frames(5);
+    final third = panels.keys.firstWhere((view) => view != first);
+    _check(
+      'a second window opens again, with caney\'s drop view, to be open as the app quits',
+      last != null && await _attached(third),
+    );
   } catch (error, stack) {
     _check('the checks ran to the end', false, '$error\n$stack');
   }

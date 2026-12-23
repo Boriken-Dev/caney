@@ -25,6 +25,8 @@ enum CheckDriver {
       case "close":
         window(arguments["view"] as! Int64)?.performClose(nil)
         result(nil)
+      case "flutterWindows":
+        result(NSApp.windows.filter { $0.isVisible && flutter(in: $0.contentViewController) != nil }.count)
       case "frontIsOurs":
         result(NSApp.isActive)
       case "end":
@@ -36,15 +38,17 @@ enum CheckDriver {
     }
   }
 
-  static func controller(_ viewId: Int64) -> FlutterViewController? {
-    func find(_ controller: NSViewController?) -> FlutterViewController? {
-      guard let controller = controller else { return nil }
-      if let flutter = controller as? FlutterViewController, flutter.viewIdentifier == viewId {
-        return flutter
-      }
-      return controller.children.lazy.compactMap(find).first
+  /// The first Flutter view controller in [controller] or its children whose view is [viewId] (any when nil).
+  static func flutter(in controller: NSViewController?, viewId: Int64? = nil) -> FlutterViewController? {
+    guard let controller = controller else { return nil }
+    if let flutter = controller as? FlutterViewController, viewId == nil || flutter.viewIdentifier == viewId {
+      return flutter
     }
-    return NSApp.windows.lazy.compactMap { find($0.contentViewController) }.first
+    return controller.children.lazy.compactMap { flutter(in: $0, viewId: viewId) }.first
+  }
+
+  static func controller(_ viewId: Int64) -> FlutterViewController? {
+    NSApp.windows.lazy.compactMap { flutter(in: $0.contentViewController, viewId: viewId) }.first
   }
 
   static func window(_ viewId: Int64) -> NSWindow? { controller(viewId)?.view.window }
