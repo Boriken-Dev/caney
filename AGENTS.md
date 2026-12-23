@@ -130,7 +130,7 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   `navigator.credentials.get` (`package:web`); on Windows, webauthn.dll's `WebAuthNAuthenticatorGetAssertion` through `dart:ffi` (no
   plugin; `available` is whether the DLL has the calls; the call blocks until the person answers Windows Hello's dialog, so it runs
   on its own isolate; `PasskeyCancelled` for `NTE_USER_CANCELLED`, `ERROR_CANCELLED` and `NTE_NOT_FOUND`, any other HRESULT is a
-  `WebAuthnError`); on macOS, AuthenticationServices through caney's macOS plugin (`macos/`, channel `caney/passkeys`; `available` is
+  `WebAuthnError`); on macOS, AuthenticationServices through caney's macOS plugin (`macos/`, `CaneyPlugin`, channel `caney/passkeys`; `available` is
   true, a build without the plugin throws `UnsupportedError`); on Linux `available` is false, the tab says passkeys are not available
   and the button is off.
   `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings: the app fetches the challenge, builds
@@ -695,7 +695,29 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   `alsoWithText`; with files alone they are given and the field gets nothing; with text alone the clipboard is not opened. The clipboard is
   opened only for files or a picture, and always closed; while another program holds it, it is tried 10 times 10 ms apart, then nothing is
   pasted and the key goes on.
-- **macOS and Linux** take nothing: `FileDropArea` and `FilePasteArea` draw their child.
+- **Drops on macOS.** caney's macOS plug-in (`CaneyPlugin`, the passkeys' plug-in; Swift Package Manager and CocoaPods alike) puts a
+  drop view over the Flutter view of each window that has a `FileDropArea`, whoever asks, and takes it away with the last area. The view is
+  transparent to the pointer, the size of the Flutter view, and registered for file URLs and promised files. AppKit asks it for the
+  operation as the drag enters and moves, and it asks Dart at once: Dart runs on the main thread (Flutter's merged threads, the default),
+  so the call is synchronous, through an isolate-local `NativeCallable`, and the answer is exact. The plug-in gives the addresses of its C
+  functions to Dart over the channel `caney/files` (no symbol looked up, none the linker may strip); areas built before it answers attach
+  when it has. Dart finds a view's window with the engine's `InternalFlutter_Window_GetHandle`, as Flutter's windowing does. The same hub
+  as on Windows decides: the innermost area at the point, once, copy where the source allows a copy and none elsewhere, `over` told as on
+  Windows; the point is the view's own (logical pixels, y downwards, at the window's backing scale). Files are file URLs with their paths
+  (a file reference URL resolved); each one's security scope is opened at the drop and left open, so a sandboxed app reads it whenever
+  it asks. Files only promised (`NSFilePromiseReceiver`: Mail, Photos, a picture from a browser) are refused and `debugPrint` says so once.
+  A view that another plug-in registered for drags (the Flutter view, the view holding it, or a view in that one of any size) is left
+  alone and said once; Flutter's text input view, of no size, is not counted. A window that closes tells its areas once, and nothing
+  after. Where Dart does not run on the main thread (`FLTEnableMergedPlatformUIThread` false) no drop view is put and `debugPrint` says so
+  once. As the isolate ends (a hot restart) a `NativeFinalizer` tells the plug-in to forget the callable; a drop view left in a window
+  calls nothing until the next isolate attaches it, and answers none meanwhile. A folder is given as on Windows.
+- **Pastes on macOS.** Cmd+V while the focus is inside a `FilePasteArea` (a Mac has no Insert key, and Flutter binds Shift+Insert to
+  nothing there; Ctrl+V is no paste), decided as on Windows. The general pasteboard gives file URLs with their paths, else a picture: `PNG`
+  as it is, else `TIFF` made into a PNG (ImageIO, in another isolate) when it is read, as `image.png`, `image/png`, no path. Text is the
+  pasteboard's string: with files, text whose every line is the name, path or address of one of them (Finder puts the names beside the
+  files it copies) is theirs and not the person's, so the paste is one of files alone; any other text makes it the field's, as the rule
+  says. The picture is read only when it will be given.
+- **Linux** takes nothing: `FileDropArea` and `FilePasteArea` draw their child.
 - **`desktop_drop` is not a dependency.** Measured on Windows 11 (Arm64) with `desktop_drop` 0.8.4 and Flutter's windowing: the plug-in
   registers its `IDropTarget` on the one `FLUTTERVIEW` window its registrar names, the first window's, so a second window has none, and its one
   channel carries no view id: a drop on the first window was told to the `DropTarget` widget in the second window as well.
@@ -720,6 +742,20 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   left out a drop after the restarts calls the earlier isolate's target and ends it with `0xC0000005`.
   Not measured: a drag with the mouse (`DoDragDrop` from Explorer), the system clipboard (the process that ran the script could not open
   it, a job object limiting it), a long path in the app (in `flutter test` only), a screen of another scale, and x64 Windows.
+- **Tested on macOS** 15.7 (x86_64, a virtual machine with no Metal), Xcode 16.4: `flutter test` of the Dart side with stand-ins for the
+  plug-in (`test/window_files_macos_test.dart`, 25 cases); `tool/desktop_test/macos_native` (39 checks), which compiles the plug-in's
+  drop view and pasteboard reader without Flutter, puts the view over a plain view in an `NSWindow` in a logged-in session, and calls it
+  as AppKit calls a drag destination with a stand-in `NSDraggingInfo` over pasteboards of its own: the point, effects and paths given,
+  copy and none answered, promised files told, another's registration left alone, a closed window told once, a view after the isolate
+  ended calling nothing, a drop whose code closes the window answered, pastes of files, PNG, TIFF and text read, a TIFF made into a PNG of
+  the same picture; and `flutter build macos` of `tool/desktop_test/app` through Swift Package Manager and through CocoaPods, both with
+  the plug-in in the app. A Flutter app does not run there (`Could not acquire Metal device`, `Unable to create FlutterView`), so
+  nothing was seen working in a Flutter window: not a drag's call reaching Dart and an area, not Cmd+V reaching a `FilePasteArea`, not
+  the windows of Flutter's windowing, not a hot restart, not a sandboxed app's scope, and not a real drag with the mouse or Finder's
+  own copy. `tool/desktop_test/check_macos.sh` runs the native checks and the test app's own (`app/lib/check_macos.dart`: both windows,
+  drops through each window's drop view, pastes from a pasteboard of the app's with Cmd+V posted to the window, an `onFiles` that
+  closes its window or takes its areas away) on a Mac that can draw a Flutter view, and prints `DONE` with the counts; it was run there
+  only to its native part and the app's failure to start.
 - **Cost of the two packages.** Measured on the web test app (`flutter build web --release`): `main.dart.js` 1,842,808 to 1,844,959 bytes
   (+2,151) and the licence list `assets/NOTICES` 1,384,177 to 1,397,543 bytes (+13,166, +249 lines), which now names `cross_file`,
   `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
