@@ -91,6 +91,16 @@ final _getProp = _user32
       _Handle Function(_Handle, Pointer<Uint16>),
       _Handle Function(_Handle, Pointer<Uint16>)
     >('GetPropW');
+final _setProp = _user32
+    .lookupFunction<
+      Int32 Function(_Handle, Pointer<Uint16>, _Handle),
+      int Function(_Handle, Pointer<Uint16>, _Handle)
+    >('SetPropW');
+final _removeProp = _user32
+    .lookupFunction<
+      _Handle Function(_Handle, Pointer<Uint16>),
+      _Handle Function(_Handle, Pointer<Uint16>)
+    >('RemovePropW');
 final _clientToScreen = _user32
     .lookupFunction<
       Int32 Function(_Handle, Pointer<_PointL>),
@@ -120,16 +130,22 @@ final _registerFormat = _user32
       int Function(Pointer<Uint16>)
     >('RegisterClipboardFormatW');
 
-typedef _HookProc = IntPtr Function(Int32, UintPtr, Pointer<_CallMessage>);
+/// A `WH_CALLWNDPROC` hook procedure: the code, whether the message was sent by this thread, and its `CWPSTRUCT`.
+typedef SentMessageHook = IntPtr Function(Int32, UintPtr, Pointer<Void>);
 final _setHook = _user32
     .lookupFunction<
       _Handle Function(
         Int32,
-        Pointer<NativeFunction<_HookProc>>,
+        Pointer<NativeFunction<SentMessageHook>>,
         _Handle,
         Uint32,
       ),
-      _Handle Function(int, Pointer<NativeFunction<_HookProc>>, _Handle, int)
+      _Handle Function(
+        int,
+        Pointer<NativeFunction<SentMessageHook>>,
+        _Handle,
+        int,
+      )
     >('SetWindowsHookExW');
 final _unhook = _user32
     .lookupFunction<Int32 Function(_Handle), int Function(_Handle)>(
@@ -137,9 +153,15 @@ final _unhook = _user32
     );
 final _nextHook = _user32
     .lookupFunction<
-      IntPtr Function(_Handle, Int32, UintPtr, Pointer<_CallMessage>),
-      int Function(_Handle, int, int, Pointer<_CallMessage>)
+      IntPtr Function(_Handle, Int32, UintPtr, _Handle),
+      int Function(_Handle, int, int, _Handle)
     >('CallNextHookEx');
+
+// UnhookWindowsHookEx run with the hook when the isolate ends (a hot restart), so the hook never calls code that is gone. It returns
+// a BOOL where a finalizer returns nothing: the value is left in a register and never read.
+final _unhookAtEnd = NativeFinalizer(
+  _user32.lookup<NativeFinalizerFunction>('UnhookWindowsHookEx'),
+);
 
 // The engine's own export that Flutter's windowing uses: the top-level window of a view. Absent in a test host or another embedder.
 final _HandleOfView? _topLevelOf = () {
@@ -154,6 +176,7 @@ final _HandleOfView? _topLevelOf = () {
 }();
 typedef _HandleOfView = _Handle Function(int engine, int view);
 
+const _oleTargetProperty = 'OleDropTargetInterface';
 const _sOk = 0;
 const _eNoInterface = 0x80004002 - 0x100000000;
 const _eUnexpected = 0x8000FFFF - 0x100000000;
@@ -199,7 +222,7 @@ final class _StgMedium extends Struct {
   external _Handle release;
 }
 
-// A COM object of this file: its vtable, and the key of its Dart side in [_targets].
+// A COM object of this file: its vtable, and the key of its Dart side in [_targets]; 0 names none.
 final class _Object extends Struct {
   external Pointer<_Handle> vtable;
   @Int64()
@@ -368,10 +391,11 @@ final class _ComData implements DropData {
 }
 
 final class _Target {
-  _Target(this.sink, this.object);
+  _Target(this.sink, this.object, this.ole);
 
   final DropSink sink;
   final Pointer<_Object> object;
+  final OleCalls ole;
   int refs = 1;
 }
 
@@ -392,7 +416,7 @@ int _release(Pointer<_Object> self) {
   final refs = --target.refs;
   if (refs == 0) {
     _targets.remove(key);
-    _free(target.object.cast());
+    target.ole.free(target.object.cast());
   }
   return refs;
 }
@@ -484,7 +508,8 @@ typedef _DragN = Int32 Function(
 );
 
 // One vtable for every target, made once and kept for the isolate's life: its callables are never closed under a call.
-final Pointer<_Handle> _vtable = () {
+Pointer<_Handle>? _vtableMemory;
+Pointer<_Handle> _vtableOf(OleCalls ole) => _vtableMemory ??= () {
   final callables = <NativeCallable<Function>>[
     NativeCallable<
       Int32 Function(Pointer<_Object>, Pointer<Uint8>, Pointer<_Handle>)
@@ -510,28 +535,128 @@ final Pointer<_Handle> _vtable = () {
     ),
     NativeCallable<_DragN>.isolateLocal(_drop, exceptionalReturn: _eUnexpected),
   ];
-  final vtable = _alloc(callables.length * sizeOf<_Handle>()).cast<_Handle>();
+  final vtable = ole
+      .allocate(callables.length * sizeOf<_Handle>())
+      .cast<_Handle>();
   for (var at = 0; at < callables.length; at++) {
     vtable[at] = callables[at].nativeFunction.cast();
   }
   return vtable;
 }();
 
+/// The window property that holds the address of caney's drop target on a window, beside OLE's own.
+const caneyTargetProperty = 'CaneyDropTarget';
+
+/// The calls a drop target's registration makes: OLE, the window's properties, the hook and the memory of the COM object. One
+/// implementation over `dart:ffi`; a stand-in in tests.
+abstract interface class OleCalls {
+  Pointer<Void> allocate(int bytes);
+  void free(Pointer<Void> memory);
+
+  /// `OleInitialize`: the HRESULT.
+  int initialize();
+  void uninitialize();
+
+  /// `RegisterDragDrop`: the HRESULT.
+  int register(int window, Pointer<Void> target);
+
+  /// `RevokeDragDrop`: OLE lets go of the target, calling its `Release`.
+  void revoke(int window);
+
+  /// `GetPropW`: nullptr when there is none.
+  Pointer<Void> property(int window, String name);
+  void setProperty(int window, String name, Pointer<Void> value);
+  void removeProperty(int window, String name);
+
+  /// The view's own window (`FLUTTERVIEW`) under [window], or [window] where there is none.
+  int viewWindow(int window);
+
+  /// A `WH_CALLWNDPROC` hook of this thread, let go when the isolate ends if [unhook] was not called first.
+  Pointer<Void> hook(Pointer<NativeFunction<SentMessageHook>> procedure);
+  void unhook(Pointer<Void> hook);
+}
+
+/// [OleCalls] over `dart:ffi`.
+final class Win32OleCalls implements OleCalls, Finalizable {
+  @override
+  Pointer<Void> allocate(int bytes) => _alloc(bytes);
+
+  @override
+  void free(Pointer<Void> memory) => _free(memory);
+
+  @override
+  int initialize() => _oleInitialize(nullptr);
+
+  @override
+  void uninitialize() => _oleUninitialize();
+
+  @override
+  int register(int window, Pointer<Void> target) =>
+      _registerDragDrop(Pointer.fromAddress(window), target);
+
+  @override
+  void revoke(int window) => _revokeDragDrop(Pointer.fromAddress(window));
+
+  @override
+  Pointer<Void> property(int window, String name) =>
+      _withWide(name, (wide) => _getProp(Pointer.fromAddress(window), wide));
+
+  @override
+  void setProperty(int window, String name, Pointer<Void> value) => _withWide(
+    name,
+    (wide) => _setProp(Pointer.fromAddress(window), wide, value),
+  );
+
+  @override
+  void removeProperty(int window, String name) =>
+      _withWide(name, (wide) => _removeProp(Pointer.fromAddress(window), wide));
+
+  @override
+  int viewWindow(int window) {
+    final child = _withWide(
+      'FLUTTERVIEW',
+      (name) =>
+          _findWindowEx(Pointer.fromAddress(window), nullptr, name, nullptr),
+    );
+    return child == nullptr ? window : child.address;
+  }
+
+  @override
+  Pointer<Void> hook(Pointer<NativeFunction<SentMessageHook>> procedure) {
+    final hook = _setHook(_whCallWndProc, procedure, nullptr, _currentThread());
+    if (hook != nullptr) _unhookAtEnd.attach(this, hook, detach: this);
+    return hook;
+  }
+
+  @override
+  void unhook(Pointer<Void> hook) {
+    _unhookAtEnd.detach(this);
+    _unhook(hook);
+  }
+}
+
 /// The drop targets of the windows, over OLE.
+///
+/// A target outlives a hot restart, whose isolate ends with OLE holding it: the next isolate finds it by [caneyTargetProperty],
+/// points it at its own code and lets it go before registering its own. One that is not caney's is never touched.
 final class Win32DropSystem implements DropSystem {
+  Win32DropSystem({OleCalls? ole}) : ole = ole ?? Win32OleCalls();
+
+  final OleCalls ole;
   final _registered = <int, _Target>{};
 
   // A hook on this thread's sent messages sees WM_DESTROY before the window's procedure does, and returns before it runs: the
   // runner's own window shuts the engine down in that procedure, which must not happen under a Dart call. It is there while a
   // target is.
-  late final _hookProc = NativeCallable<_HookProc>.isolateLocal(
+  late final _hookProc = NativeCallable<SentMessageHook>.isolateLocal(
     _sent,
     exceptionalReturn: 0,
   );
   _Handle _hook = nullptr;
 
   // A window going: its target is let go before the window is, and the hub told.
-  int _sent(int code, int wParam, Pointer<_CallMessage> sent) {
+  int _sent(int code, int wParam, Pointer<Void> message) {
+    final sent = message.cast<_CallMessage>();
     if (code >= 0 && sent.ref.message == _wmDestroy) {
       final window = sent.ref.window.address;
       final target = _registered[window];
@@ -548,7 +673,7 @@ final class Win32DropSystem implements DropSystem {
         }
       }
     }
-    return _nextHook(nullptr, code, wParam, sent);
+    return _nextHook(nullptr, code, wParam, message);
   }
 
   @override
@@ -563,73 +688,78 @@ final class Win32DropSystem implements DropSystem {
   bool onWindowThread(int window) =>
       _windowThread(Pointer.fromAddress(window), nullptr) == _currentThread();
 
-  // The view's own window, under the top-level one; the top-level one where there is none.
-  _Handle _viewWindow(int window) {
-    final top = Pointer<Void>.fromAddress(window);
-    final child = _withWide(
-      'FLUTTERVIEW',
-      (name) => _findWindowEx(top, nullptr, name, nullptr),
-    );
-    return child == nullptr ? top : child;
-  }
-
   @override
   int register(int window, DropSink sink) {
-    final handle = Pointer<Void>.fromAddress(window);
     // A target on the view's own window (a plug-in's) is what OLE would find first.
-    final view = _viewWindow(window);
-    if (view != handle &&
-        _withWide('OleDropTargetInterface', (name) => _getProp(view, name)) !=
-            nullptr) {
+    final view = ole.viewWindow(window);
+    if (view != window && ole.property(view, _oleTargetProperty) != nullptr) {
       return dragDropAlreadyRegistered;
     }
-    final initialized = _oleInitialize(nullptr);
+    final initialized = ole.initialize();
     if (initialized < 0) return initialized;
-    final object = _alloc(sizeOf<_Object>()).cast<_Object>();
+    final object = ole.allocate(sizeOf<_Object>()).cast<_Object>();
     if (object == nullptr) {
-      _oleUninitialize();
+      ole.uninitialize();
       throw StateError('Out of memory.');
     }
     final key = _nextKey++;
     object.ref
-      ..vtable = _vtable
+      ..vtable = _vtableOf(ole)
       ..key = key;
-    final target = _Target(sink, object);
+    final target = _Target(sink, object, ole);
     _targets[key] = target;
-    final result = _registerDragDrop(handle, object.cast());
+    var result = ole.register(window, object.cast());
+    if (result == dragDropAlreadyRegistered && _takeOver(window)) {
+      result = ole.register(window, object.cast());
+    }
     if (result < 0) {
       _release(object);
-      _oleUninitialize();
+      ole.uninitialize();
       return result;
     }
+    ole.setProperty(window, caneyTargetProperty, object.cast());
     _registered[window] = target;
-    if (_hook == nullptr) {
-      _hook = _setHook(
-        _whCallWndProc,
-        _hookProc.nativeFunction,
-        nullptr,
-        _currentThread(),
-      );
-    }
+    if (_hook == nullptr) _hook = ole.hook(_hookProc.nativeFunction);
     return result;
+  }
+
+  // Lets go of the target an earlier isolate registered on [window] and left with OLE: false when the window's target is not one.
+  // Its vtable is this isolate's and its key names no target, so the Release calls of RevokeDragDrop meet live code and do nothing;
+  // then it is freed, and that isolate's OleInitialize balanced.
+  bool _takeOver(int window) {
+    final earlier = ole.property(window, caneyTargetProperty);
+    if (earlier == nullptr ||
+        ole.property(window, _oleTargetProperty) != earlier ||
+        _registered.containsKey(window)) {
+      return false;
+    }
+    earlier.cast<_Object>().ref
+      ..vtable = _vtableOf(ole)
+      ..key = 0;
+    ole.revoke(window);
+    ole.removeProperty(window, caneyTargetProperty);
+    ole.free(earlier);
+    ole.uninitialize();
+    return true;
   }
 
   @override
   void revoke(int window) {
     final target = _registered.remove(window);
     if (target == null) return;
-    _revokeDragDrop(Pointer.fromAddress(window));
+    ole.revoke(window);
+    ole.removeProperty(window, caneyTargetProperty);
     _release(target.object);
-    _oleUninitialize();
+    ole.uninitialize();
     if (_registered.isEmpty && _hook != nullptr) {
-      _unhook(_hook);
+      ole.unhook(_hook);
       _hook = nullptr;
     }
   }
 
   @override
   Offset toView(int window, int x, int y) {
-    final view = _viewWindow(window);
+    final view = Pointer<Void>.fromAddress(ole.viewWindow(window));
     return _withMemory(sizeOf<_PointL>(), (memory) {
       final origin = memory.cast<_PointL>();
       _clientToScreen(view, origin);

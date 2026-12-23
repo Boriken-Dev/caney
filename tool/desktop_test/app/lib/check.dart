@@ -883,3 +883,71 @@ Future<void> runChecks(String folderPath) async {
   // The main window closes as a person would close it: the runner ends the app.
   _postMessage(_topOf(panels.keys.first), 0x0010, 0, 0);
 }
+
+/// One start of the app under `restart.ps1`: opens the second window, then says it is ready (`starts.txt`) for the script to restart
+/// it; at the start after the last restart, drops files on each window's registered target and writes `results.txt`.
+Future<void> runRestartCheck(String folderPath) async {
+  final folder = Directory(folderPath)..createSync(recursive: true);
+  final starts = File('${folder.path}\\starts.txt');
+  final start = starts.existsSync() ? starts.readAsLinesSync().length + 1 : 1;
+  final restarts =
+      int.tryParse(Platform.environment['CANEY_DESKTOP_RESTARTS'] ?? '') ?? 3;
+  _results = File('${folder.path}\\results.txt');
+  try {
+    await _until(() => panels.isNotEmpty);
+    await _frames(5);
+    final first = panels.keys.first;
+    final handle = panels[first]!.openWindow!();
+    await _until(() => panels.length == 2);
+    await _frames(10);
+    if (start <= restarts) {
+      starts.writeAsStringSync(
+        'ready $start $pid ${panels.length}\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+      return;
+    }
+    _results.writeAsStringSync('');
+    _line('NOTE start $start, after $restarts restarts');
+    _check('the second window opens again', handle != null);
+    final dir = Directory('${folder.path}\\files')..createSync();
+    final file = File('${dir.path}\\r.txt')..writeAsStringSync('caney');
+    for (final view in panels.keys.toList()) {
+      final target = _targetOf(view);
+      _check(
+        'view $view: a drop target is registered where areas are drawn, none elsewhere',
+        drawAreas == (target != nullptr),
+      );
+      if (target == nullptr) continue;
+      final data = _dataObjectOf([file.path]);
+      final inner = _screenPoint(view, panels[view]!.inner);
+      final mark = heard.length;
+      final entered = _call(target, 3, data: data, at: inner);
+      final dropped = _call(target, 6, data: data, at: inner);
+      await _frames();
+      final lines = _since(mark)
+          .where((line) => line.contains('dropped'))
+          .toList();
+      _check(
+        'view $view: a drop through the registered target reaches the inner area once',
+        entered.effect == 1 &&
+            dropped.effect == 1 &&
+            lines.length == 1 &&
+            lines.single == 'view $view inner dropped r.txt',
+        '$entered $dropped $lines',
+      );
+      _releaseCom(data);
+    }
+    // A paste keeps nothing with Windows between two isolates: the keys and the clipboard are read anew.
+    if (drawAreas) {
+      for (final view in panels.keys.toList()) {
+        await _pastes(view, [file.path], folder.path);
+      }
+    }
+  } catch (error, stack) {
+    _check('the restart check ran to the end', false, '$error\n$stack');
+  }
+  _line('DONE $_passed passed, $_failed failed');
+  _postMessage(_topOf(panels.keys.first), 0x0010, 0, 0);
+}

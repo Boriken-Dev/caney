@@ -4,7 +4,9 @@
 //   flutter build windows
 //
 // With CANEY_DESKTOP_CHECK set to a folder, it checks drops and pastes in both windows by itself and writes what it found there
-// (`check.dart`; `tool/desktop_test/check.ps1` runs it).
+// (`check.dart`; `tool/desktop_test/check.ps1` runs it). With CANEY_DESKTOP_RESTART set to a folder, it opens its second window at each
+// start and, after the restarts asked for, drops files on each window's target (`restart.ps1` runs it under `flutter run`).
+// CANEY_DESKTOP_AREAS=none draws no drop or paste area.
 import 'dart:io';
 
 import 'package:caney/caney.dart';
@@ -13,7 +15,17 @@ import 'package:flutter/widgets.dart';
 
 import 'check.dart';
 
+/// Whether the panels draw their drop and paste areas.
+final drawAreas = Platform.environment['CANEY_DESKTOP_AREAS'] != 'none';
+
 void main() {
+  final restart = Platform.environment['CANEY_DESKTOP_RESTART'];
+  if (restart != null) {
+    prepareChecks();
+    WindowsHost.run(const _App());
+    runRestartCheck(restart);
+    return;
+  }
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
   if (folder != null) prepareChecks();
   WindowsHost.run(const _App());
@@ -107,23 +119,24 @@ final class _PanelState extends State<_Panel> {
     ),
   );
 
-  Widget _area(String name, Key key, Color colour, Widget child) =>
-      FileDropArea(
-        key: key,
-        onFiles: (files) {
-          final names = files.map((file) => file.name).join(', ');
-          heard.add('view ${_panel!.viewId} $name dropped $names');
-          _say('$name: dropped $names');
-        },
-        builder: (context, over, child) {
-          heard.add('view ${_panel!.viewId} $name over $over');
-          return ColoredBox(
-            color: over ? const Color(0xFF88CC88) : colour,
-            child: child,
-          );
-        },
-        child: child,
-      );
+  Widget _area(String name, Key key, Color colour, Widget child) => !drawAreas
+      ? KeyedSubtree(key: key, child: child)
+      : FileDropArea(
+          key: key,
+          onFiles: (files) {
+            final names = files.map((file) => file.name).join(', ');
+            heard.add('view ${_panel!.viewId} $name dropped $names');
+            _say('$name: dropped $names');
+          },
+          builder: (context, over, child) {
+            heard.add('view ${_panel!.viewId} $name over $over');
+            return ColoredBox(
+              color: over ? const Color(0xFF88CC88) : colour,
+              child: child,
+            );
+          },
+          child: child,
+        );
 
   Future<void> _pick(bool multiple) async {
     final answer = await pickFiles(context, multiple: multiple);
@@ -220,7 +233,7 @@ final class _PanelState extends State<_Panel> {
                 }
                 return KeyEventResult.ignored;
               },
-              child: FilePasteArea(
+              child: _paste(
                 onFiles: (files) {
                   final names = [
                     for (final file in files)
@@ -288,6 +301,11 @@ final class _PanelState extends State<_Panel> {
     );
   }
 }
+
+Widget _paste({
+  required void Function(List<WindowFile> files) onFiles,
+  required Widget child,
+}) => drawAreas ? FilePasteArea(onFiles: onFiles, child: child) : child;
 
 /// The files pasted, in order.
 final pasted = <List<WindowFile>>[];
