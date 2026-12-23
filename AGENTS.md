@@ -1,7 +1,7 @@
 # caney: API header
 
-The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen and files and links from any window, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone) or `package:caney/window_files.dart` (files and links alone). Flutter `main` with windowing on; not on pub.dev, depend on a
+The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell and files and links from any window, one package. Import `package:caney/caney.dart` (everything),
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone) or `package:caney/window_files.dart` (files and links alone). Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -268,6 +268,285 @@ List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, n
 - An app or a widget package adds its own `ThemeExtension` built from these (`LookTokens.of(context)`), and never a second set of colours.
 - A `ThemeExtension` must come from `package:material_ui/material_ui.dart`, as the `Theme` and `ColorScheme` do: one from
   `package:flutter/material.dart` is a different type that a `material_ui` theme does not hold, so `LookTokens.of` would not find it.
+
+## Shell
+
+`package:caney/shell.dart` (also in `caney.dart`): the pieces a shell is built from, over data and callbacks. Each draws with `material_ui`, takes
+its colours from `LookTokens` and `ShellLook`, says every word through `ShellWords`, works from the keyboard and to a screen reader, and has a
+visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`. There is no preset, no tab strip and no full
+screen of the window here.
+
+### Look and words
+
+```dart
+final class ShellLook extends ThemeExtension<ShellLook> {
+  const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, railWidth = 226, barHeight = 56});
+  factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: accent at 16% over surface; onSelected: text
+  static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
+}
+class ShellWords { const ShellWords(); static ShellWords of(BuildContext context); /* English getters and methods */ }
+class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required ShellWords words, required Widget child}); }
+```
+
+- `selected` with `onSelected` over it reads at 4.5:1 for the seeds tested (light and dark). `ShellLook` has `copyWith`, `lerp` and value equality.
+- `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
+  `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
+  `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `dismissNotice`, `noticeKind(kind)`,
+  `noticesWaiting(count)`.
+
+### Sections and the rail
+
+```dart
+class SectionGroup { const SectionGroup({required String id, required String label}); }   // equal by id and label
+class AppSection {
+  const AppSection({required String id, required String label, IconData? icon, Widget? symbol, SectionGroup? group,
+      bool atFoot = false, ValueListenable<int>? badge, bool keep = true, required WidgetBuilder main, WidgetBuilder? side});   // an icon or a symbol
+}
+class SectionRail extends StatefulWidget {
+  const SectionRail({required List<AppSection> sections, required String selected, required ValueChanged<String> onSelect,
+      bool labelled = false, Widget? head, Widget? foot});
+  static Key entryKey(String id);
+}
+```
+
+- The rail is `ShellLook.iconRailWidth` (56) wide with icons alone, `railWidth` (226) with `labelled`. Icon entries have a tooltip; labelled entries show
+  the label (one line, ellipsis). A heading (`group.label`, upper case, a semantics header) stands where the group changes in the labelled rail; the icon rail has a
+  divider there that a screen reader names. Entries with `atFoot` sit below the others, above `foot`. `head` and `foot` are the app's slots.
+- The entries above the foot are one scrolling column, built together, between `head` and the foot, which stay in place: fifty sections in a rail 400 high
+  scroll and nothing overflows. The rail needs a bounded height. The selected entry is brought into view when it changes.
+- `badge` draws a count (`99+` above 99, nothing for 0) after the label, or on the icon's top end; the entry's semantics label adds `ShellWords.badge(count)`.
+- Keys: Up and Down move between entries, Home and End go to the first and last, Enter and Space choose. Tab stops only on the selected entry (the first
+  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is a button with `selected`.
+- Right to left mirrors the rail: the icon is at the start, the badge at the end.
+
+### Kept alive
+
+`KeptAlive({required bool shown, required Widget child})`: the child is built when first shown, then kept built and laid out at the full size
+while `shown` is false: not painted, `TickerMode` off, no pointer, no focus (an `ExcludeFocus`), not read out, and never an `Offstage`, so a surface sized
+from its constraints keeps its size. `KeptAlive.shownOf(context)` says whether the widget is in front (no `KeptAlive` above hides it).
+
+### Splits and the side pane
+
+```dart
+class ResizeDivider extends StatefulWidget {
+  const ResizeDivider({Axis axis = Axis.horizontal, String? label, String? value, String? increasedValue, decreasedValue,
+      required ValueChanged<double> onDelta, required VoidCallback onEnd, required VoidCallback onReset});
+}
+enum SplitPart { first, second }
+class SplitPane extends StatefulWidget {
+  const SplitPane({required Widget first, second, Axis axis = Axis.horizontal, SplitPart sized = SplitPart.first, required double size,
+      double? defaultSize, double minSize = 120, double maxSize = double.infinity, double otherMin = 120,
+      ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, String? label});
+}
+class SidePane extends StatelessWidget { const SidePane({required String title, required Widget body, Widget? trailing, List<Widget> aboveDivider = const [], Widget? footer}); }
+class SideRow extends StatelessWidget { const SideRow({Widget? leading, required String title, String? subtitle, bool selected = false, required VoidCallback onTap, List<Widget> trailing = const []}); }
+```
+
+- `axis` is the axis the panes lie along: `Axis.horizontal` is a vertical bar between panes side by side. The bar is 9 logical pixels thick with a 1 px line
+  (3 px, accent, while hovered, focused or dragged). `ResizeDivider` reports the distance asked, positive toward the end of the axis (left in right-to-left
+  text), and leaves limits to its owner: a drag reports each move and then `onEnd` once; an arrow key moves 16 (Shift: 64) and calls `onEnd`; Home and a
+  double click call `onReset`. Up and Down are for `Axis.vertical`, Left and Right for `Axis.horizontal` (reversed in right-to-left text). It takes the focus on a
+  press, a drag start and a double click. It is a slider to a screen reader, with `label` (`ShellWords.resize`), `value`, `ShellWords.resizeHint`, and increase and decrease actions.
+- `SplitPane` has one pane, `sized`, whose `size` the person changes; the other takes the rest. `size` is the start and what the app gives afterwards (a new
+  value replaces the held one). The size stays within `minSize`, `maxSize` and what `otherMin` leaves; when the room is smaller than both minimums the
+  sized pane gives way first, then the other, so nothing overflows. `onChanged` is told every step, `onEnd` at the end of a drag, a key press or a reset, with the
+  size held. Home and a double click return to `defaultSize` (the first `size` when null). Its divider's value is `ShellWords.pixels(size)`. A `SplitPane` may
+  hold others and needs a bounded extent along `axis`.
+- `SidePane` is a title (a semantics header, two lines at most), a `trailing` control, `aboveDivider` widgets, a divider, `body` filling the rest, and a `footer`, on
+  `ShellLook.rail`. `SideRow` is a button with `selected` on `ShellLook.selected`, an icon or picture, a title and a second line, each one line with ellipsis.
+
+### Breakpoints
+
+```dart
+enum ShellForm { phone, drawer, iconRail, labelledRail }
+class ShellBreakpoints {
+  const ShellBreakpoints({double phone = 600, double compact = 900, double wide = 1200});   // assert: 0 <= phone <= compact <= wide
+  ShellForm formFor(double width);   ShellForm of(BuildContext context);
+}
+```
+
+- Below `phone`: `phone`; below `compact`: `drawer`; below `wide`: `iconRail`; from `wide`: `labelledRail`. Neighbouring numbers may be equal and that step is
+  never answered: 600, 600, 840 gives no drawer, `compact` equal to `wide` no icon rail, a `phone` of 0 no phone bar. Numbers that decrease are an assertion.
+
+### Layout that is remembered
+
+```dart
+abstract interface class LayoutStore { Future<String?> read(); Future<void> write(String text); }
+final class MemoryLayoutStore implements LayoutStore { String? kept; }
+enum PanelSlot { right, bottom }
+enum PanelPlacement { hidden, side, sheet, fullScreen, window }
+class ShellLayout extends ChangeNotifier {
+  ShellLayout({LayoutStore? store, void Function(Object error, StackTrace stack)? onError});
+  Future<void> load();   Future<void> flush();
+  String? get section;   void select(String id);   void knowSections(List<String> ids, {bool complete = false});
+  double? sideWidth(String id);   void setSideWidth(String id, double? width, {bool keep = false});
+  bool sideCollapsed(String id);  void setSideCollapsed(String id, bool collapsed);  void toggleSide(String id);
+  String? item(String id);        void setItem(String id, String? item);
+  double scroll(String id);       void setScroll(String id, double offset, {bool keep = false});
+  bool panelOpen(PanelSlot slot); void setPanelOpen(PanelSlot slot, bool open);      void togglePanel(PanelSlot slot);
+  double? panelSize(PanelSlot slot);  void setPanelSize(PanelSlot slot, double? size, {bool keep = false});
+  PanelPlacement? panelPlacement(PanelSlot slot);   void setPanelPlacement(PanelSlot slot, PanelPlacement? placement);   // null: the width decides
+}
+```
+
+- One JSON text, whose form is caney's own. The app says where it lives (`LayoutStore`: a file, browser storage); `MemoryLayoutStore` keeps it for the run.
+- A choice (`select`, collapse, item, open, placement, a value cleared with null) is written at once. A change made while dragging (`keep` false) notifies and is
+  held; `keep: true` at the end of the drag writes it, so a drag is written once, never per frame. `setScroll` never notifies and goes with the next write or `flush`.
+  A width, size or scroll that is not finite or is negative is ignored. A call that changes nothing neither notifies nor writes.
+- Writes run one at a time, in order, each carrying the latest state; changes made during a write are coalesced into the next one. `flush` writes what is held and
+  completes when the writes are done. Nothing is written before `load` has finished; a value set while it reads is the person's and wins over
+  the one in the text, and the rest of the text stands. A complete list of sections given meanwhile decides once it has been read.
+- A text that is not a layout is ignored, value by value: invalid JSON, another type, or a field of the wrong type leave the default for that field.
+- A store that throws is told to `onError` (read or write) and never thrown into a frame; the next change writes again.
+- Sections may be unknown when the text is read (a server's list arrives after the first frame). `section` is the remembered one while no list was given or while it is in the
+  list; otherwise the first of the list, **without** replacing what is remembered, until `knowSections(ids, complete: true)`: then a remembered section that is not in the list is replaced by
+  the first and written. `select` is always remembered.
+
+### Command palette and shortcuts
+
+```dart
+class CommandItem {
+  const CommandItem({String? id, required String label, String? detail, IconData? icon, Widget? symbol, List<String> keywords = const [],
+      String? group, required VoidCallback run});   // symbol: drawn in place of icon; keywords: matched, never shown
+}
+typedef CommandSource = FutureOr<List<CommandItem>> Function(String query);
+class CommandPalette extends StatefulWidget {
+  const CommandPalette({List<CommandItem>? items, CommandSource? source, Listenable? refresh, VoidCallback? onClose, int limit = 100});   // items or source
+  static Key rowKey(int index);
+}
+Future<void> showCommandPalette(BuildContext context, {List<CommandItem>? items, CommandSource? source, Listenable? refresh, int limit = 100});
+
+SingleActivator chord(LogicalKeyboardKey key, {bool shift = false, bool alt = false});   // Cmd on macOS, Ctrl elsewhere
+class ShortcutSpec { const ShortcutSpec({required String id, required String what, required String keys});
+                     const ShortcutSpec.note({required String id, required String what, required String shown}); }
+class ShortcutTable {
+  ShortcutTable(Iterable<ShortcutSpec> specs, {Map<String, String> overrides = const {}});
+  List<ShortcutSpec> get specs;  List<String> get rejected;
+  SingleActivator? activator(String id);  String? keys(String id);  List<({String keys, String what})> get help;
+  Map<ShortcutActivator, VoidCallback> bindings(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
+  static SingleActivator? parse(String text);
+}
+```
+
+- The palette's field takes the focus. Every word typed must be in a label, detail or keyword (any case); a label equal to the text comes first, then labels that begin with it, the rest in the
+  given order. Up and Down choose (wrapping), the chosen row is brought into view and is `selected` to a screen reader; Enter (or the keyboard's done) runs it; Escape calls `onClose`. While an input method composes a word these keys are its own. A
+  choice calls `onClose` first, then `run`. A `source` is asked for the empty query when the palette opens and for each query after; it may answer at once or later, and the palette shows
+  "searching" (no rows, Enter does nothing) until it answers; an answer to a query that is no longer the latest is dropped, and one that fails shows `ShellWords.paletteFailed`. A line under the
+  field is a live region with the count, "nothing matches", "searching" or the failure. `showCommandPalette` shows it in a dialog near the top, closed by Escape, a click outside or a choice.
+- `group` is a heading over its rows (a semantics header): rows with none come first, then each group in the order its first row comes. Up and Down pass over
+  headings, and a filter that empties a group leaves its heading out.
+- When `refresh` tells, the items are filtered again, or the source asked again, for the text as typed. The row chosen when they come stays chosen while it is still there (by
+  `id`, else by label and group), else the first is; the rows stay on screen while the source is asked again, with no "searching" between.
+- Chord text is modifiers and a key joined by `+`: modifiers `Ctrl`/`Control`, `Cmd`/`Command`/`Meta`/`⌘`, `Shift`/`⇧`, `Alt`/`Option`, and `Mod` (Cmd on macOS, Ctrl elsewhere); keys are
+  letters, digits, `, . / ` = -`, `Esc`, `Tab`, `Space`, `Enter`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `F1`..`F12`, in any case.
+  `parse` is null for anything else. A default that is not a chord, or two specs with one id, is an assertion.
+- `overrides` map an id to chord text; a blank one is the default. One that is not a chord, names no spec or names a note is skipped, its id is in `rejected`, and the default stays. `keys` shows
+  a default with `Mod` written as `⌘` or `Ctrl`, and an override as the person wrote it. A `note` is a line for the help sheet with no binding.
+- `bindings` is for a `CallbackShortcuts`: only the specs that have an action. Two specs with the same keys are bound once, to the later. A shortcut with no Ctrl, Cmd or Alt and a character key
+  (`J`, `Space`, `?`) does not fire while a text field has the focus, so typing is not taken; chords, `Esc` and function keys fire there. `leaveTo` is told the
+  context of the widget that has the focus; when it answers true, no shortcut of the table fires and the key goes on to that widget (a terminal that takes `Ctrl+K`).
+
+### Notices
+
+```dart
+enum NoticeKind { info, success, warning, error }
+class NoticeAction { const NoticeAction({required String label, required VoidCallback onPressed}); }
+class ShellNotices extends ChangeNotifier {
+  ShellNotices({Map<NoticeKind, Duration?> durations = defaultDurations, Duration actionDuration = const Duration(seconds: 10)});
+  static const Map<NoticeKind, Duration?> defaultDurations;   // 5 s for info, success and warning; error: null, it stays
+  static ShellNotices of(BuildContext context);   static ShellNotices? maybeOf(BuildContext context);   // the queue of the context's window
+  Duration? durationOf(ShellNotice notice);
+  void show(String text, {NoticeKind kind = NoticeKind.info, NoticeAction? action});   void dismiss();
+  ShellNotice? get current;  int get waiting;  bool held;   // set by NoticeView
+}
+class ShellNoticesScope extends InheritedWidget { const ShellNoticesScope({required ShellNotices notices, required Widget child}); }
+class NoticeView extends StatefulWidget { const NoticeView({required ShellNotices notices}); }
+```
+
+- One queue, one notice at a time, in order. A notice stays as long as `durations` gives its kind, and at least `actionDuration` with an action; a kind given null,
+  or left out, stays until it is dismissed (an error, by default). The next notice waits behind one that stays, and the card shows how many wait
+  (`ShellWords.noticesWaiting`), so nothing is lost and nothing is drawn twice. While the pointer or the focus is on a notice (`held`) it does not time out, and the
+  full time starts again when it is let go. The same notice (text, kind, action label) shown again right behind itself is not queued twice. An action runs and then dismisses its notice; the close
+  button dismisses. `NoticeView` draws the current notice as a card at most 480 wide on `LookTokens.raised`, its icon in the kind's colour (`accent`, `success`, `warning`, `danger`); the text is a live
+  region whose label is `ShellWords.noticeKind(kind)` and the text. The frame places it; it draws nothing when there is no notice.
+- A window shows its own notices: `ShellNotices.of(context)` finds the queue of the `ShellNoticesScope` above, which the frame gives its window and each window a
+  panel goes out to, each with its `NoticeView`, so a notice is shown and read out once, where the person is. Two `NoticeView`s over one queue at the end of a
+  frame are an assertion.
+
+### Frame and panels
+
+```dart
+class ShellFrame extends StatefulWidget {
+  const ShellFrame({required List<AppSection> sections, required ShellLayout layout, ShellBreakpoints breakpoints = const ShellBreakpoints(),
+      String? section, ValueChanged<String>? onSection,   // given together, or neither
+      Widget? topBar, Set<ShellForm> topBarOver = const {}, List<Widget> strips = const [], Widget? railHead, railFoot,
+      ShellPanel? right, bottom, Widget? dock, statusBar, ShellNotices? notices, Widget? over, int phoneBarCount = 4, double sideWidth = 280});
+  static ShellFrameControl of(BuildContext context);   static Rect areaOf(BuildContext context);
+}
+abstract interface class ShellFrameControl {
+  ShellForm get form;   String? get section;   void select(String id);
+  bool get hasNavigation;   void openNavigation();                 // the drawer
+  PanelFocus get focus;   void setFocus(PanelFocus focus);
+  PanelPlacement? placement(PanelSlot slot);   PanelPlacement? pinned(PanelSlot slot);
+  bool get canOpenWindows;   void openWindow(PanelSlot slot);   void place(PanelSlot slot, PanelPlacement? placement);   void closePanel(PanelSlot slot);
+}
+enum PanelFocus { none, main, right, bottom }
+class ShellPanel {
+  const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
+      bool atStart = false, String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
+}
+class LayoutControls extends StatelessWidget { const LayoutControls({required PanelSlot slot}); }
+```
+
+- **Form.** `breakpoints` decide: the labelled rail from `wide`, the icon rail from `compact`, a drawer below it (the labelled rail and, under it, the
+  section's side pane), and below `phone` a phone bar. The section's `main` is in a `KeptAlive`, or is disposed when another
+  is chosen where `AppSection.keep` is false; its `side` lies beside it in a `SplitPane` with a divider
+  (`ShellWords.resizeSide`; width by section, `ShellLayout.sideWidth`, collapsed by `sideCollapsed`). The drawer is opened by the app's top bar through
+  `ShellFrame.of(context).openNavigation()` when `hasNavigation` (and by the edge swipe). On a phone the side pane is in the drawer, so it stays one
+  gesture away and the main view keeps the width. Fewer than two sections: no rail and no phone bar, unless the rail has `railHead` or `railFoot`.
+- **Phone bar.** The first `phoneBarCount` sections (those `atFoot` last) and More, which opens the rest in a sheet as a labelled rail, with groups,
+  at-foot entries, `railHead` and `railFoot`; More is selected while the section shown is not in the bar. When the sections fit with one more and the rail
+  has no head or foot, there is no More: it would take that section's room.
+- **Routes and the dock.** The sections' part has a `Navigator` of the frame's own: `Navigator.of(context).push` from a section covers that part only,
+  under the bars, the rail, the panels and the dock, and choosing a section takes those routes away; a route on the app's root navigator
+  (`rootNavigator: true`, a dialog) covers the whole window. `dock` lies along the bottom, above the status bar, and above the phone bar on a phone; it
+  keeps its `State` through a change of section, width, form or `topBarOver`, and stays usable while a route is pushed in the frame. Null takes no room.
+- **Bars and safe areas.** `topBar` across the top, `strips` full width under it, `statusBar` at the very bottom (above the phone bar). Each safe area is
+  counted once in every form: the top by the top bar, or the first strip, or the sections when there is neither; the bottom by the last bar. With
+  `topBarOver` containing the form, the bar lies over the sections, which draw from the top with its height added to their `MediaQuery` top padding.
+  The notices (`notices`, or a queue of the frame's own; `ShellNotices.of` finds it) are drawn above the dock, the status bar and the phone bar, and above a
+  bottom panel that lies under the main view. A drawer that has nothing to hold any more closes.
+- **Panels.** `right` and `bottom` are open as `ShellLayout.panelOpen` says. Placement is `ShellLayout.panelPlacement` when the person pinned one,
+  else by width: `side` from `wide` (beside the main view, sized by a divider and remembered by `panelSize`), `sheet` from `compact` (over the frame on a
+  scrim; Escape or the scrim closes it), `fullScreen` below. The body keeps its `State` between those and through a change of width. Under a sheet the
+  frame takes no focus; under a full-screen panel it is not drawn either. Each panel's header holds its `LayoutControls`: out to a window (where
+  `AppWindows` has them), a menu of placements (`ShellWords.panelPlacement`), take the work area and give it back (beside the main view or a sheet), and close.
+- **At the start.** `ShellPanel.atStart` puts the right panel between the rail and the section (its sheet at the start edge), taking room from it as at the end; its
+  body keeps its `State` when the app changes this.
+- **`PanelFocus`.** `setFocus(right)` gives the right panel the whole work area (rail and bars stay), `main` the main view, `bottom` the bottom panel;
+  `none` gives back each size to the pixel. It is not remembered: closing the panel ends it. A panel takes it while it is beside the main
+  view or a sheet over it; asked of any other, `setFocus` does nothing.
+- **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is pinned `side`.
+  While it is out the frame gives its room back; the window has the app's theme, words and direction, its own `ShellNoticesScope` and `NoticeView`, and a
+  button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel, or an app that
+  no longer gives it, closes the window.
+  The body is built again in the window and again when it comes back: its `State` does not cross. A panel remembered as `window` opens none at start (a
+  browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
+  person makes another.
+- **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
+  the left is the app's, there. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
+- **Remembered.** Only through `layout`, by section; the frame never calls `load` and draws at once, following the layout when it has been read. With
+  `section` and `onSection` the app owns the section (from the address, say): the frame shows it, calls `onSection` on a choice, and neither reads nor writes
+  `ShellLayout.section`; an unknown one shows the first section.
+- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then asks a route in the frame (its `PopScope` may refuse), before the app's own routes. Tab runs
+  bar, rail, side, main, right, bottom, dock, from the bar at start; Tab stays in a sheet or a full-screen panel. Right to left mirrors the frame.
+- Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
+  `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 6 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+  headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
+  the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there. Clicks and
+  typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
+- Tests: `flutter test test/shell`.
 
 ## Files and links
 

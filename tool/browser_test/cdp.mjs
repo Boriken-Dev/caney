@@ -286,9 +286,19 @@ class Browser {
     await this.root.call("Browser.setWindowBounds", { windowId: await this.window(page), bounds: { windowState: "normal" } });
   }
 
+  // The browser is asked to close first: on Windows killing its main process leaves its other processes running.
   async kill() {
+    const exited = this.child.exitCode !== null || this.child.signalCode !== null
+      ? Promise.resolve()
+      : new Promise((resolve) => this.child.once("exit", resolve));
+    try {
+      await Promise.race([this.root.call("Browser.close"), sleep(3000)]);
+    } catch {
+      // The browser may already be going.
+    }
     this.root.close();
-    this.child.kill();
+    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill();
+    await Promise.race([exited, sleep(3000)]);
   }
 }
 
