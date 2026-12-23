@@ -294,6 +294,12 @@ func pastes() {
     "files are pasted with their paths, and the text beside them given to judge",
     got.kind == 1 && paths(got.payload) == [fileA.path, fileB.path] && got.text == "a.txt\rÑandú 日本 ✓.txt"
       && got.hasText, "\(got)")
+  // Swift's == holds canonically equal strings equal; Dart compares the bytes, and the paths come decomposed.
+  check(
+    "the text is given decomposed, as the paths are, so Dart's comparison of names matches a precomposed name",
+    Array(got.text.utf8) == Array("a.txt\rÑandú 日本 ✓.txt".decomposedStringWithCanonicalMapping.utf8)
+      && Array(fileB.path.utf8) == Array(fileB.path.decomposedStringWithCanonicalMapping.utf8),
+    "\(Array(got.text.utf8))")
 
   let image = NSImage(size: NSSize(width: 3, height: 2))
   image.lockFocus()

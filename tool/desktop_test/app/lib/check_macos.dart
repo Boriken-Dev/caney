@@ -378,6 +378,17 @@ Future<void> _pastes(int view, List<String> files) async {
     '$lines $wentOn',
   );
 
+  // Text written precomposed (`Ñandú` as one letter and one more), as a person's text usually is, names the same files.
+  (lines, wentOn) = await pasteOf({
+    'paths': files,
+    'text': files.map((path) => path.split('/').last).join('\r'),
+  });
+  _check(
+    'view $view: Cmd+V of files with their names written precomposed gives the files',
+    lines.length == 1 && !wentOn,
+    '$lines $wentOn',
+  );
+
   (lines, wentOn) = await pasteOf({'paths': files, 'text': 'a note'});
   _check(
     'view $view: Cmd+V of files with other text goes on to the field, gives nothing',

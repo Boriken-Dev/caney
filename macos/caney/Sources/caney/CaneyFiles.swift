@@ -218,8 +218,8 @@ public final class CaneyDropView: NSView {
 public enum CaneyPasteboard {
   /// Files with a path, else a PNG, else a TIFF; written as Dart's `macContentsOf` reads it: the kind (0 nothing, 1 paths, 2 PNG,
   /// 3 TIFF), whether there is text, the length of the text (4 bytes, little-endian), the text in UTF-8, then the paths (each ended
-  /// by a zero byte) or the picture. With files the text is given for Dart to judge; with a picture the picture is left out when
-  /// there is text and [withText] is false.
+  /// by a zero byte) or the picture. With files the text is given for Dart to judge, decomposed as the paths are; with a picture the
+  /// picture is left out when there is text and [withText] is false.
   public static func read(_ pasteboard: NSPasteboard, withText: Bool) -> Data {
     let plain = pasteboard.string(forType: .string) ?? ""
     let hasText = !plain.isEmpty
@@ -230,7 +230,8 @@ public enum CaneyPasteboard {
     let types = pasteboard.types ?? []
     if !urls.isEmpty {
       kind = 1
-      text = plain
+      // Decomposed, as a file URL's path is, so that Dart, which compares bytes, finds a name written precomposed in it.
+      text = plain.decomposedStringWithCanonicalMapping
       for url in urls {
         _ = url.startAccessingSecurityScopedResource()
         payload.append(contentsOf: Array(url.path.utf8))
