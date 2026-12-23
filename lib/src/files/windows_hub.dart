@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show Offset;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show SingleActivator;
 
 import 'desktop_file.dart';
 import 'rules.dart';
@@ -51,10 +52,26 @@ abstract interface class DropSystem {
   Offset toView(int window, int x, int y);
 }
 
+/// What the clipboard holds for a paste: whether it has text, and whether files or a picture, given in [files] when asked for.
+typedef ClipContents = ({bool hasText, bool hasFiles, List<WindowFile> files});
+
+/// Reads the clipboard for a paste.
+abstract interface class ClipboardReader {
+  /// What the clipboard holds, or null when another program holds it open. [files] is filled when there is no text, or [withText].
+  ClipContents? read({required bool withText});
+}
+
 typedef _DropPlace = ({
   int? Function(Offset where) hit,
   void Function(List<WindowFile> files) onFiles,
   void Function(bool over) onOver,
+});
+
+typedef _PastePlace = ({
+  bool Function() focused,
+  int Function() depth,
+  bool alsoWithText,
+  void Function(List<WindowFile> files) onFiles,
 });
 
 /// The files at [paths], each with its size read now.
@@ -62,23 +79,33 @@ List<WindowFile> desktopFilesOf(List<String> paths) => [
   for (final path in paths) DesktopFile(XFile(path)),
 ];
 
-/// The drops of a Windows app: one drop target for each window that has an area, whoever asks.
+const _pasteKeys = [
+  SingleActivator(LogicalKeyboardKey.keyV, control: true),
+  SingleActivator(LogicalKeyboardKey.insert, shift: true),
+];
+
+/// The drops and pastes of a Windows app: one drop target for each window that has an area, whoever asks, and the paste keys.
 final class WindowsFiles {
   WindowsFiles({
     required this.drops,
+    required this.clipboard,
     void Function(String message)? say,
     List<WindowFile> Function(List<String> paths)? filesOf,
   }) : say = say ?? debugPrint,
        filesOf = filesOf ?? desktopFilesOf;
 
   final DropSystem drops;
+  final ClipboardReader clipboard;
 
   /// Where a sentence for the developer goes, once for each thing it says.
   final void Function(String message) say;
   final List<WindowFile> Function(List<String> paths) filesOf;
 
   final _hubs = <int, _DropHub>{};
+  final _pastes = <_PastePlace>[];
   final _told = <String>{};
+  KeyEvent? _lastKey;
+  bool _lastKept = false;
 
   void _tellOnce(String key, String message) {
     if (_told.add(key)) say(message);
@@ -102,6 +129,74 @@ final class WindowsFiles {
       }
     };
   }
+
+  /// Takes part in the paste keys while [focused]; see `listenFilePastes`.
+  VoidCallback listenPastes({
+    required bool Function() focused,
+    required int Function() depth,
+    required bool alsoWithText,
+    required void Function(List<WindowFile> files) onFiles,
+  }) {
+    final place = (
+      focused: focused,
+      depth: depth,
+      alsoWithText: alsoWithText,
+      onFiles: onFiles,
+    );
+    _pastes.add(place);
+    return () => _pastes.remove(place);
+  }
+
+  /// Whether the key [event], on its way up from the focus, is a paste whose files an area takes and that is kept from the field.
+  ///
+  /// Every area the key passes asks; the first decides for all, so the innermost focused area gets the files once.
+  bool takePasteKey(KeyEvent event) {
+    if (identical(event, _lastKey)) return _lastKept;
+    _lastKey = event;
+    _lastKept = false;
+    if (event is! KeyDownEvent) return false;
+    final keyboard = HardwareKeyboard.instance;
+    if (!_pasteKeys.any((keys) => keys.accepts(event, keyboard))) return false;
+    _PastePlace? place;
+    for (final candidate in _pastes.toList()) {
+      if (!candidate.focused()) continue;
+      if (place == null || candidate.depth() > place.depth()) place = candidate;
+    }
+    if (place == null) return false;
+    final ClipContents? clip;
+    try {
+      clip = clipboard.read(withText: place.alsoWithText);
+    } catch (error, stack) {
+      _report(error, stack, 'while reading the clipboard for a paste');
+      return false;
+    }
+    if (clip == null) return false;
+    final verdict = pasteVerdict(
+      hasFiles: clip.hasFiles,
+      hasText: clip.hasText,
+      alsoWithText: place.alsoWithText,
+    );
+    _lastKept = verdict.keepsFromField;
+    if (verdict.give && clip.files.isNotEmpty) {
+      try {
+        place.onFiles(clip.files);
+      } catch (error, stack) {
+        _report(error, stack, 'while giving pasted files to a FilePasteArea');
+      }
+    }
+    return _lastKept;
+  }
+}
+
+void _report(Object error, StackTrace stack, String what) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'caney',
+      context: ErrorDescription(what),
+    ),
+  );
 }
 
 /// The drop target of one window: registered while an area of its view is there, let go with the last one or as the window goes.

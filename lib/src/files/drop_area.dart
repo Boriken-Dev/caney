@@ -118,7 +118,8 @@ class _FileDropAreaState extends State<FileDropArea> {
 /// A paste goes to the innermost area that has the focus, and to none when nobody has. A paste of files alone puts nothing into
 /// the field. One with text and files together puts the text in and gives the files only with [alsoWithText].
 ///
-/// Only a browser delivers pastes through its document; elsewhere this draws [child].
+/// A browser delivers pastes through its document, and Windows through Ctrl+V and Shift+Insert, whose key goes to the field
+/// exactly when the browser's paste would; elsewhere this draws [child].
 class FilePasteArea extends StatefulWidget {
   const FilePasteArea({
     super.key,
@@ -200,6 +201,10 @@ class _FilePasteAreaState extends State<FilePasteArea> {
     focusNode: _node,
     canRequestFocus: false,
     skipTraversal: true,
+    // Seen on the way up from the field, before the app's paste shortcut above.
+    onKeyEvent: (node, event) => widget.enabled && takeFilePasteKey(event)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored,
     child: widget.child,
   );
 }

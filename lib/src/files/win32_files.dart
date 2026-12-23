@@ -3,6 +3,7 @@ import 'dart:ui' show Offset, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 
+import 'clipboard.dart';
 import 'hdrop.dart';
 import 'windows_hub.dart';
 
@@ -60,6 +61,8 @@ final _globalSize = _kernel32
     .lookupFunction<IntPtr Function(_Handle), int Function(_Handle)>(
       'GlobalSize',
     );
+final _sleep = _kernel32
+    .lookupFunction<Void Function(Uint32), void Function(int)>('Sleep');
 final _multiByteToWide = _kernel32
     .lookupFunction<
       Int32 Function(
@@ -97,6 +100,25 @@ final _dpiForWindow = _user32
     .lookupFunction<Uint32 Function(_Handle), int Function(_Handle)>(
       'GetDpiForWindow',
     );
+final _openClipboard = _user32
+    .lookupFunction<Int32 Function(_Handle), int Function(_Handle)>(
+      'OpenClipboard',
+    );
+final _closeClipboard = _user32
+    .lookupFunction<Int32 Function(), int Function()>('CloseClipboard');
+final _clipboardData = _user32
+    .lookupFunction<_Handle Function(Uint32), _Handle Function(int)>(
+      'GetClipboardData',
+    );
+final _formatAvailable = _user32
+    .lookupFunction<Int32 Function(Uint32), int Function(int)>(
+      'IsClipboardFormatAvailable',
+    );
+final _registerFormat = _user32
+    .lookupFunction<
+      Uint32 Function(Pointer<Uint16>),
+      int Function(Pointer<Uint16>)
+    >('RegisterClipboardFormatW');
 
 typedef _HookProc = IntPtr Function(Int32, UintPtr, Pointer<_CallMessage>);
 final _setHook = _user32
@@ -137,7 +159,6 @@ const _eNoInterface = 0x80004002 - 0x100000000;
 const _eUnexpected = 0x8000FFFF - 0x100000000;
 const _wmDestroy = 0x0002;
 const _whCallWndProc = 4;
-const _cfHdrop = 15;
 const _tymedHglobal = 1;
 const _dvaspectContent = 1;
 
@@ -281,7 +302,7 @@ final class _ComData implements DropData {
   }
 
   void _format(Pointer<_FormatEtc> format) => format.ref
-    ..format = _cfHdrop
+    ..format = cfHdrop
     ..device = nullptr
     ..aspect = _dvaspectContent
     ..index = -1
@@ -621,4 +642,41 @@ final class Win32DropSystem implements DropSystem {
       );
     });
   }
+}
+
+/// The clipboard's own calls.
+final class Win32ClipboardCalls implements ClipboardCalls {
+  @override
+  late final int pngFormat = _withWide('PNG', _registerFormat);
+
+  @override
+  bool open() => _openClipboard(nullptr) != 0;
+
+  @override
+  void close() => _closeClipboard();
+
+  @override
+  void wait() => _sleep(10);
+
+  @override
+  bool available(int format) => format != 0 && _formatAvailable(format) != 0;
+
+  @override
+  bool textNotEmpty() {
+    final text = _clipboardData(cfUnicodeText);
+    if (text == nullptr) return false;
+    final at = _globalLock(text);
+    if (at == nullptr) return false;
+    try {
+      return _globalSize(text) >= 2 && at.cast<Uint16>().value != 0;
+    } finally {
+      _globalUnlock(text);
+    }
+  }
+
+  @override
+  Uint8List? data(int format) => _globalBytes(_clipboardData(format));
+
+  @override
+  String narrow(Uint8List bytes) => _narrow(bytes);
 }

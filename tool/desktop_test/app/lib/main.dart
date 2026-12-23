@@ -3,7 +3,7 @@
 //
 //   flutter build windows
 //
-// With CANEY_DESKTOP_CHECK set to a folder, it checks drops in both windows by itself and writes what it found there
+// With CANEY_DESKTOP_CHECK set to a folder, it checks drops and pastes in both windows by itself and writes what it found there
 // (`check.dart`; `tool/desktop_test/check.ps1` runs it).
 import 'dart:io';
 
@@ -15,6 +15,7 @@ import 'check.dart';
 
 void main() {
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
+  if (folder != null) prepareChecks();
   WindowsHost.run(const _App());
   if (folder != null) runChecks(folder);
 }

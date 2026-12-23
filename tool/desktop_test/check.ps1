@@ -1,4 +1,4 @@
-# Runs the test app's own checks of drops (app/lib/check.dart) and calls its drop targets from this process.
+# Runs the test app's own checks of drops and pastes (app/lib/check.dart) and calls its drop targets from this process.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
 #   powershell -ExecutionPolicy Bypass -File tool/desktop_test/check.ps1 [-Runs 20]
@@ -6,7 +6,7 @@
 # Each run starts the app with CANEY_DESKTOP_CHECK naming a new folder, sends its windows behind the others without activating them,
 # waits for the targets the app marshals there, and calls DragEnter, DragOver and Drop on each window's target through COM with a
 # data object the shell makes for real files: the calls reach the app through its message loop, as a drag from another program
-# does. No pointer moves and no key is pressed. A run passes when every line of the
+# does. No pointer moves and no key is pressed. The clipboard's text is put back at the end. A run passes when every line of the
 # app's results passes and the app ends with exit code 0.
 param(
     [int]$Runs = 1,
@@ -113,44 +113,63 @@ public static class CaneyCheck {
 }
 '@
 
+function Invoke-Clipboard([scriptblock]$Call) {
+    # Another program may hold the clipboard a moment.
+    for ($attempt = 1; ; $attempt++) {
+        try { return & $Call } catch { if ($attempt -ge 20) { throw } ; Start-Sleep -Milliseconds 100 }
+    }
+}
+# Where this process may not read the clipboard (a job object that limits it), the app may not either: it uses a stand-in for the
+# clipboard's calls and leaves the person's clipboard alone, so there is nothing to put back.
+$clipboardReachable = $true
+try { $savedText = Invoke-Clipboard { Get-Clipboard -Raw } } catch {
+    $clipboardReachable = $false
+    Write-Output 'the clipboard cannot be opened from this process: it is left as it is'
+}
 $failedRuns = 0
-for ($run = 1; $run -le $Runs; $run++) {
-    $folder = Join-Path $env:TEMP "caney-desktop-check-$PID-$run"
-    if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
-    New-Item -ItemType Directory $folder | Out-Null
-    $env:CANEY_DESKTOP_CHECK = $folder
-    $process = Start-Process -FilePath $App -PassThru
-    $sentBack = 0
-    $points = Join-Path $folder 'points.txt'
-    $deadline = (Get-Date).AddSeconds(90)
-    while (-not (Test-Path $points) -and -not $process.HasExited -and (Get-Date) -lt $deadline) {
-        if ($sentBack -lt 2) { $sentBack = [CaneyCheck]::SendBack($process.Id) }
-        Start-Sleep -Milliseconds 100
-    }
-    [CaneyCheck]::SendBack($process.Id) | Out-Null
-    $remote = @()
-    if (Test-Path $points) {
-        Start-Sleep -Milliseconds 300
-        $paths = (Get-Content -Encoding UTF8 (Join-Path $folder 'files.txt'))
-        foreach ($line in Get-Content $points) {
-            $v = $line -split ' '
-            $bytes = [IO.File]::ReadAllBytes((Join-Path $folder "target-$($v[0]).bin"))
-            $remote += "view $($v[0]): " + [CaneyCheck]::Drag($bytes, $paths, [int]$v[1], [int]$v[2], [int]$v[3], [int]$v[4])
+try {
+    for ($run = 1; $run -le $Runs; $run++) {
+        $folder = Join-Path $env:TEMP "caney-desktop-check-$PID-$run"
+        if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+        New-Item -ItemType Directory $folder | Out-Null
+        $env:CANEY_DESKTOP_CHECK = $folder
+        $process = Start-Process -FilePath $App -PassThru
+        $sentBack = 0
+        $points = Join-Path $folder 'points.txt'
+        $deadline = (Get-Date).AddSeconds(90)
+        while (-not (Test-Path $points) -and -not $process.HasExited -and (Get-Date) -lt $deadline) {
+            if ($sentBack -lt 2) { $sentBack = [CaneyCheck]::SendBack($process.Id) }
+            Start-Sleep -Milliseconds 100
         }
-        Set-Content -Encoding UTF8 (Join-Path $folder 'remote-done.txt') ($remote -join '; ')
+        [CaneyCheck]::SendBack($process.Id) | Out-Null
+        $remote = @()
+        if (Test-Path $points) {
+            Start-Sleep -Milliseconds 300
+            $paths = (Get-Content -Encoding UTF8 (Join-Path $folder 'files.txt'))
+            foreach ($line in Get-Content $points) {
+                $v = $line -split ' '
+                $bytes = [IO.File]::ReadAllBytes((Join-Path $folder "target-$($v[0]).bin"))
+                $remote += "view $($v[0]): " + [CaneyCheck]::Drag($bytes, $paths, [int]$v[1], [int]$v[2], [int]$v[3], [int]$v[4])
+            }
+            Set-Content -Encoding UTF8 (Join-Path $folder 'remote-done.txt') ($remote -join '; ')
+        }
+        if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            Write-Output "run ${run}: the app did not end; stopped"
+        }
+        $results = @(Get-Content -Encoding UTF8 (Join-Path $folder 'results.txt') -ErrorAction SilentlyContinue)
+        $fails = @($results | Where-Object { $_ -like 'FAIL *' })
+        $done = @($results | Where-Object { $_ -like 'DONE *' })
+        $ok = $fails.Count -eq 0 -and $done.Count -eq 1 -and $process.ExitCode -eq 0
+        if (-not $ok) { $failedRuns++ }
+        Write-Output ("run {0}: {1}, exit code {2}, {3}" -f $run, ($(if ($done) { $done[0] } else { 'no DONE' })), $process.ExitCode, $(if ($ok) { 'ok' } else { 'FAILED' }))
+        if ($run -eq 1 -or -not $ok) { $results | Where-Object { $_ -notlike 'DONE *' } | ForEach-Object { "  $_" } }
+        Remove-Item -Recurse -Force $folder
     }
-    if (-not $process.WaitForExit(120000)) {
-        Stop-Process -Id $process.Id -Force
-        Write-Output "run ${run}: the app did not end; stopped"
+} finally {
+    if ($clipboardReachable) {
+        if ($null -ne $savedText) { Invoke-Clipboard { Set-Clipboard -Value $savedText } } else { Invoke-Clipboard { Set-Clipboard -Value $null } }
     }
-    $results = @(Get-Content -Encoding UTF8 (Join-Path $folder 'results.txt') -ErrorAction SilentlyContinue)
-    $fails = @($results | Where-Object { $_ -like 'FAIL *' })
-    $done = @($results | Where-Object { $_ -like 'DONE *' })
-    $ok = $fails.Count -eq 0 -and $done.Count -eq 1 -and $process.ExitCode -eq 0
-    if (-not $ok) { $failedRuns++ }
-    Write-Output ("run {0}: {1}, exit code {2}, {3}" -f $run, ($(if ($done) { $done[0] } else { 'no DONE' })), $process.ExitCode, $(if ($ok) { 'ok' } else { 'FAILED' }))
-    if ($run -eq 1 -or -not $ok) { $results | Where-Object { $_ -notlike 'DONE *' } | ForEach-Object { "  $_" } }
-    Remove-Item -Recurse -Force $folder
 }
 Write-Output "$Runs run(s), $failedRuns failed"
 if ($failedRuns -gt 0) { exit 1 }

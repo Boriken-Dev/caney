@@ -4,14 +4,25 @@
 //   thread, with a data object the shell makes for real files (SHCreateDataObject); then, for the drops "from another process",
 //   the target is marshalled into the folder and `check.ps1` calls it through COM from its own process, which reaches this one
 //   through the window's message loop;
+// - pastes: the clipboard is filled here, and Ctrl+V or Shift+Insert is posted to the view's window as WM_KEYDOWN and WM_KEYUP, with
+//   the thread's keyboard state saying which modifier is down.
+//
+// Where this process may not open the clipboard (a job object that limits it), the clipboard's four calls are a stand-in that
+// holds the formats in memory, said by a NOTE line: the keys, the area and the field are the app's own all the same.
 //
 // The focus is kept while the windows are behind others (FocusLifecyclePolicy.keepFocused). Each result is a line of
 // `results.txt`: `PASS name`, `FAIL name: why` or `NOTE text`; `DONE` ends it, and the app closes its main window.
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+// ignore_for_file: implementation_imports
+import 'package:caney/src/files/clipboard.dart';
+import 'package:caney/src/files/listen_io.dart';
+import 'package:caney/src/files/win32_files.dart';
+import 'package:caney/src/files/windows_hub.dart';
 import 'package:flutter/widgets.dart';
 
 import 'main.dart';
@@ -49,6 +60,10 @@ final _hglobalOfStream = _ole32
       Int32 Function(_H, Pointer<_H>),
       int Function(_H, Pointer<_H>)
     >('GetHGlobalFromStream');
+final _globalAlloc = _kernel32
+    .lookupFunction<_H Function(Uint32, IntPtr), _H Function(int, int)>(
+      'GlobalAlloc',
+    );
 final _globalLock = _kernel32
     .lookupFunction<Pointer<Uint8> Function(_H), Pointer<Uint8> Function(_H)>(
       'GlobalLock',
@@ -77,9 +92,38 @@ final _postMessage = _user32
       Int32 Function(_H, Uint32, UintPtr, IntPtr),
       int Function(_H, int, int, int)
     >('PostMessageW');
+final _getKeyboardState = _user32
+    .lookupFunction<
+      Int32 Function(Pointer<Uint8>),
+      int Function(Pointer<Uint8>)
+    >('GetKeyboardState');
+final _setKeyboardState = _user32
+    .lookupFunction<
+      Int32 Function(Pointer<Uint8>),
+      int Function(Pointer<Uint8>)
+    >('SetKeyboardState');
+final _mapKey = _user32
+    .lookupFunction<Uint32 Function(Uint32, Uint32), int Function(int, int)>(
+      'MapVirtualKeyW',
+    );
 final _foreground = _user32.lookupFunction<_H Function(), _H Function()>(
   'GetForegroundWindow',
 );
+final _openClipboard = _user32
+    .lookupFunction<Int32 Function(_H), int Function(_H)>('OpenClipboard');
+final _closeClipboard = _user32
+    .lookupFunction<Int32 Function(), int Function()>('CloseClipboard');
+final _emptyClipboard = _user32
+    .lookupFunction<Int32 Function(), int Function()>('EmptyClipboard');
+final _setClipboardData = _user32
+    .lookupFunction<_H Function(Uint32, _H), _H Function(int, _H)>(
+      'SetClipboardData',
+    );
+final _registerFormat = _user32
+    .lookupFunction<
+      Uint32 Function(Pointer<Uint16>),
+      int Function(Pointer<Uint16>)
+    >('RegisterClipboardFormatW');
 final _parseName = _shell32
     .lookupFunction<
       Int32 Function(Pointer<Uint16>, _H, Pointer<_H>, Uint32, Pointer<Uint32>),
@@ -424,6 +468,266 @@ Future<void> _drops(int view, List<String> files, String tag) async {
   _releaseCom(data);
 }
 
+/// The clipboard's formats, held here when this process may not open the system's.
+final class _HeldClipboard implements ClipboardCalls {
+  Map<int, Uint8List> formats = {};
+
+  @override
+  final int pngFormat = _registerFormat(_wide('PNG'));
+
+  @override
+  bool open() => true;
+
+  @override
+  void close() {}
+
+  @override
+  void wait() {}
+
+  @override
+  bool available(int format) => formats.containsKey(format);
+
+  @override
+  bool textNotEmpty() =>
+      (formats[13]?.length ?? 0) >= 2 &&
+      (formats[13]![0] | formats[13]![1]) != 0;
+
+  @override
+  Uint8List? data(int format) =>
+      formats[format] == null ? null : Uint8List.fromList(formats[format]!);
+
+  @override
+  String narrow(Uint8List bytes) => String.fromCharCodes(bytes);
+}
+
+_HeldClipboard? _held;
+
+/// Chooses the clipboard before the app's areas ask for it: the system's when this process may open it, else a stand-in.
+void prepareChecks() {
+  if (_openClipboard(nullptr) != 0) {
+    _closeClipboard();
+    return;
+  }
+  _held = _HeldClipboard();
+  // This app is the test of the package's drops and pastes.
+  // ignore: invalid_use_of_visible_for_testing_member
+  windowsFilesForTesting = WindowsFiles(
+    drops: Win32DropSystem(),
+    clipboard: ClipboardFormats(_held!),
+  );
+}
+
+// The clipboard, set to [formats] (format -> bytes, each in its own global memory).
+Future<void> _setClipboard(Map<int, Uint8List> formats) async {
+  final held = _held;
+  if (held != null) {
+    held.formats = formats;
+    return;
+  }
+  for (var attempt = 0; attempt < 50; attempt++) {
+    if (_openClipboard(nullptr) != 0) break;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  _emptyClipboard();
+  for (final MapEntry(key: format, value: bytes) in formats.entries) {
+    final memory = _globalAlloc(0x0002, bytes.length);
+    _globalLock(memory).asTypedList(bytes.length).setAll(0, bytes);
+    _globalUnlock(memory);
+    _setClipboardData(format, memory);
+  }
+  _closeClipboard();
+}
+
+// A CF_HDROP block of wide names: each path ends with a zero of its own, and one more ends the list.
+Uint8List _hdrop(List<String> paths) {
+  final list = <int>[];
+  for (final path in paths) {
+    list
+      ..addAll(path.codeUnits)
+      ..add(0);
+  }
+  list.add(0);
+  final block = ByteData(20 + list.length * 2)
+    ..setUint32(0, 20, Endian.little)
+    ..setUint32(16, 1, Endian.little);
+  for (var i = 0; i < list.length; i++) {
+    block.setUint16(20 + i * 2, list[i], Endian.little);
+  }
+  return block.buffer.asUint8List();
+}
+
+Uint8List _text(String text) {
+  final bytes = ByteData((text.length + 1) * 2);
+  for (var i = 0; i < text.length; i++) {
+    bytes.setUint16(i * 2, text.codeUnitAt(i), Endian.little);
+  }
+  return bytes.buffer.asUint8List();
+}
+
+// A 2 by 2 bitmap, 24 bits, bottom-up: red and green below, blue and white above.
+Uint8List _dib() {
+  final bytes = ByteData(40 + 16)
+    ..setUint32(0, 40, Endian.little)
+    ..setInt32(4, 2, Endian.little)
+    ..setInt32(8, 2, Endian.little)
+    ..setUint16(12, 1, Endian.little)
+    ..setUint16(14, 24, Endian.little);
+  final rows = [0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 255, 255, 255, 0, 0];
+  for (var i = 0; i < rows.length; i++) {
+    bytes.setUint8(40 + i, rows[i]);
+  }
+  return bytes.buffer.asUint8List();
+}
+
+Future<Uint8List> _png() async {
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder).drawRect(
+    const Rect.fromLTWH(0, 0, 3, 3),
+    ui.Paint()..color = const Color(0xFF00FF00),
+  );
+  final image = await recorder.endRecording().toImage(3, 3);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
+}
+
+const _vkShift = 0x10, _vkControl = 0x11, _vkInsert = 0x2D, _vkV = 0x56;
+
+Future<void> _press(int view, {bool shiftInsert = false}) async {
+  final window = _viewWindowOf(view);
+  final modifier = shiftInsert ? _vkShift : _vkControl;
+  final key = shiftInsert ? _vkInsert : _vkV;
+  final state = _make<Uint8>(256);
+  int lParam(int vk, bool up) =>
+      1 |
+      (_mapKey(vk, 0) << 16) |
+      (vk == _vkInsert ? 1 << 24 : 0) |
+      (up ? 0xC0000000 : 0);
+  _getKeyboardState(state);
+  state[modifier] = 0x80;
+  state[modifier == _vkShift ? 0xA0 : 0xA2] = 0x80;
+  _setKeyboardState(state);
+  _postMessage(window, 0x0100, modifier, lParam(modifier, false));
+  _postMessage(window, 0x0100, key, lParam(key, false));
+  _postMessage(window, 0x0101, key, lParam(key, true));
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  state[modifier] = 0;
+  state[modifier == _vkShift ? 0xA0 : 0xA2] = 0;
+  _setKeyboardState(state);
+  _postMessage(window, 0x0101, modifier, lParam(modifier, true));
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  await _frames();
+}
+
+Future<void> _pastes(int view, List<String> files, String folder) async {
+  final panel = panels[view]!;
+  panel.field.requestFocus();
+  await _frames();
+  _check('view $view: the field has the focus', panel.field.hasFocus);
+  final pngFormat = _registerFormat(_wide('PNG'));
+  final png = await _png();
+
+  // What the areas were given, whether the key went on toward the field, and the field's text. The field reads the clipboard
+  // through the engine, so with the stand-in its text stays empty: the key going on is what is checked then.
+  final real = _held == null;
+  Future<(List<String>, bool, String)> pasteOf(
+    Map<int, Uint8List> formats, {
+    bool shiftInsert = false,
+  }) async {
+    panel.text.clear();
+    final mark = heard.length;
+    await _setClipboard(formats);
+    await _press(view, shiftInsert: shiftInsert);
+    final lines = _since(mark);
+    return (
+      lines.where((line) => line.contains('pasted')).toList(),
+      lines.contains('view $view paste key went on'),
+      panel.text.text,
+    );
+  }
+
+  var (lines, wentOn, text) = await pasteOf({15: _hdrop(files)});
+  final names = files
+      .map((path) => path.split('\\').last)
+      .map((name) => '$name null true')
+      .join(', ');
+  _check(
+    'view $view: Ctrl+V of files gives them to the area, the field gets nothing',
+    lines.length == 1 &&
+        lines.single == 'view $view pasted $names' &&
+        !wentOn &&
+        text.isEmpty,
+    '$lines $wentOn "$text"',
+  );
+  final paths = pasted.last.map((file) => file.path).toList();
+  _check(
+    'view $view: the pasted files have their paths and sizes',
+    paths.join('|') == files.join('|') &&
+        pasted.last.every((file) => file.size != null),
+    '$paths',
+  );
+
+  (lines, wentOn, text) = await pasteOf({15: _hdrop(files)}, shiftInsert: true);
+  _check(
+    'view $view: Shift+Insert of files does the same',
+    lines.length == 1 && !wentOn && text.isEmpty,
+    '$lines $wentOn "$text"',
+  );
+
+  (lines, wentOn, text) = await pasteOf({pngFormat: png});
+  final pngBytes = await pasted.last.single.readAsBytes();
+  _check(
+    'view $view: Ctrl+V of a PNG gives image.png, its bytes as they were',
+    lines.length == 1 &&
+        lines.single == 'view $view pasted image.png image/png false' &&
+        !wentOn &&
+        _same(pngBytes, png),
+    '$lines $wentOn',
+  );
+
+  (lines, wentOn, text) = await pasteOf({8: _dib()});
+  var decoded = '';
+  if (lines.length == 1) {
+    final bytes = await pasted.last.single.readAsBytes();
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final pixels = (await frame.image.toByteData())!.buffer.asUint8List();
+    decoded =
+        '${frame.image.width}x${frame.image.height} ${pixels.sublist(0, 4)} ${pixels.sublist(12, 16)}';
+    frame.image.dispose();
+    codec.dispose();
+  }
+  _check(
+    'view $view: Ctrl+V of a DIB gives a PNG of it, top row first',
+    lines.length == 1 &&
+        !wentOn &&
+        decoded == '2x2 [0, 0, 255, 255] [0, 255, 0, 255]',
+    '$lines $wentOn $decoded',
+  );
+
+  (lines, wentOn, text) = await pasteOf({13: _text('plain words')});
+  _check(
+    'view $view: Ctrl+V of text alone goes on to the field, no area gets anything',
+    lines.isEmpty && wentOn && (!real || text == 'plain words'),
+    '$lines $wentOn "$text"',
+  );
+
+  (lines, wentOn, text) = await pasteOf({13: _text('cells'), 8: _dib()});
+  _check(
+    'view $view: Ctrl+V of text and a picture goes on to the field, gives no picture',
+    lines.isEmpty && wentOn && (!real || text == 'cells'),
+    '$lines $wentOn "$text"',
+  );
+}
+
+bool _same(Uint8List a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 // The target of [view] marshalled for another process, kept until [_unmarshal].
 final _marshalled = <_H>[];
 
@@ -530,6 +834,11 @@ Future<void> runChecks(String folderPath) async {
   _results = File('${folder.path}\\results.txt')..writeAsStringSync('');
   WidgetsBinding.instance.focusManager.lifecyclePolicy = .keepFocused;
   try {
+    if (_held != null) {
+      _line(
+        'NOTE this process may not open the clipboard: its four calls are a stand-in, and the field\'s own text paste is not seen',
+      );
+    }
     await _until(() => panels.isNotEmpty);
     await _frames(5);
     final files = Directory('${folder.path}\\files')..createSync();
@@ -554,7 +863,10 @@ Future<void> runChecks(String folderPath) async {
     await _drops(second, paths, 'in process');
     await _fromAnotherProcess(folder, [first, second], paths);
     _noteForeground('after the drops', [first, second]);
+    await _pastes(first, paths, folder.path);
+    await _pastes(second, paths, folder.path);
 
+    _noteForeground('after the pastes', [first, second]);
     final secondTop = _topOf(second);
     handle!.close();
     await _until(() => panels.length == 1);
