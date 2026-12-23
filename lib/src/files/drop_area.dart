@@ -1,7 +1,8 @@
 import 'package:flutter/rendering.dart' show HitTestResult;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import 'listen_none.dart' if (dart.library.js_interop) 'listen_web.dart';
+import 'listen_io.dart' if (dart.library.js_interop) 'listen_web.dart';
 import 'window_file.dart';
 
 /// Takes the files dropped on it, in whichever window it is drawn.
@@ -10,7 +11,7 @@ import 'window_file.dart';
 /// a dialog and one scrolled out of sight take nothing. Each file goes to one place only. [WindowsHost] answers every drag of files
 /// over the app's windows, so a file dropped elsewhere does not open in the browser.
 ///
-/// Only a browser delivers drops (see `AGENTS.md` for the desktop); elsewhere this draws [child].
+/// A browser and Windows deliver drops (a Windows drop that has a path: see `AGENTS.md`); elsewhere this draws [child].
 class FileDropArea extends StatefulWidget {
   const FileDropArea({
     super.key,
@@ -70,10 +71,19 @@ class _FileDropAreaState extends State<FileDropArea> {
       view,
       hit: _hit,
       onFiles: (files) => widget.onFiles(files),
-      onOver: (over) {
-        if (mounted && _over != over) setState(() => _over = over);
-      },
+      onOver: _setOver,
     );
+  }
+
+  // A window destroyed in the middle of a frame tells the area then: it is built again after the frame.
+  void _setOver(bool over) {
+    if (!mounted || _over == over) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _setOver(over));
+      return;
+    }
+    setState(() => _over = over);
   }
 
   @override
