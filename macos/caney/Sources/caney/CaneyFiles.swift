@@ -19,12 +19,24 @@ public enum CaneyDrops {
   private static var current: CaneyDragCall?
   private static var counter: Int64 = 0
 
-  /// Takes [call] as Dart's; nil forgets it. May run on any thread: an isolate's end calls it where the isolate ends.
-  public static func start(_ call: CaneyDragCall?) {
+  /// Takes [call] as Dart's and answers its token, the generation it starts, which [stop] takes.
+  @discardableResult
+  public static func start(_ call: CaneyDragCall) -> Int64 {
     lock.lock()
+    defer { lock.unlock() }
     counter += 1
     current = call
-    lock.unlock()
+    return counter
+  }
+
+  /// Forgets the call that [token] started, unless another started since: the finalizer of an isolate that ended may run after
+  /// the next isolate's start. May run on any thread.
+  public static func stop(_ token: Int64) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard token == counter else { return }
+    counter += 1
+    current = nil
   }
 
   static var generation: Int64 {
@@ -268,8 +280,11 @@ func caneyCopyOut(_ data: Data, _ length: UnsafeMutablePointer<Int64>?) -> Unsaf
   return memory
 }
 
-let caneyStart: @convention(c) (CaneyDragCall?) -> Void = { CaneyDrops.start($0) }
-let caneyStop: @convention(c) (UnsafeMutableRawPointer?) -> Void = { _ in CaneyDrops.start(nil) }
+let caneyStart: @convention(c) (CaneyDragCall) -> Int64 = { CaneyDrops.start($0) }
+// A NativeFinalizer's token is a pointer: here the number start answered.
+let caneyStop: @convention(c) (UnsafeMutableRawPointer?) -> Void = {
+  CaneyDrops.stop(Int64(Int(bitPattern: $0)))
+}
 let caneyMainThread: @convention(c) () -> Int32 = { Thread.isMainThread ? 1 : 0 }
 let caneyRead:
   @convention(c) (UnsafePointer<CChar>?, Int32, UnsafeMutablePointer<Int64>?) -> UnsafeMutablePointer<

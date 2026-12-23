@@ -181,18 +181,26 @@ func run() {
   operation = view.draggingEntered(info(20, 20, textOnly))
   check("text alone carries nothing, and gets none", operation == [] && heard.last?.carries == 0, "\(heard)")
 
-  // The isolate ends (a hot restart): nothing is called until the next one attaches the view again.
+  // The isolate ends (a hot restart): its finalizer stops its call with its token, and nothing is called until the next one
+  // attaches the view again.
   heard = []
-  CaneyDrops.start(nil)
+  caneyStop(UnsafeMutableRawPointer(bitPattern: Int(CaneyDrops.generation)))
   operation = view.draggingEntered(info(20, 20, files))
   check("after the isolate ended nothing is called, and the answer is none", operation == [] && heard.isEmpty)
-  CaneyDrops.start(otherDart)
+  let ended = CaneyDrops.start(otherDart)
   operation = view.draggingEntered(info(20, 20, files))
   check("the next isolate is not called before it attaches the view", heard.isEmpty)
   CaneyDrops.start(dart)
   check("the next isolate attaches the same view", CaneyDropView.attach(to: host, key: 21) == 0)
   operation = view.draggingEntered(info(20, 20, files))
   check("and is called, with its key", operation == .copy && heard.last?.key == 21, "\(heard)")
+  // A finalizer runs when the collector gets to it, which may be after the next isolate's start: it stops its own call alone.
+  heard = []
+  caneyStop(UnsafeMutableRawPointer(bitPattern: Int(ended)))
+  operation = view.draggingEntered(info(20, 20, files))
+  check(
+    "an ended isolate's stop that comes after the next start leaves the next one called",
+    operation == .copy && heard.last?.key == 21, "\(operation) \(heard)")
 
   // Another plug-in's view, registered for drags, is left alone; Flutter's text input view of no size is not one.
   let (otherWindow, otherHost) = makeWindow()

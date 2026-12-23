@@ -22,7 +22,7 @@ typedef _DragCallN = Int32 Function(
   Pointer<Uint8>,
   Int64,
 );
-typedef _StartN = Void Function(Pointer<NativeFunction<_DragCallN>>);
+typedef _StartN = Int64 Function(Pointer<NativeFunction<_DragCallN>>);
 typedef _MainThreadN = Int32 Function();
 typedef _AttachN = Int32 Function(Pointer<Void>, Int64, Int64);
 typedef _DetachN = Void Function(Pointer<Void>, Int64);
@@ -149,13 +149,15 @@ final class MacPluginCalls implements MacFilesCalls, Finalizable {
         exceptionalReturn: dropEffectNone,
       );
       _callable = callable;
-      Pointer<NativeFunction<_StartN>>.fromAddress(table['start']!)
-          .asFunction<void Function(Pointer<NativeFunction<_DragCallN>>)>()(
-        callable.nativeFunction,
-      );
+      final token =
+          Pointer<NativeFunction<_StartN>>.fromAddress(table['start']!)
+              .asFunction<int Function(Pointer<NativeFunction<_DragCallN>>)>()(
+            callable.nativeFunction,
+          );
+      // The token stops this isolate's call alone, should the finalizer run after the next isolate's start.
       NativeFinalizer(
         Pointer<NativeFinalizerFunction>.fromAddress(table['stop']!),
-      ).attach(this, Pointer.fromAddress(1));
+      ).attach(this, Pointer.fromAddress(token));
     }
     _table = table;
     return true;
