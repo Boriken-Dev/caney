@@ -847,8 +847,8 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
 ## Notices when no window is looked at
 
-`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web
-and Windows have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
+`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web,
+Windows and macOS have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
 `lastProblem` says why in a sentence.
 
 ```dart
@@ -865,7 +865,7 @@ abstract interface class AppNotifier {
   Stream<String> get opened;                                      // the id chosen, once; the page is brought to the front first
   String? get lastProblem;                                        // why the last ask or show failed; null after one that did not
   void dispose();                                                 // withdraws what it shows
-  static void forget({required String appName, String? appId});   // takes away what showing left on the machine (Windows)
+  static void forget({required String appName, String? appId});   // takes away what showing left on the machine (Windows, macOS)
 }
 final class NotifyWhenAway {
   NotifyWhenAway({required AppNotifier notifier, required ValueListenable<bool> attended});   // attended: AppWindows.attended
@@ -927,6 +927,41 @@ final class NotifyWhenAway {
     isolate's code (a debug run only). A process the app starts inherits the variable, and Windows cannot keep one variable from a
     child, so the value begins with the process's id and creation time (an id is used again) and one that names another process is not
     read: the child makes its own delegate.
+- **macOS.** `UNUserNotificationCenter` through caney's macOS plug-in (`CaneyPlugin`, channel `caney/notices`, `CaneyNotices.swift`).
+  The app must be an application bundle with a bundle identifier: `UNUserNotificationCenter.current()` ends a process that has none (an
+  Objective-C exception), so caney checks first and answers `unavailable` with the reason. For macOS to put the question the app must be
+  signed; where it will not, `ask` is `unavailable` with macOS' words in `lastProblem`. A build without the plug-in (a unit test, a runner
+  that did not register it) is `unavailable`, never an exception. `appName` and `appId` are not used: macOS knows the app by its bundle.
+  - Making the notifier and registering the plug-in touch no centre; the first read of `leave`, `ask` or `show` does.
+  - `leave` is `getNotificationSettings`: not determined `notAsked`; denied, or authorized with its alerts off or the alert style None,
+    `refused` (`lastProblem` says which); authorized, provisional or ephemeral `given`. The centre tells nobody of a change, so it is read
+    again at each `ask` and `show` and as the app becomes active, and listeners are told when the answer differs. **Until the first
+    answer has come `leave` is `notAsked`** (the first read starts it): an app that then calls `ask` gets the truth, and no question is
+    put to a person who was asked already.
+  - `ask` calls `requestAuthorization` for alerts and sounds, and only while the person was not asked. `show` before that is false and
+    says so in `lastProblem`; it puts no question.
+  - A notice is a request with no trigger whose identifier is `caney.notice:` and the id, so the same id replaces it and the app's own
+    requests are never taken for caney's; `silent` has no sound, else the default one. Shows run one after another, and a `withdraw`
+    while one is under way leaves nothing. `withdraw` removes the request pending and delivered; `dispose` withdraws what it showed.
+    `forget` removes every request of caney's, pending or delivered, whichever run showed it; nothing more: the person's choice for the
+    app is macOS' and stays.
+  - **The delegate.** The centre has one delegate, which it holds weakly. At its first `show` caney's becomes it and keeps the one that
+    was there: whatever is not caney's (presenting, a click, the settings button) goes to that one as before, and with none the app's
+    other notices are not presented while it is active, as with no delegate. **An app that sets its own delegate after caney's first
+    `show` replaces caney's**: `opened` then gives nothing, and the app's delegate decides how caney's notices are presented while the
+    app is active. Such an app sets its delegate before the first `show`, and caney passes on to it what is not caney's.
+  - A notice of caney's is presented while the app is active too (banner, list and sound): whether a window is looked at is
+    `NotifyWhenAway`'s to decide, not the platform's.
+  - **The click.** The centre calls its delegate on a thread of its own; caney goes to the main thread before it touches anything. The
+    main window (the one made by `WindowsHost.run(mainWindow:)`, else the view with the lowest id that has a window: the stock runner's)
+    is brought forward first (the app unhidden and activated, the window deminiaturized, made key and ordered front), then `opened`
+    gives the id once; when there is no window to bring forward the id is still given. A dismissal is not a click. A click on a notice
+    that an earlier run or an isolate before a hot restart showed gives nothing.
+  - **A notice outlives the app** in the notification centre. A click on one that starts the app, or that comes before the first
+    `show` of the run, is dropped: caney is not the centre's delegate yet. `dispose` the notifier before the app exits, or `forget`.
+  - After a hot restart the plug-in's calls (`clicked`, the settings read as the app becomes active) reach the channel handler of the
+    isolate running then, and none reaches the one that ended. Once the app terminates (`NSApplicationWillTerminateNotification`)
+    nothing is sent to Dart.
 - **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
   asked to show.
 - **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
@@ -936,7 +971,7 @@ final class NotifyWhenAway {
   `attended` that turns true while `show` is still under way leaves nothing on the screen (`show` answers false and withdraws). After
   `dispose` it shows nothing and no listener is left. It listens to `attended` from its first `show`.
 - Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own. Linux,
-  macOS, Android and iOS answer `unavailable` for now.
+  Android and iOS answer `unavailable` for now.
 - Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 16 cases) in Chrome 159, Edge 159 and Firefox 162.0,
   headless, each in a profile of the run's own with the permission set through the browser's driver: nothing before first use; the
   question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
@@ -959,6 +994,26 @@ final class NotifyWhenAway {
   (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
   drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
   whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
+- Tested on macOS 15.7.7 (x86_64, a virtual machine with no Metal), Xcode 16.4. `test/notify_macos_test.dart` (26 cases, on any
+  platform): the rules over a stand-in centre, and the channel. `tool/desktop_test/macos_native` (31 checks of `CaneyNotices.swift`
+  beside the drop view's, no Flutter): over a stand-in centre (`CentreStandIn.swift`) that answers from a thread of its own and calls
+  caney's delegate as the centre does, with notifications and responses made by UserNotifications' own constructors: nothing before
+  the first use, the settings read again as the app becomes active, the question only while not determined and an error of it, the
+  request's identifier, words and sound, replacing, removing pending and delivered, `forget` leaving the app's own requests, the
+  delegate that was there kept and given what is not caney's, presenting while active, a click sent once on the main thread, a
+  dismissal and another app's notice not sent, a window miniaturized and one behind another brought forward, nothing sent after
+  termination, and a process with no bundle answered `unavailable` without ending. The test app over the Metal stand-in, both windows
+  open, through the real plug-in and channel over the stand-in centre (`check_macos.sh`, 20 checks in each of 5 runs): nothing before
+  first use, `leave` `notAsked` before the answer, a show before `ask` false, one question, the app's delegate kept until caney's
+  first show and given its own notice, presented while active, a click while the main window is miniaturized and the second in front
+  and one while the second is in front (after each the main window is key and main, not miniaturized, the second not key; the id given
+  once), a dismissal, withdraw, a change of the settings read as the app became active, dispose, and a quit with a notice shown (exit
+  code 0). `restart_macos.sh` (4 checks after three hot restarts): a click on a notice of an earlier isolate gives nothing, and one
+  shown after the restarts gives its id once. The real centre was only read: `check_macos.sh --centre` asks the ad-hoc signed test app's
+  `getNotificationSettings`, which answered not determined (status 0, alerts 0, style 0): `notAsked`.
+  Not seen: a real notice (nobody may answer macOS' question on that Mac, so `requestAuthorization` was never called and nothing was
+  shown), the real centre's presenting and the thread it calls on, a person's click, a click that starts the app, a signed or
+  sandboxed app, Apple silicon, and the stock runner's main window.
 
 ## The web
 

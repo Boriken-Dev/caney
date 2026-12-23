@@ -59,15 +59,16 @@ abstract interface class AppNotifier {
   ///
   /// On Windows [appId] is the application id the toasts are shown under, 1 to 128 letters, digits, dots, dashes and underscores
   /// (an [ArgumentError] otherwise); without one it is `caney.` and those characters of [appName]. [appName] is the name Windows
-  /// shows over the toast.
+  /// shows over the toast. On macOS neither is used: the notification centre knows the app by its bundle identifier.
   factory AppNotifier({required String appName, String? appId}) =>
       platform.createAppNotifier(appName: appName, appId: appId);
 
   /// Takes away what showing notices left on the machine for the app so named: on Windows its toasts, the key
   /// `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` and Windows' own record of the id, with the person's choice for it
-  /// (`...\CurrentVersion\Notifications\Settings\<id>`). Nothing elsewhere. For an uninstaller or a setting that turns notices
-  /// off for good; a notifier that shows again registers again. Throws an [Exception] naming the call and its code where Windows
-  /// refuses.
+  /// (`...\CurrentVersion\Notifications\Settings\<id>`); on macOS every notice of caney's that the notification centre holds,
+  /// pending or delivered (the person's choice for the app is macOS', and stays). Nothing elsewhere. For an uninstaller or a setting
+  /// that turns notices off for good; a notifier that shows again registers again. Throws an [Exception] naming the call and its code
+  /// where Windows refuses.
   static void forget({required String appName, String? appId}) =>
       platform.forgetNotices(appName: appName, appId: appId);
 
