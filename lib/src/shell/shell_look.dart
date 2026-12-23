@@ -24,6 +24,10 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     this.railPadding = const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
     this.rowHeight = 44,
     this.rowGap = 4,
+    this.sideTitle,
+    this.sideSubtitle,
+    this.sideTitleSelected,
+    this.sideSubtitleSelected,
   });
 
   /// The shell's grounds from [look]: the rail and the bar on `surface`, the selected entry a wash
@@ -70,6 +74,13 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   /// between two.
   final double rowHeight, rowGap;
 
+  /// The text of a `SideRow`, over the theme's `bodyLarge` in [LookTokens.text] for its title and
+  /// `bodySmall` in [LookTokens.muted] for its second line: what one gives wins, the rest stays.
+  final TextStyle? sideTitle, sideSubtitle;
+
+  /// The same while the row is selected, over [sideTitle] and [sideSubtitle] in [onSelected].
+  final TextStyle? sideTitleSelected, sideSubtitleSelected;
+
   @override
   ShellLook copyWith({
     Color? rail,
@@ -84,6 +95,10 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     EdgeInsetsGeometry? railPadding,
     double? rowHeight,
     double? rowGap,
+    TextStyle? sideTitle,
+    TextStyle? sideSubtitle,
+    TextStyle? sideTitleSelected,
+    TextStyle? sideSubtitleSelected,
   }) => ShellLook(
     rail: rail ?? this.rail,
     bar: bar ?? this.bar,
@@ -97,6 +112,10 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     railPadding: railPadding ?? this.railPadding,
     rowHeight: rowHeight ?? this.rowHeight,
     rowGap: rowGap ?? this.rowGap,
+    sideTitle: sideTitle ?? this.sideTitle,
+    sideSubtitle: sideSubtitle ?? this.sideSubtitle,
+    sideTitleSelected: sideTitleSelected ?? this.sideTitleSelected,
+    sideSubtitleSelected: sideSubtitleSelected ?? this.sideSubtitleSelected,
   );
 
   @override
@@ -125,6 +144,18 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       railPadding: EdgeInsetsGeometry.lerp(railPadding, other.railPadding, t)!,
       rowHeight: lerpDouble(rowHeight, other.rowHeight, t)!,
       rowGap: lerpDouble(rowGap, other.rowGap, t)!,
+      sideTitle: TextStyle.lerp(sideTitle, other.sideTitle, t),
+      sideSubtitle: TextStyle.lerp(sideSubtitle, other.sideSubtitle, t),
+      sideTitleSelected: TextStyle.lerp(
+        sideTitleSelected,
+        other.sideTitleSelected,
+        t,
+      ),
+      sideSubtitleSelected: TextStyle.lerp(
+        sideSubtitleSelected,
+        other.sideSubtitleSelected,
+        t,
+      ),
     );
   }
 
@@ -142,7 +173,11 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       other.selectedIcon == selectedIcon &&
       other.railPadding == railPadding &&
       other.rowHeight == rowHeight &&
-      other.rowGap == rowGap;
+      other.rowGap == rowGap &&
+      other.sideTitle == sideTitle &&
+      other.sideSubtitle == sideSubtitle &&
+      other.sideTitleSelected == sideTitleSelected &&
+      other.sideSubtitleSelected == sideSubtitleSelected;
 
   @override
   int get hashCode => Object.hash(
@@ -158,5 +193,9 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     railPadding,
     rowHeight,
     rowGap,
+    sideTitle,
+    sideSubtitle,
+    sideTitleSelected,
+    sideSubtitleSelected,
   );
 }

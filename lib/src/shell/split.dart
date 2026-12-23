@@ -221,6 +221,7 @@ class SplitPane extends StatefulWidget {
     this.onEnd,
     this.label,
     this.step = _step,
+    this.dividerKey,
   });
 
   final Widget first, second;
@@ -251,6 +252,9 @@ class SplitPane extends StatefulWidget {
 
   /// How far an arrow key moves the divider; four times as far with Shift.
   final double step;
+
+  /// The key of its [ResizeDivider].
+  final Key? dividerKey;
 
   @override
   State<SplitPane> createState() => _SplitPaneState();
@@ -299,6 +303,7 @@ class _SplitPaneState extends State<SplitPane> {
         _available = (horizontal ? box.maxWidth : box.maxHeight) - _thickness;
         final size = _current;
         final divider = ResizeDivider(
+          key: widget.dividerKey,
           axis: widget.axis,
           label: widget.label,
           value: words.pixels(size.round()),

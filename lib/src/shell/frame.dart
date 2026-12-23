@@ -202,6 +202,11 @@ class ShellFrame extends StatefulWidget {
   /// then has the whole height, rather than the labelled rail above it.
   final bool drawerIcons;
 
+  /// The keys of the frame's [ResizeDivider]s: beside the side pane, and beside the panel in [slot].
+  static const Key sideDividerKey = ValueKey('side divider');
+  static Key panelDividerKey(PanelSlot slot) =>
+      ValueKey('${slot.name} panel divider');
+
   /// What the frame above [context] does.
   static ShellFrameControl of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<_FrameScope>();
@@ -741,8 +746,28 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     ];
   }
 
-  Widget _keptBody(_PanelId id, ShellPanel panel) {
+  /// The size a panel out of sight is laid out at: what it would have if it were shown now.
+  double _keptSize(_PanelId id, ShellPanel panel) {
     final size = _layout.panelSize(id.slot) ?? panel.size;
+    final right = id.slot == PanelSlot.right;
+    final frame = right ? _width : _height;
+    final most = math.min(panel.maxSize, panel.maxShare * frame);
+    final at = switch (_layout.panelPlacement(id.slot)) {
+      final pinned?
+          when pinned != PanelPlacement.window &&
+              pinned != PanelPlacement.hidden =>
+        pinned,
+      _ => widget.breakpoints.placementFor(_width),
+    };
+    return switch (at) {
+      PanelPlacement.fullScreen => frame,
+      PanelPlacement.sheet => sheetSize(id.slot, size, frame),
+      _ => size.clamp(math.min(panel.minSize, most), most),
+    };
+  }
+
+  Widget _keptBody(_PanelId id, ShellPanel panel) {
+    final size = _keptSize(id, panel);
     final right = id.slot == PanelSlot.right;
     return PositionedDirectional(
       key: ValueKey(id),
@@ -1096,6 +1121,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         maxSize: current.sideMax,
         otherMin: 240,
         label: words.resizeSide,
+        dividerKey: ShellFrame.sideDividerKey,
         step: widget.dividerStep,
         onChanged: (width) => _layout.setSideWidth(id, width),
         onEnd: (width) => _layout.setSideWidth(id, width, keep: true),
@@ -1135,6 +1161,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         ),
         otherMin: 120,
         label: words.resizePanel(panel.title),
+        dividerKey: ShellFrame.panelDividerKey(slot),
         step: widget.dividerStep,
         onChanged: (size) => _layout.setPanelSize(slot, size),
         onEnd: (size) => _layout.setPanelSize(slot, size, keep: true),

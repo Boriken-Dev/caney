@@ -282,7 +282,7 @@ screen of the window here.
 final class ShellLook extends ThemeExtension<ShellLook> {
   const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, railWidth = 226, barHeight = 56,
       Decoration? selectedDecoration, Color? selectedIcon, EdgeInsetsGeometry railPadding = symmetric(horizontal: 6, vertical: 8),
-      double rowHeight = 44, rowGap = 4});
+      double rowHeight = 44, rowGap = 4, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
   factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: accent at 16% over surface; onSelected: text
   static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
 }
@@ -294,6 +294,8 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 - `selectedDecoration` replaces the flat `selected` behind the rail's selected entry (a border, a gradient, a glow; the ink and the focus ring take its
   corners), and `selectedIcon` colours that entry's icon apart from its label. They are the rail's alone: `SideRow`, the palette and the phone bar keep
   `selected`. A contrast check of `onSelected` over a decoration is the app's.
+- `sideTitle` and `sideSubtitle` go over a `SideRow`'s `bodyLarge` in `text` and `bodySmall` in `muted`; while it is selected its colour is `onSelected`, then what
+  `sideTitleSelected` and `sideSubtitleSelected` say.
 - `rowHeight` is the least height of a rail entry and `rowGap` the room between two; `railPadding` is around what scrolls, and its sides around the
   entries at the foot too. A glow is cut at the edge of the scrolling part, so give it `railPadding` as wide as its blur.
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
@@ -347,7 +349,7 @@ enum SplitPart { first, second }
 class SplitPane extends StatefulWidget {
   const SplitPane({required Widget first, second, Axis axis = Axis.horizontal, SplitPart sized = SplitPart.first, required double size,
       double? defaultSize, double minSize = 120, double maxSize = double.infinity, double otherMin = 120,
-      ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, String? label, double step = 16});
+      ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, String? label, double step = 16, Key? dividerKey});
 }
 class SidePane extends StatelessWidget { const SidePane({required String title, required Widget body, Widget? trailing, List<Widget> aboveDivider = const [], Widget? footer, EdgeInsetsGeometry titlePadding}); }
 class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? title, Widget? titleWidget, String? subtitle, bool selected = false, required VoidCallback onTap, List<Widget> trailing = const []}); }
@@ -441,7 +443,7 @@ class ShortcutTable {
   List<ShortcutSpec> get specs;  List<String> get rejected;
   SingleActivator? activator(String id);  String? keys(String id);  List<({String keys, String what})> get help;
   Map<ShortcutActivator, VoidCallback> bindings(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
-  static SingleActivator? parse(String text);
+  static SingleActivator? parse(String text);   static String shown(String text);   // chord text as keys() writes it here
 }
 ```
 
@@ -459,7 +461,8 @@ class ShortcutTable {
   letters, digits, `, . / ` = -`, `Esc`, `Tab`, `Space`, `Enter`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `F1`..`F12`, in any case.
   `parse` is null for anything else. A default that is not a chord, or two specs with one id, is an assertion.
 - `overrides` map an id to chord text; a blank one is the default. One that is not a chord, names no spec or names a note is skipped, its id is in `rejected`, and the default stays. `keys` shows
-  a default with `Mod` written as `⌘` or `Ctrl`, and an override as the person wrote it. A `note` is a line for the help sheet with no binding.
+  a default with `Mod` written as `Ctrl`, and an override as the person wrote it; on a Mac both in Apple's symbols and order (`⌃⌥⇧⌘` before the key: `⌃⌘I`), a chord
+  inside a note's text too. A `note` is a line for the help sheet with no binding.
 - `bindings` is for a `CallbackShortcuts`: only the specs that have an action. Two specs with the same keys are bound once, to the later. A shortcut with no Ctrl, Cmd or Alt
   (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire while a text field has the focus, so typing and editing are not taken; chords, `Esc` and function keys fire there. A chord with Ctrl and Alt does not
   fire for a character typed with AltGr, which Windows reports as those two. `leaveTo` is told the
@@ -503,6 +506,7 @@ class ShellFrame extends StatefulWidget {
       ShellFrameController? controller, Widget Function(BuildContext context, Widget child)? wrapWindow,
       int phoneBarCount = 4, double sideWidth = 280, double dividerStep = 16, bool drawerIcons = false});
   static ShellFrameControl of(BuildContext context);   static Rect areaOf(BuildContext context);
+  static const Key sideDividerKey;   static Key panelDividerKey(PanelSlot slot);   // for tests: the frame's ResizeDividers
 }
 class ShellFrameController { ShellFrameControl? get frame; }       // for what is above the frame; null while none is built
 abstract interface class ShellFrameControl {
@@ -551,7 +555,7 @@ class LayoutControls extends StatelessWidget {
   `ShellPanel.header` draws the bar instead, given those buttons (in a window, the one that brings the panel back): the app's tabs, for one. A bar with no room
   for all of them (40 pixels each) draws its own `LayoutControls` with some `buttons`; `shortcuts` puts the keys the app bound in a button's tooltip
   (`ShellWords.withKeys`). `windowed: false` keeps a panel from going out to a window: no button, and `openWindow` does nothing.
-- **Kept panels.** A panel's body is built when first shown and stays built, at its size, while the panel is closed or another section is shown: not painted, its
+- **Kept panels.** A panel's body is built when first shown and stays built, at the size it would be shown at (the frame's on a phone), while the panel is closed or another section is shown: not painted, its
   tickers off, `KeptAlive.shownOf` false. `ShellPanel.keep: false` disposes it.
 - **A section's own panels.** `AppSection.right` and `bottom` are shown in place of the frame's while the section is, each with a body of its own; whether a slot is
   open, its size and its placement are one for every section. One out in a window stays there while other sections are shown. They go with a section whose `keep` is false.

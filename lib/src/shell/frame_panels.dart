@@ -100,6 +100,13 @@ class PanelHeader extends StatelessWidget {
   );
 }
 
+/// The width of a right panel's sheet, or the height of a bottom one's, asked to be [size] in a frame
+/// [room] wide or high: some of the scrim is always left to close it by.
+double sheetSize(PanelSlot slot, double size, double room) => size.clamp(
+  0,
+  slot == PanelSlot.right ? math.max(0, room - 48) : room * .85,
+);
+
 /// A panel over the frame at its end (its start when [atStart]) or its bottom, [size] wide or high, over a scrim that closes
 /// it. Escape closes it too.
 class PanelSheet extends StatelessWidget {
@@ -143,7 +150,7 @@ class PanelSheet extends StatelessWidget {
                 end: atStart ? null : 0,
                 top: 0,
                 bottom: 0,
-                width: size.clamp(0, math.max(0, box.maxWidth - 48)).toDouble(),
+                width: sheetSize(slot, size, box.maxWidth),
                 child: panel,
               )
             else
@@ -151,7 +158,7 @@ class PanelSheet extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: size.clamp(0, box.maxHeight * .85).toDouble(),
+                height: sheetSize(slot, size, box.maxHeight),
                 child: panel,
               ),
           ],

@@ -128,8 +128,8 @@ void main() {
       expect(table.rejected, isEmpty);
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       final mac = ShortcutTable(_specs);
-      expect(mac.keys('palette'), '⌘+K');
-      expect(mac.keys('paste'), '⌘+V in a message');
+      expect(mac.keys('palette'), '⌘K');
+      expect(mac.keys('paste'), '⌘V in a message');
       expect(mac.activator('palette')!.meta, isTrue);
     });
 
@@ -148,6 +148,30 @@ void main() {
         expect(table.rejected, isEmpty);
       },
     );
+
+    test('on a Mac a chord is in Apple\'s symbols, in Apple\'s order', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      for (final (text, shown) in const [
+        ('Ctrl+Mod+I', '⌃⌘I'),
+        ('Mod+Shift+Alt+Ctrl+P', '⌃⌥⇧⌘P'),
+        ('cmd + option + f', '⌥⌘F'),
+        ('⌘+⇧+Enter', '⇧⌘Enter'),
+        ('Mod+/', '⌘/'),
+        ('Esc', 'Esc'),
+        ('J', 'J'),
+        ('Mod+Up or Mod+Down in the list', '⌘Up or ⌘Down in the list'),
+      ]) {
+        expect(ShortcutTable.shown(text), shown);
+      }
+      final table = ShortcutTable(
+        _specs,
+        overrides: const {'palette': 'ctrl+cmd+k'},
+      );
+      expect(table.keys('palette'), '⌃⌘K');
+      expect(table.activator('palette')!.meta, isTrue);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(ShortcutTable.shown('Mod+Shift+P'), 'Ctrl+Shift+P');
+    });
 
     test('a bad override is named and skipped, the default stays', () {
       final table = ShortcutTable(

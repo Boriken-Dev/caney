@@ -2,6 +2,7 @@
 // and naming their keys, a panel that never leaves the window, a panel that fills the work area with its bar and focus, the
 // palette's first results of many, and AltGr.
 import 'package:caney/caney.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -375,4 +376,114 @@ void main() {
       TargetPlatform.linux,
     }),
   );
+
+  testWidgets('a side row is in the look\'s own text styles', (tester) async {
+    const look = ShellLook(
+      rail: Color(0xFFFFFFFF),
+      bar: Color(0xFFFFFFFF),
+      selected: Color(0xFFDDDDDD),
+      onSelected: Color(0xFF000011),
+      sideTitle: TextStyle(fontSize: 13),
+      sideSubtitle: TextStyle(color: Color(0xFF222222), fontSize: 11),
+      sideTitleSelected: TextStyle(color: Color(0xFFAA0000)),
+    );
+    Future<(TextStyle, TextStyle)> styles(
+      List<ShellLook> looks, {
+      required bool selected,
+    }) async {
+      await tester.pumpWidget(
+        host(
+          Material(
+            child: SideRow(
+              title: 'Title',
+              subtitle: 'Second',
+              selected: selected,
+              onTap: () {},
+            ),
+          ),
+          theme: ThemeData(colorSchemeSeed: Colors.indigo, extensions: looks),
+        ),
+      );
+      await tester.pumpAndSettle();
+      TextStyle of(String text) =>
+          tester.renderObject<RenderParagraph>(find.text(text)).text.style!;
+      return (of('Title'), of('Second'));
+    }
+
+    var (title, second) = await styles([look], selected: false);
+    expect((title.fontSize, second.fontSize), (13, 11));
+    expect(second.color, const Color(0xFF222222));
+    (title, second) = await styles([look], selected: true);
+    expect((title.fontSize, second.fontSize), (13, 11));
+    expect(title.color, const Color(0xFFAA0000));
+    expect(second.color, look.onSelected, reason: 'the selected colour');
+    final context = tester.element(find.byType(SideRow));
+    (title, second) = await styles([], selected: false);
+    final theme = Theme.of(context).textTheme;
+    expect(title.fontSize, theme.bodyLarge!.fontSize);
+    expect(second.fontSize, theme.bodySmall!.fontSize);
+    expect(title.color, LookTokens.of(context).text);
+    expect(second.color, LookTokens.of(context).muted);
+  });
+
+  testWidgets('the frame\'s dividers are found by key', (tester) async {
+    setSize(tester, 1400);
+    await tester.pumpWidget(
+      host(
+        ShellFrame(
+          sections: threeSections(),
+          layout: _layout()
+            ..setPanelOpen(PanelSlot.right, true)
+            ..setPanelOpen(PanelSlot.bottom, true),
+          right: ShellPanel(title: 'Chat', body: (_) => const Counter('chat')),
+          bottom: ShellPanel(title: 'Log', body: (_) => const Counter('log')),
+        ),
+      ),
+    );
+    for (final key in [
+      ShellFrame.sideDividerKey,
+      ShellFrame.panelDividerKey(PanelSlot.right),
+      ShellFrame.panelDividerKey(PanelSlot.bottom),
+    ]) {
+      expect(tester.widget(find.byKey(key)), isA<ResizeDivider>());
+    }
+  });
+
+  for (final (width, asked) in [
+    (390.0, 200.0),
+    (390.0, 600.0),
+    (1000.0, 200.0),
+    (1000.0, 2000.0),
+    (1400.0, 500.0),
+    (1400.0, 2000.0),
+  ]) {
+    testWidgets(
+      'a closed panel keeps the size it is shown at ($width wide, $asked asked)',
+      (tester) async {
+        setSize(tester, width);
+        final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+        await tester.pumpWidget(
+          host(
+            ShellFrame(
+              sections: threeSections(),
+              layout: layout,
+              right: ShellPanel(
+                title: 'Chat',
+                size: asked,
+                maxShare: .6,
+                body: (_) => const Counter('chat'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final chat = counter(tester, 'chat');
+        final shown = chat.size.width;
+        layout.setPanelOpen(PanelSlot.right, false);
+        await tester.pumpAndSettle();
+        expect(chat.mounted, isTrue);
+        expect(chat.size.width, shown);
+      },
+    );
+  }
 }
