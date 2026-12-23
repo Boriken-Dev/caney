@@ -12,6 +12,7 @@ import 'frame_panels.dart';
 import 'frame_phone_bar.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
+import 'moved.dart';
 import 'notices.dart';
 import 'panels.dart';
 import 'section.dart';
@@ -686,8 +687,12 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     );
   }
 
-  Widget _mainView() => KeyedSubtree(
+  // A route's barrier hides from a screen reader what was painted before it, up to the nearest
+  // container: without one of its own the main view would silence the bars, the rail and the side pane.
+  Widget _mainView() => Semantics(
     key: _mainKey,
+    container: true,
+    explicitChildNodes: true,
     child: Navigator(
       key: _navigator,
       // The first route would take the focus from the top bar at start; a route pushed later takes
@@ -781,7 +786,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         shown: false,
         child: KeyedSubtree(
           key: _bodyKey(id),
-          child: Builder(builder: panel.body),
+          child: Moved(child: Builder(builder: panel.body)),
         ),
       ),
     );

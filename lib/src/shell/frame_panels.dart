@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'layout.dart';
+import 'moved.dart';
 import 'notices.dart';
 import 'panels.dart';
 import 'shell_words.dart';
@@ -43,7 +44,7 @@ class PanelView extends StatelessWidget {
               Expanded(
                 child: KeyedSubtree(
                   key: bodyKey,
-                  child: Builder(builder: panel.body),
+                  child: Moved(child: Builder(builder: panel.body)),
                 ),
               ),
             ],
