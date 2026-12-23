@@ -11,6 +11,9 @@ import 'notify.dart';
 AppNotifier createAppNotifier({required String appName, String? appId}) =>
     BrowserNotifier(_Page(), appName: appName, appId: appId);
 
+/// A page leaves nothing on the machine.
+void forgetNotices({required String appName, String? appId}) {}
+
 final class _Page implements NotifyBrowser {
   @override
   String? get unavailable {

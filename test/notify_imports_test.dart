@@ -7,7 +7,12 @@ void main() {
   test(
     'the files every platform reaches use neither dart:js_interop nor dart:io',
     () {
-      for (final name in ['notify', 'browser_notifier', 'platform_stub']) {
+      for (final name in [
+        'notify',
+        'browser_notifier',
+        'platform_stub',
+        'windows_notifier',
+      ]) {
         final text = File('lib/src/notify/$name.dart').readAsStringSync();
         expect(text, isNot(contains('dart:js_interop')), reason: name);
         expect(text, isNot(contains('dart:io')), reason: name);
@@ -26,5 +31,6 @@ void main() {
   test('notify.dart picks the web file only where js_interop exists', () {
     final text = File('lib/src/notify/notify.dart').readAsStringSync();
     expect(text, contains("if (dart.library.js_interop) 'platform_web.dart'"));
+    expect(text, contains("if (dart.library.io) 'platform_io.dart'"));
   });
 }
