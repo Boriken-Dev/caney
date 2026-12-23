@@ -647,6 +647,54 @@ void main() {
       },
     );
 
+    testWidgets('an arrow key pressed while the source is asked again holds', (
+      tester,
+    ) async {
+      final refresh = ChangeNotifier();
+      addTearDown(refresh.dispose);
+      final items = _items([]);
+      var answer = Completer<List<CommandItem>>()..complete(items);
+      await tester.pumpWidget(
+        _host(
+          CommandPalette(
+            source: (_) => answer.future,
+            refresh: refresh,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      bool? selected(int row) => tester
+          .widget<Semantics>(find.byKey(CommandPalette.rowKey(row)))
+          .properties
+          .selected;
+      answer = Completer();
+      refresh.notifyListeners();
+      await tester.pump();
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(selected(1), isTrue);
+      answer.complete(items);
+      await tester.pumpAndSettle();
+      expect(selected(1), isTrue, reason: 'the person moved it meanwhile');
+    });
+
+    testWidgets('a new list of the same items keeps the chosen row', (
+      tester,
+    ) async {
+      Widget palette() =>
+          _host(CommandPalette(items: _items([]), onClose: () {}));
+      await tester.pumpWidget(palette());
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await tester.pumpWidget(palette());
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(CommandPalette.rowKey(1)))
+            .properties
+            .selected,
+        isTrue,
+      );
+    });
+
     testWidgets('without an id the row is known by its label and group', (
       tester,
     ) async {

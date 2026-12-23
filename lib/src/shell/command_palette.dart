@@ -119,7 +119,7 @@ class _CommandPaletteState extends State<CommandPalette> {
       widget.refresh?.addListener(_again);
     }
     if (old.items != widget.items || old.source != widget.source) {
-      _refresh(_controller.text);
+      _refresh(_controller.text, again: true);
     }
   }
 
@@ -136,9 +136,12 @@ class _CommandPaletteState extends State<CommandPalette> {
   /// The list asked again for the text as typed, keeping the chosen row and the rows on screen.
   void _again() {
     if (!mounted) return;
+    setState(() => _refresh(_controller.text, again: true));
+  }
+
+  Object? get _chosenRow {
     final visible = _visible;
-    final chosen = _chosen < visible.length ? _same(visible[_chosen]) : null;
-    setState(() => _refresh(_controller.text, again: true, keep: chosen));
+    return _chosen < visible.length ? _same(visible[_chosen]) : null;
   }
 
   static Object _same(CommandItem item) => item.id ?? (item.label, item.group);
@@ -151,10 +154,11 @@ class _CommandPaletteState extends State<CommandPalette> {
   }
 
   /// Filters the items for [query], or asks the source; [again] keeps the rows shown until the
-  /// answer, and the row [keep] names chosen.
-  void _refresh(String query, {bool again = false, Object? keep}) {
+  /// answer, and the row chosen by then.
+  void _refresh(String query, {bool again = false}) {
     final source = widget.source;
     if (source == null) {
+      final keep = again ? _chosenRow : null;
       _results = _filter(widget.items!, query);
       _choose(keep);
       return;
@@ -169,6 +173,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     void answer(List<CommandItem>? items) {
       if (!mounted || asked != _asked) return;
       setState(() {
+        final keep = _chosenRow;
         _pending = false;
         _failed = items == null;
         _results = items ?? const [];
