@@ -4,10 +4,13 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 
+import 'package:caney/src/files/calls.dart';
 import 'package:caney/src/files/listen_web.dart';
 import 'package:caney/src/files/window_file.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web/web.dart' as web;
 
@@ -138,4 +141,23 @@ void main() {
     expect(_drag('drop', _files()).cancelled, isTrue);
     expect(given, isEmpty);
   });
+
+  testWidgets(
+    'an address nobody waits for may fail and is no unhandled error',
+    (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      final address = Completer<Uri>();
+      // No click counts here, so the answer comes at once.
+      expect(
+        await openLinkWhen(
+          tester.element(find.byType(SizedBox)),
+          address.future,
+        ),
+        isFalse,
+      );
+      address.completeError(StateError('the server refused'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
