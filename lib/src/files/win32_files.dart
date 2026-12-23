@@ -4,8 +4,8 @@ import 'dart:ui' show Offset, PlatformDispatcher;
 import 'package:flutter/foundation.dart';
 
 import 'clipboard.dart';
+import 'desktop_hub.dart';
 import 'hdrop.dart';
-import 'windows_hub.dart';
 
 // Drops and pastes on Windows through dart:ffi, with no plug-in. OLE calls a drop target on the thread that registered it, from the
 // window's message loop; where Flutter runs Dart on that thread (its default on Windows), the target's functions are Dart callables
@@ -742,6 +742,10 @@ final class Win32DropSystem implements DropSystem {
     ole.uninitialize();
     return true;
   }
+
+  @override
+  String failure(int result) =>
+      'RegisterDragDrop failed with 0x${(result & 0xFFFFFFFF).toRadixString(16)}';
 
   @override
   void revoke(int window) {

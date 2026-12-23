@@ -22,9 +22,9 @@ import 'dart:ui' as ui;
 // ignore_for_file: implementation_imports
 import 'package:caney/caney.dart' show WindowFile;
 import 'package:caney/src/files/clipboard.dart';
+import 'package:caney/src/files/desktop_hub.dart';
 import 'package:caney/src/files/listen_io.dart';
 import 'package:caney/src/files/win32_files.dart';
-import 'package:caney/src/files/windows_hub.dart';
 import 'package:flutter/widgets.dart';
 
 import 'main.dart';
@@ -510,7 +510,7 @@ void prepareChecks() {
   _held = _HeldClipboard();
   // This app is the test of the package's drops and pastes.
   // ignore: invalid_use_of_visible_for_testing_member
-  windowsFilesForTesting = WindowsFiles(
+  desktopFilesForTesting = DesktopFiles(
     drops: Win32DropSystem(),
     clipboard: ClipboardFormats(_held!),
   );

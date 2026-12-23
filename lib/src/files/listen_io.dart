@@ -5,34 +5,58 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show KeyEvent;
 
 import 'clipboard.dart';
+import 'desktop_hub.dart';
+import 'macos_files.dart';
+import 'macos_plugin.dart';
 import 'win32_files.dart';
 import 'window_file.dart';
-import 'windows_hub.dart';
 
-// Windows takes drops and pastes through OLE and the clipboard; macOS, Linux and the phones hear nothing here.
+// Windows takes drops and pastes through OLE and the clipboard, macOS through caney's plug-in; Linux and the phones hear nothing
+// here.
 
-WindowsFiles? _files;
+DesktopFiles? _files;
 bool _chosen = false;
 
-WindowsFiles? get _windows {
+DesktopFiles? get _windows {
   if (!_chosen) {
     _chosen = true;
     if (Platform.isWindows) {
-      _files = WindowsFiles(
+      _files = DesktopFiles(
         drops: Win32DropSystem(),
         clipboard: ClipboardFormats(Win32ClipboardCalls()),
       );
+    } else if (Platform.isMacOS && MacPluginCalls.inApp) {
+      _files = macDesktopFiles(MacPluginCalls());
     }
   }
   return _files;
 }
 
+/// The drops and pastes of a macOS app over [calls]; their areas attach once the plug-in has answered.
+DesktopFiles macDesktopFiles(MacPluginCalls calls) {
+  final drops = MacDropSystem(calls);
+  macDropReceiver = drops;
+  final files = DesktopFiles(
+    drops: drops,
+    clipboard: MacPasteboard(calls),
+    pasteKeys: macPasteKeys,
+  );
+  calls.load().then((loaded) {
+    if (loaded && identical(macDropReceiver, drops)) files.retry();
+  });
+  return files;
+}
+
 /// Puts [files] in place of the platform's drops and pastes; null goes back to the platform's.
 @visibleForTesting
-set windowsFilesForTesting(WindowsFiles? files) {
+set desktopFilesForTesting(DesktopFiles? files) {
   _files = files;
   _chosen = files != null;
 }
+
+/// The drops and pastes put in place for a test.
+@visibleForTesting
+DesktopFiles? get desktopFilesForTesting => _files;
 
 /// Hears the files dropped on the window the view [viewId] is drawn in. [hit] says where on the hit-test path the area is at a
 /// point of the view's own coordinates, or null when it is not on it.

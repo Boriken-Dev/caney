@@ -6,8 +6,8 @@ library;
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:caney/src/files/desktop_hub.dart';
 import 'package:caney/src/files/win32_files.dart';
-import 'package:caney/src/files/windows_hub.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 typedef _Alloc = Pointer<Void> Function(IntPtr);
