@@ -32,6 +32,7 @@ class AppSection {
     this.group,
     this.atFoot = false,
     this.badge,
+    this.keep = true,
     required this.main,
     this.side,
   }) : assert(
@@ -59,6 +60,11 @@ class AppSection {
 
   /// How many things in the section want a look; nothing is drawn for zero.
   final ValueListenable<int>? badge;
+
+  /// Whether a `ShellFrame` keeps [main] and its state while another section is shown. False for
+  /// one that must not stay in memory (a secret shown) or is cheap to build again: it is disposed
+  /// when another is chosen.
+  final bool keep;
 
   /// What the section shows.
   final WidgetBuilder main;

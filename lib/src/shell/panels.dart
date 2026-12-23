@@ -33,6 +33,7 @@ class ShellPanel {
     this.size = 360,
     this.minSize = 200,
     this.maxSize = double.infinity,
+    this.atStart = false,
     this.windowTitle,
     this.windowSize = const Size(480, 640),
   });
@@ -46,6 +47,11 @@ class ShellPanel {
   /// The width of a right panel, or the height of a bottom one, before the person changes it; and
   /// the least and most it may be.
   final double size, minSize, maxSize;
+
+  /// Whether a right panel lies at the start side instead, between the rail and the section, taking
+  /// room from it as it does at the end; a bottom panel ignores it. Its body keeps its state when
+  /// this changes.
+  final bool atStart;
 
   /// The title of the window the panel goes out to; [title] when null.
   final String? windowTitle;
@@ -113,7 +119,8 @@ class LayoutControls extends StatelessWidget {
             () => menu.isOpen ? menu.close() : menu.open(),
           ),
         ),
-        if (placement == PanelPlacement.side)
+        if (placement == PanelPlacement.side ||
+            placement == PanelPlacement.sheet)
           focused
               ? button(
                   words.panelRestore,

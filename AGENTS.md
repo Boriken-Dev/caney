@@ -300,7 +300,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 class SectionGroup { const SectionGroup({required String id, required String label}); }   // equal by id and label
 class AppSection {
   const AppSection({required String id, required String label, IconData? icon, Widget? symbol, SectionGroup? group,
-      bool atFoot = false, ValueListenable<int>? badge, required WidgetBuilder main, WidgetBuilder? side});   // an icon or a symbol
+      bool atFoot = false, ValueListenable<int>? badge, bool keep = true, required WidgetBuilder main, WidgetBuilder? side});   // an icon or a symbol
 }
 class SectionRail extends StatefulWidget {
   const SectionRail({required List<AppSection> sections, required String selected, required ValueChanged<String> onSelect,
@@ -435,7 +435,7 @@ class ShortcutTable {
   field is a live region with the count, "nothing matches", "searching" or the failure. `showCommandPalette` shows it in a dialog near the top, closed by Escape, a click outside or a choice.
 - `group` is a heading over its rows (a semantics header): rows with none come first, then each group in the order its first row comes. Up and Down pass over
   headings, and a filter that empties a group leaves its heading out.
-- When `refresh` tells, the items are filtered again, or the source asked again, for the text as typed. The chosen row stays chosen while it is still there (by
+- When `refresh` tells, the items are filtered again, or the source asked again, for the text as typed. The row chosen when they come stays chosen while it is still there (by
   `id`, else by label and group), else the first is; the rows stay on screen while the source is asked again, with no "searching" between.
 - Chord text is modifiers and a key joined by `+`: modifiers `Ctrl`/`Control`, `Cmd`/`Command`/`Meta`/`⌘`, `Shift`/`⇧`, `Alt`/`Option`, and `Mod` (Cmd on macOS, Ctrl elsewhere); keys are
   letters, digits, `, . / ` = -`, `Esc`, `Tab`, `Space`, `Enter`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `F1`..`F12`, in any case.
@@ -493,13 +493,14 @@ abstract interface class ShellFrameControl {
 enum PanelFocus { none, main, right, bottom }
 class ShellPanel {
   const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
-      String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
+      bool atStart = false, String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
 }
 class LayoutControls extends StatelessWidget { const LayoutControls({required PanelSlot slot}); }
 ```
 
 - **Form.** `breakpoints` decide: the labelled rail from `wide`, the icon rail from `compact`, a drawer below it (the labelled rail and, under it, the
-  section's side pane), and below `phone` a phone bar. The section's `main` is in a `KeptAlive`; its `side` lies beside it in a `SplitPane` with a divider
+  section's side pane), and below `phone` a phone bar. The section's `main` is in a `KeptAlive`, or is disposed when another
+  is chosen where `AppSection.keep` is false; its `side` lies beside it in a `SplitPane` with a divider
   (`ShellWords.resizeSide`; width by section, `ShellLayout.sideWidth`, collapsed by `sideCollapsed`). The drawer is opened by the app's top bar through
   `ShellFrame.of(context).openNavigation()` when `hasNavigation` (and by the edge swipe). On a phone the side pane is in the drawer, so it stays one
   gesture away and the main view keeps the width. Fewer than two sections: no rail and no phone bar, unless the rail has `railHead` or `railFoot`.
@@ -513,17 +514,22 @@ class LayoutControls extends StatelessWidget { const LayoutControls({required Pa
 - **Bars and safe areas.** `topBar` across the top, `strips` full width under it, `statusBar` at the very bottom (above the phone bar). Each safe area is
   counted once in every form: the top by the top bar, or the first strip, or the sections when there is neither; the bottom by the last bar. With
   `topBarOver` containing the form, the bar lies over the sections, which draw from the top with its height added to their `MediaQuery` top padding.
-  The notices (`notices`, or a queue of the frame's own; `ShellNotices.of` finds it) are drawn above the dock, the status bar and the phone bar.
+  The notices (`notices`, or a queue of the frame's own; `ShellNotices.of` finds it) are drawn above the dock, the status bar and the phone bar, and above a
+  bottom panel that lies under the main view. A drawer that has nothing to hold any more closes.
 - **Panels.** `right` and `bottom` are open as `ShellLayout.panelOpen` says. Placement is `ShellLayout.panelPlacement` when the person pinned one,
   else by width: `side` from `wide` (beside the main view, sized by a divider and remembered by `panelSize`), `sheet` from `compact` (over the frame on a
   scrim; Escape or the scrim closes it), `fullScreen` below. The body keeps its `State` between those and through a change of width. Under a sheet the
   frame takes no focus; under a full-screen panel it is not drawn either. Each panel's header holds its `LayoutControls`: out to a window (where
-  `AppWindows` has them), a menu of placements (`ShellWords.panelPlacement`), take the work area and give it back (beside the main view), and close.
+  `AppWindows` has them), a menu of placements (`ShellWords.panelPlacement`), take the work area and give it back (beside the main view or a sheet), and close.
+- **At the start.** `ShellPanel.atStart` puts the right panel between the rail and the section (its sheet at the start edge), taking room from it as at the end; its
+  body keeps its `State` when the app changes this.
 - **`PanelFocus`.** `setFocus(right)` gives the right panel the whole work area (rail and bars stay), `main` the main view, `bottom` the bottom panel;
-  `none` gives back each size to the pixel. It is not remembered, and a panel takes it only while it is beside the main view.
+  `none` gives back each size to the pixel. It is not remembered: closing the panel ends it. A panel takes it while it is beside the main
+  view or a sheet over it; asked of any other, `setFocus` does nothing.
 - **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is pinned `side`.
   While it is out the frame gives its room back; the window has the app's theme, words and direction, its own `ShellNoticesScope` and `NoticeView`, and a
-  button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel closes the window.
+  button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel, or an app that
+  no longer gives it, closes the window.
   The body is built again in the window and again when it comes back: its `State` does not cross. A panel remembered as `window` opens none at start (a
   browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
   person makes another.
@@ -532,9 +538,9 @@ class LayoutControls extends StatelessWidget { const LayoutControls({required Pa
 - **Remembered.** Only through `layout`, by section; the frame never calls `load` and draws at once, following the layout when it has been read. With
   `section` and `onSection` the app owns the section (from the address, say): the frame shows it, calls `onSection` on a choice, and neither reads nor writes
   `ShellLayout.section`; an unknown one shows the first section.
-- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then a route in the frame, before the app's own routes. Tab runs
+- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then asks a route in the frame (its `PopScope` may refuse), before the app's own routes. Tab runs
   bar, rail, side, main, right, bottom, dock, from the bar at start; Tab stays in a sheet or a full-screen panel. Right to left mirrors the frame.
-- Words: `more`, `resizeSide`, `resizeRight`, `resizeBottom`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
+- Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
 - Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 6 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
   headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,

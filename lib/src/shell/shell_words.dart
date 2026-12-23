@@ -66,10 +66,10 @@ class ShellWords {
   /// The phone bar's entry that opens the sections it has no room for.
   String get more => 'More';
 
-  /// What a screen reader calls the divider beside a side pane, the right panel and the bottom one.
+  /// What a screen reader calls the divider beside a side pane, and the one beside the panel called
+  /// [title].
   String get resizeSide => 'Resize the side pane';
-  String get resizeRight => 'Resize the right panel';
-  String get resizeBottom => 'Resize the bottom panel';
+  String resizePanel(String title) => 'Resize $title';
 
   /// The panel's button that sends it out to a window of its own.
   String get panelWindow => 'Open in a window';

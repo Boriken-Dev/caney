@@ -94,18 +94,20 @@ class PanelHeader extends StatelessWidget {
   );
 }
 
-/// A panel over the frame at its end or its bottom, [size] wide or high, over a scrim that closes
+/// A panel over the frame at its end (its start when [atStart]) or its bottom, [size] wide or high, over a scrim that closes
 /// it. Escape closes it too.
 class PanelSheet extends StatelessWidget {
   const PanelSheet({
     super.key,
     required this.slot,
+    this.atStart = false,
     required this.size,
     required this.onClose,
     required this.child,
   });
 
   final PanelSlot slot;
+  final bool atStart;
   final double size;
   final VoidCallback onClose;
   final Widget child;
@@ -131,7 +133,8 @@ class PanelSheet extends StatelessWidget {
             ),
             if (slot == PanelSlot.right)
               PositionedDirectional(
-                end: 0,
+                start: atStart ? 0 : null,
+                end: atStart ? null : 0,
                 top: 0,
                 bottom: 0,
                 width: size.clamp(0, box.maxWidth - 48).toDouble(),

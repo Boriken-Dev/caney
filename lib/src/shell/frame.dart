@@ -41,7 +41,7 @@ abstract interface class ShellFrameControl {
   PanelFocus get focus;
 
   /// Gives the work area to [focus], or back with [PanelFocus.none]. A panel takes it only while it
-  /// is beside the main view.
+  /// is beside the main view or a sheet over it; asked of any other this does nothing.
   void setFocus(PanelFocus focus);
 
   /// How the panel in [slot] is drawn now: null when it is not.
@@ -75,7 +75,7 @@ abstract interface class ShellFrameControl {
 /// once and follows the layout when the text has been read.
 ///
 /// Each section's main view is built when first shown and kept alive (a [KeptAlive]) while
-/// another is. It sits in a [Navigator] of the frame's own: a route pushed with
+/// another is, unless its [AppSection.keep] is false. It sits in a [Navigator] of the frame's own: a route pushed with
 /// `Navigator.of(context)` from a section covers that main view only, under the bars, the rail,
 /// the panels and the dock, and choosing a section takes it away; a route pushed on the app's own
 /// navigator (`rootNavigator: true`, a dialog) covers the whole window.
@@ -144,7 +144,7 @@ class ShellFrame extends StatefulWidget {
   /// sheet that More opens.
   final Widget? railHead, railFoot;
 
-  /// The panels at the right and the bottom; [ShellLayout.panelOpen] says whether each is open.
+  /// The panels at the right (or, with [ShellPanel.atStart], beside the rail) and the bottom; [ShellLayout.panelOpen] says whether each is open.
   final ShellPanel? right, bottom;
 
   /// Along the bottom, above the status bar; above the phone bar on a phone. Null takes no room.
@@ -194,6 +194,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   final _stackKey = GlobalKey(debugLabel: 'frame');
   final _workKey = GlobalKey(debugLabel: 'work');
   final _overBarKey = GlobalKey(debugLabel: 'bar over');
+  final _noticeKey = GlobalKey(debugLabel: 'notice');
   final _bodyKeys = {
     PanelSlot.right: GlobalKey(debugLabel: 'right panel'),
     PanelSlot.bottom: GlobalKey(debugLabel: 'bottom panel'),
@@ -211,7 +212,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   ShellForm _form = ShellForm.labelledRail;
   double _width = 0;
   PanelFocus _focus = PanelFocus.none;
-  bool _drawerOpen = false, _measuring = false;
+  bool _measuring = false;
   Rect _area = Rect.zero;
   double? _overHeight;
 
@@ -248,6 +249,20 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     }
   }
 
+  bool get _scaffoldOpen => _scaffold.currentState?.isDrawerOpen ?? false;
+  bool get _drawerOpen => hasNavigation && _scaffoldOpen;
+
+  /// An empty drawer in place of one that is open and has nothing to hold any more (a wider window,
+  /// a section with no side pane), closed after the frame: a drawer taken away while open leaves its
+  /// step for the back key behind.
+  Widget? _leavingDrawer() {
+    if (!_scaffoldOpen) return null;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !hasNavigation) _scaffold.currentState?.closeDrawer();
+    });
+    return FrameDrawer(width: drawerWidth(_width));
+  }
+
   @override
   void dispose() {
     widget.layout.removeListener(_layoutChanged);
@@ -274,6 +289,9 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       if (!open && pinned == PanelPlacement.window) {
         _layout.setPanelPlacement(slot, before);
       }
+    }
+    if (_slotOf(_focus) case final slot? when !_layout.panelOpen(slot)) {
+      _focus = PanelFocus.none;
     }
     if (mounted) setState(() {});
   }
@@ -345,22 +363,27 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     if (hasNavigation) _scaffold.currentState?.openDrawer();
   }
 
-  @override
-  PanelFocus get focus {
-    final slot = switch (_focus) {
-      PanelFocus.right => PanelSlot.right,
-      PanelFocus.bottom => PanelSlot.bottom,
-      _ => null,
-    };
-    if (slot != null && placement(slot) != PanelPlacement.side) {
-      return PanelFocus.none;
-    }
-    return _focus;
+  static PanelSlot? _slotOf(PanelFocus focus) => switch (focus) {
+    PanelFocus.right => PanelSlot.right,
+    PanelFocus.bottom => PanelSlot.bottom,
+    _ => null,
+  };
+
+  bool _canTake(PanelFocus focus) {
+    final slot = _slotOf(focus);
+    return slot == null ||
+        switch (placement(slot)) {
+          PanelPlacement.side || PanelPlacement.sheet => true,
+          _ => false,
+        };
   }
 
   @override
+  PanelFocus get focus => _canTake(_focus) ? _focus : PanelFocus.none;
+
+  @override
   void setFocus(PanelFocus focus) {
-    if (_focus != focus) setState(() => _focus = focus);
+    if (_focus != focus && _canTake(focus)) setState(() => _focus = focus);
   }
 
   ShellPanel? _panel(PanelSlot slot) =>
@@ -410,12 +433,13 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         ..setPanelOpen(slot, true);
       return;
     }
-    _out[slot] = opened;
-    _before[slot] = pinned == PanelPlacement.window ? null : pinned;
     if (_focus != PanelFocus.none) _focus = PanelFocus.none;
+    // The layout first: a window listed while the layout has not both is closed (_layoutChanged).
     _layout
       ..setPanelPlacement(slot, PanelPlacement.window)
       ..setPanelOpen(slot, true);
+    _out[slot] = opened;
+    _before[slot] = pinned == PanelPlacement.window ? null : pinned;
     setState(() {});
   }
 
@@ -444,9 +468,10 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
 
   List<PanelSlot> get _overlaid => [
     for (final slot in PanelSlot.values)
-      if (placement(slot)
-          case PanelPlacement.sheet || PanelPlacement.fullScreen)
-        slot,
+      if (slot != _slotOf(focus))
+        if (placement(slot)
+            case PanelPlacement.sheet || PanelPlacement.fullScreen)
+          slot,
   ];
 
   bool get _nestedCanPop => _navigator.currentState?.canPop() ?? false;
@@ -457,7 +482,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     } else if (_overlaid case [..., final top]) {
       closePanel(top);
     } else if (_nestedCanPop) {
-      _navigator.currentState?.pop();
+      unawaited(_navigator.currentState?.maybePop());
     }
   }
 
@@ -552,7 +577,11 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     ShellWords.of(context);
     if (_out.isNotEmpty) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _windowChanges.value++;
+        if (!mounted) return;
+        for (final MapEntry(key: slot, value: window) in [..._out.entries]) {
+          if (_panel(slot) == null) window.close();
+        }
+        _windowChanges.value++;
       });
     }
     return _build(context);
@@ -566,6 +595,9 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         _form = widget.breakpoints.formFor(box.maxWidth);
         final shown = section;
         if (shown != null) _shown.add(shown);
+        for (final each in _sections) {
+          if (!each.keep && each.id != shown) _shown.remove(each.id);
+        }
         if (shown != _lastShown) {
           if (_lastShown != null) {
             SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -586,7 +618,17 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
             },
             child: FocusTraversalGroup(
               policy: OrderedTraversalPolicy(),
-              child: _AreaScope(area: _area, child: _scaffoldFor(context)),
+              child: _AreaScope(
+                area: _area,
+                // A bar or a strip may grow without the frame being built.
+                child: NotificationListener<SizeChangedLayoutNotification>(
+                  onNotification: (_) {
+                    _measureLater();
+                    return false;
+                  },
+                  child: _scaffoldFor(context),
+                ),
+              ),
             ),
           ),
         );
@@ -605,7 +647,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
                 : null,
             side: side,
           )
-        : null;
+        : _leavingDrawer();
     final overlaid = _overlaid;
     final fullScreen = overlaid.any(
       (slot) => placement(slot) == PanelPlacement.fullScreen,
@@ -620,7 +662,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       key: _scaffold,
       backgroundColor: tokens.bg,
       drawer: drawer,
-      onDrawerChanged: (open) => setState(() => _drawerOpen = open),
+      onDrawerChanged: (_) => setState(() {}),
       body: SafeArea(
         top: false,
         bottom: false,
@@ -640,6 +682,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
                 placement(slot) == PanelPlacement.sheet
                     ? PanelSheet(
                         slot: slot,
+                        atStart: _atStart(slot),
                         size: _layout.panelSize(slot) ?? _panel(slot)!.size,
                         onClose: () => closePanel(slot),
                         child: _panelView(slot),
@@ -711,11 +754,13 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
           top: 0,
           left: 0,
           right: 0,
-          child: Column(
-            key: _overBarKey,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: top,
+          child: SizeChangedLayoutNotifier(
+            child: Column(
+              key: _overBarKey,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: top,
+            ),
           ),
         ),
       ],
@@ -797,22 +842,34 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
               VerticalDivider(width: 1, thickness: 1, color: tokens.border),
             ],
             Expanded(
-              child: KeyedSubtree(
-                key: _workKey,
-                child: _work(context, railShown ? side : null),
+              child: SizeChangedLayoutNotifier(
+                child: KeyedSubtree(
+                  key: _workKey,
+                  child: _work(context, railShown ? side : null),
+                ),
               ),
             ),
           ],
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: _region(7, NoticeView(notices: _notices)),
-        ),
+        if (!_bottomBeside) _noticeView(),
       ],
     );
   }
+
+  /// Whether the bottom panel lies under the main view, where a notice would cover it.
+  bool get _bottomBeside =>
+      placement(PanelSlot.bottom) == PanelPlacement.side &&
+      focus == PanelFocus.none;
+
+  Widget _noticeView() => Positioned(
+    left: 0,
+    right: 0,
+    bottom: 0,
+    child: _region(7, NoticeView(key: _noticeKey, notices: _notices)),
+  );
+
+  bool _atStart(PanelSlot slot) =>
+      slot == PanelSlot.right && (_panel(slot)?.atStart ?? false);
 
   Widget _work(BuildContext context, Widget? side) {
     final words = ShellWords.of(context);
@@ -847,29 +904,39 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
           ? PanelFocus.right
           : PanelFocus.bottom;
       final vertical = slot == PanelSlot.bottom;
+      final atStart = _atStart(slot);
+      final beside = _region(
+        vertical
+            ? 6
+            : atStart
+            ? 2.5
+            : 5,
+        focus == mine
+            ? placeholder
+            : vertical
+            ? _Unpad(top: true, child: _panelView(slot))
+            : _panelView(slot),
+      );
+      final rest = vertical ? _Unpad(bottom: true, child: first) : first;
       return SplitPane(
         axis: vertical ? Axis.vertical : Axis.horizontal,
-        sized: SplitPart.second,
-        first: vertical ? _Unpad(bottom: true, child: first) : first,
-        second: _region(
-          vertical ? 6 : 5,
-          focus == mine
-              ? placeholder
-              : vertical
-              ? _Unpad(top: true, child: _panelView(slot))
-              : _panelView(slot),
-        ),
+        sized: atStart ? SplitPart.first : SplitPart.second,
+        first: atStart ? beside : rest,
+        second: atStart ? rest : beside,
         size: _layout.panelSize(slot) ?? panel.size,
         defaultSize: panel.size,
         minSize: panel.minSize,
         maxSize: panel.maxSize,
         otherMin: 120,
-        label: vertical ? words.resizeBottom : words.resizeRight,
+        label: words.resizePanel(panel.title),
         onChanged: (size) => _layout.setPanelSize(slot, size),
         onEnd: (size) => _layout.setPanelSize(slot, size, keep: true),
       );
     }
 
+    if (_bottomBeside) {
+      center = Stack(fit: StackFit.expand, children: [center, _noticeView()]);
+    }
     var normal = center;
     if (bottomSide) normal = split(PanelSlot.bottom, normal);
     if (rightSide) normal = split(PanelSlot.right, normal);

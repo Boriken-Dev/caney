@@ -159,6 +159,44 @@ void main() {
   });
 
   group('sections', () {
+    testWidgets('one that is not kept is disposed when another is chosen', (
+      tester,
+    ) async {
+      setSize(tester, 1400);
+      final layout = _layout();
+      await tester.pumpWidget(
+        host(
+          ShellFrame(
+            sections: [
+              AppSection(
+                id: 'a',
+                label: 'A',
+                icon: Icons.key,
+                keep: false,
+                main: (_) => const Counter('a'),
+              ),
+              section('b'),
+            ],
+            layout: layout,
+          ),
+        ),
+      );
+      final secret = counter(tester, 'a');
+      await tester.tap(find.byKey(const ValueKey('a button')));
+      await tester.pump();
+      expect(find.text('a 1'), findsOneWidget);
+      layout.select('b');
+      await tester.pumpAndSettle();
+      expect(secret.mounted, isFalse);
+      final kept = counter(tester, 'b');
+      layout.select('a');
+      await tester.pumpAndSettle();
+      expect(find.text('a 0'), findsOneWidget);
+      layout.select('b');
+      await tester.pumpAndSettle();
+      expect(counter(tester, 'b'), same(kept));
+    });
+
     testWidgets(
       'choosing one shows its main; the one left keeps its state and size with its ticker off',
       (tester) async {
@@ -563,6 +601,63 @@ void main() {
   });
 
   group('the bars, the notices and safe areas', () {
+    testWidgets('a bar and a strip that grow on their own are measured again', (
+      tester,
+    ) async {
+      setSize(tester, 1400);
+      final barHeight = ValueNotifier(56.0), stripHeight = ValueNotifier(0.0);
+      addTearDown(barHeight.dispose);
+      addTearDown(stripHeight.dispose);
+      Widget sized(ValueNotifier<double> height) =>
+          ValueListenableBuilder<double>(
+            valueListenable: height,
+            builder: (_, value, _) => SizedBox(height: value),
+          );
+      double? padding;
+      Rect? area;
+      Widget frame(Set<ShellForm> barOver) => host(
+        ShellFrame(
+          sections: [
+            AppSection(
+              id: 'a',
+              label: 'A',
+              icon: Icons.circle_outlined,
+              main: (_) => Builder(
+                builder: (context) {
+                  padding = MediaQuery.paddingOf(context).top;
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+          ],
+          layout: _layout(),
+          topBar: sized(barHeight),
+          topBarOver: barOver,
+          strips: [sized(stripHeight)],
+          over: Builder(
+            builder: (context) {
+              area = ShellFrame.areaOf(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await tester.pumpWidget(frame(ShellForm.values.toSet()));
+      await tester.pumpAndSettle();
+      expect(padding, 56);
+      barHeight.value = 90;
+      stripHeight.value = 30;
+      await tester.pumpAndSettle();
+      expect(padding, 120, reason: 'the height of what lies over it');
+
+      await tester.pumpWidget(frame(const {}));
+      await tester.pumpAndSettle();
+      expect(area!.top, 120);
+      stripHeight.value = 0;
+      await tester.pumpAndSettle();
+      expect(area!.top, 90);
+    });
+
     testWidgets(
       'notices of the main window show above the dock and the status bar',
       (tester) async {
@@ -739,6 +834,36 @@ void main() {
   });
 
   group('the app owns the section', () {
+    testWidgets('one that changes from outside takes the routes away too', (
+      tester,
+    ) async {
+      setSize(tester, 1400);
+      final address = ValueNotifier('a');
+      addTearDown(address.dispose);
+      final layout = _layout();
+      await tester.pumpWidget(
+        host(
+          ValueListenableBuilder<String>(
+            valueListenable: address,
+            builder: (_, id, _) => ShellFrame(
+              sections: _seven(),
+              layout: layout,
+              section: id,
+              onSection: (id) => address.value = id,
+            ),
+          ),
+        ),
+      );
+      Navigator.of(tester.element(find.byKey(const ValueKey('a button'))))
+          .push(MaterialPageRoute<void>(builder: (_) => const Text('pushed')));
+      await tester.pumpAndSettle();
+      expect(find.text('pushed'), findsOneWidget);
+      address.value = 'b';
+      await tester.pumpAndSettle();
+      expect(find.text('pushed'), findsNothing);
+      expect(find.text('b 0'), findsOneWidget);
+    });
+
     testWidgets(
       'the frame shows the one given, tells a choice, and neither reads nor writes it',
       (tester) async {
@@ -831,6 +956,53 @@ void main() {
   });
 
   group('back', () {
+    testWidgets('a drawer open when the window grows leaves back to the app', (
+      tester,
+    ) async {
+      setSize(tester, 700);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, home: const Text('home')),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              ShellFrame(sections: _seven(), layout: _layout(), topBar: _bar()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bar button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsOneWidget);
+      setSize(tester, 1400);
+      await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsNothing);
+      await _pop(tester);
+      expect(find.text('home'), findsOneWidget);
+      expect(find.byType(ShellFrame), findsNothing);
+    });
+
+    testWidgets('a route in the frame may refuse to go', (tester) async {
+      setSize(tester, 1400);
+      await tester.pumpWidget(
+        host(ShellFrame(sections: _seven(), layout: _layout())),
+      );
+      var asked = 0;
+      Navigator.of(tester.element(find.byKey(const ValueKey('a button')))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PopScope<Object?>(
+            canPop: false,
+            onPopInvokedWithResult: (_, _) => asked++,
+            child: const Text('not saved'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _pop(tester);
+      expect(asked, 1);
+      expect(find.text('not saved'), findsOneWidget);
+    });
+
     testWidgets('closes the drawer before anything else', (tester) async {
       setSize(tester, 700);
       await tester.pumpWidget(
