@@ -1,8 +1,6 @@
 // A panel that goes out to a window that is a view of its own, as in a browser and on a desktop: its body is one widget moved from one
 // view to the other, with its state, and its fields take the pointer, the focus and the keyboard there and back.
 import 'package:caney/caney.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
