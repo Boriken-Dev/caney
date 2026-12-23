@@ -1,10 +1,11 @@
 // A desktop app of two windows, each drawing the same panel: drop areas, a field that takes pasted files, and a button for each
 // call of `package:caney/window_files.dart`. What happened is written under the buttons.
 //
-//   flutter build windows        (or: flutter build macos)
+//   flutter build windows        (or: flutter build macos, flutter build linux)
 //
 // With CANEY_DESKTOP_CHECK set to a folder, it checks drops and pastes in both windows by itself and writes what it found there
-// (`check.dart`, run by `tool/desktop_test/check.ps1`; on macOS `check_macos.dart`, run by `check_macos.sh`). With
+// (`check.dart`, run by `tool/desktop_test/check.ps1`; on macOS `check_macos.dart`, run by `check_macos.sh`; on Linux it is driven
+// from outside and says what it saw, `check_linux.dart`, run by `check_linux.sh`). With
 // CANEY_DESKTOP_RESTART set to a folder (Windows), it opens its second window at each start and, after the restarts asked for,
 // drops files on each window's target (`restart.ps1` runs it under `flutter run`).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area.
@@ -15,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'check.dart';
+import 'check_linux.dart';
 import 'check_macos.dart';
 
 /// Whether the panels draw their drop and paste areas.
@@ -29,6 +31,11 @@ void main() {
     return;
   }
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
+  if (Platform.isLinux) {
+    WindowsHost.run(const _App());
+    if (folder != null) runLinuxChecks(folder);
+    return;
+  }
   if (Platform.isMacOS) {
     if (folder != null) prepareMacChecks();
     WindowsHost.run(const _App());
@@ -66,6 +73,7 @@ final class Panel {
   final inner = GlobalKey(debugLabel: 'inner');
   final hidden = GlobalKey(debugLabel: 'hidden');
   final field = FocusNode(debugLabel: 'field');
+  final fieldBox = GlobalKey(debugLabel: 'field box');
   final text = TextEditingController();
   AppWindowHandle? Function()? openWindow;
 }
@@ -75,6 +83,9 @@ final panels = <int, Panel>{};
 
 /// What the areas heard, in order: `view 1 inner over true`, `view 1 inner dropped a.txt`.
 final heard = <String>[];
+
+/// Whether each panel adds the pointer's point to [heard] as it moves (`view 1 hover 12.0 40.0`).
+var logHover = false;
 
 final class _Panel extends StatefulWidget {
   const _Panel();
@@ -186,136 +197,148 @@ final class _PanelState extends State<_Panel> {
   @override
   Widget build(BuildContext context) {
     final panel = _panel!;
-    return ColoredBox(
-      color: const Color(0xFFFFFFFF),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('view ${panel.viewId}', style: _style),
-            const SizedBox(height: 8),
-            _area(
-              'outer',
-              panel.outer,
-              const Color(0xFFCCDDEE),
-              SizedBox(
-                height: 140,
-                child: Stack(
-                  children: [
-                    const Positioned(
-                      left: 8,
-                      bottom: 8,
-                      child: Text('drop area', style: _style),
-                    ),
-                    Positioned(
-                      left: 16,
-                      top: 16,
-                      width: 160,
-                      height: 60,
-                      child: _area(
-                        'inner',
-                        panel.inner,
-                        const Color(0xFFAABBDD),
-                        const Center(child: Text('inner area', style: _style)),
+    return Listener(
+      onPointerHover: (event) {
+        if (!logHover) return;
+        final at = event.localPosition;
+        heard.add('view ${panel.viewId} hover ${at.dx} ${at.dy}');
+      },
+      child: ColoredBox(
+        color: const Color(0xFFFFFFFF),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('view ${panel.viewId}', style: _style),
+              const SizedBox(height: 8),
+              _area(
+                'outer',
+                panel.outer,
+                const Color(0xFFCCDDEE),
+                SizedBox(
+                  height: 140,
+                  child: Stack(
+                    children: [
+                      const Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: Text('drop area', style: _style),
                       ),
-                    ),
-                    // Drawn nowhere: a drop at its place goes to the area under it.
-                    Positioned(
-                      right: 16,
-                      top: 16,
-                      width: 160,
-                      height: 60,
-                      child: Offstage(
+                      Positioned(
+                        left: 16,
+                        top: 16,
+                        width: 160,
+                        height: 60,
                         child: _area(
-                          'hidden',
-                          panel.hidden,
-                          const Color(0xFFFF0000),
-                          const SizedBox.expand(),
+                          'inner',
+                          panel.inner,
+                          const Color(0xFFAABBDD),
+                          const Center(
+                            child: Text('inner area', style: _style),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // Sees a paste key that the area let go on toward the field's own paste shortcut, above it.
-            Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: (node, event) {
-                final key = event.logicalKey;
-                if (event is KeyDownEvent &&
-                    (key == LogicalKeyboardKey.keyV ||
-                        key == LogicalKeyboardKey.insert)) {
-                  heard.add('view ${panel.viewId} paste key went on');
-                }
-                return KeyEventResult.ignored;
-              },
-              child: _paste(
-                onFiles: (files) {
-                  final names = [
-                    for (final file in files)
-                      '${file.name} ${file.mimeType} ${file.path != null}',
-                  ];
-                  heard.add('view ${panel.viewId} pasted ${names.join(', ')}');
-                  pasted.add(files);
-                  _say('pasted ${names.join(', ')}');
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  color: const Color(0xFFEEEEEE),
-                  child: EditableText(
-                    controller: panel.text,
-                    focusNode: panel.field,
-                    style: _style,
-                    cursorColor: const Color(0xFF000000),
-                    backgroundCursorColor: const Color(0xFF888888),
+                      // Drawn nowhere: a drop at its place goes to the area under it.
+                      Positioned(
+                        right: 16,
+                        top: 16,
+                        width: 160,
+                        height: 60,
+                        child: Offstage(
+                          child: _area(
+                            'hidden',
+                            panel.hidden,
+                            const Color(0xFFFF0000),
+                            const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _button('open a window', () {
-                  if (panel.openWindow!() == null) {
-                    _say(
-                      'no window: ${AppWindows.of(context).lastRefusal?.name}',
-                    );
+              const SizedBox(height: 8),
+              // Sees a paste key that the area let go on toward the field's own paste shortcut, above it.
+              Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: (node, event) {
+                  final key = event.logicalKey;
+                  if (event is KeyDownEvent &&
+                      (key == LogicalKeyboardKey.keyV ||
+                          key == LogicalKeyboardKey.insert)) {
+                    heard.add('view ${panel.viewId} paste key went on');
                   }
-                }),
-                _button('pick one', () => _pick(false)),
-                _button('pick several', () => _pick(true)),
-                _button(
-                  'open a link',
-                  () async => _say(
-                    'openLink: ${await openLink(context, Uri.parse('https://example.com/'))}',
+                  return KeyEventResult.ignored;
+                },
+                child: _paste(
+                  onFiles: (files) {
+                    final names = [
+                      for (final file in files)
+                        '${file.name} ${file.mimeType} ${file.path != null}',
+                    ];
+                    heard.add(
+                      'view ${panel.viewId} pasted ${names.join(', ')}',
+                    );
+                    pasted.add(files);
+                    _say('pasted ${names.join(', ')}');
+                  },
+                  child: Container(
+                    key: panel.fieldBox,
+                    padding: const EdgeInsets.all(8),
+                    color: const Color(0xFFEEEEEE),
+                    child: EditableText(
+                      controller: panel.text,
+                      focusNode: panel.field,
+                      style: _style,
+                      cursorColor: const Color(0xFF000000),
+                      backgroundCursorColor: const Color(0xFF888888),
+                    ),
                   ),
                 ),
-                _button('open a link that comes later', () async {
-                  final answer = await openLinkWhen(
-                    context,
-                    Future.delayed(
-                      const Duration(seconds: 1),
-                      () => Uri.parse('https://example.com/'),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _button('open a window', () {
+                    if (panel.openWindow!() == null) {
+                      _say(
+                        'no window: ${AppWindows.of(context).lastRefusal?.name}',
+                      );
+                    }
+                  }),
+                  _button('pick one', () => _pick(false)),
+                  _button('pick several', () => _pick(true)),
+                  _button(
+                    'open a link',
+                    () async => _say(
+                      'openLink: ${await openLink(context, Uri.parse('https://example.com/'))}',
                     ),
-                  );
-                  _say('openLinkWhen: $answer');
-                }),
-                _button('save (asks)', () => _save()),
-                _button(
-                  'save in the temp folder',
-                  () => _save(folder: Directory.systemTemp.path),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(_said, style: _style),
-          ],
+                  ),
+                  _button('open a link that comes later', () async {
+                    final answer = await openLinkWhen(
+                      context,
+                      Future.delayed(
+                        const Duration(seconds: 1),
+                        () => Uri.parse('https://example.com/'),
+                      ),
+                    );
+                    _say('openLinkWhen: $answer');
+                  }),
+                  _button('save (asks)', () => _save()),
+                  _button(
+                    'save in the temp folder',
+                    () => _save(folder: Directory.systemTemp.path),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(_said, style: _style),
+            ],
+          ),
         ),
       ),
     );
