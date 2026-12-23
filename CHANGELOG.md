@@ -198,6 +198,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On macOS, an app that quit with a `FileDropArea` in a second window ended with a crash: AppKit closes the windows left after the engine has ended Dart, and the drop view told the area's window closing to Dart then. Nothing is told to Dart once the app terminates.
+- On macOS, a paste of files with their names as text beside them, a name written precomposed (`Ñandú` with `Ñ` as one letter), went to the field as text: the paths macOS gives are decomposed and the names were compared as bytes. The text is now compared in the paths' form.
+- On macOS, `WindowsHost.wrap` (the stock runner) offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the runner made none, so opening one threw inside the engine and the app hung. Windows there need the engine-only runner and `WindowsHost.run` with a `MainWindow`.
 - A paste key in a browser window that is a view of the app inserted the text twice when the app reads the clipboard for that key
   itself: the page cancelled the pop-up's key only when the copy re-dispatched on the opener was already cancelled, and the engine
   cancels it a microtask later, so the browser's native paste ran as well. The copy's cancellation is now forwarded to the pop-up's

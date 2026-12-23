@@ -62,6 +62,12 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   content in the app's. `run` with `mainWindow` makes the main window in Dart, as Flutter's `WindowManager` does, and exits the
   app when it closes unless `onClosed` says otherwise. `run` calls `WidgetsFlutterBinding.ensureInitialized`.
 - `wrap` disposes windows it made, and leaves one it was given.
+- On macOS `wrap` offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the
+  runner made none before Dart ran, and throws otherwise. An app with windows there has Flutter's engine-only runner (a
+  `FlutterEngine` run from `applicationDidFinishLaunching`, no `MainFlutterWindow`, as `tool/desktop_test/app/macos/Runner` and
+  Flutter's own windowing example) and calls `run` with `mainWindow`. Such a runner should not end the app when its last window
+  closes (`applicationShouldTerminateAfterLastWindowClosed`): a hot restart closes the windows Dart made, and the main window's
+  closing ends the app itself.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
@@ -716,19 +722,23 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   when it has. Dart finds a view's window with the engine's `InternalFlutter_Window_GetHandle`, as Flutter's windowing does. The same hub
   as on Windows decides: the innermost area at the point, once, copy where the source allows a copy and none elsewhere, `over` told as on
   Windows; the point is the view's own (logical pixels, y downwards, at the window's backing scale). Files are file URLs with their paths
-  (a file reference URL resolved); each one's security scope is opened at the drop and left open, so a sandboxed app reads it whenever
-  it asks. Files only promised (`NSFilePromiseReceiver`: Mail, Photos, a picture from a browser) are refused and `debugPrint` says so once.
+  (a file reference URL resolved), as macOS gives them: decomposed, so a file Dart wrote as `Ñandú.txt` (one letter `Ñ`) comes back
+  with `N` and a combining tilde, the same file to the file system and not the same string; each one's security scope is opened at
+  the drop and left open, so a sandboxed app reads it whenever it asks. Files only promised (`NSFilePromiseReceiver`: Mail, Photos, a picture from a browser) are refused and `debugPrint` says so once.
   A view that another plug-in registered for drags (the Flutter view, the view holding it, or a view in that one of any size) is left
   alone and said once; Flutter's text input view, of no size, is not counted. A window that closes tells its areas once, and nothing
   after. Where Dart does not run on the main thread (`FLTEnableMergedPlatformUIThread` false) no drop view is put and `debugPrint` says so
   once. As the isolate ends (a hot restart) a `NativeFinalizer` tells the plug-in to forget the callable; a drop view left in a window
-  calls nothing until the next isolate attaches it, and answers none meanwhile. A folder is given as on Windows.
+  calls nothing until the next isolate attaches it, and answers none meanwhile. Once the app terminates
+  (`NSApplicationWillTerminateNotification`, when the engine ends Dart, before AppKit closes the windows left) no drop view calls
+  Dart again. A folder is given as on Windows.
 - **Pastes on macOS.** Cmd+V while the focus is inside a `FilePasteArea` (a Mac has no Insert key, and Flutter binds Shift+Insert to
   nothing there; Ctrl+V is no paste), decided as on Windows. The general pasteboard gives file URLs with their paths, else a picture: `PNG`
   as it is, else `TIFF` made into a PNG (ImageIO, in another isolate) when it is read, as `image.png`, `image/png`, no path. Text is the
   pasteboard's string: with files, text whose every line is the name, path or address of one of them (Finder puts the names beside the
   files it copies) is theirs and not the person's, so the paste is one of files alone; any other text makes it the field's, as the rule
-  says. The picture is read only when it will be given.
+  says. The text is compared in the decomposed form the paths have, so a name written precomposed names its file. The picture is read
+  only when it will be given.
 - **Linux** takes nothing: `FileDropArea` and `FilePasteArea` draw their child.
 - **`desktop_drop` is not a dependency.** Measured on Windows 11 (Arm64) with `desktop_drop` 0.8.4 and Flutter's windowing: the plug-in
   registers its `IDropTarget` on the one `FLUTTERVIEW` window its registrar names, the first window's, so a second window has none, and its one
@@ -754,20 +764,36 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   left out a drop after the restarts calls the earlier isolate's target and ends it with `0xC0000005`.
   Not measured: a drag with the mouse (`DoDragDrop` from Explorer), the system clipboard (the process that ran the script could not open
   it, a job object limiting it), a long path in the app (in `flutter test` only), a screen of another scale, and x64 Windows.
-- **Tested on macOS** 15.7 (x86_64, a virtual machine with no Metal), Xcode 16.4: `flutter test` of the Dart side with stand-ins for the
-  plug-in (`test/window_files_macos_test.dart`, 25 cases); `tool/desktop_test/macos_native` (39 checks), which compiles the plug-in's
-  drop view and pasteboard reader without Flutter, puts the view over a plain view in an `NSWindow` in a logged-in session, and calls it
-  as AppKit calls a drag destination with a stand-in `NSDraggingInfo` over pasteboards of its own: the point, effects and paths given,
-  copy and none answered, promised files told, another's registration left alone, a closed window told once, a view after the isolate
-  ended calling nothing, a drop whose code closes the window answered, pastes of files, PNG, TIFF and text read, a TIFF made into a PNG of
-  the same picture; and `flutter build macos` of `tool/desktop_test/app` through Swift Package Manager and through CocoaPods, both with
-  the plug-in in the app. A Flutter app does not run there (`Could not acquire Metal device`, `Unable to create FlutterView`), so
-  nothing was seen working in a Flutter window: not a drag's call reaching Dart and an area, not Cmd+V reaching a `FilePasteArea`, not
-  the windows of Flutter's windowing, not a hot restart, not a sandboxed app's scope, and not a real drag with the mouse or Finder's
-  own copy. `tool/desktop_test/check_macos.sh` runs the native checks and the test app's own (`app/lib/check_macos.dart`: both windows,
-  drops through each window's drop view, pastes from a pasteboard of the app's with Cmd+V posted to the window, an `onFiles` that
-  closes its window or takes its areas away) on a Mac that can draw a Flutter view, and prints `DONE` with the counts; it was run there
-  only to its native part and the app's failure to start.
+- **Tested on macOS** 15.7.7 (x86_64, a virtual machine whose display adapter has no Metal), Xcode 16.4: `flutter test` of the Dart side
+  with stand-ins for the plug-in (`test/window_files_macos_test.dart`, 25 cases); `tool/desktop_test/macos_native` (44 checks), which
+  compiles the plug-in's drop view and pasteboard reader without Flutter, puts the view over a plain view in an `NSWindow` in a logged-in
+  session, and calls it as AppKit calls a drag destination with a stand-in `NSDraggingInfo`; and the test app itself, running, in the
+  session of the person at the screen. Flutter's engine does not start without a Metal device (`Could not acquire Metal device`), so
+  the app runs there over a Metal device that draws nothing (`tool/desktop_test/macos_no_metal/NoMetal.m`, loaded into the test app
+  alone with `DYLD_INSERT_LIBRARIES`): `MTLCreateSystemDefaultDevice` answers an object that takes every message of the Metal protocols,
+  so frames run through Impeller and nothing is drawn. Dart, layout, hit tests, Flutter's windowing, focus, keys, the channels and the
+  plug-in are the real ones; pixels are not, and a picture the engine renders or decodes reads back empty.
+  - `tool/desktop_test/check_macos.sh` (the native checks, then the app's `app/lib/check_macos.dart`; it uses the stand-in by itself
+    where the Mac has no Metal): 10 runs of 60 checks, each ending with exit code 0, in the app's main window made in Dart and a second
+    one made by Flutter's windowing. Drops through each window's drop view as AppKit calls it, the view's calls reaching Dart
+    synchronously and the innermost area: over told, copy over an area and none outside every area, none for a source that only moves,
+    the drop given once to one area with each path and size, a hidden area taking nothing, files only promised refused, a folder given,
+    an `onFiles` that closes its window or takes its areas away. Cmd+V posted to each window as key events (with the left Command
+    key's device bit, which the engine reads as the key held), from a pasteboard of the app's: files, files with their names as text
+    (decomposed and precomposed), a PNG, a TIFF made into a PNG, files with other text, text alone, text with a picture, Ctrl+V. Drag
+    sessions that AppKit runs itself, from a small window of the app's to a point of each Flutter window: AppKit's own search finds the
+    drop view and the files come from the session's pasteboard, copy over the inner area and none in the margin. And a quit with a
+    drop area in a second window, exit code 0.
+  - `tool/desktop_test/restart_macos.sh` (the debug app started by the script, over the stand-in, hot restarted three times through
+    `flutter attach`, then the same drops, pastes and drag sessions in both windows): 47 checks, exit code 0; after the restarts the
+    app has its two windows and no window of an earlier start.
+  - A real drag with the pointer was not made: macOS refuses a program's pointer events without the person's leave (Accessibility;
+    `CGPreflightPostEventAccess` false, a posted move did not move the pointer), and no permission was changed. The drag sessions
+    place the pointer (`CGWarpMouseCursorPosition`, which posts no event) and post their mouse events to the app's own queue. While
+    AppKit runs such a session the main run loop's timers barely fire (once in a second, measured in a plain AppKit program), so an
+    area was not always drawn as over before the drop: whether it is with a person's drag is not known.
+  - Not seen: pixels, a Mac with Metal, Apple silicon, a sandboxed app's security scope, Finder's own drag or copy, Safari's or
+    another app's drag, the general pasteboard (the checks use their own), a person's hand on the mouse or the keyboard.
 - **Cost of the two packages.** Measured on the web test app (`flutter build web --release`): `main.dart.js` 1,842,808 to 1,844,959 bytes
   (+2,151) and the licence list `assets/NOTICES` 1,384,177 to 1,397,543 bytes (+13,166, +249 lines), which now names `cross_file`,
   `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
