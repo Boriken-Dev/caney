@@ -287,6 +287,36 @@ void main() {
       },
     );
 
+    testWidgets('keys a field edits with are not taken from it', (
+      tester,
+    ) async {
+      final log = <String>[];
+      const keys = ['Enter', 'Tab', 'Backspace', 'Left', 'Home', 'F2'];
+      final table = ShortcutTable([
+        for (final each in keys) ShortcutSpec(id: each, what: each, keys: each),
+      ]);
+      await tester.pumpWidget(
+        app(
+          table.bindings({for (final each in keys) each: () => log.add(each)}),
+        ),
+      );
+      await key(tester, LogicalKeyboardKey.home);
+      expect(log, ['Home'], reason: 'outside a field');
+      log.clear();
+      for (final each in [
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.backspace,
+        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.home,
+        LogicalKeyboardKey.f2,
+      ]) {
+        await tester.tap(find.byKey(const Key('field')));
+        await tester.pump();
+        await key(tester, each);
+      }
+      expect(log, ['F2']);
+    });
+
     testWidgets('a chord and Escape still fire while a field has the focus', (
       tester,
     ) async {

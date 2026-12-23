@@ -247,12 +247,15 @@ class _NoticeViewState extends State<NoticeView> {
 
   void _changed() {
     if (!mounted) return;
-    setState(() {
-      if (!identical(_shown, widget.notices.current)) {
-        _shown = widget.notices.current;
-        _hover = _focus = false;
-      }
-    });
+    final current = widget.notices.current;
+    if (!identical(_shown, current)) {
+      _shown = current;
+      // A card that goes tells nobody that the pointer left it. The next notice takes its place under
+      // the same pointer and focus, and is held by them.
+      if (current == null) _hover = _focus = false;
+      _hold();
+    }
+    setState(() {});
   }
 
   void _hold() => widget.notices.held = _hover || _focus;

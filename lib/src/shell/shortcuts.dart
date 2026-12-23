@@ -120,9 +120,9 @@ class ShortcutTable {
   /// The bindings for a `CallbackShortcuts` of the shortcuts that have an action in [actions]
   /// (by id). Two shortcuts with the same keys are bound once, to the later one.
   ///
-  /// A shortcut with no Control, Command or Alt and a character key (`J`, `Space`, `?`) does not
-  /// fire while a text field has the focus, so typing is not taken. Chords and keys like `Esc`
-  /// fire there.
+  /// A shortcut with no Control, Command or Alt (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire
+  /// while a text field has the focus, so typing and editing are not taken. Chords, `Esc` and the
+  /// function keys fire there.
   ///
   /// [leaveTo] is told the context of the widget that has the focus; when it answers true no
   /// shortcut of the table fires and the key goes on to that widget (a terminal, which takes
@@ -136,10 +136,10 @@ class ShortcutTable {
       final activator = _entries[spec.id]!.activator;
       final action = actions[spec.id];
       if (activator == null || action == null) continue;
-      final letter = _isLetter(activator);
+      final typed = _isTyped(activator);
       byKeys[activator.debugDescribeKeys()] = (
-        letter || leaveTo != null
-            ? _Guarded(activator, outsideFields: letter, leaveTo: leaveTo)
+        typed || leaveTo != null
+            ? _Guarded(activator, outsideFields: typed, leaveTo: leaveTo)
             : activator,
         action,
       );
@@ -197,8 +197,14 @@ class _Entry {
 String _label(String text) =>
     text.replaceAllMapped(RegExp(r'\bMod\b'), (_) => _onMac ? '⌘' : 'Ctrl');
 
-bool _isLetter(SingleActivator a) =>
-    !a.control && !a.meta && !a.alt && a.trigger.keyLabel.runes.length == 1;
+/// Whether a text field uses the key itself: with no Control, Command or Alt, everything but Escape
+/// and the function keys.
+bool _isTyped(SingleActivator a) =>
+    !a.control &&
+    !a.meta &&
+    !a.alt &&
+    a.trigger != LogicalKeyboardKey.escape &&
+    !RegExp(r'^F\d+$').hasMatch(a.trigger.keyLabel);
 
 bool _isField(BuildContext context) =>
     context.widget is EditableText ||
