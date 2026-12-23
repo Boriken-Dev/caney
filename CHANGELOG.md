@@ -45,14 +45,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     none elsewhere, `over` as in a browser, the point at the window's own scale. A drag with no paths (an Outlook attachment, a file in an
     archive) is not taken. A window with another drop target is left alone, and a Flutter that runs Dart on another thread than the
     window's is refused, each said once. `FilePasteArea` takes Ctrl+V and Shift+Insert: files, else a picture (`PNG`, or a bitmap made into
-    a PNG in Dart), as the browser's rule says for text. macOS and Linux take nothing.
+    a PNG in Dart), as the browser's rule says for text. macOS and Linux take nothing. A folder dropped or pasted is given with its path, a
+    null size and bytes that cannot be read. Drops keep working through a hot restart: the hook goes with the isolate, and the next one
+    takes over the target the earlier one left (named by the window property `CaneyDropTarget`).
 - `WindowsHost` answers every drag of files over the page and over each browser window of the app, with or without a `FileDropArea`, so a file
   dropped where nothing takes it does not open in the browser and take the app away; a drag of text is left to the browser.
 - `tool/browser_test/window_files.mjs` runs the cases in Chrome, Edge and Firefox (66, 66 and 62 with 4 not measurable), each in the page and in
   a window of its own, and says which inputs are the browser's own (the drag over the DevTools protocol, the clicks) and which the test makes
   (the drag over WebDriver BiDi, every paste). `bidi.mjs` and `cdp.mjs` gained `drag` and the chooser's answer.
 - `tool/desktop_test/app`, a small Windows app of two windows that draws the calls; `flutter build windows` builds it.
-  `tool/desktop_test/check.ps1` runs its checks of drops and pastes in both windows and calls their drop targets from another process.
+  `tool/desktop_test/check.ps1` runs its checks of drops and pastes in both windows and calls their drop targets from another process;
+  its pastes read a stand-in clipboard unless `-Clipboard` is given. `tool/desktop_test/restart.ps1` hot restarts it under `flutter run`
+  and drops and pastes afterwards.
 
 - `tool/browser_test/window_calls.mjs` measures, in Chrome, Edge and Firefox, what a browser does with a `window.open`, a `target="_blank"`
   link, a download and a file chooser made from a click in a page's view and in a pop-up's view, on the page's own window and document and
