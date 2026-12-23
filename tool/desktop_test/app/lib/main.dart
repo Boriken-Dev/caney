@@ -124,6 +124,7 @@ final class _PanelState extends State<_Panel> {
       : FileDropArea(
           key: key,
           onFiles: (files) {
+            dropped.add(files);
             final names = files.map((file) => file.name).join(', ');
             heard.add('view ${_panel!.viewId} $name dropped $names');
             _say('$name: dropped $names');
@@ -306,6 +307,9 @@ Widget _paste({
   required void Function(List<WindowFile> files) onFiles,
   required Widget child,
 }) => drawAreas ? FilePasteArea(onFiles: onFiles, child: child) : child;
+
+/// The files dropped, in order.
+final dropped = <List<WindowFile>>[];
 
 /// The files pasted, in order.
 final pasted = <List<WindowFile>>[];

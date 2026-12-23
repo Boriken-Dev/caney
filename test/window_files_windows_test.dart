@@ -350,6 +350,32 @@ void main() {
     });
   });
 
+  group('a folder dropped or pasted', () {
+    late Directory folder;
+    setUp(() => folder = Directory.systemTemp.createTempSync('caney folder'));
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    test(
+      'is given with its path and no size; its bytes cannot be read',
+      () async {
+        File('${folder.path}${Platform.pathSeparator}inside.txt')
+            .writeAsStringSync('x');
+        final files = desktopFilesOf([folder.path]);
+        expect(files, hasLength(1));
+        final given = files.single;
+        expect(given.path, folder.path);
+        expect(given.name, folder.path.split(Platform.pathSeparator).last);
+        expect(given.size, isNull);
+        expect(given.mimeType, isNull);
+        expect(FileSystemEntity.isDirectorySync(given.path!), isTrue);
+        await expectLater(
+          given.readAsBytes(),
+          throwsA(isA<FileSystemException>()),
+        );
+      },
+    );
+  });
+
   group('a CF_HDROP block', () {
     test('gives its paths, long ones and names outside ASCII included', () {
       final long =

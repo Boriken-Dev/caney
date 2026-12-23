@@ -20,6 +20,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 // ignore_for_file: implementation_imports
+import 'package:caney/caney.dart' show WindowFile;
 import 'package:caney/src/files/clipboard.dart';
 import 'package:caney/src/files/listen_io.dart';
 import 'package:caney/src/files/win32_files.dart';
@@ -818,6 +819,40 @@ Future<void> _fromAnotherProcess(
   _unmarshal();
 }
 
+// A folder dropped is given with its path and no size, and only its bytes cannot be read.
+Future<void> _folderDrop(int view, String parent) async {
+  final inside = Directory('$parent\\a folder')..createSync();
+  final target = _targetOf(view);
+  final data = _dataObjectOf([inside.path]);
+  final at = _screenPoint(view, panels[view]!.inner);
+  final count = dropped.length;
+  _call(target, 3, data: data, at: at);
+  final got = _call(target, 6, data: data, at: at);
+  _releaseCom(data);
+  await _frames();
+  final given = dropped.length == count + 1
+      ? dropped.last
+      : const <WindowFile>[];
+  var read = 'not read';
+  if (given.length == 1) {
+    try {
+      await given.single.readAsBytes();
+      read = 'read';
+    } on FileSystemException {
+      read = 'FileSystemException';
+    }
+  }
+  _check(
+    'view $view: a folder dropped is given with its path, no size, and bytes that cannot be read',
+    got.effect == 1 &&
+        given.length == 1 &&
+        given.single.path == inside.path &&
+        given.single.size == null &&
+        read == 'FileSystemException',
+    '$got ${given.map((file) => '${file.path} ${file.size}')} $read',
+  );
+}
+
 void _noteForeground(String when, List<int> views) {
   final front = _foreground();
   final ours = views.any((view) => _topOf(view) == front);
@@ -860,6 +895,7 @@ Future<void> runChecks(String folderPath) async {
     await _drops(first, paths, 'in process');
     await _drops(second, paths, 'in process');
     await _fromAnotherProcess(folder, [first, second], paths);
+    await _folderDrop(first, files.path);
     _noteForeground('after the drops', [first, second]);
     await _pastes(first, paths, folder.path);
     await _pastes(second, paths, folder.path);

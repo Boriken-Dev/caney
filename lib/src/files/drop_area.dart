@@ -12,6 +12,9 @@ import 'window_file.dart';
 /// over the app's windows, so a file dropped elsewhere does not open in the browser.
 ///
 /// A browser and Windows deliver drops (a Windows drop that has a path: see `AGENTS.md`); elsewhere this draws [child].
+///
+/// On Windows a folder dropped is given too, as a [WindowFile] with its `path`, a null `size` and bytes that cannot be read:
+/// `readAsBytes` throws a `FileSystemException`. `FileSystemEntity.isDirectorySync(file.path!)` tells one.
 class FileDropArea extends StatefulWidget {
   const FileDropArea({
     super.key,
@@ -120,6 +123,8 @@ class _FileDropAreaState extends State<FileDropArea> {
 ///
 /// A browser delivers pastes through its document, and Windows through Ctrl+V and Shift+Insert, whose key goes to the field
 /// exactly when the browser's paste would; elsewhere this draws [child].
+///
+/// A folder pasted on Windows is given as a [FileDropArea] gives one: a path, no size, and bytes that cannot be read.
 class FilePasteArea extends StatefulWidget {
   const FilePasteArea({
     super.key,
