@@ -336,6 +336,19 @@ void main() {
       },
     );
 
+    test('a live notifier registers the id again after forget', () async {
+      expect(await n.show(const AppNotice(id: 'a', title: 't')), isTrue);
+      WindowsNotifier.forgetWith(toasts, appName: 'App', appId: appId);
+      expect(await n.show(const AppNotice(id: 'a', title: 't')), isTrue);
+      expect(await n.show(const AppNotice(id: 'b', title: 't')), isTrue);
+      expect(
+        toasts.calls.where(
+          (call) => call.startsWith('register') || call.startsWith('unreg'),
+        ),
+        ['register:$appId:App', 'unregister:$appId', 'register:$appId:App'],
+      );
+    });
+
     test('forget unregisters the id', () {
       WindowsNotifier.forgetWith(toasts, appName: 'App', appId: appId);
       WindowsNotifier.forgetWith(toasts, appName: 'My App');

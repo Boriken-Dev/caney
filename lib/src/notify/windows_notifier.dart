@@ -178,16 +178,24 @@ final class WindowsNotifier implements AppNotifier {
   final _opened = StreamController<String>.broadcast();
   String? _problem;
   bool _disposed = false;
-  bool _registered = false;
+  // The [_forgotten] count of the id when this notifier registered it, or null.
+  int? _registered;
   // Shows run one after another, so the latest for an id is the one left on the screen.
   Future<void> _queue = Future.value();
+
+  // How many times each id was forgotten: a notifier that registered it before registers it again.
+  static final _forgotten = <String, int>{};
 
   /// Takes away what showing notices left on the machine for the app named so.
   static void forgetWith(
     ToastSystem system, {
     required String appName,
     String? appId,
-  }) => system.unregister(windowsAppId(appName, appId));
+  }) {
+    final id = windowsAppId(appName, appId);
+    system.unregister(id);
+    _forgotten[id] = (_forgotten[id] ?? 0) + 1;
+  }
 
   ({NotifyLeave leave, String? problem}) _read() {
     final reason = _system.unavailable;
@@ -261,10 +269,11 @@ final class WindowsNotifier implements AppNotifier {
       _problem = read.problem;
       return false;
     }
-    if (!_registered) {
+    final forgotten = _forgotten[appId] ?? 0;
+    if (_registered != forgotten) {
       try {
         _system.register(appId, displayName: appName);
-        _registered = true;
+        _registered = forgotten;
       } on ToastFailure catch (failure) {
         _problem = 'The app id could not be registered: $failure.';
         return false;
