@@ -1,7 +1,7 @@
 # caney: API header
 
 The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell and files and links from any window, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone) or `package:caney/window_files.dart` (files and links alone). Flutter `main` with windowing on; not on pub.dev, depend on a
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/notify.dart` (notices alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -71,6 +71,33 @@ class MainWindow { const MainWindow({required Size size, required String title, 
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
+### The page's address
+
+```dart
+PlatformRouteInformationProvider pageRouteInformationProvider();   // for MaterialApp.router or a RouterConfig; dispose it with the app
+```
+
+- In a browser page whose windows are views (`caneyStart`) the engine has no implicit view and keeps no address: this provider keeps it
+  through the page's URL strategy (hash by default, the app's `usePathUrlStrategy()` or its own; a `<base href>` prefix works with the
+  path strategy). Everywhere else (a desktop, a phone, a page of one view) it is Flutter's own `PlatformRouteInformationProvider` at
+  `defaultRouteName`, so an app writes no platform test.
+- The first route is the address's, `/` for none. A navigation (`navigate`, or a new route) adds one history entry; a replacement
+  (`neglect`, or the same route: path, fragment and the query in any order) adds none. Back, forward and an address typed give the app
+  the route, and nothing is written in answer.
+- The router's `state` is kept as JSON text under `caneyRouteState` in the entry's `history.state` and given back on back, forward and a
+  reload. Other members of an object another script keeps there stay; a `history.state` that is not an object is left as it is, and that
+  entry keeps no router state.
+- A null strategy (the app turned addresses off): nothing is read or written; the routes stay in memory.
+- A navigation made in a browser window of the app writes the page's address; the window's own address does not change.
+- `dispose` lets go of the `popstate` listener. Nothing of the web reaches a desktop or phone build.
+- Not covered: `Navigator.pushNamed` without a `Router`. The engine writes the address only for its implicit view, so in a page of views a
+  `Navigator` of named routes changes nothing in the address and the first route is `/`.
+- Measured with `tool/browser_test/address.mjs` (the test app's address page; 13 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless: a link into the app, navigation, replacement, back, forward, a hash typed, a reload with the router's state beside another
+  script's, the path strategy under `/some/prefix/` with a reload, a navigation made in a pop-up, and the page in one view. Back, forward,
+  reload and the address typed are the driver's (`Page.navigateToHistoryEntry`, `browsingContext.traverseHistory`); clicks are the
+  browser's own pointer input. Not measured: Safari.
+
 ## Sign in
 
 `package:caney/sign_in.dart` (also in `caney.dart`): one sign-in screen for every product, over data and callbacks; it knows no routes.
@@ -119,6 +146,7 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 ```
 
 - Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
+  A tab is one semantics node (a tab and a button, its label, `selected`), focusable and focused as the keyboard's focus is.
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
@@ -335,7 +363,9 @@ class SectionRail extends StatefulWidget {
   it changes, by the least scroll that shows it whole; one in view does not move, and the first entry shows its heading too.
 - `badge` draws a count (`99+` above 99, nothing for 0) after the label, or on the icon's top end; the entry's semantics label adds `ShellWords.badge(count)`.
 - Keys: Up and Down move between entries, Home and End go to the first and last, Enter and Space choose. Tab stops only on the selected entry (the first
-  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is a button with `selected`.
+  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is one semantics node: a button
+  with `selected`, its label (and the badge's words) read once, a tap, and focusable and focused as the keyboard's focus is, so a screen reader follows
+  the arrow keys (in a browser the entry's element takes the page's focus). The phone bar's entries and the sign-in screen's method tabs are the same.
 - Right to left mirrors the rail: the icon is at the start, the badge at the end.
 
 ### Kept alive
@@ -602,10 +632,11 @@ class LayoutControls extends StatelessWidget {
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
 - Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
-- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 7 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
   headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
   the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there; what was typed goes out and
-  comes back with it. Clicks and
+  comes back with it. With semantics turned on by a click on the engine's placeholder, Tab reaches the selected rail entry and Down and Up the next
+  and back, and `document.activeElement` is that entry's element each time. Clicks, keys and
   typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
 - Tests: `flutter test test/shell`.
 
@@ -758,8 +789,9 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   clipboard is left alone; the keys, the reader's choice of format and the areas are the app's own. `check.ps1 -Clipboard` uses the system's
   clipboard, puts its text back, and stops before changing one that holds anything but text.
   `tool/desktop_test/restart.ps1` runs the app under `flutter run` (debug), restarts it three times by writing `R` to its input, and then
-  drops a file through each window's registered target and pastes in each window: 21 checks, exit code 0. The engine destroys the windows
-  made in Dart at a restart and the app opens its second window again at each start. Without any area the same run passes, so Flutter's
+  drops a file through each window's registered target and pastes in each window: 21 checks, exit code 0 (25 with the notices' own).
+  The engine destroys the windows made in Dart at a restart and the app opens its second window again at each start; with
+  `-DartMainWindow` the main window is one of them, made again by the app. Without any area the same run passes, so Flutter's
   windowing alone survives the restarts. With the finalizer left out the first restart ends the app with `0xC000041D`; with the takeover
   left out a drop after the restarts calls the earlier isolate's target and ends it with `0xC0000005`.
   Not measured: a drag with the mouse (`DoDragDrop` from Explorer), the system clipboard (the process that ran the script could not open
@@ -812,6 +844,121 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   tab, whose page has no `opener`; a file on the system clipboard pasted with Cmd+V reaches the area, also when the clipboard holds the
   file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`. Not measured in
   Chrome and Firefox on a Mac: whether they give that name as text, which would make it a paste of text and files.
+
+## Notices when no window is looked at
+
+`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web
+and Windows have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
+`lastProblem` says why in a sentence.
+
+```dart
+enum NotifyLeave { given, notAsked, refused, unavailable }        // unavailable: this platform or page has no way
+final class AppNotice {                                           // value equality
+  const AppNotice({required String id, required String title, String? body, bool silent = false});
+}                                                                 // the same id replaces the one shown
+abstract interface class AppNotifier {
+  factory AppNotifier({required String appName, String? appId}); // this platform's
+  ValueListenable<NotifyLeave> get leave;
+  Future<NotifyLeave> ask();                                      // in the person's click
+  Future<bool> show(AppNotice notice);                            // false: not shown, and `leave` or `lastProblem` says why
+  void withdraw(String id);                                       // an id not shown is nothing
+  Stream<String> get opened;                                      // the id chosen, once; the page is brought to the front first
+  String? get lastProblem;                                        // why the last ask or show failed; null after one that did not
+  void dispose();                                                 // withdraws what it shows
+  static void forget({required String appName, String? appId});   // takes away what showing left on the machine (Windows)
+}
+final class NotifyWhenAway {
+  NotifyWhenAway({required AppNotifier notifier, required ValueListenable<bool> attended});   // attended: AppWindows.attended
+  Future<bool> show(AppNotice notice);   void dispose();                                      // dispose leaves the notifier alone
+}
+```
+
+- **Nothing before the first use.** Creating an `AppNotifier` asks for nothing and registers nothing; no question, notice or permission
+  watch exists until `ask`, `show`, or a listener on `leave`.
+- **`ask` belongs in the click that starts the long job**, not at the app's start: Firefox and Safari take the question only inside a
+  click, and a person asked with no reason says no. `ask` puts the question before it awaits anything, so call it from the handler.
+  Asked outside a click, a browser leaves the answer `notAsked` (Chrome headless: at once; Firefox: no prompt). A question is put only
+  while `leave` is `notAsked`; a `refused` answer is the person's, to change in the browser's settings.
+- **`leave`** is read from the browser each time `value` is read, so it is right whoever changed it. Where the browser tells
+  (`navigator.permissions`), listeners are told when the person changes it in the browser's settings while the page is open; the watch
+  is registered by the first listener and let go with the last. Where the browser does not tell, `value` is still right when read.
+- **Web.** The page's own `Notification`, no service worker, no push: `tag` is `<appId or appName>:<id>`, so one id replaces one notice,
+  a click brings the page to the front (`window.focus()`, the opener's, whichever window asks) and closes the notice, then `opened` gives
+  the id. A hidden or minimized page still shows a notice; **a closed page shows nothing**. A page in a frame, not on https or localhost,
+  or in a browser with no `Notification` is `unavailable`, with the reason in `lastProblem`. A browser that has the object and refuses its
+  constructor (Chrome on Android) makes `show` false with a `lastProblem`, never an exception. iPhone and iPad pages have it only when
+  added to the home screen: not measured, so assume `unavailable`.
+- **Windows.** A toast through the Windows Runtime over `dart:ffi` (`RoGetActivationFactory`, `HSTRING`), no plug-in, no native code
+  and no Start menu shortcut. Its application id is `appId` (1 to 128 letters, digits, dots, dashes and underscores; an `ArgumentError`
+  otherwise), else `caney.` and those characters of `appName`: it depends on the name alone, so it is the same across runs, updates and
+  moves of the program, and so is the person's choice for it. The first `show` registers it: the key
+  `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` with `DisplayName` = `appName` (one an installer wrote stays); Windows then
+  keeps its own record of the id, with the person's choice, under
+  `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\<id>`. Both stay when the app ends: **`forget`
+  removes both and the id's toasts** (for an uninstaller; a notifier that shows again registers again). Reading `leave` and `ask` write
+  nothing. The toast is `ToastGeneric` with the title and body as text, escaped whatever they hold (markup, and what XML 1.0 cannot hold
+  as U+FFFD), and `<audio silent="true"/>` for `silent`; `Tag` is the id (a hash of it past 64 characters), `Group` is `caney`, so one id
+  replaces one toast; `withdraw` and `dispose` remove it from the notification history (`RemoveGroupedTagWithId`).
+  - **A toast outlives the app.** One the app did not withdraw stays in the notification centre after the process ends, and nothing
+    opens it then: no process hears its click, and caney registers no activator for the id to start one. So `dispose` the notifier
+    before the app exits (its toasts go with it). A later run's `withdraw` takes away only what that run showed; its `show` of the same
+    id replaces the toast, and `forget` takes every one of the id away.
+  - `leave` is `ToastNotifier.Setting`, read each time: enabled, or no record yet (`ERROR_NOT_FOUND` before the first toast), is `given`;
+    off for the app, off for every app, off by a policy and off by the manifest are `refused`, `lastProblem` naming which. `ask` puts no
+    question and answers that. Windows tells no change, so listeners are told when an `ask` or a `show` finds one.
+  - The click (`ToastNotification.Activated`) comes on a thread of Windows' and its delegate returns an HRESULT, so neither an
+    `isolateLocal` callable (wrong thread) nor a `listener` (no return value) may be the delegate. The delegate is a COM object of Dart
+    on the window's thread, an STA (the runner's `CoInitializeEx`), marshalled once into the MTA (`CoIncrementMTAUsage`, then
+    `CoMarshalInterThreadInterfaceInStream` and, in a helper isolate, `CoGetInterfaceAndReleaseStream`); the toast is made, given that
+    proxy and shown in a helper isolate, in the MTA. Whichever MTA thread calls the proxy, COM delivers the call through the window's
+    message loop, so the delegate's Dart runs on the window's thread; its HRESULT goes back to the caller. A click restores the main
+    window when it is minimized, calls `SetForegroundWindow` (Windows may refuse it to a process without the foreground), takes the toast
+    away and gives the id.
+  - The main window, which a click restores, is the one made by `WindowsHost.run(mainWindow:)`, else the view with the lowest id that
+    has a window: view 0 under the stock runner; with a runner that makes no view, the first window the app made (the engine still names
+    a view 0 to Dart then, with no window behind it).
+  - `unavailable`, with the reason: no window of Flutter's yet (a test host, or `main()` before the first window), Dart on another
+    thread than the window's (`GetWindowThreadProcessId`), a window thread in the MTA, or no toast class in Windows. Never an exception.
+    The last three are kept for the process; "no window yet" and a COM call that failed while making the click's proxy are asked again
+    at the next read, so a notifier made in `main()` is `given` once the window is there.
+  - The delegate lives as long as the process; its address and its proxy's are in the process's environment variable
+    `CANEY_TOAST_HANDLER`. After a hot restart the isolate that makes the next `AppNotifier` points it at its own code, so a click on a
+    toast of the earlier isolate meets live code and gives no id. A click between a restart and that `AppNotifier` reaches the earlier
+    isolate's code (a debug run only). A process the app starts inherits the variable, and Windows cannot keep one variable from a
+    child, so the value begins with the process's id and creation time (an id is used again) and one that names another process is not
+    read: the child makes its own delegate.
+- **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
+  asked to show.
+- **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
+  forgets nothing of the new one. A click on a notice that was replaced does nothing.
+- **`NotifyWhenAway`** shows only while `attended` is false, so a notice is shown for a page behind another tab or a minimized one, and
+  never for one the person is in or for an undocked window that has the focus. When `attended` turns true it withdraws what it showed. An
+  `attended` that turns true while `show` is still under way leaves nothing on the screen (`show` answers false and withdraws). After
+  `dispose` it shows nothing and no listener is left. It listens to `attended` from its first `show`.
+- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own. Linux,
+  macOS, Android and iOS answer `unavailable` for now.
+- Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 16 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless, each in a profile of the run's own with the permission set through the browser's driver: nothing before first use; the
+  question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
+  `silent`; shown only while the page is behind another tab and withdrawn when it is in front; an undocked window in front counts; the
+  click; replacing and withdrawing; dispose; the permission changed in the settings while the page is open; a frame, a page that is not
+  secure (served on the machine's own address), no `Notification` and a throwing constructor. The click on a notice is an event the test
+  makes on the real object (a click on a toast needs the operating system), and so is the `close` of a replaced one; every other call
+  is the page's own. A headless browser keeps a window it opened focused behind another tab, so that case ends the window by closing it.
+  Not measured: what is drawn on a desktop (headless shows nothing), Safari, a browser on a phone, a real person's prompt.
+- Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` runs the app with the runner's main window and with one made in Dart
+  (a runner with no view), 27 checks each, exit code 0: leave and ask write nothing, the first show registers the id, Windows' history
+  (`GetHistoryWithId`) holds the toast, the same id replaces it, text of any kind is shown, withdraw and dispose take each away, a click
+  while the main window is minimized gives the id once with the window restored, a notifier made in `main()` before the first window is
+  `given` once it is there, the app started again from itself with `CANEY_TOAST_HANDLER` inherited shows and withdraws a notice and ends
+  with exit code 0 (`0xC0000005` when the variable is read whoever wrote it), the toast that child left is still in the history after it
+  ended, `forget` releases its `ToastNotifier` and a live notifier registers the id again after it, and `forget` leaves neither key.
+  `restart.ps1`, with either main window (`-DartMainWindow`), leaves a toast shown across three hot restarts and clicks the earlier
+  isolates' toasts after them (25 checks, exit code 0; with the takeover left out those clicks answer no `S_OK`). The click was made as
+  Windows makes it, through the delegate's proxy from a helper isolate in the MTA with the real toast as sender: the session was locked
+  (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
+  drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
+  whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
 
 ## The web
 
