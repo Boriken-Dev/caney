@@ -13,6 +13,7 @@ import 'frame_phone_bar.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
 import 'moved.dart';
+import 'notice_place.dart';
 import 'notices.dart';
 import 'panels.dart';
 import 'section.dart';
@@ -183,8 +184,8 @@ class ShellFrame extends StatefulWidget {
   /// Reaches the frame from above it.
   final ShellFrameController? controller;
 
-  /// Puts the app's own inherited widgets around what a panel's window shows, menus included: a
-  /// window is not below them. Given the frame's context, where they can be read; it is asked again
+  /// Puts the app's own inherited widgets around what a panel's window shows, under the window's own
+  /// `Overlay`: a window is not below them. Given the frame's context, where they can be read; it is asked again
   /// when what it read there changes. The theme, the words, the localizations and the direction are
   /// there already.
   final Widget Function(BuildContext context, Widget child)? wrapWindow;
@@ -526,6 +527,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
           app: () => mounted ? context : null,
           changes: _windowChanges,
           wrap: () => widget.wrapWindow,
+          notices: () => _notices,
+          bodyKey: _bodyKey(id),
           onBack: () => _out[id]?.close(),
         ),
         onClosed: () => _windowGone(id, opened),
@@ -743,7 +746,9 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
             _out.containsKey(id) ||
             (!drawn.contains(id) && !_panelOf(id)!.keep),
       );
-    _bodyKeys.removeWhere((id, _) => !_keptPanels.contains(id));
+    _bodyKeys.removeWhere(
+      (id, _) => !_keptPanels.contains(id) && !_out.containsKey(id),
+    );
     _viewKeys.removeWhere((id, _) => !drawn.contains(id));
     return [
       for (final id in _keptPanels)
@@ -1096,7 +1101,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     left: 0,
     right: 0,
     bottom: 0,
-    child: _region(7, NoticeView(key: _noticeKey, notices: _notices)),
+    child: _region(7, NoticePlace(key: _noticeKey, notices: _notices)),
   );
 
   bool _atStart(PanelSlot slot) =>
@@ -1113,25 +1118,6 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     final rightSide = placement(PanelSlot.right) == PanelPlacement.side;
     final bottomSide = placement(PanelSlot.bottom) == PanelPlacement.side;
 
-    final mainPart = _region(4, focus == PanelFocus.main ? placeholder : main);
-    Widget center = mainPart;
-    if (showSide) {
-      final id = current.id;
-      center = SplitPane(
-        first: _region(3, side),
-        second: mainPart,
-        size: _layout.sideWidth(id) ?? widget.sideWidth,
-        defaultSize: widget.sideWidth,
-        minSize: current.sideMin,
-        maxSize: current.sideMax,
-        otherMin: 240,
-        label: words.resizeSide,
-        dividerKey: ShellFrame.sideDividerKey,
-        step: widget.dividerStep,
-        onChanged: (width) => _layout.setSideWidth(id, width),
-        onEnd: (width) => _layout.setSideWidth(id, width, keep: true),
-      );
-    }
     Widget split(PanelSlot slot, Widget first) {
       final panel = _panel(slot)!;
       final mine = slot == PanelSlot.right
@@ -1168,16 +1154,44 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         label: words.resizePanel(panel.title),
         dividerKey: ShellFrame.panelDividerKey(slot),
         step: widget.dividerStep,
+        onReset: () => _layout.setPanelSize(slot, null),
         onChanged: (size) => _layout.setPanelSize(slot, size),
         onEnd: (size) => _layout.setPanelSize(slot, size, keep: true),
       );
     }
 
-    if (_bottomBeside) {
-      center = Stack(fit: StackFit.expand, children: [center, _noticeView()]);
+    // The notice lies over what the bottom panel lies under.
+    Widget overBottom(Widget first) => !bottomSide
+        ? first
+        : split(
+            PanelSlot.bottom,
+            _bottomBeside
+                ? Stack(fit: StackFit.expand, children: [first, _noticeView()])
+                : first,
+          );
+    final underMain = _panel(PanelSlot.bottom)?.underMain ?? false;
+    Widget mainPart = _region(4, focus == PanelFocus.main ? placeholder : main);
+    if (underMain) mainPart = overBottom(mainPart);
+    Widget center = mainPart;
+    if (showSide) {
+      final id = current.id;
+      center = SplitPane(
+        first: _region(3, side),
+        second: mainPart,
+        size: _layout.sideWidth(id) ?? widget.sideWidth,
+        defaultSize: widget.sideWidth,
+        minSize: current.sideMin,
+        maxSize: current.sideMax,
+        otherMin: 240,
+        label: words.resizeSide,
+        dividerKey: ShellFrame.sideDividerKey,
+        step: widget.dividerStep,
+        onReset: () => _layout.setSideWidth(id, null),
+        onChanged: (width) => _layout.setSideWidth(id, width),
+        onEnd: (width) => _layout.setSideWidth(id, width, keep: true),
+      );
     }
-    var normal = center;
-    if (bottomSide) normal = split(PanelSlot.bottom, normal);
+    var normal = underMain ? center : overBottom(center);
     if (rightSide) normal = split(PanelSlot.right, normal);
     final Widget? taken = switch (focus) {
       PanelFocus.none => null,

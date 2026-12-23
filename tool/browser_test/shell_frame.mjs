@@ -1,5 +1,5 @@
 // The shell's frame in a browser: a panel goes out to a window of its own (a pop-up that is another view of the running app) from the
-// click on its header's button, takes typing there, and comes back, once by the window's own button and once by the window being
+// click on its header's button with what was typed in it, takes typing there, and comes back with that too, once by the window's own button and once by the window being
 // closed. The page is `app/` (build it first) opened with `?shell`.
 //
 //   cd app && flutter build web --release
@@ -120,6 +120,13 @@ try {
     expect(await button(words.out, mainView), "no button to send the panel out");
   });
 
+  await check("typing in the panel's field beside the main view", async () => {
+    await clickAt(opener, (await state()).fields[mainView].rect);
+    await waitFor("the field's focus", async () => (await state()).fields[mainView]?.focus);
+    await opener.insertText("kept,");
+    await waitFor("the text", async () => (await state()).fields[mainView]?.text === "kept,");
+  });
+
   let out;
   await check("the button sends the panel out to a window in the click: the window draws it, the page gives its room back", async () => {
     out = await sendOut();
@@ -127,14 +134,15 @@ try {
     expect(now.placement === "window", `placement ${now.placement}`);
     expect(now.pinned === "window", `pinned ${now.pinned}`);
     expect(!now.fields[mainView], "the panel is still in the page");
+    expect(now.fields[out.view].text === "kept,", `the window's field holds ${JSON.stringify(now.fields[out.view].text)}`);
   });
 
   await check("typing in the panel's field in the window", async () => {
     const field = (await state()).fields[out.view];
     await clickAt(out.page, field.rect);
     await waitFor("the field's focus", async () => (await state()).fields[out.view]?.focus);
-    await out.page.insertText("typed in the window");
-    await waitFor("the text", async () => (await state()).fields[out.view]?.text === "typed in the window");
+    await out.page.insertText("out,");
+    await waitFor("the text", async () => (await state()).fields[out.view]?.text === "kept,out,");
   });
 
   await check("the window's own button brings the panel back as it was, and the window closes", async () => {
@@ -148,14 +156,15 @@ try {
     expect(now.placement === "side", `placement ${now.placement}`);
     expect(now.pinned === null, `pinned ${now.pinned}`);
     expect((await otherViews()).length === 0, "a field is left in another view");
+    expect(now.fields[mainView].text === "kept,out,", `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
   });
 
   await check("typing in the panel's field back in the page", async () => {
     const field = (await state()).fields[mainView];
     await clickAt(opener, field.rect);
     await waitFor("the field's focus", async () => (await state()).fields[mainView]?.focus);
-    await opener.insertText("and here");
-    await waitFor("the text", async () => (await state()).fields[mainView]?.text === "and here");
+    await opener.insertText("back");
+    await waitFor("the text", async () => (await state()).fields[mainView]?.text === "kept,out,back");
   });
 
   await check("a window closed by the person brings the panel back too", async () => {
@@ -168,6 +177,7 @@ try {
     });
     expect(now.pinned === null, `pinned ${now.pinned}`);
     expect(now.open === true, "the panel closed");
+    expect(now.fields[mainView].text === "kept,out,back", `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
   });
 
   const count = (status) => outcomes.filter((each) => each.status === status).length;

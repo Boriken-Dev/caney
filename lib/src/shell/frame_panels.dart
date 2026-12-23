@@ -201,7 +201,7 @@ class _Closing extends StatelessWidget {
 }
 
 /// A panel in a window of its own: the app's theme, words and direction, its own notices, and a
-/// button that brings it back. Its body is built here again, so its state starts afresh.
+/// button that brings it back. Its body comes with its state, by [bodyKey].
 ///
 /// [app] is the frame's context, null once the frame is gone; [changes] tells when the frame was
 /// built again (a new panel, theme or direction).
@@ -212,6 +212,8 @@ class PanelWindow extends StatefulWidget {
     required this.app,
     required this.changes,
     required this.wrap,
+    required this.notices,
+    required this.bodyKey,
     required this.onBack,
   });
 
@@ -221,6 +223,12 @@ class PanelWindow extends StatefulWidget {
 
   /// The app's own widgets to put around the window's content, given [app].
   final Widget Function(BuildContext app, Widget child)? Function() wrap;
+
+  /// The frame's notices, whose times the window's own queue keeps.
+  final ShellNotices Function() notices;
+
+  /// The key the body keeps its state by between the frame and the window.
+  final GlobalKey bodyKey;
   final VoidCallback onBack;
 
   @override
@@ -228,7 +236,13 @@ class PanelWindow extends StatefulWidget {
 }
 
 class _PanelWindowState extends State<PanelWindow> {
-  final _notices = ShellNotices();
+  late final _notices = () {
+    final frame = widget.notices();
+    return ShellNotices(
+      durations: frame.durations,
+      actionDuration: frame.actionDuration,
+    );
+  }();
 
   @override
   void initState() {
@@ -262,17 +276,16 @@ class _PanelWindowState extends State<PanelWindow> {
     final app = widget.app();
     if (app == null || panel == null) return const SizedBox.shrink();
     final words = ShellWords.of(app);
+    final body = Builder(
+      builder: (context) => _windowContent(context, panel, words),
+    );
     final content = Shortcuts(
       shortcuts: WidgetsApp.defaultShortcuts,
       child: DefaultTextEditingShortcuts(
         child: Actions(
           actions: WidgetsApp.defaultActions,
           child: FocusTraversalGroup(
-            child: Overlay.wrap(
-              child: Builder(
-                builder: (context) => _windowContent(context, panel, words),
-              ),
-            ),
+            child: Overlay.wrap(child: widget.wrap()?.call(app, body) ?? body),
           ),
         ),
       ),
@@ -287,10 +300,7 @@ class _PanelWindowState extends State<PanelWindow> {
           notices: _notices,
           child: Directionality(
             textDirection: Directionality.of(app),
-            child: InheritedTheme.captureAll(
-              app,
-              widget.wrap()?.call(app, content) ?? content,
-            ),
+            child: InheritedTheme.captureAll(app, content),
           ),
         ),
       ),
@@ -320,7 +330,12 @@ class _PanelWindowState extends State<PanelWindow> {
               ),
             ),
             Divider(height: 1, color: tokens.border),
-            Expanded(child: Builder(builder: panel.body)),
+            Expanded(
+              child: KeyedSubtree(
+                key: widget.bodyKey,
+                child: Moved(child: Builder(builder: panel.body)),
+              ),
+            ),
             NoticeView(notices: _notices),
           ],
         ),
