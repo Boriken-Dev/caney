@@ -29,6 +29,7 @@
 		57F6356AC432B23BF85695C8 /* DraggingStandIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE13D5FEE328EB0EB6F99457 /* DraggingStandIn.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		939EF7DBC9FA77AA194AFE2C /* CheckDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80FF7823EAE9AF0566D3E872 /* CheckDriver.swift */; };
+		C1A7E0D2F3B4A5C6D7E8F901 /* CentreStandIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A7E0D2F3B4A5C6D7E8F902 /* CentreStandIn.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -82,6 +83,7 @@
 		80FF7823EAE9AF0566D3E872 /* CheckDriver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CheckDriver.swift; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		AE13D5FEE328EB0EB6F99457 /* DraggingStandIn.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DraggingStandIn.swift; path = ../../../macos_native/DraggingStandIn.swift; sourceTree = "<group>"; };
+		C1A7E0D2F3B4A5C6D7E8F902 /* CentreStandIn.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CentreStandIn.swift; path = ../../../macos_native/CentreStandIn.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -175,6 +177,7 @@
 				33BA886A226E78AF003329D5 /* Configs */,
 				80FF7823EAE9AF0566D3E872 /* CheckDriver.swift */,
 				AE13D5FEE328EB0EB6F99457 /* DraggingStandIn.swift */,
+				C1A7E0D2F3B4A5C6D7E8F902 /* CentreStandIn.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -361,6 +364,7 @@
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 				939EF7DBC9FA77AA194AFE2C /* CheckDriver.swift in Sources */,
 				57F6356AC432B23BF85695C8 /* DraggingStandIn.swift in Sources */,
+				C1A7E0D2F3B4A5C6D7E8F901 /* CentreStandIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

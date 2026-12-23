@@ -1,10 +1,10 @@
 // Checks caney's macOS drop view and pasteboard reader (macos/caney/Sources/caney/CaneyFiles.swift) in a real AppKit window, with
 // no Flutter: the view is put over a plain view in an NSWindow, called as AppKit calls a drag destination with a stand-in
 // NSDraggingInfo over a pasteboard of its own, and the pastes read pasteboards of their own. The general pasteboard is not touched.
-// A C function in this file stands in for Dart.
+// A C function in this file stands in for Dart. Then caney's notices over a stand-in centre (Notices.swift).
 //
-//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/CaneyFiles.swift \
-//     tool/desktop_test/macos_native/DraggingStandIn.swift tool/desktop_test/macos_native/main.swift
+//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/CaneyFiles.swift macos/caney/Sources/caney/CaneyNotices.swift \
+//     tool/desktop_test/macos_native/{DraggingStandIn,CentreStandIn,Notices,main}.swift
 //   ./caney_native_check      (in a logged-in session: it opens a window; prints PASS/FAIL lines, DONE, and exits 1 on a failure)
 import AppKit
 
@@ -370,6 +370,7 @@ func pastes() {
 
 run()
 for pasteboard in pasteboards { pasteboard.releaseGlobally() }
+noticeChecks()
 try? FileManager.default.removeItem(at: folder)
 print("DONE \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

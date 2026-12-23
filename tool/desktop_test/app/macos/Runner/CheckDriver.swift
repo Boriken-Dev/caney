@@ -1,18 +1,32 @@
 import Cocoa
 import FlutterMacOS
+import UserNotifications
+import caney
 
 /// What the app's checks (`lib/check_macos.dart`) ask of AppKit on the `caney_check/drive` channel: drags through caney's drop
 /// views with a stand-in NSDraggingInfo (`tool/desktop_test/macos_native/DraggingStandIn.swift`), drag sessions that AppKit runs
-/// itself, a private pasteboard, Cmd+V, and closing a window as a person would. Nothing of it is caney's: it calls caney as AppKit
-/// does.
+/// itself, a private pasteboard, Cmd+V, closing a window as a person would, and a notification centre of its own
+/// (`tool/desktop_test/macos_native/CentreStandIn.swift`) that calls caney's delegate as the centre does. Nothing of it is caney's:
+/// it calls caney as AppKit and the centre do.
 enum CheckDriver {
   /// The pasteboard the checks paste from; `prepareMacChecks` names it the same way.
   static let pasteboard = NSPasteboard(name: NSPasteboard.Name("caney.check.\(getpid())"))
+
+  /// The centre caney's notices use in the checks, and the delegate the app set on it before caney's first use.
+  static let centre = CentreStandIn()
+  static let appsOwn = AppsOwnDelegate()
+
+  static func useStandInCentre() {
+    centre.delegate = appsOwn
+    centre.presentsAdded = true
+    CaneyNotices.makeCentre = { (centre, nil) }
+  }
 
   static func register(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "caney_check/drive", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       let arguments = call.arguments as? [String: Any] ?? [:]
+      if notices(call.method, arguments, result) { return }
       switch call.method {
       case "hasDropView":
         result(dropView(arguments["view"] as! Int64) != nil)
@@ -39,6 +53,55 @@ enum CheckDriver {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// The calls of the notice checks; false for another call. A notice is named by its id, made caney's identifier here, or by
+  /// `identifier` for one of the app's own.
+  static func notices(_ method: String, _ arguments: [String: Any], _ result: @escaping FlutterResult) -> Bool {
+    func identifier() -> String {
+      arguments["identifier"] as? String ?? CaneyNotices.prefix + (arguments["id"] as! String)
+    }
+    switch method {
+    case "centreCalls": result(centre.callsNow())
+    case "centreReset":
+      centre.reset()
+      result(nil)
+    case "centreStatus":
+      centre.status = arguments["status"] as! Int
+      result(nil)
+    case "presented": result(centre.presentedNow(identifier()).map { Int($0) } ?? -1)
+    case "presentOther":
+      centre.present(CentreStandIn.request(identifier())) { options in
+        DispatchQueue.main.async { result(Int(options)) }
+      }
+    case "respond":
+      let action =
+        arguments["dismiss"] as? Bool == true ? UNNotificationDismissActionIdentifier : UNNotificationDefaultActionIdentifier
+      centre.respond(identifier(), action: action) { DispatchQueue.main.async { result(true) } }
+    case "delegateIsCaneys": result(centre.delegate is CaneyNotices)
+    case "appsOwnHeard": result(appsOwn.heard)
+    case "becomeActive":
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+      result(nil)
+    case "windowState":
+      guard let window = window(arguments["view"] as! Int64) else {
+        result(nil)
+        return true
+      }
+      result([
+        "miniaturized": window.isMiniaturized, "key": window.isKeyWindow, "main": window.isMainWindow,
+        "visible": window.isVisible, "active": NSApp.isActive,
+      ])
+    case "miniaturize":
+      window(arguments["view"] as! Int64)?.miniaturize(nil)
+      result(nil)
+    case "front":
+      NSApp.activate(ignoringOtherApps: true)
+      window(arguments["view"] as! Int64)?.makeKeyAndOrderFront(nil)
+      result(nil)
+    default: return false
+    }
+    return true
   }
 
   /// The first attached Flutter view controller in [controller] or its children whose view is [viewId] (any when nil).
