@@ -7,10 +7,17 @@ import 'seam.dart';
 
 // What a platform with `dart:io` does: windows of its own engine on the desktop, none elsewhere.
 
-/// The windows this platform opens: native ones on Windows, Linux and macOS when Flutter's windowing is on, else none.
+/// The windows a stock runner's app opens: native ones on Windows and Linux when Flutter's windowing is on, else none.
 AppWindows createAppWindows() {
-  return nativeWindows ? FlutterWindows() : InlineWindows();
+  return nativeWindows && opensBesideStockView(Platform.operatingSystem)
+      ? FlutterWindows()
+      : InlineWindows();
 }
+
+/// Whether a window opens beside the one view a stock runner made. Not on macOS: its engine takes a second view only when the
+/// runner made none before Dart ran (Flutter's engine-only runner, with `WindowsHost.run` and a `MainWindow`), and throws there.
+bool opensBesideStockView(String operatingSystem) =>
+    operatingSystem == 'windows' || operatingSystem == 'linux';
 
 /// Runs [app], which already has its windows.
 void startApp(Widget app) => runApp(app);

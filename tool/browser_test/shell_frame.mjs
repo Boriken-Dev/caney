@@ -1,6 +1,7 @@
 // The shell's frame in a browser: a panel goes out to a window of its own (a pop-up that is another view of the running app) from the
-// click on its header's button, takes typing there, and comes back, once by the window's own button and once by the window being
-// closed. The page is `app/` (build it first) opened with `?shell`.
+// click on its header's button with what was typed in it, takes typing there, and comes back with that too, once by the window's own button and once by the window being
+// closed. With semantics on, as a screen reader has it, the keyboard's focus in the rail is the page's focus. The page is `app/` (build
+// it first) opened with `?shell`.
 //
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node shell_frame.mjs
@@ -97,6 +98,9 @@ try {
   const pageIds = async () => (await chrome.listPages()).map((each) => each.id);
   const newPages = async (known) => (await chrome.listPages()).filter((each) => !known.includes(each.id));
   const { words } = await state();
+  // Whether [text] is the [typed] words, each once. In which order is the page's own: it has no font, so a click in the field cannot
+  // tell one letter from another and the caret goes to the start.
+  const holds = (text, typed) => text?.length === typed.join("").length && typed.every((word) => text.includes(word));
 
   // Sends the panel out from the page's own button, in the click; returns the window's page and its view.
   async function sendOut() {
@@ -120,6 +124,13 @@ try {
     expect(await button(words.out, mainView), "no button to send the panel out");
   });
 
+  await check("typing in the panel's field beside the main view", async () => {
+    await clickAt(opener, (await state()).fields[mainView].rect);
+    await waitFor("the field's focus", async () => (await state()).fields[mainView]?.focus);
+    await opener.insertText("kept,");
+    await waitFor("the text", async () => (await state()).fields[mainView]?.text === "kept,");
+  });
+
   let out;
   await check("the button sends the panel out to a window in the click: the window draws it, the page gives its room back", async () => {
     out = await sendOut();
@@ -127,14 +138,15 @@ try {
     expect(now.placement === "window", `placement ${now.placement}`);
     expect(now.pinned === "window", `pinned ${now.pinned}`);
     expect(!now.fields[mainView], "the panel is still in the page");
+    expect(now.fields[out.view].text === "kept,", `the window's field holds ${JSON.stringify(now.fields[out.view].text)}`);
   });
 
   await check("typing in the panel's field in the window", async () => {
     const field = (await state()).fields[out.view];
     await clickAt(out.page, field.rect);
     await waitFor("the field's focus", async () => (await state()).fields[out.view]?.focus);
-    await out.page.insertText("typed in the window");
-    await waitFor("the text", async () => (await state()).fields[out.view]?.text === "typed in the window");
+    await out.page.insertText("out,");
+    await waitFor("the text", async () => holds((await state()).fields[out.view]?.text, ["kept,", "out,"]));
   });
 
   await check("the window's own button brings the panel back as it was, and the window closes", async () => {
@@ -148,14 +160,15 @@ try {
     expect(now.placement === "side", `placement ${now.placement}`);
     expect(now.pinned === null, `pinned ${now.pinned}`);
     expect((await otherViews()).length === 0, "a field is left in another view");
+    expect(holds(now.fields[mainView].text, ["kept,", "out,"]), `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
   });
 
   await check("typing in the panel's field back in the page", async () => {
     const field = (await state()).fields[mainView];
     await clickAt(opener, field.rect);
     await waitFor("the field's focus", async () => (await state()).fields[mainView]?.focus);
-    await opener.insertText("and here");
-    await waitFor("the text", async () => (await state()).fields[mainView]?.text === "and here");
+    await opener.insertText("back");
+    await waitFor("the text", async () => holds((await state()).fields[mainView]?.text, ["kept,", "out,", "back"]));
   });
 
   await check("a window closed by the person brings the panel back too", async () => {
@@ -168,6 +181,38 @@ try {
     });
     expect(now.pinned === null, `pinned ${now.pinned}`);
     expect(now.open === true, "the panel closed");
+    expect(holds(now.fields[mainView].text, ["kept,", "out,", "back"]), `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
+  });
+
+  await check("with a screen reader's semantics on, Tab and the arrow keys move the page's focus to each rail entry", async () => {
+    await opener.navigate(`${origin}/index.html?shell`);
+    await waitFor("the page again", () => opener.run("typeof window.probeShell === 'function' && Boolean(document.querySelector('flt-semantics-placeholder'))").catch(() => false), 60_000);
+    await sleep(1000);
+    await opener.front();
+    // A click on the engine's placeholder is how a screen reader turns semantics on in a browser.
+    await opener.run("document.querySelector('flt-semantics-placeholder').click()");
+    await waitFor("the semantics tree", () => opener.run("document.querySelectorAll('flt-semantics').length > 3"));
+    // The element that has the page's focus, as a screen reader reads it.
+    const focused = () => opener.run(`(() => {
+      const element = document.activeElement;
+      return { tag: element?.tagName.toLowerCase() ?? null, role: element?.getAttribute('role') ?? null, label: (element?.getAttribute('aria-label') || element?.textContent || '').trim() };
+    })()`);
+    const isEntry = async (label) => {
+      const now = await focused();
+      return now.tag === "flt-semantics" && now.role === "button" && now.label === label ? now : null;
+    };
+    await opener.press("Tab");
+    await waitFor("the selected entry, Home, to have the page's focus", () => isEntry("Home"), 5_000).catch(async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await focused())}`);
+    });
+    await opener.press("ArrowDown");
+    await waitFor("the next entry, Runs, to have the page's focus", () => isEntry("Runs"), 5_000).catch(async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await focused())}`);
+    });
+    await opener.press("ArrowUp");
+    await waitFor("Home to have the page's focus again", () => isEntry("Home"), 5_000).catch(async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await focused())}`);
+    });
   });
 
   const count = (status) => outcomes.filter((each) => each.status === status).length;

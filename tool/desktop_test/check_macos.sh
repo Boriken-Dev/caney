@@ -5,8 +5,9 @@
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
 #   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
 #
-# Run it in a logged-in session of a Mac whose graphics have Metal (a Flutter view is not made without), from the repository root;
-# over ssh, start it in the session of the person at the screen (`sudo launchctl asuser <uid> sudo -u <user> sh ...`). Each app run
+# Run it in a logged-in session of a Mac, from the repository root. Where the Mac has no Metal device (a virtual machine's display
+# adapter) the engine cannot start, so the app runs over a Metal device that draws nothing (macos_no_metal/NoMetal.m, built here
+# and loaded into the app alone): all is real but the pixels. Over ssh, start it in the session of the person at the screen (`sudo launchctl asuser <uid> sudo -u <user> sh ...`). Each app run
 # starts the app with CANEY_DESKTOP_CHECK naming a new folder, waits for it to end (it closes its main window when done), and reads
 # its results.txt. A run passes when no line is FAIL, one is DONE and the app ends with exit code 0. The app pastes from a
 # pasteboard of its own and drags with one of its own: the general pasteboard is left alone. The app comes to the front to take
@@ -54,12 +55,20 @@ if [ ! -x "$binary" ]; then
   exit 2
 fi
 
+# Without a Metal device the app is started over the stand-in.
+insert=$(sh "$here/macos_no_metal/standin.sh" "$work") || exit 2
+[ -n "$insert" ] && echo "NOTE no Metal device: the app runs over a stand-in that draws nothing"
+
 failed_runs=0
 run=1
 while [ "$run" -le "$runs" ]; do
   folder="$work/run-$run"
   mkdir -p "$folder"
-  CANEY_DESKTOP_CHECK="$folder" "$binary" > "$folder/app.log" 2>&1 &
+  if [ -n "$insert" ]; then
+    CANEY_DESKTOP_CHECK="$folder" DYLD_INSERT_LIBRARIES="$insert" "$binary" > "$folder/app.log" 2>&1 &
+  else
+    CANEY_DESKTOP_CHECK="$folder" "$binary" > "$folder/app.log" 2>&1 &
+  fi
   pid=$!
   waited=0
   while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 240 ]; do

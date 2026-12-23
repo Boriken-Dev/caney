@@ -91,7 +91,10 @@ class _FieldState extends State<_Field> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(12),
-    child: TextField(key: _key, controller: _text, focusNode: _focus),
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: TextField(key: _key, controller: _text, focusNode: _focus),
+    ),
   );
 }
 

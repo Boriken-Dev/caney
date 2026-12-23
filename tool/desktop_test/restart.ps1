@@ -1,17 +1,22 @@
 # Hot restarts the test app under `flutter run` and then drops a file through each window's registered drop target.
 #
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/restart.ps1 [-Restarts 3] [-NoAreas]
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/restart.ps1 [-Restarts 3] [-NoAreas] [-DartMainWindow]
 #        [-Flutter C:\src\flutter-main\bin\flutter.bat]
 #
 # `flutter run -d windows` (debug, windowing on) builds and starts tool/desktop_test/app with CANEY_DESKTOP_RESTART naming a new
 # folder. At each start the app opens its second window and says it is ready; the script then writes `R` to flutter's standard
 # input, a hot restart. After the last restart the app (check.dart, runRestartCheck) calls DragEnter and Drop on the target each
 # window has, checks that the inner area got the file once, and closes its main window. It passes when every line passes and the
-# app's process ends with exit code 0. -NoAreas draws no area: what Flutter's own windowing does across a restart, alone. The pastes
-# read a stand-in clipboard: the person's is not touched.
+# app's process ends with exit code 0. -NoAreas draws no area: what Flutter's own windowing does across a restart, alone.
+# -DartMainWindow starts the runner with no view and has the app make its main window in Dart (CANEY_DESKTOP_MAIN=dart), which the
+# engine destroys at each restart and the app makes again. The pastes read a stand-in clipboard: the person's is not touched.
+#
+# Each start also leaves a silent notice titled "caney test" shown across the restart, under an id of the run's own; after the
+# restarts the app clicks the earlier toasts as Windows would and takes them away, and the script removes whatever of the id is left.
 param(
     [int]$Restarts = 3,
     [switch]$NoAreas,
+    [switch]$DartMainWindow,
     [string]$Flutter = 'C:\src\flutter-main\bin\flutter.bat'
 )
 $ErrorActionPreference = 'Stop'
@@ -46,8 +51,12 @@ $info.RedirectStandardInput = $true
 $info.EnvironmentVariables['FLUTTER_WINDOWING'] = 'true'
 $info.EnvironmentVariables['CANEY_DESKTOP_RESTART'] = $folder
 $info.EnvironmentVariables['CANEY_DESKTOP_RESTARTS'] = "$Restarts"
+$notifyId = "caney.test.desktop-restart-$PID"
+$info.EnvironmentVariables['CANEY_DESKTOP_NOTIFY_ID'] = $notifyId
+$notifyKeys = @("HKCU:\Software\Classes\AppUserModelId\$notifyId", "HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\$notifyId")
 $info.EnvironmentVariables.Remove('CANEY_DESKTOP_CLIPBOARD')
 if ($NoAreas) { $info.EnvironmentVariables['CANEY_DESKTOP_AREAS'] = 'none' }
+if ($DartMainWindow) { $info.EnvironmentVariables['CANEY_DESKTOP_MAIN'] = 'dart' } else { $info.EnvironmentVariables.Remove('CANEY_DESKTOP_MAIN') }
 $flutterRun = [System.Diagnostics.Process]::Start($info)
 
 $app = $null
@@ -102,7 +111,16 @@ try {
     }
     Write-Output '--- flutter run, last lines'
     Get-Content $log -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { "  $_" }
+    # The notice each start leaves shown, and what showing left, taken away whatever happened to the app.
+    try {
+        [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        [Windows.UI.Notifications.ToastNotificationManager]::History.Clear($notifyId)
+    } catch {}
+    foreach ($key in $notifyKeys) { if (Test-Path $key) { Remove-Item -Recurse -Force $key; Write-Output "removed a key the app left: $key" } }
     Remove-Item -Recurse -Force $folder
 }
+$left = @(foreach ($key in $notifyKeys) { if (Test-Path $key) { $key } })
+Write-Output "keys of the notices' id: $(if ($left.Count -eq 0) { 'none is there' } else { "left: $left" })"
+if ($left.Count -gt 0) { $ok = $false }
 Write-Output $(if ($ok) { 'restart check: ok' } else { 'restart check: FAILED' })
 if (-not $ok) { exit 1 }

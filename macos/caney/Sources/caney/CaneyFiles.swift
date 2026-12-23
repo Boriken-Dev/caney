@@ -13,17 +13,29 @@ public typealias CaneyDragCall = @convention(c) (
 ) -> Int32
 
 /// The call of the Dart isolate running now. A view keeps the generation it was attached in, so after the isolate ended (a hot
-/// restart) it calls nothing until the next isolate attaches it again.
+/// restart) it calls nothing until the next isolate attaches it again. When the app terminates nothing is called any more: the
+/// engine ends Dart on NSApplicationWillTerminate, and AppKit closes the windows left after it.
 public enum CaneyDrops {
   private static let lock = NSLock()
   private static var current: CaneyDragCall?
   private static var counter: Int64 = 0
+  private static var terminating: NSObjectProtocol?
 
   /// Takes [call] as Dart's and answers its token, the generation it starts, which [stop] takes.
   @discardableResult
   public static func start(_ call: CaneyDragCall) -> Int64 {
     lock.lock()
     defer { lock.unlock() }
+    if terminating == nil {
+      terminating = NotificationCenter.default.addObserver(
+        forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+      ) { _ in
+        lock.lock()
+        defer { lock.unlock() }
+        counter += 1
+        current = nil
+      }
+    }
     counter += 1
     current = call
     return counter
@@ -218,8 +230,8 @@ public final class CaneyDropView: NSView {
 public enum CaneyPasteboard {
   /// Files with a path, else a PNG, else a TIFF; written as Dart's `macContentsOf` reads it: the kind (0 nothing, 1 paths, 2 PNG,
   /// 3 TIFF), whether there is text, the length of the text (4 bytes, little-endian), the text in UTF-8, then the paths (each ended
-  /// by a zero byte) or the picture. With files the text is given for Dart to judge; with a picture the picture is left out when
-  /// there is text and [withText] is false.
+  /// by a zero byte) or the picture. With files the text is given for Dart to judge, decomposed as the paths are; with a picture the
+  /// picture is left out when there is text and [withText] is false.
   public static func read(_ pasteboard: NSPasteboard, withText: Bool) -> Data {
     let plain = pasteboard.string(forType: .string) ?? ""
     let hasText = !plain.isEmpty
@@ -230,7 +242,8 @@ public enum CaneyPasteboard {
     let types = pasteboard.types ?? []
     if !urls.isEmpty {
       kind = 1
-      text = plain
+      // Decomposed, as a file URL's path is, so that Dart, which compares bytes, finds a name written precomposed in it.
+      text = plain.decomposedStringWithCanonicalMapping
       for url in urls {
         _ = url.startAccessingSecurityScopedResource()
         payload.append(contentsOf: Array(url.path.utf8))

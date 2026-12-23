@@ -265,6 +265,15 @@ func run() {
     "a drop whose Dart closes the window and takes the view away is answered",
     closedInside && heard.map(\.kind) == [3, 4], "\(heard)")
 
+  // At quit the engine ends Dart on NSApplicationWillTerminate, and AppKit closes the windows left after it: a window closing
+  // then calls nothing. The notification is posted here as AppKit posts it, last, since every view calls nothing after it.
+  let (last, lastHost) = makeWindow()
+  _ = CaneyDropView.attach(to: lastHost, key: 60)
+  heard = []
+  NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: NSApp)
+  last.close()
+  check("a window closed after the app was told it terminates calls nothing", heard.isEmpty, "\(heard)")
+
   pastes()
 }
 
@@ -294,6 +303,12 @@ func pastes() {
     "files are pasted with their paths, and the text beside them given to judge",
     got.kind == 1 && paths(got.payload) == [fileA.path, fileB.path] && got.text == "a.txt\rÑandú 日本 ✓.txt"
       && got.hasText, "\(got)")
+  // Swift's == holds canonically equal strings equal; Dart compares the bytes, and the paths come decomposed.
+  check(
+    "the text is given decomposed, as the paths are, so Dart's comparison of names matches a precomposed name",
+    Array(got.text.utf8) == Array("a.txt\rÑandú 日本 ✓.txt".decomposedStringWithCanonicalMapping.utf8)
+      && Array(fileB.path.utf8) == Array(fileB.path.decomposedStringWithCanonicalMapping.utf8),
+    "\(Array(got.text.utf8))")
 
   let image = NSImage(size: NSSize(width: 3, height: 2))
   image.lockFocus()

@@ -110,6 +110,16 @@ class Page {
     await this.send("browsingContext.navigate", { context: this.id, url, wait: "none" });
   }
 
+  /** The browser's back ([delta] -1) or forward (1) through the page's history entries, as its buttons go. */
+  async history(delta) {
+    await this.send("browsingContext.traverseHistory", { context: this.id, delta });
+  }
+
+  /** The browser's reload. */
+  async reload() {
+    await this.send("browsingContext.reload", { context: this.id, wait: "none" });
+  }
+
   async front() {
     await this.send("browsingContext.activate", { context: this.id });
   }
@@ -316,6 +326,11 @@ class Browser {
 
   /** Lets the page at [origin] read and write the clipboard: Firefox has no permission to grant; it asks a person for a paste. */
   async allowClipboard() {}
+
+  /** Sets the notification permission of the page at [origin] to "granted", "denied" or "prompt" (not asked), as the browser's settings would. */
+  async setNotifications(origin, state) {
+    await this.connection.send("permissions.setPermission", { descriptor: { name: "notifications" }, state, origin });
+  }
 
   /** Hides the window [page] is in; false when it cannot be done. */
   async minimize(page) {
