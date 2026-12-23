@@ -54,7 +54,8 @@ enum PanelPlacement {
 /// and the last one holds the latest state. A text that is not a layout is ignored, value by
 /// value.
 ///
-/// Call [load] before use. Sections may not be known then (a server's list arrives after the first
+/// Call [load] before use; the first write reads the text itself if nobody did, so that it never
+/// replaces what was kept. Sections may not be known then (a server's list arrives after the first
 /// frame): [section] is the remembered one until [knowSections] gives the list, and the first of
 /// an incomplete list shows without replacing what is remembered.
 class ShellLayout extends ChangeNotifier {
@@ -72,6 +73,9 @@ class ShellLayout extends ChangeNotifier {
 
   bool _dirty = false, _disposed = false;
 
+  // What the person chose before the text was read: the text does not replace it.
+  bool _sectionSet = false, _reset = false;
+
   // Whether the list of sections is whole, and whether the text is still being read: until it is, a list decides nothing.
   bool _complete = false, _reading = false;
   Future<void>? _loading, _running;
@@ -87,6 +91,7 @@ class ShellLayout extends ChangeNotifier {
 
   /// Chooses [id], and writes it.
   void select(String id) {
+    _sectionSet = true;
     if (_section == id) return;
     _section = id;
     _touch(save: true);
@@ -126,7 +131,7 @@ class ShellLayout extends ChangeNotifier {
   /// a drag. Anything that is not a size is ignored.
   void setSideWidth(String id, double? width, {bool keep = false}) {
     if (width != null && !_isSize(width)) return;
-    final side = _sideFor(id);
+    final side = _sideFor(id)..set.add('width');
     if (side.width != width) {
       side.width = width;
       _touch(save: keep || width == null);
@@ -139,7 +144,7 @@ class ShellLayout extends ChangeNotifier {
   bool sideCollapsed(String id) => _side(id)?.collapsed ?? false;
 
   void setSideCollapsed(String id, bool collapsed) {
-    final side = _sideFor(id);
+    final side = _sideFor(id)..set.add('collapsed');
     if (side.collapsed == collapsed) return;
     side.collapsed = collapsed;
     _touch(save: true);
@@ -151,7 +156,7 @@ class ShellLayout extends ChangeNotifier {
   String? item(String id) => _side(id)?.item;
 
   void setItem(String id, String? item) {
-    final side = _sideFor(id);
+    final side = _sideFor(id)..set.add('item');
     if (side.item == item) return;
     side.item = item;
     _touch(save: true);
@@ -164,7 +169,7 @@ class ShellLayout extends ChangeNotifier {
   /// or [keep]; it never notifies.
   void setScroll(String id, double offset, {bool keep = false}) {
     if (!_isSize(offset)) return;
-    final side = _sideFor(id);
+    final side = _sideFor(id)..set.add('scroll');
     if (side.scroll != offset) {
       side.scroll = offset;
       _dirty = true;
@@ -178,7 +183,7 @@ class ShellLayout extends ChangeNotifier {
   bool panelOpen(PanelSlot slot) => _panel(slot)?.open ?? false;
 
   void setPanelOpen(PanelSlot slot, bool open) {
-    final panel = _panelFor(slot);
+    final panel = _panelFor(slot)..set.add('open');
     if (panel.open == open) return;
     panel.open = open;
     _touch(save: true);
@@ -192,7 +197,7 @@ class ShellLayout extends ChangeNotifier {
   /// Sets or, with null, clears a panel's size, as [setSideWidth] does a side pane's.
   void setPanelSize(PanelSlot slot, double? size, {bool keep = false}) {
     if (size != null && !_isSize(size)) return;
-    final panel = _panelFor(slot);
+    final panel = _panelFor(slot)..set.add('size');
     if (panel.size != size) {
       panel.size = size;
       _touch(save: keep || size == null);
@@ -205,9 +210,28 @@ class ShellLayout extends ChangeNotifier {
   PanelPlacement? panelPlacement(PanelSlot slot) => _panel(slot)?.placement;
 
   void setPanelPlacement(PanelSlot slot, PanelPlacement? placement) {
-    final panel = _panelFor(slot);
+    final panel = _panelFor(slot)..set.add('placement');
     if (panel.placement == placement) return;
     panel.placement = placement;
+    _touch(save: true);
+  }
+
+  /// Puts the arrangement back as it was before the person changed it: every side pane shown at its
+  /// own width, both panels closed, at their own sizes, placed by the window's width. The section
+  /// shown, and each one's item and scroll, stay.
+  void reset() {
+    _reset = true;
+    for (final side in _sections.values) {
+      side
+        ..width = null
+        ..collapsed = false;
+    }
+    for (final panel in _panels.values) {
+      panel
+        ..open = false
+        ..size = null
+        ..placement = null;
+    }
     _touch(save: true);
   }
 
@@ -224,8 +248,8 @@ class ShellLayout extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Reads what an earlier run kept. Values that are not readable are skipped; a value set before
-  /// the read finishes is the person's and is not replaced.
+  /// Reads what an earlier run kept. Values that are not readable are skipped; a value set, or
+  /// cleared, before the read finishes is the person's and is not replaced.
   Future<void> load() => _loading ??= _read();
 
   Future<void> _read() async {
@@ -241,18 +265,24 @@ class ShellLayout extends ChangeNotifier {
     _reading = false;
     if (_disposed) return;
     final kept = _decode(text);
-    if (kept != null) {
-      // What was set meanwhile goes over what was kept.
-      final set = _toJson();
-      _apply(kept);
-      _apply(set);
-    }
+    if (kept != null) _apply(kept);
     if (_settleSection()) {
       _touch(save: true);
     } else if (kept != null) {
       _tell();
     }
+    // What was chosen meanwhile is written over what was kept, a value cleared too.
+    if (kept != null && _chosen) {
+      _dirty = true;
+      _save();
+    }
   }
+
+  bool get _chosen =>
+      _sectionSet ||
+      _reset ||
+      _sections.values.any((side) => side.set.isNotEmpty) ||
+      _panels.values.any((panel) => panel.set.isNotEmpty);
 
   static Map<Object?, Object?>? _decode(String? text) {
     if (text == null) return null;
@@ -265,13 +295,15 @@ class ShellLayout extends ChangeNotifier {
   }
 
   void _apply(Map<Object?, Object?> json) {
-    if (json['section'] case final String id) _section = id;
+    if (json['section'] case final String id when !_sectionSet) _section = id;
     if (json['sections'] case final Map<Object?, Object?> sections) {
       for (final MapEntry(:key, :value) in sections.entries) {
-        if (key is String && value is Map) _sideFor(key)._read(value);
+        if (key is String && value is Map) {
+          _sideFor(key)._read(value, arrangement: !_reset);
+        }
       }
     }
-    if (json['panels'] case final Map<Object?, Object?> panels) {
+    if (json['panels'] case final Map<Object?, Object?> panels when !_reset) {
       for (final slot in PanelSlot.values) {
         if (panels[slot.name] case final Map<Object?, Object?> panel) {
           _panelFor(slot)._read(panel);
@@ -298,7 +330,7 @@ class ShellLayout extends ChangeNotifier {
 
   Future<void> _drain() async {
     try {
-      await _loading;
+      await load();
       final store = _store;
       while (_dirty) {
         _dirty = false;
@@ -328,6 +360,8 @@ class ShellLayout extends ChangeNotifier {
 }
 
 class _Side {
+  /// The names of the values the person set: a text read later does not replace them.
+  final set = <String>{};
   double? width;
   bool collapsed = false;
   String? item;
@@ -342,21 +376,30 @@ class _Side {
     if (scroll > 0) 'scroll': scroll,
   };
 
-  void _read(Map<Object?, Object?> json) {
+  void _read(Map<Object?, Object?> json, {required bool arrangement}) {
     if (json['width'] case final num value
-        when ShellLayout._isSize(value.toDouble())) {
+        when arrangement &&
+            !set.contains('width') &&
+            ShellLayout._isSize(value.toDouble())) {
       width = value.toDouble();
     }
-    if (json['collapsed'] == true) collapsed = true;
-    if (json['item'] case final String value) item = value;
+    if (arrangement &&
+        !set.contains('collapsed') &&
+        json['collapsed'] == true) {
+      collapsed = true;
+    }
+    if (json['item'] case final String value when !set.contains('item')) {
+      item = value;
+    }
     if (json['scroll'] case final num value
-        when ShellLayout._isSize(value.toDouble())) {
+        when !set.contains('scroll') && ShellLayout._isSize(value.toDouble())) {
       scroll = value.toDouble();
     }
   }
 }
 
 class _Panel {
+  final set = <String>{};
   bool open = false;
   double? size;
   PanelPlacement? placement;
@@ -370,12 +413,13 @@ class _Panel {
   };
 
   void _read(Map<Object?, Object?> json) {
-    if (json['open'] == true) open = true;
+    if (!set.contains('open') && json['open'] == true) open = true;
     if (json['size'] case final num value
-        when ShellLayout._isSize(value.toDouble())) {
+        when !set.contains('size') && ShellLayout._isSize(value.toDouble())) {
       size = value.toDouble();
     }
-    if (json['placement'] case final String name) {
+    if (json['placement'] case final String name
+        when !set.contains('placement')) {
       for (final candidate in PanelPlacement.values) {
         if (candidate.name == name) placement = candidate;
       }
