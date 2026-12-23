@@ -55,6 +55,14 @@ final Pointer<Void> Function(int engine, int view)? _windowOfView = () {
   }
 }();
 
+/// The `NSWindow` of the view [viewId], as an address, or 0 (no such view, or not a Flutter macOS app).
+int macWindowOfView(int viewId) {
+  final engine = PlatformDispatcher.instance.engineId;
+  final find = _windowOfView;
+  if (engine == null || find == null) return 0;
+  return find(engine, viewId).address;
+}
+
 /// The drop system that gets the drop views' calls, in this isolate.
 MacDropSystem? macDropReceiver;
 
@@ -170,12 +178,7 @@ final class MacPluginCalls implements MacFilesCalls, Finalizable {
   bool get onMainThread => _callable != null;
 
   @override
-  int windowOf(int viewId) {
-    final engine = PlatformDispatcher.instance.engineId;
-    final find = _windowOfView;
-    if (engine == null || find == null) return 0;
-    return find(engine, viewId).address;
-  }
+  int windowOf(int viewId) => macWindowOfView(viewId);
 
   @override
   int attach(int window, int viewId, int key) =>
