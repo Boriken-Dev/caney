@@ -754,7 +754,7 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 ## Notices when no window is looked at
 
 `package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web
-is the one platform with a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
+and Windows have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
 `lastProblem` says why in a sentence.
 
 ```dart
@@ -771,6 +771,7 @@ abstract interface class AppNotifier {
   Stream<String> get opened;                                      // the id chosen, once; the page is brought to the front first
   String? get lastProblem;                                        // why the last ask or show failed; null after one that did not
   void dispose();                                                 // withdraws what it shows
+  static void forget({required String appName, String? appId});   // takes away what showing left on the machine (Windows)
 }
 final class NotifyWhenAway {
   NotifyWhenAway({required AppNotifier notifier, required ValueListenable<bool> attended});   // attended: AppWindows.attended
@@ -793,6 +794,34 @@ final class NotifyWhenAway {
   or in a browser with no `Notification` is `unavailable`, with the reason in `lastProblem`. A browser that has the object and refuses its
   constructor (Chrome on Android) makes `show` false with a `lastProblem`, never an exception. iPhone and iPad pages have it only when
   added to the home screen: not measured, so assume `unavailable`.
+- **Windows.** A toast through the Windows Runtime over `dart:ffi` (`RoGetActivationFactory`, `HSTRING`), no plug-in, no native code
+  and no Start menu shortcut. Its application id is `appId` (1 to 128 letters, digits, dots, dashes and underscores; an `ArgumentError`
+  otherwise), else `caney.` and those characters of `appName`: it depends on the name alone, so it is the same across runs, updates and
+  moves of the program, and so is the person's choice for it. The first `show` registers it: the key
+  `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` with `DisplayName` = `appName` (one an installer wrote stays); Windows then
+  keeps its own record of the id, with the person's choice, under
+  `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\<id>`. Both stay when the app ends: **`forget`
+  removes both and the id's toasts** (for an uninstaller; a notifier that shows again registers again). Reading `leave` and `ask` write
+  nothing. The toast is `ToastGeneric` with the title and body as text, escaped whatever they hold (markup, and what XML 1.0 cannot hold
+  as U+FFFD), and `<audio silent="true"/>` for `silent`; `Tag` is the id (a hash of it past 64 characters), `Group` is `caney`, so one id
+  replaces one toast; `withdraw` and `dispose` remove it from the notification history (`RemoveGroupedTagWithId`).
+  - `leave` is `ToastNotifier.Setting`, read each time: enabled, or no record yet (`ERROR_NOT_FOUND` before the first toast), is `given`;
+    off for the app, off for every app, off by a policy and off by the manifest are `refused`, `lastProblem` naming which. `ask` puts no
+    question and answers that. Windows tells no change, so listeners are told when an `ask` or a `show` finds one.
+  - The click (`ToastNotification.Activated`) comes on a thread of Windows' and its delegate returns an HRESULT, so neither an
+    `isolateLocal` callable (wrong thread) nor a `listener` (no return value) may be the delegate. The delegate is a COM object of Dart
+    on the window's thread, an STA (the runner's `CoInitializeEx`), marshalled once into the MTA (`CoIncrementMTAUsage`, then
+    `CoMarshalInterThreadInterfaceInStream` and, in a helper isolate, `CoGetInterfaceAndReleaseStream`); the toast is made, given that
+    proxy and shown in a helper isolate, in the MTA. Whichever MTA thread calls the proxy, COM delivers the call through the window's
+    message loop, so the delegate's Dart runs on the window's thread; its HRESULT goes back to the caller. A click restores the main
+    window when it is minimized, calls `SetForegroundWindow` (Windows may refuse it to a process without the foreground), takes the toast
+    away and gives the id.
+  - `unavailable`, with the reason: no window of Flutter's (a test host), Dart on another thread than the window's (`GetWindowThreadProcessId`),
+    a window thread in the MTA, or no toast class in Windows. Never an exception.
+  - The delegate lives as long as the process; its address and its proxy's are in the process's environment variable
+    `CANEY_TOAST_HANDLER`. After a hot restart the isolate that makes the next `AppNotifier` points it at its own code, so a click on a
+    toast of the earlier isolate meets live code and gives no id. A click between a restart and that `AppNotifier` reaches the earlier
+    isolate's code (a debug run only).
 - **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
   asked to show.
 - **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
@@ -801,8 +830,8 @@ final class NotifyWhenAway {
   never for one the person is in or for an undocked window that has the focus. When `attended` turns true it withdraws what it showed. An
   `attended` that turns true while `show` is still under way leaves nothing on the screen (`show` answers false and withdraws). After
   `dispose` it shows nothing and no listener is left. It listens to `attended` from its first `show`.
-- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own. Windows,
-  Linux, macOS, Android and iOS answer `unavailable` for now.
+- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own. Linux,
+  macOS, Android and iOS answer `unavailable` for now.
 - Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 16 cases) in Chrome 159, Edge 159 and Firefox 162.0,
   headless, each in a profile of the run's own with the permission set through the browser's driver: nothing before first use; the
   question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
@@ -812,6 +841,14 @@ final class NotifyWhenAway {
   makes on the real object (a click on a toast needs the operating system), and so is the `close` of a replaced one; every other call
   is the page's own. A headless browser keeps a window it opened focused behind another tab, so that case ends the window by closing it.
   Not measured: what is drawn on a desktop (headless shows nothing), Safari, a browser on a phone, a real person's prompt.
+- Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` (20 checks, exit code 0): leave and ask write nothing, the first show
+  registers the id, Windows' history (`GetHistoryWithId`) holds the toast, the same id replaces it, text of any kind is shown, withdraw and
+  dispose take each away, a click while the main window is minimized gives the id once with the window restored, and `forget` leaves
+  neither key. `restart.ps1` leaves a toast shown across three hot restarts and clicks the earlier isolates' toasts after them (25
+  checks, exit code 0; with the takeover left out those clicks answer no `S_OK`). The click was made as Windows makes it, through the
+  delegate's proxy from a helper isolate in the MTA with the real toast as sender: the session was locked
+  (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
+  drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, x64 Windows.
 
 ## The web
 

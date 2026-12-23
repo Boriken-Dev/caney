@@ -191,8 +191,10 @@ onPressed: () async {
 ```
 
 On the web a notice is the page's own `Notification`: it shows while the page is behind another tab or minimized, and not at all once the
-page is closed. The words are on a lock screen, so they hold nothing the person did not ask to show. Other platforms answer `unavailable`
-for now. `AGENTS.md` has the rules.
+page is closed. On Windows it is a toast under the app's own application id, registered in the current user's part of the registry at the
+first show, with no Start menu shortcut and no plug-in; a click restores and fronts the main window. `AppNotifier.forget` takes that away
+again. The words are on a lock screen, so they hold nothing the person did not ask to show. Other platforms answer `unavailable` for now.
+`AGENTS.md` has the rules.
 
 ### Sign in
 
@@ -331,6 +333,8 @@ request outside its origin blocked, and checks the splash, the first frame and t
 `tool/desktop_test/app` is a small Windows app of two windows that draws the file and link calls (`flutter build windows`).
 `tool/desktop_test/check.ps1` runs its own checks of drops and pastes in both windows, with no pointer and no key of the person's, and
 calls the windows' drop targets from another process (`-Runs 20` for twenty runs).
+`tool/desktop_test/notify.ps1` shows, replaces and withdraws silent toasts and reads them back from Windows' history, clicks one while the
+main window is minimized, and removes what the check's application id left in the registry.
 
 `docs/upstream/` holds the engine change that would make the shims in `lib/src/windows/web_views.dart` unnecessary, ready to send.
 
