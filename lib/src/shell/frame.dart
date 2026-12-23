@@ -4,7 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import '../windows/app_windows.dart';
+import '../../windows.dart';
 import 'breakpoints.dart';
 import 'frame_drawer.dart';
 import 'frame_panels.dart';
