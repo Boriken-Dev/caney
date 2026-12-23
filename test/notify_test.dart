@@ -285,6 +285,39 @@ void main() {
       expect(browser.shown.last.closed, isFalse);
     });
 
+    test(
+      'a notice whose replacement was not shown is still withdrawn',
+      () async {
+        await away.show(const AppNotice(id: 'a', title: 't'));
+        browser.createThrows = true;
+        expect(
+          await away.show(const AppNotice(id: 'a', title: 'new')),
+          isFalse,
+        );
+        expect(browser.shown.single.closed, isFalse);
+        attended.value = true;
+        expect(browser.shown.single.closed, isTrue);
+      },
+    );
+
+    test('a show that ends late leaves the newer notice of its id', () async {
+      final slow = _Slow(base);
+      final one = NotifyWhenAway(notifier: slow, attended: attended);
+      addTearDown(one.dispose);
+      final first = one.show(const AppNotice(id: 'a', title: 't'));
+      attended.value = true;
+      attended.value = false;
+      final second = one.show(const AppNotice(id: 'a', title: 'new'));
+      slow.withdrawn.clear();
+      slow.finish(true, 0);
+      expect(await first, isFalse);
+      slow.finish(true, 1);
+      expect(await second, isTrue);
+      expect(slow.withdrawn, isEmpty);
+      attended.value = true;
+      expect(slow.withdrawn, ['a']);
+    });
+
     test('a notice the notifier did not show is false', () async {
       browser.permission = 'denied';
       expect(await away.show(const AppNotice(id: 'a', title: 't')), isFalse);
@@ -318,13 +351,18 @@ final class _Slow implements AppNotifier {
   _Slow(this.inner);
 
   final AppNotifier inner;
-  final _answer = Completer<bool>();
+  final _answers = <Completer<bool>>[];
   final withdrawn = <String>[];
 
-  void finish(bool shown) => _answer.complete(shown);
+  /// Ends the [call]th `show`.
+  void finish(bool shown, [int call = 0]) => _answers[call].complete(shown);
 
   @override
-  Future<bool> show(AppNotice notice) => _answer.future;
+  Future<bool> show(AppNotice notice) {
+    final answer = Completer<bool>();
+    _answers.add(answer);
+    return answer.future;
+  }
 
   @override
   void withdraw(String id) => withdrawn.add(id);

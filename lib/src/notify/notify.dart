@@ -91,6 +91,7 @@ final class NotifyWhenAway {
   /// `AppWindows.attended`: the page and every window of it.
   final ValueListenable<bool> attended;
 
+  // The ids a `show` was asked for since the last attention, shown or not: one that failed to replace a notice leaves that notice.
   final _shown = <String>{};
   bool _listening = false;
   bool _disposed = false;
@@ -108,11 +109,10 @@ final class NotifyWhenAway {
     _shown.add(notice.id);
     final shown = await notifier.show(notice);
     if (_disposed || attentions != _attentions) {
-      notifier.withdraw(notice.id);
-      _shown.remove(notice.id);
+      // An id asked for again since then is the newer show's.
+      if (!_shown.contains(notice.id)) notifier.withdraw(notice.id);
       return false;
     }
-    if (!shown) _shown.remove(notice.id);
     return shown;
   }
 
