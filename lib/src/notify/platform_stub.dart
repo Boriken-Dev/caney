@@ -52,3 +52,6 @@ final class _Fixed implements ValueListenable<NotifyLeave> {
   @override
   void removeListener(VoidCallback listener) {}
 }
+
+/// Nothing is left where nothing is shown.
+void forgetNotices({required String appName, String? appId}) {}

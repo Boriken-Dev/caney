@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'platform_stub.dart'
     if (dart.library.js_interop) 'platform_web.dart'
+    if (dart.library.io) 'platform_io.dart'
     as platform;
 
 /// What the person has allowed.
@@ -55,8 +56,20 @@ final class AppNotice {
 abstract interface class AppNotifier {
   /// This platform's notifier. [appName] and [appId] name the app to the platform; the web uses them to keep its notices apart
   /// from those of other code on the same origin.
+  ///
+  /// On Windows [appId] is the application id the toasts are shown under, 1 to 128 letters, digits, dots, dashes and underscores
+  /// (an [ArgumentError] otherwise); without one it is `caney.` and those characters of [appName]. [appName] is the name Windows
+  /// shows over the toast.
   factory AppNotifier({required String appName, String? appId}) =>
       platform.createAppNotifier(appName: appName, appId: appId);
+
+  /// Takes away what showing notices left on the machine for the app so named: on Windows its toasts, the key
+  /// `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` and Windows' own record of the id, with the person's choice for it
+  /// (`...\CurrentVersion\Notifications\Settings\<id>`). Nothing elsewhere. For an uninstaller or a setting that turns notices
+  /// off for good; a notifier that shows again registers again. Throws an [Exception] naming the call and its code where Windows
+  /// refuses.
+  static void forget({required String appName, String? appId}) =>
+      platform.forgetNotices(appName: appName, appId: appId);
 
   /// What the person has allowed, read when asked. It tells its listeners when that changes, also when the person changes it in
   /// the browser's settings where the browser says so; listening is what starts the browser's watch.

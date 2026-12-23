@@ -21,10 +21,13 @@ import 'dart:ui' as ui;
 
 // ignore_for_file: implementation_imports
 import 'package:caney/caney.dart' show WindowFile;
+import 'package:caney/notify.dart' show AppNotice, AppNotifier;
 import 'package:caney/src/files/clipboard.dart';
 import 'package:caney/src/files/listen_io.dart';
 import 'package:caney/src/files/win32_files.dart';
 import 'package:caney/src/files/windows_hub.dart';
+import 'package:caney/src/notify/win32_toasts.dart';
+import 'package:caney/src/notify/windows_notifier.dart';
 import 'package:flutter/widgets.dart';
 
 import 'main.dart';
@@ -983,7 +986,34 @@ Future<void> runRestartCheck(String folderPath) async {
     final handle = panels[first]!.openWindow!();
     await _until(() => panels.length == 2);
     await _frames(10);
+    // Each start shows a notice and leaves it shown across the restart, with its toast's address for the last start to click.
+    final notifyId =
+        Platform.environment['CANEY_DESKTOP_NOTIFY_ID'] ??
+        'caney.test.desktop-restart';
+    final notifier = WindowsNotifier(
+      Win32Toasts.instance,
+      appName: 'caney test',
+      appId: notifyId,
+    );
+    final toasts = File('${folder.path}\\toasts.txt');
     if (start <= restarts) {
+      if (await notifier.show(
+        AppNotice(
+          id: 'restart',
+          title: 'caney test',
+          body: 'start $start',
+          silent: true,
+        ),
+      )) {
+        // ignore: invalid_use_of_visible_for_testing_member
+        for (final toast in Win32Toasts.instance.shownToasts) {
+          toasts.writeAsStringSync(
+            '$toast\n',
+            mode: FileMode.append,
+            flush: true,
+          );
+        }
+      }
       starts.writeAsStringSync(
         'ready $start $pid ${panels.length}\n',
         mode: FileMode.append,
@@ -1029,9 +1059,55 @@ Future<void> runRestartCheck(String folderPath) async {
         await _pastes(view, [file.path], folder.path);
       }
     }
+    await _restartNotices(notifier, notifyId, toasts);
   } catch (error, stack) {
     _check('the restart check ran to the end', false, '$error\n$stack');
   }
   _line('DONE $_passed passed, $_failed failed');
   _postMessage(_topOf(panels.keys.first), 0x0010, 0, 0);
+}
+
+// After the restarts: the toast an earlier isolate left is clicked as Windows would click it, and meets this isolate's code, which
+// gives no id for it; then a notice replaces it, is withdrawn, and what showing left is taken away.
+Future<void> _restartNotices(
+  WindowsNotifier notifier,
+  String appId,
+  File toasts,
+) async {
+  final system = Win32Toasts.instance;
+  List<String> history() => [
+    for (final toast in system.history(appId)) '${toast.group}/${toast.tag}',
+  ];
+  _check(
+    'the notice an earlier isolate showed is still shown',
+    history().toString() == '[caney/restart]',
+    '${history()}',
+  );
+  final opened = <String>[];
+  final listening = notifier.opened.listen(opened.add);
+  final earlier = [
+    if (toasts.existsSync())
+      for (final line in toasts.readAsLinesSync()) ?int.tryParse(line),
+  ];
+  // ignore: invalid_use_of_visible_for_testing_member
+  final answered = await system.activateFromMta(earlier);
+  await _frames();
+  _check(
+    'clicks on the toasts of earlier isolates reach this one\'s code and give no id',
+    earlier.isNotEmpty && answered == earlier.length && opened.isEmpty,
+    '${earlier.length} toasts, $answered answered, opened $opened',
+  );
+  _check(
+    'a notice replaces the earlier one after the restarts',
+    await notifier.show(
+          const AppNotice(id: 'restart', title: 'caney test', silent: true),
+        ) &&
+        history().toString() == '[caney/restart]',
+    '${history()} ${notifier.lastProblem}',
+  );
+  notifier.withdraw('restart');
+  _check('it is withdrawn', history().isEmpty, '${history()}');
+  await listening.cancel();
+  notifier.dispose();
+  AppNotifier.forget(appName: 'caney test', appId: appId);
 }
