@@ -65,6 +65,33 @@ class MainWindow { const MainWindow({required Size size, required String title, 
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
+### The page's address
+
+```dart
+PlatformRouteInformationProvider pageRouteInformationProvider();   // for MaterialApp.router or a RouterConfig; dispose it with the app
+```
+
+- In a browser page whose windows are views (`caneyStart`) the engine has no implicit view and keeps no address: this provider keeps it
+  through the page's URL strategy (hash by default, the app's `usePathUrlStrategy()` or its own; a `<base href>` prefix works with the
+  path strategy). Everywhere else (a desktop, a phone, a page of one view) it is Flutter's own `PlatformRouteInformationProvider` at
+  `defaultRouteName`, so an app writes no platform test.
+- The first route is the address's, `/` for none. A navigation (`navigate`, or a new route) adds one history entry; a replacement
+  (`neglect`, or the same route: path, fragment and the query in any order) adds none. Back, forward and an address typed give the app
+  the route, and nothing is written in answer.
+- The router's `state` is kept as JSON text under `caneyRouteState` in the entry's `history.state` and given back on back, forward and a
+  reload. Other members of an object another script keeps there stay; a `history.state` that is not an object is left as it is, and that
+  entry keeps no router state.
+- A null strategy (the app turned addresses off): nothing is read or written; the routes stay in memory.
+- A navigation made in a browser window of the app writes the page's address; the window's own address does not change.
+- `dispose` lets go of the `popstate` listener. Nothing of the web reaches a desktop or phone build.
+- Not covered: `Navigator.pushNamed` without a `Router`. The engine writes the address only for its implicit view, so in a page of views a
+  `Navigator` of named routes changes nothing in the address and the first route is `/`.
+- Measured with `tool/browser_test/address.mjs` (the test app's address page; 13 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless: a link into the app, navigation, replacement, back, forward, a hash typed, a reload with the router's state beside another
+  script's, the path strategy under `/some/prefix/` with a reload, a navigation made in a pop-up, and the page in one view. Back, forward,
+  reload and the address typed are the driver's (`Page.navigateToHistoryEntry`, `browsingContext.traverseHistory`); clicks are the
+  browser's own pointer input. Not measured: Safari.
+
 ## Sign in
 
 `package:caney/sign_in.dart` (also in `caney.dart`): one sign-in screen for every product, over data and callbacks; it knows no routes.
@@ -113,6 +140,7 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 ```
 
 - Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
+  A tab is one semantics node (a tab and a button, its label, `selected`), focusable and focused as the keyboard's focus is.
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
@@ -329,7 +357,9 @@ class SectionRail extends StatefulWidget {
   it changes, by the least scroll that shows it whole; one in view does not move, and the first entry shows its heading too.
 - `badge` draws a count (`99+` above 99, nothing for 0) after the label, or on the icon's top end; the entry's semantics label adds `ShellWords.badge(count)`.
 - Keys: Up and Down move between entries, Home and End go to the first and last, Enter and Space choose. Tab stops only on the selected entry (the first
-  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is a button with `selected`.
+  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is one semantics node: a button
+  with `selected`, its label (and the badge's words) read once, a tap, and focusable and focused as the keyboard's focus is, so a screen reader follows
+  the arrow keys (in a browser the entry's element takes the page's focus). The phone bar's entries and the sign-in screen's method tabs are the same.
 - Right to left mirrors the rail: the icon is at the start, the badge at the end.
 
 ### Kept alive
@@ -596,10 +626,11 @@ class LayoutControls extends StatelessWidget {
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
 - Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
-- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 7 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
   headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
   the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there; what was typed goes out and
-  comes back with it. Clicks and
+  comes back with it. With semantics turned on by a click on the engine's placeholder, Tab reaches the selected rail entry and Down and Up the next
+  and back, and `document.activeElement` is that entry's element each time. Clicks, keys and
   typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
 - Tests: `flutter test test/shell`.
 

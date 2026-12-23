@@ -1,6 +1,7 @@
 // The shell's frame in a browser: a panel goes out to a window of its own (a pop-up that is another view of the running app) from the
 // click on its header's button with what was typed in it, takes typing there, and comes back with that too, once by the window's own button and once by the window being
-// closed. The page is `app/` (build it first) opened with `?shell`.
+// closed. With semantics on, as a screen reader has it, the keyboard's focus in the rail is the page's focus. The page is `app/` (build
+// it first) opened with `?shell`.
 //
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node shell_frame.mjs
@@ -181,6 +182,37 @@ try {
     expect(now.pinned === null, `pinned ${now.pinned}`);
     expect(now.open === true, "the panel closed");
     expect(holds(now.fields[mainView].text, ["kept,", "out,", "back"]), `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
+  });
+
+  await check("with a screen reader's semantics on, Tab and the arrow keys move the page's focus to each rail entry", async () => {
+    await opener.navigate(`${origin}/index.html?shell`);
+    await waitFor("the page again", () => opener.run("typeof window.probeShell === 'function' && Boolean(document.querySelector('flt-semantics-placeholder'))").catch(() => false), 60_000);
+    await sleep(1000);
+    await opener.front();
+    // A click on the engine's placeholder is how a screen reader turns semantics on in a browser.
+    await opener.run("document.querySelector('flt-semantics-placeholder').click()");
+    await waitFor("the semantics tree", () => opener.run("document.querySelectorAll('flt-semantics').length > 3"));
+    // The element that has the page's focus, as a screen reader reads it.
+    const focused = () => opener.run(`(() => {
+      const element = document.activeElement;
+      return { tag: element?.tagName.toLowerCase() ?? null, role: element?.getAttribute('role') ?? null, label: (element?.getAttribute('aria-label') || element?.textContent || '').trim() };
+    })()`);
+    const isEntry = async (label) => {
+      const now = await focused();
+      return now.tag === "flt-semantics" && now.role === "button" && now.label === label ? now : null;
+    };
+    await opener.press("Tab");
+    await waitFor("the selected entry, Home, to have the page's focus", () => isEntry("Home"), 5_000).catch(async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await focused())}`);
+    });
+    await opener.press("ArrowDown");
+    await waitFor("the next entry, Runs, to have the page's focus", () => isEntry("Runs"), 5_000).catch(async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await focused())}`);
+    });
+    await opener.press("ArrowUp");
+    await waitFor("Home to have the page's focus again", () => isEntry("Home"), 5_000).catch(async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await focused())}`);
+    });
   });
 
   const count = (status) => outcomes.filter((each) => each.status === status).length;
