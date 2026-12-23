@@ -70,6 +70,9 @@ String escapeNotificationBody(String body) {
   return out.toString();
 }
 
+/// [text] without the null character: a D-Bus string cannot hold it, and the bus closes a connection that sends one.
+String _text(String text) => text.replaceAll('\u0000', '\uFFFD');
+
 /// An [AppNotifier] over `org.freedesktop.Notifications` on the D-Bus session bus.
 final class LinuxNotifier implements AppNotifier {
   LinuxNotifier(this._bus, {required this.appName, this.appId}) {
@@ -175,8 +178,9 @@ final class LinuxNotifier implements AppNotifier {
     if (_disposed || _asked[id] != asked) return false;
 
     final body = switch ((caps.contains('body'), notice.body)) {
-      (true, final text?) =>
+      (true, final text?) => _text(
         caps.contains('body-markup') ? escapeNotificationBody(text) : text,
+      ),
       _ => '',
     };
     final actions = caps.contains('actions')
@@ -190,15 +194,15 @@ final class LinuxNotifier implements AppNotifier {
       serverId = await _bus.notify(
         appName: appName,
         replacesId: replacesId,
-        title: notice.title,
+        title: _text(notice.title),
         body: body,
         actions: actions,
         desktopEntry: desktopEntry,
         silent: notice.silent,
       );
     } on BusFailure catch (failure) {
+      // The server answered before: this one notice was not shown, such as one of too many.
       _problem = failure.message;
-      _setLeave(NotifyLeave.unavailable);
       return false;
     }
 

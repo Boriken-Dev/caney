@@ -297,7 +297,8 @@ final class LinuxBus implements NotificationBus {
   void bringToFront({String? activationToken}) {
     if (PlatformDispatcher.instance.engineId == null) return;
     final gtk = _Gtk3.load();
-    if (gtk == null) return;
+    // GTK may be called on the thread of its main loop alone, and a runner can keep Dart on another.
+    if (gtk == null || !gtk.onMainThread) return;
     final window = mainViewWindow<Pointer<Void>>(gtk.windowForView);
     if (window == null) return;
     if (activationToken != null && activationToken.isNotEmpty) {
@@ -341,6 +342,8 @@ final class _GList extends Struct {
 
 final class _Gtk3 {
   _Gtk3._({
+    required this.gMainContextDefault,
+    required this.gMainContextIsOwner,
     required this.gListFree,
     required this.gMalloc0,
     required this.gFree,
@@ -360,6 +363,8 @@ final class _Gtk3 {
   static bool _attempted = false;
   static _Gtk3? _cached;
 
+  final Pointer<Void> Function() gMainContextDefault;
+  final int Function(Pointer<Void>) gMainContextIsOwner;
   final void Function(Pointer<_GList>) gListFree;
   final Pointer<Void> Function(int) gMalloc0;
   final void Function(Pointer<Void>) gFree;
@@ -401,6 +406,8 @@ final class _Gtk3 {
       return null;
     }
 
+    final gMainContextDefaultSym = lookup('g_main_context_default');
+    final gMainContextIsOwnerSym = lookup('g_main_context_is_owner');
     final gListFreeSym = lookup('g_list_free');
     final gMalloc0Sym = lookup('g_malloc0');
     final gFreeSym = lookup('g_free');
@@ -414,7 +421,9 @@ final class _Gtk3 {
     final flViewGetEngineSym = lookup('fl_view_get_engine');
     final flViewGetIdSym = lookup('fl_view_get_id');
 
-    if (gListFreeSym == null ||
+    if (gMainContextDefaultSym == null ||
+        gMainContextIsOwnerSym == null ||
+        gListFreeSym == null ||
         gMalloc0Sym == null ||
         gFreeSym == null ||
         gTypeCheckSym == null ||
@@ -435,6 +444,12 @@ final class _Gtk3 {
     );
 
     _cached = _Gtk3._(
+      gMainContextDefault: gMainContextDefaultSym
+          .cast<NativeFunction<Pointer<Void> Function()>>()
+          .asFunction(),
+      gMainContextIsOwner: gMainContextIsOwnerSym
+          .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
+          .asFunction(),
       gListFree: gListFreeSym
           .cast<NativeFunction<Void Function(Pointer<_GList>)>>()
           .asFunction(),
@@ -480,6 +495,9 @@ final class _Gtk3 {
     );
     return _cached;
   }
+
+  /// Whether this thread runs GLib's default main context, GTK's own.
+  bool get onMainThread => gMainContextIsOwner(gMainContextDefault()) != 0;
 
   Pointer<Void>? windowForView(int engine, int viewId) {
     final flViewType = flViewGetType();

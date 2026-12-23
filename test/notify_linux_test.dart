@@ -381,6 +381,24 @@ void main() {
       expect(n.lastProblem, isNull);
     });
 
+    test('one notice refused does not make notices unavailable', () async {
+      final told = <NotifyLeave>[];
+      n.leave.addListener(() => told.add(n.leave.value));
+      bus.notifyFails = const BusFailure('Created too many notifications.');
+      expect(await n.show(const AppNotice(id: 'a', title: 'one')), isFalse);
+      expect(n.lastProblem, 'Created too many notifications.');
+      expect(n.leave.value, NotifyLeave.given);
+      expect(told, isEmpty);
+    });
+
+    test('a null character, which D-Bus refuses, is sent as U+FFFD', () async {
+      await n.show(
+        const AppNotice(id: 'a', title: 'a\u0000b', body: 'c\u0000d'),
+      );
+      expect(bus.sent.single.title, 'a\uFFFDb');
+      expect(bus.sent.single.body, 'c\uFFFDd');
+    });
+
     test('withdraw of unknown or already withdrawn id does nothing', () async {
       n.withdraw('missing');
       await n.show(const AppNotice(id: 'a', title: 'one'));
