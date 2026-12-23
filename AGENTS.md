@@ -786,7 +786,8 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
   not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches
   `caney-load` on the `window` with `detail` `script`, `engine`, `app` or `failed`; the splash's `data-text-script`, `data-text-engine` and
-  `data-text-app` attributes are the words shown at each (the block's own text before the first).
+  `data-text-app` attributes are the words shown at each; where a stage has none, the text that is
+  there stays, the page's own included if it set another language meanwhile.
 - **Slow and failed.** On `failed` the splash sets `data-state="failed"` and shows the words of `data-text-failed` ("The app could not start.")
   in its live region, drops the bar and shows a button with the words of `data-text-reload` ("Reload") that loads the page again; the
   button takes the keyboard's focus only if nothing else of the page has it. When nothing has arrived for `data-slow-seconds` (20 by
@@ -794,7 +795,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   `data-text-slow` ("The app is taking longer than usual to start.") and the same button; the bar stays, and both go, with the stage's
   words back, when the start goes on. Slow is not a failure and stops nothing. `caney_splash.js` makes the button
   (`.caney-splash-reload`); the words are the app's attributes, plain English where it gives none. Measured with
-  `tool/browser_test/start_failure.mjs` (15 cases) in Chrome 159, Edge 159 and Firefox 162.0.2: a missing CanvasKit file fails the start
+  `tool/browser_test/start_failure.mjs` (16 cases) in Chrome 159, Edge 159 and Firefox 162.0.2: a missing CanvasKit file fails the start
   and the splash says so; a missing or held-back `main.dart.js` is only slow; another script's unhandled rejection or error shows
   nothing. Not measured: WebGL refused, `main()` throwing before the first frame.
 - **Engine files.** The bootstrap gives the loader and `initializeEngine` `canvasKitBaseUrl` = `canvaskit/` and `fontFallbackBaseUrl` =

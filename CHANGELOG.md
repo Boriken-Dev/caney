@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `ShortcutTable.bindings(leaveTo:)`: no shortcut of the table fires while the focused widget keeps its keys.
   - `ShellNotices` and `NoticeView`: one queue of short notices, one at a time, announced to screen readers, held while the pointer or the focus is on one, longer with an action. How long one stays goes by its kind (`durations`); an error stays until it is dismissed, and the card shows how many wait. `ShellNoticesScope` and `ShellNotices.of` give each window its queue; two views over one queue are an assertion.
 
+- `openLinkWhen` that answers false at once drops what the address comes to, so an address that then fails is no unhandled error. The splash leaves the words the page set meanwhile at a stage that has none of its own.
 - `AppWindows.attended`, a `ValueListenable<bool>`: whether any window of the app, the main one included, has the keyboard focus.
 - `package:caney/window_files.dart` (also in `caney.dart`): files and links from any window.
   - `FileDropArea` and `FilePasteArea` take files dropped or pasted in the document of the window they are drawn in and look it up again when they
