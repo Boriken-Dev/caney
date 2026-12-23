@@ -2,7 +2,8 @@
 // open windows, click links, start downloads and open file choosers from the click): two text fields, a counter and two buttons in the page's own view, and the same
 // panel in each window the "open" button opens, which is another view of this one app. What the person does in a view (typing,
 // composing, keys, focus, close) is read back through `window.probeState()`. With `?files` it draws `files_page.dart`, and with `?shell`
-// `shell_page.dart` (a frame whose panel goes out to a window and back, driven by `shell_frame.mjs`).
+// `shell_page.dart` (a frame whose panel goes out to a window and back, driven by `shell_frame.mjs`), and with `?notify`
+// `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`).
 //
 //   flutter build web --release --no-web-resources-cdn
 import 'dart:async';
@@ -19,6 +20,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import 'files_page.dart';
+import 'notify_page.dart';
 import 'shell_page.dart';
 
 /// One view's widgets, kept by view id so `probeState()` reads them while they are alive.
@@ -481,6 +483,7 @@ final class _PanelState extends State<_Panel> {
       ),
     );
     if (filesMode) return filesPanel(context, _open);
+    if (notifyMode) return notifyPanel(context, _open, _windows!);
     if (_callsMode) {
       return ColoredBox(
         color: const Color(0xFFFFFFFF),

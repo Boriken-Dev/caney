@@ -273,6 +273,11 @@ class Browser {
     await this.root.call("Browser.grantPermissions", { origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   }
 
+  /** Sets the notification permission of the page at [origin] to "granted", "denied" or "prompt" (not asked), as the browser's settings would. */
+  async setNotifications(origin, state) {
+    await this.root.call("Browser.setPermission", { permission: { name: "notifications" }, setting: state, origin });
+  }
+
   async window(page) {
     return (await this.root.call("Browser.getWindowForTarget", { targetId: page.id })).windowId;
   }
