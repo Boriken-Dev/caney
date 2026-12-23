@@ -16,7 +16,8 @@ final _layout = ShellLayout()..setPanelOpen(PanelSlot.right, true);
 BuildContext? _inFrame;
 
 /// The panel's field in each view it is drawn in, by view id.
-final _fields = <int, ({TextEditingController text, FocusNode focus, GlobalKey key})>{};
+final _fields =
+    <int, ({TextEditingController text, FocusNode focus, GlobalKey key})>{};
 
 /// The page's app: a frame of two sections and a right panel that holds a field.
 Widget shellPage() {

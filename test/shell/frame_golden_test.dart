@@ -2,7 +2,6 @@
 // (Ahem), so the pictures show layout and colour, not letterforms. Regenerate with
 // `flutter test test/shell/frame_golden_test.dart --update-goldens`.
 import 'package:caney/caney.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -205,8 +204,9 @@ Future<void> _scene(WidgetTester tester, double width, ThemeMode mode) async {
   // cover the frame, so they stay closed.
   if (width >= 1000) layout.setPanelOpen(PanelSlot.bottom, true);
   if (width >= 1200) layout.setPanelOpen(PanelSlot.right, true);
-  if (width < 1200)
+  if (width < 1200) {
     layout.setPanelPlacement(PanelSlot.bottom, PanelPlacement.side);
+  }
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
