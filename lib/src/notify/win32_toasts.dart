@@ -4,6 +4,8 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import '../main_view.dart';
+import 'toast_state.dart';
 import 'windows_notifier.dart';
 
 // Windows' toasts through the Windows Runtime over dart:ffi, with no plug-in.
@@ -128,6 +130,28 @@ final _setVariable = _kernel32
       Int32 Function(Pointer<Uint16>, Pointer<Uint16>),
       int Function(Pointer<Uint16>, Pointer<Uint16>)
     >('SetEnvironmentVariableW');
+final _currentProcessId = _kernel32
+    .lookupFunction<Uint32 Function(), int Function()>('GetCurrentProcessId');
+final _currentProcess = _kernel32.lookupFunction<_P Function(), _P Function()>(
+  'GetCurrentProcess',
+);
+final _processTimes = _kernel32
+    .lookupFunction<
+      Int32 Function(
+        _P,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+      ),
+      int Function(
+        _P,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+        Pointer<Uint64>,
+      )
+    >('GetProcessTimes');
 final _windowThread = _user32
     .lookupFunction<
       Uint32 Function(_P, Pointer<Uint32>),
@@ -187,7 +211,35 @@ const _iidXmlDocumentIo = '6cd0e74e-ee65-4489-9ebf-ca43e87ba637';
 const _iidActivated = 'ab54de2d-97d9-5528-b6ad-105afe156530';
 
 /// The process's environment variable that names the click delegate and its proxy, for the isolate after a hot restart.
+///
+/// It holds addresses of this process, and a process this one starts inherits it: so it begins with this process's id and creation
+/// time (ids are used again), and a value that names another process is not read.
 const toastHandlerVariable = 'CANEY_TOAST_HANDLER';
+
+/// This process, as [toastHandlerVariable] names it: its id and its creation time, in hexadecimal.
+String processStamp() => _using((arena) {
+  final times = arena.zeroed<Uint64>(32);
+  final got = _processTimes(
+    _currentProcess(),
+    times,
+    times + 1,
+    times + 2,
+    times + 3,
+  );
+  final created = got == 0 ? 0 : times.value;
+  return '${_currentProcessId().toRadixString(16)} ${created.toRadixString(16)}';
+});
+
+/// The delegate and its proxy that [value] of [toastHandlerVariable] names, when it names this process ([stamp]); null otherwise.
+({int delegate, int proxy})? readHandlerVariable(String? value, String stamp) {
+  final parts = value?.split(' ');
+  if (parts == null || parts.length != 4) return null;
+  if ('${parts[0]} ${parts[1]}' != stamp) return null;
+  final delegate = int.tryParse(parts[2], radix: 16);
+  final proxy = int.tryParse(parts[3], radix: 16);
+  if (delegate == null || delegate == 0 || proxy == null) return null;
+  return (delegate: delegate, proxy: proxy);
+}
 
 /// The key Windows knows an application id by, under `HKEY_CURRENT_USER`.
 String appIdKey(String appId) => r'Software\Classes\AppUserModelId\' + appId;
@@ -472,11 +524,22 @@ String? _variable(String name) => _using((arena) {
 void _setVariableTo(String name, String value) =>
     _using((arena) => _setVariable(arena.wide(name), arena.wide(value)));
 
+// The top-level window of the main view: the one the app made in Dart, else, of the views with a window, the one with the lowest id
+// (the runner's own, view 0, where it made one; with none the engine still names a view 0 to Dart, with no window behind it).
 int _mainWindow() {
   final engine = PlatformDispatcher.instance.engineId;
   final topLevelOf = _topLevelOf;
   if (engine == null || topLevelOf == null) return 0;
-  return topLevelOf(engine, 0).address;
+  final views = [
+    ?dartMainView,
+    ...[for (final view in PlatformDispatcher.instance.views) view.viewId]
+      ..sort(),
+  ];
+  for (final view in views) {
+    final window = topLevelOf(engine, view).address;
+    if (window != 0) return window;
+  }
+  return 0;
 }
 
 void _report(Object error, StackTrace stack, String what) {
@@ -497,30 +560,25 @@ void _report(Object error, StackTrace stack, String what) {
 /// that is clicked meets live code, which does nothing with it.
 final class Win32Toasts implements ToastSystem {
   Win32Toasts._() {
-    final kept = _variable(toastHandlerVariable)?.split(' ');
-    if (kept != null && kept.length == 2) {
-      final delegate = int.tryParse(kept[0], radix: 16);
-      final proxy = int.tryParse(kept[1], radix: 16);
-      if (delegate != null && delegate != 0) {
-        Pointer<_P>.fromAddress(delegate).value = _vtable.cast();
-        if (proxy != null && proxy != 0) {
-          _delegate = delegate;
-          _proxy = proxy;
-        }
+    final kept = readHandlerVariable(_variable(toastHandlerVariable), _stamp);
+    if (kept != null) {
+      Pointer<_P>.fromAddress(kept.delegate).value = _vtable.cast();
+      if (kept.proxy != 0) {
+        _delegate = kept.delegate;
+        _proxy = kept.proxy;
       }
     }
   }
+
+  final _stamp = processStamp();
 
   /// This isolate's.
   static final instance = Win32Toasts._();
 
   int _proxy = 0;
-  late final String? _why = _prepare();
+  late final _readiness = ToastReadiness(_mainWindow, _prepare);
   final _notifiers = <String, int>{};
-  // The toasts shown, by the address of their IUnknown: what their click calls.
-  final _clicks = <int, VoidCallback>{};
-  // Clicks that came before their toast's show had ended here.
-  final _early = <int>[];
+  final _clicks = ToastClicks();
   // The toasts shown, by the same address: the objects.
   final _toasts = <int, int>{};
 
@@ -568,13 +626,7 @@ final class Win32Toasts implements ToastSystem {
       if (sender == nullptr) return _sOk;
       final identity = _using((arena) => _query(arena, sender, _iidUnknown))
           .address;
-      final click = instance._clicks[identity];
-      if (click != null) {
-        click();
-      } else {
-        final early = instance._early..add(identity);
-        if (early.length > 16) early.removeAt(0);
-      }
+      instance._clicks.clicked(identity);
     } catch (error, stack) {
       _report(error, stack, 'while a notice was clicked');
     }
@@ -588,11 +640,16 @@ final class Win32Toasts implements ToastSystem {
         '${h(8)}${h(9)}-${[for (var at = 10; at < 16; at++) h(at)].join()}';
   }
 
-  String? _prepare() {
-    final window = _mainWindow();
-    if (window == 0) {
-      return 'The app has no window of Flutter\'s for a clicked notice to bring to the front.';
-    }
+  ({String? reason, bool lasts}) _prepare(int window) {
+    final reason = _prepareWith(window);
+    return (reason: reason, lasts: !_mayPass);
+  }
+
+  // Whether the last reason of [_prepareWith] may pass: COM's calls that make the click's proxy.
+  bool _mayPass = false;
+
+  String? _prepareWith(int window) {
+    _mayPass = false;
     if (_windowThread(Pointer.fromAddress(window), nullptr) !=
         _currentThread()) {
       return 'Flutter runs Dart on another thread than the window\'s, where a click on a notice could not reach it.';
@@ -625,6 +682,7 @@ final class Win32Toasts implements ToastSystem {
       final cookie = arena.zeroed<_P>(8);
       final kept = _keepMta(cookie);
       if (kept < 0) {
+        _mayPass = true;
         return 'COM\'s multithreaded apartment could not be kept (0x${(kept & 0xFFFFFFFF).toRadixString(16)}).';
       }
       final delegate = _zeroed(8).cast<_P>();
@@ -636,12 +694,14 @@ final class Win32Toasts implements ToastSystem {
         stream,
       );
       if (marshalled < 0) {
+        _free(delegate.cast());
+        _mayPass = true;
         return 'The click of a notice could not be marshalled (0x${(marshalled & 0xFFFFFFFF).toRadixString(16)}).';
       }
       _pendingStream = stream.value.address;
       _setVariableTo(
         toastHandlerVariable,
-        '${delegate.address.toRadixString(16)} 0',
+        '$_stamp ${delegate.address.toRadixString(16)} 0',
       );
       _delegate = delegate.address;
       return null;
@@ -667,13 +727,13 @@ final class Win32Toasts implements ToastSystem {
     _proxy = made.proxy;
     _setVariableTo(
       toastHandlerVariable,
-      '${_delegate.toRadixString(16)} ${_proxy.toRadixString(16)}',
+      '$_stamp ${_delegate.toRadixString(16)} ${_proxy.toRadixString(16)}',
     );
     return _proxy;
   }
 
   @override
-  String? get unavailable => _why;
+  String? get unavailable => _readiness.reason;
 
   @override
   int setting(String appId) => _using((arena) {
@@ -749,7 +809,8 @@ final class Win32Toasts implements ToastSystem {
         }
       }
     });
-    _notifiers.remove(appId);
+    final notifier = _notifiers.remove(appId);
+    if (notifier != null) _release(Pointer.fromAddress(notifier));
   }
 
   @override
@@ -760,14 +821,18 @@ final class Win32Toasts implements ToastSystem {
     required String xml,
     required VoidCallback onActivated,
   }) async {
-    final proxy = await _proxyInMta();
-    final shown = await _showFromMta(appId, tag, group, xml, proxy);
-    if (shown.call case final call?) throw ToastFailure(call, shown.code);
-    final toast = _Win32Toast(this, shown.toast, shown.identity, shown.token);
-    _toasts[shown.identity] = shown.toast;
-    _clicks[shown.identity] = onActivated;
-    if (_early.remove(shown.identity)) onActivated();
-    return toast;
+    _clicks.begin();
+    try {
+      final proxy = await _proxyInMta();
+      final shown = await _showFromMta(appId, tag, group, xml, proxy);
+      if (shown.call case final call?) throw ToastFailure(call, shown.code);
+      final toast = _Win32Toast(this, shown.toast, shown.identity, shown.token);
+      _toasts[shown.identity] = shown.toast;
+      _clicks.shown(shown.identity, onActivated);
+      return toast;
+    } finally {
+      _clicks.end();
+    }
   }
 
   @override
@@ -838,6 +903,10 @@ final class Win32Toasts implements ToastSystem {
   @visibleForTesting
   List<int> get shownToasts => _toasts.values.toList();
 
+  /// The `ToastNotifier` kept for [appId], or 0.
+  @visibleForTesting
+  int notifierObject(String appId) => _notifiers[appId] ?? 0;
+
   @override
   void bringToFront() {
     final window = Pointer<Void>.fromAddress(_mainWindow());
@@ -860,7 +929,7 @@ final class _Win32Toast implements ShownToast {
   void release() {
     if (_released) return;
     _released = true;
-    _system._clicks.remove(_identity);
+    _system._clicks.forget(_identity);
     _system._toasts.remove(_identity);
     unawaited(_releaseFromMta(_toast, _token));
   }

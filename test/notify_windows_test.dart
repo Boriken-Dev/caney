@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:caney/notify.dart';
+import 'package:caney/src/notify/toast_state.dart';
+import 'package:caney/src/notify/win32_toasts.dart' show readHandlerVariable;
 import 'package:caney/src/notify/windows_notifier.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -353,6 +355,131 @@ void main() {
       WindowsNotifier.forgetWith(toasts, appName: 'App', appId: appId);
       WindowsNotifier.forgetWith(toasts, appName: 'My App');
       expect(toasts.calls, ['unregister:$appId', 'unregister:caney.MyApp']);
+    });
+  });
+
+  group('whether toasts can be shown', () {
+    test(
+      'no window yet is asked again; once there is one, the answer stays',
+      () {
+        var window = 0;
+        var prepared = 0;
+        final readiness = ToastReadiness(() => window, (window) {
+          prepared++;
+          return (reason: null, lasts: true);
+        });
+        expect(readiness.reason, ToastReadiness.noWindow);
+        expect(readiness.reason, ToastReadiness.noWindow);
+        window = 7;
+        expect(readiness.reason, isNull);
+        window = 0;
+        expect(readiness.reason, isNull);
+        expect(prepared, 1);
+      },
+    );
+
+    test(
+      'a reason that cannot change is kept, and nothing is prepared again',
+      () {
+        var window = 0;
+        var prepared = 0;
+        final readiness = ToastReadiness(() => window, (window) {
+          prepared++;
+          return (reason: 'another thread', lasts: true);
+        });
+        expect(readiness.reason, ToastReadiness.noWindow);
+        window = 7;
+        expect(readiness.reason, 'another thread');
+        expect(readiness.reason, 'another thread');
+        expect(prepared, 1);
+      },
+    );
+
+    test('a reason that may pass is asked again', () {
+      var prepared = 0;
+      final readiness = ToastReadiness(
+        () => 7,
+        (window) => ++prepared == 1
+            ? (reason: 'the proxy could not be made', lasts: false)
+            : (reason: null, lasts: true),
+      );
+      expect(readiness.reason, 'the proxy could not be made');
+      expect(readiness.reason, isNull);
+      expect(readiness.reason, isNull);
+      expect(prepared, 2);
+    });
+  });
+
+  group('the clicks of toasts', () {
+    test('a click that comes before its show ends is given when it ends', () {
+      final clicks = ToastClicks();
+      var clicked = 0;
+      clicks.begin();
+      clicks.clicked(1);
+      clicks.shown(1, () => clicked++);
+      clicks.end();
+      expect(clicked, 1);
+      clicks.clicked(1);
+      expect(clicked, 2);
+    });
+
+    test('a click on a toast let go, with no show under way, is dropped', () {
+      final clicks = ToastClicks();
+      var first = 0, second = 0;
+      clicks.begin();
+      clicks.shown(1, () => first++);
+      clicks.end();
+      clicks.forget(1);
+      clicks.clicked(1);
+      // The address of the toast let go names a new toast.
+      clicks.begin();
+      clicks.shown(1, () => second++);
+      clicks.end();
+      expect((first, second), (0, 0));
+    });
+
+    test(
+      'what is left of early clicks is dropped when no show is under way',
+      () {
+        final clicks = ToastClicks();
+        var shown = 0;
+        clicks.begin();
+        clicks.clicked(2);
+        clicks.shown(1, () {});
+        clicks.end();
+        clicks.begin();
+        clicks.shown(2, () => shown++);
+        clicks.end();
+        expect(shown, 0);
+      },
+    );
+  });
+
+  group('the handover of the click delegate', () {
+    test('is read only when it names this very process', () {
+      const stamp = '1a2c 1dc5f0e9a3b4c00';
+      expect(readHandlerVariable('$stamp 7ff0 8ff0', stamp), (
+        delegate: 0x7ff0,
+        proxy: 0x8ff0,
+      ));
+      expect(readHandlerVariable('$stamp 7ff0 0', stamp), (
+        delegate: 0x7ff0,
+        proxy: 0,
+      ));
+      // Another process: its id, or the same id with another creation time.
+      expect(
+        readHandlerVariable('1a2d 1dc5f0e9a3b4c00 7ff0 8ff0', stamp),
+        isNull,
+      );
+      expect(
+        readHandlerVariable('1a2c 1dc5f0e9a3b4c01 7ff0 8ff0', stamp),
+        isNull,
+      );
+      // Without a stamp, or not a handover at all.
+      expect(readHandlerVariable('7ff0 8ff0', stamp), isNull);
+      expect(readHandlerVariable(null, stamp), isNull);
+      expect(readHandlerVariable('$stamp 0 8ff0', stamp), isNull);
+      expect(readHandlerVariable('$stamp x 8ff0', stamp), isNull);
     });
   });
 
