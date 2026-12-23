@@ -6,12 +6,14 @@
 // - `heard.txt`, a line for each thing heard as it happens: what `heard` gets (`view 1 inner over true`), the pointer's point
 //   (`view 1 hover 12.0 40.0`), each file given (`file /path size 3 dir false`), a picture's first bytes, a field's text;
 // - `commands.txt`, read every 50 ms, a command a line: `open`, `close V`, `close-on-drop V`, `areas V on|off`, `text V`,
-//   `clear V`, `pictures`, `report`, `quit`.
+//   `clear V`, `pictures`, `report`, `quit`, and `notify ID` (shows a notice: `notice ID shown true`, then `opened ID` for each
+//   time `AppNotifier.opened` gives it).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:caney/caney.dart' show WindowFile, AppWindowHandle;
+import 'package:caney/caney.dart' show AppWindowHandle, WindowFile;
+import 'package:caney/notify.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -25,6 +27,7 @@ var _pastedSent = 0;
 var _commandsRead = 0;
 AppWindowHandle? _second;
 int? _mainView;
+AppNotifier? _notifier;
 
 int? get _secondView => _second == null
     ? null
@@ -93,6 +96,21 @@ Future<void> _pictures() async {
   _write('pictures done');
 }
 
+Future<void> _notify(String id) async {
+  final notifier = _notifier ??= () {
+    final made = AppNotifier(
+      appName: 'caney desktop test',
+      appId: 'dev.caney.caney_desktop_test',
+    );
+    made.opened.listen((opened) => _write('opened $opened'));
+    return made;
+  }();
+  final shown = await notifier.show(
+    AppNotice(id: id, title: 'notice $id', body: 'from the check'),
+  );
+  _write('notice $id shown $shown${shown ? '' : ' ${notifier.lastProblem}'}');
+}
+
 void _command(String line) {
   final words = line.split(' ');
   final view = words.length > 1 ? int.tryParse(words[1]) : null;
@@ -116,11 +134,9 @@ void _command(String line) {
         }
       };
     case 'areas':
-      withoutAreas.value =
-          words[2] == 'off'
-                ? {...withoutAreas.value, view!}
-                : {...withoutAreas.value}
-            ..remove(view);
+      withoutAreas.value = words[2] == 'off'
+          ? {...withoutAreas.value, view!}
+          : ({...withoutAreas.value}..remove(view));
       _write('areas $view ${words[2]}');
     case 'text':
       _write('text $view ${jsonEncode(panels[view]?.text.text)}');
@@ -135,8 +151,11 @@ void _command(String line) {
         _write('reported');
       });
       WidgetsBinding.instance.scheduleFrame();
+    case 'notify':
+      unawaited(_notify(words[1]));
     case 'quit':
       _write('quitting');
+      _notifier?.dispose();
       unawaited(SystemNavigator.pop());
   }
 }

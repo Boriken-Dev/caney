@@ -1,18 +1,32 @@
-// A GTK 3 window that offers what check_linux.sh gives it, as another program does: a drag that begins when the pointer is pressed
-// in it and moved, or the clipboard, taken at the first press in it (Wayland gives the clipboard only after an input event).
+// A GTK 3 window that offers files as another program does, told what to offer by commands on its input, one a line:
+//
+//   drag [--actions copy|move|copy,move] TARGET=FILE...   a drag that begins when the pointer is pressed in the window and moved
+//   clipboard TARGET=FILE...                              the clipboard: on X11 at once, on Wayland at the next press in the
+//                                                         window (Wayland gives the clipboard only after an input event)
+//   token                                                 an activation token from the compositor for its last press, as a
+//                                                         notification server gets one: "token TOKEN", or "token none"
+//
+// Each TARGET is offered with the bytes of its FILE, read when the command comes. One process serves a whole run: in a headless
+// sway an X11 window mapped after another X11 client ended may get no press at all.
 //
 //   cc -o caney-source source.c $(pkg-config --cflags --libs gtk+-3.0)
-//   caney-source drag|clipboard [--actions copy|move|copy,move] TARGET=FILE...
+//   caney-source TITLE
 //
-// Each TARGET is offered with the bytes of its FILE. It prints, one a line: "shown" once its window is drawn, and "get TARGET",
-// "end", "failed N" (drag) or "owned", "get TARGET", "cleared" (clipboard) as GTK tells them.
+// It prints, one a line: "shown" once its window is drawn, "offered" after each command, "pressed" for each press of a button in
+// it, and "get TARGET", "end", "failed N"
+// (drag) or "owned", "get TARGET", "cleared" (clipboard) as GTK tells them.
 #include <gtk/gtk.h>
+#ifdef GDK_WINDOWING_X11
+#include <gdk/gdkx.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
 static int count;
 static GtkTargetEntry *entries;
 static GBytes **contents;
+static gboolean clipboard_mode;
+static GtkWidget *box;
 
 static void say(const char *what, const char *detail) {
   printf(detail == NULL ? "%s\n" : "%s %s\n", what, detail);
@@ -47,13 +61,19 @@ static void clipboard_get(GtkClipboard *clipboard, GtkSelectionData *selection, 
 
 static void clipboard_clear(GtkClipboard *clipboard, gpointer data) { say("cleared", NULL); }
 
-static gboolean pressed(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+static void own(void) {
   GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   if (gtk_clipboard_set_with_data(clipboard, entries, count, clipboard_get, clipboard_clear, NULL)) {
     say("owned", NULL);
   } else {
     say("not owned", NULL);
   }
+}
+
+static gboolean pressed(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  say("pressed", NULL);
+  if (!clipboard_mode) return FALSE;
+  own();
   return TRUE;
 }
 
@@ -68,57 +88,109 @@ static gboolean drawn(GtkWidget *widget, cairo_t *cairo, gpointer data) {
   return FALSE;
 }
 
-int main(int argc, char **argv) {
-  gtk_init(&argc, &argv);
-  if (argc < 3) {
-    fprintf(stderr, "usage: caney-source drag|clipboard [--actions copy|move|copy,move] TARGET=FILE...\n");
-    return 2;
+static void forget(void) {
+  for (int at = 0; at < count; at++) {
+    g_free(entries[at].target);
+    g_bytes_unref(contents[at]);
   }
-  gboolean drag = strcmp(argv[1], "drag") == 0;
+  g_free(entries);
+  g_free(contents);
+  entries = NULL;
+  contents = NULL;
+  count = 0;
+}
+
+// Takes one command: what to offer from now on.
+static gboolean command(gchar *line) {
+  gchar **words = g_strsplit(g_strstrip(line), " ", -1);
+  int length = (int)g_strv_length(words);
+  if (length < 1) {
+    g_strfreev(words);
+    return FALSE;
+  }
+  if (strcmp(words[0], "token") == 0) {
+    GdkAppLaunchContext *context = gdk_display_get_app_launch_context(gdk_display_get_default());
+    char *token = g_app_launch_context_get_startup_notify_id(G_APP_LAUNCH_CONTEXT(context), NULL, NULL);
+    say("token", token != NULL && token[0] != '\0' ? token : "none");
+    g_free(token);
+    g_object_unref(context);
+    g_strfreev(words);
+    return TRUE;
+  }
+  gboolean drag = strcmp(words[0], "drag") == 0;
+  if (!drag && strcmp(words[0], "clipboard") != 0) {
+    fprintf(stderr, "unknown command: %s\n", words[0]);
+    g_strfreev(words);
+    return FALSE;
+  }
+  forget();
   GdkDragAction actions = GDK_ACTION_COPY;
-  entries = g_new0(GtkTargetEntry, argc);
-  contents = g_new0(GBytes *, argc);
-  for (int at = 2; at < argc; at++) {
-    if (strcmp(argv[at], "--actions") == 0 && at + 1 < argc) {
-      const char *given = argv[++at];
+  entries = g_new0(GtkTargetEntry, length);
+  contents = g_new0(GBytes *, length);
+  for (int at = 1; at < length; at++) {
+    if (strcmp(words[at], "--actions") == 0 && at + 1 < length) {
+      const char *given = words[++at];
       actions = (strstr(given, "copy") ? GDK_ACTION_COPY : 0) | (strstr(given, "move") ? GDK_ACTION_MOVE : 0);
       continue;
     }
-    char *equals = strchr(argv[at], '=');
-    if (equals == NULL) {
-      fprintf(stderr, "not TARGET=FILE: %s\n", argv[at]);
-      return 2;
-    }
+    // A target's name may hold '=' itself ("text/plain;charset=utf-8"): the file follows the last one.
+    char *equals = strrchr(words[at], '=');
     gchar *data = NULL;
-    gsize length = 0;
-    GError *error = NULL;
-    if (!g_file_get_contents(equals + 1, &data, &length, &error)) {
-      fprintf(stderr, "%s\n", error->message);
-      return 2;
+    gsize size = 0;
+    if (equals == NULL || !g_file_get_contents(equals + 1, &data, &size, NULL)) {
+      fprintf(stderr, "not TARGET=FILE: %s\n", words[at]);
+      continue;
     }
-    entries[count].target = g_strndup(argv[at], equals - argv[at]);
+    entries[count].target = g_strndup(words[at], equals - words[at]);
     entries[count].info = count;
-    contents[count] = g_bytes_new_take(data, length);
+    contents[count] = g_bytes_new_take(data, size);
     count++;
   }
+  g_strfreev(words);
+  clipboard_mode = !drag;
+  gtk_drag_source_unset(box);
+  if (drag) gtk_drag_source_set(box, GDK_BUTTON1_MASK, entries, count, actions);
+  say("offered", NULL);
+#ifdef GDK_WINDOWING_X11
+  // An X11 selection may be owned at any time; Wayland's only after an input event, so there it waits for a press.
+  if (clipboard_mode && GDK_IS_X11_DISPLAY(gdk_display_get_default())) own();
+#endif
+  return TRUE;
+}
 
+static gboolean input(GIOChannel *channel, GIOCondition condition, gpointer data) {
+  gchar *line = NULL;
+  GIOStatus status = g_io_channel_read_line(channel, &line, NULL, NULL, NULL);
+  if (status == G_IO_STATUS_EOF || status == G_IO_STATUS_ERROR) {
+    gtk_main_quit();
+    return FALSE;
+  }
+  if (line != NULL) command(line);
+  g_free(line);
+  return TRUE;
+}
+
+int main(int argc, char **argv) {
+  gtk_init(&argc, &argv);
+  if (argc < 2) {
+    fprintf(stderr, "usage: caney-source TITLE\n");
+    return 2;
+  }
   GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-  gtk_window_set_title(GTK_WINDOW(window), "caney-source");
+  gtk_window_set_title(GTK_WINDOW(window), argv[1]);
   gtk_window_set_default_size(GTK_WINDOW(window), 240, 200);
   g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
-  GtkWidget *box = gtk_event_box_new();
+  box = gtk_event_box_new();
   gtk_widget_set_app_paintable(box, TRUE);
   g_signal_connect(box, "draw", G_CALLBACK(drawn), NULL);
-  if (drag) {
-    gtk_drag_source_set(box, GDK_BUTTON1_MASK, entries, count, actions);
-    g_signal_connect(box, "drag-data-get", G_CALLBACK(drag_get), NULL);
-    g_signal_connect(box, "drag-end", G_CALLBACK(drag_end), NULL);
-    g_signal_connect(box, "drag-failed", G_CALLBACK(drag_failed), NULL);
-  } else {
-    g_signal_connect(box, "button-press-event", G_CALLBACK(pressed), NULL);
-  }
+  g_signal_connect(box, "drag-data-get", G_CALLBACK(drag_get), NULL);
+  g_signal_connect(box, "drag-end", G_CALLBACK(drag_end), NULL);
+  g_signal_connect(box, "drag-failed", G_CALLBACK(drag_failed), NULL);
+  g_signal_connect(box, "button-press-event", G_CALLBACK(pressed), NULL);
   gtk_container_add(GTK_CONTAINER(window), box);
   gtk_widget_show_all(window);
+  GIOChannel *channel = g_io_channel_unix_new(0);
+  g_io_add_watch(channel, G_IO_IN | G_IO_HUP | G_IO_ERR, input, NULL);
   gtk_main();
   return 0;
 }
