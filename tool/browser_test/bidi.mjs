@@ -110,6 +110,16 @@ class Page {
     await this.send("browsingContext.navigate", { context: this.id, url, wait: "none" });
   }
 
+  /** The browser's back ([delta] -1) or forward (1) through the page's history entries, as its buttons go. */
+  async history(delta) {
+    await this.send("browsingContext.traverseHistory", { context: this.id, delta });
+  }
+
+  /** The browser's reload. */
+  async reload() {
+    await this.send("browsingContext.reload", { context: this.id, wait: "none" });
+  }
+
   async front() {
     await this.send("browsingContext.activate", { context: this.id });
   }
