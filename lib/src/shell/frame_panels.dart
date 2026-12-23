@@ -227,8 +227,9 @@ class PanelWindow extends StatefulWidget {
   /// The frame's notices, whose times the window's own queue keeps.
   final ShellNotices Function() notices;
 
-  /// The key the body keeps its state by between the frame and the window.
-  final GlobalKey bodyKey;
+  /// The key the body keeps its state by between the frame and the window, or null while the body is
+  /// still in the frame.
+  final GlobalKey? Function() bodyKey;
   final VoidCallback onBack;
 
   @override
@@ -331,10 +332,13 @@ class _PanelWindowState extends State<PanelWindow> {
             ),
             Divider(height: 1, color: tokens.border),
             Expanded(
-              child: KeyedSubtree(
-                key: widget.bodyKey,
-                child: Moved(child: Builder(builder: panel.body)),
-              ),
+              child: switch (widget.bodyKey()) {
+                final key? => KeyedSubtree(
+                  key: key,
+                  child: Moved(child: Builder(builder: panel.body)),
+                ),
+                null => const SizedBox.expand(),
+              },
             ),
             NoticeView(notices: _notices),
           ],

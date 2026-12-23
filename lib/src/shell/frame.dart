@@ -267,6 +267,9 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   // Panels out in a window, and the placement each had before it went.
   final _out = <_PanelId, AppWindowHandle>{};
   final _before = <_PanelId, PanelPlacement?>{};
+  // Panels whose window is open and whose body is still in the frame, for the one frame in which what
+  // a field of it has in the frame's overlay goes.
+  final _leaving = <_PanelId>{};
   // Panels that were shown and stay built.
   final _keptPanels = <_PanelId>{};
   final _wasOpen = <PanelSlot, bool>{};
@@ -355,6 +358,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       final pinned = _layout.panelPlacement(id.slot);
       if (open && pinned == PanelPlacement.window) continue;
       _out.remove(id);
+      _leaving.remove(id);
+      _letGo(id);
       final before = _before.remove(id);
       window.close();
       if (!open && pinned == PanelPlacement.window) {
@@ -528,7 +533,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
           changes: _windowChanges,
           wrap: () => widget.wrapWindow,
           notices: () => _notices,
-          bodyKey: _bodyKey(id),
+          bodyKey: () => _leaving.contains(id) ? null : _bodyKey(id),
           onBack: () => _out[id]?.close(),
         ),
         onClosed: () => _windowGone(id, opened),
@@ -546,9 +551,30 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       ..setPanelPlacement(slot, PanelPlacement.window)
       ..setPanelOpen(slot, true);
     _out[id] = opened;
+    _leaving.add(id);
+    _letGo(id);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_leaving.remove(id) || !mounted) return;
+      setState(() {});
+      _windowChanges.value++;
+    });
     // With another section's panel of this slot out already, what was pinned before that one.
     _before[id] = pinned == PanelPlacement.window ? _beforeOf(slot) : pinned;
     setState(() {});
+  }
+
+  /// Takes the focus from the body of the panel [id] before it moves to another view: the handles and the
+  /// menu a field of it has in this one's overlay are tied to where the field is, and go with the focus.
+  void _letGo(_PanelId id) {
+    final body = _bodyKeys[id]?.currentContext;
+    final focused = FocusManager.instance.primaryFocus;
+    if (body == null || focused?.context == null) return;
+    var inside = false;
+    focused!.context!.visitAncestorElements((each) {
+      inside = identical(each, body);
+      return !inside;
+    });
+    if (inside) focused.unfocus();
   }
 
   PanelPlacement? _beforeOf(PanelSlot slot) {
@@ -561,6 +587,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   void _windowGone(_PanelId id, AppWindowHandle? window) {
     if (window == null || !identical(_out[id], window)) return;
     _out.remove(id);
+    _leaving.remove(id);
+    if (mounted) _letGo(id);
     final before = _before.remove(id);
     if (!mounted) return;
     // The placement is the slot's: it stays `window` while another section's panel is out.
@@ -574,6 +602,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   void place(PanelSlot slot, PanelPlacement? placement) {
     final id = _idOf(slot);
     final window = _out.remove(id);
+    _leaving.remove(id);
+    if (window != null) _letGo(id);
     _before.remove(id);
     window?.close();
     _layout.setPanelPlacement(slot, placement);
@@ -743,8 +773,10 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       ..removeWhere(
         (id) =>
             _gone(id) ||
-            _out.containsKey(id) ||
-            (!drawn.contains(id) && !_panelOf(id)!.keep),
+            (_out.containsKey(id) && !_leaving.contains(id)) ||
+            (!drawn.contains(id) &&
+                !_leaving.contains(id) &&
+                !_panelOf(id)!.keep),
       );
     _bodyKeys.removeWhere(
       (id, _) => !_keptPanels.contains(id) && !_out.containsKey(id),
