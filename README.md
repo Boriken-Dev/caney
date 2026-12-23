@@ -95,7 +95,7 @@ void openRun(BuildContext context, String id) {
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
 | `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser, Windows and macOS; nothing on Linux) |
 | `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | Ask for files, open a link (also one that comes later), save a file, from the window of a click |
-| `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web and Windows; `unavailable` elsewhere) |
+| `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web, Windows, and Linux over `dbus`; `unavailable` elsewhere) |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
 | `LookTokens`, `checkContrast` | The semantic colours and sizes a shell, widgets and an app's theme share, from a `ColorScheme` or the theme's own; a test of their 4.5:1 contrast |
 | `AppSection`, `SectionGroup`, `SectionRail` | The sections of an app and the rail that chooses between them: icon or labelled, groups, foot entries, badges, keys, a scrolling list |
@@ -197,8 +197,9 @@ On the web a notice is the page's own `Notification`: it shows while the page is
 page is closed. On Windows it is a toast under the app's own application id, registered in the current user's part of the registry at the
 first show, with no Start menu shortcut and no plug-in; a click restores and fronts the main window. A toast stays in the notification
 centre after the app ends, where nothing opens it, so dispose the notifier before the app exits. `AppNotifier.forget` takes the id away
-again. The words are on a lock screen, so they hold nothing the person did not ask to show. Other platforms answer `unavailable` for now.
-`AGENTS.md` has the rules.
+again. On Linux it talks to `org.freedesktop.Notifications` on the D-Bus session bus through the pure-Dart `dbus` package, honours server
+capabilities (`body`, `body-markup`, `actions`), and presents the main window over GTK 3 `dart:ffi` when clicked. The words are on a lock
+screen, so they hold nothing the person did not ask to show. Other platforms answer `unavailable` for now. `AGENTS.md` has the rules.
 
 ### Sign in
 
@@ -347,6 +348,8 @@ main window is minimized, and removes what the check's application id left in th
 and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts the debug app and checks it again;
 the general pasteboard is left alone. Where the Mac has no Metal device the app runs over a stand-in that draws nothing
 (`tool/desktop_test/macos_no_metal`), loaded into the test app alone.
+`tool/desktop_test/notify_linux_bus_test.dart` runs Linux notices against a stand-in `org.freedesktop.Notifications` server inside a
+private `dbus-run-session` (`tool/desktop_test/dbus_session.conf`).
 
 `docs/upstream/` holds the engine change that would make the shims in `lib/src/windows/web_views.dart` unnecessary, ready to send.
 
