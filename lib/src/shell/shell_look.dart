@@ -19,6 +19,11 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     this.iconRailWidth = 56,
     this.railWidth = 226,
     this.barHeight = 56,
+    this.selectedDecoration,
+    this.selectedIcon,
+    this.railPadding = const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+    this.rowHeight = 44,
+    this.rowGap = 4,
   });
 
   /// The shell's grounds from [look]: the rail and the bar on `surface`, the selected entry a wash
@@ -50,6 +55,21 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   /// The top bar's height.
   final double barHeight;
 
+  /// What the rail draws behind its selected entry in place of the fill [selected]: a border, a
+  /// gradient, a glow. The ink and the focus ring follow the corners of a [BoxDecoration], or of a
+  /// [ShapeDecoration] with a [RoundedRectangleBorder]. [onSelected] must read over it.
+  final Decoration? selectedDecoration;
+
+  /// The colour of the selected entry's icon in the rail; null: [onSelected].
+  final Color? selectedIcon;
+
+  /// Around the rail's entries, inside what scrolls. The entries at the foot take the sides alone.
+  final EdgeInsetsGeometry railPadding;
+
+  /// The least height of a rail entry (text enlarged by the person makes it taller), and the room
+  /// between two.
+  final double rowHeight, rowGap;
+
   @override
   ShellLook copyWith({
     Color? rail,
@@ -59,6 +79,11 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     double? iconRailWidth,
     double? railWidth,
     double? barHeight,
+    Decoration? selectedDecoration,
+    Color? selectedIcon,
+    EdgeInsetsGeometry? railPadding,
+    double? rowHeight,
+    double? rowGap,
   }) => ShellLook(
     rail: rail ?? this.rail,
     bar: bar ?? this.bar,
@@ -67,6 +92,11 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     iconRailWidth: iconRailWidth ?? this.iconRailWidth,
     railWidth: railWidth ?? this.railWidth,
     barHeight: barHeight ?? this.barHeight,
+    selectedDecoration: selectedDecoration ?? this.selectedDecoration,
+    selectedIcon: selectedIcon ?? this.selectedIcon,
+    railPadding: railPadding ?? this.railPadding,
+    rowHeight: rowHeight ?? this.rowHeight,
+    rowGap: rowGap ?? this.rowGap,
   );
 
   @override
@@ -80,6 +110,21 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       iconRailWidth: lerpDouble(iconRailWidth, other.iconRailWidth, t)!,
       railWidth: lerpDouble(railWidth, other.railWidth, t)!,
       barHeight: lerpDouble(barHeight, other.barHeight, t)!,
+      selectedDecoration: Decoration.lerp(
+        selectedDecoration,
+        other.selectedDecoration,
+        t,
+      ),
+      selectedIcon: selectedIcon == null && other.selectedIcon == null
+          ? null
+          : Color.lerp(
+              selectedIcon ?? onSelected,
+              other.selectedIcon ?? other.onSelected,
+              t,
+            ),
+      railPadding: EdgeInsetsGeometry.lerp(railPadding, other.railPadding, t)!,
+      rowHeight: lerpDouble(rowHeight, other.rowHeight, t)!,
+      rowGap: lerpDouble(rowGap, other.rowGap, t)!,
     );
   }
 
@@ -92,7 +137,12 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       other.onSelected == onSelected &&
       other.iconRailWidth == iconRailWidth &&
       other.railWidth == railWidth &&
-      other.barHeight == barHeight;
+      other.barHeight == barHeight &&
+      other.selectedDecoration == selectedDecoration &&
+      other.selectedIcon == selectedIcon &&
+      other.railPadding == railPadding &&
+      other.rowHeight == rowHeight &&
+      other.rowGap == rowGap;
 
   @override
   int get hashCode => Object.hash(
@@ -103,5 +153,10 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     iconRailWidth,
     railWidth,
     barHeight,
+    selectedDecoration,
+    selectedIcon,
+    railPadding,
+    rowHeight,
+    rowGap,
   );
 }

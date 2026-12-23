@@ -280,7 +280,9 @@ screen of the window here.
 
 ```dart
 final class ShellLook extends ThemeExtension<ShellLook> {
-  const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, railWidth = 226, barHeight = 56});
+  const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, railWidth = 226, barHeight = 56,
+      Decoration? selectedDecoration, Color? selectedIcon, EdgeInsetsGeometry railPadding = symmetric(horizontal: 6, vertical: 8),
+      double rowHeight = 44, rowGap = 4});
   factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: accent at 16% over surface; onSelected: text
   static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
 }
@@ -289,6 +291,11 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 ```
 
 - `selected` with `onSelected` over it reads at 4.5:1 for the seeds tested (light and dark). `ShellLook` has `copyWith`, `lerp` and value equality.
+- `selectedDecoration` replaces the flat `selected` behind the rail's selected entry (a border, a gradient, a glow; the ink and the focus ring take its
+  corners), and `selectedIcon` colours that entry's icon apart from its label. They are the rail's alone: `SideRow`, the palette and the phone bar keep
+  `selected`. A contrast check of `onSelected` over a decoration is the app's.
+- `rowHeight` is the least height of a rail entry and `rowGap` the room between two; `railPadding` is around what scrolls, and its sides around the
+  entries at the foot too. A glow is cut at the edge of the scrolling part, so give it `railPadding` as wide as its blur.
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
   `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `dismissNotice`, `noticeKind(kind)`,
@@ -314,7 +321,8 @@ class SectionRail extends StatefulWidget {
   only a `tooltip` given; labelled entries show the label (one line, ellipsis). A heading (`group.label`, upper case, a semantics header) stands where the group changes in the labelled rail; the icon rail has a
   divider there that a screen reader names. Entries with `atFoot` sit below the others, above `foot`. `head` and `foot` are the app's slots.
 - The entries above the foot are one scrolling column, built together, between `head` and the foot, which stay in place: fifty sections in a rail 400 high
-  scroll and nothing overflows. The rail needs a bounded height. The selected entry is brought into view when it changes.
+  scroll and nothing overflows. The rail needs a bounded height. The selected entry is brought into view when
+  it changes, by the least scroll that shows it whole; one in view does not move, and the first entry shows its heading too.
 - `badge` draws a count (`99+` above 99, nothing for 0) after the label, or on the icon's top end; the entry's semantics label adds `ShellWords.badge(count)`.
 - Keys: Up and Down move between entries, Home and End go to the first and last, Enter and Space choose. Tab stops only on the selected entry (the first
   when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is a button with `selected`.

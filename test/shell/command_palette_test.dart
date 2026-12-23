@@ -930,4 +930,39 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'the arrow keys scroll only for a row out of view, and the first shows its heading',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          SizedBox(
+            height: 300,
+            child: CommandPalette(
+              items: [
+                for (var i = 0; i < 30; i++)
+                  CommandItem(label: 'Item $i', group: 'Things', run: () {}),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final heading = find.textContaining(
+        RegExp('things', caseSensitive: false),
+      );
+      final start = tester.getTopLeft(heading);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(tester.getTopLeft(heading), start);
+      for (var i = 0; i < 28; i++) {
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await tester.pump();
+      expect(tester.getTopLeft(heading).dy, lessThan(0));
+      await _press(tester, LogicalKeyboardKey.arrowDown); // round to the first
+      await tester.pump();
+      expect(tester.getTopLeft(heading), start);
+    },
+  );
 }

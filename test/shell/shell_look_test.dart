@@ -120,6 +120,26 @@ void main() {
       expect(a.lerp(b, 0), a);
       expect(a.lerp(null, .5), a);
       expect(a.lerp(b, .5).railWidth, closeTo(263, .001));
+      final c = a.copyWith(
+        selectedDecoration: const BoxDecoration(color: Color(0xFF123456)),
+        selectedIcon: const Color(0xFF654321),
+        railPadding: const EdgeInsets.all(16),
+        rowHeight: 40,
+        rowGap: 0,
+      );
+      expect(c, isNot(a));
+      expect(c, c.copyWith());
+      expect(a.lerp(c, 1), c);
+      expect(a.lerp(c, .5).rowHeight, 42);
+      expect(
+        a.lerp(c, .5).railPadding,
+        const EdgeInsets.fromLTRB(11, 12, 11, 12),
+      );
+      expect(
+        a.lerp(c, .5).selectedIcon,
+        Color.lerp(a.onSelected, c.selectedIcon, .5),
+      );
+      expect(a.lerp(b, .5).selectedIcon, isNull);
     });
   });
 
