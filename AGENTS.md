@@ -291,7 +291,8 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 - `selected` with `onSelected` over it reads at 4.5:1 for the seeds tested (light and dark). `ShellLook` has `copyWith`, `lerp` and value equality.
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
-  `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `dismissNotice`, `noticeKind(kind)`.
+  `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `dismissNotice`, `noticeKind(kind)`,
+  `noticesWaiting(count)`.
 
 ### Sections and the rail
 
@@ -404,13 +405,16 @@ class ShellLayout extends ChangeNotifier {
 ### Command palette and shortcuts
 
 ```dart
-class CommandItem { const CommandItem({required String label, String? detail, IconData? icon, required VoidCallback run}); }
+class CommandItem {
+  const CommandItem({String? id, required String label, String? detail, IconData? icon, Widget? symbol, List<String> keywords = const [],
+      String? group, required VoidCallback run});   // symbol: drawn in place of icon; keywords: matched, never shown
+}
 typedef CommandSource = FutureOr<List<CommandItem>> Function(String query);
 class CommandPalette extends StatefulWidget {
-  const CommandPalette({List<CommandItem>? items, CommandSource? source, VoidCallback? onClose, int limit = 100});   // items or source
+  const CommandPalette({List<CommandItem>? items, CommandSource? source, Listenable? refresh, VoidCallback? onClose, int limit = 100});   // items or source
   static Key rowKey(int index);
 }
-Future<void> showCommandPalette(BuildContext context, {List<CommandItem>? items, CommandSource? source, int limit = 100});
+Future<void> showCommandPalette(BuildContext context, {List<CommandItem>? items, CommandSource? source, Listenable? refresh, int limit = 100});
 
 SingleActivator chord(LogicalKeyboardKey key, {bool shift = false, bool alt = false});   // Cmd on macOS, Ctrl elsewhere
 class ShortcutSpec { const ShortcutSpec({required String id, required String what, required String keys});
@@ -419,23 +423,28 @@ class ShortcutTable {
   ShortcutTable(Iterable<ShortcutSpec> specs, {Map<String, String> overrides = const {}});
   List<ShortcutSpec> get specs;  List<String> get rejected;
   SingleActivator? activator(String id);  String? keys(String id);  List<({String keys, String what})> get help;
-  Map<ShortcutActivator, VoidCallback> bindings(Map<String, VoidCallback> actions);
+  Map<ShortcutActivator, VoidCallback> bindings(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
   static SingleActivator? parse(String text);
 }
 ```
 
-- The palette's field takes the focus. Every word typed must be in a label or detail (any case); a label equal to the text comes first, then labels that begin with it, the rest in the
+- The palette's field takes the focus. Every word typed must be in a label, detail or keyword (any case); a label equal to the text comes first, then labels that begin with it, the rest in the
   given order. Up and Down choose (wrapping), the chosen row is brought into view and is `selected` to a screen reader; Enter (or the keyboard's done) runs it; Escape calls `onClose`. While an input method composes a word these keys are its own. A
   choice calls `onClose` first, then `run`. A `source` is asked for the empty query when the palette opens and for each query after; it may answer at once or later, and the palette shows
   "searching" (no rows, Enter does nothing) until it answers; an answer to a query that is no longer the latest is dropped, and one that fails shows `ShellWords.paletteFailed`. A line under the
   field is a live region with the count, "nothing matches", "searching" or the failure. `showCommandPalette` shows it in a dialog near the top, closed by Escape, a click outside or a choice.
+- `group` is a heading over its rows (a semantics header): rows with none come first, then each group in the order its first row comes. Up and Down pass over
+  headings, and a filter that empties a group leaves its heading out.
+- When `refresh` tells, the items are filtered again, or the source asked again, for the text as typed. The chosen row stays chosen while it is still there (by
+  `id`, else by label and group), else the first is; the rows stay on screen while the source is asked again, with no "searching" between.
 - Chord text is modifiers and a key joined by `+`: modifiers `Ctrl`/`Control`, `Cmd`/`Command`/`Meta`/`⌘`, `Shift`/`⇧`, `Alt`/`Option`, and `Mod` (Cmd on macOS, Ctrl elsewhere); keys are
   letters, digits, `, . / ` = -`, `Esc`, `Tab`, `Space`, `Enter`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `F1`..`F12`, in any case.
   `parse` is null for anything else. A default that is not a chord, or two specs with one id, is an assertion.
 - `overrides` map an id to chord text; a blank one is the default. One that is not a chord, names no spec or names a note is skipped, its id is in `rejected`, and the default stays. `keys` shows
   a default with `Mod` written as `⌘` or `Ctrl`, and an override as the person wrote it. A `note` is a line for the help sheet with no binding.
 - `bindings` is for a `CallbackShortcuts`: only the specs that have an action. Two specs with the same keys are bound once, to the later. A shortcut with no Ctrl, Cmd or Alt and a character key
-  (`J`, `Space`, `?`) does not fire while a text field has the focus, so typing is not taken; chords, `Esc` and function keys fire there.
+  (`J`, `Space`, `?`) does not fire while a text field has the focus, so typing is not taken; chords, `Esc` and function keys fire there. `leaveTo` is told the
+  context of the widget that has the focus; when it answers true, no shortcut of the table fires and the key goes on to that widget (a terminal that takes `Ctrl+K`).
 
 ### Notices
 
@@ -443,17 +452,26 @@ class ShortcutTable {
 enum NoticeKind { info, success, warning, error }
 class NoticeAction { const NoticeAction({required String label, required VoidCallback onPressed}); }
 class ShellNotices extends ChangeNotifier {
-  ShellNotices({Duration duration = const Duration(seconds: 5), Duration actionDuration = const Duration(seconds: 10)});
+  ShellNotices({Map<NoticeKind, Duration?> durations = defaultDurations, Duration actionDuration = const Duration(seconds: 10)});
+  static const Map<NoticeKind, Duration?> defaultDurations;   // 5 s for info, success and warning; error: null, it stays
+  static ShellNotices of(BuildContext context);   static ShellNotices? maybeOf(BuildContext context);   // the queue of the context's window
+  Duration? durationOf(ShellNotice notice);
   void show(String text, {NoticeKind kind = NoticeKind.info, NoticeAction? action});   void dismiss();
   ShellNotice? get current;  int get waiting;  bool held;   // set by NoticeView
 }
+class ShellNoticesScope extends InheritedWidget { const ShellNoticesScope({required ShellNotices notices, required Widget child}); }
 class NoticeView extends StatefulWidget { const NoticeView({required ShellNotices notices}); }
 ```
 
-- One queue, one notice at a time, in order. A notice stays `duration`, or `actionDuration` with an action; while the pointer or the focus is on it (`held`) it does not time out, and the
+- One queue, one notice at a time, in order. A notice stays as long as `durations` gives its kind, and at least `actionDuration` with an action; a kind given null,
+  or left out, stays until it is dismissed (an error, by default). The next notice waits behind one that stays, and the card shows how many wait
+  (`ShellWords.noticesWaiting`), so nothing is lost and nothing is drawn twice. While the pointer or the focus is on a notice (`held`) it does not time out, and the
   full time starts again when it is let go. The same notice (text, kind, action label) shown again right behind itself is not queued twice. An action runs and then dismisses its notice; the close
   button dismisses. `NoticeView` draws the current notice as a card at most 480 wide on `LookTokens.raised`, its icon in the kind's colour (`accent`, `success`, `warning`, `danger`); the text is a live
   region whose label is `ShellWords.noticeKind(kind)` and the text. The frame places it; it draws nothing when there is no notice.
+- A window shows its own notices: `ShellNotices.of(context)` finds the queue of the `ShellNoticesScope` above, which the frame gives its window and each window a
+  panel goes out to, each with its `NoticeView`, so a notice is shown and read out once, where the person is. Two `NoticeView`s over one queue at the end of a
+  frame are an assertion.
 - Tests: `flutter test test/shell`.
 
 ## Files and links

@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `ShellBreakpoints` and `ShellForm`: phone bar, drawer, icon rail or labelled rail for a width; neighbouring numbers may be equal and that step is then never answered.
   - `ShellLayout` over a `LayoutStore` (and `MemoryLayoutStore`): the section, each section's side width, collapse, item and scroll, each panel's open state, size and placement, as one JSON text written on a choice and at a drag's end, one write at a time. A text that is not a layout is ignored; sections may be unknown when it is read; a store that fails is told to `onError`.
   - `CommandPalette` and `showCommandPalette` over `CommandItem`s or an async source (a late answer to an old query is dropped), `ShortcutTable` and `ShortcutSpec` (overrides as chord text with bad ones named in `rejected`, `chord` is Cmd on macOS and Ctrl elsewhere, a letter shortcut does not fire while a field has the focus).
-  - `ShellNotices` and `NoticeView`: one queue of short notices, one at a time, announced to screen readers, held while the pointer or the focus is on one, longer with an action.
+  - `CommandItem` takes an `id`, a `symbol`, `keywords` (matched, never shown) and a `group` (a heading over its rows); `CommandPalette` and `showCommandPalette` take a `refresh` that asks the items or the source again, keeping the chosen row.
+  - `ShortcutTable.bindings(leaveTo:)`: no shortcut of the table fires while the focused widget keeps its keys.
+  - `ShellNotices` and `NoticeView`: one queue of short notices, one at a time, announced to screen readers, held while the pointer or the focus is on one, longer with an action. How long one stays goes by its kind (`durations`); an error stays until it is dismissed, and the card shows how many wait. `ShellNoticesScope` and `ShellNotices.of` give each window its queue; two views over one queue are an assertion.
 
 - `AppWindows.attended`, a `ValueListenable<bool>`: whether any window of the app, the main one included, has the keyboard focus.
 - `package:caney/window_files.dart` (also in `caney.dart`): files and links from any window.
