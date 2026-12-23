@@ -65,6 +65,33 @@ class MainWindow { const MainWindow({required Size size, required String title, 
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
+### The page's address
+
+```dart
+PlatformRouteInformationProvider pageRouteInformationProvider();   // for MaterialApp.router or a RouterConfig; dispose it with the app
+```
+
+- In a browser page whose windows are views (`caneyStart`) the engine has no implicit view and keeps no address: this provider keeps it
+  through the page's URL strategy (hash by default, the app's `usePathUrlStrategy()` or its own; a `<base href>` prefix works with the
+  path strategy). Everywhere else (a desktop, a phone, a page of one view) it is Flutter's own `PlatformRouteInformationProvider` at
+  `defaultRouteName`, so an app writes no platform test.
+- The first route is the address's, `/` for none. A navigation (`navigate`, or a new route) adds one history entry; a replacement
+  (`neglect`, or the same route: path, fragment and the query in any order) adds none. Back, forward and an address typed give the app
+  the route, and nothing is written in answer.
+- The router's `state` is kept as JSON text under `caneyRouteState` in the entry's `history.state` and given back on back, forward and a
+  reload. Other members of an object another script keeps there stay; a `history.state` that is not an object is left as it is, and that
+  entry keeps no router state.
+- A null strategy (the app turned addresses off): nothing is read or written; the routes stay in memory.
+- A navigation made in a browser window of the app writes the page's address; the window's own address does not change.
+- `dispose` lets go of the `popstate` listener. Nothing of the web reaches a desktop or phone build.
+- Not covered: `Navigator.pushNamed` without a `Router`. The engine writes the address only for its implicit view, so in a page of views a
+  `Navigator` of named routes changes nothing in the address and the first route is `/`.
+- Measured with `tool/browser_test/address.mjs` (the test app's address page; 13 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless: a link into the app, navigation, replacement, back, forward, a hash typed, a reload with the router's state beside another
+  script's, the path strategy under `/some/prefix/` with a reload, a navigation made in a pop-up, and the page in one view. Back, forward,
+  reload and the address typed are the driver's (`Page.navigateToHistoryEntry`, `browsingContext.traverseHistory`); clicks are the
+  browser's own pointer input. Not measured: Safari.
+
 ## Sign in
 
 `package:caney/sign_in.dart` (also in `caney.dart`): one sign-in screen for every product, over data and callbacks; it knows no routes.
