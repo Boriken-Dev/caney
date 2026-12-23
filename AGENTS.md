@@ -726,8 +726,9 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   clipboard is left alone; the keys, the reader's choice of format and the areas are the app's own. `check.ps1 -Clipboard` uses the system's
   clipboard, puts its text back, and stops before changing one that holds anything but text.
   `tool/desktop_test/restart.ps1` runs the app under `flutter run` (debug), restarts it three times by writing `R` to its input, and then
-  drops a file through each window's registered target and pastes in each window: 21 checks, exit code 0. The engine destroys the windows
-  made in Dart at a restart and the app opens its second window again at each start. Without any area the same run passes, so Flutter's
+  drops a file through each window's registered target and pastes in each window: 21 checks, exit code 0 (25 with the notices' own).
+  The engine destroys the windows made in Dart at a restart and the app opens its second window again at each start; with
+  `-DartMainWindow` the main window is one of them, made again by the app. Without any area the same run passes, so Flutter's
   windowing alone survives the restarts. With the finalizer left out the first restart ends the app with `0xC000041D`; with the takeover
   left out a drop after the restarts calls the earlier isolate's target and ends it with `0xC0000005`.
   Not measured: a drag with the mouse (`DoDragDrop` from Explorer), the system clipboard (the process that ran the script could not open
@@ -805,6 +806,10 @@ final class NotifyWhenAway {
   nothing. The toast is `ToastGeneric` with the title and body as text, escaped whatever they hold (markup, and what XML 1.0 cannot hold
   as U+FFFD), and `<audio silent="true"/>` for `silent`; `Tag` is the id (a hash of it past 64 characters), `Group` is `caney`, so one id
   replaces one toast; `withdraw` and `dispose` remove it from the notification history (`RemoveGroupedTagWithId`).
+  - **A toast outlives the app.** One the app did not withdraw stays in the notification centre after the process ends, and nothing
+    opens it then: no process hears its click, and caney registers no activator for the id to start one. So `dispose` the notifier
+    before the app exits (its toasts go with it). A later run's `withdraw` takes away only what that run showed; its `show` of the same
+    id replaces the toast, and `forget` takes every one of the id away.
   - `leave` is `ToastNotifier.Setting`, read each time: enabled, or no record yet (`ERROR_NOT_FOUND` before the first toast), is `given`;
     off for the app, off for every app, off by a policy and off by the manifest are `refused`, `lastProblem` naming which. `ask` puts no
     question and answers that. Windows tells no change, so listeners are told when an `ask` or a `show` finds one.
@@ -816,12 +821,19 @@ final class NotifyWhenAway {
     message loop, so the delegate's Dart runs on the window's thread; its HRESULT goes back to the caller. A click restores the main
     window when it is minimized, calls `SetForegroundWindow` (Windows may refuse it to a process without the foreground), takes the toast
     away and gives the id.
-  - `unavailable`, with the reason: no window of Flutter's (a test host), Dart on another thread than the window's (`GetWindowThreadProcessId`),
-    a window thread in the MTA, or no toast class in Windows. Never an exception.
+  - The main window, which a click restores, is the one made by `WindowsHost.run(mainWindow:)`, else the view with the lowest id that
+    has a window: view 0 under the stock runner; with a runner that makes no view, the first window the app made (the engine still names
+    a view 0 to Dart then, with no window behind it).
+  - `unavailable`, with the reason: no window of Flutter's yet (a test host, or `main()` before the first window), Dart on another
+    thread than the window's (`GetWindowThreadProcessId`), a window thread in the MTA, or no toast class in Windows. Never an exception.
+    The last three are kept for the process; "no window yet" and a COM call that failed while making the click's proxy are asked again
+    at the next read, so a notifier made in `main()` is `given` once the window is there.
   - The delegate lives as long as the process; its address and its proxy's are in the process's environment variable
     `CANEY_TOAST_HANDLER`. After a hot restart the isolate that makes the next `AppNotifier` points it at its own code, so a click on a
     toast of the earlier isolate meets live code and gives no id. A click between a restart and that `AppNotifier` reaches the earlier
-    isolate's code (a debug run only).
+    isolate's code (a debug run only). A process the app starts inherits the variable, and Windows cannot keep one variable from a
+    child, so the value begins with the process's id and creation time (an id is used again) and one that names another process is not
+    read: the child makes its own delegate.
 - **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
   asked to show.
 - **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
@@ -841,14 +853,19 @@ final class NotifyWhenAway {
   makes on the real object (a click on a toast needs the operating system), and so is the `close` of a replaced one; every other call
   is the page's own. A headless browser keeps a window it opened focused behind another tab, so that case ends the window by closing it.
   Not measured: what is drawn on a desktop (headless shows nothing), Safari, a browser on a phone, a real person's prompt.
-- Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` (20 checks, exit code 0): leave and ask write nothing, the first show
-  registers the id, Windows' history (`GetHistoryWithId`) holds the toast, the same id replaces it, text of any kind is shown, withdraw and
-  dispose take each away, a click while the main window is minimized gives the id once with the window restored, and `forget` leaves
-  neither key. `restart.ps1` leaves a toast shown across three hot restarts and clicks the earlier isolates' toasts after them (25
-  checks, exit code 0; with the takeover left out those clicks answer no `S_OK`). The click was made as Windows makes it, through the
-  delegate's proxy from a helper isolate in the MTA with the real toast as sender: the session was locked
+- Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` runs the app with the runner's main window and with one made in Dart
+  (a runner with no view), 27 checks each, exit code 0: leave and ask write nothing, the first show registers the id, Windows' history
+  (`GetHistoryWithId`) holds the toast, the same id replaces it, text of any kind is shown, withdraw and dispose take each away, a click
+  while the main window is minimized gives the id once with the window restored, a notifier made in `main()` before the first window is
+  `given` once it is there, the app started again from itself with `CANEY_TOAST_HANDLER` inherited shows and withdraws a notice and ends
+  with exit code 0 (`0xC0000005` when the variable is read whoever wrote it), the toast that child left is still in the history after it
+  ended, `forget` releases its `ToastNotifier` and a live notifier registers the id again after it, and `forget` leaves neither key.
+  `restart.ps1`, with either main window (`-DartMainWindow`), leaves a toast shown across three hot restarts and clicks the earlier
+  isolates' toasts after them (25 checks, exit code 0; with the takeover left out those clicks answer no `S_OK`). The click was made as
+  Windows makes it, through the delegate's proxy from a helper isolate in the MTA with the real toast as sender: the session was locked
   (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
-  drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, x64 Windows.
+  drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
+  whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
 
 ## The web
 
