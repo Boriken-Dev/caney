@@ -203,6 +203,7 @@ VoidCallback listenFilePastes(
   required int Function() depth,
   required bool alsoWithText,
   required void Function(List<WindowFile> files) onFiles,
+  required VoidCallback Function() holdKey,
 }) {
   final hub = _hubOf(_documentOf(viewId));
   final place = (

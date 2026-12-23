@@ -191,7 +191,26 @@ class _FilePasteAreaState extends State<FilePasteArea> {
       depth: () => (context as Element).depth,
       alsoWithText: widget.alsoWithText,
       onFiles: (files) => widget.onFiles(files),
+      holdKey: _holdKey,
     );
+  }
+
+  // What has the focus as the key is held pastes later, as the key would have made it, if it has the focus still.
+  static VoidCallback _holdKey() {
+    final node = FocusManager.instance.primaryFocus;
+    return () {
+      final context = node?.context;
+      if (node == null ||
+          !node.hasPrimaryFocus ||
+          context == null ||
+          !context.mounted) {
+        return;
+      }
+      Actions.maybeInvoke(
+        context,
+        const PasteTextIntent(SelectionChangedCause.keyboard),
+      );
+    };
   }
 
   @override

@@ -6,13 +6,15 @@ import 'package:flutter/services.dart' show KeyEvent;
 
 import 'clipboard.dart';
 import 'desktop_hub.dart';
+import 'linux_files.dart';
+import 'linux_gtk.dart';
 import 'macos_files.dart';
 import 'macos_plugin.dart';
 import 'win32_files.dart';
 import 'window_file.dart';
 
-// Windows takes drops and pastes through OLE and the clipboard, macOS through caney's plug-in; Linux and the phones hear nothing
-// here.
+// Windows takes drops and pastes through OLE and the clipboard, macOS through caney's plug-in, Linux through GTK; the phones hear
+// nothing here.
 
 DesktopFiles? _files;
 bool _chosen = false;
@@ -27,6 +29,12 @@ DesktopFiles? get _windows {
       );
     } else if (Platform.isMacOS && MacPluginCalls.inApp) {
       _files = macDesktopFiles(MacPluginCalls());
+    } else if (Platform.isLinux && LinuxGtkCalls.inApp) {
+      final gtk = LinuxGtkCalls();
+      _files = DesktopFiles(
+        drops: LinuxDropSystem(gtk),
+        clipboard: LinuxClipboard(gtk),
+      );
     }
   }
   return _files;
@@ -70,19 +78,22 @@ VoidCallback listenFileDrops(
     () {};
 
 /// Takes part in the paste keys while [focused] says the area has the focus; of the areas that do, the one with the greatest
-/// [depth] gets the files.
+/// [depth] gets the files. [holdKey] is called as a key is held to read a clipboard that answers later, and gives what makes the
+/// field paste as that key would have.
 VoidCallback listenFilePastes(
   int? viewId, {
   required bool Function() focused,
   required int Function() depth,
   required bool alsoWithText,
   required void Function(List<WindowFile> files) onFiles,
+  required VoidCallback Function() holdKey,
 }) =>
     _windows?.listenPastes(
       focused: focused,
       depth: depth,
       alsoWithText: alsoWithText,
       onFiles: onFiles,
+      holdKey: holdKey,
     ) ??
     () {};
 

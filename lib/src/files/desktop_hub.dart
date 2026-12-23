@@ -65,6 +65,16 @@ abstract interface class ClipboardReader {
   ClipContents? read({required bool withText});
 }
 
+/// Reads a clipboard that answers later (Linux's): a paste key that may carry files is held while it is read, and given back to
+/// the field when the paste is the field's.
+abstract interface class LaterClipboardReader implements ClipboardReader {
+  /// Whether the clipboard may hold files or a picture, as far as it said what it offers; false lets the key go on at once.
+  bool get mayHoldFiles;
+
+  /// What the clipboard holds, or null when it did not answer in time.
+  Future<ClipContents?> readLater({required bool withText});
+}
+
 typedef _DropPlace = ({
   int? Function(Offset where) hit,
   void Function(List<WindowFile> files) onFiles,
@@ -76,6 +86,7 @@ typedef _PastePlace = ({
   int Function() depth,
   bool alsoWithText,
   void Function(List<WindowFile> files) onFiles,
+  VoidCallback Function() holdKey,
 });
 
 /// The files at [paths], each with its size read now.
@@ -83,7 +94,7 @@ List<WindowFile> desktopFilesOf(List<String> paths) => [
   for (final path in paths) DesktopFile(XFile(path)),
 ];
 
-/// The paste keys of Windows: Ctrl+V and Shift+Insert.
+/// The paste keys of Windows and Linux: Ctrl+V and Shift+Insert.
 const windowsPasteKeys = [
   SingleActivator(LogicalKeyboardKey.keyV, control: true),
   SingleActivator(LogicalKeyboardKey.insert, shift: true),
@@ -118,6 +129,7 @@ final class DesktopFiles {
   final _told = <String>{};
   KeyEvent? _lastKey;
   bool _lastKept = false;
+  bool _reading = false;
 
   void _tellOnce(String key, String message) {
     if (_told.add(key)) say(message);
@@ -155,12 +167,14 @@ final class DesktopFiles {
     required int Function() depth,
     required bool alsoWithText,
     required void Function(List<WindowFile> files) onFiles,
+    required VoidCallback Function() holdKey,
   }) {
     final place = (
       focused: focused,
       depth: depth,
       alsoWithText: alsoWithText,
       onFiles: onFiles,
+      holdKey: holdKey,
     );
     _pastes.add(place);
     return () => _pastes.remove(place);
@@ -182,6 +196,13 @@ final class DesktopFiles {
       if (place == null || candidate.depth() > place.depth()) place = candidate;
     }
     if (place == null) return false;
+    if (clipboard case final LaterClipboardReader later) {
+      if (_reading || !later.mayHoldFiles) return false;
+      _reading = true;
+      _lastKept = true;
+      _pasteLater(later, place, place.holdKey());
+      return true;
+    }
     final ClipContents? clip;
     try {
       clip = clipboard.read(withText: place.alsoWithText);
@@ -204,6 +225,37 @@ final class DesktopFiles {
       }
     }
     return _lastKept;
+  }
+
+  // The key was held: the files go to the area, or the field pastes as the key would have made it.
+  Future<void> _pasteLater(
+    LaterClipboardReader later,
+    _PastePlace place,
+    VoidCallback toField,
+  ) async {
+    ClipContents? clip;
+    try {
+      clip = await later.readLater(withText: place.alsoWithText);
+    } catch (error, stack) {
+      _report(error, stack, 'while reading the clipboard for a paste');
+    } finally {
+      _reading = false;
+    }
+    final verdict = clip == null
+        ? (give: false, keepsFromField: false)
+        : pasteVerdict(
+            hasFiles: clip.hasFiles,
+            hasText: clip.hasText,
+            alsoWithText: place.alsoWithText,
+          );
+    if (verdict.give && clip!.files.isNotEmpty && _pastes.contains(place)) {
+      try {
+        place.onFiles(clip.files);
+      } catch (error, stack) {
+        _report(error, stack, 'while giving pasted files to a FilePasteArea');
+      }
+    }
+    if (!verdict.keepsFromField) toField();
   }
 }
 
