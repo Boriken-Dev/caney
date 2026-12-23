@@ -1,7 +1,7 @@
 # caney: API header
 
 The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell and files and links from any window, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone) or `package:caney/window_files.dart` (files and links alone) or `package:caney/notify.dart` (notices alone). Flutter `main` with windowing on; not on pub.dev, depend on a
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/notify.dart` (notices alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows

@@ -184,8 +184,9 @@ notifier.opened.listen((id) => showJob(id));        // the person chose a notice
 // In the click that starts the long job, so a browser takes the question:
 onPressed: () async {
   await notifier.ask();                               // given, refused, or unavailable here
-  final id = await startJob();
-  job.done.then((_) => away.show(AppNotice(id: id, title: 'Your job finished')));
+  final job = await startJob();
+  await job.done;
+  await away.show(AppNotice(id: job.id, title: 'Your job finished'));
 }
 ```
 
