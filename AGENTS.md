@@ -785,8 +785,8 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
 ## Notices when no window is looked at
 
-`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web
-and Windows have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
+`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web,
+Windows and Linux have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
 `lastProblem` says why in a sentence.
 
 ```dart
@@ -865,6 +865,28 @@ final class NotifyWhenAway {
     isolate's code (a debug run only). A process the app starts inherits the variable, and Windows cannot keep one variable from a
     child, so the value begins with the process's id and creation time (an id is used again) and one that names another process is not
     read: the child makes its own delegate.
+- **Linux.** `org.freedesktop.Notifications` on the D-Bus session bus over `package:dbus` (`^0.8.1`, pure Dart; no plug-in).
+  - Before the first `ask` or `show`, nothing opens on the bus; `leave` reads `given` when `DBUS_SESSION_BUS_ADDRESS` is set or
+    `$XDG_RUNTIME_DIR/bus` exists, else `unavailable`. `ask` puts no question and checks `NameHasOwner` then `ListActivatableNames` for
+    `org.freedesktop.Notifications`, answering `given` or `unavailable` with the reason in `lastProblem`.
+  - `show` fetches `GetCapabilities` once per server owner and sends `Notify` with `app_name` = `appName`, `replaces_id` = the server's
+    `uint32` id for an id already shown (else `0`), `app_icon` empty, `summary` = `title`, `body` escaped (`&`, `<`, `>`) when
+    `GetCapabilities` includes `body-markup`, plain when it includes `body` without `body-markup`, and empty when it lacks `body` (or
+    `body` is null), action `default` (`['default', '']`) when `GetCapabilities` includes `actions`, hints `desktop-entry` = `appId`
+    when given and `suppress-sound` = `true` when `silent`, and `expire_timeout` `-1`. Shows run one after another; a `withdraw` or
+    `dispose` while one is under way closes the notice when `Notify` returns and returns `false`.
+  - Servers differ in which capabilities they report (`body`, `body-markup`, `actions`), whether `Notify` with `replaces_id` reuses the
+    previous `uint32` id or allocates a new one, whether `ActivationToken` is emitted before `ActionInvoked`, and whether the daemon
+    restarts; on `NameOwnerChanged` for `org.freedesktop.Notifications`, tracked server ids and cached capabilities are dropped.
+  - `ActionInvoked` for an active notice brings the main window (the view chosen by `mainViewWindow`, matched against `FlView` inside
+    `gtk_window_list_toplevels` over GTK 3 `dart:ffi`) forward with `gtk_window_present_with_time` (calling
+    `gdk_wayland_display_set_startup_notification_id` first when the symbol is present, the display is Wayland, and an
+    `ActivationToken` arrived), then emits the id on `opened` once, then calls `CloseNotification` (with `noAutoStart`). If the
+    window cannot be brought forward, the id is still given. `NotificationClosed` forgets the notice; signals for unknown, closed,
+    replaced, or pre-restart ids are ignored.
+  - `withdraw` and `dispose` send `CloseNotification` (with `noAutoStart`), and `dispose` closes the D-Bus connection after any
+    in-flight show and close finish. `forget` does nothing on Linux. Bus and method errors never throw (`show` returns `false` with
+    `lastProblem`), and calls time out after 5 seconds.
 - **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
   asked to show.
 - **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
@@ -873,7 +895,7 @@ final class NotifyWhenAway {
   never for one the person is in or for an undocked window that has the focus. When `attended` turns true it withdraws what it showed. An
   `attended` that turns true while `show` is still under way leaves nothing on the screen (`show` answers false and withdraws). After
   `dispose` it shows nothing and no listener is left. It listens to `attended` from its first `show`.
-- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own. Linux,
+- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own.
   macOS, Android and iOS answer `unavailable` for now.
 - Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 16 cases) in Chrome 159, Edge 159 and Firefox 162.0,
   headless, each in a profile of the run's own with the permission set through the browser's driver: nothing before first use; the
@@ -897,6 +919,13 @@ final class NotifyWhenAway {
   (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
   drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
   whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
+- Measured on Linux (WSL `FedoraLinux-44`, Arm64): `test/notify_linux_test.dart` (rules over a stand-in, run on Windows and WSL Linux) and
+  `tool/desktop_test/notify_linux_bus_test.dart` (6 cases, run 5 times consecutively) inside a private `dbus-run-session`
+  (`tool/desktop_test/dbus_session.conf`) against a stand-in `org.freedesktop.Notifications` server
+  (`tool/desktop_test/notify_linux_server.dart`): nothing on the bus before first use, no server, `$XDG_RUNTIME_DIR/bus`, `show`,
+  `replaces_id`, `withdraw`, `ActionInvoked`, `ActivationToken`, `NotificationClosed`, `dispose`, minimal-capabilities server, server
+  restart (`NameOwnerChanged`), and unanswered call timeout. Not measured: a run in a real GTK window, so bringing the main window
+  forward with GTK 3 and the Wayland startup notification token was not seen.
 
 ## The web
 
