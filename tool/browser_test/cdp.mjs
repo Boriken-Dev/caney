@@ -75,6 +75,8 @@ const NAMED = {
   Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
   Tab: { key: "Tab", code: "Tab", vk: 9 },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
   End: { key: "End", code: "End", vk: 35 },
 };
 const CTRL = 2;
@@ -103,6 +105,19 @@ class Page {
 
   async navigate(url) {
     await this.call("Page.navigate", { url });
+  }
+
+  /** The browser's back ([delta] -1) or forward (1) through the page's history entries, as its buttons go. */
+  async history(delta) {
+    const { currentIndex, entries } = await this.call("Page.getNavigationHistory");
+    const entry = entries[currentIndex + delta];
+    if (!entry) throw new Error(`no history entry ${delta} from ${currentIndex} of ${entries.length}`);
+    await this.call("Page.navigateToHistoryEntry", { entryId: entry.id });
+  }
+
+  /** The browser's reload. */
+  async reload() {
+    await this.call("Page.reload");
   }
 
   async front() {
