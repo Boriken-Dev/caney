@@ -939,7 +939,8 @@ final class NotifyWhenAway {
     answer has come `leave` is `notAsked`** (the first read starts it): an app that then calls `ask` gets the truth, and no question is
     put to a person who was asked already.
   - `ask` calls `requestAuthorization` for alerts and sounds, and only while the person was not asked. `show` before that is false and
-    says so in `lastProblem`; it puts no question.
+    says so in `lastProblem`; it puts no question. A refusal is `refused` also when macOS gives an error beside it: an error alone, with
+    the person still not asked, is `unavailable`.
   - A notice is a request with no trigger whose identifier is `caney.notice:` and the id, so the same id replaces it and the app's own
     requests are never taken for caney's; `silent` has no sound, else the default one. Shows run one after another, and a `withdraw`
     while one is under way leaves nothing. `withdraw` removes the request pending and delivered; `dispose` withdraws what it showed.
@@ -955,7 +956,9 @@ final class NotifyWhenAway {
   - **The click.** The centre calls its delegate on a thread of its own; caney goes to the main thread before it touches anything. The
     main window (the one made by `WindowsHost.run(mainWindow:)`, else the view with the lowest id that has a window: the stock runner's)
     is brought forward first (the app unhidden and activated, the window deminiaturized, made key and ordered front), then `opened`
-    gives the id once; when there is no window to bring forward the id is still given. A dismissal is not a click. A click on a notice
+    gives the id once; when there is no window to bring forward the id is still given. macOS brings the app forward for a click by
+    itself, so the attention it causes may withdraw the notice (`NotifyWhenAway`) before the click is told: a click on a notice this
+    notifier withdrew still gives its id, once. A dismissal is not a click. A click on a notice
     that an earlier run or an isolate before a hot restart showed gives nothing.
   - **A notice outlives the app** in the notification centre. A click on one that starts the app, or that comes before the first
     `show` of the run, is dropped: caney is not the centre's delegate yet. `dispose` the notifier before the app exits, or `forget`.
@@ -994,11 +997,11 @@ final class NotifyWhenAway {
   (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
   drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
   whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
-- Tested on macOS 15.7.7 (x86_64, a virtual machine with no Metal), Xcode 16.4. `test/notify_macos_test.dart` (26 cases, on any
-  platform): the rules over a stand-in centre, and the channel. `tool/desktop_test/macos_native` (31 checks of `CaneyNotices.swift`
+- Tested on macOS 15.7.7 (x86_64, a virtual machine with no Metal), Xcode 16.4. `test/notify_macos_test.dart` (28 cases, on any
+  platform): the rules over a stand-in centre, and the channel. `tool/desktop_test/macos_native` (32 checks of `CaneyNotices.swift`
   beside the drop view's, no Flutter): over a stand-in centre (`CentreStandIn.swift`) that answers from a thread of its own and calls
   caney's delegate as the centre does, with notifications and responses made by UserNotifications' own constructors: nothing before
-  the first use, the settings read again as the app becomes active, the question only while not determined and an error of it, the
+  the first use, the settings read again as the app becomes active, the question only while not determined, an error of it and a refusal with an error, the
   request's identifier, words and sound, replacing, removing pending and delivered, `forget` leaving the app's own requests, the
   delegate that was there kept and given what is not caney's, presenting while active, a click sent once on the main thread, a
   dismissal and another app's notice not sent, a window miniaturized and one behind another brought forward, nothing sent after

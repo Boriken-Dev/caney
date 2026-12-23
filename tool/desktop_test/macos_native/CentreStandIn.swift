@@ -17,6 +17,8 @@ final class CentreStandIn: NSObject, CaneyNoticeCentre {
   var style = 1
   /// What `requestAuthorization` fails with, or nil: it then grants.
   var askFails: Error?
+  /// Whether the person refuses when asked: denied, with [askFails] beside it when set.
+  var refuses = false
   /// What `add` fails with, or nil.
   var addFails: Error?
   /// Whether an added request is presented through the delegate at once, as the centre does while the app is active.
@@ -64,7 +66,7 @@ final class CentreStandIn: NSObject, CaneyNoticeCentre {
   func requestAuthorization(_ done: @escaping (Error?) -> Void) {
     record("request")
     let failure = askFails
-    if failure == nil { status = 2 }
+    if refuses { status = 1 } else if failure == nil { status = 2 }
     queue.async { done(failure) }
   }
 

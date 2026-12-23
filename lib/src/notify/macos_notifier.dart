@@ -160,6 +160,10 @@ final class MacNotifier implements AppNotifier, MacNoticeListener {
   late final _leave = _Leave(this);
   // The notices shown and not withdrawn, by id.
   final _screen = <String>{};
+  // The latest notices withdrawn while they were shown. macOS brings the app forward for a click, and a window attended withdraws
+  // the notices: the click itself may be told after that.
+  final _withdrawn = <String>{};
+  static const _withdrawnKept = 64;
   // The latest show asked for each id, until it is withdrawn.
   final _asked = <String, int>{};
   int _shows = 0;
@@ -214,6 +218,7 @@ final class MacNotifier implements AppNotifier, MacNoticeListener {
 
   @override
   Future<NotifyLeave> ask() async {
+    if (_disposed) return _value();
     _use();
     final MacNoticeSettings settings;
     try {
@@ -279,7 +284,9 @@ final class MacNotifier implements AppNotifier, MacNoticeListener {
   @override
   void clicked(String id) {
     // A notice of an earlier run, or of an isolate before a hot restart, is not this notifier's.
-    if (_disposed || !_screen.remove(id)) return;
+    if (_disposed) return;
+    final shown = _screen.remove(id);
+    if (!_withdrawn.remove(id) && !shown) return;
     _asked.remove(id);
     _centre.remove(id);
     unawaited(_bringForwardAndTell(id));
@@ -303,7 +310,12 @@ final class MacNotifier implements AppNotifier, MacNoticeListener {
   void withdraw(String id) {
     // One still under way is taken away when it ends.
     _asked.remove(id);
-    if (_screen.remove(id)) _centre.remove(id);
+    if (!_screen.remove(id)) return;
+    _centre.remove(id);
+    _withdrawn
+      ..remove(id)
+      ..add(id);
+    if (_withdrawn.length > _withdrawnKept) _withdrawn.remove(_withdrawn.first);
   }
 
   @override

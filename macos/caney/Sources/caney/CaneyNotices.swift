@@ -149,17 +149,17 @@ public final class CaneyNotices: NSObject, UNUserNotificationCenterDelegate {
   }
 
   /// Puts the question only while the person was not asked (`notDetermined`), then answers as [settings] does; `failed` with
-  /// macOS' words when it would not put it (an app that is not signed, say).
+  /// macOS' words when it would not put it (an app that is not signed, say). An error beside an answer of the person is the answer.
   public func ask(_ done: @escaping ([String: Any]) -> Void) {
     guard let centre = use() else { return done(unavailable()) }
     settings { first in
       guard first["status"] as? Int == UNAuthorizationStatus.notDetermined.rawValue else { return done(first) }
       centre.requestAuthorization { error in
-        onMain {
-          if let error = error {
+        self.settings { now in
+          if let error = error, now["status"] as? Int == UNAuthorizationStatus.notDetermined.rawValue {
             done(["failed": error.localizedDescription])
           } else {
-            self.settings(done)
+            done(now)
           }
         }
       }

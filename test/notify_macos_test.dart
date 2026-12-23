@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:caney/notify.dart';
 import 'package:caney/src/notify/macos_notices.dart';
 import 'package:caney/src/notify/macos_notifier.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -364,12 +365,38 @@ void main() {
       final opened = <String>[];
       n.opened.listen(opened.add);
       await n.show(const AppNotice(id: 'a', title: 'A'));
-      n.withdraw('a');
       centre.calls.clear();
-      centre.click('a');
       centre.click('from an earlier run');
       await settle();
       expect(opened, isEmpty);
+      expect(centre.calls, isEmpty);
+    });
+
+    test(
+      'a click that comes after the withdrawal it caused gives its id',
+      () async {
+        // macOS brings the app forward for a click, and that may be told first: a window is attended, and the notice withdrawn.
+        centre.now = given;
+        final attended = ValueNotifier(false);
+        final away = NotifyWhenAway(notifier: n, attended: attended);
+        final opened = <String>[];
+        n.opened.listen(opened.add);
+        expect(await away.show(const AppNotice(id: 'a', title: 'A')), isTrue);
+        attended.value = true;
+        expect(centre.calls.last, 'remove:a');
+        centre.click('a');
+        centre.click('a');
+        await settle();
+        expect(opened, ['a']);
+        expect(centre.calls, contains('front'));
+        away.dispose();
+      },
+    );
+
+    test('ask after dispose puts no question', () async {
+      n.dispose();
+      centre.calls.clear();
+      expect(await n.ask(), NotifyLeave.notAsked);
       expect(centre.calls, isEmpty);
     });
 

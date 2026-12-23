@@ -95,6 +95,13 @@ func noticeChecks() {
   check(
     "a question macOS would not put answers its error",
     (settings.value?["failed"] as? String)?.contains("not allowed") == true, "\(String(describing: settings.value))")
+  centre.refuses = true
+  settings = answer { notices.ask($0) }
+  check(
+    "a refusal that comes with an error is the refusal, not a centre that cannot ask",
+    settings.value?["status"] as? Int == 1 && settings.value?["failed"] == nil, "\(String(describing: settings.value))")
+  centre.refuses = false
+  centre.status = 0
   centre.askFails = nil
   centre.status = 2
 
