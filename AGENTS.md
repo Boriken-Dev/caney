@@ -140,6 +140,7 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 ```
 
 - Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
+  A tab is one semantics node (a tab and a button, its label, `selected`), focusable and focused as the keyboard's focus is.
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
@@ -356,7 +357,9 @@ class SectionRail extends StatefulWidget {
   it changes, by the least scroll that shows it whole; one in view does not move, and the first entry shows its heading too.
 - `badge` draws a count (`99+` above 99, nothing for 0) after the label, or on the icon's top end; the entry's semantics label adds `ShellWords.badge(count)`.
 - Keys: Up and Down move between entries, Home and End go to the first and last, Enter and Space choose. Tab stops only on the selected entry (the first
-  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is a button with `selected`.
+  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is one semantics node: a button
+  with `selected`, its label (and the badge's words) read once, a tap, and focusable and focused as the keyboard's focus is, so a screen reader follows
+  the arrow keys (in a browser the entry's element takes the page's focus). The phone bar's entries and the sign-in screen's method tabs are the same.
 - Right to left mirrors the rail: the icon is at the start, the badge at the end.
 
 ### Kept alive
@@ -623,10 +626,11 @@ class LayoutControls extends StatelessWidget {
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
 - Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
-- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 7 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
   headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
   the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there; what was typed goes out and
-  comes back with it. Clicks and
+  comes back with it. With semantics turned on by a click on the engine's placeholder, Tab reaches the selected rail entry and Down and Up the next
+  and back, and `document.activeElement` is that entry's element each time. Clicks, keys and
   typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
 - Tests: `flutter test test/shell`.
 

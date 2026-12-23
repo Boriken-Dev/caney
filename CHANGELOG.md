@@ -194,6 +194,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A screen reader was told nothing of the keyboard's focus on a rail entry, a phone bar entry or a sign-in method tab: each hid its focus
+  from the semantics tree, so in a browser with semantics on the page's focus stayed on the control before them. Each is one node that is
+  focusable and focused as the keyboard's focus is, with its label read once. `tool/browser_test/shell_frame.mjs` checks the rail with
+  semantics on in Chrome, Edge and Firefox.
 - A paste key in a browser window that is a view of the app inserted the text twice when the app reads the clipboard for that key
   itself: the page cancelled the pop-up's key only when the copy re-dispatched on the opener was already cancelled, and the engine
   cancels it a microtask later, so the browser's native paste ran as well. The copy's cancellation is now forwarded to the pop-up's
