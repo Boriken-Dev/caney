@@ -577,7 +577,9 @@ class LayoutControls extends StatelessWidget {
   button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel, or an app that
   no longer gives it, closes the window.
   The body goes out and comes back with its `State` (its scroll, what was typed, the focus as the window gives it): it is one widget moved between two views
-  of the app. A panel remembered as `window` opens none at start (a
+  of the app. A field of it loses the focus first and is moved one frame later, since its handles and menu belong to the old view; in a browser the autofill forms of
+  the page are forgotten then too (`TextInput.finishAutofillContext`), as the engine would give the field back the one in the old window's page. A body that
+  holds a platform view was not tried. A panel remembered as `window` opens none at start (a
   browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
   person makes another.
 - **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
@@ -594,9 +596,10 @@ class LayoutControls extends StatelessWidget {
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
 - Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
-- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 6 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 7 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
   headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
-  the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there. Clicks and
+  the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there; what was typed goes out and
+  comes back with it. Clicks and
   typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
 - Tests: `flutter test test/shell`.
 

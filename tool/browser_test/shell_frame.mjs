@@ -97,6 +97,9 @@ try {
   const pageIds = async () => (await chrome.listPages()).map((each) => each.id);
   const newPages = async (known) => (await chrome.listPages()).filter((each) => !known.includes(each.id));
   const { words } = await state();
+  // Whether [text] is the [typed] words, each once. In which order is the page's own: it has no font, so a click in the field cannot
+  // tell one letter from another and the caret goes to the start.
+  const holds = (text, typed) => text?.length === typed.join("").length && typed.every((word) => text.includes(word));
 
   // Sends the panel out from the page's own button, in the click; returns the window's page and its view.
   async function sendOut() {
@@ -142,7 +145,7 @@ try {
     await clickAt(out.page, field.rect);
     await waitFor("the field's focus", async () => (await state()).fields[out.view]?.focus);
     await out.page.insertText("out,");
-    await waitFor("the text", async () => (await state()).fields[out.view]?.text === "kept,out,");
+    await waitFor("the text", async () => holds((await state()).fields[out.view]?.text, ["kept,", "out,"]));
   });
 
   await check("the window's own button brings the panel back as it was, and the window closes", async () => {
@@ -156,7 +159,7 @@ try {
     expect(now.placement === "side", `placement ${now.placement}`);
     expect(now.pinned === null, `pinned ${now.pinned}`);
     expect((await otherViews()).length === 0, "a field is left in another view");
-    expect(now.fields[mainView].text === "kept,out,", `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
+    expect(holds(now.fields[mainView].text, ["kept,", "out,"]), `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
   });
 
   await check("typing in the panel's field back in the page", async () => {
@@ -164,7 +167,7 @@ try {
     await clickAt(opener, field.rect);
     await waitFor("the field's focus", async () => (await state()).fields[mainView]?.focus);
     await opener.insertText("back");
-    await waitFor("the text", async () => (await state()).fields[mainView]?.text === "kept,out,back");
+    await waitFor("the text", async () => holds((await state()).fields[mainView]?.text, ["kept,", "out,", "back"]));
   });
 
   await check("a window closed by the person brings the panel back too", async () => {
@@ -177,7 +180,7 @@ try {
     });
     expect(now.pinned === null, `pinned ${now.pinned}`);
     expect(now.open === true, "the panel closed");
-    expect(now.fields[mainView].text === "kept,out,back", `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
+    expect(holds(now.fields[mainView].text, ["kept,", "out,", "back"]), `the field holds ${JSON.stringify(now.fields[mainView].text)}`);
   });
 
   const count = (status) => outcomes.filter((each) => each.status === status).length;

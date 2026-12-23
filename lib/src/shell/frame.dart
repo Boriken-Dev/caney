@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show TextInput;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
@@ -575,6 +577,13 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       return !inside;
     });
     if (inside) focused.unfocus();
+    if (!kIsWeb) return;
+    // A browser's engine keeps the form it made for a field, by the field, in the page of the window it
+    // was first typed in, and gives it back there: typing would go to that window. Forgotten, one is
+    // made in the new window.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      TextInput.finishAutofillContext(shouldSave: false);
+    });
   }
 
   PanelPlacement? _beforeOf(PanelSlot slot) {
