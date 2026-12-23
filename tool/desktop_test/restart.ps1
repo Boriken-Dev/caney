@@ -7,7 +7,8 @@
 # folder. At each start the app opens its second window and says it is ready; the script then writes `R` to flutter's standard
 # input, a hot restart. After the last restart the app (check.dart, runRestartCheck) calls DragEnter and Drop on the target each
 # window has, checks that the inner area got the file once, and closes its main window. It passes when every line passes and the
-# app's process ends with exit code 0. -NoAreas draws no area: what Flutter's own windowing does across a restart, alone.
+# app's process ends with exit code 0. -NoAreas draws no area: what Flutter's own windowing does across a restart, alone. The pastes
+# read a stand-in clipboard: the person's is not touched.
 param(
     [int]$Restarts = 3,
     [switch]$NoAreas,
@@ -45,6 +46,7 @@ $info.RedirectStandardInput = $true
 $info.EnvironmentVariables['FLUTTER_WINDOWING'] = 'true'
 $info.EnvironmentVariables['CANEY_DESKTOP_RESTART'] = $folder
 $info.EnvironmentVariables['CANEY_DESKTOP_RESTARTS'] = "$Restarts"
+$info.EnvironmentVariables.Remove('CANEY_DESKTOP_CLIPBOARD')
 if ($NoAreas) { $info.EnvironmentVariables['CANEY_DESKTOP_AREAS'] = 'none' }
 $flutterRun = [System.Diagnostics.Process]::Start($info)
 

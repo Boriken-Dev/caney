@@ -7,8 +7,9 @@
 // - pastes: the clipboard is filled here, and Ctrl+V or Shift+Insert is posted to the view's window as WM_KEYDOWN and WM_KEYUP, with
 //   the thread's keyboard state saying which modifier is down.
 //
-// Where this process may not open the clipboard (a job object that limits it), the clipboard's four calls are a stand-in that
-// holds the formats in memory, said by a NOTE line: the keys, the area and the field are the app's own all the same.
+// The clipboard's four calls are a stand-in that holds the formats in memory, said by a NOTE line, so the person's clipboard is left
+// alone: the keys, the area and the field are the app's own all the same. With CANEY_DESKTOP_CLIPBOARD=system the pastes go through
+// the system's clipboard (`check.ps1 -Clipboard`).
 //
 // The focus is kept while the windows are behind others (FocusLifecyclePolicy.keepFocused). Each result is a line of
 // `results.txt`: `PASS name`, `FAIL name: why` or `NOTE text`; `DONE` ends it, and the app closes its main window.
@@ -502,12 +503,9 @@ final class _HeldClipboard implements ClipboardCalls {
 
 _HeldClipboard? _held;
 
-/// Chooses the clipboard before the app's areas ask for it: the system's when this process may open it, else a stand-in.
+/// Chooses the clipboard before the app's areas ask for it: a stand-in, or the system's with CANEY_DESKTOP_CLIPBOARD=system.
 void prepareChecks() {
-  if (_openClipboard(nullptr) != 0) {
-    _closeClipboard();
-    return;
-  }
+  if (Platform.environment['CANEY_DESKTOP_CLIPBOARD'] == 'system') return;
   _held = _HeldClipboard();
   // This app is the test of the package's drops and pastes.
   // ignore: invalid_use_of_visible_for_testing_member
@@ -836,7 +834,7 @@ Future<void> runChecks(String folderPath) async {
   try {
     if (_held != null) {
       _line(
-        'NOTE this process may not open the clipboard: its four calls are a stand-in, and the field\'s own text paste is not seen',
+        'NOTE the clipboard\'s four calls are a stand-in, and the field\'s own text paste is not seen',
       );
     }
     await _until(() => panels.isNotEmpty);
@@ -910,6 +908,7 @@ Future<void> runRestartCheck(String folderPath) async {
     }
     _results.writeAsStringSync('');
     _line('NOTE start $start, after $restarts restarts');
+    if (_held != null) _line('NOTE the clipboard\'s four calls are a stand-in');
     _check('the second window opens again', handle != null);
     final dir = Directory('${folder.path}\\files')..createSync();
     final file = File('${dir.path}\\r.txt')..writeAsStringSync('caney');

@@ -1,15 +1,21 @@
 # Runs the test app's own checks of drops and pastes (app/lib/check.dart) and calls its drop targets from this process.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/check.ps1 [-Runs 20]
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/check.ps1 [-Runs 20] [-Clipboard]
 #
 # Each run starts the app with CANEY_DESKTOP_CHECK naming a new folder, sends its windows behind the others without activating them,
 # waits for the targets the app marshals there, and calls DragEnter, DragOver and Drop on each window's target through COM with a
 # data object the shell makes for real files: the calls reach the app through its message loop, as a drag from another program
-# does. No pointer moves and no key is pressed. The clipboard's text is put back at the end. A run passes when every line of the
-# app's results passes and the app ends with exit code 0.
+# does. No pointer moves and no key is pressed. A run passes when every line of the app's results passes and the app ends with exit
+# code 0.
+#
+# The person's clipboard is left alone: the app's pastes read a stand-in that holds the formats in memory. With -Clipboard they go
+# through the system's clipboard instead (CANEY_DESKTOP_CLIPBOARD=system for the app), and what it held is lost but for text: text
+# is put back at the end; anything else cannot be, so with a clipboard that holds another format (a picture, files, a spreadsheet's
+# cells, the formatting beside copied text) the script stops before changing it.
 param(
     [int]$Runs = 1,
+    [switch]$Clipboard,
     [string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe"
 )
 $ErrorActionPreference = 'Stop'
@@ -43,6 +49,57 @@ public static class CaneyCheck {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     delegate bool EnumProc(IntPtr window, IntPtr data);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr owner);
+    [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll")] static extern bool EmptyClipboard();
+    [DllImport("user32.dll")] static extern uint EnumClipboardFormats(uint format);
+    [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);
+    [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr memory);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr memory);
+    [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr memory);
+
+    // OpenClipboard itself says whether this process may open it (Get-Clipboard answers nothing, with no error, where it may not);
+    // another program may hold it a moment.
+    public static bool OpenTheClipboard() {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            if (OpenClipboard(IntPtr.Zero)) return true;
+            System.Threading.Thread.Sleep(100);
+        }
+        return false;
+    }
+
+    public static void CloseTheClipboard() { CloseClipboard(); }
+
+    // The formats on the open clipboard other than text's own: CF_TEXT, CF_OEMTEXT, CF_UNICODETEXT and CF_LOCALE.
+    public static int OtherFormats() {
+        int count = 0;
+        for (uint format = EnumClipboardFormats(0); format != 0; format = EnumClipboardFormats(format)) {
+            if (format != 1 && format != 7 && format != 13 && format != 16) count++;
+        }
+        return count;
+    }
+
+    // The open clipboard's text, or null when it holds none.
+    public static string Text() {
+        IntPtr memory = GetClipboardData(13);
+        if (memory == IntPtr.Zero) return null;
+        IntPtr at = GlobalLock(memory);
+        if (at == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUni(at); } finally { GlobalUnlock(memory); }
+    }
+
+    // Empties the open clipboard and puts [text] on it, when it is not null.
+    public static void PutText(string text) {
+        EmptyClipboard();
+        if (text == null) return;
+        IntPtr memory = GlobalAlloc(0x0002, (UIntPtr)((text.Length + 1) * 2));
+        IntPtr at = GlobalLock(memory);
+        char[] units = (text + "\0").ToCharArray();
+        Marshal.Copy(units, 0, at, units.Length);
+        GlobalUnlock(memory);
+        SetClipboardData(13, memory);
+    }
 
     // Every visible top-level window of the process, sent to the bottom of the order without being activated.
     public static int SendBack(int process) {
@@ -113,18 +170,23 @@ public static class CaneyCheck {
 }
 '@
 
-function Invoke-Clipboard([scriptblock]$Call) {
-    # Another program may hold the clipboard a moment.
-    for ($attempt = 1; ; $attempt++) {
-        try { return & $Call } catch { if ($attempt -ge 20) { throw } ; Start-Sleep -Milliseconds 100 }
+$savedText = $null
+if ($Clipboard) {
+    if (-not [CaneyCheck]::OpenTheClipboard()) {
+        Write-Output 'the clipboard cannot be opened from this process: run without -Clipboard'
+        exit 2
     }
-}
-# Where this process may not read the clipboard (a job object that limits it), the app may not either: it uses a stand-in for the
-# clipboard's calls and leaves the person's clipboard alone, so there is nothing to put back.
-$clipboardReachable = $true
-try { $savedText = Invoke-Clipboard { Get-Clipboard -Raw } } catch {
-    $clipboardReachable = $false
-    Write-Output 'the clipboard cannot be opened from this process: it is left as it is'
+    try {
+        $others = [CaneyCheck]::OtherFormats()
+        $savedText = [CaneyCheck]::Text()
+    } finally { [CaneyCheck]::CloseTheClipboard() }
+    if ($others -gt 0) {
+        Write-Output "the clipboard holds $others format(s) other than text, which could not be put back: nothing was changed; run without -Clipboard, or empty the clipboard first"
+        exit 2
+    }
+    $env:CANEY_DESKTOP_CLIPBOARD = 'system'
+} else {
+    Remove-Item Env:CANEY_DESKTOP_CLIPBOARD -ErrorAction SilentlyContinue
 }
 $failedRuns = 0
 try {
@@ -167,8 +229,12 @@ try {
         Remove-Item -Recurse -Force $folder
     }
 } finally {
-    if ($clipboardReachable) {
-        if ($null -ne $savedText) { Invoke-Clipboard { Set-Clipboard -Value $savedText } } else { Invoke-Clipboard { Set-Clipboard -Value $null } }
+    if ($Clipboard) {
+        if ([CaneyCheck]::OpenTheClipboard()) {
+            try { [CaneyCheck]::PutText($savedText) } finally { [CaneyCheck]::CloseTheClipboard() }
+        } else {
+            Write-Output 'the clipboard could not be opened to put its text back'
+        }
     }
 }
 Write-Output "$Runs run(s), $failedRuns failed"
