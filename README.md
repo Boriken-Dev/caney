@@ -306,9 +306,11 @@ request outside its origin blocked, and checks the splash, the first frame and t
 
 `tool/desktop_test/app` is a small app of two windows that draws the file and link calls (`flutter build windows`, `flutter build macos`).
 `tool/desktop_test/check.ps1` runs its own checks of drops and pastes in both windows, with no pointer and no key of the person's, and
-calls the windows' drop targets from another process (`-Runs 20` for twenty runs). On a Mac whose graphics have Metal,
+calls the windows' drop targets from another process (`-Runs 20` for twenty runs). On a Mac,
 `sh tool/desktop_test/check_macos.sh` checks caney's drop view and pasteboard reader in a plain AppKit window (`tool/desktop_test/macos_native`)
-and then runs the app's own checks (`--runs 5`); the general pasteboard is left alone.
+and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts the debug app and checks it again;
+the general pasteboard is left alone. Where the Mac has no Metal device the app runs over a stand-in that draws nothing
+(`tool/desktop_test/macos_no_metal`), loaded into the test app alone.
 
 `docs/upstream/` holds the engine change that would make the shims in `lib/src/windows/web_views.dart` unnecessary, ready to send.
 
