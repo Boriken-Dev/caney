@@ -2,7 +2,7 @@
 // Metal (a virtual machine's display adapter), where Flutter's engine stops at start ("Could not acquire Metal device").
 // Loaded into the test app alone, never into anything else:
 //
-//   clang -dynamiclib -fno-objc-arc -framework Foundation -framework Metal -o libNoMetal.dylib NoMetal.m
+//   clang -dynamiclib -fno-objc-arc -framework Foundation -framework Metal -framework IOSurface -o libNoMetal.dylib NoMetal.m
 //   DYLD_INSERT_LIBRARIES=$PWD/libNoMetal.dylib caney_desktop_test.app/Contents/MacOS/caney_desktop_test
 //
 // (check_macos.sh and restart_macos.sh do this when the Mac has no Metal device.) The app must be unsigned or signed without the
