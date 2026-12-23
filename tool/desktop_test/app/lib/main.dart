@@ -7,7 +7,8 @@
 // (`check.dart`; `tool/desktop_test/check.ps1` runs it). With CANEY_DESKTOP_RESTART set to a folder, it opens its second window at each
 // start and, after the restarts asked for, drops files on each window's target (`restart.ps1` runs it under `flutter run`).
 // With CANEY_DESKTOP_NOTIFY set to a folder, it checks notices (`notify_check.dart`; `tool/desktop_test/notify.ps1` runs it).
-// CANEY_DESKTOP_AREAS=none draws no drop or paste area.
+// CANEY_DESKTOP_AREAS=none draws no drop or paste area. CANEY_DESKTOP_MAIN=dart makes the main window in Dart
+// (`WindowsHost.run(mainWindow:)`); the runner then starts the engine with no view of its own.
 import 'dart:io';
 
 import 'package:caney/caney.dart';
@@ -20,23 +21,40 @@ import 'notify_check.dart';
 /// Whether the panels draw their drop and paste areas.
 final drawAreas = Platform.environment['CANEY_DESKTOP_AREAS'] != 'none';
 
+/// Whether the app makes its main window in Dart.
+final dartMainWindow = Platform.environment['CANEY_DESKTOP_MAIN'] == 'dart';
+
+void _run() => WindowsHost.run(
+  const _App(),
+  mainWindow: dartMainWindow
+      ? const MainWindow(size: Size(1280, 720), title: 'caney_desktop_test')
+      : null,
+);
+
 void main() {
   final notify = Platform.environment['CANEY_DESKTOP_NOTIFY'];
   if (notify != null) {
-    WindowsHost.run(const _App());
-    runNotifyChecks(notify);
+    if (Platform.environment['CANEY_DESKTOP_NOTIFY_CHILD'] != null) {
+      _run();
+      runNotifyChild(notify);
+      return;
+    }
+    // Made before the first window, as an app may make it in main().
+    final early = notifierBeforeWindow();
+    _run();
+    runNotifyChecks(notify, early);
     return;
   }
   final restart = Platform.environment['CANEY_DESKTOP_RESTART'];
   if (restart != null) {
     prepareChecks();
-    WindowsHost.run(const _App());
+    _run();
     runRestartCheck(restart);
     return;
   }
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
   if (folder != null) prepareChecks();
-  WindowsHost.run(const _App());
+  _run();
   if (folder != null) runChecks(folder);
 }
 

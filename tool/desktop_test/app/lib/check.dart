@@ -1086,7 +1086,8 @@ Future<void> _restartNotices(
   final opened = <String>[];
   final listening = notifier.opened.listen(opened.add);
   final earlier = [
-    for (final line in toasts.readAsLinesSync()) ?int.tryParse(line),
+    if (toasts.existsSync())
+      for (final line in toasts.readAsLinesSync()) ?int.tryParse(line),
   ];
   // ignore: invalid_use_of_visible_for_testing_member
   final answered = await system.activateFromMta(earlier);
