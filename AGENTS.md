@@ -1012,8 +1012,8 @@ final class NotifyWhenAway {
   shown after the restarts gives its id once. The real centre was only read: `check_macos.sh --centre` asks the ad-hoc signed test app's
   `getNotificationSettings`, which answered not determined (status 0, alerts 0, style 0): `notAsked`.
   Not seen: a real notice (nobody may answer macOS' question on that Mac, so `requestAuthorization` was never called and nothing was
-  shown), the real centre's presenting and the thread it calls on, a person's click, a click that starts the app, a signed or
-  sandboxed app, Apple silicon, and the stock runner's main window.
+  shown), the real centre's presenting and the thread it calls on, a person's click, a click that starts the app, an app signed with
+  a developer identity or sandboxed, Apple silicon, and the stock runner's main window.
 
 ## The web
 
