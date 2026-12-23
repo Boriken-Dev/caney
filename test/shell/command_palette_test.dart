@@ -330,9 +330,15 @@ void main() {
           _host(CommandPalette(items: items, limit: 10, onClose: () {})),
         );
         expect(_shown(tester), hasLength(10));
-        expect(find.semantics.byLabel('30 results'), findsOneWidget);
+        expect(
+          find.semantics.byLabel('First 10 of 30 results'),
+          findsOneWidget,
+        );
         await _type(tester, 'Item 2');
-        expect(find.semantics.byLabel('12 results'), findsOneWidget);
+        expect(
+          find.semantics.byLabel('First 10 of 12 results'),
+          findsOneWidget,
+        );
         await _type(tester, 'Item 29');
         expect(find.semantics.byLabel('1 result'), findsOneWidget);
         handle.dispose();

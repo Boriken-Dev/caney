@@ -8,7 +8,7 @@ import '../../look.dart';
 import 'shell_words.dart';
 
 const double _thickness = 9;
-const double _step = 16, _bigStep = 64;
+const double _step = 16;
 
 /// A bar between two panes that the person drags, moves with the arrow keys (Shift for larger
 /// steps), resets with Home or a double click, and adjusts with a screen reader.
@@ -26,6 +26,7 @@ class ResizeDivider extends StatefulWidget {
     this.increasedValue,
     this.decreasedValue,
     this.growsTowardEnd = true,
+    this.step = _step,
     required this.onDelta,
     required this.onEnd,
     required this.onReset,
@@ -45,6 +46,9 @@ class ResizeDivider extends StatefulWidget {
   /// Whether the size it stands for grows as the bar moves toward the end; false for the pane after
   /// the bar. A screen reader's increase makes that size larger either way.
   final bool growsTowardEnd;
+
+  /// How far an arrow key, or a screen reader's increase, moves the bar; four times as far with Shift.
+  final double step;
 
   /// The bar moved by this many logical pixels.
   final ValueChanged<double> onDelta;
@@ -94,7 +98,8 @@ class _ResizeDividerState extends State<ResizeDivider> {
               ? LogicalKeyboardKey.arrowLeft
               : LogicalKeyboardKey.arrowRight)
         : LogicalKeyboardKey.arrowUp;
-    final step = HardwareKeyboard.instance.isShiftPressed ? _bigStep : _step;
+    final step =
+        widget.step * (HardwareKeyboard.instance.isShiftPressed ? 4 : 1);
     if (key == toward) {
       widget.onDelta(step);
     } else if (key == away) {
@@ -146,8 +151,10 @@ class _ResizeDividerState extends State<ResizeDivider> {
           ? null
           : widget.decreasedValue ?? widget.value,
       hint: words.resizeHint,
-      onIncrease: () => _adjust(widget.growsTowardEnd ? _step : -_step),
-      onDecrease: () => _adjust(widget.growsTowardEnd ? -_step : _step),
+      onIncrease: () =>
+          _adjust(widget.growsTowardEnd ? widget.step : -widget.step),
+      onDecrease: () =>
+          _adjust(widget.growsTowardEnd ? -widget.step : widget.step),
       child: Focus(
         focusNode: _node,
         onKeyEvent: _key,
@@ -213,6 +220,8 @@ class SplitPane extends StatefulWidget {
     this.onChanged,
     this.onEnd,
     this.label,
+    this.step = _step,
+    this.dividerKey,
   });
 
   final Widget first, second;
@@ -240,6 +249,12 @@ class SplitPane extends StatefulWidget {
 
   /// What a screen reader calls the divider; [ShellWords.resize] when null.
   final String? label;
+
+  /// How far an arrow key moves the divider; four times as far with Shift.
+  final double step;
+
+  /// The key of its [ResizeDivider].
+  final Key? dividerKey;
 
   @override
   State<SplitPane> createState() => _SplitPaneState();
@@ -288,12 +303,18 @@ class _SplitPaneState extends State<SplitPane> {
         _available = (horizontal ? box.maxWidth : box.maxHeight) - _thickness;
         final size = _current;
         final divider = ResizeDivider(
+          key: widget.dividerKey,
           axis: widget.axis,
           label: widget.label,
           value: words.pixels(size.round()),
-          increasedValue: words.pixels(_held(size + _step, _available).round()),
-          decreasedValue: words.pixels(_held(size - _step, _available).round()),
+          increasedValue: words.pixels(
+            _held(size + widget.step, _available).round(),
+          ),
+          decreasedValue: words.pixels(
+            _held(size - widget.step, _available).round(),
+          ),
           growsTowardEnd: widget.sized == SplitPart.first,
+          step: widget.step,
           onDelta: _delta,
           onEnd: _end,
           onReset: _reset,

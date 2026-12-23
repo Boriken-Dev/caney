@@ -63,6 +63,12 @@ class ShellWords {
   String paletteResults(int count) =>
       count == 1 ? '1 result' : '$count results';
 
+  /// The palette's count when only the first [shown] of the [count] that match are listed.
+  String paletteFirst(int shown, int count) => 'First $shown of $count results';
+
+  /// A button's tooltip [what] with the [keys] that do the same.
+  String withKeys(String what, String keys) => '$what ($keys)';
+
   /// The phone bar's entry that opens the sections it has no room for.
   String get more => 'More';
 

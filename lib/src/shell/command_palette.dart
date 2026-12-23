@@ -57,7 +57,8 @@ typedef CommandSource = FutureOr<List<CommandItem>> Function(String query);
 /// Give [items] to have the palette filter them (every word typed must be in a label or detail;
 /// a label equal to the text comes first, then labels that begin with it), or a [source] to
 /// have it asked for each query; one of the two. An answer from a [source] that comes after a
-/// newer query was typed is dropped. At most [limit] rows are drawn. [onClose] is called when
+/// newer query was typed is dropped. Only the first [limit] that match are drawn, under their headings, and
+/// the count over them says how many there are. [onClose] is called when
 /// the palette should go, before a command runs.
 ///
 /// When [refresh] tells, the items are filtered again, or the source asked again, for the text as
@@ -213,7 +214,7 @@ class _CommandPaletteState extends State<CommandPalette> {
       : 2;
 
   List<CommandItem> get _visible =>
-      _grouped(_results).take(widget.limit).toList();
+      _grouped(_results.take(widget.limit).toList());
 
   /// [items] with the ungrouped first, then each group where its first row comes, the order kept
   /// within each.
@@ -290,6 +291,8 @@ class _CommandPaletteState extends State<CommandPalette> {
         ? words.paletteFailed
         : _results.isEmpty
         ? words.paletteNothing
+        : visible.length < _results.length
+        ? words.paletteFirst(visible.length, _results.length)
         : words.paletteResults(_results.length);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560, maxHeight: 480),

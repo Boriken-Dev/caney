@@ -103,8 +103,21 @@ class SideRow extends StatelessWidget {
     final look = ShellLook.of(context);
     final tokens = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
-    final main = selected ? look.onSelected : tokens.text;
     final quiet = selected ? look.onSelected : tokens.muted;
+    TextStyle style(
+      TextStyle? base,
+      Color color,
+      TextStyle? own,
+      TextStyle? chosen,
+    ) {
+      final plain = (base ?? const TextStyle())
+          .copyWith(color: color)
+          .merge(own);
+      return selected
+          ? plain.copyWith(color: look.onSelected).merge(chosen)
+          : plain;
+    }
+
     return Semantics(
       button: true,
       selected: selected,
@@ -130,7 +143,12 @@ class SideRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         DefaultTextStyle.merge(
-                          style: text.bodyLarge?.copyWith(color: main),
+                          style: style(
+                            text.bodyLarge,
+                            tokens.text,
+                            look.sideTitle,
+                            look.sideTitleSelected,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           child: titleWidget ?? Text(title!),
@@ -140,7 +158,12 @@ class SideRow extends StatelessWidget {
                             subtitle!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: text.bodySmall?.copyWith(color: quiet),
+                            style: style(
+                              text.bodySmall,
+                              tokens.muted,
+                              look.sideSubtitle,
+                              look.sideSubtitleSelected,
+                            ),
                           ),
                       ],
                     ),
