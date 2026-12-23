@@ -528,8 +528,8 @@ void main() {
         expect(inWindow, findsOneWidget);
         expect(
           tester.state(inWindow),
-          isNot(same(inFrame)),
-          reason: 'built again in the window',
+          same(inFrame),
+          reason: 'the body goes out with its state',
         );
         expect(
           find.text('Panel right'),
@@ -561,6 +561,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(layout.panelPlacement(PanelSlot.right), isNull);
         expect(layout.panelOpen(PanelSlot.right), isTrue);
+        expect(counter(tester, 'right'), same(inFrame));
         expect(_rectOf(tester, 'a'), mainBefore);
 
         await tester.tap(find.byTooltip(_words.panelWindow));
