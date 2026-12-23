@@ -1,10 +1,10 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'desktop_hub.dart';
 import 'dib_png.dart';
 import 'hdrop.dart';
+import 'pasted_picture.dart';
 import 'window_file.dart';
-import 'windows_hub.dart';
 
 /// `CF_UNICODETEXT`, `CF_HDROP`, `CF_DIB` and `CF_DIBV5`.
 const cfUnicodeText = 13, cfHdrop = 15, cfDib = 8, cfDibV5 = 17;
@@ -34,41 +34,6 @@ abstract interface class ClipboardCalls {
 
   /// Narrow file names in the system's code page.
   String narrow(Uint8List bytes);
-}
-
-/// A picture pasted: a PNG, or a bitmap made into one when it is read, away from the UI's isolate.
-final class PastedPicture implements WindowFile {
-  PastedPicture.png(Uint8List this._png) : _dib = null;
-
-  PastedPicture.dib(Uint8List this._dib) : _png = null;
-
-  final Uint8List? _png;
-  final Uint8List? _dib;
-
-  @override
-  String get name => 'image.png';
-
-  @override
-  String get mimeType => 'image/png';
-
-  /// Known for a PNG; a bitmap's PNG is made when it is read.
-  @override
-  int? get size => _png?.length;
-
-  @override
-  String? get path => null;
-
-  @override
-  Future<Uint8List> readAsBytes() async {
-    final given = _png;
-    if (given != null) return given;
-    final dib = _dib!;
-    final png = await Isolate.run(() => pngOfDib(dib));
-    if (png == null) {
-      throw const FormatException('The pasted bitmap cannot be read.');
-    }
-    return png;
-  }
 }
 
 /// What a paste finds on the clipboard: files (`CF_HDROP`), else a picture (`PNG`, else `CF_DIBV5`, else `CF_DIB`), and whether
@@ -125,7 +90,7 @@ final class ClipboardFormats implements ClipboardReader {
             if (!calls.available(format)) continue;
             final dib = calls.data(format);
             if (dib != null && dibReadable(dib)) {
-              files.add(PastedPicture.dib(dib));
+              files.add(PastedPicture.converted(dib, pngOfDib));
               break;
             }
           }

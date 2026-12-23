@@ -6,8 +6,8 @@ library;
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:caney/src/files/desktop_hub.dart';
 import 'package:caney/src/files/win32_files.dart';
-import 'package:caney/src/files/windows_hub.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 typedef _Alloc = Pointer<Void> Function(IntPtr);
@@ -184,6 +184,8 @@ void main() {
 
   test('a target of another is never touched', () {
     final foreign = _malloc(16);
+    // Taken now: a block the system frees below may be the next malloc's (macOS reuses it at once).
+    final stray = _malloc(16);
     ole.properties[(window, _oleProperty)] = foreign;
     final system = Win32DropSystem(ole: ole);
     expect(system.register(window, _Sink()), dragDropAlreadyRegistered);
@@ -192,7 +194,6 @@ void main() {
     expect(ole.initialized, 0);
 
     // A property of caney's own that names another object than the one registered is not ours to take either.
-    final stray = _malloc(16);
     ole.properties[(window, caneyTargetProperty)] = stray;
     expect(system.register(window, _Sink()), dragDropAlreadyRegistered);
     expect(ole.calls, ['register $window', 'register $window']);

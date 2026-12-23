@@ -7,10 +7,10 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:caney/src/files/clipboard.dart';
+import 'package:caney/src/files/desktop_hub.dart';
 import 'package:caney/src/files/dib_png.dart';
 import 'package:caney/src/files/hdrop.dart';
 import 'package:caney/src/files/listen_io.dart';
-import 'package:caney/src/files/windows_hub.dart';
 import 'package:caney/window_files.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -66,6 +66,9 @@ final class _System implements DropSystem {
     registered[window] = sink;
     return 0;
   }
+
+  @override
+  String failure(int result) => 'failed $result';
 
   @override
   void revoke(int window) {
@@ -698,21 +701,21 @@ void main() {
 
   group('drops', () {
     late _System system;
-    late WindowsFiles files;
+    late DesktopFiles files;
     final said = <String>[];
 
     setUp(() {
       said.clear();
       system = _System();
-      files = WindowsFiles(
+      files = DesktopFiles(
         drops: system,
         clipboard: _Clipboard(),
         say: said.add,
         filesOf: (paths) => [for (final path in paths) _File(path)],
       );
-      windowsFilesForTesting = files;
+      desktopFilesForTesting = files;
     });
-    tearDown(() => windowsFilesForTesting = null);
+    tearDown(() => desktopFilesForTesting = null);
 
     Widget areas({
       required List<String> log,
@@ -1050,13 +1053,13 @@ void main() {
     setUp(() {
       clipboard = _Clipboard();
       calls.clear();
-      windowsFilesForTesting = WindowsFiles(
+      desktopFilesForTesting = DesktopFiles(
         drops: _System(),
         clipboard: clipboard,
         say: (_) {},
       );
     });
-    tearDown(() => windowsFilesForTesting = null);
+    tearDown(() => desktopFilesForTesting = null);
 
     // A field inside one area, itself inside another; the system clipboard holds "typed" as text.
     Future<({TextEditingController text, List<String> log})> pumpField(
@@ -1194,7 +1197,7 @@ void main() {
     testWidgets(
       'a clipboard that cannot be read is reported, and the field still tries',
       (tester) async {
-        windowsFilesForTesting = WindowsFiles(
+        desktopFilesForTesting = DesktopFiles(
           drops: _System(),
           clipboard: _Throwing(),
           say: (_) {},

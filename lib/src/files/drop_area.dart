@@ -11,9 +11,9 @@ import 'window_file.dart';
 /// a dialog and one scrolled out of sight take nothing. Each file goes to one place only. [WindowsHost] answers every drag of files
 /// over the app's windows, so a file dropped elsewhere does not open in the browser.
 ///
-/// A browser and Windows deliver drops (a Windows drop that has a path: see `AGENTS.md`); elsewhere this draws [child].
+/// A browser, Windows and macOS deliver drops (on a desktop, files that have a path: see `AGENTS.md`); Linux draws [child].
 ///
-/// On Windows a folder dropped is given too, as a [WindowFile] with its `path`, a null `size` and bytes that cannot be read:
+/// On a desktop a folder dropped is given too, as a [WindowFile] with its `path`, a null `size` and bytes that cannot be read:
 /// `readAsBytes` throws a `FileSystemException`. `FileSystemEntity.isDirectorySync(file.path!)` tells one.
 class FileDropArea extends StatefulWidget {
   const FileDropArea({
@@ -121,10 +121,10 @@ class _FileDropAreaState extends State<FileDropArea> {
 /// A paste goes to the innermost area that has the focus, and to none when nobody has. A paste of files alone puts nothing into
 /// the field. One with text and files together puts the text in and gives the files only with [alsoWithText].
 ///
-/// A browser delivers pastes through its document, and Windows through Ctrl+V and Shift+Insert, whose key goes to the field
-/// exactly when the browser's paste would; elsewhere this draws [child].
+/// A browser delivers pastes through its document, Windows through Ctrl+V and Shift+Insert and macOS through Cmd+V, whose key goes
+/// to the field exactly when the browser's paste would; Linux draws [child].
 ///
-/// A folder pasted on Windows is given as a [FileDropArea] gives one: a path, no size, and bytes that cannot be read.
+/// A folder pasted on a desktop is given as a [FileDropArea] gives one: a path, no size, and bytes that cannot be read.
 class FilePasteArea extends StatefulWidget {
   const FilePasteArea({
     super.key,

@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name             = 'caney'
   s.version          = '0.0.1'
-  s.summary          = 'Caney: passkeys through AuthenticationServices.'
+  s.summary          = 'Caney: passkeys through AuthenticationServices, and files dropped and pasted.'
   s.homepage         = 'https://github.com/Boriken-Dev/caney'
   s.license          = { :type => 'MPL-2.0', :file => '../LICENSE' }
   s.author           = { 'Boriken Dev' => 'contact@boriken.dev' }

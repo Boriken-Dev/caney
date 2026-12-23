@@ -51,9 +51,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     none elsewhere, `over` as in a browser, the point at the window's own scale. A drag with no paths (an Outlook attachment, a file in an
     archive) is not taken. A window with another drop target is left alone, and a Flutter that runs Dart on another thread than the
     window's is refused, each said once. `FilePasteArea` takes Ctrl+V and Shift+Insert: files, else a picture (`PNG`, or a bitmap made into
-    a PNG in Dart), as the browser's rule says for text. macOS and Linux take nothing. A folder dropped or pasted is given with its path, a
+    a PNG in Dart), as the browser's rule says for text. Linux takes nothing. A folder dropped or pasted is given with its path, a
     null size and bytes that cannot be read. Drops keep working through a hot restart: the hook goes with the isolate, and the next one
     takes over the target the earlier one left (named by the window property `CaneyDropTarget`).
+- On macOS, `FileDropArea` takes files dropped on any window of the app and `FilePasteArea` takes Cmd+V, through caney's macOS plug-in:
+  a drop view over each Flutter view that has an area asks Dart synchronously on the main thread, so the operation is exact; the same
+  rules as on Windows (the innermost area, once, copy where the source allows it, `over` told). Files are file URLs with their paths, their
+  security scope opened; files only promised (Mail, Photos, a browser's picture) are refused, a view another plug-in registered for drags
+  is left alone, and Dart off the main thread attaches nothing, each said once. A paste gives file URLs, else a PNG, else a TIFF made into
+  a PNG when read; the files' own names beside them (as Finder copies them) are not text. A hot restart leaves no call to the ended isolate.
+  Built with Swift Package Manager and CocoaPods; not seen in a running Flutter window.
+- The macOS plug-in class is `CaneyPlugin` (it registers the passkeys too).
+- `tool/desktop_test/macos_native` checks the macOS drop view and pasteboard reader in a plain AppKit window;
+  `tool/desktop_test/app` has a macOS runner, and `tool/desktop_test/check_macos.sh` runs both checks on a Mac that can draw a Flutter view.
 - `WindowsHost` answers every drag of files over the page and over each browser window of the app, with or without a `FileDropArea`, so a file
   dropped where nothing takes it does not open in the browser and take the app away; a drag of text is left to the browser.
 - `tool/browser_test/window_files.mjs` runs the cases in Chrome, Edge and Firefox (66, 66 and 62 with 4 not measurable), each in the page and in
@@ -194,6 +204,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On macOS, an app that quit with a `FileDropArea` in a second window ended with a crash: AppKit closes the windows left after the engine has ended Dart, and the drop view told the area's window closing to Dart then. Nothing is told to Dart once the app terminates.
+- On macOS, a paste of files with their names as text beside them, a name written precomposed (`Ñandú` with `Ñ` as one letter), went to the field as text: the paths macOS gives are decomposed and the names were compared as bytes. The text is now compared in the paths' form.
+- On macOS, `WindowsHost.wrap` (the stock runner) offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the runner made none, so opening one threw inside the engine and the app hung. Windows there need the engine-only runner and `WindowsHost.run` with a `MainWindow`.
 - A screen reader was told nothing of the keyboard's focus on a rail entry, a phone bar entry or a sign-in method tab: each hid its focus
   from the semantics tree, so in a browser with semantics on the page's focus stayed on the control before them. Each is one node that is
   focusable and focused as the keyboard's focus is, with its label read once. `tool/browser_test/shell_frame.mjs` checks the rail with

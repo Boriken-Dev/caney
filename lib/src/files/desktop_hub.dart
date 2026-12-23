@@ -13,42 +13,46 @@ const dropEffectNone = 0, dropEffectCopy = 1;
 /// `DRAGDROP_E_ALREADYREGISTERED`, as the signed 32-bit HRESULT the call returns.
 const dragDropAlreadyRegistered = 0x80040101 - 0x100000000;
 
-/// What a drag carries, read while OLE's call lasts.
+/// What a drag carries, read while the system's call lasts.
 abstract interface class DropData {
-  /// Whether it holds files with a path (`CF_HDROP`).
+  /// Whether it holds files with a path (`CF_HDROP` on Windows, file URLs on macOS).
   bool get hasFiles;
 
   /// Their paths, in order.
   List<String> get paths;
 }
 
-/// What OLE calls for one registered window: the methods of `IDropTarget`, with points on the screen in physical pixels and effects
-/// as `DROPEFFECT` bits. What throws is reported by the caller and becomes an error code for OLE.
+/// What the system calls for one registered window: on Windows the methods of `IDropTarget`, on macOS those of a drop view. Points
+/// are in physical pixels (of the screen on Windows, of the view on macOS) and effects are `DROPEFFECT` bits. What throws is
+/// reported by the caller and becomes an error for the system.
 abstract interface class DropSink {
   int enter(DropData data, int x, int y, int allowed);
   int over(int x, int y, int allowed);
   void leave();
   int drop(DropData data, int x, int y, int allowed);
 
-  /// The window is being destroyed; the system has let go of it already.
+  /// The window is being destroyed or closed; the system has let go of it already.
   void closing();
 }
 
-/// The Win32 calls the drops make, one implementation over `dart:ffi` and stand-ins in tests.
+/// The calls the drops make: Win32's or caney's macOS plug-in's over `dart:ffi`, and stand-ins in tests.
 abstract interface class DropSystem {
   /// The top-level window the view [viewId] is drawn in, or 0.
   int windowOf(int viewId);
 
-  /// Whether OLE's calls for [window] come to the thread this isolate runs on.
+  /// Whether the system's calls for [window] come to the thread this isolate runs on.
   bool onWindowThread(int window);
 
-  /// `RegisterDragDrop` of a target that calls [sink]; the HRESULT.
+  /// Registers a target that calls [sink]: 0, [dragDropAlreadyRegistered] when another is there, or a negative code.
   int register(int window, DropSink sink);
 
-  /// `RevokeDragDrop`, and the target let go.
+  /// What a negative code of [register] means, for the developer.
+  String failure(int result);
+
+  /// Lets go of the target.
   void revoke(int window);
 
-  /// The point of [window]'s view, in logical pixels, of the screen point ([x], [y]) in physical pixels.
+  /// The point of [window]'s view, in logical pixels, of the point ([x], [y]) in physical pixels.
   Offset toView(int window, int x, int y);
 }
 
@@ -79,16 +83,21 @@ List<WindowFile> desktopFilesOf(List<String> paths) => [
   for (final path in paths) DesktopFile(XFile(path)),
 ];
 
-const _pasteKeys = [
+/// The paste keys of Windows: Ctrl+V and Shift+Insert.
+const windowsPasteKeys = [
   SingleActivator(LogicalKeyboardKey.keyV, control: true),
   SingleActivator(LogicalKeyboardKey.insert, shift: true),
 ];
 
-/// The drops and pastes of a Windows app: one drop target for each window that has an area, whoever asks, and the paste keys.
-final class WindowsFiles {
-  WindowsFiles({
+/// The paste key of macOS: Cmd+V (a Mac has no Insert key, and Flutter binds Shift+Insert to nothing there).
+const macPasteKeys = [SingleActivator(LogicalKeyboardKey.keyV, meta: true)];
+
+/// The drops and pastes of a desktop app: one drop target for each window that has an area, whoever asks, and the paste keys.
+final class DesktopFiles {
+  DesktopFiles({
     required this.drops,
     required this.clipboard,
+    this.pasteKeys = windowsPasteKeys,
     void Function(String message)? say,
     List<WindowFile> Function(List<String> paths)? filesOf,
   }) : say = say ?? debugPrint,
@@ -96,6 +105,9 @@ final class WindowsFiles {
 
   final DropSystem drops;
   final ClipboardReader clipboard;
+
+  /// The keys that paste.
+  final List<SingleActivator> pasteKeys;
 
   /// Where a sentence for the developer goes, once for each thing it says.
   final void Function(String message) say;
@@ -130,6 +142,13 @@ final class WindowsFiles {
     };
   }
 
+  /// Registers the targets of the windows whose areas came before the system could take them (a plug-in that answers later).
+  void retry() {
+    for (final hub in _hubs.values.toList()) {
+      hub.retry();
+    }
+  }
+
   /// Takes part in the paste keys while [focused]; see `listenFilePastes`.
   VoidCallback listenPastes({
     required bool Function() focused,
@@ -156,7 +175,7 @@ final class WindowsFiles {
     _lastKept = false;
     if (event is! KeyDownEvent) return false;
     final keyboard = HardwareKeyboard.instance;
-    if (!_pasteKeys.any((keys) => keys.accepts(event, keyboard))) return false;
+    if (!pasteKeys.any((keys) => keys.accepts(event, keyboard))) return false;
     _PastePlace? place;
     for (final candidate in _pastes.toList()) {
       if (!candidate.focused()) continue;
@@ -203,7 +222,7 @@ void _report(Object error, StackTrace stack, String what) {
 final class _DropHub implements DropSink {
   _DropHub(this.owner, this.viewId);
 
-  final WindowsFiles owner;
+  final DesktopFiles owner;
   final int viewId;
   final places = <_DropPlace>[];
   int _window = 0;
@@ -227,6 +246,10 @@ final class _DropHub implements DropSink {
     }
   }
 
+  void retry() {
+    if (places.isNotEmpty && !_registered && !_closed) _attach();
+  }
+
   void _attach() {
     final drops = owner.drops;
     final window = drops.windowOf(viewId);
@@ -234,8 +257,8 @@ final class _DropHub implements DropSink {
     if (!drops.onWindowThread(window)) {
       owner._tellOnce(
         'thread',
-        'caney: files dropped on a window are not taken: Flutter runs Dart on another thread than the window\'s, where OLE '
-            'would call (see "Files and links" in caney\'s AGENTS.md).',
+        'caney: files dropped on a window are not taken: Flutter runs Dart on another thread than the window\'s, where the '
+            'system would call (see "Files and links" in caney\'s AGENTS.md).',
       );
       return;
     }
@@ -250,8 +273,7 @@ final class _DropHub implements DropSink {
     if (result < 0) {
       owner._tellOnce(
         'failed $window',
-        'caney: files dropped on the window of view $viewId are not taken: RegisterDragDrop failed with '
-            '0x${(result & 0xFFFFFFFF).toRadixString(16)}.',
+        'caney: files dropped on the window of view $viewId are not taken: ${drops.failure(result)}.',
       );
       return;
     }

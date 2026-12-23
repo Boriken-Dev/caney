@@ -1,5 +1,5 @@
 name: caney_desktop_test
-description: "A desktop app of two windows that draws caney's files and links in each: tool/desktop_test builds it for Windows."
+description: "A desktop app of two windows that draws caney's files and links in each: tool/desktop_test builds it for Windows and macOS."
 publish_to: none
 
 environment:

@@ -30,4 +30,4 @@ flutter:
   plugin:
     platforms:
       macos:
-        pluginClass: CaneyPasskeysPlugin
+        pluginClass: CaneyPlugin
