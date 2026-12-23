@@ -882,11 +882,12 @@ final class NotifyWhenAway {
     `gtk_window_list_toplevels` over GTK 3 `dart:ffi`) forward with `gtk_window_present_with_time` (calling
     `gdk_wayland_display_set_startup_notification_id` first when the symbol is present, the display is Wayland, and an
     `ActivationToken` arrived), then emits the id on `opened` once, then calls `CloseNotification` (with `noAutoStart`). If the
-    window cannot be brought forward, the id is still given. `NotificationClosed` forgets the notice; signals for unknown, closed,
+    window cannot be brought forward (Dart kept off GTK's thread by the runner is one case), the id is still given. `NotificationClosed` forgets the notice; signals for unknown, closed,
     replaced, or pre-restart ids are ignored.
   - `withdraw` and `dispose` send `CloseNotification` (with `noAutoStart`), and `dispose` closes the D-Bus connection after any
     in-flight show and close finish. `forget` does nothing on Linux. Bus and method errors never throw (`show` returns `false` with
-    `lastProblem`), and calls time out after 5 seconds.
+    `lastProblem`), and calls time out after 5 seconds. A server that refuses one notice, such as one of too many, leaves `leave` as it
+    was. A null character in the words is sent as U+FFFD: a D-Bus string cannot hold it.
 - **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
   asked to show.
 - **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
