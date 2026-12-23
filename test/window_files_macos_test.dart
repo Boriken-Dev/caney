@@ -8,6 +8,7 @@ import 'package:caney/src/files/desktop_hub.dart';
 import 'package:caney/src/files/listen_io.dart';
 import 'package:caney/src/files/macos_files.dart';
 import 'package:caney/src/files/macos_plugin.dart';
+import 'package:caney/src/files/rules.dart';
 import 'package:caney/window_files.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

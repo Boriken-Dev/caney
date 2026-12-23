@@ -6,8 +6,8 @@ import 'dart:ui' show Offset;
 import 'package:flutter/foundation.dart';
 
 import 'desktop_hub.dart';
-import 'macos_files.dart' show textNamesFiles;
 import 'pasted_picture.dart';
+import 'rules.dart';
 import 'window_file.dart';
 
 // Drops and pastes on Linux, in GTK 3: each view that has an area is a drag destination whose signals come to Dart on GTK's
