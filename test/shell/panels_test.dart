@@ -2,6 +2,7 @@
 // it back to the pixel, the body kept between side, sheet and full screen, and a window opened in the click that falls back, gives the
 // room back, has its own notices and comes back as it was.
 import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,7 +42,7 @@ const _words = ShellWords();
 
 /// The panel as the frame draws it: its header and body.
 final _panelView = find.byWidgetPredicate(
-  (w) => w.runtimeType.toString() == '_PanelView',
+  (w) => w.runtimeType.toString() == 'PanelView',
 );
 
 void main() {
@@ -116,7 +117,7 @@ void main() {
       expect(
         tester.getSemantics(find.byTooltip(_words.panelClose)),
         isSemantics(
-          label: _words.panelClose,
+          tooltip: _words.panelClose,
           isButton: true,
           hasTapAction: true,
           isFocusable: true,
@@ -158,6 +159,46 @@ void main() {
         expect(state.count, 1);
       },
     );
+
+    testWidgets(
+      'Tab stays in a sheet and in a full-screen panel, and what is under it is not drawn there',
+      (tester) async {
+        for (final width in <double>[1000.0, 800]) {
+          setSize(tester, width);
+          final layout = _layout();
+          await tester.pumpWidget(host(_frame(layout)));
+          layout.setPanelOpen(PanelSlot.right, true);
+          await tester.pumpAndSettle();
+          final panel = find.ancestor(
+            of: find.text('Panel right'),
+            matching: _panelView,
+          );
+          final outside = <String>[];
+          for (var i = 0; i < 20; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            final focused = FocusManager.instance.primaryFocus?.context;
+            if (focused == null) continue;
+            final inside = find
+                .ancestor(
+                  of: find.byElementPredicate((e) => e == focused),
+                  matching: panel,
+                )
+                .evaluate()
+                .isNotEmpty;
+            if (!inside) outside.add('${FocusManager.instance.primaryFocus}');
+          }
+          expect(outside, isEmpty, reason: 'at $width');
+          final main = counter(tester, 'a');
+          expect(
+            main.ticker.muted,
+            width == 800,
+            reason: 'under a full-screen panel, at $width',
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
   });
 
   group('PanelFocus', () {
@@ -171,8 +212,10 @@ void main() {
           ..setPanelOpen(PanelSlot.bottom, true);
         await tester.pumpWidget(host(_frame(layout)));
         await tester.pumpAndSettle();
-        final dividers = find.byType(ResizeDivider);
-        await tester.drag(dividers.at(1), const Offset(-37.5, 0));
+        final divider = find.byWidgetPredicate(
+          (w) => w is ResizeDivider && w.label == _words.resizeRight,
+        );
+        await tester.drag(divider, const Offset(-37.5, 0));
         await tester.pumpAndSettle();
         Map<String, Rect> rects() => {
           'side': tester.getRect(find.byType(SidePane)),
@@ -347,6 +390,49 @@ void main() {
         expect(find.text('Panel right'), findsNothing);
       },
     );
+
+    testWidgets('the window follows the app\'s theme and panel', (
+      tester,
+    ) async {
+      setSize(tester, 1700, 800);
+      final windows = FakeWindows();
+      addTearDown(windows.dispose);
+      final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+      final dark = ValueNotifier(false);
+      addTearDown(dark.dispose);
+      await tester.pumpWidget(
+        ValueListenableBuilder<bool>(
+          valueListenable: dark,
+          builder: (context, isDark, _) => hostWithWindows(
+            ShellFrame(
+              sections: threeSections(),
+              layout: layout,
+              right: ShellPanel(
+                title: isDark ? 'Night' : 'Day',
+                body: (_) => const Counter('right'),
+              ),
+            ),
+            windows,
+            1300,
+            theme: ThemeData(
+              colorSchemeSeed: Colors.indigo,
+              brightness: isDark ? Brightness.dark : Brightness.light,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip(_words.panelWindow));
+      await tester.pumpAndSettle();
+      final inWindow = find.descendant(
+        of: find.byKey(ValueKey('window ${windows.windows.single.id}')),
+        matching: find.byType(Counter),
+      );
+      expect(Theme.of(tester.element(inWindow)).brightness, Brightness.light);
+      dark.value = true;
+      await tester.pumpAndSettle();
+      expect(Theme.of(tester.element(inWindow)).brightness, Brightness.dark);
+      expect(find.text('Night'), findsOneWidget);
+    });
 
     testWidgets('a panel remembered as a window opens none at start', (
       tester,

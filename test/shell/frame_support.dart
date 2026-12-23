@@ -196,24 +196,31 @@ class FakeHandle implements AppWindowHandle {
 }
 
 /// A host with the app at [width] and the open windows of [windows] drawn to its right, 400 wide each.
-Widget hostWithWindows(Widget frame, FakeWindows windows, double width) =>
-    AppWindowsScope(
-      windows: windows,
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Row(
-          children: [
-            SizedBox(width: width, child: host(frame)),
-            Expanded(
-              child: MaterialApp(
-                debugShowCheckedModeBanner: false,
-                home: Material(child: windows.draw()),
-              ),
-            ),
-          ],
+Widget hostWithWindows(
+  Widget frame,
+  FakeWindows windows,
+  double width, {
+  ThemeData? theme,
+}) => AppWindowsScope(
+  windows: windows,
+  child: Directionality(
+    textDirection: TextDirection.ltr,
+    child: Row(
+      children: [
+        SizedBox(
+          width: width,
+          child: host(frame, theme: theme),
         ),
-      ),
-    );
+        Expanded(
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Material(child: windows.draw()),
+          ),
+        ),
+      ],
+    ),
+  ),
+);
 
 /// A store that counts its reads and writes.
 class CountingStore implements LayoutStore {

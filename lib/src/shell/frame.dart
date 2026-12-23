@@ -1,12 +1,14 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../windows/app_windows.dart';
 import 'breakpoints.dart';
-import 'focus_ring.dart';
+import 'frame_drawer.dart';
+import 'frame_panels.dart';
+import 'frame_phone_bar.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
 import 'notices.dart';
@@ -197,6 +199,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     PanelSlot.bottom: GlobalKey(debugLabel: 'bottom panel'),
   };
   late final _routes = _Routes(_routesChanged);
+  // Tells the windows that panels went out to that the frame was built again.
+  final _windowChanges = ValueNotifier(0);
 
   ShellNotices? _ownNotices;
   ShellNotices get _notices =>
@@ -219,6 +223,16 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   void initState() {
     super.initState();
     widget.layout.addListener(_layoutChanged);
+    // Every Navigator autofocuses its own node, so the frame's would hold the focus at start and the
+    // first Tab would land in the main view. Autofocus is applied in a microtask after the frame.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      scheduleMicrotask(() {
+        final node = _navigator.currentState?.focusNode;
+        if (mounted && node != null && node.hasPrimaryFocus) {
+          node.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild);
+        }
+      });
+    });
   }
 
   @override
@@ -243,6 +257,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       window.close();
     }
     _ownNotices?.dispose();
+    _windowChanges.dispose();
     super.dispose();
   }
 
@@ -359,10 +374,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     if (pinned == PanelPlacement.hidden) return null;
     // A panel remembered in a window opens none until the person asks: a browser wants a click.
     if (pinned != null && pinned != PanelPlacement.window) return pinned;
-    final breakpoints = widget.breakpoints;
-    if (_width >= breakpoints.wide) return PanelPlacement.side;
-    if (_width >= breakpoints.compact) return PanelPlacement.sheet;
-    return PanelPlacement.fullScreen;
+    return placementByWidth(_width, widget.breakpoints);
   }
 
   @override
@@ -383,7 +395,12 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         kind: 'panel',
         title: panel.windowTitle ?? panel.title,
         size: panel.windowSize,
-        builder: (_) => _PanelWindow(frame: this, slot: slot),
+        builder: (_) => PanelWindow(
+          panel: () => mounted ? _panel(slot) : null,
+          app: () => mounted ? context : null,
+          changes: _windowChanges,
+          onBack: () => _out[slot]?.close(),
+        ),
         onClosed: () => _windowGone(slot, opened),
       ),
     );
@@ -410,9 +427,6 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     _layout.setPanelPlacement(slot, before);
     setState(() {});
   }
-
-  /// The window's own button: the panel comes back as it was.
-  void _bringBack(PanelSlot slot) => _out[slot]?.close();
 
   @override
   void place(PanelSlot slot, PanelPlacement? placement) {
@@ -483,22 +497,6 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     child: FocusTraversalGroup(child: child),
   );
 
-  /// [child] with the rail [width] wide: the drawer's and the More sheet's.
-  static Widget _railWide(BuildContext context, double width, Widget child) {
-    final theme = Theme.of(context);
-    final look = ShellLook.of(context).copyWith(railWidth: width);
-    return Theme(
-      data: theme.copyWith(
-        extensions: [
-          for (final each in theme.extensions.values)
-            if (each is! ShellLook) each,
-          look,
-        ],
-      ),
-      child: child,
-    );
-  }
-
   Widget _rail({required bool labelled, List<AppSection>? sections}) =>
       SectionRail(
         sections: sections ?? _sections,
@@ -539,40 +537,28 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     ),
   );
 
-  Widget _panelView(PanelSlot slot) =>
-      _PanelView(slot: slot, panel: _panel(slot)!, bodyKey: _bodyKeys[slot]!);
-
-  void _openMore(BuildContext context, List<AppSection> rest) {
-    final words = ShellWords.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: ShellLook.of(context).rail,
-      builder: (sheet) => ShellWordsScope(
-        words: words,
-        child: LayoutBuilder(
-          builder: (sheet, box) => _railWide(
-            sheet,
-            box.maxWidth,
-            SectionRail(
-              sections: rest,
-              selected: section ?? '',
-              labelled: true,
-              head: widget.railHead,
-              foot: widget.railFoot,
-              onSelect: (id) {
-                Navigator.of(sheet).pop();
-                select(id);
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _panelView(PanelSlot slot) => PanelView(
+    panel: _panel(slot)!,
+    bodyKey: _bodyKeys[slot]!,
+    controls: LayoutControls(slot: slot),
+  );
 
   @override
-  Widget build(BuildContext context) => ShellNoticesScope(
+  Widget build(BuildContext context) {
+    // A panel's window takes these from the frame: read here so that a change builds the frame, and
+    // tell the windows after the frame (they are not below it, so not during its build).
+    Theme.of(context);
+    Directionality.of(context);
+    ShellWords.of(context);
+    if (_out.isNotEmpty) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _windowChanges.value++;
+      });
+    }
+    return _build(context);
+  }
+
+  Widget _build(BuildContext context) => ShellNoticesScope(
     notices: _notices,
     child: LayoutBuilder(
       builder: (context, box) {
@@ -610,50 +596,25 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
 
   Widget _scaffoldFor(BuildContext context) {
     final tokens = LookTokens.of(context);
-    final look = ShellLook.of(context);
-    final form = _form;
     final side = _sideView();
-    Widget? drawer;
-    if (hasNavigation) {
-      final width = (_width * .85).clamp(0.0, 320.0);
-      final rail = form == ShellForm.drawer && _hasRail
-          ? _railWide(context, width, _rail(labelled: true))
-          : null;
-      drawer = Drawer(
-        width: width,
-        backgroundColor: look.rail,
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (rail != null)
-                Expanded(flex: side == null ? 1 : 2, child: rail),
-              if (rail != null && side != null)
-                Divider(height: 1, color: tokens.border),
-              if (side != null) Expanded(flex: 3, child: side),
-            ],
-          ),
-        ),
-      );
-    }
-    final overlaid = [
-      for (final slot in PanelSlot.values)
-        if (placement(slot) case final p?
-            when p == PanelPlacement.sheet || p == PanelPlacement.fullScreen)
-          _region(
-            slot == PanelSlot.right ? 5 : 6,
-            p == PanelPlacement.sheet
-                ? _Sheet(
-                    slot: slot,
-                    size: _layout.panelSize(slot) ?? _panel(slot)!.size,
-                    onClose: () => closePanel(slot),
-                    child: _panelView(slot),
-                  )
-                : _FullScreen(
-                    onClose: () => closePanel(slot),
-                    child: _panelView(slot),
-                  ),
-          ),
+    final drawer = hasNavigation
+        ? FrameDrawer(
+            width: drawerWidth(_width),
+            rail: _form == ShellForm.drawer && _hasRail
+                ? _rail(labelled: true)
+                : null,
+            side: side,
+          )
+        : null;
+    final overlaid = _overlaid;
+    final fullScreen = overlaid.any(
+      (slot) => placement(slot) == PanelPlacement.fullScreen,
+    );
+    // What lies under a sheet keeps its place but takes no focus; under a full-screen panel it is
+    // not drawn either. The rest stays built, so nothing of it starts again.
+    final under = [
+      _body(context, side),
+      if (widget.over case final over?) _region(4.5, over),
     ];
     return Scaffold(
       key: _scaffold,
@@ -667,10 +628,27 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
           key: _stackKey,
           fit: StackFit.expand,
           children: [
-            _body(context, side),
-            if (widget.over case final over?)
-              Positioned.fill(child: _region(4.5, over)),
-            ...overlaid,
+            for (final part in under)
+              _Hidden(
+                hidden: fullScreen,
+                focusable: overlaid.isEmpty,
+                child: part,
+              ),
+            for (final slot in overlaid)
+              _region(
+                slot == PanelSlot.right ? 5 : 6,
+                placement(slot) == PanelPlacement.sheet
+                    ? PanelSheet(
+                        slot: slot,
+                        size: _layout.panelSize(slot) ?? _panel(slot)!.size,
+                        onClose: () => closePanel(slot),
+                        child: _panelView(slot),
+                      )
+                    : PanelFullScreen(
+                        onClose: () => closePanel(slot),
+                        child: _panelView(slot),
+                      ),
+              ),
           ],
         ),
       ),
@@ -766,27 +744,31 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
 
   Widget? _phoneBar(BuildContext context) {
     if (_form != ShellForm.phone || !_hasRail) return null;
-    final order = [
-      for (final s in _sections)
-        if (!s.atFoot) s,
-      for (final s in _sections)
-        if (s.atFoot) s,
-    ];
-    final count = widget.phoneBarCount;
-    final fits = order.length <= count + 1;
-    final inBar = fits ? order : order.take(count).toList();
-    final rest = fits ? <AppSection>[] : order.skip(count).toList();
-    final more =
-        rest.isNotEmpty || widget.railHead != null || widget.railFoot != null;
+    final extra = widget.railHead != null || widget.railFoot != null;
+    final (:bar, :rest) = phoneBarSplit(
+      _sections,
+      widget.phoneBarCount,
+      extra: extra,
+    );
+    final more = rest.isNotEmpty || extra;
     final shown = section;
     return _region(
       10,
-      _PhoneBar(
-        sections: inBar,
+      PhoneBar(
+        sections: bar,
         selected: shown,
         onSelect: select,
-        moreSelected: more && !inBar.any((s) => s.id == shown),
-        onMore: more ? () => _openMore(context, rest) : null,
+        moreSelected: more && !bar.any((s) => s.id == shown),
+        onMore: more
+            ? () => showMoreSheet(
+                context,
+                rest: rest,
+                selected: shown,
+                onSelect: select,
+                head: widget.railHead,
+                foot: widget.railFoot,
+              )
+            : null,
       ),
     );
   }
@@ -1027,16 +1009,21 @@ class _Sections extends StatelessWidget {
 
 /// [child] kept built and laid out but not drawn, heard, focused or touched while [hidden].
 class _Hidden extends StatelessWidget {
-  const _Hidden({required this.hidden, required this.child});
+  const _Hidden({
+    required this.hidden,
+    this.focusable = true,
+    required this.child,
+  });
 
-  final bool hidden;
+  /// Whether [child] is hidden; while it is not, [focusable] says whether it takes the focus.
+  final bool hidden, focusable;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => TickerMode(
     enabled: !hidden,
     child: ExcludeFocus(
-      excluding: hidden,
+      excluding: hidden || !focusable,
       child: ExcludeSemantics(
         excluding: hidden,
         child: IgnorePointer(
@@ -1046,424 +1033,4 @@ class _Hidden extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// A panel as the frame draws it: its title and controls over its body.
-class _PanelView extends StatelessWidget {
-  const _PanelView({
-    required this.slot,
-    required this.panel,
-    required this.bodyKey,
-  });
-
-  final PanelSlot slot;
-  final ShellPanel panel;
-  final GlobalKey bodyKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = LookTokens.of(context);
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: panel.title,
-      child: Material(
-        color: tokens.surface,
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _PanelHeader(
-                title: panel.title,
-                trailing: LayoutControls(slot: slot),
-              ),
-              Divider(height: 1, color: tokens.border),
-              Expanded(
-                child: KeyedSubtree(
-                  key: bodyKey,
-                  child: Builder(builder: panel.body),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PanelHeader extends StatelessWidget {
-  const _PanelHeader({required this.title, required this.trailing});
-
-  final String title;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 44),
-    child: Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 4, 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: LookTokens.of(context).text),
-              ),
-            ),
-          ),
-          trailing,
-        ],
-      ),
-    ),
-  );
-}
-
-/// A panel over the frame at its end or its bottom, over a scrim that closes it.
-class _Sheet extends StatelessWidget {
-  const _Sheet({
-    required this.slot,
-    required this.size,
-    required this.onClose,
-    required this.child,
-  });
-
-  final PanelSlot slot;
-  final double size;
-  final VoidCallback onClose;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final words = ShellWords.of(context);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final panel = Material(
-          elevation: 8,
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): onClose,
-            },
-            child: FocusScope(autofocus: true, child: child),
-          ),
-        );
-        return Stack(
-          children: [
-            ModalBarrier(
-              color: Colors.black54,
-              dismissible: true,
-              onDismiss: onClose,
-              semanticsLabel: words.panelClose,
-            ),
-            if (slot == PanelSlot.right)
-              PositionedDirectional(
-                end: 0,
-                top: 0,
-                bottom: 0,
-                width: size.clamp(0, box.maxWidth - 48).toDouble(),
-                child: BlockSemantics(child: panel),
-              )
-            else
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: size.clamp(0, box.maxHeight * .85).toDouble(),
-                child: BlockSemantics(child: panel),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// A panel over the whole frame.
-class _FullScreen extends StatelessWidget {
-  const _FullScreen({required this.onClose, required this.child});
-
-  final VoidCallback onClose;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Positioned.fill(
-    child: BlockSemantics(
-      child: CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-        child: FocusScope(autofocus: true, child: child),
-      ),
-    ),
-  );
-}
-
-/// The phone's bar: a few sections and More.
-class _PhoneBar extends StatelessWidget {
-  const _PhoneBar({
-    required this.sections,
-    required this.selected,
-    required this.onSelect,
-    required this.moreSelected,
-    required this.onMore,
-  });
-
-  final List<AppSection> sections;
-  final String? selected;
-  final ValueChanged<String> onSelect;
-  final bool moreSelected;
-  final VoidCallback? onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = ShellLook.of(context);
-    final tokens = LookTokens.of(context);
-    final words = ShellWords.of(context);
-    return Material(
-      color: look.bar,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Divider(height: 1, color: tokens.border),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final each in sections)
-                Expanded(
-                  child: _PhoneEntry(
-                    label: each.label,
-                    icon: each.symbol ?? Icon(each.icon),
-                    badge: each.badge,
-                    selected: each.id == selected,
-                    onTap: () => onSelect(each.id),
-                  ),
-                ),
-              if (onMore case final more?)
-                Expanded(
-                  child: _PhoneEntry(
-                    label: words.more,
-                    icon: const Icon(Icons.more_horiz),
-                    selected: moreSelected,
-                    onTap: more,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-final _noBadge = ValueNotifier<int>(0);
-
-class _PhoneEntry extends StatelessWidget {
-  const _PhoneEntry({
-    required this.label,
-    required this.icon,
-    this.badge,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final Widget icon;
-  final ValueListenable<int>? badge;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = ShellLook.of(context);
-    final tokens = LookTokens.of(context);
-    final words = ShellWords.of(context);
-    final color = selected ? look.onSelected : tokens.muted;
-    final radius = BorderRadius.circular(tokens.controlRadius);
-    return ValueListenableBuilder<int>(
-      valueListenable: badge ?? _noBadge,
-      builder: (context, count, _) => Semantics(
-        container: true,
-        button: true,
-        selected: selected,
-        label: count > 0 ? '$label, ${words.badge(count)}' : label,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: FocusRing(
-          radius: radius,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? look.selected
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
-                            ),
-                            child: IconTheme.merge(
-                              data: IconThemeData(color: color, size: 22),
-                              child: icon,
-                            ),
-                          ),
-                        ),
-                        if (count > 0)
-                          PositionedDirectional(
-                            top: -2,
-                            end: 6,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: tokens.accent,
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                                child: Text(
-                                  count > 99 ? '99+' : '$count',
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    color: tokens.onAccent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: color,
-                        fontWeight: selected ? FontWeight.w600 : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A panel in a window of its own: the app's theme, words and direction, its own notices, and a
-/// button that brings it back. Its body is built here again, so its state starts afresh.
-class _PanelWindow extends StatefulWidget {
-  const _PanelWindow({required this.frame, required this.slot});
-
-  final _ShellFrameState frame;
-  final PanelSlot slot;
-
-  @override
-  State<_PanelWindow> createState() => _PanelWindowState();
-}
-
-class _PanelWindowState extends State<_PanelWindow> {
-  final _notices = ShellNotices();
-
-  @override
-  void dispose() {
-    _notices.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final frame = widget.frame;
-    final panel = frame._panel(widget.slot);
-    if (!frame.mounted || panel == null) return const SizedBox.shrink();
-    final app = frame.context;
-    final words = ShellWords.of(app);
-    // The window's view is not under the app's MaterialApp: its theme, localizations, words and
-    // direction come from the frame, and the text editing keys and an overlay are its own.
-    return Localizations.override(
-      context: app,
-      child: ShellWordsScope(
-        words: words,
-        child: ShellNoticesScope(
-          notices: _notices,
-          child: Directionality(
-            textDirection: Directionality.of(app),
-            child: InheritedTheme.captureAll(
-              app,
-              Shortcuts(
-                shortcuts: WidgetsApp.defaultShortcuts,
-                child: DefaultTextEditingShortcuts(
-                  child: Actions(
-                    actions: WidgetsApp.defaultActions,
-                    child: FocusTraversalGroup(
-                      child: Overlay.wrap(
-                        child: Builder(
-                          builder: (context) {
-                            final tokens = LookTokens.of(context);
-                            return Material(
-                              color: tokens.surface,
-                              child: SafeArea(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    _PanelHeader(
-                                      title: panel.title,
-                                      trailing: IconButton(
-                                        tooltip: words.panelBack,
-                                        visualDensity: VisualDensity.compact,
-                                        color: tokens.muted,
-                                        icon: const Icon(Icons.input, size: 18),
-                                        onPressed: () =>
-                                            frame._bringBack(widget.slot),
-                                      ),
-                                    ),
-                                    Divider(height: 1, color: tokens.border),
-                                    Expanded(
-                                      child: Builder(builder: panel.body),
-                                    ),
-                                    NoticeView(notices: _notices),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

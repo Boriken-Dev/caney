@@ -386,6 +386,28 @@ void main() {
       expect(find.text('Section e'), findsOneWidget);
     });
 
+    testWidgets(
+      'five sections and a rail foot: four and More, which holds the fifth and the foot',
+      (tester) async {
+        setSize(tester, 390);
+        await tester.pumpWidget(
+          host(
+            ShellFrame(
+              sections: _seven().take(5).toList(),
+              layout: _layout(),
+              railFoot: const Icon(Icons.person, key: ValueKey('foot')),
+            ),
+          ),
+        );
+        expect(find.text('Section d'), findsOneWidget);
+        expect(find.text('Section e'), findsNothing);
+        await tester.tap(find.text('More'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(SectionRail.entryKey('e')), findsOneWidget);
+        expect(find.byKey(const ValueKey('foot')), findsOneWidget);
+      },
+    );
+
     testWidgets('the number in the bar is the app\'s', (tester) async {
       setSize(tester, 390);
       await tester.pumpWidget(
@@ -436,6 +458,8 @@ void main() {
               layout: _layout(),
               dock: _dock(),
               statusBar: _status(),
+              topBar: _bar(),
+              topBarOver: const {ShellForm.phone},
             ),
           ),
         );
@@ -1071,6 +1095,21 @@ void main() {
         await tester.tapAt(floater);
         await tester.pumpAndSettle();
         expect(floaterTaps, 1, reason: 'the sheet is over it');
+
+        layout.setPanelOpen(PanelSlot.right, false);
+        setSize(tester, 700, 900);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('floater')));
+        expect(floaterTaps, 2);
+        ShellFrame.of(tester.element(find.byKey(const ValueKey('floater'))))
+            .openNavigation();
+        await tester.pumpAndSettle();
+        expect(find.byType(Drawer), findsOneWidget);
+        await tester.tapAt(
+          tester.getCenter(find.byKey(const ValueKey('floater'))),
+        );
+        await tester.pumpAndSettle();
+        expect(floaterTaps, 2, reason: 'the drawer is over it');
       },
     );
   });
