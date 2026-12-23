@@ -1,7 +1,7 @@
 # caney: API header
 
 The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell and files and links from any window, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone) or `package:caney/window_files.dart` (files and links alone). Flutter `main` with windowing on; not on pub.dev, depend on a
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/notify.dart` (notices alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -750,6 +750,68 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   tab, whose page has no `opener`; a file on the system clipboard pasted with Cmd+V reaches the area, also when the clipboard holds the
   file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`. Not measured in
   Chrome and Firefox on a Mac: whether they give that name as text, which would make it a paste of text and files.
+
+## Notices when no window is looked at
+
+`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web
+is the one platform with a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
+`lastProblem` says why in a sentence.
+
+```dart
+enum NotifyLeave { given, notAsked, refused, unavailable }        // unavailable: this platform or page has no way
+final class AppNotice {                                           // value equality
+  const AppNotice({required String id, required String title, String? body, bool silent = false});
+}                                                                 // the same id replaces the one shown
+abstract interface class AppNotifier {
+  factory AppNotifier({required String appName, String? appId}); // this platform's
+  ValueListenable<NotifyLeave> get leave;
+  Future<NotifyLeave> ask();                                      // in the person's click
+  Future<bool> show(AppNotice notice);                            // false: not shown, and `leave` or `lastProblem` says why
+  void withdraw(String id);                                       // an id not shown is nothing
+  Stream<String> get opened;                                      // the id chosen, once; the page is brought to the front first
+  String? get lastProblem;                                        // why the last ask or show failed; null after one that did not
+  void dispose();                                                 // withdraws what it shows
+}
+final class NotifyWhenAway {
+  NotifyWhenAway({required AppNotifier notifier, required ValueListenable<bool> attended});   // attended: AppWindows.attended
+  Future<bool> show(AppNotice notice);   void dispose();                                      // dispose leaves the notifier alone
+}
+```
+
+- **Nothing before the first use.** Creating an `AppNotifier` asks for nothing and registers nothing; no question, notice or permission
+  watch exists until `ask`, `show`, or a listener on `leave`.
+- **`ask` belongs in the click that starts the long job**, not at the app's start: Firefox and Safari take the question only inside a
+  click, and a person asked with no reason says no. `ask` puts the question before it awaits anything, so call it from the handler.
+  Asked outside a click, a browser leaves the answer `notAsked` (Chrome headless: at once; Firefox: no prompt). A question is put only
+  while `leave` is `notAsked`; a `refused` answer is the person's, to change in the browser's settings.
+- **`leave`** is read from the browser each time `value` is read, so it is right whoever changed it. Where the browser tells
+  (`navigator.permissions`), listeners are told when the person changes it in the browser's settings while the page is open; the watch
+  is registered by the first listener and let go with the last. Where the browser does not tell, `value` is still right when read.
+- **Web.** The page's own `Notification`, no service worker, no push: `tag` is `<appId or appName>:<id>`, so one id replaces one notice,
+  a click brings the page to the front (`window.focus()`, the opener's, whichever window asks) and closes the notice, then `opened` gives
+  the id. A hidden or minimized page still shows a notice; **a closed page shows nothing**. A page in a frame, not on https or localhost,
+  or in a browser with no `Notification` is `unavailable`, with the reason in `lastProblem`. A browser that has the object and refuses its
+  constructor (Chrome on Android) makes `show` false with a `lastProblem`, never an exception. iPhone and iPad pages have it only when
+  added to the home screen: not measured, so assume `unavailable`.
+- **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
+  asked to show.
+- **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
+  forgets nothing of the new one. A click on a notice that was replaced does nothing.
+- **`NotifyWhenAway`** shows only while `attended` is false, so a notice is shown for a page behind another tab or a minimized one, and
+  never for one the person is in or for an undocked window that has the focus. When `attended` turns true it withdraws what it showed. An
+  `attended` that turns true while `show` is still under way leaves nothing on the screen (`show` answers false and withdraws). After
+  `dispose` it shows nothing and no listener is left. It listens to `attended` from its first `show`.
+- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own. Windows,
+  Linux, macOS, Android and iOS answer `unavailable` for now.
+- Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 16 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless, each in a profile of the run's own with the permission set through the browser's driver: nothing before first use; the
+  question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
+  `silent`; shown only while the page is behind another tab and withdrawn when it is in front; an undocked window in front counts; the
+  click; replacing and withdrawing; dispose; the permission changed in the settings while the page is open; a frame, a page that is not
+  secure (served on the machine's own address), no `Notification` and a throwing constructor. The click on a notice is an event the test
+  makes on the real object (a click on a toast needs the operating system), and so is the `close` of a replaced one; every other call
+  is the page's own. A headless browser keeps a window it opened focused behind another tab, so that case ends the window by closing it.
+  Not measured: what is drawn on a desktop (headless shows nothing), Safari, a browser on a phone, a real person's prompt.
 
 ## The web
 

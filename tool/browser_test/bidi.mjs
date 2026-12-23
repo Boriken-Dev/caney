@@ -317,6 +317,11 @@ class Browser {
   /** Lets the page at [origin] read and write the clipboard: Firefox has no permission to grant; it asks a person for a paste. */
   async allowClipboard() {}
 
+  /** Sets the notification permission of the page at [origin] to "granted", "denied" or "prompt" (not asked), as the browser's settings would. */
+  async setNotifications(origin, state) {
+    await this.connection.send("permissions.setPermission", { descriptor: { name: "notifications" }, state, origin });
+  }
+
   /** Hides the window [page] is in; false when it cannot be done. */
   async minimize(page) {
     const window = await this.windowOf(page);
