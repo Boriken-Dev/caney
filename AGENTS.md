@@ -273,8 +273,8 @@ List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, n
 
 `package:caney/shell.dart` (also in `caney.dart`): the pieces a shell is built from, over data and callbacks. Each draws with `material_ui`, takes
 its colours from `LookTokens` and `ShellLook`, says every word through `ShellWords`, works from the keyboard and to a screen reader, and has a
-visible focus. They import only Flutter, `material_ui` and caney's `look.dart`. There is no preset, no tab strip and no full screen here; the
-frame that places the pieces comes separately.
+visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`. There is no preset, no tab strip and no full
+screen of the window here.
 
 ### Look and words
 
@@ -472,6 +472,70 @@ class NoticeView extends StatefulWidget { const NoticeView({required ShellNotice
 - A window shows its own notices: `ShellNotices.of(context)` finds the queue of the `ShellNoticesScope` above, which the frame gives its window and each window a
   panel goes out to, each with its `NoticeView`, so a notice is shown and read out once, where the person is. Two `NoticeView`s over one queue at the end of a
   frame are an assertion.
+
+### Frame and panels
+
+```dart
+class ShellFrame extends StatefulWidget {
+  const ShellFrame({required List<AppSection> sections, required ShellLayout layout, ShellBreakpoints breakpoints = const ShellBreakpoints(),
+      String? section, ValueChanged<String>? onSection,   // given together, or neither
+      Widget? topBar, Set<ShellForm> topBarOver = const {}, List<Widget> strips = const [], Widget? railHead, railFoot,
+      ShellPanel? right, bottom, Widget? dock, statusBar, ShellNotices? notices, Widget? over, int phoneBarCount = 4, double sideWidth = 280});
+  static ShellFrameControl of(BuildContext context);   static Rect areaOf(BuildContext context);
+}
+abstract interface class ShellFrameControl {
+  ShellForm get form;   String? get section;   void select(String id);
+  bool get hasNavigation;   void openNavigation();                 // the drawer
+  PanelFocus get focus;   void setFocus(PanelFocus focus);
+  PanelPlacement? placement(PanelSlot slot);   PanelPlacement? pinned(PanelSlot slot);
+  bool get canOpenWindows;   void openWindow(PanelSlot slot);   void place(PanelSlot slot, PanelPlacement? placement);   void closePanel(PanelSlot slot);
+}
+enum PanelFocus { none, main, right, bottom }
+class ShellPanel {
+  const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
+      String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
+}
+class LayoutControls extends StatelessWidget { const LayoutControls({required PanelSlot slot}); }
+```
+
+- **Form.** `breakpoints` decide: the labelled rail from `wide`, the icon rail from `compact`, a drawer below it (the labelled rail and, under it, the
+  section's side pane), and below `phone` a phone bar. The section's `main` is in a `KeptAlive`; its `side` lies beside it in a `SplitPane` with a divider
+  (`ShellWords.resizeSide`; width by section, `ShellLayout.sideWidth`, collapsed by `sideCollapsed`). The drawer is opened by the app's top bar through
+  `ShellFrame.of(context).openNavigation()` when `hasNavigation` (and by the edge swipe). On a phone the side pane is in the drawer, so it stays one
+  gesture away and the main view keeps the width. Fewer than two sections: no rail and no phone bar, unless the rail has `railHead` or `railFoot`.
+- **Phone bar.** The first `phoneBarCount` sections (those `atFoot` last) and More, which opens the rest in a sheet as a labelled rail, with groups,
+  at-foot entries, `railHead` and `railFoot`; More is selected while the section shown is not in the bar. When the sections fit with one more and the rail
+  has no head or foot, there is no More: it would take that section's room.
+- **Routes and the dock.** The sections' part has a `Navigator` of the frame's own: `Navigator.of(context).push` from a section covers that part only,
+  under the bars, the rail, the panels and the dock, and choosing a section takes those routes away; a route on the app's root navigator
+  (`rootNavigator: true`, a dialog) covers the whole window. `dock` lies along the bottom, above the status bar, and above the phone bar on a phone; it
+  keeps its `State` through a change of section, width, form or `topBarOver`, and stays usable while a route is pushed in the frame. Null takes no room.
+- **Bars and safe areas.** `topBar` across the top, `strips` full width under it, `statusBar` at the very bottom (above the phone bar). Each safe area is
+  counted once in every form: the top by the top bar, or the first strip, or the sections when there is neither; the bottom by the last bar. With
+  `topBarOver` containing the form, the bar lies over the sections, which draw from the top with its height added to their `MediaQuery` top padding.
+  The notices (`notices`, or a queue of the frame's own; `ShellNotices.of` finds it) are drawn above the dock, the status bar and the phone bar.
+- **Panels.** `right` and `bottom` are open as `ShellLayout.panelOpen` says. Placement is `ShellLayout.panelPlacement` when the person pinned one,
+  else by width: `side` from `wide` (beside the main view, sized by a divider and remembered by `panelSize`), `sheet` from `compact` (over the frame on a
+  scrim; Escape or the scrim closes it), `fullScreen` below. The body keeps its `State` between those and through a change of width. Under a sheet the
+  frame takes no focus; under a full-screen panel it is not drawn either. Each panel's header holds its `LayoutControls`: out to a window (where
+  `AppWindows` has them), a menu of placements (`ShellWords.panelPlacement`), take the work area and give it back (beside the main view), and close.
+- **`PanelFocus`.** `setFocus(right)` gives the right panel the whole work area (rail and bars stay), `main` the main view, `bottom` the bottom panel;
+  `none` gives back each size to the pixel. It is not remembered, and a panel takes it only while it is beside the main view.
+- **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is pinned `side`.
+  While it is out the frame gives its room back; the window has the app's theme, words and direction, its own `ShellNoticesScope` and `NoticeView`, and a
+  button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel closes the window.
+  The body is built again in the window and again when it comes back: its `State` does not cross. A panel remembered as `window` opens none at start (a
+  browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
+  person makes another.
+- **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
+  the left is the app's, there. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
+- **Remembered.** Only through `layout`, by section; the frame never calls `load` and draws at once, following the layout when it has been read. With
+  `section` and `onSection` the app owns the section (from the address, say): the frame shows it, calls `onSection` on a choice, and neither reads nor writes
+  `ShellLayout.section`; an unknown one shows the first section.
+- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then a route in the frame, before the app's own routes. Tab runs
+  bar, rail, side, main, right, bottom, dock, from the bar at start; Tab stays in a sheet or a full-screen panel. Right to left mirrors the frame.
+- Words: `more`, `resizeSide`, `resizeRight`, `resizeBottom`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
+  `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
 - Tests: `flutter test test/shell`.
 
 ## Files and links

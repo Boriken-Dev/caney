@@ -28,7 +28,7 @@ do that, `open` returns null and the caller shows the content inline.
   content security policy such a page needs. See `AGENTS.md`, "The page".
 - **Files and links from any window** — `FileDropArea` and `FilePasteArea` take the files dropped or pasted in whichever window they are drawn, each file to one place, and `WindowsHost` makes a file dropped anywhere else never open in the browser; `pickFiles`, `openLink`, `openLinkWhen` and `saveFile` go through the window the person's click was in (a browser gives a chooser or a tab only to that window), refuse at once when the browser does not count the click, and are `file_selector` and `url_launcher` on a desktop.
 - **One look** — `LookTokens`, a `material_ui` `ThemeExtension` of the semantic colours (`bg`, `surface`, `raised`, `border`, `text`, `muted`, `accent`, `onAccent`, `success`, `warning`, `danger`) and sizes, taken from the theme or derived from its `ColorScheme`; `checkContrast` in `package:caney/testing.dart` names each pair below 4.5:1.
-- **The pieces of a shell** — `package:caney/shell.dart`: a rail of sections (icons or labels, groups, entries at the foot, badges, arrow keys, a list that scrolls under the app's own head and foot), `KeptAlive` (a view built when first shown, then kept laid out with its ticker off, never `Offstage`), `SplitPane` and `ResizeDivider` (drag, arrow keys, a spoken value), a side pane, `ShellBreakpoints`, a `ShellLayout` remembered through a `LayoutStore` the app writes, a command palette over items or an async source, a shortcut table with overrides, and one queue of notices. Data and callbacks only, drawn from `LookTokens`, with every word replaceable through `ShellWords`.
+- **The pieces of a shell** — `package:caney/shell.dart`: `ShellFrame`, which lays out a window's bars, rail or drawer or phone bar, side pane, panels (beside, a sheet, full screen or a window of their own) and a dock that keeps its state; a rail of sections (icons or labels, groups, entries at the foot, badges, arrow keys, a list that scrolls under the app's own head and foot), `KeptAlive` (a view built when first shown, then kept laid out with its ticker off, never `Offstage`), `SplitPane` and `ResizeDivider` (drag, arrow keys, a spoken value), a side pane, `ShellBreakpoints`, a `ShellLayout` remembered through a `LayoutStore` the app writes, a command palette over items or an async source, a shortcut table with overrides, and one queue of notices. Data and callbacks only, drawn from `LookTokens`, with every word replaceable through `ShellWords`.
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
@@ -101,10 +101,43 @@ void openRun(BuildContext context, String id) {
 | `ShellLayout`, `LayoutStore`, `MemoryLayoutStore` | What the shell remembers (section, side widths, panels) as one text in a store the app writes |
 | `CommandPalette`, `CommandItem`, `showCommandPalette` | A filtered list of commands, from items or an async source, run from the keyboard |
 | `ShortcutTable`, `ShortcutSpec`, `chord` | Keyboard shortcuts as one table, with the person's overrides and Command or Control by platform |
-| `ShellNotices`, `NoticeView` | One queue of short notices, announced to screen readers, held while the pointer or focus is on one |
+| `ShellFrame`, `ShellFrameControl` | The frame of a window over the sections: rail, drawer or phone bar by width, top bar, strips, side pane, panels, dock, status bar, notices |
+| `ShellPanel`, `PanelFocus`, `LayoutControls` | A panel at the right or the bottom, the part that takes the work area, and the buttons that place, focus and close it |
+| `ShellNotices`, `ShellNoticesScope`, `NoticeView` | One queue of short notices, announced to screen readers, held while the pointer or focus is on one |
 | `ShellLook`, `ShellWords`, `ShellWordsScope` | The shell's own colours and sizes from `LookTokens`, and every word it shows, replaceable |
 
 `AGENTS.md` has the signatures, defaults and the gotchas.
+
+### The shell's frame
+
+```dart
+import 'package:caney/shell.dart';
+import 'package:material_ui/material_ui.dart';
+
+final layout = ShellLayout(store: MemoryLayoutStore())..load(); // the frame draws before the text is read
+
+Widget shell() => ShellFrame(
+  layout: layout,
+  sections: [
+    AppSection(id: 'home', label: 'Home', icon: Icons.home_outlined, main: (_) => const Text('Home'),
+        side: (_) => SidePane(title: 'Recent', body: ListView())),
+    AppSection(id: 'runs', label: 'Runs', icon: Icons.play_circle_outline, main: (_) => const Text('Runs')),
+  ],
+  topBar: Builder(
+    builder: (context) => Row(children: [
+      if (ShellFrame.of(context).hasNavigation)
+        IconButton(icon: const Icon(Icons.menu), onPressed: ShellFrame.of(context).openNavigation),
+      const Text('Workspace'),
+    ]),
+  ),
+  right: ShellPanel(title: 'Assistant', body: (_) => const TextField()), // open with layout.setPanelOpen(PanelSlot.right, true)
+  dock: const SizedBox(height: 56, child: Text('Now playing')),          // keeps its state through sections and routes
+);
+```
+
+The width picks a labelled rail, an icon rail, a drawer or a phone bar; a panel lies beside the main view, over it as a sheet, over the whole
+frame, or in a window of its own (its header's button, in the click). What the person changes goes through the `ShellLayout`. A route pushed
+from a section stays under the bars and the dock. `AGENTS.md` has the rules.
 
 ### Files and links
 
