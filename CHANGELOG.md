@@ -38,14 +38,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `http`, `https` and `mailto`; `saveFile` takes a file name with no folder, drive or control character.
   - On a desktop they are `file_selector` (1.0.0 and later) and `url_launcher` (6.2.0 and later), new dependencies that every app gets on every
     platform (web build: +2,151 bytes of `main.dart.js`, +13,166 bytes of licence list). `saveFile(folder:)` saves without asking and never over a
-    file that is there (`name (2).txt`). `FileDropArea` does nothing on a desktop: `desktop_drop` registers a drop target on the first window only
-    (measured on Windows 11 with Flutter's windowing), so it is not a dependency.
+    file that is there (`name (2).txt`). `desktop_drop` registers a drop target on the first window only (measured on Windows 11 with
+    Flutter's windowing), so it is not a dependency.
+  - On Windows, `FileDropArea` takes the files dropped from another program on any window of the app, through an `IDropTarget` of Dart over
+    `dart:ffi` (no plug-in) on each window that has an area: the innermost area at the point, once, copy where the source allows it and
+    none elsewhere, `over` as in a browser, the point at the window's own scale. A drag with no paths (an Outlook attachment, a file in an
+    archive) is not taken. A window with another drop target is left alone, and a Flutter that runs Dart on another thread than the
+    window's is refused, each said once. `FilePasteArea` takes Ctrl+V and Shift+Insert: files, else a picture (`PNG`, or a bitmap made into
+    a PNG in Dart), as the browser's rule says for text. macOS and Linux take nothing.
 - `WindowsHost` answers every drag of files over the page and over each browser window of the app, with or without a `FileDropArea`, so a file
   dropped where nothing takes it does not open in the browser and take the app away; a drag of text is left to the browser.
 - `tool/browser_test/window_files.mjs` runs the cases in Chrome, Edge and Firefox (66, 66 and 62 with 4 not measurable), each in the page and in
   a window of its own, and says which inputs are the browser's own (the drag over the DevTools protocol, the clicks) and which the test makes
   (the drag over WebDriver BiDi, every paste). `bidi.mjs` and `cdp.mjs` gained `drag` and the chooser's answer.
 - `tool/desktop_test/app`, a small Windows app of two windows that draws the calls; `flutter build windows` builds it.
+  `tool/desktop_test/check.ps1` runs its checks of drops and pastes in both windows and calls their drop targets from another process.
 
 - `tool/browser_test/window_calls.mjs` measures, in Chrome, Edge and Firefox, what a browser does with a `window.open`, a `target="_blank"`
   link, a download and a file chooser made from a click in a page's view and in a pop-up's view, on the page's own window and document and

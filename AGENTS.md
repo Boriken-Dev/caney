@@ -659,14 +659,52 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   there, and never writes over a file that is there: the new one is `name (2).ext`, `name (3).ext`, taken with an exclusive create so that two
   saves at once do not meet; `Saved.path` is where it went. A failed write throws a `FileSystemException`. `openLinkWhen` awaits the address and
   then opens it; a desktop has no pop-up rule. The dialog's owner window and the program that opens an address are the platform's choice.
-- **`FileDropArea` does nothing on a desktop, and `FilePasteArea` does nothing there at first.** Measured on Windows 11 (Arm64) with `desktop_drop`
-  0.8.4 and Flutter's windowing: the plug-in registers an `IDropTarget` (`RegisterDragDrop`) on the one `FLUTTERVIEW` window its registrar names,
-  the first window's. In an app of two windows the second window, its `FLUTTER_HOST_WINDOW` and its `FLUTTERVIEW`, has none, so the system has no
-  target to drop on. And the plug-in's one channel carries no view id: a drop on the first window was told to the `DropTarget` widget in the
-  second window as well. The drop was made as the system makes it, by calling `IDropTarget`'s `DragEnter`, `DragOver` and `Drop` in the
-  process on the interface found as the window's `OleDropTargetInterface` property, with a shell data object that holds a file (a real drag
-  with the mouse was not made). So `desktop_drop` is not a dependency, and the area draws its child. `tool/desktop_test/app` is a small
-  Windows app of two windows that draws the calls (`flutter build windows` builds it).
+- **Drops on Windows.** Dart over `dart:ffi`, no plug-in and no native code: each window that has a `FileDropArea` gets one `IDropTarget`
+  (`OleInitialize`, `RegisterDragDrop`) on its top-level window, whoever asks; OLE finds it from the view's `FLUTTERVIEW` under the pointer
+  through its parent. It goes (`RevokeDragDrop`) with the last area of the window, and as the window is destroyed: a `WH_CALLWNDPROC` hook of
+  the thread sees `WM_DESTROY` before the window's procedure and returns before it runs, since the runner's own window shuts the engine down
+  in that procedure, where no Dart call may be under way. Its memory goes with the last `Release`. The same hit test as in a browser picks
+  the area. Files are `CF_HDROP` (UTF-16 names of any length, narrow ones in the system's code page): the effect is copy over an area when the
+  source allows a copy, and none elsewhere. A drag with no `CF_HDROP` (an Outlook attachment, a file inside an archive, a picture from a
+  browser: `CFSTR_FILEDESCRIPTOR` and contents, no path) is not taken: effect none, and no area is told. `builder` is told `over` true while
+  the drag is over the area and false when it leaves it, leaves the window, drops, when the area is turned off and when the window closes.
+  OLE's point (physical screen pixels) is made the view's logical point at the scale of the view's window then (`GetDpiForWindow`), so a
+  window moved to a screen of another scale is followed. A `WindowFile` dropped has its `path`, its `size` read when it is made, and no
+  `mimeType`.
+  - OLE calls a target on the thread that registered it, from that thread's message loop. Flutter on Windows runs Dart on that thread (the
+    UI thread merged with the platform thread, its default): calls made in the process and from another process through COM's
+    marshalling were measured to reach the target's `NativeCallable.isolateLocal` functions on the window's thread. Where Dart runs on
+    another thread (`GetWindowThreadProcessId` of the window is not `GetCurrentThreadId`), nothing is registered and `debugPrint` says so
+    once.
+  - A window that has a drop target already (another plug-in's, on the top-level window or on its `FLUTTERVIEW`) is left alone and
+    `debugPrint` says so once; caney never revokes another's target. An error thrown by an app's `onFiles` or `hit` goes to
+    `FlutterError.reportError`, and OLE gets `E_UNEXPECTED`.
+- **Pastes on Windows.** Ctrl+V and Shift+Insert, while the focus is inside a `FilePasteArea`: the area sees the key on its way up from the
+  field, before the app's paste shortcut above it (`WidgetsApp`'s `DefaultTextEditingShortcuts`), and the innermost focused area decides once
+  for all. The clipboard gives files (`CF_HDROP`, with paths), else a picture: `PNG`, else `CF_DIBV5`, else `CF_DIB` (1, 4 and 8 bits with a
+  palette, 16 and 32 with masks, 24, and one that holds a PNG; run-length and JPEG bitmaps are no picture), as a `WindowFile` named
+  `image.png`, `image/png`, with no path; a bitmap is made into a PNG in Dart, in another isolate, when it is read, and its `size` is null.
+  With text on the clipboard as well (a non-empty `CF_UNICODETEXT`) the key goes on to the field and the files are given only with
+  `alsoWithText`; with files alone they are given and the field gets nothing; with text alone the clipboard is not opened. The clipboard is
+  opened only for files or a picture, and always closed; while another program holds it, it is tried 10 times 10 ms apart, then nothing is
+  pasted and the key goes on.
+- **macOS and Linux** take nothing: `FileDropArea` and `FilePasteArea` draw their child.
+- **`desktop_drop` is not a dependency.** Measured on Windows 11 (Arm64) with `desktop_drop` 0.8.4 and Flutter's windowing: the plug-in
+  registers its `IDropTarget` on the one `FLUTTERVIEW` window its registrar names, the first window's, so a second window has none, and its one
+  channel carries no view id: a drop on the first window was told to the `DropTarget` widget in the second window as well.
+- **Measured on Windows** 11 (Arm64) with `tool/desktop_test/check.ps1` and the app beside it (`tool/desktop_test/app`, two windows, a drop
+  area inside another, one under `Offstage`, a field in a paste area): 59 checks a run, 20 runs, each ending with exit code 0 after the
+  second window closed and the main one was closed, with the app's windows behind another program's. Drops: the registered target, found
+  as the window's `OleDropTargetInterface` property, is called in the app's process on its own thread with a data object the shell makes
+  for real files (`SHCreateDataObject`), and from another process: the target marshalled (`CoMarshalInterface`) and called by the script
+  through COM with the shell's data object of its own, which reaches the app through its message loop. Each window's drop reaches that
+  window's area alone, the point decides between the two areas, over is told, the effect is copy or none, a source that only moves gets
+  none, the hidden area takes nothing, the target of a closed window is gone and the first window still works. Pastes of files (Ctrl+V and
+  Shift+Insert), a PNG, a bitmap, text, and text with a bitmap in each window: `WM_KEYDOWN` and `WM_KEYUP` posted to the view's window with
+  the thread's keyboard state saying which modifier is down. Not measured: a drag with the mouse (`DoDragDrop` from Explorer), the system
+  clipboard (the process that ran the script could not open it, a job object limiting it, so the app's clipboard calls were a stand-in that
+  held the formats; the keys, the reader's choice of format and the areas were the app's own), a long path in the app (in `flutter test`
+  only), a screen of another scale, x64 Windows, and a hot restart while an area is drawn (the target and the hook are the old isolate's).
 - **Cost of the two packages.** Measured on the web test app (`flutter build web --release`): `main.dart.js` 1,842,808 to 1,844,959 bytes
   (+2,151) and the licence list `assets/NOTICES` 1,384,177 to 1,397,543 bytes (+13,166, +249 lines), which now names `cross_file`,
   `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
