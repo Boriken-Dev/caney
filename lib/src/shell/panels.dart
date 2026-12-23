@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'breakpoints.dart';
 import 'frame.dart';
+import 'kept_alive.dart';
 import 'layout.dart';
 import 'shell_words.dart';
 
@@ -23,8 +25,9 @@ enum PanelFocus {
 /// A panel of a [ShellFrame], at the right or the bottom: its title, its body and its sizes.
 ///
 /// The frame places it as [ShellLayout.panelPlacement] says, or by the window's width: beside the
-/// main view from `ShellBreakpoints.wide`, a sheet over it from `compact`, full screen below. The
-/// body keeps its state between those; in a window of its own it is built again.
+/// main view, a sheet over it or full screen, as [ShellBreakpoints.placementFor] says. The body keeps
+/// its state between those, and while the panel is closed unless [keep] is false; in a window of its
+/// own it is built again.
 @immutable
 class ShellPanel {
   const ShellPanel({
@@ -33,10 +36,13 @@ class ShellPanel {
     this.size = 360,
     this.minSize = 200,
     this.maxSize = double.infinity,
+    this.maxShare = 1,
+    this.keep = true,
     this.atStart = false,
+    this.header,
     this.windowTitle,
     this.windowSize = const Size(480, 640),
-  });
+  }) : assert(maxShare > 0 && maxShare <= 1, 'maxShare is a part of the frame');
 
   /// The heading over the body, and what a screen reader calls the panel.
   final String title;
@@ -47,6 +53,18 @@ class ShellPanel {
   /// The width of a right panel, or the height of a bottom one, before the person changes it; and
   /// the least and most it may be.
   final double size, minSize, maxSize;
+
+  /// The most of the frame's width (or height, for a bottom panel) it may take beside the main view.
+  final double maxShare;
+
+  /// Whether the body stays built, with its state, while the panel is closed or another section is
+  /// shown. It is built when first shown; [KeptAlive.shownOf] tells it whether it is in front.
+  final bool keep;
+
+  /// Draws the panel's bar in place of its title and buttons, given the buttons ([LayoutControls]; in
+  /// a window, the one that brings the panel back) to put in it: the app's own tabs, for one.
+  /// [title] stays what a screen reader calls the panel.
+  final Widget Function(BuildContext context, Widget controls)? header;
 
   /// Whether a right panel lies at the start side instead, between the rail and the section, taking
   /// room from it as it does at the end; a bottom panel ignores it. Its body keeps its state when

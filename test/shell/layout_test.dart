@@ -221,6 +221,67 @@ void main() {
       expect(again.sideWidth('a'), 219);
     });
 
+    test(
+      'a change made before load is called does not replace what was kept',
+      () async {
+        final store = _Store();
+        (await _loaded(store))
+          ..select('kept')
+          ..setSideWidth('x', 333, keep: true);
+        await pumpEventQueue();
+        final layout = ShellLayout(store: store)
+          ..setPanelOpen(PanelSlot.right, true);
+        await pumpEventQueue();
+        await layout.load();
+        await layout.flush();
+        final again = await _loaded(store);
+        expect(again.sideWidth('x'), 333);
+        expect(again.section, 'kept');
+        expect(again.panelOpen(PanelSlot.right), isTrue);
+      },
+    );
+
+    test('what is cleared or closed while the text is read stays so', () async {
+      final other = _Store();
+      final seed = await _loaded(other);
+      seed
+        ..setSideWidth('x', 333, keep: true)
+        ..setSideCollapsed('x', true)
+        ..setItem('x', 'one')
+        ..setScroll('x', 40)
+        ..setPanelOpen(PanelSlot.right, true)
+        ..setPanelSize(PanelSlot.right, 500)
+        ..setPanelPlacement(PanelSlot.right, PanelPlacement.sheet)
+        ..setPanelOpen(PanelSlot.bottom, true);
+      await seed.flush();
+      final store = _Store()
+        ..text = other.text
+        ..readGate = Completer<void>();
+      final layout = ShellLayout(store: store);
+      final reading = layout.load();
+      layout
+        ..setSideWidth('x', null)
+        ..setSideCollapsed('x', false)
+        ..setItem('x', null)
+        ..setScroll('x', 0)
+        ..setPanelOpen(PanelSlot.right, false)
+        ..setPanelSize(PanelSlot.right, null)
+        ..setPanelPlacement(PanelSlot.right, null);
+      store.readGate!.complete();
+      await reading;
+      await layout.flush();
+      for (final each in [layout, await _loaded(store)]) {
+        expect(each.sideWidth('x'), isNull);
+        expect(each.sideCollapsed('x'), isFalse);
+        expect(each.item('x'), isNull);
+        expect(each.scroll('x'), 0);
+        expect(each.panelOpen(PanelSlot.right), isFalse);
+        expect(each.panelSize(PanelSlot.right), isNull);
+        expect(each.panelPlacement(PanelSlot.right), isNull);
+        expect(each.panelOpen(PanelSlot.bottom), isTrue, reason: 'not touched');
+      }
+    });
+
     test('nothing is written until the text has been read, and what was read is not lost', () async {
       final seed = _Store();
       final first = await _loaded(seed);

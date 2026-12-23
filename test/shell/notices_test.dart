@@ -355,6 +355,35 @@ void main() {
       expect(find.text('Hold me'), findsNothing);
     });
 
+    testWidgets('the next one too, under a pointer that did not move', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      notices
+        ..show('First')
+        ..show('Second');
+      await tester.pump();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(1, 1));
+      await mouse.moveTo(tester.getCenter(find.text('First')));
+      await tester.pump();
+      notices.dismiss();
+      await tester.pump();
+      expect(find.text('Second'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 30));
+      expect(find.text('Second'), findsOneWidget);
+      await mouse.moveTo(const Offset(5, 5));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Second'), findsNothing);
+      // One that comes later, with the pointer elsewhere, runs out by itself.
+      notices.show('Third');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Third'), findsNothing);
+    });
+
     testWidgets('while the focus is in it, then the full time again after', (
       tester,
     ) async {

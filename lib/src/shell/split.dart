@@ -25,6 +25,7 @@ class ResizeDivider extends StatefulWidget {
     this.value,
     this.increasedValue,
     this.decreasedValue,
+    this.growsTowardEnd = true,
     required this.onDelta,
     required this.onEnd,
     required this.onReset,
@@ -38,9 +39,12 @@ class ResizeDivider extends StatefulWidget {
   /// The size it stands for, for a screen reader.
   final String? value;
 
-  /// What [value] becomes after a step toward the end, and after one away from it, which a screen
-  /// reader says when adjusting; [value] when null.
+  /// What [value] becomes after a screen reader's increase and decrease; [value] when null.
   final String? increasedValue, decreasedValue;
+
+  /// Whether the size it stands for grows as the bar moves toward the end; false for the pane after
+  /// the bar. A screen reader's increase makes that size larger either way.
+  final bool growsTowardEnd;
 
   /// The bar moved by this many logical pixels.
   final ValueChanged<double> onDelta;
@@ -142,8 +146,8 @@ class _ResizeDividerState extends State<ResizeDivider> {
           ? null
           : widget.decreasedValue ?? widget.value,
       hint: words.resizeHint,
-      onIncrease: () => _adjust(_step),
-      onDecrease: () => _adjust(-_step),
+      onIncrease: () => _adjust(widget.growsTowardEnd ? _step : -_step),
+      onDecrease: () => _adjust(widget.growsTowardEnd ? -_step : _step),
       child: Focus(
         focusNode: _node,
         onKeyEvent: _key,
@@ -283,17 +287,13 @@ class _SplitPaneState extends State<SplitPane> {
         final horizontal = widget.axis == Axis.horizontal;
         _available = (horizontal ? box.maxWidth : box.maxHeight) - _thickness;
         final size = _current;
-        final sign = widget.sized == SplitPart.first ? 1 : -1;
         final divider = ResizeDivider(
           axis: widget.axis,
           label: widget.label,
           value: words.pixels(size.round()),
-          increasedValue: words.pixels(
-            _held(size + sign * _step, _available).round(),
-          ),
-          decreasedValue: words.pixels(
-            _held(size - sign * _step, _available).round(),
-          ),
+          increasedValue: words.pixels(_held(size + _step, _available).round()),
+          decreasedValue: words.pixels(_held(size - _step, _available).round()),
+          growsTowardEnd: widget.sized == SplitPart.first,
           onDelta: _delta,
           onEnd: _end,
           onReset: _reset,

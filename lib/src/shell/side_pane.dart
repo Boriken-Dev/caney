@@ -14,6 +14,7 @@ class SidePane extends StatelessWidget {
     this.trailing,
     this.aboveDivider = const [],
     this.footer,
+    this.titlePadding = const EdgeInsetsDirectional.fromSTEB(18, 14, 8, 6),
   });
 
   final String title;
@@ -29,6 +30,9 @@ class SidePane extends StatelessWidget {
 
   final Widget? footer;
 
+  /// Around the title and [trailing].
+  final EdgeInsetsGeometry titlePadding;
+
   @override
   Widget build(BuildContext context) {
     final tokens = LookTokens.of(context);
@@ -38,7 +42,7 @@ class SidePane extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(18, 14, 8, 6),
+            padding: titlePadding,
             child: Row(
               children: [
                 Expanded(
@@ -73,15 +77,22 @@ class SideRow extends StatelessWidget {
   const SideRow({
     super.key,
     this.leading,
-    required this.title,
+    this.title,
+    this.titleWidget,
     this.subtitle,
     this.selected = false,
     required this.onTap,
     this.trailing = const [],
-  });
+  }) : assert(
+         (title == null) != (titleWidget == null),
+         'give title or titleWidget',
+       );
 
   final Widget? leading;
-  final String title;
+  final String? title;
+
+  /// Drawn in place of [title], in its style.
+  final Widget? titleWidget;
   final String? subtitle;
   final bool selected;
   final VoidCallback onTap;
@@ -118,11 +129,11 @@ class SideRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          title,
+                        DefaultTextStyle.merge(
+                          style: text.bodyLarge?.copyWith(color: main),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: text.bodyLarge?.copyWith(color: main),
+                          child: titleWidget ?? Text(title!),
                         ),
                         if (subtitle != null)
                           Text(
