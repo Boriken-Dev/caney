@@ -2,6 +2,7 @@
 // it back to the pixel, the body kept between side, sheet and full screen, and a window opened in the click that falls back, gives the
 // room back, has its own notices and comes back as it was.
 import 'package:caney/caney.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,54 @@ final _panelView = find.byWidgetPredicate(
 
 void main() {
   group('placement', () {
+    testWidgets('a screen reader\'s increase makes either panel larger', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      setSize(tester, 1300, 900);
+      final layout = _layout()
+        ..setPanelOpen(PanelSlot.right, true)
+        ..setPanelOpen(PanelSlot.bottom, true)
+        ..setPanelSize(PanelSlot.bottom, 300);
+      await tester.pumpWidget(host(_frame(layout)));
+      await tester.pumpAndSettle();
+      for (final (name, slot) in [
+        ('right', PanelSlot.right),
+        ('bottom', PanelSlot.bottom),
+      ]) {
+        final divider = find.semantics.byLabel(
+          _words.resizePanel('Panel $name'),
+        );
+        final data = divider.evaluate().single.getSemanticsData();
+        int pixels(String text) => int.parse(RegExp(r'\d+').stringMatch(text)!);
+        expect(pixels(data.increasedValue), pixels(data.value) + 16);
+        expect(pixels(data.decreasedValue), pixels(data.value) - 16);
+        tester.semantics.performAction(divider, SemanticsAction.increase);
+        await tester.pump();
+        expect(layout.panelSize(slot), pixels(data.value) + 16);
+      }
+      handle.dispose();
+    });
+
+    testWidgets('a sheet in a sliver of a window throws nothing', (
+      tester,
+    ) async {
+      setSize(tester, 40);
+      final layout = _layout()
+        ..setPanelOpen(PanelSlot.right, true)
+        ..setPanelPlacement(PanelSlot.right, PanelPlacement.sheet);
+      final overflow = FlutterError.onError;
+      final thrown = <Object>[];
+      FlutterError.onError = (details) {
+        if (!'${details.exception}'.contains('overflowed')) {
+          thrown.add(details.exception);
+        }
+      };
+      await tester.pumpWidget(host(_frame(layout)));
+      FlutterError.onError = overflow;
+      expect(thrown, isEmpty);
+    });
+
     for (final direction in TextDirection.values) {
       testWidgets(
         'at the start: between the rail and the section, ${direction.name}',

@@ -879,8 +879,10 @@ void main() {
             onSection: chosen.add,
           ),
         );
-        layout.select('c');
         await tester.pumpWidget(frame('b'));
+        expect(store.reads, 0, reason: 'the frame never loads');
+        layout.select('c');
+        await tester.pumpAndSettle();
         expect(find.text('b 0').hitTestable(), findsOneWidget);
         await tester.tap(find.byKey(SectionRail.entryKey('a')));
         await tester.pumpAndSettle();
@@ -889,7 +891,6 @@ void main() {
         expect(layout.section, 'c', reason: 'not written');
         await tester.pumpWidget(frame('a'));
         expect(find.text('a 0').hitTestable(), findsOneWidget);
-        expect(store.reads, 0, reason: 'the frame never loads');
       },
     );
 
@@ -1067,6 +1068,36 @@ void main() {
   });
 
   group('keyboard, direction, text size and resizing', () {
+    testWidgets('a shortcut bound above the frame works before any click', (
+      tester,
+    ) async {
+      setSize(tester, 1400);
+      var fired = 0;
+      await tester.pumpWidget(
+        host(
+          CallbackShortcuts(
+            bindings: {
+              const SingleActivator(
+                LogicalKeyboardKey.keyN,
+                control: true,
+              ): () =>
+                  fired++,
+            },
+            child: ShellFrame(
+              sections: _seven(),
+              layout: _layout(),
+              topBar: _bar(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(fired, 1);
+    });
+
     Widget everything(ShellLayout layout, {Widget? over}) => ShellFrame(
       sections: threeSections(),
       layout: layout,

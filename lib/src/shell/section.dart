@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'panels.dart' show ShellPanel;
+
 /// A heading over a run of sections in the rail.
 @immutable
 class SectionGroup {
@@ -27,6 +29,7 @@ class AppSection {
   const AppSection({
     required this.id,
     required this.label,
+    this.tooltip,
     this.icon,
     this.symbol,
     this.group,
@@ -35,16 +38,25 @@ class AppSection {
     this.keep = true,
     required this.main,
     this.side,
+    this.sideMin = 160,
+    this.sideMax = double.infinity,
+    this.right,
+    this.bottom,
   }) : assert(
          icon != null || symbol != null,
          'a section needs an icon or a symbol',
-       );
+       ),
+       assert(sideMin <= sideMax, 'sideMin is not above sideMax');
 
   /// What the app and the layout call the section by.
   final String id;
 
   /// The name a tooltip and a screen reader say, and the labelled rail shows.
   final String label;
+
+  /// What the rail says when the pointer rests on the entry; null: [label], where only the icon is
+  /// drawn.
+  final String? tooltip;
 
   /// What the rail draws; [symbol] when both are given.
   final IconData? icon;
@@ -71,4 +83,11 @@ class AppSection {
 
   /// The section's list or tree beside [main]; none for a section with nothing to choose from.
   final WidgetBuilder? side;
+
+  /// The least and the most the side pane's width may be.
+  final double sideMin, sideMax;
+
+  /// The section's own panels, shown in place of the frame's while the section is. Whether each slot
+  /// is open, its size and its placement are the frame's, one for every section.
+  final ShellPanel? right, bottom;
 }

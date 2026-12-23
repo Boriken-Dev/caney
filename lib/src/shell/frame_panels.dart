@@ -1,22 +1,15 @@
 // How the frame draws a panel: beside the main view, as a sheet, over the whole frame or in a window
 // of its own. Private to the package.
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import 'breakpoints.dart';
 import 'layout.dart';
 import 'notices.dart';
 import 'panels.dart';
 import 'shell_words.dart';
-
-/// The placement a frame [width] wide gives a panel nobody pinned: beside the main view from
-/// [ShellBreakpoints.wide], a sheet from [ShellBreakpoints.compact], full screen below.
-PanelPlacement placementByWidth(double width, ShellBreakpoints breakpoints) {
-  if (width >= breakpoints.wide) return PanelPlacement.side;
-  if (width >= breakpoints.compact) return PanelPlacement.sheet;
-  return PanelPlacement.fullScreen;
-}
 
 /// A panel as the frame draws it: its title and [controls] over its body, which [bodyKey] keeps
 /// between placements.
@@ -45,7 +38,7 @@ class PanelView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PanelHeader(title: panel.title, trailing: controls),
+              PanelBar(panel: panel, controls: controls),
               Divider(height: 1, color: tokens.border),
               Expanded(
                 child: KeyedSubtree(
@@ -59,6 +52,19 @@ class PanelView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The app's own bar of [panel], or its title with [controls].
+class PanelBar extends StatelessWidget {
+  const PanelBar({super.key, required this.panel, required this.controls});
+
+  final ShellPanel panel;
+  final Widget controls;
+
+  @override
+  Widget build(BuildContext context) =>
+      panel.header?.call(context, controls) ??
+      PanelHeader(title: panel.title, trailing: controls);
 }
 
 /// A panel's title, a semantics header, with [trailing] controls at its end.
@@ -137,7 +143,7 @@ class PanelSheet extends StatelessWidget {
                 end: atStart ? null : 0,
                 top: 0,
                 bottom: 0,
-                width: size.clamp(0, box.maxWidth - 48).toDouble(),
+                width: size.clamp(0, math.max(0, box.maxWidth - 48)).toDouble(),
                 child: panel,
               )
             else
@@ -197,12 +203,16 @@ class PanelWindow extends StatefulWidget {
     required this.panel,
     required this.app,
     required this.changes,
+    required this.wrap,
     required this.onBack,
   });
 
   final ShellPanel? Function() panel;
   final BuildContext? Function() app;
   final Listenable changes;
+
+  /// The app's own widgets to put around the window's content, given [app].
+  final Widget Function(BuildContext app, Widget child)? Function() wrap;
   final VoidCallback onBack;
 
   @override
@@ -244,6 +254,21 @@ class _PanelWindowState extends State<PanelWindow> {
     final app = widget.app();
     if (app == null || panel == null) return const SizedBox.shrink();
     final words = ShellWords.of(app);
+    final content = Shortcuts(
+      shortcuts: WidgetsApp.defaultShortcuts,
+      child: DefaultTextEditingShortcuts(
+        child: Actions(
+          actions: WidgetsApp.defaultActions,
+          child: FocusTraversalGroup(
+            child: Overlay.wrap(
+              child: Builder(
+                builder: (context) => _windowContent(context, panel, words),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     // The window's view is not under the app's MaterialApp: its theme, localizations, words and
     // direction come from the frame, and the text editing keys and an overlay are its own.
     return Localizations.override(
@@ -256,22 +281,7 @@ class _PanelWindowState extends State<PanelWindow> {
             textDirection: Directionality.of(app),
             child: InheritedTheme.captureAll(
               app,
-              Shortcuts(
-                shortcuts: WidgetsApp.defaultShortcuts,
-                child: DefaultTextEditingShortcuts(
-                  child: Actions(
-                    actions: WidgetsApp.defaultActions,
-                    child: FocusTraversalGroup(
-                      child: Overlay.wrap(
-                        child: Builder(
-                          builder: (context) =>
-                              _windowContent(context, panel, words),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              widget.wrap()?.call(app, content) ?? content,
             ),
           ),
         ),
@@ -291,9 +301,9 @@ class _PanelWindowState extends State<PanelWindow> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PanelHeader(
-              title: panel.title,
-              trailing: IconButton(
+            PanelBar(
+              panel: panel,
+              controls: IconButton(
                 tooltip: words.panelBack,
                 visualDensity: VisualDensity.compact,
                 color: tokens.muted,

@@ -331,9 +331,10 @@ class _Entry extends StatelessWidget {
           ),
         );
         entry = FocusRing(radius: radius, child: entry);
-        if (!labelled) {
+        final tip = section.tooltip ?? (labelled ? null : section.label);
+        if (tip != null) {
           entry = Tooltip(
-            message: section.label,
+            message: tip,
             excludeFromSemantics: true,
             child: entry,
           );
