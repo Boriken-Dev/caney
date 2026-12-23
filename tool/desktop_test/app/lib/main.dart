@@ -1,11 +1,12 @@
 // A desktop app of two windows, each drawing the same panel: drop areas, a field that takes pasted files, and a button for each
 // call of `package:caney/window_files.dart`. What happened is written under the buttons.
 //
-//   flutter build windows
+//   flutter build windows        (or: flutter build macos)
 //
 // With CANEY_DESKTOP_CHECK set to a folder, it checks drops and pastes in both windows by itself and writes what it found there
-// (`check.dart`; `tool/desktop_test/check.ps1` runs it). With CANEY_DESKTOP_RESTART set to a folder, it opens its second window at each
-// start and, after the restarts asked for, drops files on each window's target (`restart.ps1` runs it under `flutter run`).
+// (`check.dart`, run by `tool/desktop_test/check.ps1`; on macOS `check_macos.dart`, run by `check_macos.sh`). With
+// CANEY_DESKTOP_RESTART set to a folder (Windows), it opens its second window at each start and, after the restarts asked for,
+// drops files on each window's target (`restart.ps1` runs it under `flutter run`).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area.
 import 'dart:io';
 
@@ -14,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'check.dart';
+import 'check_macos.dart';
 
 /// Whether the panels draw their drop and paste areas.
 final drawAreas = Platform.environment['CANEY_DESKTOP_AREAS'] != 'none';
@@ -27,6 +29,12 @@ void main() {
     return;
   }
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
+  if (Platform.isMacOS) {
+    if (folder != null) prepareMacChecks();
+    WindowsHost.run(const _App());
+    if (folder != null) runMacChecks(folder);
+    return;
+  }
   if (folder != null) prepareChecks();
   WindowsHost.run(const _App());
   if (folder != null) runChecks(folder);
