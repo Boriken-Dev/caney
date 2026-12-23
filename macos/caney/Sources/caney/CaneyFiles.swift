@@ -13,17 +13,29 @@ public typealias CaneyDragCall = @convention(c) (
 ) -> Int32
 
 /// The call of the Dart isolate running now. A view keeps the generation it was attached in, so after the isolate ended (a hot
-/// restart) it calls nothing until the next isolate attaches it again.
+/// restart) it calls nothing until the next isolate attaches it again. When the app terminates nothing is called any more: the
+/// engine ends Dart on NSApplicationWillTerminate, and AppKit closes the windows left after it.
 public enum CaneyDrops {
   private static let lock = NSLock()
   private static var current: CaneyDragCall?
   private static var counter: Int64 = 0
+  private static var terminating: NSObjectProtocol?
 
   /// Takes [call] as Dart's and answers its token, the generation it starts, which [stop] takes.
   @discardableResult
   public static func start(_ call: CaneyDragCall) -> Int64 {
     lock.lock()
     defer { lock.unlock() }
+    if terminating == nil {
+      terminating = NotificationCenter.default.addObserver(
+        forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+      ) { _ in
+        lock.lock()
+        defer { lock.unlock() }
+        counter += 1
+        current = nil
+      }
+    }
     counter += 1
     current = call
     return counter
