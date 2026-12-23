@@ -202,6 +202,27 @@ func run() {
     "an ended isolate's stop that comes after the next start leaves the next one called",
     operation == .copy && heard.last?.key == 21, "\(operation) \(heard)")
 
+  // AppKit finds a drag's destination by its own search of the views registered for the drag's types, not by hitTest: the
+  // window's frame view answers it through `_hitTest:dragTypes:`, private, asked here only.
+  let search = NSSelectorFromString("_hitTest:dragTypes:")
+  if let frameView = window.contentView?.superview,
+    let method = class_getInstanceMethod(type(of: frameView), search)
+  {
+    typealias Search = @convention(c) (AnyObject, Selector, UnsafePointer<NSPoint>, NSSet) -> Unmanaged<NSView>?
+    let ask = unsafeBitCast(method_getImplementation(method), to: Search.self)
+    func found(_ types: [NSPasteboard.PasteboardType]) -> NSView? {
+      var point = windowPoint(host, x: 20, yDown: 20)
+      return ask(frameView, search, &point, NSSet(array: types.map(\.rawValue)))?.takeUnretainedValue()
+    }
+    let forFiles = found([.fileURL])
+    check(
+      "AppKit's search for a destination of file URLs answers the drop view, though its hitTest is nil",
+      forFiles === view, "\(String(describing: forFiles))")
+    check("and for text alone answers no view", found([.string]) == nil)
+  } else {
+    check("AppKit's search for a drag destination is there to ask", false, "no _hitTest:dragTypes: on the frame view")
+  }
+
   // Another plug-in's view, registered for drags, is left alone; Flutter's text input view of no size is not one.
   let (otherWindow, otherHost) = makeWindow()
   let textInput = NSTextView(frame: .zero)
