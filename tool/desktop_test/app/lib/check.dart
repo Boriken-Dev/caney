@@ -853,6 +853,27 @@ Future<void> _folderDrop(int view, String parent) async {
   );
 }
 
+// A drop on [view]'s inner area whose onFiles runs [inside] last, in the drop's call.
+Future<({int result, int effect})> _dropWhile(
+  int view,
+  String path,
+  void Function() inside,
+) async {
+  final target = _targetOf(view);
+  final data = _dataObjectOf([path]);
+  final at = _screenPoint(view, panels[view]!.inner);
+  onDropped = (dropped) {
+    if (dropped == view) inside();
+  };
+  try {
+    _call(target, 3, data: data, at: at);
+    return _call(target, 6, data: data, at: at);
+  } finally {
+    onDropped = null;
+    _releaseCom(data);
+  }
+}
+
 void _noteForeground(String when, List<int> views) {
   final front = _foreground();
   final ours = views.any((view) => _topOf(view) == front);
@@ -902,13 +923,41 @@ Future<void> runChecks(String folderPath) async {
 
     _noteForeground('after the pastes', [first, second]);
     final secondTop = _topOf(second);
-    handle!.close();
+    // The app's onFiles closes the window the drop is on: its target is revoked and let go while OLE's Drop is still under way.
+    var revokedInside = false;
+    var got = await _dropWhile(second, paths.first, () {
+      handle!.close();
+      revokedInside =
+          _getProp(secondTop, _wide('OleDropTargetInterface')) == nullptr;
+    });
+    _line(
+      'NOTE onFiles closed its window: the target was ${revokedInside ? 'revoked before Drop returned' : 'still there when Drop returned'}',
+    );
+    _check(
+      'a drop whose onFiles closes its window answers copy',
+      got.result == 0 && got.effect == 1,
+      '$got',
+    );
     await _until(() => panels.length == 1);
     await _frames(5);
     _check(
       'the closed window\'s target is gone with it',
       _getProp(secondTop, _wide('OleDropTargetInterface')) == nullptr,
     );
+    // The app's onFiles takes away every area of the first window: its target goes with the frame after.
+    got = await _dropWhile(
+      first,
+      paths.first,
+      () => withoutAreas.value = {first},
+    );
+    await _frames(5);
+    _check(
+      'a drop whose onFiles takes the window\'s areas away answers copy, and the target goes after',
+      got.result == 0 && got.effect == 1 && _targetOf(first) == nullptr,
+      '$got',
+    );
+    withoutAreas.value = const {};
+    await _frames(5);
     await _drops(first, paths, 'after the second window closed');
   } catch (error, stack) {
     _check('the checks ran to the end', false, '$error\n$stack');

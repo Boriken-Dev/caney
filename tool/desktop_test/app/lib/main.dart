@@ -80,6 +80,14 @@ final class _PanelState extends State<_Panel> {
   Panel? _panel;
 
   @override
+  void initState() {
+    super.initState();
+    withoutAreas.addListener(_areasChanged);
+  }
+
+  void _areasChanged() => setState(() {});
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final view = View.of(context).viewId;
@@ -99,6 +107,7 @@ final class _PanelState extends State<_Panel> {
 
   @override
   void dispose() {
+    withoutAreas.removeListener(_areasChanged);
     final panel = _panel!;
     if (identical(panels[panel.viewId], panel)) panels.remove(panel.viewId);
     panel.field.dispose();
@@ -119,7 +128,8 @@ final class _PanelState extends State<_Panel> {
     ),
   );
 
-  Widget _area(String name, Key key, Color colour, Widget child) => !drawAreas
+  Widget _area(String name, Key key, Color colour, Widget child) =>
+      !drawAreas || withoutAreas.value.contains(_panel!.viewId)
       ? KeyedSubtree(key: key, child: child)
       : FileDropArea(
           key: key,
@@ -128,6 +138,7 @@ final class _PanelState extends State<_Panel> {
             final names = files.map((file) => file.name).join(', ');
             heard.add('view ${_panel!.viewId} $name dropped $names');
             _say('$name: dropped $names');
+            onDropped?.call(_panel!.viewId);
           },
           builder: (context, over, child) {
             heard.add('view ${_panel!.viewId} $name over $over');
@@ -307,6 +318,12 @@ Widget _paste({
   required void Function(List<WindowFile> files) onFiles,
   required Widget child,
 }) => drawAreas ? FilePasteArea(onFiles: onFiles, child: child) : child;
+
+/// The views whose drop areas are taken away, as an app may do.
+final withoutAreas = ValueNotifier<Set<int>>(const {});
+
+/// What an area's `onFiles` does last, inside the drop's call: an app's own code, which may close the window.
+void Function(int view)? onDropped;
 
 /// The files dropped, in order.
 final dropped = <List<WindowFile>>[];

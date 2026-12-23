@@ -995,6 +995,52 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'an app\'s onFiles that closes the window inside the drop: the drop is answered, the area told once, nothing after',
+      (tester) async {
+        final log = <String>[];
+        late int id;
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: FileDropArea(
+              onFiles: (files) {
+                log.add('dropped ${files.length}');
+                system.destroy(id);
+              },
+              builder: (context, over, child) {
+                log.add('over $over');
+                return child;
+              },
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+        id = window(tester);
+        final sink = system.registered[id]!;
+        expect(
+          sink.enter(_Data([r'C:\a.txt']), 5, 5, dropEffectCopy),
+          dropEffectCopy,
+        );
+        await tester.pump();
+        expect(
+          sink.drop(_Data([r'C:\a.txt']), 5, 5, dropEffectCopy),
+          dropEffectCopy,
+        );
+        await tester.pump();
+        expect(log.where((line) => line.startsWith('dropped')), ['dropped 1']);
+        expect(log.last, 'over false');
+        expect(system.registered, isEmpty);
+        expect(
+          system.calls.where((call) => call.startsWith('revoke')),
+          isEmpty,
+        );
+        // The area that stays in the tree after its window went registers nothing again.
+        await tester.pumpWidget(const SizedBox());
+        expect(system.calls.last, 'destroyed $id');
+      },
+    );
   });
 
   group('pastes', () {
