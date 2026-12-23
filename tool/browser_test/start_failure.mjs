@@ -291,6 +291,28 @@ const cases = [
     },
   },
   {
+    item: "words the page sets while it starts stay through the stages and after the slow words, where it gives a stage none",
+    variant: {
+      splash: 'data-slow-seconds="1"',
+      hold: { file: "main.dart.js", ms: 3500 },
+      body: `<script>(() => {
+        const splash = document.getElementById("caney-splash");
+        for (const stage of ["script", "engine", "app"]) splash.removeAttribute("data-text-" + stage);
+        const text = splash.querySelector(".caney-splash-text");
+        text.textContent = "Abriendo.";
+        window.__said = [];
+        window.addEventListener("caney-load", () => window.__said.push(text.textContent));
+      })()</script>`,
+    },
+    async run(page) {
+      await until(page, "the slow words", (now) => now.state === "slow" && now.text === slow);
+      await until(page, "the first frame", (now) => now.frame, 40_000);
+      const said = JSON.parse(await page.run("JSON.stringify(window.__said)"));
+      if (said.length === 0) throw new Error("no stage was seen");
+      same([...new Set(said)], ["Abriendo."], "the words at each stage");
+    },
+  },
+  {
     item: "the button does not take the focus from an element of the page that has it",
     variant: { missing: noEngine, splash: 'data-slow-seconds="60"', body: '<input id="other" autofocus>' },
     async run(page) {
