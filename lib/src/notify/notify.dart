@@ -60,8 +60,19 @@ abstract interface class AppNotifier {
   /// On Windows [appId] is the application id the toasts are shown under, 1 to 128 letters, digits, dots, dashes and underscores
   /// (an [ArgumentError] otherwise); without one it is `caney.` and those characters of [appName]. [appName] is the name Windows
   /// shows over the toast. On macOS neither is used: the notification centre knows the app by its bundle identifier.
-  factory AppNotifier({required String appName, String? appId}) =>
-      platform.createAppNotifier(appName: appName, appId: appId);
+  ///
+  /// [appIcon] is, on Windows, the absolute path of the image Windows shows beside the app's name on its toasts and in its
+  /// settings, written as the id's `IconUri` at the first [show] unless one is there (an installer's); an [ArgumentError] for a
+  /// path that is not absolute. Every other platform leaves it unused.
+  factory AppNotifier({
+    required String appName,
+    String? appId,
+    String? appIcon,
+  }) => platform.createAppNotifier(
+    appName: appName,
+    appId: appId,
+    appIcon: appIcon,
+  );
 
   /// Takes away what showing notices left on the machine for the app so named: on Windows its toasts, the key
   /// `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` and Windows' own record of the id, with the person's choice for it

@@ -753,40 +753,53 @@ final class Win32Toasts implements ToastSystem {
   });
 
   @override
-  void register(String appId, {required String displayName}) => _using((arena) {
-    final key = arena.zeroed<_P>(8);
-    final created = _regCreateKey(
-      _currentUser,
-      arena.wide(appIdKey(appId)),
-      0,
-      nullptr,
-      0,
-      _keyQueryAndSet,
-      nullptr,
-      key,
-      nullptr,
-    );
-    if (created != 0) throw ToastFailure('RegCreateKeyExW', created);
-    try {
-      final name = arena.wide('DisplayName');
-      // A name the app's installer gave stays.
-      if (_regQueryValue(key.value, name, nullptr, nullptr, nullptr, nullptr) ==
-          _registryNoKey) {
-        final value = arena.wide(displayName);
-        final set = _regSetValue(
-          key.value,
-          name,
+  void register(String appId, {required String displayName, String? iconUri}) =>
+      _using((arena) {
+        final key = arena.zeroed<_P>(8);
+        final created = _regCreateKey(
+          _currentUser,
+          arena.wide(appIdKey(appId)),
           0,
-          _regSz,
-          value.cast(),
-          (displayName.length + 1) * 2,
+          nullptr,
+          0,
+          _keyQueryAndSet,
+          nullptr,
+          key,
+          nullptr,
         );
-        if (set != 0) throw ToastFailure('RegSetValueExW', set);
-      }
-    } finally {
-      _regCloseKey(key.value);
-    }
-  });
+        if (created != 0) throw ToastFailure('RegCreateKeyExW', created);
+        try {
+          // A value the app's installer gave stays.
+          void setIfMissing(String valueName, String text) {
+            final name = arena.wide(valueName);
+            if (_regQueryValue(
+                  key.value,
+                  name,
+                  nullptr,
+                  nullptr,
+                  nullptr,
+                  nullptr,
+                ) !=
+                _registryNoKey) {
+              return;
+            }
+            final set = _regSetValue(
+              key.value,
+              name,
+              0,
+              _regSz,
+              arena.wide(text).cast(),
+              (text.length + 1) * 2,
+            );
+            if (set != 0) throw ToastFailure('RegSetValueExW', set);
+          }
+
+          setIfMissing('DisplayName', displayName);
+          if (iconUri != null) setIfMissing('IconUri', iconUri);
+        } finally {
+          _regCloseKey(key.value);
+        }
+      });
 
   @override
   void unregister(String appId) {

@@ -8,8 +8,11 @@ import 'browser_notifier.dart';
 import 'notify.dart';
 
 /// The browser's `Notification`, the opener's whichever window asks.
-AppNotifier createAppNotifier({required String appName, String? appId}) =>
-    BrowserNotifier(_Page(), appName: appName, appId: appId);
+AppNotifier createAppNotifier({
+  required String appName,
+  String? appId,
+  String? appIcon,
+}) => BrowserNotifier(_Page(), appName: appName, appId: appId);
 
 /// A page leaves nothing on the machine.
 void forgetNotices({required String appName, String? appId}) {}

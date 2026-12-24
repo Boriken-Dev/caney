@@ -3,8 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'notify.dart';
 
 /// The notifier of a platform that has no way yet.
-AppNotifier createAppNotifier({required String appName, String? appId}) =>
-    _UnavailableNotifier();
+AppNotifier createAppNotifier({
+  required String appName,
+  String? appId,
+  String? appIcon,
+}) => _UnavailableNotifier();
 
 final class _UnavailableNotifier implements AppNotifier {
   final _leave = _Fixed();

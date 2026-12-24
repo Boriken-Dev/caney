@@ -1,7 +1,6 @@
 import 'dart:io' show Platform;
 import 'dart:ui' show Offset, VoidCallback;
 
-
 import 'clipboard.dart';
 import 'desktop_hub.dart';
 import 'linux_files.dart';
