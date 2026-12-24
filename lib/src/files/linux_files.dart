@@ -235,7 +235,8 @@ const _noPaths = _Paths([]);
 /// One drag over one view: its addresses are asked for at the first motion, and the motion is answered when they come.
 ///
 /// GTK 3 on Wayland keeps one drop context for every drag of a device, so a motion after a leave may be another drag through
-/// the same context: its addresses are asked for again. A drop follows its own leave, and keeps the addresses.
+/// the same context: its addresses are asked for again, and an answer still due to the earlier one is passed over. A drop
+/// follows its own leave, and keeps the addresses.
 final class _ViewDrags implements LinuxDragEvents {
   _ViewDrags(this.system, this.view, this.sink);
 
@@ -250,6 +251,9 @@ final class _ViewDrags implements LinuxDragEvents {
   bool _left = false;
   int _x = 0, _y = 0, _time = 0;
   ({int x, int y, int time})? _dropping;
+
+  // The answers still due, by context: GTK gives one for each asking, an empty one when the source does not answer in time.
+  final _due = <int, int>{};
 
   LinuxGtk get _gtk => system.gtk;
 
@@ -272,6 +276,7 @@ final class _ViewDrags implements LinuxDragEvents {
     _dropping = null;
     final targets = _gtk.targets(context);
     if (targets.contains(_uriList)) {
+      _due[context] = (_due[context] ?? 0) + 1;
       _gtk.askDragData(view, context, time);
       return;
     }
@@ -300,13 +305,16 @@ final class _ViewDrags implements LinuxDragEvents {
 
   @override
   void received(int context, Uint8List? data, int time) {
-    if (gone || context != _context || _data != null) return;
+    final due = (_due.remove(context) ?? 1) - 1;
+    if (due > 0) _due[context] = due;
+    if (gone || context != _context || _data != null || due > 0) return;
     _data = _Paths(system._pathsOf(data));
     final dropping = _dropping;
     if (dropping != null) {
       _finishDrop(context, dropping.x, dropping.y, dropping.time);
       return;
     }
+    if (_left) return;
     _gtk.status(context, _action(_enter(context, _x, _y)), _time);
   }
 

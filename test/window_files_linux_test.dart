@@ -329,6 +329,41 @@ void main() {
       },
     );
 
+    testWidgets('addresses that come after the drag left highlight nothing', (
+      tester,
+    ) async {
+      final log = <String>[];
+      await tester.pumpWidget(areas(log));
+      final drag = events(tester);
+      log.clear();
+      drag.motion(_context, 50, 50, 1);
+      drag.leave(_context, 2);
+      gtk.log.clear();
+      drag.received(_context, _bytes('file:///a'), 3);
+      expect(gtk.log, isEmpty);
+      await tester.pump();
+      expect(log, isEmpty);
+    });
+
+    testWidgets(
+      'a late answer to a drag that left is not the next one\'s through the same context',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(areas(log));
+        final drag = events(tester);
+        drag.motion(_context, 50, 50, 1);
+        drag.leave(_context, 2);
+        drag.motion(_context, 50, 50, 10);
+        drag.received(_context, _bytes('file:///first'), 11);
+        drag.received(_context, _bytes('file:///second'), 12);
+        drag.leave(_context, 13);
+        drag.drop(_context, 50, 50, 14);
+        expect(gtk.log.last, 'finish $_context true 14');
+        await tester.pump();
+        expect(log.where((line) => !line.contains('over')), ['inner /second']);
+      },
+    );
+
     testWidgets('a drop before the addresses arrive is taken when they do', (
       tester,
     ) async {
