@@ -2,7 +2,8 @@
 // open windows, click links, start downloads and open file choosers from the click): two text fields, a counter and two buttons in the page's own view, and the same
 // panel in each window the "open" button opens, which is another view of this one app. What the person does in a view (typing,
 // composing, keys, focus, close) is read back through `window.probeState()`. With `?files` it draws `files_page.dart`, and with `?shell`
-// `shell_page.dart` (a frame whose panel goes out to a window and back, driven by `shell_frame.mjs`), and with `?notify`
+// `shell_page.dart` (a frame whose panel goes out to a window and back, driven by `shell_frame.mjs`), with `?playback`
+// `playback_page.dart` (a video's picture in the page, a window and a panel, driven by `playback.mjs`), and with `?notify`
 // `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`), and with `window.caneyAddressMode` set
 // `address_page.dart` (a router over the page's address, driven by `address.mjs`).
 //
@@ -23,6 +24,7 @@ import 'package:web/web.dart' as web;
 import 'address_page.dart';
 import 'files_page.dart';
 import 'notify_page.dart';
+import 'playback_page.dart';
 import 'shell_page.dart';
 
 /// One view's widgets, kept by view id so `probeState()` reads them while they are alive.
@@ -196,6 +198,8 @@ void main() {
   WindowsHost.run(
     addressMode != null
         ? addressPage()
+        : playbackMode
+        ? playbackPage()
         : shellMode
         ? shellPage()
         : const _Panel(),

@@ -102,3 +102,9 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node notify.mjs
+      - name: Show a player's picture in the page, in a window and in a panel's window
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node playback.mjs

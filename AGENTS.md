@@ -1,7 +1,7 @@
 # caney: API header
 
-The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell and files and links from any window, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/notify.dart` (notices alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
+The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell, files and links from any window and a player's picture in any window, one package. Import `package:caney/caney.dart` (everything),
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/notify.dart` (notices alone), `package:caney/playback.dart` (a player's picture alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -631,7 +631,8 @@ class LayoutControls extends StatelessWidget {
   The body goes out and comes back with its `State` (its scroll, what was typed, the focus as the window gives it): it is one widget moved between two views
   of the app. A field of it loses the focus first and is moved one frame later, since its handles and menu belong to the old view; in a browser the autofill forms of
   the page are forgotten then too (`TextInput.finishAutofillContext`), as the engine would give the field back the one in the old window's page. A body that
-  holds a platform view was not tried. A panel remembered as `window` opens none at start (a
+  holds a platform view keeps it (the engine appends its nodes to the other view's host as it draws): a `PictureSurface` there is
+  measured in `tool/browser_test/playback.mjs` (below, "Playback"); another platform view was not tried. A panel remembered as `window` opens none at start (a
   browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
   person makes another.
 - **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
@@ -1154,6 +1155,107 @@ final class NotifyWhenAway {
   program: on X11 (`tool/desktop_test/check_gnome.sh`) a click on the banner gave the id and brought the main window forward with the
   focus. On Wayland it gave the id, but this GNOME sends no `ActivationToken`, so the window stayed behind and GNOME said it "is ready".
   On both, files dragged and copied from GNOME's file manager reached both windows. Not seen: KDE, a newer GNOME, a person's click.
+
+## Playback
+
+`package:caney/playback.dart` (also in `caney.dart`): where a player's picture shows, in whichever window. The app owns the player (its
+address, sound, position, bars, captions); caney owns only where the picture is, and picks no player package.
+
+```dart
+sealed class PlayerPicture {}
+final class ElementPicture extends PlayerPicture { const ElementPicture(Object element); }    // a web.HTMLMediaElement of the page's document
+final class TexturePicture extends PlayerPicture { const TexturePicture(ValueListenable<TextureFrame?> frame); }
+final class TextureFrame { const TextureFrame({required int id, required Size size, int quarterTurns = 0}); }   // == by all three
+
+typedef PictureResume = Future<void> Function(PictureRestart restart);
+final class PictureHost {                         // one per player, held as long as the player
+  PictureHost(PlayerPicture picture, {PictureResume? resume});
+  ValueListenable<PictureMove> get move;          // what showing it in another window does now
+  void dispose();                                 // twice does nothing
+}
+class PictureSurface extends StatefulWidget {
+  const PictureSurface({required PictureHost? host, BoxFit fit = BoxFit.contain, bool takesPointer = false, Widget? placeholder});
+}
+final class PictureRestart { const PictureRestart({required Duration at, required bool playing}); }   // == by both
+enum PictureMove { continuous, restarts }
+```
+
+- **A texture shows in every surface at once,** in every view of the engine: a `Texture` in the `fit`, turned clockwise by `quarterTurns`
+  (the fit keeps the turned aspect), what lies past the box cut. Null shows the placeholder. Nothing is kept by id: id, size and turns may
+  change while it plays. `move` is always `continuous`.
+- **An element is in one place:** the newest `PictureSurface` of its host that is in the tree with its tickers on (a `KeptAlive` that hides
+  one, a closed shell panel, turns them off) shows it; an older one shows its placeholder and has it again when the newer goes or hides. A
+  surface moved with a `GlobalKey` (a shell panel out to a window) keeps its place in that order. The rebuild that follows a change made
+  while another surface leaves the tree waits for the end of that frame.
+- **With no surface the element waits in the page,** in a holder of the page's own document (`data-caney="picture-holder"`): 1 by 1 pixel at
+  opacity 0, `aria-hidden`, `inert`, no pointer, not `display:none`. It plays on there, sound and captured stream alike. The host takes the
+  element into the holder when it is made.
+- **In the page's own document** the element itself is put in the surface's `<div>` (each surface's platform view is a `<div>` of its own;
+  the element is never a platform view's own node), with `display:block`, `width` and `height` 100%, `object-fit` and `pointer-events` set
+  inline over the app's own styles.
+- **In another window,** by what the browser does to an element another document adopts, asked once per page: a silent WAV of 64 samples
+  made in memory is loaded into an `<audio>` and adopted by an inert document; a browser that sets its `readyState` back to `HAVE_NOTHING`
+  there reloads on a move (Chrome 159, Edge 159), one that keeps it does not (Firefox 162). Until it answers (a few milliseconds) the element
+  waits in the holder.
+  - Where a move would reload and the element can be captured: it stays in the page and the window's surface shows `captureStream()` in a
+    `<video>` of the window's own document, made once the `<div>` is there, `muted` always (the sound is heard once, from the element),
+    `data-caney="picture-copy"`. One stream per host, made when a window first shows the element and stopped by `dispose`, not when the
+    window closes; nothing of the app's player is stopped. Chrome 159 and Edge 159 give every stream ever captured from an element new live
+    tracks at each new source, so a stream caney is done with has them stopped as they come. A captured stream gains tracks as the source changes and Chrome 159 keeps the old ones `live` beside them with
+    no frames, so the copy shows the stream's newest video track, given again on `addtrack`, `removetrack` and `loadedmetadata`.
+  - Where a move does not reload (Firefox), and where there is no `captureStream`: the element itself moves into the window's document and
+    back. `move` stays `continuous`.
+  - Where a move would reload and `captureStream()` throws (protected content, a cross-origin source without CORS): the element is moved and
+    the browser loads it again from the start. `move` is `restarts` for it. Capability is asked again by calling `captureStream()` (and
+    stopping what it gives) at `loadedmetadata`, `encrypted`, and an `emptied` that is not a reload of caney's own move. Before such a move
+    caney notes `currentTime` and `!paused`; a move is taken to have reloaded the element when its `readyState` drops from `HAVE_METADATA`
+    or more to `HAVE_NOTHING` in the move itself. At the next `loadedmetadata` or `error`, once a move, `resume` is called with them: the
+    app seeks, plays, or sets a new address (one with a ticket may have run out). When the app gave the element another source before then
+    (its `currentSrc` is another), the noted place is dropped and nothing is called. With no `resume`, caney seeks and plays (only when it was
+    playing) once metadata has arrived, and does nothing on an error. An error `resume` throws goes to `FlutterError.reportError`.
+- **A window that closes,** by the person or the app: the window's own `pagehide` takes the element back into the page's holder before
+  its document goes (and the surface's going would too); a document that said `pagehide`, or whose window is closed, is never used again.
+  In Firefox the element plays on through it.
+- **Fit:** `object-fit` for `contain`, `cover`, `fill`, `none` and `scaleDown` (`scale-down`); `fitWidth` and `fitHeight` are `contain` or
+  `cover`, whichever matches the width or the height for `videoWidth` and `videoHeight` and the surface's size, taken again at the
+  element's `resize`; `contain` until the size is known.
+- **Pointer:** with `takesPointer` false the `<div>` and the video have `pointer-events:none` and the platform view is transparent to Flutter's
+  hit test: Flutter widgets drawn over the picture and a gesture detector around the surface get every tap. True gives the element the
+  pointer (`pointer-events:auto`, an opaque platform view).
+- **`dispose`** takes the element out of caney's nodes, back before the node it was before in its first parent when that is still in a
+  document (else out of any document, where a browser pauses it), and gives it back the `style` attribute it had, or none. Every surface
+  shows its placeholder. A null host shows the placeholder too.
+- **Off the web** an `ElementPicture` shows the placeholder and `move` is `continuous`. No file a desktop build reaches imports
+  `package:web` (`test/playback_test.dart`).
+- **Captions** of a `<track>` are drawn over the element by the browser and are not in its frames: in headless Chrome 159 a showing cue's
+  text was on the page's screenshot and in neither the element's frames drawn on a canvas nor the frames of a copy of its captured stream.
+  They are the app's to draw over the surface, from the track's cues.
+- **Autoplay.** A `play()` is the browser's to allow in the document the element is in: Firefox 162 refused one made from the page's click
+  for an element moved to a window's document (a click in that window is allowed), and an element Chromium reloaded in a window may be
+  refused a `play()` the window's document has no click for.
+- **Cost.** From the first window that shows a copy until `dispose`, Chromium copies every frame into the captured stream. In headless Chrome 159 and Edge 159, for a film drawn
+  at 60 frames a second, the copy in the window presented 49.5 to 53.5 frames a second and the element in the page 40.5 to 48 (counted with
+  `requestVideoFrameCallback` over 2 s); headless presents frames at its own pace, so this says nothing of a screen's.
+- **An hour of it.** An H.264 and AAC film in 6 s segments, fed through Media Source, its size changing each minute, with its captured
+  stream in a muted `<video>` of a pop-up (a page of plain JavaScript, not caney's widgets): over 63 minutes in headless Chrome 159 and
+  Edge 159 the pop-up's picture was behind the sound by 3 to 49 ms (each minute's median), no more at the end than at the start, with no
+  frame dropped and no pause.
+- Measured with `tool/browser_test/playback.mjs` (the test app opened with `?playback`; 15 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless, twice each, all passing: the element plays in the page's surface; goes on in the holder with no surface; is shown in a pop-up
+  while it plays on (two pixels of the window's own `<video>`, 400 ms apart, are the film's saturated colours and differ; the copy is muted,
+  or the element itself in Firefox) while the page's surface shows its placeholder; comes back to the page's surface, clock gone on and
+  not paused, when the app closes the window and when the driver does; a paused film stays paused, clock unmoved, through all of that; two
+  surfaces in one page; the shell's panel out to a window and back by its own buttons, with the picture shown there and back; a source
+  changed from Media Source to a file while the window shows it; sources changed again and again with no captured stream but the one shown
+  left live, and none after `dispose`; Media Source in `sequence` mode, fed pieces of about a second (Firefox
+  162 buffered only the first second or two of a whole 6 s recording appended at once), as well as a file; a file from a second local
+  server without CORS: `restarts` and `resume` once a move (into the window and back) with the place and playing, and never the place of a film the app replaced meanwhile, in Chromium, and
+  `continuous` with no `resume` in Firefox; a tap on a Flutter button over the picture in the page and in the window, a tap around the
+  surface, and no pointer for the element unless `takesPointer`; `dispose` giving back the style and the place; no console error. The film is
+  recorded in the page (a canvas and a tone through `MediaRecorder`); clicks are the browser's own pointer input; the window is opened and
+  closed by the page's code from a user gesture of the driver, or by the driver; the pixels are drawn on a canvas of the window. With the
+  probe planted to answer "no reload" in Chrome, 10 of the first 14 fail. Not measured: Safari (it has no `captureStream`, so its element would
+  move, as Firefox's), protected content, a real screen and its frame rate, a player package's own HLS, `resume` left out (the default seek and play), and a person's click.
 
 ## The web
 
