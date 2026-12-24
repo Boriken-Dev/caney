@@ -93,9 +93,9 @@ void openRun(BuildContext context, String id) {
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
 | `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInAnswer` | The app's half of a sign-in over a backend: loads the offer, the panels, the later step, the refusals |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
-| `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser, Windows and macOS; nothing on Linux) |
+| `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser, Windows, macOS and Linux) |
 | `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | Ask for files, open a link (also one that comes later), save a file, from the window of a click |
-| `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web and Windows; `unavailable` elsewhere) |
+| `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web, Windows, macOS, and Linux over `dbus`; `unavailable` elsewhere) |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
 | `LookTokens`, `checkContrast` | The semantic colours and sizes a shell, widgets and an app's theme share, from a `ColorScheme` or the theme's own; a test of their 4.5:1 contrast |
 | `AppSection`, `SectionGroup`, `SectionRail` | The sections of an app and the rail that chooses between them: icon or labelled, groups, foot entries, badges, keys, a scrolling list |
@@ -173,7 +173,8 @@ await saveFile(context, name: 'report.csv', bytes: bytes);       // a download; 
 A browser opens a chooser or a tab only for the window that has the person's click, so these take the `BuildContext` of what was clicked. A
 file dropped on a window where no area takes it does not open in the browser. On Windows each window that has an area takes files dropped
 from another program, and Ctrl+V pastes files and pictures into a paste area, through `dart:ffi` with no plug-in; on macOS caney's plug-in
-does the same with Cmd+V (tested on a Mac without Metal, so its pixels were never seen: see `AGENTS.md`); Linux takes nothing. `AGENTS.md` has the rules.
+does the same with Cmd+V (tested on a Mac without Metal, so its pixels were never seen: see `AGENTS.md`); on Linux GTK 3 over `dart:ffi`
+does the same with Ctrl+V and Shift+Insert (seen in a headless sway on Wayland and X11). `AGENTS.md` has the rules.
 
 ### Telling the person when no window is looked at
 
@@ -197,8 +198,13 @@ On the web a notice is the page's own `Notification`: it shows while the page is
 page is closed. On Windows it is a toast under the app's own application id, registered in the current user's part of the registry at the
 first show, with no Start menu shortcut and no plug-in; a click restores and fronts the main window. A toast stays in the notification
 centre after the app ends, where nothing opens it, so dispose the notifier before the app exits. `AppNotifier.forget` takes the id away
-again. The words are on a lock screen, so they hold nothing the person did not ask to show. Other platforms answer `unavailable` for now.
-`AGENTS.md` has the rules.
+again. On macOS it is the notification centre (`UNUserNotificationCenter`) through caney's plug-in: the app needs a bundle identifier and,
+for macOS to ask the person, a signature; caney becomes the centre's delegate at its first show and passes what is not its own on to the
+delegate that was there, so an app with a delegate of its own sets it before then. A click brings the main window forward. On Linux it
+talks to `org.freedesktop.Notifications` on the D-Bus session bus through the pure-Dart `dbus` package, honours the server's capabilities
+(`body`, `body-markup`, `actions`), and a click presents the main window over GTK 3 `dart:ffi`; whether it comes to the front is the
+desktop's rule. The words are on a lock screen, so they hold nothing the person did not ask to show. Other platforms answer `unavailable`
+for now. `AGENTS.md` has the rules.
 
 ### Sign in
 
@@ -338,15 +344,23 @@ hash typed, a reload with the router's state, the path strategy under a prefix, 
 `first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every
 request outside its origin blocked, and checks the splash, the first frame and that nothing was refused.
 
-`tool/desktop_test/app` is a small app of two windows that draws the file and link calls (`flutter build windows`, `flutter build macos`).
+`tool/desktop_test/app` is a small app of two windows that draws the file and link calls (`flutter build windows`, `flutter build macos`, `flutter build linux`).
 `tool/desktop_test/check.ps1` runs its own checks of drops and pastes in both windows, with no pointer and no key of the person's, and
 calls the windows' drop targets from another process (`-Runs 20` for twenty runs).
 `tool/desktop_test/notify.ps1` shows, replaces and withdraws silent toasts and reads them back from Windows' history, clicks one while the
 main window is minimized, and removes what the check's application id left in the registry. On a Mac,
-`sh tool/desktop_test/check_macos.sh` checks caney's drop view and pasteboard reader in a plain AppKit window (`tool/desktop_test/macos_native`)
-and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts the debug app and checks it again;
-the general pasteboard is left alone. Where the Mac has no Metal device the app runs over a stand-in that draws nothing
+`sh tool/desktop_test/check_macos.sh` checks caney's drop view, pasteboard reader and notices in a plain AppKit window
+(`tool/desktop_test/macos_native`) and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts
+the debug app and checks it again; the general pasteboard is left alone, and notices go through a stand-in centre that asks nobody.
+`check_macos.sh --centre` only reads the real centre's settings. Where the Mac has no Metal device the app runs over a stand-in that draws nothing
 (`tool/desktop_test/macos_no_metal`), loaded into the test app alone.
+On Linux, `sh tool/desktop_test/check_linux.sh --flutter <flutter root>` builds the native helpers of `tool/desktop_test/linux_native` and runs the
+app's (`flutter build linux`) drops, pastes and notices in a headless sway with Xwayland, in a namespace of its own and on a private
+D-Bus session bus, on Wayland and X11 (`--runs 10` for ten runs); it uses no display, bus or input of the person's.
+`bash tool/desktop_test/check_gnome.sh` runs the same app on GNOME Shell over an Xvnc display of its own: files dragged and copied from
+GNOME's file manager, and a click on the banner GNOME draws for a notice.
+`tool/desktop_test/notify_linux_bus_test.dart` runs Linux notices against a stand-in `org.freedesktop.Notifications` server inside a
+private `dbus-run-session` (`tool/desktop_test/dbus_session.conf`).
 
 `docs/upstream/` holds the engine change that would make the shims in `lib/src/windows/web_views.dart` unnecessary, ready to send.
 

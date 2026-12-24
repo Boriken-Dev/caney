@@ -68,6 +68,13 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   Flutter's own windowing example) and calls `run` with `mainWindow`. Such a runner should not end the app when its last window
   closes (`applicationShouldTerminateAfterLastWindowClosed`): a hot restart closes the windows Dart made, and the main window's
   closing ends the app itself.
+- On Linux the stock runner serves both: the engine starts when the runner's `FlView` is realized, and with `run(mainWindow:)` that
+  view draws no frame, so the runner's window, shown at the first frame, is never shown and the main window is the one Dart made
+  (closing it ends the app with exit code 0). No change to the runner is needed. Seen in `tool/desktop_test/check_linux.sh`.
+- **On X11, Flutter's engine drawing with OpenGL ended the app as a second window opened** (`BadAccess` from GLX) on each virtual X server
+  tried: 5 of 5 starts under Xvnc on x86-64 (Mesa 25.2, software drawing), and under Xwayland in a headless sway. One window ran there,
+  and two ran with the engine's software renderer (`FLUTTER_LINUX_RENDERER=software`, with Impeller off in a release runner, as
+  `tool/desktop_test/app/linux/runner/my_application.cc` does). Not tried: an X server with a graphics card. On Wayland two windows run.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
@@ -770,7 +777,38 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   files it copies) is theirs and not the person's, so the paste is one of files alone; any other text makes it the field's, as the rule
   says. The text is compared in the decomposed form the paths have, so a name written precomposed names its file. The picture is read
   only when it will be given.
-- **Linux** takes nothing: `FileDropArea` and `FilePasteArea` draw their child.
+- **Drops on Linux.** GTK 3 over `dart:ffi` in the app's process, no plug-in and no native code. Each window that has a
+  `FileDropArea` makes its `FlView` a drag destination (`gtk_drag_dest_set` with no default behaviour, `text/uri-list`, copy), whoever
+  asks, and stops being one with its last area; the signals (`drag-motion`, `drag-leave`, `drag-drop`, `drag-data-received`,
+  `destroy`) are `NativeCallable.isolateLocal` functions connected with `g_signal_connect_object` to an invisible widget of the
+  isolate's own. A hot restart leaves that widget, and GTK would call the ended isolate's code through it: its address is kept on GDK's
+  default display, and `WindowsHost` destroys it as the app starts again. An app with no `WindowsHost` lets it go at its first area.
+  Flutter's own windows made in Dart do not survive a hot restart on Linux; the runner's window does.
+  The view is found among GTK's toplevels by its engine (`PlatformDispatcher.engineId`) and view id. Dart must run on GTK's thread
+  (Flutter's merged threads, the default); where it does not, nothing is registered and `debugPrint` says so once. A view that another
+  plug-in made a drag destination is left alone and said once. The same hub as on Windows decides: the innermost area at the point,
+  once, copy where the source allows a copy and none elsewhere, `over` told as on Windows; GTK's point is the view's logical point, at
+  any scale. The addresses are asked for at the first motion and the motion is answered when they come; GTK 3 on Wayland keeps one
+  drop context for every drag of a pointer, so a drag after one that left asks again and passes over an answer still due to the earlier
+  one. A drop takes `text/uri-list` (RFC 2483): `file`
+  addresses with no host, `localhost` or this machine's name, percent-decoded; another host, an address of no file, an escaped `/` or
+  zero and a fragment are left out. A name whose bytes are not UTF-8 is given with U+FFFD for each bad byte, so its `path` names no
+  file on the disk. A source that offers only the desktop portal's `application/vnd.portal.filetransfer` (a sandboxed one) is not taken
+  and `debugPrint` says so once; beside `text/uri-list` it changes nothing. A folder is given as on Windows. An `onFiles` may close its
+  window: GTK keeps the drop until it is finished.
+- **A hang of Flutter's engine on Wayland with software drawing.** Now and then (1 start in 22 with two windows, Mesa 26.2 `llvmpipe`,
+  sway) an app stops answering as its windows open: the raster thread waits in Mesa (`swrast_update_buffers`) for a free buffer with the
+  engine's lock held, and GTK's thread waits for that lock in the view's size-allocate. No code of caney's is in either stack.
+  `check_linux.sh` starts the app again after this hang alone, known by its stacks, and says so. Not tried with a graphics card.
+- **Pastes on Linux.** Ctrl+V and Shift+Insert while the focus is inside a `FilePasteArea`, decided as on Windows. GTK's clipboard
+  answers later, so the key is held: its targets are kept as the clipboard changes owner, a paste of text alone goes on to the field at
+  once, and one that may carry files is read (never blocking GTK's thread) and then either gives the files or gives the field a paste
+  (`PasteTextIntent`); after 3 seconds with no answer the field gets the key's paste. Files are `x-special/gnome-copied-files` (a file
+  manager's copy or cut), else `text/uri-list`, by the drop's rules; else a picture: `image/png` as it is, else `image/bmp`,
+  `image/x-bmp`, `image/tiff`, `image/jpeg` or `image/gif` made into a PNG by GDK's pixbuf loaders in another isolate when it is read,
+  as `image.png`, `image/png`, no path. Text is `UTF8_STRING`, `text/plain;charset=utf-8` or `text/plain`: with files, text
+  that only names them (the macOS rule: every line the name, path or address of one) is theirs, and other text makes the paste the
+  field's.
 - **`desktop_drop` is not a dependency.** Measured on Windows 11 (Arm64) with `desktop_drop` 0.8.4 and Flutter's windowing: the plug-in
   registers its `IDropTarget` on the one `FLUTTERVIEW` window its registrar names, the first window's, so a second window has none, and its one
   channel carries no view id: a drop on the first window was told to the `DropTarget` widget in the second window as well.
@@ -847,8 +885,8 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
 ## Notices when no window is looked at
 
-`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web
-and Windows have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
+`package:caney/notify.dart` (also in `caney.dart`): show a notice outside the window, and only while no window of the app is looked at. The web,
+Windows, macOS and Linux have a way in this version; every other platform answers `NotifyLeave.unavailable`, `show` answers false and
 `lastProblem` says why in a sentence.
 
 ```dart
@@ -865,7 +903,7 @@ abstract interface class AppNotifier {
   Stream<String> get opened;                                      // the id chosen, once; the page is brought to the front first
   String? get lastProblem;                                        // why the last ask or show failed; null after one that did not
   void dispose();                                                 // withdraws what it shows
-  static void forget({required String appName, String? appId});   // takes away what showing left on the machine (Windows)
+  static void forget({required String appName, String? appId});   // takes away what showing left on the machine (Windows, macOS)
 }
 final class NotifyWhenAway {
   NotifyWhenAway({required AppNotifier notifier, required ValueListenable<bool> attended});   // attended: AppWindows.attended
@@ -927,6 +965,68 @@ final class NotifyWhenAway {
     isolate's code (a debug run only). A process the app starts inherits the variable, and Windows cannot keep one variable from a
     child, so the value begins with the process's id and creation time (an id is used again) and one that names another process is not
     read: the child makes its own delegate.
+- **macOS.** `UNUserNotificationCenter` through caney's macOS plug-in (`CaneyPlugin`, channel `caney/notices`, `CaneyNotices.swift`).
+  The app must be an application bundle with a bundle identifier: `UNUserNotificationCenter.current()` ends a process that has none (an
+  Objective-C exception), so caney checks first and answers `unavailable` with the reason. For macOS to put the question the app must be
+  signed; where it will not, `ask` is `unavailable` with macOS' words in `lastProblem`. A build without the plug-in (a unit test, a runner
+  that did not register it) is `unavailable`, never an exception. `appName` and `appId` are not used: macOS knows the app by its bundle.
+  - Making the notifier and registering the plug-in touch no centre; the first read of `leave`, `ask` or `show` does.
+  - `leave` is `getNotificationSettings`: not determined `notAsked`; denied, or authorized with its alerts off or the alert style None,
+    `refused` (`lastProblem` says which); authorized, provisional or ephemeral `given`. The centre tells nobody of a change, so it is read
+    again at each `ask` and `show` and as the app becomes active, and listeners are told when the answer differs. **Until the first
+    answer has come `leave` is `notAsked`** (the first read starts it): an app that then calls `ask` gets the truth, and no question is
+    put to a person who was asked already.
+  - `ask` calls `requestAuthorization` for alerts and sounds, and only while the person was not asked. `show` before that is false and
+    says so in `lastProblem`; it puts no question. A refusal is `refused` also when macOS gives an error beside it: an error alone, with
+    the person still not asked, is `unavailable`.
+  - A notice is a request with no trigger whose identifier is `caney.notice:` and the id, so the same id replaces it and the app's own
+    requests are never taken for caney's; `silent` has no sound, else the default one. Shows run one after another, and a `withdraw`
+    while one is under way leaves nothing. `withdraw` removes the request pending and delivered; `dispose` withdraws what it showed.
+    `forget` removes every request of caney's, pending or delivered, whichever run showed it; nothing more: the person's choice for the
+    app is macOS' and stays.
+  - **The delegate.** The centre has one delegate, which it holds weakly. At its first `show` caney's becomes it and keeps the one that
+    was there: whatever is not caney's (presenting, a click, the settings button) goes to that one as before, and with none the app's
+    other notices are not presented while it is active, as with no delegate. **An app that sets its own delegate after caney's first
+    `show` replaces caney's**: `opened` then gives nothing, and the app's delegate decides how caney's notices are presented while the
+    app is active. Such an app sets its delegate before the first `show`, and caney passes on to it what is not caney's.
+  - A notice of caney's is presented while the app is active too (banner, list and sound): whether a window is looked at is
+    `NotifyWhenAway`'s to decide, not the platform's.
+  - **The click.** The centre calls its delegate on a thread of its own; caney goes to the main thread before it touches anything. The
+    main window (the one made by `WindowsHost.run(mainWindow:)`, else the view with the lowest id that has a window: the stock runner's)
+    is brought forward first (the app unhidden and activated, the window deminiaturized, made key and ordered front), then `opened`
+    gives the id once; when there is no window to bring forward the id is still given. macOS brings the app forward for a click by
+    itself, so the attention it causes may withdraw the notice (`NotifyWhenAway`) before the click is told: a click on a notice this
+    notifier withdrew still gives its id, once. A dismissal is not a click. A click on a notice
+    that an earlier run or an isolate before a hot restart showed gives nothing.
+  - **A notice outlives the app** in the notification centre. A click on one that starts the app, or that comes before the first
+    `show` of the run, is dropped: caney is not the centre's delegate yet. `dispose` the notifier before the app exits, or `forget`.
+  - After a hot restart the plug-in's calls (`clicked`, the settings read as the app becomes active) reach the channel handler of the
+    isolate running then, and none reaches the one that ended. Once the app terminates (`NSApplicationWillTerminateNotification`)
+    nothing is sent to Dart.
+- **Linux.** `org.freedesktop.Notifications` on the D-Bus session bus over `package:dbus` (`^0.8.1`, pure Dart; no plug-in).
+  - Before the first `ask` or `show`, nothing opens on the bus; `leave` reads `given` when `DBUS_SESSION_BUS_ADDRESS` is set or
+    `$XDG_RUNTIME_DIR/bus` exists, else `unavailable`. `ask` puts no question and checks `NameHasOwner` then `ListActivatableNames` for
+    `org.freedesktop.Notifications`, answering `given` or `unavailable` with the reason in `lastProblem`.
+  - `show` fetches `GetCapabilities` once per server owner and sends `Notify` with `app_name` = `appName`, `replaces_id` = the server's
+    `uint32` id for an id already shown (else `0`), `app_icon` empty, `summary` = `title`, `body` escaped (`&`, `<`, `>`) when
+    `GetCapabilities` includes `body-markup`, plain when it includes `body` without `body-markup`, and empty when it lacks `body` (or
+    `body` is null), action `default` (`['default', '']`) when `GetCapabilities` includes `actions`, hints `desktop-entry` = `appId`
+    when given and `suppress-sound` = `true` when `silent`, and `expire_timeout` `-1`. Shows run one after another; a `withdraw` or
+    `dispose` while one is under way closes the notice when `Notify` returns and returns `false`.
+  - Servers differ in which capabilities they report (`body`, `body-markup`, `actions`), whether `Notify` with `replaces_id` reuses the
+    previous `uint32` id or allocates a new one, whether `ActivationToken` is emitted before `ActionInvoked`, and whether the daemon
+    restarts; on `NameOwnerChanged` for `org.freedesktop.Notifications`, tracked server ids and cached capabilities are dropped.
+  - `ActionInvoked` for an active notice brings the main window (the view chosen by `mainViewWindow`, matched against `FlView` inside
+    `gtk_window_list_toplevels` over GTK 3 `dart:ffi`) forward with `gtk_window_present_with_time`, on X11 with the X server's own time
+    (`gdk_x11_get_server_time`: with none GNOME leaves the window behind and says it "is ready") (calling
+    `gdk_wayland_display_set_startup_notification_id` first when the symbol is present, the display is Wayland, and an
+    `ActivationToken` arrived), then emits the id on `opened` once, then calls `CloseNotification` (with `noAutoStart`). If the
+    window cannot be brought forward (Dart kept off GTK's thread by the runner is one case), the id is still given. `NotificationClosed` forgets the notice; signals for unknown, closed,
+    replaced, or pre-restart ids are ignored.
+  - `withdraw` and `dispose` send `CloseNotification` (with `noAutoStart`), and `dispose` closes the D-Bus connection after any
+    in-flight show and close finish. `forget` does nothing on Linux. Bus and method errors never throw (`show` returns `false` with
+    `lastProblem`), and calls time out after 5 seconds. A server that refuses one notice, such as one of too many, leaves `leave` as it
+    was. A null character in the words is sent as U+FFFD: a D-Bus string cannot hold it.
 - **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
   asked to show.
 - **Replacing.** A browser may tell a notice closed when another with the same tag replaces it; that one is not the one shown now and
@@ -935,8 +1035,8 @@ final class NotifyWhenAway {
   never for one the person is in or for an undocked window that has the focus. When `attended` turns true it withdraws what it showed. An
   `attended` that turns true while `show` is still under way leaves nothing on the screen (`show` answers false and withdraws). After
   `dispose` it shows nothing and no listener is left. It listens to `attended` from its first `show`.
-- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own. Linux,
-  macOS, Android and iOS answer `unavailable` for now.
+- Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own.
+  Android and iOS answer `unavailable` for now.
 - Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 16 cases) in Chrome 159, Edge 159 and Firefox 162.0,
   headless, each in a profile of the run's own with the permission set through the browser's driver: nothing before first use; the
   question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
@@ -959,6 +1059,44 @@ final class NotifyWhenAway {
   (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
   drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
   whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
+- Tested on macOS 15.7.7 (x86_64, a virtual machine with no Metal), Xcode 16.4. `test/notify_macos_test.dart` (28 cases, on any
+  platform): the rules over a stand-in centre, and the channel. `tool/desktop_test/macos_native` (32 checks of `CaneyNotices.swift`
+  beside the drop view's, no Flutter): over a stand-in centre (`CentreStandIn.swift`) that answers from a thread of its own and calls
+  caney's delegate as the centre does, with notifications and responses made by UserNotifications' own constructors: nothing before
+  the first use, the settings read again as the app becomes active, the question only while not determined, an error of it and a refusal with an error, the
+  request's identifier, words and sound, replacing, removing pending and delivered, `forget` leaving the app's own requests, the
+  delegate that was there kept and given what is not caney's, presenting while active, a click sent once on the main thread, a
+  dismissal and another app's notice not sent, a window miniaturized and one behind another brought forward, nothing sent after
+  termination, and a process with no bundle answered `unavailable` without ending. The test app over the Metal stand-in, both windows
+  open, through the real plug-in and channel over the stand-in centre (`check_macos.sh`, 20 checks in each of 5 runs): nothing before
+  first use, `leave` `notAsked` before the answer, a show before `ask` false, one question, the app's delegate kept until caney's
+  first show and given its own notice, presented while active, a click while the main window is miniaturized and the second in front
+  and one while the second is in front (after each the main window is key and main, not miniaturized, the second not key; the id given
+  once), a dismissal, withdraw, a change of the settings read as the app became active, dispose, and a quit with a notice shown (exit
+  code 0). `restart_macos.sh` (4 checks after three hot restarts): a click on a notice of an earlier isolate gives nothing, and one
+  shown after the restarts gives its id once. The real centre was only read: `check_macos.sh --centre` asks the ad-hoc signed test app's
+  `getNotificationSettings`, which answered not determined (status 0, alerts 0, style 0): `notAsked`.
+  Not seen: a real notice (nobody may answer macOS' question on that Mac, so `requestAuthorization` was never called and nothing was
+  shown), the real centre's presenting and the thread it calls on, a person's click, a click that starts the app, an app signed with
+  a developer identity or sandboxed, Apple silicon, and the stock runner's main window.
+- Measured on Linux (WSL `FedoraLinux-44`, Arm64): `test/notify_linux_test.dart` (rules over a stand-in, run on Windows and WSL Linux) and
+  `tool/desktop_test/notify_linux_bus_test.dart` (6 cases, run 5 times consecutively) inside a private `dbus-run-session`
+  (`tool/desktop_test/dbus_session.conf`) against a stand-in `org.freedesktop.Notifications` server
+  (`tool/desktop_test/notify_linux_server.dart`): nothing on the bus before first use, no server, `$XDG_RUNTIME_DIR/bus`, `show`,
+  `replaces_id`, `withdraw`, `ActionInvoked`, `ActivationToken`, `NotificationClosed`, `dispose`, minimal-capabilities server, server
+  restart (`NameOwnerChanged`), and unanswered call timeout.
+- Seen in real GTK windows with `tool/desktop_test/check_linux.sh` (same WSL, a headless sway 1.11 with Xwayland, a private
+  `dbus-run-session` and the stand-in server, `tool/desktop_test/notify_linux_serve.dart`), the test app on Wayland and on X11, with the
+  runner's main window and with one made in Dart: a notice shown, another program's window put over the main one with the focus, and
+  `ActionInvoked` sent by the server. The id is given once, the app goes on and the notice is closed. On Wayland the server sent the
+  compositor's own `xdg_activation_v1` token (asked by a GTK program in a click) as `ActivationToken`, and the main window came forward
+  with the focus; with no token it stayed behind and the other window kept the focus. On X11 it came forward with the focus without one.
+  The sway of the check focuses a window that asks to be activated (`focus_on_window_activation focus`; sway's own default only marks
+  it urgent), so whether a desktop brings it forward is the desktop's rule.
+- Seen on GNOME 40 (Rocky 9.8, x86-64, a virtual machine), whose shell is the notification server, with a pointer and keys made by a
+  program: on X11 (`tool/desktop_test/check_gnome.sh`) a click on the banner gave the id and brought the main window forward with the
+  focus. On Wayland it gave the id, but this GNOME sends no `ActivationToken`, so the window stayed behind and GNOME said it "is ready".
+  On both, files dragged and copied from GNOME's file manager reached both windows. Not seen: KDE, a newer GNOME, a person's click.
 
 ## The web
 

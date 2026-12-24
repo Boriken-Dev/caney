@@ -31,7 +31,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `ShellNotices` and `NoticeView`: one queue of short notices, one at a time, announced to screen readers, held while the pointer or the focus is on one, longer with an action. How long one stays goes by its kind (`durations`); an error stays until it is dismissed, `show(duration:)` gives one its own time, and the card shows how many wait. A notice is seen over a page, a dialog or a menu that covers the frame. `ShellNoticesScope` and `ShellNotices.of` give each window its queue; two views over one queue are an assertion.
 
 - `openLinkWhen` that answers false at once drops what the address comes to, so an address that then fails is no unhandled error. The splash leaves the words the page set meanwhile at a stage that has none of its own.
-- `package:caney/notify.dart` (also in `caney.dart`): `AppNotifier` shows a notice outside the window and `NotifyWhenAway` only while no window of the app is looked at (`AppWindows.attended`), withdrawing what it showed when one is. `AppNotice` (an id that replaces, a title, a body, `silent`), `NotifyLeave` (`given`, `notAsked`, `refused`, `unavailable`), `ask` for the person's leave (in a click), `leave` that follows the browser's setting, `opened` with the id of the notice chosen after the page is brought to the front, `withdraw`, `lastProblem` and `dispose`. Nothing is asked or registered until first use. On the web it is the page's own `Notification` (a closed page shows nothing; a frame, a page that is not https or localhost and a browser with no `Notification` are `unavailable`; a constructor that throws is `show` false); on Windows a toast through the Windows Runtime over `dart:ffi`, under an application id registered under `HKEY_CURRENT_USER\Software\Classes\AppUserModelId` at the first show (no Start menu shortcut, no plug-in): `leave` from Windows' setting for the id, the same id replacing a toast, `withdraw` through the notification history, a click restoring the main window (the runner's, or one made in Dart), and `AppNotifier.forget` to take the id's key, Windows' record of it and its toasts away; a toast left when the app ends stays in the notification centre with nothing to open it, so an app disposes its notifier before it exits; every other platform answers `unavailable`.
+- Linux notices in `package:caney/notify.dart` (`LinuxNotifier`, `LinuxBus`) over `org.freedesktop.Notifications` on the D-Bus session
+  bus using the `dbus` (`^0.8.1`) dependency: lazy connection on first `ask` or `show` (pre-use `leave` from `DBUS_SESSION_BUS_ADDRESS`
+  or `$XDG_RUNTIME_DIR/bus`), `ask` via `NameHasOwner` and `ListActivatableNames`, `Notify` with `replaces_id`, capability-aware body
+  escaping and `default` action, `desktop-entry` and `suppress-sound` hints, sequential `show`s, `NameOwnerChanged` server-restart
+  handling, `ActionInvoked` with `ActivationToken` and GTK 3 `dart:ffi` main-window presentation (`gtk_window_present_with_time` and
+  `gdk_wayland_display_set_startup_notification_id`), `NotificationClosed`, `withdraw`, `dispose`, and 5-second timeouts. Shared
+  main-view selection in `lib/src/main_view.dart` (`mainViewWindow`). Tested over a stand-in in `test/notify_linux_test.dart` and
+  against a stand-in D-Bus server in `tool/desktop_test/notify_linux_bus_test.dart`. In the test app's windows in a headless sway, on Wayland
+  and X11, with the runner's main window and one made in Dart, a click told while the main window was behind another program's gave the
+  id once and brought the main window forward with the focus; on Wayland only with the compositor's activation token. On GNOME 40 a click on
+  the shell's own banner does the same on X11, where the window is presented with the X server's time; on Wayland that GNOME sends no token.
+- `package:caney/notify.dart` (also in `caney.dart`): `AppNotifier` shows a notice outside the window and `NotifyWhenAway` only while no window of the app is looked at (`AppWindows.attended`), withdrawing what it showed when one is. `AppNotice` (an id that replaces, a title, a body, `silent`), `NotifyLeave` (`given`, `notAsked`, `refused`, `unavailable`), `ask` for the person's leave (in a click), `leave` that follows the browser's setting, `opened` with the id of the notice chosen after the page is brought to the front, `withdraw`, `lastProblem` and `dispose`. Nothing is asked or registered until first use. On the web it is the page's own `Notification` (a closed page shows nothing; a frame, a page that is not https or localhost and a browser with no `Notification` are `unavailable`; a constructor that throws is `show` false); on Windows a toast through the Windows Runtime over `dart:ffi`, under an application id registered under `HKEY_CURRENT_USER\Software\Classes\AppUserModelId` at the first show (no Start menu shortcut, no plug-in): `leave` from Windows' setting for the id, the same id replacing a toast, `withdraw` through the notification history, a click restoring the main window (the runner's, or one made in Dart), and `AppNotifier.forget` to take the id's key, Windows' record of it and its toasts away; a toast left when the app ends stays in the notification centre with nothing to open it, so an app disposes its notifier before it exits; macOS and Linux have entries of their own; every other platform answers `unavailable`.
+- Notices on macOS: `AppNotifier` over `UNUserNotificationCenter` in caney's macOS plug-in (channel `caney/notices`). `leave` from
+  `getNotificationSettings`, read again at each `ask` and `show` and as the app becomes active (`notAsked` until the first answer);
+  `ask` puts the question only while not determined; a notice is a request named `caney.notice:<id>`, replaced by the same id,
+  withdrawn pending and delivered; caney becomes the centre's delegate at its first show and passes what is not its own to the one that
+  was there; a click brings the main window forward and gives the id; `AppNotifier.forget` removes caney's requests. A process with no
+  bundle identifier, or an app built without the plug-in, is `unavailable`. `check_macos.sh` checks it over a stand-in centre,
+  `--centre` reads the real centre's settings.
 - `AppWindows.attended`, a `ValueListenable<bool>`: whether any window of the app, the main one included, has the keyboard focus.
 - `package:caney/window_files.dart` (also in `caney.dart`): files and links from any window.
   - `FileDropArea` and `FilePasteArea` take files dropped or pasted in the document of the window they are drawn in and look it up again when they
@@ -51,7 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     none elsewhere, `over` as in a browser, the point at the window's own scale. A drag with no paths (an Outlook attachment, a file in an
     archive) is not taken. A window with another drop target is left alone, and a Flutter that runs Dart on another thread than the
     window's is refused, each said once. `FilePasteArea` takes Ctrl+V and Shift+Insert: files, else a picture (`PNG`, or a bitmap made into
-    a PNG in Dart), as the browser's rule says for text. Linux takes nothing. A folder dropped or pasted is given with its path, a
+    a PNG in Dart), as the browser's rule says for text. A folder dropped or pasted is given with its path, a
     null size and bytes that cannot be read. Drops keep working through a hot restart: the hook goes with the isolate, and the next one
     takes over the target the earlier one left (named by the window property `CaneyDropTarget`).
 - On macOS, `FileDropArea` takes files dropped on any window of the app and `FilePasteArea` takes Cmd+V, through caney's macOS plug-in:
@@ -60,8 +78,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   security scope opened; files only promised (Mail, Photos, a browser's picture) are refused, a view another plug-in registered for drags
   is left alone, and Dart off the main thread attaches nothing, each said once. A paste gives file URLs, else a PNG, else a TIFF made into
   a PNG when read; the files' own names beside them (as Finder copies them) are not text. A hot restart leaves no call to the ended isolate.
-  Built with Swift Package Manager and CocoaPods; not seen in a running Flutter window.
+  Built with Swift Package Manager and CocoaPods; run in the test app on a Mac with no Metal device, so its pixels were not seen.
 - The macOS plug-in class is `CaneyPlugin` (it registers the passkeys too).
+- On Linux, `FileDropArea` takes files dropped on any window of the app and `FilePasteArea` takes Ctrl+V and Shift+Insert, through GTK 3
+  over `dart:ffi` with no plug-in: each view that has an area is a drag destination of `text/uri-list` (`file` addresses of this machine;
+  another host, no file, an escaped `/` or zero refused; a name that is not UTF-8 given with U+FFFD), with the same rules as on Windows
+  (the innermost area, once, copy where the source allows it, `over` told, the view's logical point at any scale). A source that offers
+  only the desktop portal's transfer is not taken, a view another plug-in made a drag destination is left alone, and Dart off GTK's thread
+  registers nothing, each said once. A paste holds the key while GTK reads the clipboard: files (`x-special/gnome-copied-files`, else
+  `text/uri-list`), else a PNG, else a picture GDK reads made into a PNG; text that only names the files is theirs, as on macOS. A hot
+  restart leaves GTK no call to the ended isolate.
+- `tool/desktop_test/check_gnome.sh` runs the test app on GNOME Shell over Xvnc: files from GNOME's file manager and a click on its banner.
+- `tool/desktop_test/check_linux.sh` runs the test app's drops, pastes and notices in a headless sway with Xwayland, on a private D-Bus
+  session bus, with a virtual pointer and keyboard and a GTK drag source (`tool/desktop_test/linux_native`), on Wayland and on X11.
 - `tool/desktop_test/macos_native` checks the macOS drop view and pasteboard reader in a plain AppKit window;
   `tool/desktop_test/app` has a macOS runner, and `tool/desktop_test/check_macos.sh` runs both checks on a Mac that can draw a Flutter view.
 - `WindowsHost` answers every drag of files over the page and over each browser window of the app, with or without a `FileDropArea`, so a file

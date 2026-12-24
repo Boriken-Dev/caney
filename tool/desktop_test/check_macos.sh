@@ -3,7 +3,11 @@
 # the test app's own checks (app/lib/check_macos.dart) in its two windows, each run a new start of the app.
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
-#   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
+#   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native] [--centre]
+#
+# The notices shown by these checks go through a centre of the runner's own (macos_native/CentreStandIn.swift), which asks the person
+# nothing. `--centre` runs none of them: it starts the app once with CANEY_DESKTOP_NOTIFY, and the app reads the real notification
+# centre's settings (getNotificationSettings, nothing more: no question is put, no notice shown), prints them and ends.
 #
 # Run it in a logged-in session of a Mac, from the repository root. Where the Mac has no Metal device (a virtual machine's display
 # adapter) the engine cannot start, so the app runs over a Metal device that draws nothing (macos_no_metal/NoMetal.m, built here
@@ -21,11 +25,13 @@ root=$(cd "$here/../.." && pwd)
 runs=1
 app="$here/app/build/macos/Build/Products/Release/caney_desktop_test.app"
 native=1
+centre=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --runs) runs=$2; shift 2 ;;
     --app) app=$2; shift 2 ;;
     --no-native) native=0; shift ;;
+    --centre) centre=1; native=0; shift ;;
     *) echo "unknown argument: $1"; exit 2 ;;
   esac
 done
@@ -36,8 +42,10 @@ trap 'rm -rf "$work"' EXIT
 native_passed=0
 native_failed=0
 if [ "$native" = 1 ]; then
-  if ! xcrun swiftc -O -o "$work/native" "$root/macos/caney/Sources/caney/CaneyFiles.swift" \
-    "$here/macos_native/DraggingStandIn.swift" "$here/macos_native/main.swift"; then
+  sources="$root/macos/caney/Sources/caney"
+  if ! xcrun swiftc -O -o "$work/native" "$sources/CaneyFiles.swift" "$sources/CaneyNotices.swift" \
+    "$here/macos_native/DraggingStandIn.swift" "$here/macos_native/CentreStandIn.swift" \
+    "$here/macos_native/Notices.swift" "$here/macos_native/main.swift"; then
     echo "the native check did not compile"
     exit 2
   fi
@@ -58,6 +66,28 @@ fi
 # Without a Metal device the app is started over the stand-in.
 insert=$(sh "$here/macos_no_metal/standin.sh" "$work") || exit 2
 [ -n "$insert" ] && echo "NOTE no Metal device: the app runs over a stand-in that draws nothing"
+
+if [ "$centre" = 1 ]; then
+  folder="$work/centre"
+  mkdir -p "$folder"
+  /usr/bin/env CANEY_DESKTOP_NOTIFY="$folder" ${insert:+DYLD_INSERT_LIBRARIES="$insert"} "$binary" > "$folder/app.log" 2>&1 &
+  pid=$!
+  waited=0
+  while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 60 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if kill -0 "$pid" 2> /dev/null; then kill "$pid"; echo "the app did not end in 60 s; stopped"; fi
+  wait "$pid"
+  code=$?
+  sed 's/^/  /' "$folder/results.txt" 2> /dev/null
+  echo "the centre's settings read, exit code $code"
+  if grep -q '^FAIL ' "$folder/results.txt" 2> /dev/null || ! grep -q '^DONE ' "$folder/results.txt" 2> /dev/null || [ "$code" != 0 ]; then
+    tail -20 "$folder/app.log" | sed 's/^/  log: /'
+    exit 1
+  fi
+  exit 0
+fi
 
 failed_runs=0
 run=1

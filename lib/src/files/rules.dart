@@ -58,3 +58,21 @@ int? innermostPlace(List<int?> positions) {
   }
   return best;
 }
+
+/// Whether [text] beside files is only theirs: each line the name, the path or the address of one of [paths], as Finder puts their
+/// names beside the files it copies. Such text is not the person's, so the paste is one of files alone.
+bool textNamesFiles(String text, List<String> paths) {
+  final lines = text
+      .split(RegExp(r'\r\n|\r|\n'))
+      .where((line) => line.isNotEmpty)
+      .toList();
+  if (lines.isEmpty) return false;
+  final own = <String>{
+    for (final path in paths) ...[
+      path,
+      path.split('/').where((part) => part.isNotEmpty).lastOrNull ?? path,
+      Uri.file(path, windows: false).toString(),
+    ],
+  };
+  return lines.every(own.contains);
+}

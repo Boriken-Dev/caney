@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:caney/notify.dart';
 import 'package:caney/src/notify/browser_notifier.dart';
+import 'package:caney/src/notify/platform_stub.dart' as stub;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,7 +31,7 @@ void main() {
 
   group('a platform with no way', () {
     test('answers unavailable and says why', () async {
-      final n = AppNotifier(appName: 'App');
+      final n = stub.createAppNotifier(appName: 'App');
       expect(n.leave.value, NotifyLeave.unavailable);
       expect(await n.ask(), NotifyLeave.unavailable);
       expect(await n.show(const AppNotice(id: 'a', title: 't')), isFalse);

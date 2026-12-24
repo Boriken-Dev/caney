@@ -527,19 +527,13 @@ void _setVariableTo(String name, String value) =>
 // The top-level window of the main view: the one the app made in Dart, else, of the views with a window, the one with the lowest id
 // (the runner's own, view 0, where it made one; with none the engine still names a view 0 to Dart, with no window behind it).
 int _mainWindow() {
-  final engine = PlatformDispatcher.instance.engineId;
   final topLevelOf = _topLevelOf;
-  if (engine == null || topLevelOf == null) return 0;
-  final views = [
-    ?dartMainView,
-    ...[for (final view in PlatformDispatcher.instance.views) view.viewId]
-      ..sort(),
-  ];
-  for (final view in views) {
-    final window = topLevelOf(engine, view).address;
-    if (window != 0) return window;
-  }
-  return 0;
+  if (topLevelOf == null) return 0;
+  return mainViewWindow((engine, view) {
+        final window = topLevelOf(engine, view).address;
+        return window == 0 ? null : window;
+      }) ??
+      0;
 }
 
 void _report(Object error, StackTrace stack, String what) {

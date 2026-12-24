@@ -9,6 +9,11 @@ class AppDelegate: FlutterAppDelegate {
   var engine: FlutterEngine?
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
+    // The checks show their notices through a stand-in centre: the real one would ask the person.
+    let environment = ProcessInfo.processInfo.environment
+    if environment["CANEY_DESKTOP_CHECK"] != nil || environment["CANEY_DESKTOP_RESTART"] != nil {
+      CheckDriver.useStandInCentre()
+    }
     let engine = FlutterEngine(name: "caney_desktop_test", project: nil)
     RegisterGeneratedPlugins(registry: engine)
     CheckDriver.register(engine.binaryMessenger)

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'desktop_hub.dart';
 import 'pasted_picture.dart';
+import 'rules.dart';
 import 'window_file.dart';
 
 // Drops and pastes on macOS: caney's plug-in puts a drop view over each Flutter view that has an area and asks Dart for the
@@ -68,24 +69,6 @@ List<String> macPathsOf(Uint8List bytes) {
     start = at + 1;
   }
   return paths;
-}
-
-/// Whether [text] beside files is only theirs: each line the name, the path or the address of one of [paths], as Finder puts their
-/// names beside the files it copies. Such text is not the person's, so the paste is one of files alone.
-bool textNamesFiles(String text, List<String> paths) {
-  final lines = text
-      .split(RegExp(r'\r\n|\r|\n'))
-      .where((line) => line.isNotEmpty)
-      .toList();
-  if (lines.isEmpty) return false;
-  final own = <String>{
-    for (final path in paths) ...[
-      path,
-      path.split('/').where((part) => part.isNotEmpty).lastOrNull ?? path,
-      Uri.file(path, windows: false).toString(),
-    ],
-  };
-  return lines.every(own.contains);
 }
 
 /// The drop views of a macOS app, one for each window that has an area.
