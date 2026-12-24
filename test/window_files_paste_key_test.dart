@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:caney/src/files/desktop_hub.dart';
 import 'package:caney/src/files/listen_io.dart';
+import 'package:caney/testing.dart';
 import 'package:caney/window_files.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -40,23 +41,6 @@ final class _Drops implements DropSystem {
   Offset toView(int window, int x, int y) => Offset(x.toDouble(), y.toDouble());
 }
 
-final class _Clipboard implements ClipboardReader {
-  ClipContents? next;
-  int reads = 0;
-
-  @override
-  ClipContents? read({required bool withText}) {
-    reads++;
-    final clip = next;
-    if (clip == null || (clip.hasText && !withText)) {
-      return clip == null
-          ? null
-          : (hasText: clip.hasText, hasFiles: clip.hasFiles, files: const []);
-    }
-    return clip;
-  }
-}
-
 // A clipboard that answers later, as Linux's does.
 final class _LaterClipboard implements LaterClipboardReader {
   ClipContents? next;
@@ -84,17 +68,10 @@ final class _LaterClipboard implements LaterClipboardReader {
 }
 
 void main() {
-  late _Clipboard clipboard;
+  late TestDesktopFiles files;
 
-  setUp(() {
-    clipboard = _Clipboard();
-    desktopFilesForTesting = DesktopFiles(
-      drops: _Drops(),
-      clipboard: clipboard,
-      say: (_) {},
-    );
-  });
-  tearDown(() => desktopFilesForTesting = null);
+  setUp(() => files = TestDesktopFiles());
+  tearDown(() => files.dispose());
 
   // A field whose own key handler takes Ctrl+V and pastes "own", inside [areas] areas (the outer one first).
   Future<({TextEditingController text, FocusNode focus, List<String> log})>
@@ -159,11 +136,7 @@ void main() {
     'files alone go to the area, and the field\'s own handler never sees the key',
     (tester) async {
       final field = await pumpField(tester);
-      clipboard.next = (
-        hasText: false,
-        hasFiles: true,
-        files: [_File('a.png')],
-      );
+      files.copy(paths: ['a.png']);
       await ctrlV(tester);
       expect(field.log, ['inner a.png']);
       expect(field.text.text, isEmpty);
@@ -172,7 +145,7 @@ void main() {
 
   testWidgets('text alone goes to the field\'s own handler', (tester) async {
     final field = await pumpField(tester);
-    clipboard.next = (hasText: true, hasFiles: false, files: const []);
+    files.copy(text: 'typed');
     await ctrlV(tester);
     expect(field.log, isEmpty);
     expect(field.text.text, 'own');
@@ -182,11 +155,7 @@ void main() {
     'text and a picture: the field gets the key, the area the picture with alsoWithText',
     (tester) async {
       final field = await pumpField(tester, alsoWithText: true);
-      clipboard.next = (
-        hasText: true,
-        hasFiles: true,
-        files: [_File('image.png')],
-      );
+      files.copy(text: 'typed', picture: Uint8List.fromList([1]));
       await ctrlV(tester);
       expect(field.log, ['inner image.png']);
       expect(field.text.text, 'own');
@@ -197,19 +166,19 @@ void main() {
     tester,
   ) async {
     final field = await pumpField(tester, areas: 2);
-    clipboard.next = (hasText: false, hasFiles: true, files: [_File('a.png')]);
+    files.copy(paths: ['a.png']);
     await ctrlV(tester);
     expect(field.log, ['inner a.png']);
-    expect(clipboard.reads, 1);
+    expect(files.clipboardReads, 1);
     expect(field.text.text, isEmpty);
   });
 
   testWidgets('an area without the focus hears nothing', (tester) async {
     final field = await pumpField(tester, fieldInside: false);
-    clipboard.next = (hasText: false, hasFiles: true, files: [_File('a.png')]);
+    files.copy(paths: ['a.png']);
     await ctrlV(tester);
     expect(field.log, isEmpty);
-    expect(clipboard.reads, 0);
+    expect(files.clipboardReads, 0);
     expect(field.text.text, 'own');
   });
 
@@ -229,9 +198,9 @@ void main() {
     );
     field.focus.requestFocus();
     await tester.pump();
-    clipboard.next = (hasText: false, hasFiles: true, files: [_File('a.png')]);
+    files.copy(paths: ['a.png']);
     await ctrlV(tester);
-    expect(clipboard.reads, 0);
+    expect(files.clipboardReads, 0);
     expect(field.log, isEmpty);
     expect(field.text.text, 'own');
   });
@@ -240,6 +209,8 @@ void main() {
     'a clipboard that answers later: the key is held from the field and its files reach the area',
     (tester) async {
       final later = _LaterClipboard();
+      files.dispose();
+      addTearDown(() => desktopFilesForTesting = null);
       desktopFilesForTesting = DesktopFiles(
         drops: _Drops(),
         clipboard: later,

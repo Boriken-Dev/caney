@@ -11,6 +11,7 @@ import 'package:caney/src/files/desktop_hub.dart';
 import 'package:caney/src/files/dib_png.dart';
 import 'package:caney/src/files/hdrop.dart';
 import 'package:caney/src/files/listen_io.dart';
+import 'package:caney/testing.dart';
 import 'package:caney/window_files.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -244,6 +245,51 @@ final class _Calls implements ClipboardCalls {
   @override
   String narrow(Uint8List bytes) => String.fromCharCodes(bytes);
 }
+
+// An outer area 300 square with an inner one 100 square at its top left; each logs what it gets and its over.
+Widget areas({
+  required List<String> log,
+  bool inner = true,
+  bool outer = true,
+  bool hideInner = false,
+}) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Align(
+    alignment: Alignment.topLeft,
+    child: outer
+        ? FileDropArea(
+            onFiles: (got) =>
+                log.add('outer ${got.map((f) => f.name).join(',')}'),
+            builder: (context, over, child) {
+              log.add('outer over $over');
+              return child;
+            },
+            child: SizedBox(
+              width: 300,
+              height: 300,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: inner
+                    ? Offstage(
+                        offstage: hideInner,
+                        child: FileDropArea(
+                          onFiles: (got) => log.add(
+                            'inner ${got.map((f) => f.name).join(',')}',
+                          ),
+                          builder: (context, over, child) {
+                            log.add('inner over $over');
+                            return child;
+                          },
+                          child: const SizedBox(width: 100, height: 100),
+                        ),
+                      )
+                    : const SizedBox(),
+              ),
+            ),
+          )
+        : const SizedBox(),
+  ),
+);
 
 void main() {
   group('the clipboard read for a paste', () {
@@ -699,7 +745,117 @@ void main() {
     });
   });
 
-  group('drops', () {
+  group('drops as an app\'s test makes them', () {
+    late TestDesktopFiles files;
+
+    setUp(
+      () => files = TestDesktopFiles(
+        filesOf: (paths) => [for (final path in paths) _File(path)],
+      ),
+    );
+    tearDown(() => files.dispose());
+
+    const a = [r'C:\a.txt'];
+
+    testWidgets(
+      'the point decides: the innermost area there takes the drop, once',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(areas(log: log));
+        log.clear();
+        expect(files.over(a, const Offset(50, 50)), isTrue);
+        await tester.pump();
+        expect(log, ['inner over true']);
+        log.clear();
+        expect(files.over(a, const Offset(200, 200)), isTrue);
+        await tester.pump();
+        expect(log, unorderedEquals(['inner over false', 'outer over true']));
+        log.clear();
+        expect(files.over(a, const Offset(50, 50)), isTrue);
+        expect(
+          files.drop([r'C:\a.txt', r'C:\b.txt'], const Offset(50, 50)),
+          isTrue,
+        );
+        await tester.pump();
+        expect(log.where((line) => !line.contains('over')), [
+          r'inner C:\a.txt,C:\b.txt',
+        ]);
+        expect(log.last, isNot(contains('true')));
+      },
+    );
+
+    testWidgets(
+      'outside every area, or with no files, nothing takes it and nothing is told',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(areas(log: log));
+        log.clear();
+        expect(files.over(a, const Offset(500, 500)), isFalse);
+        expect(files.drop(a, const Offset(500, 500)), isFalse);
+        expect(files.over(const [], const Offset(50, 50)), isFalse);
+        expect(files.drop(const [], const Offset(50, 50)), isFalse);
+        await tester.pump();
+        expect(log, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'only what the source allows: a source that does not copy gets none',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(areas(log: log));
+        log.clear();
+        expect(
+          files.over(a, const Offset(50, 50), copyAllowed: false),
+          isFalse,
+        );
+        expect(
+          files.drop(a, const Offset(50, 50), copyAllowed: false),
+          isFalse,
+        );
+        await tester.pump();
+        expect(log, isEmpty);
+      },
+    );
+
+    testWidgets('leaving tells the area it is no longer over', (tester) async {
+      final log = <String>[];
+      await tester.pumpWidget(areas(log: log));
+      files.over(a, const Offset(50, 50));
+      await tester.pump();
+      log.clear();
+      files.leave();
+      await tester.pump();
+      expect(log, ['inner over false']);
+    });
+
+    testWidgets('a hidden area takes nothing: the one under it does', (
+      tester,
+    ) async {
+      final log = <String>[];
+      await tester.pumpWidget(areas(log: log, hideInner: true));
+      log.clear();
+      expect(files.drop(a, const Offset(50, 50)), isTrue);
+      expect(log.where((line) => !line.contains('over')), [r'outer C:\a.txt']);
+    });
+
+    testWidgets(
+      'an area that goes during a drag is not told, and the next drag is fine',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(areas(log: log));
+        files.over(a, const Offset(50, 50));
+        await tester.pumpWidget(areas(log: log, inner: false));
+        log.clear();
+        expect(files.drop(a, const Offset(50, 50)), isTrue);
+        expect(log.where((line) => !line.contains('over')), [
+          r'outer C:\a.txt',
+        ]);
+      },
+    );
+  });
+
+  group('drops through the system\'s calls', () {
     late _System system;
     late DesktopFiles files;
     final said = <String>[];
@@ -716,50 +872,6 @@ void main() {
       desktopFilesForTesting = files;
     });
     tearDown(() => desktopFilesForTesting = null);
-
-    Widget areas({
-      required List<String> log,
-      bool inner = true,
-      bool outer = true,
-      bool hideInner = false,
-    }) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: outer
-            ? FileDropArea(
-                onFiles: (got) =>
-                    log.add('outer ${got.map((f) => f.name).join(',')}'),
-                builder: (context, over, child) {
-                  log.add('outer over $over');
-                  return child;
-                },
-                child: SizedBox(
-                  width: 300,
-                  height: 300,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: inner
-                        ? Offstage(
-                            offstage: hideInner,
-                            child: FileDropArea(
-                              onFiles: (got) => log.add(
-                                'inner ${got.map((f) => f.name).join(',')}',
-                              ),
-                              builder: (context, over, child) {
-                                log.add('inner over $over');
-                                return child;
-                              },
-                              child: const SizedBox(width: 100, height: 100),
-                            ),
-                          )
-                        : const SizedBox(),
-                  ),
-                ),
-              )
-            : const SizedBox(),
-      ),
-    );
 
     int window(WidgetTester tester) => 100 + tester.view.viewId;
 
@@ -780,100 +892,6 @@ void main() {
         expect(system.calls.last, 'register ${window(tester)}');
       },
     );
-
-    testWidgets(
-      'the point decides: the innermost area there takes the drop, once',
-      (tester) async {
-        final log = <String>[];
-        await tester.pumpWidget(areas(log: log));
-        final sink = system.registered[window(tester)]!;
-        log.clear();
-        expect(
-          sink.enter(_Data([r'C:\a.txt']), 50, 50, dropEffectCopy | 2),
-          dropEffectCopy,
-        );
-        await tester.pump();
-        expect(log, ['inner over true']);
-        log.clear();
-        expect(sink.over(200, 200, dropEffectCopy), dropEffectCopy);
-        await tester.pump();
-        expect(log, unorderedEquals(['inner over false', 'outer over true']));
-        log.clear();
-        expect(sink.over(50, 50, dropEffectCopy), dropEffectCopy);
-        expect(
-          sink.drop(_Data([r'C:\a.txt', r'C:\b.txt']), 50, 50, dropEffectCopy),
-          dropEffectCopy,
-        );
-        await tester.pump();
-        expect(log.where((line) => !line.contains('over')), [
-          r'inner C:\a.txt,C:\b.txt',
-        ]);
-        expect(log.last, isNot(contains('true')));
-      },
-    );
-
-    testWidgets(
-      'outside every area, or with no files, the effect is none and nothing is told',
-      (tester) async {
-        final log = <String>[];
-        await tester.pumpWidget(areas(log: log));
-        final sink = system.registered[window(tester)]!;
-        log.clear();
-        expect(
-          sink.enter(_Data([r'C:\a.txt']), 500, 500, dropEffectCopy),
-          dropEffectNone,
-        );
-        expect(
-          sink.drop(_Data([r'C:\a.txt']), 500, 500, dropEffectCopy),
-          dropEffectNone,
-        );
-        expect(sink.enter(_Data([]), 50, 50, dropEffectCopy), dropEffectNone);
-        expect(sink.over(50, 50, dropEffectCopy), dropEffectNone);
-        expect(sink.drop(_Data([]), 50, 50, dropEffectCopy), dropEffectNone);
-        await tester.pump();
-        expect(log, isEmpty);
-      },
-    );
-
-    testWidgets(
-      'only what the source allows: a source that does not copy gets none',
-      (tester) async {
-        final log = <String>[];
-        await tester.pumpWidget(areas(log: log));
-        final sink = system.registered[window(tester)]!;
-        log.clear();
-        expect(sink.enter(_Data([r'C:\a.txt']), 50, 50, 2), dropEffectNone);
-        expect(sink.drop(_Data([r'C:\a.txt']), 50, 50, 2 | 4), dropEffectNone);
-        await tester.pump();
-        expect(log, isEmpty);
-      },
-    );
-
-    testWidgets('leaving tells the area it is no longer over', (tester) async {
-      final log = <String>[];
-      await tester.pumpWidget(areas(log: log));
-      final sink = system.registered[window(tester)]!;
-      sink.enter(_Data([r'C:\a.txt']), 50, 50, dropEffectCopy);
-      await tester.pump();
-      log.clear();
-      sink.leave();
-      await tester.pump();
-      expect(log, ['inner over false']);
-    });
-
-    testWidgets('a hidden area takes nothing: the one under it does', (
-      tester,
-    ) async {
-      final log = <String>[];
-      await tester.pumpWidget(areas(log: log, hideInner: true));
-      final sink = system.registered[window(tester)]!;
-      log.clear();
-      expect(
-        sink.drop(_Data([r'C:\a.txt']), 50, 50, dropEffectCopy),
-        dropEffectCopy,
-      );
-      expect(log.where((line) => !line.contains('over')), [r'outer C:\a.txt']);
-    });
 
     testWidgets(
       'a window that has a target already is left alone and said once',
@@ -922,25 +940,6 @@ void main() {
         expect(system.calls, [
           'register ${window(tester)}',
           'destroyed ${window(tester)}',
-        ]);
-      },
-    );
-
-    testWidgets(
-      'an area that goes during a drag is not told, and the next drag is fine',
-      (tester) async {
-        final log = <String>[];
-        await tester.pumpWidget(areas(log: log));
-        final sink = system.registered[window(tester)]!;
-        sink.enter(_Data([r'C:\a.txt']), 50, 50, dropEffectCopy);
-        await tester.pumpWidget(areas(log: log, inner: false));
-        log.clear();
-        expect(
-          sink.drop(_Data([r'C:\a.txt']), 50, 50, dropEffectCopy),
-          dropEffectCopy,
-        );
-        expect(log.where((line) => !line.contains('over')), [
-          r'outer C:\a.txt',
         ]);
       },
     );
@@ -1047,19 +1046,14 @@ void main() {
   });
 
   group('pastes', () {
-    late _Clipboard clipboard;
+    late TestDesktopFiles files;
     final calls = <MethodCall>[];
 
     setUp(() {
-      clipboard = _Clipboard();
+      files = TestDesktopFiles();
       calls.clear();
-      desktopFilesForTesting = DesktopFiles(
-        drops: _System(),
-        clipboard: clipboard,
-        say: (_) {},
-      );
     });
-    tearDown(() => desktopFilesForTesting = null);
+    tearDown(() => files.dispose());
 
     // A field inside one area, itself inside another; the system clipboard holds "typed" as text.
     Future<({TextEditingController text, List<String> log})> pumpField(
@@ -1123,11 +1117,7 @@ void main() {
       'files alone: the innermost area gets them, and the field gets nothing',
       (tester) async {
         final field = await pumpField(tester);
-        clipboard.next = (
-          hasText: false,
-          hasFiles: true,
-          files: [_File('a.png')],
-        );
+        files.copy(paths: ['a.png']);
         await ctrlV(tester);
         expect(field.log, ['inner a.png']);
         expect(field.text.text, isEmpty);
@@ -1140,11 +1130,7 @@ void main() {
 
     testWidgets('Shift+Insert is a paste too', (tester) async {
       final field = await pumpField(tester);
-      clipboard.next = (
-        hasText: false,
-        hasFiles: true,
-        files: [_File('a.png')],
-      );
+      files.copy(paths: ['a.png']);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.insert);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -1156,7 +1142,7 @@ void main() {
       tester,
     ) async {
       final field = await pumpField(tester);
-      clipboard.next = (hasText: true, hasFiles: false, files: const []);
+      files.copy(text: 'typed');
       await ctrlV(tester);
       expect(field.log, isEmpty);
       expect(field.text.text, 'typed');
@@ -1166,11 +1152,7 @@ void main() {
       'text and a picture: the text goes in, the picture only with alsoWithText',
       (tester) async {
         final without = await pumpField(tester);
-        clipboard.next = (
-          hasText: true,
-          hasFiles: true,
-          files: [_File('image.png')],
-        );
+        files.copy(text: 'typed', picture: Uint8List.fromList([1]));
         await ctrlV(tester);
         expect(without.log, isEmpty);
         expect(without.text.text, 'typed');
@@ -1186,10 +1168,10 @@ void main() {
       'a clipboard another program holds pastes no files, and the field still tries',
       (tester) async {
         final field = await pumpField(tester);
-        clipboard.next = null;
+        files.clipboardHeld = true;
         await ctrlV(tester);
         expect(field.log, isEmpty);
-        expect(clipboard.reads, 1);
+        expect(files.clipboardReads, 1);
         expect(field.text.text, 'typed');
       },
     );
@@ -1197,11 +1179,13 @@ void main() {
     testWidgets(
       'a clipboard that cannot be read is reported, and the field still tries',
       (tester) async {
+        files.dispose();
         desktopFilesForTesting = DesktopFiles(
           drops: _System(),
           clipboard: _Throwing(),
           say: (_) {},
         );
+        addTearDown(() => desktopFilesForTesting = null);
         final field = await pumpField(tester);
         await ctrlV(tester);
         expect(tester.takeException(), isStateError);
@@ -1237,11 +1221,7 @@ void main() {
         );
         focus.requestFocus();
         await tester.pump();
-        clipboard.next = (
-          hasText: false,
-          hasFiles: true,
-          files: [_File('a.png')],
-        );
+        files.copy(paths: ['a.png']);
         await ctrlV(tester);
         expect(tester.takeException(), isStateError);
         expect(text.text, isEmpty);
@@ -1250,11 +1230,7 @@ void main() {
 
     testWidgets('V alone, or with Alt, is not a paste', (tester) async {
       final field = await pumpField(tester);
-      clipboard.next = (
-        hasText: false,
-        hasFiles: true,
-        files: [_File('a.png')],
-      );
+      files.copy(paths: ['a.png']);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
@@ -1263,7 +1239,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
       expect(field.log, isEmpty);
-      expect(clipboard.reads, 0);
+      expect(files.clipboardReads, 0);
     });
 
     testWidgets('with the focus outside every area nothing is read', (
@@ -1272,13 +1248,9 @@ void main() {
       await pumpField(tester);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pump();
-      clipboard.next = (
-        hasText: false,
-        hasFiles: true,
-        files: [_File('a.png')],
-      );
+      files.copy(paths: ['a.png']);
       await ctrlV(tester);
-      expect(clipboard.reads, 0);
+      expect(files.clipboardReads, 0);
     });
   });
 }

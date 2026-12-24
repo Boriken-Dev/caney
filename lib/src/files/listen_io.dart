@@ -1,7 +1,6 @@
 import 'dart:io' show Platform;
 import 'dart:ui' show Offset, VoidCallback;
 
-import 'package:flutter/foundation.dart';
 
 import 'clipboard.dart';
 import 'desktop_hub.dart';
@@ -54,15 +53,14 @@ DesktopFiles macDesktopFiles(MacPluginCalls calls) {
   return files;
 }
 
-/// Puts [files] in place of the platform's drops and pastes; null goes back to the platform's.
-@visibleForTesting
+/// Puts [files] in place of the platform's drops and pastes, for `TestDesktopFiles` and caney's tests; null goes back to the
+/// platform's.
 set desktopFilesForTesting(DesktopFiles? files) {
   _files = files;
   _chosen = files != null;
 }
 
 /// The drops and pastes put in place for a test.
-@visibleForTesting
 DesktopFiles? get desktopFilesForTesting => _files;
 
 /// Hears the files dropped on the window the view [viewId] is drawn in. [hit] says where on the hit-test path the area is at a
