@@ -792,6 +792,10 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   file on the disk. A source that offers only the desktop portal's `application/vnd.portal.filetransfer` (a sandboxed one) is not taken
   and `debugPrint` says so once; beside `text/uri-list` it changes nothing. A folder is given as on Windows. An `onFiles` may close its
   window: GTK keeps the drop until it is finished.
+- **A hang of Flutter's engine on Wayland with software drawing.** Now and then (1 start in 22 with two windows, Mesa 26.2 `llvmpipe`,
+  sway) an app stops answering as its windows open: the raster thread waits in Mesa (`swrast_update_buffers`) for a free buffer with the
+  engine's lock held, and GTK's thread waits for that lock in the view's size-allocate. No code of caney's is in either stack.
+  `check_linux.sh` starts the app again after this hang alone, known by its stacks, and says so. Not tried with a graphics card.
 - **Pastes on Linux.** Ctrl+V and Shift+Insert while the focus is inside a `FilePasteArea`, decided as on Windows. GTK's clipboard
   answers later, so the key is held: its targets are kept as the clipboard changes owner, a paste of text alone goes on to the field at
   once, and one that may carry files is read (never blocking GTK's thread) and then either gives the files or gives the field a paste

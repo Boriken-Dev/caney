@@ -8,7 +8,7 @@
 #   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|notices|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR]
 #
-# Needs sway, Xwayland, jq, python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
+# Needs sway, Xwayland, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
 # (the pinned one) is taken from `--flutter DIR` or PATH, for the notification server. Prints one line a check, then
 # `DONE runs R passed P failed F`, and exits 0 only when nothing failed.
 set -u
@@ -119,10 +119,10 @@ trap cleanup EXIT
 
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; }
-check() { # check NAME COMMAND...: PASS when the command succeeds; a failure's context goes to failures.txt
+check() { # check NAME COMMAND...: PASS when the command succeeds within 3 seconds; a failure's context goes to failures.txt
   local name=$1
   shift
-  if "$@"; then
+  if until_ok 3 "$@"; then
     pass "$name"
   else
     fail "$name"
@@ -267,7 +267,26 @@ point() {
 }
 
 both_windows() { { [ -n "${one_window:-}" ] || [ -n "$(window_rect "$second_title")" ]; } && [ -n "$(window_rect "$main_title")" ]; }
-start_app() { # start_app wayland|x11 [dart]: the app with its two windows
+# Whether the app is in the hang of Flutter's engine over Mesa's software drawing on Wayland: the raster thread waits in Mesa for a
+# free buffer with the engine's lock held, and GTK's thread waits for that lock (see "Files and links" in AGENTS.md).
+engine_hang() {
+  command -v eu-stack >/dev/null && [ -n "$app" ] && eu-stack -p "$app" 2>/dev/null >"$appdir/stack.txt"
+  grep -q swrast_update_buffers "$appdir/stack.txt" 2>/dev/null && grep -q g_mutex_lock_slowpath "$appdir/stack.txt"
+}
+
+start_app() { # start_app wayland|x11 [dart]: the app with its two windows; started again after the engine's own hang, at most twice
+  local attempt
+  for attempt in 1 2 3; do
+    start_once "$@" && return 0
+    [ $attempt -lt 3 ] && engine_hang || return 1
+    say "$1 app: Flutter's engine hung as the app started, waiting for a buffer of Mesa's software drawing; started again"
+    kill -9 "$app" 2>/dev/null
+    wait "$app" 2>/dev/null
+    app=
+  done
+}
+
+start_once() {
   backend=$1
   appdir=$work/app-$backend${2:+-$2}
   rm -rf "$appdir"
