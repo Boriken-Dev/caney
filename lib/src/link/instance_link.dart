@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart' show immutable;
 
 import 'channel.dart';
 
+part 'hand_over.dart';
+
 // caney's own streams on a link. The app's protocols may not begin with `caney/`.
 const _ownPrefix = 'caney/';
 const _helloProtocol = 'caney/hello';
@@ -43,7 +45,7 @@ enum LinkSide { first, second }
 ///
 /// An end that goes and comes back is a new link: nothing is replayed.
 final class InstanceLink {
-  InstanceLink._(this._channel, MuxLimits limits, Side side) {
+  InstanceLink._(this._channel, this._me, MuxLimits limits, Side side) {
     _mux = Mux(
       incoming: _feed.stream,
       send: _channel.send,
@@ -84,6 +86,7 @@ final class InstanceLink {
     terms?.begin(first: side == LinkSide.first);
     final link = InstanceLink._(
       channel,
+      me,
       terms?.limits ?? const MuxLimits(),
       side == LinkSide.first ? Side.dialed : Side.answered,
     );
@@ -98,6 +101,10 @@ final class InstanceLink {
   }
 
   final LinkChannel _channel;
+  final InstanceInfo _me;
+  late final _memory = _Memory.of(_me.id);
+  final _offers = StreamController<HandOverOffer>.broadcast();
+  final _sending = <String, Future<HandOverResult>>{};
 
   // Synchronous, so the multiplexer hears the end of the channel in the turn it happens.
   final _feed = StreamController<Uint8List>(sync: true);
@@ -145,6 +152,67 @@ final class InstanceLink {
     await _channel.close();
   }
 
+  /// The most bytes of [handOver]'s `what`.
+  static const maxHandOver = 64 * 1024;
+
+  /// Offers the other end [what] to take over, as [id], a hand-over of its own (a random one), and answers what it came to.
+  ///
+  /// The other end gets ready and says so; if this end still waits it answers go, and only then the other end starts it and
+  /// says it has it. [timeout] runs until the other end is ready: then the offer is withdrawn. After the go this end waits as
+  /// long as the start takes, or until the link ends. The same [id] offered again is the same hand-over: an id taken is answered
+  /// [HandOverTaken] again, and a second call while one is under way on this link answers what the first does.
+  ///
+  /// Only for what a person looks at (a page, a draft), which twice is a nuisance and gone a loss. Not for what acts and of which
+  /// there may be one only (a run, an account, a lock). Anything large goes in a stream of this link that [what] names.
+  ///
+  /// Throws [ArgumentError] when [id] or [kind] is not 1 to 256 bytes of UTF-8 or [what] not 1 to [maxHandOver] bytes.
+  Future<HandOverResult> handOver(
+    String id,
+    String kind,
+    Uint8List what, {
+    Duration timeout = const Duration(seconds: 60),
+  }) {
+    final idBytes = _word(id, 'id');
+    final kindBytes = _word(kind, 'kind');
+    if (what.isEmpty || what.length > maxHandOver) {
+      throw ArgumentError.value(
+        what.length,
+        'what',
+        'one to $maxHandOver bytes',
+      );
+    }
+    final under = _sending[id];
+    if (under != null) return under;
+    final result = _sendHandOver(
+      () => _mux.open(_handOverProtocol),
+      id: idBytes,
+      kind: kindBytes,
+      what: Uint8List.fromList(what),
+      timeout: timeout,
+    );
+    _sending[id] = result;
+    unawaited(result.whenComplete(() => _sending.remove(id)));
+    return result;
+  }
+
+  /// What the other end remembers of hand-over [id]: asked on a later link after [HandOverUnknown]. An offer of it still open
+  /// there, or a start still running, is waited for.
+  ///
+  /// Throws [ArgumentError] for an id out of its bounds and [StreamEnded] when the link ended first.
+  Future<HandOverFate> fateOf(String id) =>
+      _askFate(() => _mux.open(_fateProtocol), _word(id, 'id'));
+
+  /// The hand-overs the other end offers. While nobody listens every offer is refused. Done when the link ended.
+  Stream<HandOverOffer> get offers => _offers.stream;
+
+  static Uint8List _word(String text, String name) {
+    final bytes = utf8.encode(text);
+    if (bytes.isEmpty || bytes.length > _maxWord) {
+      throw ArgumentError.value(text, name, 'one to $_maxWord bytes');
+    }
+    return bytes;
+  }
+
   Future<void> _sayHello(Uint8List id, Uint8List name) async {
     try {
       final stream = await _mux.open(_helloProtocol, name);
@@ -173,7 +241,24 @@ final class InstanceLink {
   }
 
   // One of caney's own streams other than the hello; one it does not know is refused.
-  void _serveOwn(MuxStream stream) => stream.close(CloseReason.refused);
+  void _serveOwn(MuxStream stream) {
+    switch (stream.protocol) {
+      case _handOverProtocol:
+        unawaited(
+          _receiveHandOver(
+            stream,
+            memory: _memory,
+            from: peer,
+            maxWhat: maxHandOver,
+            offer: () => _offers.hasListener ? _offers.add : null,
+          ),
+        );
+      case _fateProtocol:
+        unawaited(_answerFate(stream, _memory));
+      default:
+        stream.close(CloseReason.refused);
+    }
+  }
 
   Future<void> _hear(MuxStream stream) async {
     try {
@@ -230,6 +315,7 @@ final class InstanceLink {
       unawaited(_heard.future.then<void>((_) {}, onError: (Object _) {}));
     }
     _ended.complete(why);
+    unawaited(_offers.close());
     _wake();
   }
 }
