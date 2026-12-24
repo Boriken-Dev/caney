@@ -95,6 +95,14 @@ enum CheckDriver {
     case "miniaturize":
       window(arguments["view"] as! Int64)?.miniaturize(nil)
       result(nil)
+    case "hide":
+      NSApp.hide(nil)
+      result(nil)
+    case "delivered":
+      // The real centre's, for the check a person answers.
+      UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
+        DispatchQueue.main.async { result(delivered.map { $0.request.identifier }) }
+      }
     case "front":
       NSApp.activate(ignoringOtherApps: true)
       window(arguments["view"] as! Int64)?.makeKeyAndOrderFront(nil)

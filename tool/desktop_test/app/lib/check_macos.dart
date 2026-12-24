@@ -15,7 +15,7 @@ import 'dart:async';
 import 'dart:io';
 
 // ignore_for_file: implementation_imports
-import 'package:caney/caney.dart' show WindowFile;
+import 'package:caney/caney.dart' show AppWindows, WindowFile;
 import 'package:caney/notify.dart';
 import 'package:caney/src/files/listen_io.dart';
 import 'package:caney/src/files/macos_plugin.dart';
@@ -958,6 +958,141 @@ Future<void> runMacNoticeRead(String folderPath) async {
     notifier.dispose();
   } catch (error, stack) {
     _check('the read ran to the end', false, '$error\n$stack');
+  }
+  _line('DONE $_passed passed, $_failed failed');
+  await _drive.invokeMethod<void>('close', {'view': panels.keys.first});
+}
+
+/// With CANEY_DESKTOP_NOTIFY and CANEY_DESKTOP_NOTIFY_ASK on macOS: the real centre, with a person at the screen. macOS puts its
+/// question, and each `WAIT` line of `results.txt` says what the person does next, within five minutes. Takes its notices away
+/// and closes the app at the end; the person's answer stays macOS'.
+Future<void> runMacNoticeAsk(String folderPath) async {
+  const patience = Duration(minutes: 5);
+  final folder = Directory(folderPath)..createSync(recursive: true);
+  _results = File('${folder.path}/results.txt')..writeAsStringSync('');
+  Future<List<String>> delivered() async =>
+      (await _drive.invokeListMethod<String>('delivered'))!;
+  try {
+    await _until(() => panels.isNotEmpty);
+    final view = panels.keys.first;
+    Future<Map<String, bool>> state() async => (await _drive
+        .invokeMapMethod<String, bool>('windowState', {'view': view}))!;
+    final notifier = AppNotifier(appName: 'caney test');
+    final opened = <String>[];
+    notifier.opened.listen(opened.add);
+    await _untilAsync(
+      () async => (await MacPluginNotices().settings()).unavailable == null,
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    _line('NOTE leave before: ${notifier.leave.value.name}');
+    if (notifier.leave.value == NotifyLeave.notAsked) {
+      _check(
+        'a show before the person was asked is false',
+        !await notifier.show(const AppNotice(id: 'early', title: 'early')),
+      );
+      _line('WAIT allow the notifications in the question of macOS');
+    }
+    final asked = await notifier.ask().timeout(
+      patience,
+      onTimeout: () => notifier.leave.value,
+    );
+    _check(
+      'the person\'s leave is given',
+      asked == NotifyLeave.given,
+      '${asked.name}: ${notifier.lastProblem}',
+    );
+
+    /// Shows [id] with [show], waits for the person's click on it and says how the window came back.
+    Future<void> clicked(
+      String id,
+      String how,
+      Future<bool> Function(AppNotice notice) show,
+    ) async {
+      final shown = await show(
+        AppNotice(id: id, title: 'caney test: $id', body: how),
+      );
+      _check('$id: show is true', shown, '${notifier.lastProblem}');
+      if (!shown) return;
+      _check(
+        '$id: the centre holds it',
+        await _untilAsync(
+          () async => (await delivered()).contains('caney.notice:$id'),
+        ),
+        '${await delivered()}',
+      );
+      _line('WAIT click the notice "caney test: $id"');
+      await _until(() => opened.contains(id), within: patience);
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final now = await state();
+      _check(
+        '$id: a click gives its id once',
+        opened.where((each) => each == id).length == 1,
+        '$opened',
+      );
+      _check(
+        '$id: the main window is in front with the focus',
+        now['active']! &&
+            now['key']! &&
+            now['visible']! &&
+            !now['miniaturized']!,
+        '$now',
+      );
+    }
+
+    if (asked == NotifyLeave.given) {
+      await _drive.invokeMethod<void>('front', {'view': view});
+      await clicked('looked-at', 'the app is in front', notifier.show);
+
+      // A notice of the same id replaces it, and a withdrawal takes it away.
+      await notifier.show(
+        const AppNotice(id: 'gone', title: 'caney test: first', silent: true),
+      );
+      await notifier.show(
+        const AppNotice(id: 'gone', title: 'caney test: second', silent: true),
+      );
+      await _untilAsync(
+        () async => (await delivered()).contains('caney.notice:gone'),
+      );
+      final held = await delivered();
+      _check(
+        'gone: the same id is one notice',
+        held.where((each) => each == 'caney.notice:gone').length == 1,
+        '$held',
+      );
+      notifier.withdraw('gone');
+      _check(
+        'gone: a withdrawal takes it out of the centre',
+        await _untilAsync(
+          () async => !(await delivered()).contains('caney.notice:gone'),
+        ),
+      );
+
+      final attended = AppWindows.of(panels.values.first.inner.currentContext!)
+          .attended;
+      final away = NotifyWhenAway(notifier: notifier, attended: attended);
+      await _drive.invokeMethod<void>('hide');
+      _check(
+        'hidden: no window is looked at',
+        await _until(() => !attended.value),
+      );
+      await clicked('hidden', 'the app is hidden', away.show);
+      _check('hidden: a window is looked at again', attended.value);
+
+      await _drive.invokeMethod<void>('miniaturize', {'view': view});
+      await _drive.invokeMethod<void>('hide');
+      await _until(() => !attended.value);
+      await clicked('miniaturized', 'the window is in the Dock', away.show);
+      away.dispose();
+    }
+    AppNotifier.forget(appName: 'caney test');
+    _check(
+      'forget leaves nothing in the centre',
+      await _untilAsync(() async => (await delivered()).isEmpty),
+      '${await delivered()}',
+    );
+    notifier.dispose();
+  } catch (error, stack) {
+    _check('the check ran to the end', false, '$error\n$stack');
   }
   _line('DONE $_passed passed, $_failed failed');
   await _drive.invokeMethod<void>('close', {'view': panels.keys.first});

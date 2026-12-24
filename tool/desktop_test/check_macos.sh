@@ -3,11 +3,14 @@
 # the test app's own checks (app/lib/check_macos.dart) in its two windows, each run a new start of the app.
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
-#   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native] [--centre]
+#   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native] [--centre | --ask]
 #
 # The notices shown by these checks go through a centre of the runner's own (macos_native/CentreStandIn.swift), which asks the person
 # nothing. `--centre` runs none of them: it starts the app once with CANEY_DESKTOP_NOTIFY, and the app reads the real notification
 # centre's settings (getNotificationSettings, nothing more: no question is put, no notice shown), prints them and ends.
+# `--ask` wants a person at the screen: macOS asks them to allow the app's notifications, and the lines beginning with WAIT, printed
+# as they come, say which notice to click. It is started with `open`, as a person starts an app. macOS does not ask for an app
+# in a temporary folder: copy it to the person's Applications folder and name it with --app. The answer stays in System Settings.
 #
 # Run it in a logged-in session of a Mac, from the repository root. Where the Mac has no Metal device (a virtual machine's display
 # adapter) the engine cannot start, so the app runs over a Metal device that draws nothing (macos_no_metal/NoMetal.m, built here
@@ -26,12 +29,14 @@ runs=1
 app="$here/app/build/macos/Build/Products/Release/caney_desktop_test.app"
 native=1
 centre=0
+ask=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --runs) runs=$2; shift 2 ;;
     --app) app=$2; shift 2 ;;
     --no-native) native=0; shift ;;
     --centre) centre=1; native=0; shift ;;
+    --ask) ask=1; native=0; shift ;;
     *) echo "unknown argument: $1"; exit 2 ;;
   esac
 done
@@ -66,6 +71,24 @@ fi
 # Without a Metal device the app is started over the stand-in.
 insert=$(sh "$here/macos_no_metal/standin.sh" "$work") || exit 2
 [ -n "$insert" ] && echo "NOTE no Metal device: the app runs over a stand-in that draws nothing"
+
+if [ "$ask" = 1 ]; then
+  folder="$work/ask"
+  mkdir -p "$folder"
+  : > "$folder/results.txt"
+  tail -f "$folder/results.txt" &
+  tailing=$!
+  open -n -W --stdout "$folder/app.log" --stderr "$folder/app.log" --env CANEY_DESKTOP_NOTIFY="$folder" \
+    --env CANEY_DESKTOP_NOTIFY_ASK=1 ${insert:+--env DYLD_INSERT_LIBRARIES="$insert"} "$app"
+  sleep 1
+  kill "$tailing"
+  wait "$tailing" 2> /dev/null
+  if grep -q '^FAIL ' "$folder/results.txt" || ! grep -q '^DONE ' "$folder/results.txt"; then
+    tail -20 "$folder/app.log" | sed 's/^/  log: /'
+    exit 1
+  fi
+  exit 0
+fi
 
 if [ "$centre" = 1 ]; then
   folder="$work/centre"

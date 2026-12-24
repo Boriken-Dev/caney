@@ -9,7 +9,8 @@
 // CANEY_DESKTOP_RESTART set to a folder, it opens its second window at each start and, after the restarts asked for, drops files
 // on each window and pastes in it (`restart.ps1` runs it under `flutter run`, `restart_macos.sh` under `flutter attach`).
 // With CANEY_DESKTOP_NOTIFY set to a folder, it checks notices (`notify_check.dart`; `tool/desktop_test/notify.ps1` runs it); on
-// macOS it only reads the real centre's settings (`check_macos.dart`, `runMacNoticeRead`; `check_macos.sh --centre` runs it).
+// macOS it only reads the real centre's settings (`check_macos.dart`, `runMacNoticeRead`; `check_macos.sh --centre` runs it), or,
+// with CANEY_DESKTOP_NOTIFY_ASK too, asks a person at the screen for leave and for clicks (`runMacNoticeAsk`; `--ask`).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area. CANEY_DESKTOP_MAIN=dart makes the main window in Dart
 // (`WindowsHost.run(mainWindow:)`), as is always done on macOS; the runner then starts the engine with no view of its own.
 import 'dart:io';
@@ -45,7 +46,11 @@ void main() {
   final notify = Platform.environment['CANEY_DESKTOP_NOTIFY'];
   if (notify != null && Platform.isMacOS) {
     WindowsHost.run(const _App(), mainWindow: _macMainWindow);
-    runMacNoticeRead(notify);
+    if (Platform.environment['CANEY_DESKTOP_NOTIFY_ASK'] != null) {
+      runMacNoticeAsk(notify);
+    } else {
+      runMacNoticeRead(notify);
+    }
     return;
   }
   if (notify != null) {
