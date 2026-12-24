@@ -320,6 +320,7 @@ cd .. && CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node popup_view
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node first_paint.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node start_failure.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
+CANEY_BROWSER=path/to/chromium node ending_check.mjs      # a run leaves no process of its browser
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_calls.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_files.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node notify.mjs

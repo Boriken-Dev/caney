@@ -946,6 +946,10 @@ final class NotifyWhenAway {
   nothing. The toast is `ToastGeneric` with the title and body as text, escaped whatever they hold (markup, and what XML 1.0 cannot hold
   as U+FFFD), and `<audio silent="true"/>` for `silent`; `Tag` is the id (a hash of it past 64 characters), `Group` is `caney`, so one id
   replaces one toast; `withdraw` and `dispose` remove it from the notification history (`RemoveGroupedTagWithId`).
+  - **An id used before.** An app that had shown toasts under the id through another package, with a Start menu shortcut of that id, was moved
+    to caney (Arm64, a debug build): Windows kept its setting for the id (Enabled; one switched off was not tried), the shortcut stayed as it
+    was, the toasts came, and Windows' settings held one entry. caney writes no `IconUri`, so without a shortcut Windows has no icon
+    of the app to show.
   - **A toast outlives the app.** One the app did not withdraw stays in the notification centre after the process ends, and nothing
     opens it then: no process hears its click, and caney registers no activator for the id to start one. So `dispose` the notifier
     before the app exits (its toasts go with it). A later run's `withdraw` takes away only what that run showed; its `show` of the same
