@@ -6,12 +6,16 @@ import 'window_file.dart';
 /// Drops and pastes on a desktop for an app's widget tests; a browser delivers them through its document, so in a browser this
 /// throws an [UnsupportedError] as it is made.
 final class TestDesktopFiles {
-  TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf}) {
+  TestDesktopFiles({
+    List<WindowFile> Function(List<String> paths)? filesOf,
+    this.answersLate = false,
+  }) {
     throw UnsupportedError(
       'TestDesktopFiles is for tests off the web: a browser gives drops and pastes through its document',
     );
   }
 
+  final bool answersLate;
   List<String> get said => const [];
   bool listening({int? viewId}) => false;
   bool over(
@@ -33,6 +37,7 @@ final class TestDesktopFiles {
     String? text,
   }) {}
   set clipboardHeld(bool held) {}
+  void answer() {}
   int get clipboardReads => 0;
   void dispose() {}
 }
