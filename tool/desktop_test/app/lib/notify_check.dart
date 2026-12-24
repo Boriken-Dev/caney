@@ -108,8 +108,23 @@ Pointer<Void> _mainWindow() {
     Win32Toasts.instance,
     appName: 'caney test',
     appId: _appId,
+    appIcon: _appIcon,
   );
   return (notifier: notifier, leave: notifier.leave.value);
+}
+
+/// The icon `notify.ps1` made for the check, or null.
+String? get _appIcon => Platform.environment['CANEY_DESKTOP_NOTIFY_ICON'];
+
+/// A string value of the id's key, read with `reg query`, or null when there is none.
+String? _keyValue(String key, String name) {
+  final result = Process.runSync('reg', ['query', 'HKCU\\$key', '/v', name]);
+  if (result.exitCode != 0) return null;
+  final line = RegExp(
+    '^\\s*${RegExp.escape(name)}\\s+REG_SZ\\s+(.*)\$',
+    multiLine: true,
+  ).firstMatch('${result.stdout}');
+  return line?.group(1)?.trimRight();
 }
 
 String get _appId =>
@@ -184,6 +199,16 @@ Future<void> runNotifyChecks(
       'the id is registered by the first show',
       _keyThere(appIdKey(appId)),
     );
+    final icon = _appIcon;
+    if (icon != null) {
+      final written = _keyValue(appIdKey(appId), 'IconUri');
+      _check(
+        'the first show writes IconUri beside DisplayName',
+        written == icon &&
+            _keyValue(appIdKey(appId), 'DisplayName') == 'caney test',
+        'IconUri $written, DisplayName ${_keyValue(appIdKey(appId), 'DisplayName')}',
+      );
+    }
     _check(
       'the history holds the toast',
       history().toString() == '[caney/one]',
@@ -333,6 +358,52 @@ Future<void> runNotifyChecks(
       'forget removes the key and Windows\' record',
       !_keyThere(appIdKey(appId)) && !_keyThere(appIdSettingsKey(appId)),
     );
+    if (icon != null) {
+      _check(
+        'forget takes IconUri away with the key',
+        _keyValue(appIdKey(appId), 'IconUri') == null,
+      );
+      // An installer's icon stays while its file is there, and gives way once it is gone.
+      final installers = Platform.resolvedExecutable;
+      const gone = r'C:\Program Files\caney test\gone.png';
+      for (final (there, expected, name) in [
+        (installers, installers, 'an IconUri an installer wrote stays'),
+        (gone, icon, 'one whose file is gone gives way to the app\'s'),
+      ]) {
+        Process.runSync('reg', [
+          'add',
+          'HKCU\\${appIdKey(appId)}',
+          '/v',
+          'IconUri',
+          '/t',
+          'REG_SZ',
+          '/d',
+          there,
+          '/f',
+        ]);
+        final again = WindowsNotifier(
+          Win32Toasts.instance,
+          appName: 'caney test',
+          appId: appId,
+          appIcon: icon,
+        );
+        final shown = await again.show(
+          const AppNotice(id: 'installer', title: 'caney test', silent: true),
+        );
+        final now = _keyValue(appIdKey(appId), 'IconUri');
+        _check(
+          name,
+          shown && now == expected,
+          '$shown ${again.lastProblem} $now',
+        );
+        again.dispose();
+      }
+      AppNotifier.forget(appName: 'caney test', appId: appId);
+      _check(
+        'and forget takes it away too',
+        !_keyThere(appIdKey(appId)) && !_keyThere(appIdSettingsKey(appId)),
+      );
+    }
   } catch (error, stack) {
     _check('the checks ran to the end', false, '$error\n$stack');
   }

@@ -329,6 +329,15 @@ class Browser {
   /** Lets the page at [origin] read and write the clipboard: Firefox has no permission to grant; it asks a person for a paste. */
   async allowClipboard() {}
 
+  /** The clipboard's read permission, where the browser takes it through the driver; NotMeasurable where it does not. */
+  async setClipboardRead(origin, state) {
+    try {
+      await this.connection.send("permissions.setPermission", { descriptor: { name: "clipboard-read" }, state, origin });
+    } catch (error) {
+      throw new NotMeasurable(`the driver cannot set the clipboard's read permission: ${error.message}`);
+    }
+  }
+
   /** Sets the notification permission of the page at [origin] to "granted", "denied" or "prompt" (not asked), as the browser's settings would. */
   async setNotifications(origin, state) {
     await this.connection.send("permissions.setPermission", { descriptor: { name: "notifications" }, state, origin });

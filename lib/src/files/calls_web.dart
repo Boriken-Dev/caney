@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -69,6 +70,61 @@ Future<PickAnswer> pickFilesIn(
     window.removeEventListener('pagehide', leaves);
     input.remove();
   });
+}
+
+Future<List<WindowFile>> clipboardFilesIn(
+  BuildContext context, {
+  required bool alsoWithText,
+}) async {
+  final window = _windowOf(_documentOf(context));
+  if (window == null) return const [];
+  final navigator = window.navigator as JSObject;
+  // No clipboard outside a secure context, and no `read` in an older browser.
+  if (!navigator.has('clipboard') ||
+      !(navigator['clipboard'] as JSObject).has('read')) {
+    return const [];
+  }
+  final JSPromise<web.ClipboardItems> asked;
+  try {
+    // Asked before anything is awaited, while the click still counts.
+    asked = window.navigator.clipboard.read();
+  } on Object {
+    return const [];
+  }
+  try {
+    final items = (await asked.toDart).toDart;
+    final files = <WindowFile>[];
+    var hasText = false;
+    for (final item in items) {
+      for (final type in item.types.toDart.map((type) => type.toDart)) {
+        if (type == 'text/plain' && !hasText) {
+          final blob = await item.getType(type).toDart;
+          hasText = (await blob.text().toDart).toDart.isNotEmpty;
+        } else if (type.startsWith('image/')) {
+          final blob = await item.getType(type).toDart;
+          final name = 'image.${type.substring(6).split(RegExp('[+;]')).first}';
+          files.add(
+            BrowserFile(
+              web.File(
+                <JSAny>[blob].toJS,
+                name,
+                web.FilePropertyBag(type: type),
+              ),
+            ),
+          );
+        }
+      }
+    }
+    final verdict = pasteVerdict(
+      hasFiles: files.isNotEmpty,
+      hasText: hasText,
+      alsoWithText: alsoWithText,
+    );
+    return verdict.give ? files : const [];
+  } on Object {
+    // A refusal (`NotAllowedError`: no permission, no click, the person said no) or a clipboard that changed under the read.
+    return const [];
+  }
 }
 
 void _follow(web.Document document, Uri address) {

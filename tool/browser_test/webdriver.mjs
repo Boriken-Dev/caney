@@ -290,6 +290,10 @@ class Browser {
   /** WebDriver classic has no permission API for the clipboard. */
   async allowClipboard() {}
 
+  async setClipboardRead() {
+    throw new NotMeasurable("WebDriver classic sets no permission");
+  }
+
   /**
    * The system clipboard's text, read by `pbpaste` when the run is on a Mac (the test then runs in the browser's own login
    * session). Safari asks the person before a page reads text another document wrote, which no driver can answer.

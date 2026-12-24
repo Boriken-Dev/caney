@@ -13,6 +13,9 @@
 # record of it, and shows the registry query that proves both gone. The person's own settings and other apps' notices are not touched.
 # It passes when every line of the app's results passes, the app ends with exit code 0 and nothing of the id is left.
 #
+# The app is given an icon of the check's own (a PNG in its folder, CANEY_DESKTOP_NOTIFY_ICON): while the toast to click is shown
+# this script reads the id's IconUri back and compares it with that path; after the run it finds neither key, so no IconUri.
+#
 # The app runs twice: with the runner's own main window, then with CANEY_DESKTOP_MAIN=dart, where the runner makes no view and the
 # app makes its main window in Dart. Each run also starts the app again from itself with its environment (a child), which shows and
 # withdraws a notice, leaves one shown and ends.
@@ -21,7 +24,7 @@ param(
     [string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe"
 )
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type -TypeDefinition @'
 using System.Runtime.InteropServices;
 public static class CaneyNotify {
@@ -36,10 +39,17 @@ foreach ($mode in @('runner', 'dart')) {
     Write-Output "--- the main window: $(if ($mode -eq 'dart') { 'made in Dart' } else { "the runner's" })"
     if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
     New-Item -ItemType Directory $folder | Out-Null
+    $icon = Join-Path $folder 'icon.png'
+    $bitmap = New-Object System.Drawing.Bitmap 64, 64
+    [System.Drawing.Graphics]::FromImage($bitmap).Clear([System.Drawing.Color]::FromArgb(255, 200, 40, 40))
+    $bitmap.Save($icon, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bitmap.Dispose()
+    $iconRead = $false
     $passed = $false
     try {
         $env:CANEY_DESKTOP_NOTIFY = $folder
         $env:CANEY_DESKTOP_NOTIFY_ID = $Id
+        $env:CANEY_DESKTOP_NOTIFY_ICON = $icon
         $env:CANEY_DESKTOP_MAIN = $(if ($mode -eq 'dart') { 'dart' } else { $null })
         $process = Start-Process -FilePath $App -PassThru
         $ready = Join-Path $folder 'click-ready.txt'
@@ -47,6 +57,9 @@ foreach ($mode in @('runner', 'dart')) {
         while (-not (Test-Path $ready) -and -not $process.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
         $said = 'the app did not show its toast to click'
         if (Test-Path $ready) {
+            $written = (Get-ItemProperty -Path $keys[0] -Name IconUri -ErrorAction SilentlyContinue).IconUri
+            $iconRead = $written -eq $icon
+            Write-Output "IconUri read back: $(if ($null -eq $written) { 'none' } else { $written }) ($(if ($iconRead) { 'the icon given' } else { 'NOT the icon given' }))"
             $state = 0
             [CaneyNotify]::SHQueryUserNotificationState([ref]$state) | Out-Null
             if ($state -ne 5) {
@@ -88,7 +101,7 @@ foreach ($mode in @('runner', 'dart')) {
         $fails = @($results | Where-Object { $_ -like 'FAIL *' })
         $done = @($results | Where-Object { $_ -like 'DONE *' })
         Write-Output "the app ended with exit code $($process.ExitCode)"
-        $passed = $fails.Count -eq 0 -and $done.Count -eq 1 -and $process.ExitCode -eq 0
+        $passed = $fails.Count -eq 0 -and $done.Count -eq 1 -and $process.ExitCode -eq 0 -and $iconRead
     } finally {
         # What the app should have taken away itself, taken away again whatever happened to it.
         try {
@@ -98,11 +111,12 @@ foreach ($mode in @('runner', 'dart')) {
         foreach ($key in $keys) { if (Test-Path $key) { Remove-Item -Recurse -Force $key; Write-Output "removed a key the app left: $key" } }
         Remove-Item -Recurse -Force $folder
         $env:CANEY_DESKTOP_MAIN = $null
+        $env:CANEY_DESKTOP_NOTIFY_ICON = $null
     }
     if (-not $passed) { $ok = $false }
 }
 $left = @(foreach ($key in $keys) { $name = $key -replace '^HKCU:', 'HKCU'; cmd.exe /d /c "reg query `"$name`" >nul 2>&1"; if ($LASTEXITCODE -eq 0) { $key } })
-Write-Output "reg query of the id's two keys: $(if ($left.Count -eq 0) { 'neither is there' } else { "left: $left" })"
+Write-Output "reg query of the id's two keys: $(if ($left.Count -eq 0) { 'neither is there, so no IconUri' } else { "left: $left" })"
 if ($left.Count -gt 0) { $ok = $false }
 Write-Output $(if ($ok) { 'notify check: ok' } else { 'notify check: FAILED' })
 if (-not $ok) { exit 1 }

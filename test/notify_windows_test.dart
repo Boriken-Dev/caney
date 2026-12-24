@@ -31,8 +31,10 @@ final class FakeToasts implements ToastSystem {
   }
 
   @override
-  void register(String appId, {required String displayName}) {
-    calls.add('register:$appId:$displayName');
+  void register(String appId, {required String displayName, String? iconUri}) {
+    calls.add(
+      'register:$appId:$displayName${iconUri == null ? '' : ':$iconUri'}',
+    );
     if (registerFails case final failure?) throw failure;
   }
 
@@ -481,6 +483,75 @@ void main() {
       expect(readHandlerVariable('$stamp 0 8ff0', stamp), isNull);
       expect(readHandlerVariable('$stamp x 8ff0', stamp), isNull);
     });
+  });
+
+  group('the app icon', () {
+    test('is written beside the name at the first show', () async {
+      final shown = WindowsNotifier(
+        toasts,
+        appName: 'App',
+        appId: appId,
+        appIcon: r'C:\Program Files\App\icon.png',
+      );
+      addTearDown(shown.dispose);
+      expect(toasts.calls, isEmpty);
+      expect(await shown.show(const AppNotice(id: 'a', title: 't')), isTrue);
+      expect(toasts.calls.where((call) => call.startsWith('register')), [
+        r'register:caney.test.unit:App:C:\Program Files\App\icon.png',
+      ]);
+    });
+
+    test('takes a path with forward slashes as Windows writes it', () async {
+      final shown = WindowsNotifier(
+        toasts,
+        appName: 'App',
+        appId: appId,
+        appIcon: 'C:/App/icon.png',
+      );
+      addTearDown(shown.dispose);
+      await shown.show(const AppNotice(id: 'a', title: 't'));
+      expect(toasts.calls.where((call) => call.startsWith('register')), [
+        r'register:caney.test.unit:App:C:\App\icon.png',
+      ]);
+    });
+
+    test('must be an absolute path', () {
+      for (final bad in [
+        '',
+        'icon.png',
+        r'App\icon.png',
+        r'\icon.png',
+        'C:icon.png',
+        'C:\\a\x00.png',
+      ]) {
+        expect(
+          () => WindowsNotifier(toasts, appName: 'App', appIcon: bad),
+          throwsArgumentError,
+          reason: bad,
+        );
+      }
+      for (final good in [r'C:\a.png', r'\\server\share\a.ico']) {
+        WindowsNotifier(toasts, appName: 'App', appIcon: good).dispose();
+      }
+    });
+
+    test('there already stays, unless it is a file that is gone', () {
+      bool stays(String there, {bool file = false}) =>
+          keepsIcon(there, exists: (_) => file);
+      expect(stays(r'C:\Program Files\App\icon.png', file: true), isTrue);
+      expect(stays(r'C:\Program Files\App\icon.png'), isFalse);
+      expect(stays('C:/App/icon.png'), isFalse);
+      // What this cannot look for is the installer's to know.
+      expect(stays(r'%ProgramFiles%\App\icon.png'), isTrue);
+      expect(stays(r'\\server\share\icon.png'), isTrue);
+      expect(stays('ms-appx:///icon.png'), isTrue);
+      expect(stays(''), isFalse);
+    });
+
+    test('is the platform\'s choice where it is not Windows', () {
+      final notifier = AppNotifier(appName: 'App', appIcon: 'icon.png');
+      notifier.dispose();
+    }, testOn: '!windows');
   });
 
   group('the app id', () {

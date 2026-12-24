@@ -94,6 +94,7 @@ void openRun(BuildContext context, String id) {
 | `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInAnswer` | The app's half of a sign-in over a backend: loads the offer, the panels, the later step, the refusals |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
 | `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser, Windows, macOS and Linux) |
+| `clipboardFiles` | The files or the picture a paste would give, for a Paste button (in a browser, pictures) |
 | `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | Ask for files, open a link (also one that comes later), save a file, from the window of a click |
 | `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web, Windows, macOS, and Linux over `dbus`; `unavailable` elsewhere) |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |

@@ -19,6 +19,17 @@ Future<PickAnswer> pickFiles(
   List<String> accept = const [],
 }) => calls.pickFilesIn(context, multiple: multiple, accept: accept);
 
+/// The files and the picture a paste would give now, for a Paste button: empty when the clipboard holds none.
+///
+/// Call it from the click, with the [context] of what was clicked: a browser reads its clipboard only for the window that has the
+/// click, so await nothing before it. It reads what a `FilePasteArea` reads for a paste, by the same rules, wherever the focus
+/// is: files alone are given; beside text they are given only with [alsoWithText]. It never throws for a refusal: a clipboard
+/// another program holds, one that does not answer, a browser that refuses or has no clipboard to read, each give an empty list.
+Future<List<WindowFile>> clipboardFiles(
+  BuildContext context, {
+  bool alsoWithText = false,
+}) => calls.clipboardFilesIn(context, alsoWithText: alsoWithText);
+
 /// Opens [address] outside the app, in a new browser tab or the platform's handler, from the window [context] is drawn in.
 ///
 /// Returns true when it was asked for, and false when it was refused, so the caller shows the address: in a browser the click no

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `clipboardFiles(context, {alsoWithText})` in `package:caney/window_files.dart`: the files and the picture a paste would give now, for
+  a Paste button, read from the click by the paste's rules with the focus anywhere; empty for none and for a refusal, never thrown.
+- `AppNotifier(appIcon:)`: on Windows the path of the app's icon, written as the application id's `IconUri` at the first `show` unless
+  one is there whose file still is, and taken away by `forget` with the key.
+- `TestDesktopFiles` in `package:caney/testing.dart`: an app's widget test drags files over, drops them on and takes them away from
+  a point of a view, and puts paths, a picture or text on a clipboard the paste keys read, through the app's own `FileDropArea`s and
+  `FilePasteArea`s and caney's rules, with nothing of the system registered or read.
 - `PageAddress` and `addressRouteInformationProvider` in `package:caney/testing.dart`: an app's tests drive links, reloads, back and
   forward over an address of their own.
 - `ShellFrame.phoneBarKey`: a test finds the phone bar by it, and which entry is selected in the entries' semantics.
@@ -236,6 +243,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On a desktop, a `FilePasteArea` heard no paste key when a field inside it handled the key itself (its own `onKeyEvent`): the areas now
+  hear the paste keys before the focus tree, and the field gets the key only when the paste is its own.
 - On macOS, an app that quit with a `FileDropArea` in a second window ended with a crash: AppKit closes the windows left after the engine has ended Dart, and the drop view told the area's window closing to Dart then. Nothing is told to Dart once the app terminates.
 - On macOS, a paste of files with their names as text beside them, a name written precomposed (`Ñandú` with `Ñ` as one letter), went to the field as text: the paths macOS gives are decomposed and the names were compared as bytes. The text is now compared in the paths' form.
 - On macOS, `WindowsHost.wrap` (the stock runner) offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the runner made none, so opening one threw inside the engine and the app hung. Windows there need the engine-only runner and `WindowsHost.run` with a `MainWindow`.

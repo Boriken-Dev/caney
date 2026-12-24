@@ -203,7 +203,7 @@ VoidCallback listenFilePastes(
   required int Function() depth,
   required bool alsoWithText,
   required void Function(List<WindowFile> files) onFiles,
-  required VoidCallback Function() holdKey,
+  required VoidCallback Function(KeyEvent event) holdKey,
 }) {
   final hub = _hubOf(_documentOf(viewId));
   final place = (
@@ -218,6 +218,3 @@ VoidCallback listenFilePastes(
     hub.release();
   };
 }
-
-/// A browser gives a paste through its document, not a key.
-bool takeFilePasteKey(KeyEvent event) => false;

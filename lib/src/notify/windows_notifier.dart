@@ -40,8 +40,9 @@ abstract interface class ToastSystem {
   /// `ToastNotifier.Setting` of [appId], or [toastSettingUnknown].
   int setting(String appId);
 
-  /// Makes [appId] known to Windows (`HKCU\Software\Classes\AppUserModelId\<appId>`, its `DisplayName`).
-  void register(String appId, {required String displayName});
+  /// Makes [appId] known to Windows (`HKCU\Software\Classes\AppUserModelId\<appId>`): its `DisplayName`, and its `IconUri` when
+  /// [iconUri] is given. A name that is there already stays, and an icon as [keepsIcon] says.
+  void register(String appId, {required String displayName, String? iconUri});
 
   /// Takes away what showing toasts for [appId] left: its toasts, its key and Windows' record of it.
   void unregister(String appId);
@@ -91,6 +92,32 @@ String windowsAppId(String appName, String? appId) {
   final id = 'caney.$name';
   return id.length > 128 ? id.substring(0, 128) : id;
 }
+
+final _absoluteWindowsPath = RegExp(r'^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+\\)');
+final _controlText = RegExp(r'[\u0000-\u001f]');
+
+/// [path] as Windows writes a path, its forward slashes made backslashes.
+///
+/// Throws an [ArgumentError] unless it is absolute (a drive's, or a share's `\\server\share\...`) and free of control characters.
+String windowsIconPath(String path) {
+  final written = path.replaceAll('/', r'\');
+  if (!_absoluteWindowsPath.hasMatch(written) ||
+      _controlText.hasMatch(written)) {
+    throw ArgumentError.value(
+      path,
+      'appIcon',
+      'On Windows an appIcon is the absolute path of an image',
+    );
+  }
+  return written;
+}
+
+final _drivePath = RegExp(r'^[A-Za-z]:[\\/]');
+
+/// Whether the `IconUri` found [there] stays: an empty one, and the path of a file on a drive that [exists] says is gone (the
+/// program moved, an update has another folder), give way to the app's icon.
+bool keepsIcon(String there, {required bool Function(String path) exists}) =>
+    there.isNotEmpty && (!_drivePath.hasMatch(there) || exists(there));
 
 /// The toast's `Tag`: [id] when it fits Windows' 64 characters, else a hash of it.
 String toastTag(String id) {
@@ -160,11 +187,19 @@ String toastXml(AppNotice notice) {
 
 /// An [AppNotifier] over Windows' toasts.
 final class WindowsNotifier implements AppNotifier {
-  WindowsNotifier(this._system, {required this.appName, String? appId})
-    : appId = windowsAppId(appName, appId);
+  WindowsNotifier(
+    this._system, {
+    required this.appName,
+    String? appId,
+    String? appIcon,
+  }) : appId = windowsAppId(appName, appId),
+       appIcon = appIcon == null ? null : windowsIconPath(appIcon);
 
   final ToastSystem _system;
   final String appName;
+
+  /// The path of the app's icon, written as the id's `IconUri`; null writes none.
+  final String? appIcon;
 
   /// The application id the toasts are shown under.
   final String appId;
@@ -272,7 +307,7 @@ final class WindowsNotifier implements AppNotifier {
     final forgotten = _forgotten[appId] ?? 0;
     if (_registered != forgotten) {
       try {
-        _system.register(appId, displayName: appName);
+        _system.register(appId, displayName: appName, iconUri: appIcon);
         _registered = forgotten;
       } on ToastFailure catch (failure) {
         _problem = 'The app id could not be registered: $failure.';

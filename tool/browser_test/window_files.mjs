@@ -15,6 +15,9 @@
 //   - File chooser: the browser opens it and the driver answers it (a chosen file is set on the input as the person would); a cancel is
 //     the input's `cancel` event, made by the test over the DevTools protocol and the browser's own over BiDi.
 //   - Clicks are the browser's own pointer input, so the person's click is real; a download is read from the folder the browser saved to.
+//   - clipboardFiles: what the page reads is written to the browser's own clipboard by the page (`navigator.clipboard.write`, run as a
+//     click's own); a headless browser keeps a clipboard of its own, so the person's is not touched. Chrome and Edge are given the
+//     clipboard's permissions through the protocol; Firefox has no such permission and asks nothing for content its own origin wrote.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -108,6 +111,7 @@ try {
     prefs: { "browser.download.folderList": 2, "browser.download.dir": downloads, "browser.download.useDownloadDir": true, "browser.download.always_ask_before_handling_new_types": false },
   });
   await chrome.watchDownloads(downloads);
+  await chrome.allowClipboard(origin);
 
   const opener = await chrome.newPage();
   await opener.front();
@@ -599,6 +603,71 @@ try {
       expect((await landings(known)).length === 0, "the address opened somewhere");
     });
   }
+
+  // The clipboard written by the page itself, as a click's own: a 3 by 3 PNG drawn on a canvas, text, or both in one item.
+  const copy = async (w, { png = false, text = false }) => {
+    await w.page.front();
+    await sleep(150);
+    return w.page.run(`(async () => {
+    const parts = {};
+    if (${png}) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 3;
+      canvas.height = 3;
+      const draw = canvas.getContext('2d');
+      draw.fillStyle = '#00ff00';
+      draw.fillRect(0, 0, 3, 3);
+      parts['image/png'] = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+    }
+    if (${text}) parts['text/plain'] = new Blob(['some words'], { type: 'text/plain' });
+    await navigator.clipboard.write([new ClipboardItem(parts)]);
+    return true;
+  })()`, { gesture: true });
+  };
+  for (const w of wheres) {
+    const label = (text) => `${w.name}: clipboardFiles ${text}`;
+    await check(label("from a click gives a picture on the clipboard as image.png"), async () => {
+      await copy(w, { png: true });
+      const call = await clickAndWait(w, "clip", "clip");
+      console.log(`     ${w.name}: a PNG copied: ${call.result ?? call.error}`);
+      expect(/^files image\.png:\d+:image\/png$/.test(call.result ?? ""), JSON.stringify(call));
+    });
+    await check(label("from a click gives nothing for text alone"), async () => {
+      await copy(w, { text: true });
+      const call = await clickAndWait(w, "clip", "clip");
+      expect(call.result === "none", JSON.stringify(call));
+    });
+    await check(label("of text beside a picture gives nothing, and the picture with alsoWithText"), async () => {
+      await copy(w, { png: true, text: true });
+      const call = await clickAndWait(w, "clip", "clip");
+      expect(call.result === "none", JSON.stringify(call));
+      const also = await clickAndWait(w, "clip_text", "clip_text");
+      console.log(`     ${w.name}: text and a PNG copied, alsoWithText: ${also.result ?? also.error}`);
+      expect(/^files image\.png:\d+:image\/png$/.test(also.result ?? ""), JSON.stringify(also));
+    });
+    await check(label("refused by the browser's setting gives nothing and throws nothing"), async () => {
+      await copy(w, { png: true });
+      await chrome.setClipboardRead(origin, "denied");
+      try {
+        const call = await clickAndWait(w, "clip", "clip");
+          expect(call.result === "none", JSON.stringify(call));
+      } finally {
+        await chrome.allowClipboard(origin);
+      }
+    });
+  }
+  await check("clipboardFiles with no click behind it answers without throwing (what it gives is the browser's rule)", async () => {
+    await sleep(6000);
+    for (const w of wheres) {
+      await copy(w, { png: true });
+      await sleep(6000);
+      const before = (await files()).calls.filter((call) => call.name === "nc_clip").length;
+      await opener.run(`window.probeNoClick("clip", ${Number(w.view)})`);
+      const answer = await waitCall("nc_clip", before + 1, 10_000);
+      console.log(`     ${w.name}: no click: ${answer.result ?? answer.error} in ${answer.ms} ms`);
+      expect(answer.result !== undefined, JSON.stringify(answer));
+    }
+  });
 
   await check("with no click behind them, pickFiles, openLink and openLinkWhen are refused at once and open nothing", async () => {
     await sleep(6000);

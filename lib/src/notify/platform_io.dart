@@ -11,12 +11,17 @@ import 'windows_notifier.dart';
 
 /// Windows' toasts on Windows, the notification centre on macOS and `org.freedesktop.Notifications` on Linux; every other
 /// platform has no way yet.
-AppNotifier createAppNotifier({required String appName, String? appId}) {
+AppNotifier createAppNotifier({
+  required String appName,
+  String? appId,
+  String? appIcon,
+}) {
   if (Platform.isWindows) {
     return WindowsNotifier(
       Win32Toasts.instance,
       appName: appName,
       appId: appId,
+      appIcon: appIcon,
     );
   }
   if (Platform.isLinux) {

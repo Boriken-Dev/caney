@@ -720,6 +720,36 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
     lines.isEmpty && wentOn && (!real || text == 'cells'),
     '$lines $wentOn "$text"',
   );
+
+  // A paste button: clipboardFiles from the panel's click, with the focus outside every FilePasteArea.
+  Future<List<WindowFile>> button(Map<int, Uint8List> formats) async {
+    await _setClipboard(formats);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _frames();
+    return panel.readClipboard!();
+  }
+
+  var read = await button({15: _hdrop(files)});
+  _check(
+    'view $view: clipboardFiles with the focus on no area gives the files, with their paths',
+    read.map((file) => file.path).join('|') == files.join('|') &&
+        !panel.field.hasFocus,
+    '${read.map((file) => file.path)}',
+  );
+  read = await button({pngFormat: png});
+  _check(
+    'view $view: clipboardFiles of a PNG gives image.png, its bytes as they were',
+    read.length == 1 &&
+        read.single.name == 'image.png' &&
+        _same(await read.single.readAsBytes(), png),
+    '${read.map((file) => file.name)}',
+  );
+  read = await button({13: _text('plain words')});
+  _check(
+    'view $view: clipboardFiles of text alone gives nothing',
+    read.isEmpty,
+    '${read.map((file) => file.name)}',
+  );
 }
 
 bool _same(Uint8List a, Uint8List b) {

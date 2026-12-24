@@ -1,7 +1,6 @@
 import 'dart:io' show Platform;
 import 'dart:ui' show Offset, VoidCallback;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show KeyEvent;
 
 import 'clipboard.dart';
@@ -55,15 +54,14 @@ DesktopFiles macDesktopFiles(MacPluginCalls calls) {
   return files;
 }
 
-/// Puts [files] in place of the platform's drops and pastes; null goes back to the platform's.
-@visibleForTesting
+/// Puts [files] in place of the platform's drops and pastes, for `TestDesktopFiles` and caney's tests; null goes back to the
+/// platform's.
 set desktopFilesForTesting(DesktopFiles? files) {
   _files = files;
   _chosen = files != null;
 }
 
 /// The drops and pastes put in place for a test.
-@visibleForTesting
 DesktopFiles? get desktopFilesForTesting => _files;
 
 /// Hears the files dropped on the window the view [viewId] is drawn in. [hit] says where on the hit-test path the area is at a
@@ -77,6 +75,10 @@ VoidCallback listenFileDrops(
     _windows?.listenDrops(viewId, hit: hit, onFiles: onFiles, onOver: onOver) ??
     () {};
 
+/// The files a paste would give now; see `clipboardFiles`.
+Future<List<WindowFile>> readClipboardFiles({required bool alsoWithText}) =>
+    _windows?.readFiles(alsoWithText: alsoWithText) ?? Future.value(const []);
+
 /// Takes part in the paste keys while [focused] says the area has the focus; of the areas that do, the one with the greatest
 /// [depth] gets the files. [holdKey] is called as a key is held to read a clipboard that answers later, and gives what makes the
 /// field paste as that key would have.
@@ -86,7 +88,7 @@ VoidCallback listenFilePastes(
   required int Function() depth,
   required bool alsoWithText,
   required void Function(List<WindowFile> files) onFiles,
-  required VoidCallback Function() holdKey,
+  required VoidCallback Function(KeyEvent event) holdKey,
 }) =>
     _windows?.listenPastes(
       focused: focused,
@@ -96,6 +98,3 @@ VoidCallback listenFilePastes(
       holdKey: holdKey,
     ) ??
     () {};
-
-/// Whether the key [event] is a paste whose files an area took, so the field does not get it.
-bool takeFilePasteKey(KeyEvent event) => _windows?.takePasteKey(event) ?? false;

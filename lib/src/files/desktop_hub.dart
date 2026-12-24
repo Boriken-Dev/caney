@@ -1,7 +1,8 @@
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show SingleActivator;
+import 'package:flutter/widgets.dart'
+    show FocusManager, KeyEventResult, SingleActivator;
 
 import 'desktop_file.dart';
 import 'rules.dart';
@@ -86,7 +87,7 @@ typedef _PastePlace = ({
   int Function() depth,
   bool alsoWithText,
   void Function(List<WindowFile> files) onFiles,
-  VoidCallback Function() holdKey,
+  VoidCallback Function(KeyEvent event) holdKey,
 });
 
 /// The files at [paths], each with its size read now.
@@ -127,8 +128,6 @@ final class DesktopFiles {
   final _hubs = <int, _DropHub>{};
   final _pastes = <_PastePlace>[];
   final _told = <String>{};
-  KeyEvent? _lastKey;
-  bool _lastKept = false;
   bool _reading = false;
 
   void _tellOnce(String key, String message) {
@@ -162,12 +161,15 @@ final class DesktopFiles {
   }
 
   /// Takes part in the paste keys while [focused]; see `listenFilePastes`.
+  ///
+  /// The keys are heard before the focus tree has them, so a field that handles a paste key itself gets it only when the paste
+  /// is the field's; one handler is added for the first area and removed with the last.
   VoidCallback listenPastes({
     required bool Function() focused,
     required int Function() depth,
     required bool alsoWithText,
     required void Function(List<WindowFile> files) onFiles,
-    required VoidCallback Function() holdKey,
+    required VoidCallback Function(KeyEvent event) holdKey,
   }) {
     final place = (
       focused: focused,
@@ -176,17 +178,22 @@ final class DesktopFiles {
       onFiles: onFiles,
       holdKey: holdKey,
     );
+    if (_pastes.isEmpty) {
+      FocusManager.instance.addEarlyKeyEventHandler(_earlyKey);
+    }
     _pastes.add(place);
-    return () => _pastes.remove(place);
+    return () {
+      if (_pastes.remove(place) && _pastes.isEmpty) {
+        FocusManager.instance.removeEarlyKeyEventHandler(_earlyKey);
+      }
+    };
   }
 
-  /// Whether the key [event], on its way up from the focus, is a paste whose files an area takes and that is kept from the field.
-  ///
-  /// Every area the key passes asks; the first decides for all, so the innermost focused area gets the files once.
+  KeyEventResult _earlyKey(KeyEvent event) =>
+      takePasteKey(event) ? KeyEventResult.handled : KeyEventResult.ignored;
+
+  /// Whether the key [event] is a paste whose files the innermost focused area takes and that is kept from the field.
   bool takePasteKey(KeyEvent event) {
-    if (identical(event, _lastKey)) return _lastKept;
-    _lastKey = event;
-    _lastKept = false;
     if (event is! KeyDownEvent) return false;
     final keyboard = HardwareKeyboard.instance;
     if (!pasteKeys.any((keys) => keys.accepts(event, keyboard))) return false;
@@ -199,8 +206,7 @@ final class DesktopFiles {
     if (clipboard case final LaterClipboardReader later) {
       if (_reading || !later.mayHoldFiles) return false;
       _reading = true;
-      _lastKept = true;
-      _pasteLater(later, place, place.holdKey());
+      _pasteLater(later, place, place.holdKey(event));
       return true;
     }
     final ClipContents? clip;
@@ -216,7 +222,6 @@ final class DesktopFiles {
       hasText: clip.hasText,
       alsoWithText: place.alsoWithText,
     );
-    _lastKept = verdict.keepsFromField;
     if (verdict.give && clip.files.isNotEmpty) {
       try {
         place.onFiles(clip.files);
@@ -224,7 +229,32 @@ final class DesktopFiles {
         _report(error, stack, 'while giving pasted files to a FilePasteArea');
       }
     }
-    return _lastKept;
+    return verdict.keepsFromField;
+  }
+
+  /// The files a paste would give now, for a paste button: what [clipboard] holds, by the paste's rules, with no key and whatever
+  /// has the focus. Empty for none, for a clipboard another program holds or that did not answer in time, and for one whose read
+  /// failed, which is reported as a paste's is.
+  Future<List<WindowFile>> readFiles({required bool alsoWithText}) async {
+    ClipContents? clip;
+    try {
+      clip = switch (clipboard) {
+        final LaterClipboardReader later => await later.readLater(
+          withText: alsoWithText,
+        ),
+        final reader => reader.read(withText: alsoWithText),
+      };
+    } catch (error, stack) {
+      _report(error, stack, 'while reading the clipboard for its files');
+      return const [];
+    }
+    if (clip == null) return const [];
+    final verdict = pasteVerdict(
+      hasFiles: clip.hasFiles,
+      hasText: clip.hasText,
+      alsoWithText: alsoWithText,
+    );
+    return verdict.give ? clip.files : const [];
   }
 
   // The key was held: the files go to the area, or the field pastes as the key would have made it.

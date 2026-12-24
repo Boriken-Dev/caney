@@ -1,5 +1,5 @@
 // The page `tool/browser_test/window_files.mjs` drives (the test app opened with `?files`): drop areas, paste areas and buttons that
-// call `pickFiles`, `openLink`, `openLinkWhen` and `saveFile`, in the page's own view and in each window `open` opens. What the areas
+// call `clipboardFiles`, `pickFiles`, `openLink`, `openLinkWhen` and `saveFile`, in the page's own view and in each window `open` opens. What the areas
 // heard and what the calls returned is read back through `window.probeState()`, under `files`.
 import 'dart:async';
 import 'dart:convert';
@@ -207,12 +207,22 @@ Widget filesPanel(BuildContext context, VoidCallback open) {
     };
   }
 
+  // What clipboardFiles gave: each file's name, size and type, or `none`.
+  Future<Object?> clipped(Future<List<WindowFile>> answer) async {
+    final files = await answer;
+    return files.isEmpty
+        ? 'none'
+        : 'files ${[for (final file in files) '${file.name}:${file.size}:${file.mimeType}'].join(',')}';
+  }
+
   final landing = Uri.base.resolve('landing.html?from=link');
   // The same calls with no click behind them, started from the test's own script.
   noClick[id] = (name) {
     switch (name) {
       case 'pick':
         call('nc_pick', () => picked(pickFiles(context)));
+      case 'clip':
+        call('nc_clip', () => clipped(clipboardFiles(context)));
       case 'link':
         call('nc_link', () async => await openLink(context, landing));
       case 'when':
@@ -284,6 +294,17 @@ Widget filesPanel(BuildContext context, VoidCallback open) {
                   );
                 }),
                 button('move', () => moverView.value = id),
+                button(
+                  'clip',
+                  () => call('clip', () => clipped(clipboardFiles(context))),
+                ),
+                button(
+                  'clip_text',
+                  () => call(
+                    'clip_text',
+                    () => clipped(clipboardFiles(context, alsoWithText: true)),
+                  ),
+                ),
                 button(
                   'pick_one',
                   () => call(

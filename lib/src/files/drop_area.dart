@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show HitTestResult;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
 import 'listen_io.dart' if (dart.library.js_interop) 'listen_web.dart';
@@ -11,7 +13,7 @@ import 'window_file.dart';
 /// a dialog and one scrolled out of sight take nothing. Each file goes to one place only. [WindowsHost] answers every drag of files
 /// over the app's windows, so a file dropped elsewhere does not open in the browser.
 ///
-/// A browser, Windows and macOS deliver drops (on a desktop, files that have a path: see `AGENTS.md`); Linux draws [child].
+/// A browser, Windows, macOS and Linux deliver drops (on a desktop, files that have a path: see `AGENTS.md`).
 ///
 /// On a desktop a folder dropped is given too, as a [WindowFile] with its `path`, a null `size` and bytes that cannot be read:
 /// `readAsBytes` throws a `FileSystemException`. `FileSystemEntity.isDirectorySync(file.path!)` tells one.
@@ -121,8 +123,9 @@ class _FileDropAreaState extends State<FileDropArea> {
 /// A paste goes to the innermost area that has the focus, and to none when nobody has. A paste of files alone puts nothing into
 /// the field. One with text and files together puts the text in and gives the files only with [alsoWithText].
 ///
-/// A browser delivers pastes through its document, Windows through Ctrl+V and Shift+Insert and macOS through Cmd+V, whose key goes
-/// to the field exactly when the browser's paste would; Linux draws [child].
+/// A browser delivers pastes through its document; Windows and Linux through Ctrl+V and Shift+Insert and macOS through Cmd+V, heard
+/// before the focus tree (so before a field that handles the key itself), whose key goes to the field exactly when the browser's
+/// paste would.
 ///
 /// A folder pasted on a desktop is given as a [FileDropArea] gives one: a path, no size, and bytes that cannot be read.
 class FilePasteArea extends StatefulWidget {
@@ -195,9 +198,10 @@ class _FilePasteAreaState extends State<FilePasteArea> {
     );
   }
 
-  // What has the focus as the key is held pastes later, as the key would have made it, if it has the focus still.
-  static VoidCallback _holdKey() {
+  // The key [event] is held; the answer gives it, late, to what has the focus, if that has it still.
+  static VoidCallback _holdKey(KeyEvent event) {
     final node = FocusManager.instance.primaryFocus;
+    final held = _modifiers();
     return () {
       final context = node?.context;
       if (node == null ||
@@ -206,11 +210,29 @@ class _FilePasteAreaState extends State<FilePasteArea> {
           !context.mounted) {
         return;
       }
+      // On its way up as the focus tree would send it. A handler asks the keyboard for the modifiers: with them let go it would
+      // take the key for the letter alone, so then the field is told to paste.
+      if (listEquals(_modifiers(), held)) {
+        for (final each in [node, ...node.ancestors]) {
+          final result = each.onKeyEvent?.call(each, event);
+          if (result != null && result != KeyEventResult.ignored) return;
+        }
+      }
       Actions.maybeInvoke(
         context,
         const PasteTextIntent(SelectionChangedCause.keyboard),
       );
     };
+  }
+
+  static List<bool> _modifiers() {
+    final keys = HardwareKeyboard.instance;
+    return [
+      keys.isControlPressed,
+      keys.isShiftPressed,
+      keys.isAltPressed,
+      keys.isMetaPressed,
+    ];
   }
 
   @override
@@ -225,10 +247,6 @@ class _FilePasteAreaState extends State<FilePasteArea> {
     focusNode: _node,
     canRequestFocus: false,
     skipTraversal: true,
-    // Seen on the way up from the field, before the app's paste shortcut above.
-    onKeyEvent: (node, event) => widget.enabled && takeFilePasteKey(event)
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored,
     child: widget.child,
   );
 }
