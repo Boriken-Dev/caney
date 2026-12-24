@@ -70,7 +70,6 @@ let chrome;
 let exitCode = 1;
 const watchdog = setTimeout(() => {
   console.log(`FAILED: the run took too long, at: ${lastCall()}`);
-  chrome?.kill();
   process.exit(1);
 }, 1_200_000);
 

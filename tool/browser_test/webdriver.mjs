@@ -331,6 +331,7 @@ export async function launch({ path: executable, flags = [] }) {
     const port = await freePort();
     baseUrl = `http://127.0.0.1:${port}`;
     child = spawn(executable, ["-p", String(port), ...flags], { stdio: "ignore" });
+    endWithRun(child);
   }
   const client = new Client(baseUrl);
   let ready = false;

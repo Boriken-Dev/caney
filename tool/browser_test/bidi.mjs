@@ -9,6 +9,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { endTree, endWithRun } from "./ending.mjs";
+
 export class NotMeasurable extends Error {}
 
 let last = "";
@@ -357,7 +359,8 @@ class Browser {
     } catch {
       // The browser may already be going.
     }
-    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill();
+    await Promise.race([exited, sleep(10_000)]);
+    endTree(this.child);
     await Promise.race([exited, sleep(3000)]);
   }
 }
@@ -385,6 +388,7 @@ export async function launch({ path: executable, profile, flags = [], prefs: mor
   };
   writeFileSync(path.join(profile, "user.js"), Object.entries(prefs).map(([key, value]) => `user_pref(${JSON.stringify(key)}, ${JSON.stringify(value)});`).join("\n") + "\n");
   const child = spawn(executable, ["--headless", "--remote-debugging-port=0", "--profile", profile, "--no-remote", ...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  endWithRun(child, profile);
   let address;
   let seen = "";
   child.stderr.on("data", (chunk) => {

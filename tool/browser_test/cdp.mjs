@@ -65,6 +65,8 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { endTree, endWithRun } from "./ending.mjs";
+
 export { NotMeasurable } from "./bidi.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -306,7 +308,8 @@ class Browser {
     await this.root.call("Browser.setWindowBounds", { windowId: await this.window(page), bounds: { windowState: "normal" } });
   }
 
-  // The browser is asked to close first: on Windows killing its main process leaves its other processes running.
+  // The browser is asked to close, and given the time: it answers before it has ended, and on Windows ending its main process
+  // then leaves its other processes running.
   async kill() {
     const exited = this.child.exitCode !== null || this.child.signalCode !== null
       ? Promise.resolve()
@@ -317,7 +320,8 @@ class Browser {
       // The browser may already be going.
     }
     this.root.close();
-    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill();
+    await Promise.race([exited, sleep(10_000)]);
+    endTree(this.child);
     await Promise.race([exited, sleep(3000)]);
   }
 }
@@ -328,6 +332,7 @@ export async function launch({ path: executable, profile, flags = [] }) {
     "--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
     "--window-size=1000,720", "--no-sandbox", ...flags, "about:blank",
   ], { stdio: "ignore" });
+  endWithRun(child, profile);
   let port;
   for (let i = 0; !port && i < 600; i++) {
     try {
