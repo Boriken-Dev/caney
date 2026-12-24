@@ -11,7 +11,7 @@ import 'window_file.dart';
 /// a dialog and one scrolled out of sight take nothing. Each file goes to one place only. [WindowsHost] answers every drag of files
 /// over the app's windows, so a file dropped elsewhere does not open in the browser.
 ///
-/// A browser, Windows and macOS deliver drops (on a desktop, files that have a path: see `AGENTS.md`); Linux draws [child].
+/// A browser, Windows, macOS and Linux deliver drops (on a desktop, files that have a path: see `AGENTS.md`).
 ///
 /// On a desktop a folder dropped is given too, as a [WindowFile] with its `path`, a null `size` and bytes that cannot be read:
 /// `readAsBytes` throws a `FileSystemException`. `FileSystemEntity.isDirectorySync(file.path!)` tells one.
@@ -121,8 +121,9 @@ class _FileDropAreaState extends State<FileDropArea> {
 /// A paste goes to the innermost area that has the focus, and to none when nobody has. A paste of files alone puts nothing into
 /// the field. One with text and files together puts the text in and gives the files only with [alsoWithText].
 ///
-/// A browser delivers pastes through its document, Windows through Ctrl+V and Shift+Insert and macOS through Cmd+V, whose key goes
-/// to the field exactly when the browser's paste would; Linux draws [child].
+/// A browser delivers pastes through its document; Windows and Linux through Ctrl+V and Shift+Insert and macOS through Cmd+V, heard
+/// before the focus tree (so before a field that handles the key itself), whose key goes to the field exactly when the browser's
+/// paste would.
 ///
 /// A folder pasted on a desktop is given as a [FileDropArea] gives one: a path, no size, and bytes that cannot be read.
 class FilePasteArea extends StatefulWidget {
@@ -225,10 +226,6 @@ class _FilePasteAreaState extends State<FilePasteArea> {
     focusNode: _node,
     canRequestFocus: false,
     skipTraversal: true,
-    // Seen on the way up from the field, before the app's paste shortcut above.
-    onKeyEvent: (node, event) => widget.enabled && takeFilePasteKey(event)
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored,
     child: widget.child,
   );
 }

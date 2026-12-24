@@ -2,7 +2,6 @@ import 'dart:io' show Platform;
 import 'dart:ui' show Offset, VoidCallback;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show KeyEvent;
 
 import 'clipboard.dart';
 import 'desktop_hub.dart';
@@ -96,6 +95,3 @@ VoidCallback listenFilePastes(
       holdKey: holdKey,
     ) ??
     () {};
-
-/// Whether the key [event] is a paste whose files an area took, so the field does not get it.
-bool takeFilePasteKey(KeyEvent event) => _windows?.takePasteKey(event) ?? false;
