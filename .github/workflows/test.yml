@@ -108,3 +108,9 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node playback.mjs
+      - name: Link two tabs, call, follow state and hand over between them
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node instance_link.mjs

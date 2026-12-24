@@ -181,6 +181,10 @@ void main() {
     expect(await bob.ended, 'ended', reason: 'the first reason stays');
   });
 
+  test('a page channel is the web\'s alone', () {
+    expect(() => pageChannel('name'), throwsUnsupportedError);
+  });
+
   test('a stream opened before the other end accepts waits for it', () async {
     final (ada, bob) = await _linked();
     final out = await ada.open('early');

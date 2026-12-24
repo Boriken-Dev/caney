@@ -11,3 +11,4 @@ export 'package:cabuya/cabuya.dart' show CloseReason, MuxStream, StreamEnded;
 export 'src/link/calls.dart';
 export 'src/link/channel.dart' show LinkChannel, memoryChannels;
 export 'src/link/instance_link.dart';
+export 'src/link/page_channel.dart';
