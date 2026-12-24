@@ -10,7 +10,10 @@
 // window closed by the person (the driver closes it), the film's decoding and the captured stream. What the test makes: the film, its
 // source (Media Source in `sequence` mode, a file, a file from a second local server without CORS, which Chromium cannot capture),
 // the calls that open and close windows from the page's code (`run` with a user gesture), and the pixels read back by drawing a
-// window's own `<video>` on a canvas of that window. Safari is not driven here.
+// window's own `<video>` on a canvas of that window.
+//
+// Measured on Windows 11 (Arm64), headless, twice each with all 14 cases passing: Chrome 159, Edge 159 and Firefox 162.0. Safari is not
+// driven here: it has no `captureStream`, so its element would move as Firefox's does, and that is not measured.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
