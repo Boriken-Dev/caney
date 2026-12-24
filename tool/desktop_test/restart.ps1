@@ -47,6 +47,7 @@ $info.FileName = $env:ComSpec
 $info.Arguments = "/d /c `"`"$Flutter`" run -d windows --debug > `"$log`" 2>&1`""
 $info.WorkingDirectory = Join-Path $PSScriptRoot 'app'
 $info.UseShellExecute = $false
+$info.CreateNoWindow = $true
 $info.RedirectStandardInput = $true
 $info.EnvironmentVariables['FLUTTER_WINDOWING'] = 'true'
 $info.EnvironmentVariables['CANEY_DESKTOP_RESTART'] = $folder
