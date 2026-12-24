@@ -1238,6 +1238,8 @@ final class NotifyWhenAway {
   the comparison is the same in both builds. Serve `.mjs` as `text/javascript` (a Wasm build loads `main.dart.mjs` as a module), and, for
   Skwasm's threads, the cross-origin isolation headers; without them it runs single-threaded and warns. Not run on Wasm: Edge, Firefox.
 - Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
+  - Chrome, Edge and Firefox are started muted (`--mute-audio`, `media.volume_scale`), as a headless browser plays through the speakers:
+    their sound stream measured 0 while the page's own analyser and media ran as before. Safari has no such setting.
   - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (2 need windows that lose and gain the focus, which headless Chromium's do not), `views_reason.mjs` 10 of 10, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
   - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 39 of 39 measurable cases pass, 3 IME
