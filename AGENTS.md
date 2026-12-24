@@ -167,6 +167,10 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   show/hide button (`strings.showPassword`, `hidePassword` as tooltip and semantics label).
 - The submit button is off while a field the current method needs is empty (the account where asked, the password or code); it follows
   the controllers, so typing and a password manager's fill both enable it. Nothing says "enter it": the empty case cannot be pressed.
+- **In a browser, a password manager fills both fields only on a Flutter with flutter/flutter#190126** (open; an app builds with it from a fork).
+  Without it the engine gives the `<input>` of the field that is not focused no size, so a manager that fills only what it can see leaves it
+  empty; and a field filled while the window has no focus is emptied as the window gets it back. Measured in Chrome with a manager's events
+  replayed, not with a real manager.
 - Messages (a refusal, a wait, a failure, "Signed in.", `notice`) are one notice above the button, in a live region screen readers
   announce; errors on the theme's error container, the rest on the secondary container. A `SignInNotice.action` or `SignInRefused.action`
   is a text button under the message, focusable and announced as a button; the app handles it (for example opening a code setup page).
