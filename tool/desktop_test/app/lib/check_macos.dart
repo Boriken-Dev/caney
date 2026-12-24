@@ -5,7 +5,9 @@
 //   destination, with a stand-in NSDraggingInfo over a pasteboard holding real files; the view asks this isolate synchronously;
 // - pastes: the driver fills a pasteboard of its own, which caney reads in place of the general one (so the person's is left
 //   alone), and posts Cmd+V to the view's window as key events;
-// - drag sessions: AppKit runs a real one from a window of the driver's to a point of the view, and finds the destination itself.
+// - drag sessions: AppKit runs a real one from a window of the driver's to a point of the view, and finds the destination itself;
+// - notices: caney's plug-in shows them through a centre of the driver's (`CentreStandIn.swift`), which asks the person nothing
+//   and calls caney's delegate as the real centre does, from a thread of its own: presenting, clicks and dismissals.
 //
 // Each result is a line of `results.txt`: `PASS name`, `FAIL name: why` or `NOTE text`; `DONE` ends it, and the app closes its main
 // window, which ends it.
@@ -14,8 +16,10 @@ import 'dart:io';
 
 // ignore_for_file: implementation_imports
 import 'package:caney/caney.dart' show WindowFile;
+import 'package:caney/notify.dart';
 import 'package:caney/src/files/listen_io.dart';
 import 'package:caney/src/files/macos_plugin.dart';
+import 'package:caney/src/notify/macos_notices.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -527,6 +531,7 @@ Future<void> runMacRestartCheck(String folderPath) async {
   await _until(() => panels.length == 2);
   await _frames(10);
   if (start <= restarts) {
+    await _noticeBeforeRestart(start);
     starts.writeAsStringSync(
       'ready $start $pid ${panels.length}\n',
       mode: FileMode.append,
@@ -555,6 +560,7 @@ Future<void> runMacRestartCheck(String folderPath) async {
       await _pastes(view, paths);
       await _sessionDrops(view, paths);
     }
+    await _noticesAfterRestarts();
   } catch (error, stack) {
     _check('the checks ran to the end', false, '$error\n$stack');
   }
@@ -600,6 +606,8 @@ Future<void> runMacChecks(String folderPath) async {
     await _pastes(second, paths);
     await _sessionDrops(first, paths);
     await _sessionDrops(second, paths);
+
+    await _notices(first, second);
 
     // The app's onFiles closes the window the drop is on, inside the drop.
     onDropped = (view) {
@@ -653,6 +661,14 @@ Future<void> runMacChecks(String folderPath) async {
       'a second window opens again, with caney\'s drop view, to be open as the app quits',
       last != null && await _attached(third),
     );
+
+    // And with a notice of caney's shown, left to outlive it.
+    final left = AppNotifier(appName: 'caney test');
+    _check(
+      'notices: one is shown to be there as the app quits',
+      await left.show(const AppNotice(id: 'left', title: 'caney test')),
+      '${left.lastProblem}',
+    );
   } catch (error, stack) {
     _check('the checks ran to the end', false, '$error\n$stack');
   }
@@ -663,5 +679,286 @@ Future<void> runMacChecks(String folderPath) async {
   );
   _line('DONE $_passed passed, $_failed failed');
   await _drive.invokeMethod<void>('end');
+  await _drive.invokeMethod<void>('close', {'view': panels.keys.first});
+}
+
+Future<List<String>> _centreCalls() async =>
+    (await _drive.invokeListMethod<String>('centreCalls'))!;
+
+Future<Map<Object?, Object?>> _windowState(int view) async => (await _drive
+    .invokeMethod<Map<Object?, Object?>>('windowState', {'view': view}))!;
+
+/// Waits up to [seconds] for [done], asked again every 50 ms.
+Future<bool> _untilAsync(
+  Future<bool> Function() done, {
+  int seconds = 10,
+}) async {
+  final end = DateTime.now().add(Duration(seconds: seconds));
+  while (!await done()) {
+    if (DateTime.now().isAfter(end)) return false;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  return true;
+}
+
+/// `UNNotificationPresentationOptions`: banner, list and sound.
+const _presentedWhole = 16 | 8 | 2;
+
+/// Notices through caney's plug-in and a centre of the driver's, with both windows open: [main] is the main window, made in Dart.
+Future<void> _notices(int main, int other) async {
+  await _drive.invokeMethod<void>('centreReset');
+  final notifier = AppNotifier(appName: 'caney test');
+  await _frames(2);
+  var calls = await _centreCalls();
+  _check(
+    'notices: making a notifier touches no centre',
+    calls.isEmpty,
+    '$calls',
+  );
+  final leaves = <NotifyLeave>[];
+  notifier.leave.addListener(() => leaves.add(notifier.leave.value));
+  _check(
+    'notices: leave is notAsked until the centre has answered',
+    notifier.leave.value == NotifyLeave.notAsked,
+  );
+  await _untilAsync(() async => (await _centreCalls()).isNotEmpty);
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  calls = await _centreCalls();
+  _check(
+    'notices: reading leave reads the settings once and puts no question',
+    calls.length == 1 && calls.single == 'settings',
+    '$calls',
+  );
+  final early = await notifier.show(
+    const AppNotice(id: 'early', title: 'caney test'),
+  );
+  calls = await _centreCalls();
+  _check(
+    'notices: a show before the person was asked is false and asks nothing',
+    !early &&
+        !calls.contains('request') &&
+        !calls.any((call) => call.startsWith('add:')),
+    '$calls ${notifier.lastProblem}',
+  );
+  final asked = await notifier.ask();
+  calls = await _centreCalls();
+  _check(
+    'notices: ask puts the question once and answers given',
+    asked == NotifyLeave.given &&
+        calls.where((call) => call == 'request').length == 1,
+    '$asked $calls',
+  );
+  _check(
+    'notices: the listeners of leave are told',
+    leaves.isNotEmpty && leaves.last == NotifyLeave.given,
+    '$leaves',
+  );
+  _check(
+    'notices: the delegate the app set is still the centre\'s before the first show',
+    await _drive.invokeMethod<bool>('delegateIsCaneys') == false,
+  );
+
+  final opened = <String>[];
+  notifier.opened.listen(opened.add);
+  final shown = await notifier.show(
+    const AppNotice(id: 'one', title: 'caney test', body: 'one', silent: true),
+  );
+  _check('notices: show is true', shown, '${notifier.lastProblem}');
+  _check(
+    'notices: caney is the centre\'s delegate after its first show',
+    await _drive.invokeMethod<bool>('delegateIsCaneys') == true,
+  );
+  var presented = -1;
+  await _untilAsync(() async {
+    presented = (await _drive.invokeMethod<int>('presented', {'id': 'one'}))!;
+    return presented != -1;
+  });
+  _check(
+    'notices: shown while the app is active, it is presented: banner, list and sound',
+    presented == _presentedWhole,
+    '$presented',
+  );
+  final otherOptions = await _drive.invokeMethod<int>('presentOther', {
+    'identifier': 'app.other',
+  });
+  await _drive.invokeMethod<bool>('respond', {'identifier': 'app.other'});
+  final heard = (await _drive.invokeListMethod<String>('appsOwnHeard'))!;
+  _check(
+    'notices: the app\'s own notice goes to the app\'s delegate, as it answers',
+    otherOptions == 8 &&
+        heard.contains('present:app.other') &&
+        heard.contains('receive:app.other'),
+    '$otherOptions $heard',
+  );
+
+  // A click while the main window is miniaturized and the second is in front.
+  await _drive.invokeMethod<void>('front', {'view': other});
+  await _drive.invokeMethod<void>('miniaturize', {'view': main});
+  final miniaturized = await _untilAsync(
+    () async => (await _windowState(main))['miniaturized'] == true,
+  );
+  await _drive.invokeMethod<void>('front', {'view': other});
+  _line(
+    'NOTE before the click: main ${await _windowState(main)}, second ${await _windowState(other)}',
+  );
+  await _drive.invokeMethod<bool>('respond', {'id': 'one'});
+  final told = await _until(() => opened.isNotEmpty);
+  // The window is key at once and leaves the Dock in an animation; isMiniaturized is false when that ends.
+  await _untilAsync(() async {
+    final state = await _windowState(main);
+    return state['key'] == true && state['miniaturized'] == false;
+  }, seconds: 5);
+  var mainState = await _windowState(main);
+  var otherState = await _windowState(other);
+  _check(
+    'notices: a click with the main window miniaturized gives the id',
+    miniaturized && told && opened.first == 'one',
+    '$miniaturized $opened',
+  );
+  _check(
+    'notices: and the main window is back, key and main, the second not key',
+    mainState['miniaturized'] == false &&
+        mainState['visible'] == true &&
+        mainState['key'] == true &&
+        mainState['main'] == true &&
+        otherState['key'] == false,
+    'main $mainState, second $otherState',
+  );
+  await _drive.invokeMethod<bool>('respond', {'id': 'one'});
+  await Future<void>.delayed(const Duration(seconds: 1));
+  _check('notices: the id is given once', opened.length == 1, '$opened');
+
+  // A click while the second window is in front.
+  await notifier.show(const AppNotice(id: 'two', title: 'caney test'));
+  await _drive.invokeMethod<void>('front', {'view': other});
+  await _untilAsync(() async => (await _windowState(other))['key'] == true);
+  await _drive.invokeMethod<bool>('respond', {'id': 'two'});
+  await _until(() => opened.length == 2);
+  await _untilAsync(
+    () async => (await _windowState(main))['key'] == true,
+    seconds: 5,
+  );
+  mainState = await _windowState(main);
+  otherState = await _windowState(other);
+  _check(
+    'notices: a click with the second window in front gives the id, the main window key and main',
+    opened.length == 2 &&
+        opened.last == 'two' &&
+        mainState['key'] == true &&
+        mainState['main'] == true &&
+        otherState['key'] == false,
+    '$opened main $mainState, second $otherState',
+  );
+
+  await notifier.show(const AppNotice(id: 'three', title: 'caney test'));
+  await _drive.invokeMethod<bool>('respond', {'id': 'three', 'dismiss': true});
+  await Future<void>.delayed(const Duration(seconds: 1));
+  _check('notices: a dismissal is not a click', opened.length == 2, '$opened');
+  await _drive.invokeMethod<void>('centreReset');
+  notifier.withdraw('three');
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  calls = await _centreCalls();
+  _check(
+    'notices: withdraw takes the notice away',
+    calls.length == 1 &&
+        calls.single.startsWith('remove:') &&
+        calls.single.endsWith(':three'),
+    '$calls',
+  );
+
+  leaves.clear();
+  await _drive.invokeMethod<void>('centreStatus', {'status': 1});
+  await _drive.invokeMethod<void>('becomeActive');
+  await _until(() => leaves.isNotEmpty);
+  await _drive.invokeMethod<void>('centreStatus', {'status': 2});
+  await _drive.invokeMethod<void>('becomeActive');
+  await _until(() => leaves.length >= 2);
+  _check(
+    'notices: a change of the settings is read as the app becomes active, and told',
+    leaves.length == 2 &&
+        leaves.first == NotifyLeave.refused &&
+        leaves.last == NotifyLeave.given,
+    '$leaves',
+  );
+
+  await notifier.show(const AppNotice(id: 'four', title: 'caney test'));
+  await _drive.invokeMethod<void>('centreReset');
+  notifier.dispose();
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  calls = await _centreCalls();
+  _check(
+    'notices: dispose withdraws what it showed',
+    calls.any((call) => call.startsWith('remove:') && call.endsWith(':four')),
+    '$calls',
+  );
+}
+
+/// Under `restart_macos.sh`, at a start before the last: shows the notice `restart-<start>`, to be clicked after the restarts.
+Future<void> _noticeBeforeRestart(int start) async {
+  final notifier = AppNotifier(appName: 'caney test');
+  await notifier.ask();
+  await notifier.show(AppNotice(id: 'restart-$start', title: 'caney test'));
+}
+
+/// After the restarts: a click on a notice an earlier isolate showed gives nothing here, and one of this isolate's gives its id.
+Future<void> _noticesAfterRestarts() async {
+  final notifier = AppNotifier(appName: 'caney test');
+  final opened = <String>[];
+  notifier.opened.listen(opened.add);
+  _check(
+    'notices: leave is given after the restarts',
+    await notifier.ask() == NotifyLeave.given,
+    '${notifier.lastProblem}',
+  );
+  await _drive.invokeMethod<bool>('respond', {'id': 'restart-1'});
+  await Future<void>.delayed(const Duration(seconds: 1));
+  _check(
+    'notices: a click on a notice of an earlier isolate gives nothing',
+    opened.isEmpty,
+    '$opened',
+  );
+  _check(
+    'notices: a show after the restarts is true',
+    await notifier.show(const AppNotice(id: 'after', title: 'caney test')),
+    '${notifier.lastProblem}',
+  );
+  await _drive.invokeMethod<bool>('respond', {'id': 'after'});
+  await _until(() => opened.isNotEmpty);
+  await Future<void>.delayed(const Duration(seconds: 1));
+  _check(
+    'notices: a click after the restarts gives its id once',
+    opened.length == 1 && opened.single == 'after',
+    '$opened',
+  );
+  notifier.dispose();
+}
+
+/// With CANEY_DESKTOP_NOTIFY on macOS: reads the real centre's settings (`getNotificationSettings`, nothing else: no question is
+/// put), writes them and what `leave` makes of them in `results.txt`, and closes the app.
+Future<void> runMacNoticeRead(String folderPath) async {
+  final folder = Directory(folderPath)..createSync(recursive: true);
+  _results = File('${folder.path}/results.txt')..writeAsStringSync('');
+  try {
+    await _until(() => panels.isNotEmpty);
+    final notifier = AppNotifier(appName: 'caney test');
+    final first = notifier.leave.value;
+    final raw = await MacPluginNotices().settings();
+    await _until(
+      () => notifier.leave.value != first,
+      within: const Duration(seconds: 3),
+    );
+    _line('NOTE leave before the first answer: ${first.name}');
+    _line('NOTE getNotificationSettings: $raw');
+    _line('NOTE leave: ${notifier.leave.value.name}');
+    _check(
+      'notices: the real centre answered its settings',
+      raw.unavailable == null,
+      '$raw',
+    );
+    notifier.dispose();
+  } catch (error, stack) {
+    _check('the read ran to the end', false, '$error\n$stack');
+  }
+  _line('DONE $_passed passed, $_failed failed');
   await _drive.invokeMethod<void>('close', {'view': panels.keys.first});
 }
