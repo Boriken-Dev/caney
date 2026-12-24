@@ -725,6 +725,10 @@ final class TestDesktopFiles {
   its type and size and no path, a non-empty `text/plain` is text, and files copied in a file manager are not offered by the browser's
   clipboard at all. No `navigator.clipboard` (a page that is not secure), a refusal (`NotAllowedError`) or a failed read gives none; it
   never throws.
+  Checked in Chrome, Edge and Firefox, in the page and in a window it opened, from a click: a picture is given as `image.png`, text alone
+  gives none, and a picture beside text is given only with `alsoWithText`. A refusal set in the browser gives none in Chrome and Edge (not
+  checked in Firefox, whose driver cannot set it). The content there is the page's own; what a browser asks the person before it reads
+  another program's, and Safari, are not checked.
 - **`openLink`** takes `http`, `https` and `mailto`; anything else is an `ArgumentError`, thrown by the call itself. In a browser it clicks, in the
   view's document, a link with `target="_blank"` and `rel="noopener"` (a `mailto` link has no target). `true` means the click still counted and
   the tab was asked for; with `noopener` a browser answers the same whether it opened one or not, so nothing says it was seen to open.
