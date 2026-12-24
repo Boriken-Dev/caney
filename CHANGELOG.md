@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `TestDesktopFiles` in `package:caney/testing.dart`: an app's widget test drags files over, drops them on and takes them away from
+  a point of a view, and puts paths, a picture or text on a clipboard the paste keys read, through the app's own `FileDropArea`s and
+  `FilePasteArea`s and caney's rules, with nothing of the system registered or read.
 - `PageAddress` and `addressRouteInformationProvider` in `package:caney/testing.dart`: an app's tests drive links, reloads, back and
   forward over an address of their own.
 - `ShellFrame.phoneBarKey`: a test finds the phone bar by it, and which entry is selected in the entries' semantics.

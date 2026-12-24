@@ -683,6 +683,17 @@ Future<bool> openLinkWhen(BuildContext context, Future<Uri> address);  // for an
 Future<SaveAnswer> saveFile(BuildContext context, {required String name, required Uint8List bytes, String? mimeType, String? folder});
 sealed class PickAnswer {}   // PickedFiles(files), PickCancelled(), PickRefused()
 sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
+
+// package:caney/testing.dart, not in caney.dart: drops and pastes in an app's widget test, off the web
+final class TestDesktopFiles {
+  TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf});   // in place until dispose; one at a time
+  bool listening({int? viewId});                                               // an area of the view takes drops
+  bool over(List<String> paths, Offset where, {int? viewId, bool copyAllowed = true});   // true: an area there would take them
+  void leave({int? viewId});
+  bool drop(List<String> paths, Offset where, {int? viewId, bool copyAllowed = true});   // true: an area took them
+  void copy({List<String> paths = const [], Uint8List? picture, String? text});          // the clipboard a paste key reads
+  set clipboardHeld(bool held);   int get clipboardReads;   List<String> get said;   void dispose();
+}
 ```
 
 - **Where an area listens.** In the document of the window its view is drawn in (`View.maybeOf(context)`; the page's when there is no view), looked
@@ -873,6 +884,14 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
     area was not always drawn as over before the drop: whether it is with a person's drag is not known.
   - Not seen: pixels, a Mac with Metal, Apple silicon, a sandboxed app's security scope, Finder's own drag or copy, Safari's or
     another app's drag, the general pasteboard (the checks use their own), a person's hand on the mouse or the keyboard.
+- **Tests.** `TestDesktopFiles` (`package:caney/testing.dart`) puts stand-ins in place of the system's drops and clipboard, so a widget
+  test of the app's own areas runs caney's rules as the app does and registers and reads nothing of the system. A point is the view's
+  own, in logical pixels; a view is the implicit one unless `viewId` names another. `over` and `drop` answer as the system's effect
+  would (copy or none); pump after them for a `builder` to draw `over`. A paste is `copy` and then the paste key pressed with the
+  `WidgetTester` (Ctrl+V or Shift+Insert; Cmd+V when `defaultTargetPlatform` was macOS as the object was made); `clipboardHeld` is a
+  clipboard another program holds. Files are made by `filesOf` (by default the file at each path, its size read from the disk when
+  there is one); a picture is `image.png`, `image/png`, no path. `flutter_test` is not imported; in a browser the constructor throws
+  `UnsupportedError`, since a browser gives drops and pastes through its document.
 - **Cost of the two packages.** Measured on the web test app (`flutter build web --release`): `main.dart.js` 1,842,808 to 1,844,959 bytes
   (+2,151) and the licence list `assets/NOTICES` 1,384,177 to 1,397,543 bytes (+13,166, +249 lines), which now names `cross_file`,
   `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
