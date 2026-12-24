@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `clipboardFiles(context, {alsoWithText})` in `package:caney/window_files.dart`: the files and the picture a paste would give now, for
+  a Paste button, read from the click by the paste's rules with the focus anywhere; empty for none and for a refusal, never thrown.
+- `AppNotifier(appIcon:)`: on Windows the path of the app's icon, written as the application id's `IconUri` at the first `show` unless
+  one is there whose file still is, and taken away by `forget` with the key.
 - `TestDesktopFiles` in `package:caney/testing.dart`: an app's widget test drags files over, drops them on and takes them away from
   a point of a view, and puts paths, a picture or text on a clipboard the paste keys read, through the app's own `FileDropArea`s and
   `FilePasteArea`s and caney's rules, with nothing of the system registered or read.

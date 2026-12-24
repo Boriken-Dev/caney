@@ -677,6 +677,7 @@ class FilePasteArea extends StatefulWidget {
   const FilePasteArea({required void Function(List<WindowFile> files) onFiles, bool enabled = true, bool alsoWithText = false, required Widget child});
 }
 
+Future<List<WindowFile>> clipboardFiles(BuildContext context, {bool alsoWithText = false});   // what a paste would give now; empty for none
 Future<PickAnswer> pickFiles(BuildContext context, {bool multiple = true, List<String> accept = const []});
 Future<bool> openLink(BuildContext context, Uri address);            // true: asked for; false: refused, so show the address
 Future<bool> openLinkWhen(BuildContext context, Future<Uri> address);  // for an address not known yet at the click
@@ -708,13 +709,22 @@ final class TestDesktopFiles {
   drag with no files in it (text dragged inside a field) is the browser's own. The listeners go with the window.
 - **A paste goes to the innermost `FilePasteArea` that has the focus**, and to none when nobody has. Only the `paste` event is read, never the
   clipboard by itself (a browser may ask the person first, and that question was seen to hang in an undocked Firefox window): a paste button
-  stays the app's. A paste of files alone is given and cancelled, so nothing goes into the field. A paste that carries text (a non-empty
+  calls `clipboardFiles`. A paste of files alone is given and cancelled, so nothing goes into the field. A paste that carries text (a non-empty
   `text/plain`) as well is the field's: the text goes in, and the files are given only with `alsoWithText` (cells copied from a spreadsheet carry
   a picture of themselves nobody asked for; a message box may want the picture beside the text). A paste of text alone is left alone.
 - **No wait without end.** A browser that refuses a chooser says nothing, so `pickFiles` first asks `navigator.userActivation` whether the click
   still counts and answers `PickRefused` at once when it does not. Called later than the click, each call works while the browser still counts it
   (a few seconds, its own rule) and answers "refused" (`false`, `PickRefused`) once it does not. `pickFiles` builds an `<input type="file">` in
   the view's document with `multiple` and `accept` as given; it answers `PickCancelled` on the input's `cancel` event, on a change with no file, and when the window closes before an answer.
+- **`clipboardFiles`** is for a Paste button, which has no key to hold and no paste event: it answers the files a paste would give now, by
+  the paste's rules (files alone; beside text only with `alsoWithText`), whatever has the focus, and needs no `FilePasteArea`. On a desktop
+  it reads through the paste's own reader (Windows' clipboard, macOS' pasteboard, GTK's clipboard), on no thread or lock of its own: a
+  clipboard another program holds (tried as a paste tries it) or that does not answer in 3 seconds (Linux) gives none, and a read that
+  fails is reported to `FlutterError.reportError` and gives none. In a browser it calls the view's window's `navigator.clipboard.read()`
+  before anything is awaited, so call it in the click; an `image/*` item is a `WindowFile` named `image.<subtype>` (`image.png`) with
+  its type and size and no path, a non-empty `text/plain` is text, and files copied in a file manager are not offered by the browser's
+  clipboard at all. No `navigator.clipboard` (a page that is not secure), a refusal (`NotAllowedError`) or a failed read gives none; it
+  never throws.
 - **`openLink`** takes `http`, `https` and `mailto`; anything else is an `ArgumentError`, thrown by the call itself. In a browser it clicks, in the
   view's document, a link with `target="_blank"` and `rel="noopener"` (a `mailto` link has no target). `true` means the click still counted and
   the tab was asked for; with `noopener` a browser answers the same whether it opened one or not, so nothing says it was seen to open.
@@ -823,8 +833,9 @@ final class TestDesktopFiles {
 - **Pastes on Linux.** Ctrl+V and Shift+Insert while the focus is inside a `FilePasteArea`, decided as on Windows. GTK's clipboard
   answers later, so the key is held: its targets are kept as the clipboard changes owner, a paste of text alone goes on to the field at
   once, and one that may carry files is read (never blocking GTK's thread) and then either gives the files or gives the field a paste
-  (`PasteTextIntent`); after 3 seconds with no answer the field gets the key's paste. Files are `x-special/gnome-copied-files` (a file
-  manager's copy or cut), else `text/uri-list`, by the drop's rules; else a picture: `image/png` as it is, else `image/bmp`,
+  (`PasteTextIntent`) when the modifiers have been let go, and otherwise the key itself, sent up from the focus as the focus tree sends
+  it, so a field with a handler of its own has it; after 3 seconds with no answer the field gets it so too. Files are
+  `x-special/gnome-copied-files` (a file manager's copy or cut), else `text/uri-list`, by the drop's rules; else a picture: `image/png` as it is, else `image/bmp`,
   `image/x-bmp`, `image/tiff`, `image/jpeg` or `image/gif` made into a PNG by GDK's pixbuf loaders in another isolate when it is read,
   as `image.png`, `image/png`, no path. Text is `UTF8_STRING`, `text/plain;charset=utf-8` or `text/plain`: with files, text
   that only names them (the macOS rule: every line the name, path or address of one) is theirs, and other text makes the paste the
@@ -923,7 +934,7 @@ final class AppNotice {                                           // value equal
   const AppNotice({required String id, required String title, String? body, bool silent = false});
 }                                                                 // the same id replaces the one shown
 abstract interface class AppNotifier {
-  factory AppNotifier({required String appName, String? appId}); // this platform's
+  factory AppNotifier({required String appName, String? appId, String? appIcon}); // this platform's; appIcon: Windows' alone
   ValueListenable<NotifyLeave> get leave;
   Future<NotifyLeave> ask();                                      // in the person's click
   Future<bool> show(AppNotice notice);                            // false: not shown, and `leave` or `lastProblem` says why
@@ -958,7 +969,9 @@ final class NotifyWhenAway {
   and no Start menu shortcut. Its application id is `appId` (1 to 128 letters, digits, dots, dashes and underscores; an `ArgumentError`
   otherwise), else `caney.` and those characters of `appName`: it depends on the name alone, so it is the same across runs, updates and
   moves of the program, and so is the person's choice for it. The first `show` registers it: the key
-  `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` with `DisplayName` = `appName` (one an installer wrote stays); Windows then
+  `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` with `DisplayName` = `appName` and, given `appIcon`, `IconUri` = that path
+  (each one an installer wrote stays, but an `IconUri` naming a file on a drive that is gone gives way: the program moved, or an update
+  has another folder); Windows then
   keeps its own record of the id, with the person's choice, under
   `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\<id>`. Both stay when the app ends: **`forget`
   removes both and the id's toasts** (for an uninstaller; a notifier that shows again registers again). Reading `leave` and `ask` write
@@ -967,8 +980,7 @@ final class NotifyWhenAway {
   replaces one toast; `withdraw` and `dispose` remove it from the notification history (`RemoveGroupedTagWithId`).
   - **An id used before.** An app that had shown toasts under the id through another package, with a Start menu shortcut of that id, was moved
     to caney (Arm64, a debug build): Windows kept its setting for the id (Enabled; one switched off was not tried), the shortcut stayed as it
-    was, the toasts came, and Windows' settings held one entry. caney writes no `IconUri`, so without a shortcut Windows has no icon
-    of the app to show.
+    was, the toasts came, and Windows' settings held one entry.
   - **A toast outlives the app.** One the app did not withdraw stays in the notification centre after the process ends, and nothing
     opens it then: no process hears its click, and caney registers no activator for the id to start one. So `dispose` the notifier
     before the app exits (its toasts go with it). A later run's `withdraw` takes away only what that run showed; its `show` of the same
