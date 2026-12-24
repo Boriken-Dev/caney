@@ -1,16 +1,15 @@
 #!/bin/bash
 # Checks drops, pastes and notices of the Linux test app (`app/`, built with `flutter build linux`) in a desktop of its own: a
 # headless sway with Xwayland, in a user, mount and network namespace, on a private D-Bus session bus (`dbus-run-session`) with a
-# stand-in notification server (`notify_linux_serve.dart`). A
-# virtual pointer and keyboard (`linux_native/input.c`) move, press and type, and a GTK program
-# (`linux_native/source.c`) offers files by drag and on the clipboard as another program does. The person's displays, clipboard
-# and session bus are never touched.
+# stand-in notification server (`notify_linux_serve.dart`). A virtual pointer and keyboard (`linux_native/input.c`) move, press
+# and type, and a GTK program (`linux_native/source.c`) offers files by drag and on the clipboard as another program does. The
+# person's displays, clipboard and session bus are never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|notices]
-#       [--apps "wayland x11"]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|notices|restart]
+#       [--apps "wayland x11"] [--debug-bundle DIR]
 #
-# Needs sway, Xwayland, jq, python3, dbus-run-session, unshare, wayland-scanner, cc, GTK 3's and xkbcommon's headers; the pinned Flutter's
-# Flutter is taken from `--flutter DIR` or PATH, for the notification server (`notify_linux_serve.dart`). Prints one line a check, then
+# Needs sway, Xwayland, jq, python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
+# (the pinned one) is taken from `--flutter DIR` or PATH, for the notification server. Prints one line a check, then
 # `DONE runs R passed P failed F`, and exits 0 only when nothing failed.
 set -u
 
@@ -19,6 +18,7 @@ root=$(cd "$here/../.." && pwd)
 stage=outer
 runs=1
 bundle=$here/app/build/linux/arm64/release/bundle
+debug_bundle=$here/app/build/linux/arm64/debug/bundle
 work=$root/build/check_linux
 only=
 flutter=
@@ -28,6 +28,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --runs) runs=$2; shift 2 ;;
     --bundle) bundle=$2; shift 2 ;;
+    --debug-bundle) debug_bundle=$2; shift 2 ;;
     --work) work=$2; shift 2 ;;
     --only) only=$2; shift 2 ;;
     --apps) apps=$2; shift 2 ;;
@@ -37,7 +38,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
-args=(--bundle "$bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps")
+args=(--bundle "$bundle" --debug-bundle "$debug_bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps")
 
 # ---------------------------------------------------------------------------------------------------------------- outer
 if [ "$stage" = outer ]; then
@@ -58,8 +59,11 @@ if [ "$stage" = outer ]; then
     (cd "$root" && "$flutter/bin/flutter" --no-version-check pub get --offline >/dev/null) ||
       { echo "flutter pub get in $root failed" >&2; exit 2; }
   fi
-  args=(--bundle "$bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps")
-  if [ ! -x "$bundle/caney_desktop_test" ]; then
+  args=(--bundle "$bundle" --debug-bundle "$debug_bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps")
+  if [ "$only" = restart ] && [ ! -x "$debug_bundle/caney_desktop_test" ]; then
+    echo "no debug app at $debug_bundle: flutter build linux --debug in $here/app" >&2
+    exit 2
+  elif [ "$only" != restart ] && [ ! -x "$bundle/caney_desktop_test" ]; then
     echo "no app at $bundle: flutter build linux in $here/app" >&2
     exit 2
   fi
@@ -199,7 +203,7 @@ layout_size() { # the layout's width and height in logical pixels
 pointer() { # pointer COMMAND: sends a command to the virtual pointer and keyboard and waits until the compositor has it
   echo "$*" >&7
   pointer_sent=$((pointer_sent + 1))
-  until_ok 5 test "$(grep -c '^ok' "$log/input.log")" -ge "$pointer_sent"
+  until_ok 5 eval '[ "$(grep -c "^ok" "$log/input.log")" -ge "$pointer_sent" ]'
 }
 move_to() { # move_to X Y, in the layout's logical pixels
   [ -z "$layout" ] && layout=$(layout_size)
@@ -262,6 +266,7 @@ point() {
       + ($w[1] + .top + (if $dy < 0 then .height + $dy else $dy end) | floor | tostring)'
 }
 
+both_windows() { { [ -n "${one_window:-}" ] || [ -n "$(window_rect "$second_title")" ]; } && [ -n "$(window_rect "$main_title")" ]; }
 start_app() { # start_app wayland|x11 [dart]: the app with its two windows
   backend=$1
   appdir=$work/app-$backend${2:+-$2}
@@ -277,8 +282,7 @@ start_app() { # start_app wayland|x11 [dart]: the app with its two windows
   env "${env[@]}" "$bundle/caney_desktop_test" >"$appdir/app.log" 2>&1 &
   app=$!
   pids+=("$app")
-  until_ok 30 test -s "$appdir/views.json" && until_ok 10 window_rect "caney files" >/dev/null &&
-    [ -n "$(window_rect 'caney files')" ] && [ -n "$(window_rect caney_desktop_test)" ]
+  until_ok 30 test -s "$appdir/views.json" && until_ok 15 both_windows
   local ok=$?
   if [ "$backend" = x11 ]; then
     settle caney_desktop_test 0 0
@@ -354,7 +358,7 @@ start_sources() {
     pids+=($!)
     exec {fd}>"$work/source-$on.in"
     source_fd[$on]=$fd
-    until_ok 10 grep -q shown "$work/source-$on.log" && until_ok 5 test -n "$(window_rect "caney-source-$on")" || return 1
+    until_ok 10 grep -q shown "$work/source-$on.log" && until_ok 5 eval '[ -n "$(window_rect "caney-source-$on")" ]' || return 1
     [ "$on" = x11 ] && settle "caney-source-$on" "${source_x[$on]}" "${source_y[$on]}"
   done
 }
@@ -368,7 +372,7 @@ offer() {
   before=$(grep -c '^offered' "$source_log")
   source_at=$(wc -l <"$source_log")
   echo "$*" >&"${source_fd[$on]}"
-  until_ok 5 test "$(grep -c '^offered' "$source_log")" -gt "$before"
+  until_ok 5 eval '[ "$(grep -c "^offered" "$source_log")" -gt "$before" ]'
 }
 source_said() { tail -n +"$((source_at + 1))" "$source_log"; }
 source_rect() { window_rect "caney-source-$source_on"; }
@@ -382,6 +386,17 @@ drag_to() {
   move_to "$sx" "$sy"
   sleep 0.1
   press
+  # A press the source did not see is made again: the first one after it was shown, now and then, and for a few seconds after a
+  # drag refused over an X11 window, which sway seems to hold on to meanwhile.
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    until_ok 1 eval 'source_said | grep -q "^pressed"' && break
+    release
+    sleep 1
+    move_to "$sx" "$sy"
+    sleep 0.1
+    press
+  done
   sleep 0.1
   local step
   for step in 1 2 3 4 5 6 7 8; do
@@ -498,7 +513,7 @@ drops() {
   drop "$(point "$m" inner 20 20)" "$s" text/uri-list="$files/one.uris"
   check "$t after that a drop on the main window is taken" given "$files/one.txt"
   ask open opened
-  until_ok 10 test -n "$(window_rect "$second_title")"
+  until_ok 10 eval '[ -n "$(window_rect "$second_title")" ]'
   [ "$backend" = x11 ] && settle "$second_title" 700 0
   sleep 1
   know_views
@@ -609,7 +624,7 @@ scale() {
   layout=
   sleep 1.5
   know_views
-  check "$t the main view's ratio" eval '[ "$(ratio_of "$m")" = "$( [ "$1" = x11 ] && echo 1.0 || echo 2.0)" ]'
+  check "$t the main view's ratio" eval '[ "$(ratio_of "$m")" = "$( [ "$backend" = x11 ] && echo 1.0 || echo 2.0)" ]'
   check "$t the pointer lands on the view's own point" hover "$m" inner 7 9
   drop "$(point "$m" inner 1 1)" wayland text/uri-list="$files/one.uris"
   check "$t a drop one pixel inside the inner area is the inner area's" heard_since "view $m inner dropped"
@@ -654,7 +669,13 @@ start_server() {
   exec {server_in}>"$work/server.in"
   until_ok 60 grep -q '^ready' "$server_log"
 }
-server_id() { grep "^notify [0-9]* notice $1\$" "$server_log" | tail -1 | cut -d' ' -f2; }
+server_lines() { grep -c "^notify [0-9]* notice $1\$" "$server_log"; }
+# server_id NAME COUNT: the server's id for the notice, once it has logged more than COUNT of them.
+server_id() {
+  local name=$1 count=$2
+  until_ok 5 eval '[ "$(server_lines "$name")" -gt "$count" ]'
+  grep "^notify [0-9]* notice $name\$" "$server_log" | tail -1 | cut -d' ' -f2
+}
 on_top() { [ "$(stacking | awk -F'|' '{print $NF}')" = "$1" ]; }
 
 # notices APP [dart]: a notice of the app is opened from the server while the main window is behind another program's window.
@@ -662,17 +683,20 @@ notices() {
   local t="$1 app, $([ "${2:-}" = dart ] && echo "main window made in Dart" || echo "the runner's main window"):"
   start_app "$1" ${2:-} || { fail "$t both windows drawn"; stop_app; return; }
   know_views
-  check "$t the main window is the view Dart made" eval '[ "${2:-}" != dart ] || [ "$m" != 0 ]'
+  local main_made=${2:-runner}
+  check "$t the main window is the view Dart made" eval '[ "$main_made" != dart ] || [ "$m" != 0 ]'
   if [ "${2:-}" = dart ]; then
     drop "$(point "$m" inner 20 20)" wayland text/uri-list="$files/one.uris"
     check "$t a file dropped on the main window is given there" eval 'given "$files/one.txt" && heard_since "view $m inner dropped"'
     drop "$(point "$v" inner 20 20)" wayland text/uri-list="$files/one.uris"
     check "$t a file dropped on the second window is given there" eval 'given "$files/one.txt" && heard_since "view $v inner dropped"'
   fi
+  local before_a
+  before_a=$(server_lines a)
   ask "notify a" "notice a shown"
   check "$t the notice is shown" heard_since "notice a shown true"
   local id
-  id=$(server_id a)
+  id=$(server_id a "$before_a")
   # Another program's window over the main one, with the focus.
   swaymsg '[title="^caney-source-wayland$"] move position 100 100, resize set 400 300, focus' >/dev/null
   sleep 0.5
@@ -702,8 +726,10 @@ notices() {
   say "$t the main window $(on_top "$main_title" && echo came || echo "did not come") forward and $(focused "$main_title" && echo had || echo "did not have") the focus (on top: $(stacking | awk -F'|' '{print $NF}'); focused: $focus)"
   if [ "$1" = wayland ]; then
     # The same without a token: what GTK does with no startup notification id of its own.
+    local before_b
+    before_b=$(server_lines b)
     ask "notify b" "notice b shown"
-    id=$(server_id b)
+    id=$(server_id b "$before_b")
     swaymsg '[title="^caney-source-wayland$"] focus' >/dev/null
     click 300 250
     sleep 0.5
@@ -730,6 +756,108 @@ notices() {
   fi
 }
 
+# attach: `flutter attach` to the debug app just started, its input on attach_fd.
+attach() {
+  local uri
+  until_ok 20 grep -q 'http://127.0.0.1:[0-9]*/' "$appdir/app.log" || return 1
+  uri=$(grep -o 'http://127.0.0.1:[0-9]*/[^ ]*' "$appdir/app.log" | tail -1)
+  rm -f "$appdir/attach.in"
+  mkfifo "$appdir/attach.in"
+  (cd "$here/app" && exec "$flutter/bin/flutter" --no-version-check attach -d linux --debug-url "$uri" \
+    <"$appdir/attach.in" >"$appdir/attach.log" 2>&1) &
+  attach_pid=$!
+  pids+=("$attach_pid")
+  exec {attach_fd}>"$appdir/attach.in"
+  until_ok 240 grep -q 'Flutter run key commands' "$appdir/attach.log"
+}
+detach() {
+  exec {attach_fd}>&-
+  until_ok 20 bash -c "! kill -0 $attach_pid" || kill "$attach_pid" 2>/dev/null
+  wait "$attach_pid" 2>/dev/null
+}
+# hot_restart: one hot restart, done once the app has reported its views again.
+hot_restart() {
+  local before
+  before=$(grep -c 'Restarted application' "$appdir/attach.log")
+  rm -f "$appdir/views.json"
+  echo R >&"$attach_fd"
+  until_ok 120 eval '[ "$(grep -c "Restarted application" "$appdir/attach.log")" -gt "$before" ]' &&
+    until_ok 30 test -s "$appdir/views.json" && app_alive
+}
+debug_app() { # debug_app APP [ENV...]: the debug app, attached
+  local release=$bundle ok
+  bundle=$debug_bundle
+  app_env="$*"
+  app_env=${app_env#"$1"}
+  start_app "$1"
+  ok=$?
+  bundle=$release
+  app_env=
+  [ $ok = 0 ] && attach
+}
+
+# restart APP: the debug app with its main window alone, hot restarted three times through `flutter attach`, then drops and
+# pastes; and with a second window made in Dart, to say whether Flutter's windowing survives a restart.
+restart() {
+  local t="$1 app, after three hot restarts:" n restarted=0
+  one_window=1
+  if ! debug_app "$1" CANEY_DESKTOP_WINDOWS=one; then
+    fail "$t flutter attach reaches the app"
+    one_window=
+    stop_app
+    return
+  fi
+  for n in 1 2 3; do hot_restart && restarted=$((restarted + 1)); done
+  one_window=
+  check "$t restarted three times, the window drawn again" eval '[ "$restarted" = 3 ]'
+  heard_at=0
+  sleep 1
+  [ "$backend" = x11 ] && settle "$main_title" 0 0
+  check "$t one main window, none of an earlier start" eval \
+    '[ "$(swaymsg -t get_tree | jq "[.. | objects | select(.name? == \"$main_title\")] | length")" = 1 ]'
+  ask report reported
+  m=$(view_of "$main_title")
+  mark
+  drop "$(point "$m" inner 20 20)" wayland text/uri-list="$files/one.uris"
+  check "$t a file dropped on the inner area is given there" eval 'given "$files/one.txt" && heard_since "view $m inner dropped"'
+  check "$t ... and the source was told copy" source_ended_ok
+  drop "$(point "$m" outer 4 4)" wayland text/uri-list="$files/one.uris"
+  check "$t a file dropped on the outer area is given there" eval 'given "$files/one.txt" && heard_since "view $m outer dropped"'
+  paste_from wayland x-special/gnome-copied-files="$files/copied"
+  paste_key "$m" ctrl
+  check "$t Ctrl+V gives the files" eval 'given "$files/one.txt" && heard_since "view $m pasted"'
+  paste_from wayland image/png="$files/picture.png"
+  paste_key "$m" shift
+  check "$t Shift+Insert gives a picture" heard_since "view $m pasted image.png image/png false"
+  stop_app
+  check "$t ends with exit code 0" eval '[ "$app_status" = 0 ]'
+  detach
+  rm -rf "$appdir-restarted"
+  mv "$appdir" "$appdir-restarted"
+
+  # Flutter's own windowing, with a window made in Dart.
+  if ! debug_app "$1"; then
+    fail "$1 app with two windows: flutter attach reaches the app"
+    stop_app
+    return
+  fi
+  hot_restart
+  sleep 1
+  swaymsg "[title=\"^$second_title\$\"] focus" >/dev/null
+  sleep 0.5
+  swaymsg "[title=\"^$main_title\$\"] focus" >/dev/null
+  sleep 1
+  if app_alive; then
+    say "$1 app with a second window made in Dart: a hot restart and a change of focus left it running"
+    stop_app
+  else
+    wait "$app" 2>/dev/null
+    say "$1 app with a second window made in Dart: a hot restart and a change of focus ended it (exit status $?, 139 is SIGSEGV)"
+    app=
+  fi
+  detach
+}
+
 case_set() { [ -z "$only" ] || [ "$only" = "$1" ]; }
 
 for backend in $apps; do
@@ -744,7 +872,7 @@ for backend in $apps; do
           pastes x11 wayland
           pastes x11 x11
           ask open opened
-          until_ok 10 test -n "$(window_rect "$second_title")"
+          until_ok 10 eval '[ -n "$(window_rect "$second_title")" ]'
           settle "$second_title" 700 0
           sleep 1
           know_views
@@ -777,5 +905,12 @@ for backend in $apps; do
     notices "$backend" dart
   fi
 done
+
+# The hot restarts are asked for alone (`--only restart`): they need the debug app (`flutter build linux --debug`) and Flutter's tool.
+if [ "$only" = restart ]; then
+  for backend in $apps; do
+    restart "$backend"
+  done
+fi
 
 echo END

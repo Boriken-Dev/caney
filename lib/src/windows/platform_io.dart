@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/widgets.dart';
 
+import '../files/linux_gtk.dart' show LinuxGtkCalls;
 import 'app_windows.dart';
 import 'seam.dart';
 
@@ -22,8 +23,12 @@ bool opensBesideStockView(String operatingSystem) =>
 /// Runs [app], which already has its windows.
 void startApp(Widget app) => runApp(app);
 
-/// A drop reaches an app through the platform, not through a document: nothing to guard.
-VoidCallback guardDrops() => () {};
+/// A drop reaches an app through the platform, not through a document: nothing to guard. On Linux what an earlier isolate of the
+/// process left in GTK (a hot restart) is let go first, so GTK calls none of its code.
+VoidCallback guardDrops() {
+  if (Platform.isLinux) LinuxGtkCalls.releaseEarlier();
+  return () {};
+}
 
 /// Whether this platform draws a main window the app makes itself.
 bool get nativeWindows =>

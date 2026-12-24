@@ -182,14 +182,21 @@ void _tick() {
 Future<void> runLinuxChecks(String folder) async {
   _folder = Directory(folder);
   _heard = File('$folder/heard.txt')..writeAsStringSync('');
+  // After a hot restart the commands already there are the earlier start's.
+  final commands = File('$folder/commands.txt');
+  _commandsRead = commands.existsSync() ? commands.readAsLinesSync().length : 0;
   logHover = true;
   while (panels.isEmpty) {
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
   _mainView = panels.keys.first;
   Timer.periodic(const Duration(milliseconds: 50), (_) => _tick());
-  _command('open');
-  while (panels.length < 2) {
+  // CANEY_DESKTOP_WINDOWS=one: the main window alone, for hot restarts (Flutter's Linux windows made in Dart do not survive one).
+  final windows = Platform.environment['CANEY_DESKTOP_WINDOWS'] == 'one'
+      ? 1
+      : 2;
+  if (windows == 2) _command('open');
+  while (panels.length < windows) {
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
   await Future<void>.delayed(const Duration(milliseconds: 500));

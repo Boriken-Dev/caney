@@ -9,9 +9,11 @@ import 'linux_files.dart';
 // come on GTK's thread; where Flutter runs Dart there (its default on Linux), they reach this isolate's callables at once.
 //
 // Every signal handler is connected with g_signal_connect_object to one GtkInvisible of this isolate (the anchor), which also
-// asks for the clipboard. As the isolate ends (a hot restart) a NativeFinalizer destroys the anchor, and GLib disconnects each of
-// those handlers with it, so no view or clipboard calls code that is gone. A view keeps caney's mark, and the next isolate takes
-// it again.
+// asks for the clipboard; destroying the anchor disconnects each of them. An isolate that ends (a hot restart) leaves its anchor:
+// GTK runs no finalizer of it in time. So the anchor's address is kept in a cell on GDK's default display, which a GLib weak
+// pointer clears when the anchor goes, and the next isolate destroys the one it finds there before anything of GTK may call a
+// handler of the ended isolate: `WindowsHost` asks for that as the app starts. A view keeps caney's mark, and the next isolate
+// takes it again.
 
 final _process = DynamicLibrary.process();
 
@@ -167,9 +169,19 @@ final _widgetRealize = _process
     .lookupFunction<Void Function(_Ptr), void Function(_Ptr)>(
       'gtk_widget_realize',
     );
-final _widgetDestroy = _process.lookup<NativeFinalizerFunction>(
-  'gtk_widget_destroy',
-);
+final _widgetDestroy = _process
+    .lookupFunction<Void Function(_Ptr), void Function(_Ptr)>(
+      'gtk_widget_destroy',
+    );
+final _displayDefault = _process
+    .lookupFunction<_Ptr Function(), _Ptr Function()>(
+      'gdk_display_get_default',
+    );
+final _addWeakPointer = _process
+    .lookupFunction<
+      Void Function(_Ptr, Pointer<_Ptr>),
+      void Function(_Ptr, Pointer<_Ptr>)
+    >('g_object_add_weak_pointer');
 final _clipboardGet = _process
     .lookupFunction<_Ptr Function(_Ptr), _Ptr Function(_Ptr)>(
       'gtk_clipboard_get',
@@ -254,11 +266,34 @@ typedef _OwnerChangeN = Void Function(_Ptr, _Ptr, _Ptr);
 
 typedef _Request = ({String target, void Function(_Ptr? selection) answer});
 
+const _anchorKey = 'caney-anchor';
+
+// The process's cell that holds the anchor of the isolate that made it last, on GDK's default display; null when there is no
+// display, or none yet and [make] is false.
+Pointer<_Ptr>? _anchorCell({required bool make}) {
+  final display = _displayDefault();
+  if (display == nullptr) return null;
+  return _withString(_anchorKey, (key) {
+    final cell = _getData(display, key).cast<_Ptr>();
+    if (cell != nullptr || !make) return cell == nullptr ? null : cell;
+    // Never freed: it outlives every isolate of the process.
+    final made = _gMalloc(sizeOf<_Ptr>()).cast<_Ptr>()..value = nullptr;
+    _setData(display, key, made.cast());
+    return made;
+  });
+}
+
 /// GTK's calls over `dart:ffi`, in this isolate.
-final class LinuxGtkCalls implements LinuxGtk, Finalizable {
+final class LinuxGtkCalls implements LinuxGtk {
   LinuxGtkCalls() : _anchor = _invisibleNew() {
+    releaseEarlier();
+    _own = _anchor.address;
+    final cell = _anchorCell(make: true);
+    if (cell != null) {
+      cell.value = _anchor;
+      _addWeakPointer(_anchor, cell);
+    }
     _widgetRealize(_anchor);
-    NativeFinalizer(_widgetDestroy).attach(this, _anchor);
     _connect(
       _anchor,
       'selection-received',
@@ -268,6 +303,22 @@ final class LinuxGtkCalls implements LinuxGtk, Finalizable {
 
   /// Whether this process is a Flutter Linux app, whose GTK the drops and pastes use.
   static bool get inApp => _flViewType != null;
+
+  /// Destroys the anchor an earlier isolate of this process left (a hot restart), with every handler of its; nothing when
+  /// there is none. Call it on GTK's thread.
+  static void releaseEarlier() {
+    if (!inApp || _mainContextIsOwner(_mainContextDefault()) == 0) return;
+    final cell = _anchorCell(make: false);
+    if (cell == null) return;
+    final earlier = cell.value;
+    // The weak pointer clears the cell as the anchor is disposed.
+    if (earlier != nullptr && earlier.address != _own) {
+      _widgetDestroy(earlier);
+    }
+  }
+
+  // This isolate's anchor, which no call of its own destroys.
+  static int? _own;
 
   final _Ptr _anchor;
   final _views = <int, ({LinuxDragEvents events, List<int> handlers})>{};
