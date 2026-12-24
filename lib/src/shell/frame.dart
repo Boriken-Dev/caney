@@ -211,6 +211,9 @@ class ShellFrame extends StatefulWidget {
   static Key panelDividerKey(PanelSlot slot) =>
       ValueKey('${slot.name} panel divider');
 
+  /// The key of the bar shown on a phone, for a test to find it and its entries; the selected one says so in its semantics.
+  static const Key phoneBarKey = ValueKey('shell phone bar');
+
   /// What the frame above [context] does.
   static ShellFrameControl of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<_FrameScope>();
@@ -1078,6 +1081,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     return _region(
       10,
       PhoneBar(
+        key: ShellFrame.phoneBarKey,
         sections: bar,
         selected: shown,
         onSelect: select,

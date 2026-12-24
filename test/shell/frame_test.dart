@@ -122,6 +122,37 @@ void main() {
       expect(find.text('More'), findsOneWidget);
     });
 
+    testWidgets('the phone bar is found by its key, its entry by semantics', (
+      tester,
+    ) async {
+      await at(tester, 700);
+      expect(find.byKey(ShellFrame.phoneBarKey), findsNothing);
+      await at(tester, 390);
+      final bar = find.byKey(ShellFrame.phoneBarKey);
+      expect(bar, findsOneWidget);
+      void expectSelected(String selected) {
+        for (final label in ['Section a', 'Section b', 'More']) {
+          expect(
+            tester.getSemantics(
+              find.descendant(of: bar, matching: find.text(label)),
+            ),
+            isSemantics(label: label, isSelected: label == selected),
+            reason: label,
+          );
+        }
+      }
+
+      expectSelected('Section a');
+      await tester.tap(
+        find.descendant(of: bar, matching: find.text('Section b')),
+      );
+      await tester.pumpAndSettle();
+      expectSelected('Section b');
+      ShellFrame.of(tester.element(find.byType(Counter).first)).select('e');
+      await tester.pumpAndSettle();
+      expectSelected('More');
+    });
+
     testWidgets(
       '600, 600, 840: phone bar, icon rail, labelled rail, never a drawer',
       (tester) async {
