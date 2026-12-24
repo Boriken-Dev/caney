@@ -97,6 +97,8 @@ final class InstanceLink {
       await link.close();
       throw TimeoutException('the other end did not answer', timeout);
     }
+    // In a later turn, once the caller has its link and listens to what it wants of it.
+    Timer.run(() => link._introduce(true));
     return link;
   }
 
@@ -112,6 +114,9 @@ final class InstanceLink {
   late final StreamSubscription<Uint8List> _listen;
   Object? _channelError;
   final _heard = Completer<InstanceInfo>();
+
+  // True once connect has given the link to the app; false when the link ended before.
+  final _introduced = Completer<bool>();
   final _ended = Completer<String>();
   String? _why;
   final _waiting = Queue<MuxStream>();
@@ -202,7 +207,8 @@ final class InstanceLink {
   Future<HandOverFate> fateOf(String id) =>
       _askFate(() => _mux.open(_fateProtocol), _word(id, 'id'));
 
-  /// The hand-overs the other end offers. While nobody listens every offer is refused. Done when the link ended.
+  /// The hand-overs the other end offers. While nobody listens every offer is refused: listen as soon as [connect] has answered,
+  /// before anything else is awaited, and one the other end offered at once is not missed. Done when the link ended.
   Stream<HandOverOffer> get offers => _offers.stream;
 
   static Uint8List _word(String text, String name) {
@@ -234,14 +240,16 @@ final class InstanceLink {
       } else if (stream.protocol == _helloProtocol && !_heard.isCompleted) {
         unawaited(_hear(stream));
       } else {
-        _serveOwn(stream);
+        unawaited(_serveOwn(stream));
       }
     }
     _lose(_mux.ended == 'protocol' ? 'protocol' : 'silent');
   }
 
-  // One of caney's own streams other than the hello; one it does not know is refused.
-  void _serveOwn(MuxStream stream) {
+  // One of caney's own streams other than the hello; one it does not know is refused. The other end may send it together with its
+  // hello, before the app here has its link.
+  Future<void> _serveOwn(MuxStream stream) async {
+    if (!await _introduced.future) return stream.close();
     switch (stream.protocol) {
       case _handOverProtocol:
         unawaited(
@@ -287,6 +295,10 @@ final class InstanceLink {
     }
   }
 
+  void _introduce(bool given) {
+    if (!_introduced.isCompleted) _introduced.complete(given);
+  }
+
   void _wake() {
     final arrived = _arrived;
     _arrived = Completer();
@@ -314,6 +326,7 @@ final class InstanceLink {
       // Nobody but connect awaits it.
       unawaited(_heard.future.then<void>((_) {}, onError: (Object _) {}));
     }
+    _introduce(false);
     _ended.complete(why);
     unawaited(_offers.close());
     _wake();

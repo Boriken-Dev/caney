@@ -1323,7 +1323,8 @@ final class CallFailure; final class StateCodec<S, U>; final class StatePublishe
 - **The timeout** runs until *ready*; then the offer is withdrawn (`HandOverWithdrawn`) and a `take` that comes later is false. After *go*
   the sender waits for *have* or the end of the link, however long `start` takes. A `start` that throws is a refusal (`HandOverRefused`,
   words of caney's, not the error's), the sender keeps it, and `take` throws the error. `refuse(why)` gives the sender `why` (cabuya's
-  close text, at most 256 bytes); no listener on `offers` refuses.
+  close text, at most 256 bytes); no listener on `offers` refuses. Listen as soon as `connect` has answered, before anything else is awaited:
+  what the other end offered at once has waited until then, and no longer.
 - **A hand-over has an id of its own** (1 to 256 bytes; make it random). The receiver remembers, in memory and by its own `me.id`, the last
   256 ids it took or did not take. The same id offered again is the same hand-over: one taken is answered taken without a second offer, one
   open (on this link or another) is waited for and then answered so, and one not taken is offered again. A second `handOver` of an id under

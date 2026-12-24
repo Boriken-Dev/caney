@@ -160,6 +160,42 @@ final class _Pair {
 Future<HandOverOffer> _nextOffer(InstanceLink link) => link.offers.first;
 
 void main() {
+  test('a hand-over that arrives together with the greeting waits for the app that listens as soon as it is linked', () async {
+    final wire = _Wire();
+    unawaited(wire.ab.hold((_) => true));
+    final linked = InstanceLink.connect(
+      wire.b,
+      me: const InstanceInfo(id: 'early-receiver', name: 'Receiver'),
+      side: LinkSide.second,
+    );
+    var started = 0;
+    final served = () async {
+      final link = await linked;
+      link.offers.listen((offer) async {
+        expect(offer.from.id, 'early-sender');
+        await offer.take(() async => started++);
+      });
+      return link;
+    }();
+    final sender = await InstanceLink.connect(
+      wire.a,
+      me: const InstanceInfo(id: 'early-sender', name: 'Sender'),
+      side: LinkSide.first,
+    );
+    final result = sender.handOver('early', 'page', _bytes('what'));
+    final fate = sender.fateOf('never offered');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    wire.ab.release();
+    await served;
+    expect(
+      await result.timeout(const Duration(seconds: 5)),
+      isA<HandOverTaken>(),
+    );
+    expect(started, 1);
+    expect(await fate, HandOverFate.forgotten);
+    wire.cut();
+  });
+
   group('a link that ends', () {
     test(
       'before ready: the sender keeps it, take is false, start never runs',
