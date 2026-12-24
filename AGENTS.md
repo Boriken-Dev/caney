@@ -71,6 +71,10 @@ class MainWindow { const MainWindow({required Size size, required String title, 
 - On Linux the stock runner serves both: the engine starts when the runner's `FlView` is realized, and with `run(mainWindow:)` that
   view draws no frame, so the runner's window, shown at the first frame, is never shown and the main window is the one Dart made
   (closing it ends the app with exit code 0). No change to the runner is needed. Seen in `tool/desktop_test/check_linux.sh`.
+- **On X11, Flutter's engine drawing with OpenGL ended the app as a second window opened** (`BadAccess` from GLX) on each virtual X server
+  tried: 5 of 5 starts under Xvnc on x86-64 (Mesa 25.2, software drawing), and under Xwayland in a headless sway. One window ran there,
+  and two ran with the engine's software renderer (`FLUTTER_LINUX_RENDERER=software`, with Impeller off in a release runner, as
+  `tool/desktop_test/app/linux/runner/my_application.cc` does). Not tried: an X server with a graphics card. On Wayland two windows run.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
@@ -1013,7 +1017,8 @@ final class NotifyWhenAway {
     previous `uint32` id or allocates a new one, whether `ActivationToken` is emitted before `ActionInvoked`, and whether the daemon
     restarts; on `NameOwnerChanged` for `org.freedesktop.Notifications`, tracked server ids and cached capabilities are dropped.
   - `ActionInvoked` for an active notice brings the main window (the view chosen by `mainViewWindow`, matched against `FlView` inside
-    `gtk_window_list_toplevels` over GTK 3 `dart:ffi`) forward with `gtk_window_present_with_time` (calling
+    `gtk_window_list_toplevels` over GTK 3 `dart:ffi`) forward with `gtk_window_present_with_time`, on X11 with the X server's own time
+    (`gdk_x11_get_server_time`: with none GNOME leaves the window behind and says it "is ready") (calling
     `gdk_wayland_display_set_startup_notification_id` first when the symbol is present, the display is Wayland, and an
     `ActivationToken` arrived), then emits the id on `opened` once, then calls `CloseNotification` (with `noAutoStart`). If the
     window cannot be brought forward (Dart kept off GTK's thread by the runner is one case), the id is still given. `NotificationClosed` forgets the notice; signals for unknown, closed,
@@ -1087,8 +1092,11 @@ final class NotifyWhenAway {
   compositor's own `xdg_activation_v1` token (asked by a GTK program in a click) as `ActivationToken`, and the main window came forward
   with the focus; with no token it stayed behind and the other window kept the focus. On X11 it came forward with the focus without one.
   The sway of the check focuses a window that asks to be activated (`focus_on_window_activation focus`; sway's own default only marks
-  it urgent), so whether a desktop brings it forward is the desktop's rule. Not seen: GNOME, KDE, a real notification daemon, a
-  person's click, x86-64.
+  it urgent), so whether a desktop brings it forward is the desktop's rule.
+- Seen on GNOME 40 (Rocky 9.8, x86-64, a virtual machine), whose shell is the notification server, with a pointer and keys made by a
+  program: on X11 (`tool/desktop_test/check_gnome.sh`) a click on the banner gave the id and brought the main window forward with the
+  focus. On Wayland it gave the id, but this GNOME sends no `ActivationToken`, so the window stayed behind and GNOME said it "is ready".
+  On both, files dragged and copied from GNOME's file manager reached both windows. Not seen: KDE, a newer GNOME, a person's click.
 
 ## The web
 

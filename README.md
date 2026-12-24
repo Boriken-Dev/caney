@@ -357,6 +357,8 @@ the debug app and checks it again; the general pasteboard is left alone, and not
 On Linux, `sh tool/desktop_test/check_linux.sh --flutter <flutter root>` builds the native helpers of `tool/desktop_test/linux_native` and runs the
 app's (`flutter build linux`) drops, pastes and notices in a headless sway with Xwayland, in a namespace of its own and on a private
 D-Bus session bus, on Wayland and X11 (`--runs 10` for ten runs); it uses no display, bus or input of the person's.
+`bash tool/desktop_test/check_gnome.sh` runs the same app on GNOME Shell over an Xvnc display of its own: files dragged and copied from
+GNOME's file manager, and a click on the banner GNOME draws for a notice.
 `tool/desktop_test/notify_linux_bus_test.dart` runs Linux notices against a stand-in `org.freedesktop.Notifications` server inside a
 private `dbus-run-session` (`tool/desktop_test/dbus_session.conf`).
 
