@@ -12,7 +12,7 @@
 // the calls that open and close windows from the page's code (`run` with a user gesture), and the pixels read back by drawing a
 // window's own `<video>` on a canvas of that window.
 //
-// Measured on Windows 11 (Arm64), headless, twice each with all 14 cases passing: Chrome 159, Edge 159 and Firefox 162.0. Safari is not
+// Measured on Windows 11 (Arm64), headless, twice each with all 15 cases passing: Chrome 159, Edge 159 and Firefox 162.0. Safari is not
 // driven here: it has no `captureStream`, so its element would move as Firefox's does, and that is not measured.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
@@ -105,6 +105,10 @@ const HELPER = `(() => {
   const v = window.playbackVideo;
   const pb = window.pb = { downs: 0, total: 0, last: 0, next: 0 };
   v.addEventListener('pointerdown', () => { pb.downs++; });
+  // The streams captured from the element from now on, and how many of them still have a live track.
+  const capture = HTMLMediaElement.prototype.captureStream; pb.streams = [];
+  if (capture) HTMLMediaElement.prototype.captureStream = function () { const s = capture.call(this); if (this === v) pb.streams.push(s); return s; };
+  pb.live = () => pb.streams.filter((s) => s.getTracks().some((t) => t.readyState === 'live')).length;
   pb.record = async (seconds, fps) => {
     const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
     const g = canvas.getContext('2d');
@@ -388,6 +392,19 @@ try {
     await playsOn();
   });
 
+  await check("sources changed again and again: no captured stream but the one shown keeps a live track", async () => {
+    for (let i = 0; i < 4; i++) {
+      await opener.run("pb.file()");
+      expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+      await sleep(300);
+    }
+    const made = await opener.run("pb.streams.length");
+    if (chromium) expect(made >= 4, `only ${made} streams were captured: nothing to tell`);
+    const live = await opener.run("pb.live()");
+    expect(live <= 1, `${live} of ${made} streams have a live track`);
+    await playsOn();
+  });
+
   await check(chromium ? "a source Chromium cannot capture (another origin, no CORS) restarts: resume once a move, with the place and playing" : "a source of another origin without CORS moves on with no restart", async () => {
     await opener.run(`pb.file(${JSON.stringify(`${otherOrigin}/film.webm`)})`);
     expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
@@ -419,6 +436,18 @@ try {
       await inPageSurface();
       await sleep(500);
       expect(!(await read()).paused, "paused after coming back");
+      // The app gives another film while the browser loads the moved element again: the old film's place is not the new one's. (The new
+      // one can be captured, so the element goes back to the page, and that move loads the new film again from its own place.)
+      await waitFor("the film to be past 2 s", async () => { const { t } = await read(); return t > 2 && t < 4; });
+      await opener.run("playbackVideo.addEventListener('emptied', () => pb.file(), { once: true })");
+      window = await openWindow();
+      await waitFor("the other film", () => opener.run("playbackVideo.currentSrc.startsWith('blob:') && playbackVideo.readyState > 1"));
+      await sleep(1000);
+      const later = (await state()).resumes.slice(resumesBefore + 2);
+      expect(later.every((each) => each.at < 1), `resume was given the replaced film's place: ${JSON.stringify(later)}`);
+      await closedByApp();
+      await waitFor("the window to close", async () => !(await pageIds()).includes(window.id));
+      await inPageSurface();
     } else {
       await waitFor("the element in the window", () => window.page.run("document.querySelector('video') === window.opener.playbackVideo"));
       await playsOn();
@@ -481,6 +510,11 @@ try {
     expect(now.inHome, "not back in its place");
     expect(await opener.run("document.querySelectorAll('[data-caney=picture-holder] video').length") === 0, "a video is left in the holder");
     expect(await placeholders("page") === 1, "the page's surface does not show its placeholder");
+    await opener.run("pb.file()");
+    expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+    await sleep(500);
+    const live = await opener.run("pb.live()");
+    expect(live === 0, `${live} captured streams have a live track after dispose`);
   });
 
   await check("no console error in the page or its windows", async () => {

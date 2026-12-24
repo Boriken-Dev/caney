@@ -106,6 +106,19 @@ web.HTMLElement _holder() {
 
 web.HTMLElement? _held;
 
+final JSFunction _stopTrack = ((
+  web.MediaStreamTrackEvent event,
+) => event.track.stop()).toJS;
+
+/// Ends a captured [stream] nothing shows any more. Chrome 159 and Edge 159 give every stream an element was ever captured into new
+/// live tracks at each new source, so those are stopped as they come.
+void _retire(web.MediaStream stream) {
+  stream.addEventListener('addtrack', _stopTrack);
+  for (final track in stream.getTracks().toDart) {
+    track.stop();
+  }
+}
+
 /// One surface's place: the `<div>` its platform view made, and the muted copy of the captured stream shown in it.
 final class _Slot {
   web.HTMLElement? div;
@@ -157,6 +170,7 @@ final class WebElementStage implements ElementStage {
   web.MediaStream? _stream;
   bool _capturable = true;
   PictureRestart? _restart;
+  String _restartSource = '';
   bool _disposed = false;
 
   late final JSFunction _onEvent = ((web.Event event) {
@@ -307,6 +321,8 @@ final class WebElementStage implements ElementStage {
   }
 
   bool _alive(web.Document? document) {
+    // A closed window says so itself; kept here it would hold its document in memory.
+    _dead.removeWhere((each) => each.closed);
     final window = document?.defaultView;
     if (window == null || window.closed) return false;
     return !_dead.any((each) => _same(each, window));
@@ -371,10 +387,13 @@ final class WebElementStage implements ElementStage {
         before >= web.HTMLMediaElement.HAVE_METADATA &&
         _element.readyState == web.HTMLMediaElement.HAVE_NOTHING) {
       // A move during the reload of an earlier one keeps the earlier place: the element is at 0 then.
-      _restart ??= PictureRestart(
-        at: Duration(microseconds: (at * 1e6).round()),
-        playing: playing,
-      );
+      if (_restart == null) {
+        _restart = PictureRestart(
+          at: Duration(microseconds: (at * 1e6).round()),
+          playing: playing,
+        );
+        _restartSource = _element.currentSrc;
+      }
       _move.value = PictureMove.restarts;
     }
   }
@@ -384,6 +403,8 @@ final class WebElementStage implements ElementStage {
     final restart = _restart;
     if (restart == null) return;
     _restart = null;
+    // The app gave the element another source meanwhile: the place was in the one before.
+    if (_element.currentSrc != _restartSource) return;
     final resume = _resume;
     if (resume != null) {
       unawaited(
@@ -416,6 +437,7 @@ final class WebElementStage implements ElementStage {
     }
     final listener = ((web.Event _) {
       _dead.add(window);
+      _pagehides.removeWhere((each) => _same(each.$1, window));
       if (_same(_element.ownerDocument, window.document)) _toHolder();
       for (final slot in _slots.values) {
         if (_same(slot.copy?.ownerDocument, window.document)) _dropCopy(slot);
@@ -462,9 +484,7 @@ final class WebElementStage implements ElementStage {
     try {
       // The stream kept is made when a window first shows the element; this one only answers the question.
       final test = element.callMethod<web.MediaStream>('captureStream'.toJS);
-      for (final track in test.getTracks().toDart) {
-        track.stop();
-      }
+      _retire(test);
       _setCapturable(true);
     } on Object {
       _setCapturable(false);
@@ -494,6 +514,7 @@ final class WebElementStage implements ElementStage {
       ..playsInline = true
       ..setAttribute('data-caney', 'picture-copy');
     slot.copy = copy;
+    _watchPagehide(div.ownerDocument);
     div.append(copy);
     copy.srcObject = _picture();
     copy.addEventListener('resize', _onEvent);
@@ -598,9 +619,7 @@ final class WebElementStage implements ElementStage {
       stream
         ..removeEventListener('addtrack', _onTracks)
         ..removeEventListener('removetrack', _onTracks);
-      for (final track in stream.getTracks().toDart) {
-        track.stop();
-      }
+      _retire(stream);
     }
     final home = _homeParent;
     if (home != null && home.isConnected) {
