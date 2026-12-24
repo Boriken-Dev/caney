@@ -289,7 +289,8 @@ start_app() { # start_app wayland|x11 [dart]: the app with its two windows; star
 start_once() {
   backend=$1
   appdir=$work/app-$backend${2:+-$2}
-  rm -rf "$appdir"
+  # What an earlier start left is kept beside it.
+  [ -d "$appdir" ] && mv "$appdir" "$appdir-earlier-$(ls "$work" | grep -c earlier)"
   mkdir -p "$appdir"
   : >"$appdir/commands.txt"
   heard_at=0

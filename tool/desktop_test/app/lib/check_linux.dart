@@ -33,8 +33,9 @@ int? get _secondView => _second == null
     ? null
     : panels.keys.where((view) => view != _mainView).firstOrNull;
 
+// Not flushed to the disk: the driver reads what was written at once, and a busy disk would hold the app up.
 void _write(String line) =>
-    _heard.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+    _heard.writeAsStringSync('$line\n', mode: FileMode.append);
 
 void _say(List<WindowFile> files) {
   for (final file in files) {
@@ -75,7 +76,7 @@ void _report() {
       },
   ];
   final file = File('${_folder.path}/views.json.part');
-  file.writeAsStringSync(jsonEncode(views), flush: true);
+  file.writeAsStringSync(jsonEncode(views));
   file.renameSync('${_folder.path}/views.json');
 }
 
