@@ -226,4 +226,71 @@ void main() {
       expect(field.text.text, isEmpty);
     },
   );
+
+  // Text beside a picture: the area takes neither, so the held key is the field's after all.
+  Future<({TextEditingController text, FocusNode focus, List<String> log})>
+  heldForTheField(WidgetTester tester, _LaterClipboard later) {
+    files.dispose();
+    addTearDown(() => desktopFilesForTesting = null);
+    desktopFilesForTesting = DesktopFiles(
+      drops: _Drops(),
+      clipboard: later,
+      say: (_) {},
+    );
+    later.next = (hasText: true, hasFiles: true, files: const []);
+    return pumpField(tester);
+  }
+
+  testWidgets(
+    'a held key that is the field\'s after all goes to its own handler while the modifiers are down',
+    (tester) async {
+      final later = _LaterClipboard();
+      final field = await heldForTheField(tester, later);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyV);
+      expect(field.text.text, isEmpty);
+      later.answer();
+      await tester.pump();
+      expect(field.text.text, 'own');
+      expect(field.log, isEmpty);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(field.text.text, 'own');
+    },
+  );
+
+  testWidgets(
+    'and with the modifiers let go no handler takes it for the letter alone: the field pastes',
+    (tester) async {
+      final later = _LaterClipboard();
+      final field = await heldForTheField(tester, later);
+      final letters = <LogicalKeyboardKey>[];
+      final own = field.focus.onKeyEvent!;
+      field.focus.onKeyEvent = (node, event) {
+        letters.add(event.logicalKey);
+        return own(node, event);
+      };
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => switch (call.method) {
+          'Clipboard.getData' => {'text': 'pasted'},
+          'Clipboard.hasStrings' => {'value': true},
+          _ => null,
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await ctrlV(tester);
+      letters.clear();
+      later.answer();
+      await tester.pump();
+      await tester.pump();
+      expect(letters, isEmpty);
+      expect(field.text.text, 'pasted');
+    },
+  );
 }

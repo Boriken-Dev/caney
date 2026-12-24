@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 import 'dart:ui' show Offset, VoidCallback;
 
+import 'package:flutter/services.dart' show KeyEvent;
 import 'package:web/web.dart' as web;
 
 import '../web/view_document_web.dart';
@@ -202,7 +203,7 @@ VoidCallback listenFilePastes(
   required int Function() depth,
   required bool alsoWithText,
   required void Function(List<WindowFile> files) onFiles,
-  required VoidCallback Function() holdKey,
+  required VoidCallback Function(KeyEvent event) holdKey,
 }) {
   final hub = _hubOf(_documentOf(viewId));
   final place = (

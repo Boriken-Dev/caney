@@ -87,7 +87,7 @@ typedef _PastePlace = ({
   int Function() depth,
   bool alsoWithText,
   void Function(List<WindowFile> files) onFiles,
-  VoidCallback Function() holdKey,
+  VoidCallback Function(KeyEvent event) holdKey,
 });
 
 /// The files at [paths], each with its size read now.
@@ -169,7 +169,7 @@ final class DesktopFiles {
     required int Function() depth,
     required bool alsoWithText,
     required void Function(List<WindowFile> files) onFiles,
-    required VoidCallback Function() holdKey,
+    required VoidCallback Function(KeyEvent event) holdKey,
   }) {
     final place = (
       focused: focused,
@@ -206,7 +206,7 @@ final class DesktopFiles {
     if (clipboard case final LaterClipboardReader later) {
       if (_reading || !later.mayHoldFiles) return false;
       _reading = true;
-      _pasteLater(later, place, place.holdKey());
+      _pasteLater(later, place, place.holdKey(event));
       return true;
     }
     final ClipContents? clip;

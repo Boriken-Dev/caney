@@ -1,6 +1,8 @@
 import 'dart:io' show Platform;
 import 'dart:ui' show Offset, VoidCallback;
 
+import 'package:flutter/services.dart' show KeyEvent;
+
 import 'clipboard.dart';
 import 'desktop_hub.dart';
 import 'linux_files.dart';
@@ -86,7 +88,7 @@ VoidCallback listenFilePastes(
   required int Function() depth,
   required bool alsoWithText,
   required void Function(List<WindowFile> files) onFiles,
-  required VoidCallback Function() holdKey,
+  required VoidCallback Function(KeyEvent event) holdKey,
 }) =>
     _windows?.listenPastes(
       focused: focused,

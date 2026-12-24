@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show HitTestResult;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
 import 'listen_io.dart' if (dart.library.js_interop) 'listen_web.dart';
@@ -196,9 +198,10 @@ class _FilePasteAreaState extends State<FilePasteArea> {
     );
   }
 
-  // What has the focus as the key is held pastes later, as the key would have made it, if it has the focus still.
-  static VoidCallback _holdKey() {
+  // The key [event] is held; the answer gives it, late, to what has the focus, if that has it still.
+  static VoidCallback _holdKey(KeyEvent event) {
     final node = FocusManager.instance.primaryFocus;
+    final held = _modifiers();
     return () {
       final context = node?.context;
       if (node == null ||
@@ -207,11 +210,29 @@ class _FilePasteAreaState extends State<FilePasteArea> {
           !context.mounted) {
         return;
       }
+      // On its way up as the focus tree would send it. A handler asks the keyboard for the modifiers: with them let go it would
+      // take the key for the letter alone, so then the field is told to paste.
+      if (listEquals(_modifiers(), held)) {
+        for (final each in [node, ...node.ancestors]) {
+          final result = each.onKeyEvent?.call(each, event);
+          if (result != null && result != KeyEventResult.ignored) return;
+        }
+      }
       Actions.maybeInvoke(
         context,
         const PasteTextIntent(SelectionChangedCause.keyboard),
       );
     };
+  }
+
+  static List<bool> _modifiers() {
+    final keys = HardwareKeyboard.instance;
+    return [
+      keys.isControlPressed,
+      keys.isShiftPressed,
+      keys.isAltPressed,
+      keys.isMetaPressed,
+    ];
   }
 
   @override
