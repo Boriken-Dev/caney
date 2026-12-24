@@ -363,34 +363,41 @@ Future<void> runNotifyChecks(
         'forget takes IconUri away with the key',
         _keyValue(appIdKey(appId), 'IconUri') == null,
       );
-      // An installer's values stay.
-      const installers = r'C:\Program Files\caney test\installer.png';
-      Process.runSync('reg', [
-        'add',
-        'HKCU\\${appIdKey(appId)}',
-        '/v',
-        'IconUri',
-        '/t',
-        'REG_SZ',
-        '/d',
-        installers,
-        '/f',
-      ]);
-      final again = WindowsNotifier(
-        Win32Toasts.instance,
-        appName: 'caney test',
-        appId: appId,
-        appIcon: icon,
-      );
-      final shown = await again.show(
-        const AppNotice(id: 'installer', title: 'caney test', silent: true),
-      );
-      _check(
-        'an IconUri an installer wrote stays',
-        shown && _keyValue(appIdKey(appId), 'IconUri') == installers,
-        '$shown ${again.lastProblem} ${_keyValue(appIdKey(appId), 'IconUri')}',
-      );
-      again.dispose();
+      // An installer's icon stays while its file is there, and gives way once it is gone.
+      final installers = Platform.resolvedExecutable;
+      const gone = r'C:\Program Files\caney test\gone.png';
+      for (final (there, expected, name) in [
+        (installers, installers, 'an IconUri an installer wrote stays'),
+        (gone, icon, 'one whose file is gone gives way to the app\'s'),
+      ]) {
+        Process.runSync('reg', [
+          'add',
+          'HKCU\\${appIdKey(appId)}',
+          '/v',
+          'IconUri',
+          '/t',
+          'REG_SZ',
+          '/d',
+          there,
+          '/f',
+        ]);
+        final again = WindowsNotifier(
+          Win32Toasts.instance,
+          appName: 'caney test',
+          appId: appId,
+          appIcon: icon,
+        );
+        final shown = await again.show(
+          const AppNotice(id: 'installer', title: 'caney test', silent: true),
+        );
+        final now = _keyValue(appIdKey(appId), 'IconUri');
+        _check(
+          name,
+          shown && now == expected,
+          '$shown ${again.lastProblem} $now',
+        );
+        again.dispose();
+      }
       AppNotifier.forget(appName: 'caney test', appId: appId);
       _check(
         'and forget takes it away too',

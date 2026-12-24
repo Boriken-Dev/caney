@@ -535,6 +535,19 @@ void main() {
       }
     });
 
+    test('there already stays, unless it is a file that is gone', () {
+      bool stays(String there, {bool file = false}) =>
+          keepsIcon(there, exists: (_) => file);
+      expect(stays(r'C:\Program Files\App\icon.png', file: true), isTrue);
+      expect(stays(r'C:\Program Files\App\icon.png'), isFalse);
+      expect(stays('C:/App/icon.png'), isFalse);
+      // What this cannot look for is the installer's to know.
+      expect(stays(r'%ProgramFiles%\App\icon.png'), isTrue);
+      expect(stays(r'\\server\share\icon.png'), isTrue);
+      expect(stays('ms-appx:///icon.png'), isTrue);
+      expect(stays(''), isFalse);
+    });
+
     test('is the platform\'s choice where it is not Windows', () {
       final notifier = AppNotifier(appName: 'App', appIcon: 'icon.png');
       notifier.dispose();

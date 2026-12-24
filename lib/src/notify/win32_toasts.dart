@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ffi';
+import 'dart:io' show File;
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
@@ -769,33 +770,58 @@ final class Win32Toasts implements ToastSystem {
         );
         if (created != 0) throw ToastFailure('RegCreateKeyExW', created);
         try {
-          // A value the app's installer gave stays.
-          void setIfMissing(String valueName, String text) {
+          // What the app's installer gave stays.
+          String? there(String valueName) {
             final name = arena.wide(valueName);
-            if (_regQueryValue(
-                  key.value,
-                  name,
-                  nullptr,
-                  nullptr,
-                  nullptr,
-                  nullptr,
-                ) !=
-                _registryNoKey) {
-              return;
-            }
-            final set = _regSetValue(
+            final size = arena.zeroed<Uint32>(4);
+            final asked = _regQueryValue(
               key.value,
               name,
+              nullptr,
+              nullptr,
+              nullptr,
+              size.cast(),
+            );
+            if (asked == _registryNoKey) return null;
+            if (asked != 0) throw ToastFailure('RegQueryValueExW', asked);
+            final units = size.value ~/ 2;
+            if (units == 0) return '';
+            final text = arena.zeroed<Uint16>(size.value + 2);
+            final read = _regQueryValue(
+              key.value,
+              name,
+              nullptr,
+              nullptr,
+              text.cast(),
+              size.cast(),
+            );
+            if (read != 0) throw ToastFailure('RegQueryValueExW', read);
+            final ended = text
+                .asTypedList(units)
+                .takeWhile((unit) => unit != 0);
+            return String.fromCharCodes(ended);
+          }
+
+          void set(String valueName, String text) {
+            final result = _regSetValue(
+              key.value,
+              arena.wide(valueName),
               0,
               _regSz,
               arena.wide(text).cast(),
               (text.length + 1) * 2,
             );
-            if (set != 0) throw ToastFailure('RegSetValueExW', set);
+            if (result != 0) throw ToastFailure('RegSetValueExW', result);
           }
 
-          setIfMissing('DisplayName', displayName);
-          if (iconUri != null) setIfMissing('IconUri', iconUri);
+          if (there('DisplayName') == null) set('DisplayName', displayName);
+          if (iconUri != null) {
+            final icon = there('IconUri');
+            if (icon == null ||
+                !keepsIcon(icon, exists: (path) => File(path).existsSync())) {
+              set('IconUri', iconUri);
+            }
+          }
         } finally {
           _regCloseKey(key.value);
         }

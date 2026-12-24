@@ -62,7 +62,7 @@ abstract interface class AppNotifier {
   /// shows over the toast. On macOS neither is used: the notification centre knows the app by its bundle identifier.
   ///
   /// [appIcon] is, on Windows, the absolute path of the image Windows shows beside the app's name on its toasts and in its
-  /// settings, written as the id's `IconUri` at the first [show] unless one is there (an installer's); an [ArgumentError] for a
+  /// settings, written as the id's `IconUri` at the first [show] unless one is there whose file still is; an [ArgumentError] for a
   /// path that is not absolute. Every other platform leaves it unused.
   factory AppNotifier({
     required String appName,

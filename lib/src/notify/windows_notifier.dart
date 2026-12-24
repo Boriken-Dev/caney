@@ -41,7 +41,7 @@ abstract interface class ToastSystem {
   int setting(String appId);
 
   /// Makes [appId] known to Windows (`HKCU\Software\Classes\AppUserModelId\<appId>`): its `DisplayName`, and its `IconUri` when
-  /// [iconUri] is given. A value that is there already stays.
+  /// [iconUri] is given. A name that is there already stays, and an icon as [keepsIcon] says.
   void register(String appId, {required String displayName, String? iconUri});
 
   /// Takes away what showing toasts for [appId] left: its toasts, its key and Windows' record of it.
@@ -111,6 +111,13 @@ String windowsIconPath(String path) {
   }
   return written;
 }
+
+final _drivePath = RegExp(r'^[A-Za-z]:[\\/]');
+
+/// Whether the `IconUri` found [there] stays: an empty one, and the path of a file on a drive that [exists] says is gone (the
+/// program moved, an update has another folder), give way to the app's icon.
+bool keepsIcon(String there, {required bool Function(String path) exists}) =>
+    there.isNotEmpty && (!_drivePath.hasMatch(there) || exists(there));
 
 /// The toast's `Tag`: [id] when it fits Windows' 64 characters, else a hash of it.
 String toastTag(String id) {
