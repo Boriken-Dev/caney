@@ -232,6 +232,31 @@ final class DesktopFiles {
     return verdict.keepsFromField;
   }
 
+  /// The files a paste would give now, for a paste button: what [clipboard] holds, by the paste's rules, with no key and whatever
+  /// has the focus. Empty for none, for a clipboard another program holds or that did not answer in time, and for one whose read
+  /// failed, which is reported as a paste's is.
+  Future<List<WindowFile>> readFiles({required bool alsoWithText}) async {
+    ClipContents? clip;
+    try {
+      clip = switch (clipboard) {
+        final LaterClipboardReader later => await later.readLater(
+          withText: alsoWithText,
+        ),
+        final reader => reader.read(withText: alsoWithText),
+      };
+    } catch (error, stack) {
+      _report(error, stack, 'while reading the clipboard for its files');
+      return const [];
+    }
+    if (clip == null) return const [];
+    final verdict = pasteVerdict(
+      hasFiles: clip.hasFiles,
+      hasText: clip.hasText,
+      alsoWithText: alsoWithText,
+    );
+    return verdict.give ? clip.files : const [];
+  }
+
   // The key was held: the files go to the area, or the field pastes as the key would have made it.
   Future<void> _pasteLater(
     LaterClipboardReader later,

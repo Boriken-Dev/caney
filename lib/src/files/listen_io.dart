@@ -73,6 +73,10 @@ VoidCallback listenFileDrops(
     _windows?.listenDrops(viewId, hit: hit, onFiles: onFiles, onOver: onOver) ??
     () {};
 
+/// The files a paste would give now; see `clipboardFiles`.
+Future<List<WindowFile>> readClipboardFiles({required bool alsoWithText}) =>
+    _windows?.readFiles(alsoWithText: alsoWithText) ?? Future.value(const []);
+
 /// Takes part in the paste keys while [focused] says the area has the focus; of the areas that do, the one with the greatest
 /// [depth] gets the files. [holdKey] is called as a key is held to read a clipboard that answers later, and gives what makes the
 /// field paste as that key would have.

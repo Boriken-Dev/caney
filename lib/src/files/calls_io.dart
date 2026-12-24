@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'desktop_file.dart';
+import 'listen_io.dart';
 import 'rules.dart';
 import 'window_file.dart';
 
@@ -76,6 +77,11 @@ Future<PickAnswer> pickFilesIn(
   if (chosen.isEmpty) return const PickCancelled();
   return PickedFiles([for (final file in chosen) DesktopFile(file)]);
 }
+
+Future<List<WindowFile>> clipboardFilesIn(
+  BuildContext context, {
+  required bool alsoWithText,
+}) => readClipboardFiles(alsoWithText: alsoWithText);
 
 Future<bool> openLinkIn(BuildContext context, Uri address) => _launch(address);
 
