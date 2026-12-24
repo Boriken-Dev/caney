@@ -1199,8 +1199,9 @@ enum PictureMove { continuous, restarts }
   waits in the holder.
   - Where a move would reload and the element can be captured: it stays in the page and the window's surface shows `captureStream()` in a
     `<video>` of the window's own document, made once the `<div>` is there, `muted` always (the sound is heard once, from the element),
-    `data-caney="picture-copy"`. One stream per host, made when a window first shows the element and stopped by `dispose`; nothing of the
-    app's player is stopped. A captured stream gains tracks as the source changes and Chrome 159 keeps the old ones `live` beside them with
+    `data-caney="picture-copy"`. One stream per host, made when a window first shows the element and stopped by `dispose`, not when the
+    window closes; nothing of the app's player is stopped. Chrome 159 and Edge 159 give every stream ever captured from an element new live
+    tracks at each new source, so a stream caney is done with has them stopped as they come. A captured stream gains tracks as the source changes and Chrome 159 keeps the old ones `live` beside them with
     no frames, so the copy shows the stream's newest video track, given again on `addtrack`, `removetrack` and `loadedmetadata`.
   - Where a move does not reload (Firefox), and where there is no `captureStream`: the element itself moves into the window's document and
     back. `move` stays `continuous`.
@@ -1209,7 +1210,8 @@ enum PictureMove { continuous, restarts }
     stopping what it gives) at `loadedmetadata`, `encrypted`, and an `emptied` that is not a reload of caney's own move. Before such a move
     caney notes `currentTime` and `!paused`; a move is taken to have reloaded the element when its `readyState` drops from `HAVE_METADATA`
     or more to `HAVE_NOTHING` in the move itself. At the next `loadedmetadata` or `error`, once a move, `resume` is called with them: the
-    app seeks, plays, or sets a new address (one with a ticket may have run out). With no `resume`, caney seeks and plays (only when it was
+    app seeks, plays, or sets a new address (one with a ticket may have run out). When the app gave the element another source before then
+    (its `currentSrc` is another), the noted place is dropped and nothing is called. With no `resume`, caney seeks and plays (only when it was
     playing) once metadata has arrived, and does nothing on an error. An error `resume` throws goes to `FlutterError.reportError`.
 - **A window that closes,** by the person or the app: the window's own `pagehide` takes the element back into the page's holder before
   its document goes (and the surface's going would too); a document that said `pagehide`, or whose window is closed, is never used again.
@@ -1231,25 +1233,29 @@ enum PictureMove { continuous, restarts }
 - **Autoplay.** A `play()` is the browser's to allow in the document the element is in: Firefox 162 refused one made from the page's click
   for an element moved to a window's document (a click in that window is allowed), and an element Chromium reloaded in a window may be
   refused a `play()` the window's document has no click for.
-- **Cost.** While a copy shows, Chromium copies every frame into the captured stream. In headless Chrome 159 and Edge 159, for a film drawn
+- **Cost.** From the first window that shows a copy until `dispose`, Chromium copies every frame into the captured stream. In headless Chrome 159 and Edge 159, for a film drawn
   at 60 frames a second, the copy in the window presented 49.5 to 53.5 frames a second and the element in the page 40.5 to 48 (counted with
   `requestVideoFrameCallback` over 2 s); headless presents frames at its own pace, so this says nothing of a screen's.
-- Measured with `tool/browser_test/playback.mjs` (the test app opened with `?playback`; 14 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+- **An hour of it.** An H.264 and AAC film in 6 s segments, fed through Media Source, its size changing each minute, with its captured
+  stream in a muted `<video>` of a pop-up (a page of plain JavaScript, not caney's widgets): over 63 minutes in headless Chrome 159 and
+  Edge 159 the pop-up's picture was behind the sound by 3 to 49 ms (each minute's median), no more at the end than at the start, with no
+  frame dropped and no pause.
+- Measured with `tool/browser_test/playback.mjs` (the test app opened with `?playback`; 15 cases) in Chrome 159, Edge 159 and Firefox 162.0,
   headless, twice each, all passing: the element plays in the page's surface; goes on in the holder with no surface; is shown in a pop-up
   while it plays on (two pixels of the window's own `<video>`, 400 ms apart, are the film's saturated colours and differ; the copy is muted,
   or the element itself in Firefox) while the page's surface shows its placeholder; comes back to the page's surface, clock gone on and
   not paused, when the app closes the window and when the driver does; a paused film stays paused, clock unmoved, through all of that; two
   surfaces in one page; the shell's panel out to a window and back by its own buttons, with the picture shown there and back; a source
-  changed from Media Source to a file while the window shows it; Media Source in `sequence` mode, fed pieces of about a second (Firefox
+  changed from Media Source to a file while the window shows it; sources changed again and again with no captured stream but the one shown
+  left live, and none after `dispose`; Media Source in `sequence` mode, fed pieces of about a second (Firefox
   162 buffered only the first second or two of a whole 6 s recording appended at once), as well as a file; a file from a second local
-  server without CORS: `restarts` and `resume` once a move (into the window and back) with the place and playing, in Chromium, and
+  server without CORS: `restarts` and `resume` once a move (into the window and back) with the place and playing, and never the place of a film the app replaced meanwhile, in Chromium, and
   `continuous` with no `resume` in Firefox; a tap on a Flutter button over the picture in the page and in the window, a tap around the
   surface, and no pointer for the element unless `takesPointer`; `dispose` giving back the style and the place; no console error. The film is
   recorded in the page (a canvas and a tone through `MediaRecorder`); clicks are the browser's own pointer input; the window is opened and
   closed by the page's code from a user gesture of the driver, or by the driver; the pixels are drawn on a canvas of the window. With the
-  probe planted to answer "no reload" in Chrome, 10 of the 14 fail. Not measured: Safari (it has no `captureStream`, so its element would
-  move, as Firefox's), protected content, a real screen and its frame rate, sound against picture in the copy, a stream of more than a minute,
-  HLS itself, `resume` left out (the default seek and play), and a person's click.
+  probe planted to answer "no reload" in Chrome, 10 of the first 14 fail. Not measured: Safari (it has no `captureStream`, so its element would
+  move, as Firefox's), protected content, a real screen and its frame rate, a player package's own HLS, `resume` left out (the default seek and play), and a person's click.
 
 ## The web
 
