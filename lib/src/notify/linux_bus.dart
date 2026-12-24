@@ -304,7 +304,7 @@ final class LinuxBus implements NotificationBus {
     if (activationToken != null && activationToken.isNotEmpty) {
       gtk.setStartupNotificationId(window, activationToken);
     }
-    gtk.presentWithTime(window, 0);
+    gtk.presentWithTime(window, gtk.presentTime(window));
   }
 
   @override
@@ -358,6 +358,9 @@ final class _Gtk3 {
     required this.flViewGetId,
     required this.gdkWaylandDisplayGetType,
     required this.gdkWaylandDisplaySetStartupNotificationId,
+    required this.gtkWidgetGetWindow,
+    required this.gdkX11DisplayGetType,
+    required this.gdkX11GetServerTime,
   });
 
   static bool _attempted = false;
@@ -380,6 +383,9 @@ final class _Gtk3 {
   final int Function()? gdkWaylandDisplayGetType;
   final void Function(Pointer<Void>, Pointer<Uint8>)?
   gdkWaylandDisplaySetStartupNotificationId;
+  final Pointer<Void> Function(Pointer<Void>)? gtkWidgetGetWindow;
+  final int Function()? gdkX11DisplayGetType;
+  final int Function(Pointer<Void>)? gdkX11GetServerTime;
 
   static _Gtk3? load() {
     if (_attempted) return _cached;
@@ -442,6 +448,9 @@ final class _Gtk3 {
     final waylandStartupSym = lookup(
       'gdk_wayland_display_set_startup_notification_id',
     );
+    final getWindowSym = lookup('gtk_widget_get_window');
+    final x11TypeSym = lookup('gdk_x11_display_get_type');
+    final x11TimeSym = lookup('gdk_x11_get_server_time');
 
     _cached = _Gtk3._(
       gMainContextDefault: gMainContextDefaultSym
@@ -491,6 +500,15 @@ final class _Gtk3 {
           .asFunction(),
       gdkWaylandDisplaySetStartupNotificationId: waylandStartupSym
           ?.cast<NativeFunction<Void Function(Pointer<Void>, Pointer<Uint8>)>>()
+          .asFunction(),
+      gtkWidgetGetWindow: getWindowSym
+          ?.cast<NativeFunction<Pointer<Void> Function(Pointer<Void>)>>()
+          .asFunction(),
+      gdkX11DisplayGetType: x11TypeSym
+          ?.cast<NativeFunction<Size Function()>>()
+          .asFunction(),
+      gdkX11GetServerTime: x11TimeSym
+          ?.cast<NativeFunction<Uint32 Function(Pointer<Void>)>>()
           .asFunction(),
     );
     return _cached;
@@ -548,6 +566,22 @@ final class _Gtk3 {
       gListFree(children);
     }
     return false;
+  }
+
+  /// The time to present [window] with: the X server's own now, since a person has just clicked (a window manager keeps a window
+  /// presented with no time behind the one in use), and 0, GDK's current time, elsewhere.
+  int presentTime(Pointer<Void> window) {
+    final getWindow = gtkWidgetGetWindow;
+    final getX11Type = gdkX11DisplayGetType;
+    final serverTime = gdkX11GetServerTime;
+    if (getWindow == null || getX11Type == null || serverTime == null) return 0;
+    final display = gtkWidgetGetDisplay(window);
+    if (display == nullptr ||
+        gTypeCheckInstanceIsA(display, getX11Type()) == 0) {
+      return 0;
+    }
+    final surface = getWindow(window);
+    return surface == nullptr ? 0 : serverTime(surface);
   }
 
   void setStartupNotificationId(Pointer<Void> window, String token) {
