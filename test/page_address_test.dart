@@ -1,7 +1,6 @@
 import 'dart:io';
 
-import 'package:caney/src/windows/page_address.dart'
-    show PageAddress, addressRouteInformationProvider;
+import 'package:caney/testing.dart';
 import 'package:caney/windows.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';

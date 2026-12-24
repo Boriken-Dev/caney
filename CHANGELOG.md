@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `PageAddress` and `addressRouteInformationProvider` in `package:caney/testing.dart`: an app's tests drive links, reloads, back and
+  forward over an address of their own.
 - `pageRouteInformationProvider()` in `package:caney/windows.dart`: a `Router`'s route information provider that keeps the page's address
   where the app's windows are views and the engine keeps none: the first route from the address, one history entry per navigation and
   none for a replacement, back and forward given to the app, the router's state kept in the entry beside another script's, the app's URL

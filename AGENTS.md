@@ -82,6 +82,13 @@ class MainWindow { const MainWindow({required Size size, required String title, 
 
 ```dart
 PlatformRouteInformationProvider pageRouteInformationProvider();   // for MaterialApp.router or a RouterConfig; dispose it with the app
+// package:caney/testing.dart, not in caney.dart: the same provider over an address a test keeps (null: the route in memory alone)
+PlatformRouteInformationProvider addressRouteInformationProvider(PageAddress? address);
+abstract interface class PageAddress {
+  String get route; Object? get state;                 // the entry shown: its route, `/` for none, and its history.state
+  void push(Object? state, String route); void replace(Object? state, String route);
+  VoidCallback listen(VoidCallback popped);            // another entry is shown: back, forward, an address typed; returns the stop
+}
 ```
 
 - In a browser page whose windows are views (`caneyStart`) the engine has no implicit view and keeps no address: this provider keeps it

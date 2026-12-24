@@ -6,6 +6,9 @@ import 'package:flutter/painting.dart' show Color;
 import 'src/look/look_tokens.dart';
 import 'src/sign_in/background.dart' show contrastRatio;
 
+export 'src/windows/page_address.dart'
+    show PageAddress, addressRouteInformationProvider;
+
 /// The pairs of [look] below 4.5:1 (WCAG 2 relative luminance), one line each; empty when all pass.
 ///
 /// The pairs: `text` and `muted` on `bg`, `surface` and `raised`; `onAccent` on `accent`; and
