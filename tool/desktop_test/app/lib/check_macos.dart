@@ -492,6 +492,35 @@ Future<void> _pastes(int view, List<String> files) async {
 
   (lines, wentOn) = await pasteOf({'paths': files}, command: false);
   _check('view $view: Ctrl+V is no paste on a Mac', lines.isEmpty, '$lines');
+
+  // A paste button: clipboardFiles from the panel's click, with the focus outside every FilePasteArea.
+  Future<List<WindowFile>> button(Map<String, Object> board) async {
+    await _drive.invokeMethod<void>('setPasteboard', board);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _frames();
+    return panel.readClipboard!();
+  }
+
+  var read = await button({'paths': files});
+  _check(
+    'view $view: clipboardFiles with the focus on no area gives the files, with their paths',
+    read.map((file) => file.path).join('|') == files.map(_asGiven).join('|'),
+    '${read.map((file) => file.path)}',
+  );
+  read = await button({'png': png});
+  _check(
+    'view $view: clipboardFiles of a PNG gives image.png, its bytes as they were',
+    read.length == 1 &&
+        read.single.name == 'image.png' &&
+        _same(await read.single.readAsBytes(), png),
+    '${read.map((file) => file.name)}',
+  );
+  read = await button({'text': 'plain words'});
+  _check(
+    'view $view: clipboardFiles of text alone gives nothing',
+    read.isEmpty,
+    '${read.map((file) => file.name)}',
+  );
 }
 
 /// Whether caney's drop view is over [view] within 10 seconds: the plug-in answers its channel after the first frames, and the

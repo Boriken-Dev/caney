@@ -125,6 +125,9 @@ final class Panel {
   final fieldBox = GlobalKey(debugLabel: 'field box');
   final text = TextEditingController();
   AppWindowHandle? Function()? openWindow;
+
+  /// What the panel's "paste files" button reads: `clipboardFiles` in this view.
+  Future<List<WindowFile>> Function()? readClipboard;
 }
 
 /// The panels drawn now, by view.
@@ -163,6 +166,7 @@ final class _PanelState extends State<_Panel> {
       _panel = Panel(view);
       panels[view] = _panel!;
     }
+    _panel!.readClipboard = () => clipboardFiles(context);
     _panel!.openWindow = () => AppWindows.of(context).open(
       WindowRequest(
         kind: 'panel',
@@ -358,6 +362,12 @@ final class _PanelState extends State<_Panel> {
                         'no window: ${AppWindows.of(context).lastRefusal?.name}',
                       );
                     }
+                  }),
+                  _button('paste files', () async {
+                    final files = await clipboardFiles(context);
+                    _say(
+                      'clipboardFiles: ${files.map((file) => file.name).join(', ')}',
+                    );
                   }),
                   _button('pick one', () => _pick(false)),
                   _button('pick several', () => _pick(true)),

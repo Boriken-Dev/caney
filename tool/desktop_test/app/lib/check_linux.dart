@@ -6,7 +6,8 @@
 // - `heard.txt`, a line for each thing heard as it happens: what `heard` gets (`view 1 inner over true`), the pointer's point
 //   (`view 1 hover 12.0 40.0`), each file given (`file /path size 3 dir false`), a picture's first bytes, a field's text;
 // - `commands.txt`, read every 50 ms, a command a line: `open`, `close V`, `close-on-drop V`, `areas V on|off`, `text V`,
-//   `clear V`, `pictures`, `report`, `quit`, and `notify ID` (shows a notice: `notice ID shown true`, then `opened ID` for each
+//   `clear V`, `pictures`, `clipboard V` (what `clipboardFiles` gives in that view: a `file` line each, then `clipboard V N`),
+//   `report`, `quit`, and `notify ID` (shows a notice: `notice ID shown true`, then `opened ID` for each
 //   time `AppNotifier.opened` gives it).
 import 'dart:async';
 import 'dart:convert';
@@ -97,6 +98,15 @@ Future<void> _pictures() async {
   _write('pictures done');
 }
 
+// A paste button: clipboardFiles from the panel, with the focus outside every FilePasteArea.
+Future<void> _clipboard(int view) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await WidgetsBinding.instance.endOfFrame;
+  final files = await panels[view]!.readClipboard!();
+  _say(files);
+  _write('clipboard $view ${files.length}');
+}
+
 Future<void> _notify(String id) async {
   final notifier = _notifier ??= () {
     final made = AppNotifier(
@@ -146,6 +156,8 @@ void _command(String line) {
       _write('cleared $view');
     case 'pictures':
       unawaited(_pictures());
+    case 'clipboard':
+      unawaited(_clipboard(view!));
     case 'report':
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _report();

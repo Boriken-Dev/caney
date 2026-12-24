@@ -588,6 +588,9 @@ pastes() {
   paste_key "$m" ctrl
   check "$t Ctrl+V of files copied in a file manager gives them" given "$files/one.txt"
   check "$t ... the path beside them is not text, the field gets nothing" eval '[ "$(field_text "$m")" = "\"\"" ]'
+  mark
+  ask "clipboard $m" "clipboard $m "
+  check "$t clipboardFiles with the focus on no area gives the same files" eval 'given "$files/one.txt" && heard_since "clipboard $m 1"'
 
   paste_from "$s" text/uri-list="$files/one.uris"
   paste_key "$m" shift
@@ -603,6 +606,9 @@ pastes() {
   check "$t a PNG is given as image.png" heard_since "view $m pasted image.png image/png false"
   ask pictures "pictures done"
   check "$t ... with its bytes" heard_since "picture image.png $(stat -c %s "$files/picture.png") 89504e470d0a1a0a"
+  mark
+  ask "clipboard $m" "clipboard $m "
+  check "$t clipboardFiles of a PNG gives image.png" eval 'heard_since "file image.png | image/png | null" && heard_since "clipboard $m 1"'
 
   paste_from "$s" image/bmp="$files/picture.bmp"
   paste_key "$m" ctrl
@@ -614,6 +620,9 @@ pastes() {
   paste_key "$m" ctrl
   check "$t text alone goes to the field" eval '[ "$(field_text "$m")" = "\"just text\"" ]'
   check "$t ... and nothing is given" nothing_given
+  mark
+  ask "clipboard $m" "clipboard $m "
+  check "$t clipboardFiles of text alone gives nothing" eval 'heard_since "clipboard $m 0" && [ -z "$(given_paths)" ]'
 
   if [ "$backend" = x11 ]; then
     say "$t a paste in the second window is not driven: the X input focus stays with the first window typed in"
