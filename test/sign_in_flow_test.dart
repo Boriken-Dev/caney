@@ -71,6 +71,92 @@ void main() {
       },
     );
 
+    testWidgets('an offer refused says why, with a retry that asks again', (
+      tester,
+    ) async {
+      var refuse = true;
+      final backend = FakeBackend(first: passwordOffer)
+        ..onOffer = () async {
+          if (refuse) throw const SignInDenied('unavailable');
+          return passwordOffer;
+        };
+      await pumpFlow(tester, flowApp(backend: backend));
+      expect(find.text('Cannot reach the server.'), findsNothing);
+      expect(
+        find.text('Sign in is not available right now. Try again.'),
+        findsOneWidget,
+      );
+      refuse = false;
+      await tester.tap(find.byKey(const ValueKey('sign-in-retry')));
+      await tester.pump();
+      await tester.pump();
+      expect(backend.offers, 2);
+      expect(submitButton(), findsOneWidget);
+    });
+
+    testWidgets(
+      'an offer held counts down with its reason, and the retry comes when the wait is over',
+      (tester) async {
+        final backend = FakeBackend(first: passwordOffer)
+          ..onOffer = () async =>
+              throw const SignInHeld(3, reason: 'unavailable');
+        await pumpFlow(tester, flowApp(backend: backend));
+        const words = 'Sign in is not available right now. Try again.';
+        final retry = find.byKey(const ValueKey('sign-in-retry'));
+        expect(find.text('$words Try again in 3 seconds.'), findsOneWidget);
+        expect(retry, findsNothing);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('$words Try again in 1 second.'), findsOneWidget);
+        expect(retry, findsNothing);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text(words), findsOneWidget);
+        expect(retry, findsOneWidget);
+        expect(backend.offers, 1);
+      },
+    );
+
+    testWidgets(
+      'an offer held for no time has its retry at once, and one with no reason says "too many attempts"',
+      (tester) async {
+        final backend = FakeBackend(first: passwordOffer)
+          ..onOffer = () async => throw const SignInHeld(0);
+        await pumpFlow(tester, flowApp(backend: backend));
+        expect(find.textContaining('Too many attempts.'), findsOneWidget);
+        expect(find.byKey(const ValueKey('sign-in-retry')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a new backend ends the count of the one before, and so does the flow going',
+      (tester) async {
+        final held = FakeBackend(first: passwordOffer)
+          ..onOffer = () async => throw const SignInHeld(30);
+        await pumpFlow(tester, flowApp(backend: held));
+        final next = FakeBackend(first: passwordOffer);
+        await pumpFlow(tester, flowApp(backend: next));
+        expect(submitButton(), findsOneWidget);
+        await tester.pump(const Duration(seconds: 31));
+        expect(submitButton(), findsOneWidget);
+        await pumpFlow(tester, flowApp(backend: held));
+        // A timer left running fails the test at its end.
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('a "start again" refused says why', (tester) async {
+      final backend = FakeBackend(first: nextOffer)
+        ..onStartAgain = () async => throw const SignInDenied('unavailable');
+      await pumpFlow(tester, flowApp(backend: backend));
+      await tester.tap(find.text('Start again'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.text('Sign in is not available right now. Try again.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('sign-in-retry')), findsOneWidget);
+    });
+
     testWidgets('an offer with no methods says nothing is set up', (
       tester,
     ) async {

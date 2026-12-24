@@ -244,7 +244,7 @@ enum SignInSetup { allowed, administrator }
 
 abstract class SignInBackend {        // what fails throws; only `offer` must be written, the rest answer SignInDenied('not_offered')
   const SignInBackend();
-  Future<SignInOffer?> offer();       // null: somebody is signed in already
+  Future<SignInOffer?> offer();       // null: somebody is signed in already; throws SignInDenied or SignInHeld when the server refuses one now
   Future<SignInAnswer> password(String account, String password);
   Future<SignInAnswer> code(String code, {required bool recovery});   // no account: it belongs to the sign-in that waits
   Future<SignInAnswer> certificate();
@@ -266,6 +266,9 @@ class SignInFlow extends StatefulWidget {
   `certificate_expired`, `certificate_not_enrolled`, `disabled`; any other word is the app's own and reads `SignInStrings.unknownReason`
   unless `reasonText` says otherwise. `reasonText` is given the method just tried, so "wrong code" and "that passkey was not accepted"
   differ while the server says `failed`; without it `SignInStrings.refusal` has English words for each reason and method.
+- A server that answers but offers nothing now (busy, closed for the night) is a `SignInDenied` or `SignInHeld` that `offer()`, or
+  `startAgain()`, throws: a panel says the reason's words (`reasonText` is given no method) with the retry button, which for a `SignInHeld`
+  comes when its count is over. Anything else thrown shows `unreachable`, and never the error.
 - Methods: ids the app does not know are dropped; an offer with none left for that reason shows `notUsable`, an offer with none at all
   `nothingSetUp`. A passkey this device cannot use, and a certificate when `certificate` is false, are left out unless nothing else
   remains, when they are shown and the screen says why. The password tab and field take `passwordLabel`, else `labels`, else
