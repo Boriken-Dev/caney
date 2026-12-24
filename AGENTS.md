@@ -68,6 +68,9 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   Flutter's own windowing example) and calls `run` with `mainWindow`. Such a runner should not end the app when its last window
   closes (`applicationShouldTerminateAfterLastWindowClosed`): a hot restart closes the windows Dart made, and the main window's
   closing ends the app itself.
+- On Linux the stock runner serves both: the engine starts when the runner's `FlView` is realized, and with `run(mainWindow:)` that
+  view draws no frame, so the runner's window, shown at the first frame, is never shown and the main window is the one Dart made
+  (closing it ends the app with exit code 0). No change to the runner is needed. Seen in `tool/desktop_test/check_linux.sh`.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see "Files and links".
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 
@@ -770,7 +773,34 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
   files it copies) is theirs and not the person's, so the paste is one of files alone; any other text makes it the field's, as the rule
   says. The text is compared in the decomposed form the paths have, so a name written precomposed names its file. The picture is read
   only when it will be given.
-- **Linux** takes nothing: `FileDropArea` and `FilePasteArea` draw their child.
+- **Drops on Linux.** GTK 3 over `dart:ffi` in the app's process, no plug-in and no native code. Each window that has a
+  `FileDropArea` makes its `FlView` a drag destination (`gtk_drag_dest_set` with no default behaviour, `text/uri-list`, copy), whoever
+  asks, and stops being one with its last area; the signals (`drag-motion`, `drag-leave`, `drag-drop`, `drag-data-received`,
+  `destroy`) are `NativeCallable.isolateLocal` functions connected with `g_signal_connect_object` to an invisible widget of the
+  isolate's own. A hot restart leaves that widget, and GTK would call the ended isolate's code through it: its address is kept on GDK's
+  default display, and `WindowsHost` destroys it as the app starts again. An app with no `WindowsHost` lets it go at its first area.
+  Flutter's own windows made in Dart do not survive a hot restart on Linux; the runner's window does.
+  The view is found among GTK's toplevels by its engine (`PlatformDispatcher.engineId`) and view id. Dart must run on GTK's thread
+  (Flutter's merged threads, the default); where it does not, nothing is registered and `debugPrint` says so once. A view that another
+  plug-in made a drag destination is left alone and said once. The same hub as on Windows decides: the innermost area at the point,
+  once, copy where the source allows a copy and none elsewhere, `over` told as on Windows; GTK's point is the view's logical point, at
+  any scale. The addresses are asked for at the first motion and the motion is answered when they come; GTK 3 on Wayland keeps one
+  drop context for every drag of a pointer, so a drag after one that left asks again and passes over an answer still due to the earlier
+  one. A drop takes `text/uri-list` (RFC 2483): `file`
+  addresses with no host, `localhost` or this machine's name, percent-decoded; another host, an address of no file, an escaped `/` or
+  zero and a fragment are left out. A name whose bytes are not UTF-8 is given with U+FFFD for each bad byte, so its `path` names no
+  file on the disk. A source that offers only the desktop portal's `application/vnd.portal.filetransfer` (a sandboxed one) is not taken
+  and `debugPrint` says so once; beside `text/uri-list` it changes nothing. A folder is given as on Windows. An `onFiles` may close its
+  window: GTK keeps the drop until it is finished.
+- **Pastes on Linux.** Ctrl+V and Shift+Insert while the focus is inside a `FilePasteArea`, decided as on Windows. GTK's clipboard
+  answers later, so the key is held: its targets are kept as the clipboard changes owner, a paste of text alone goes on to the field at
+  once, and one that may carry files is read (never blocking GTK's thread) and then either gives the files or gives the field a paste
+  (`PasteTextIntent`); after 3 seconds with no answer the field gets the key's paste. Files are `x-special/gnome-copied-files` (a file
+  manager's copy or cut), else `text/uri-list`, by the drop's rules; else a picture: `image/png` as it is, else `image/bmp`,
+  `image/x-bmp`, `image/tiff`, `image/jpeg` or `image/gif` made into a PNG by GDK's pixbuf loaders in another isolate when it is read,
+  as `image.png`, `image/png`, no path. Text is `UTF8_STRING`, `text/plain;charset=utf-8` or `text/plain`: with files, text
+  that only names them (the macOS rule: every line the name, path or address of one) is theirs, and other text makes the paste the
+  field's.
 - **`desktop_drop` is not a dependency.** Measured on Windows 11 (Arm64) with `desktop_drop` 0.8.4 and Flutter's windowing: the plug-in
   registers its `IDropTarget` on the one `FLUTTERVIEW` window its registrar names, the first window's, so a second window has none, and its one
   channel carries no view id: a drop on the first window was told to the `DropTarget` widget in the second window as well.
@@ -987,8 +1017,16 @@ final class NotifyWhenAway {
   (`tool/desktop_test/dbus_session.conf`) against a stand-in `org.freedesktop.Notifications` server
   (`tool/desktop_test/notify_linux_server.dart`): nothing on the bus before first use, no server, `$XDG_RUNTIME_DIR/bus`, `show`,
   `replaces_id`, `withdraw`, `ActionInvoked`, `ActivationToken`, `NotificationClosed`, `dispose`, minimal-capabilities server, server
-  restart (`NameOwnerChanged`), and unanswered call timeout. Not measured: a run in a real GTK window, so bringing the main window
-  forward with GTK 3 and the Wayland startup notification token was not seen.
+  restart (`NameOwnerChanged`), and unanswered call timeout.
+- Seen in real GTK windows with `tool/desktop_test/check_linux.sh` (same WSL, a headless sway 1.11 with Xwayland, a private
+  `dbus-run-session` and the stand-in server, `tool/desktop_test/notify_linux_serve.dart`), the test app on Wayland and on X11, with the
+  runner's main window and with one made in Dart: a notice shown, another program's window put over the main one with the focus, and
+  `ActionInvoked` sent by the server. The id is given once, the app goes on and the notice is closed. On Wayland the server sent the
+  compositor's own `xdg_activation_v1` token (asked by a GTK program in a click) as `ActivationToken`, and the main window came forward
+  with the focus; with no token it stayed behind and the other window kept the focus. On X11 it came forward with the focus without one.
+  The sway of the check focuses a window that asks to be activated (`focus_on_window_activation focus`; sway's own default only marks
+  it urgent), so whether a desktop brings it forward is the desktop's rule. Not seen: GNOME, KDE, a real notification daemon, a
+  person's click, x86-64.
 
 ## The web
 
