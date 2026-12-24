@@ -751,9 +751,9 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
     OLE's `OleDropTargetInterface`; the next isolate that registers on the window and finds the two naming the same object points it at its
     own code, with a key that names no target, revokes it (its `Release` calls meet live code), frees it, balances the earlier
     `OleInitialize` and registers its own. A pasted file keeps nothing with Windows: the clipboard is opened, read and closed in one call.
-- **Pastes on Windows.** Ctrl+V and Shift+Insert, while the focus is inside a `FilePasteArea`: the area sees the key on its way up from the
-  field, before the app's paste shortcut above it (`WidgetsApp`'s `DefaultTextEditingShortcuts`), and the innermost focused area decides once
-  for all. The clipboard gives files (`CF_HDROP`, with paths), else a picture: `PNG`, else `CF_DIBV5`, else `CF_DIB` (1, 4 and 8 bits with a
+- **Pastes on Windows.** Ctrl+V and Shift+Insert, while the focus is inside a `FilePasteArea`: the areas hear the key before the focus tree
+  does (one `FocusManager.addEarlyKeyEventHandler` while any area is there), so before a field that handles the key itself and before the
+  app's paste shortcut (`WidgetsApp`'s `DefaultTextEditingShortcuts`); the innermost focused area decides once for all. The clipboard gives files (`CF_HDROP`, with paths), else a picture: `PNG`, else `CF_DIBV5`, else `CF_DIB` (1, 4 and 8 bits with a
   palette, 16 and 32 with masks, 24, and one that holds a PNG; run-length and JPEG bitmaps are no picture), as a `WindowFile` named
   `image.png`, `image/png`, with no path; a bitmap is made into a PNG in Dart, in another isolate, when it is read, and its `size` is null.
   With text on the clipboard as well (a non-empty `CF_UNICODETEXT`) the key goes on to the field and the files are given only with

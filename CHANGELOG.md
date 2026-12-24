@@ -236,6 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On a desktop, a `FilePasteArea` heard no paste key when a field inside it handled the key itself (its own `onKeyEvent`): the areas now
+  hear the paste keys before the focus tree, and the field gets the key only when the paste is its own.
 - On macOS, an app that quit with a `FileDropArea` in a second window ended with a crash: AppKit closes the windows left after the engine has ended Dart, and the drop view told the area's window closing to Dart then. Nothing is told to Dart once the app terminates.
 - On macOS, a paste of files with their names as text beside them, a name written precomposed (`Ñandú` with `Ñ` as one letter), went to the field as text: the paths macOS gives are decomposed and the names were compared as bytes. The text is now compared in the paths' form.
 - On macOS, `WindowsHost.wrap` (the stock runner) offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the runner made none, so opening one threw inside the engine and the app hung. Windows there need the engine-only runner and `WindowsHost.run` with a `MainWindow`.
