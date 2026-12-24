@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Offset, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
@@ -20,8 +21,13 @@ import 'window_file.dart';
 final class TestDesktopFiles {
   /// Puts the stand-ins in place. [filesOf] makes the files of the paths dropped and pasted; by default each is the file at its
   /// path, its size read from the disk when there is one.
-  TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf})
-    : _filesOf = filesOf ?? desktopFilesOf {
+  ///
+  /// With [answersLate] the clipboard answers as Linux's does: a paste key that may carry files is held from the field, and
+  /// `clipboardFiles` waits, until [answer]. A test may let the key go before that, as a quick tap does.
+  TestDesktopFiles({
+    List<WindowFile> Function(List<String> paths)? filesOf,
+    this.answersLate = false,
+  }) : _filesOf = filesOf ?? desktopFilesOf {
     if (_current != null) {
       throw StateError('another TestDesktopFiles is in place: dispose it');
     }
@@ -40,10 +46,13 @@ final class TestDesktopFiles {
 
   static TestDesktopFiles? _current;
 
+  /// Whether the clipboard answers only at [answer].
+  final bool answersLate;
+
   final List<WindowFile> Function(List<String> paths) _filesOf;
   late final DesktopFiles _files;
   late final _drops = _Drops();
-  late final _clipboard = _Clipboard(this);
+  late final _clipboard = answersLate ? _LateClipboard(this) : _Clipboard(this);
 
   /// What caney said for the developer (a drop target another plug-in holds, say), in order.
   final said = <String>[];
@@ -119,6 +128,16 @@ final class TestDesktopFiles {
   /// Whether another program holds the clipboard open: a paste then gives no files and the key goes on to the field.
   set clipboardHeld(bool held) => _clipboard.held = held;
 
+  /// Answers every read that waits, with what the clipboard held as it was asked; pump after it. An area's `onFiles` runs then,
+  /// and in the same turn the field gets the key when the paste is its own too. A [StateError] when nothing waits.
+  void answer() {
+    final clipboard = _clipboard;
+    if (clipboard is! _LateClipboard || clipboard.waiting.isEmpty) {
+      throw StateError('no paste waits for the clipboard');
+    }
+    clipboard.answer();
+  }
+
   /// How many times a paste read the clipboard.
   int get clipboardReads => _clipboard.reads;
 
@@ -173,7 +192,7 @@ final class _Drops implements DropSystem {
   Offset toView(int window, int x, int y) => at;
 }
 
-final class _Clipboard implements ClipboardReader {
+base class _Clipboard implements ClipboardReader {
   _Clipboard(this.owner);
 
   final TestDesktopFiles owner;
@@ -199,5 +218,30 @@ final class _Clipboard implements ClipboardReader {
           ? owner._filesOf(paths)
           : [PastedPicture.png(picture!)],
     );
+  }
+}
+
+final class _LateClipboard extends _Clipboard implements LaterClipboardReader {
+  _LateClipboard(super.owner);
+
+  final waiting = <void Function()>[];
+
+  void answer() {
+    final all = waiting.toList();
+    waiting.clear();
+    for (final each in all) {
+      each();
+    }
+  }
+
+  @override
+  bool get mayHoldFiles => paths.isNotEmpty || picture != null;
+
+  @override
+  Future<ClipContents?> readLater({required bool withText}) {
+    final held = read(withText: withText);
+    final done = Completer<ClipContents?>();
+    waiting.add(() => done.complete(held));
+    return done.future;
   }
 }

@@ -2,6 +2,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:caney/testing.dart';
@@ -237,5 +238,107 @@ void main() {
 
   test('one at a time', () {
     expect(TestDesktopFiles.new, throwsStateError);
+  });
+
+  group('a clipboard that answers late', () {
+    setUp(() {
+      files.dispose();
+      files = TestDesktopFiles(answersLate: true);
+    });
+
+    // A field that writes 'key' when its own handler gets Ctrl+V, and whether V was down as the files came.
+    Future<List<String>> pumpArea(
+      WidgetTester tester, {
+      bool alsoWithText = false,
+    }) async {
+      final log = <String>[];
+      final focus = FocusNode(
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.keyV) {
+            log.add('key');
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+      );
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        FilePasteArea(
+          alsoWithText: alsoWithText,
+          onFiles: (got) {
+            final down = HardwareKeyboard.instance.isLogicalKeyPressed(
+              LogicalKeyboardKey.keyV,
+            );
+            log.add(
+              '${got.map((f) => f.name).join(',')} with V ${down ? 'down' : 'up'}',
+            );
+            scheduleMicrotask(() => log.add('next turn'));
+          },
+          child: Focus(focusNode: focus, child: const SizedBox()),
+        ),
+      );
+      focus.requestFocus();
+      await tester.pump();
+      return log;
+    }
+
+    testWidgets(
+      'gives the files, then the key to the field in the same turn, the key let go by then',
+      (tester) async {
+        final log = await pumpArea(tester, alsoWithText: true);
+        files.copy(paths: ['a.png'], text: 'words');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.pump();
+        expect(log, isEmpty);
+        files.answer();
+        await tester.pump();
+        expect(log, ['a.png with V up', 'key', 'next turn']);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      },
+    );
+
+    testWidgets('keeps the key from the field for files alone', (tester) async {
+      final log = await pumpArea(tester);
+      files.copy(paths: ['a.png']);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyV);
+      // What is copied after the key is not this paste's.
+      files.copy(paths: ['b.png']);
+      files.answer();
+      await tester.pump();
+      expect(log, ['a.png with V down', 'next turn']);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    });
+
+    testWidgets('lets the key of a paste of text go on at once', (
+      tester,
+    ) async {
+      final log = await pumpArea(tester);
+      files.copy(text: 'words');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(log, ['key']);
+      expect(files.clipboardReads, 0);
+      expect(files.answer, throwsStateError);
+    });
+
+    testWidgets('keeps clipboardFiles waiting', (tester) async {
+      await pumpArea(tester);
+      files.copy(paths: ['a.png']);
+      List<WindowFile>? got;
+      unawaited(
+        clipboardFiles(tester.element(find.byType(FilePasteArea)))
+            .then((files) => got = files),
+      );
+      await tester.pump();
+      expect(got, isNull);
+      files.answer();
+      await tester.pump();
+      expect(got!.map((f) => f.name), ['a.png']);
+    });
   });
 }

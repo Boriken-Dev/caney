@@ -138,6 +138,10 @@ class FilePasteArea extends StatefulWidget {
   });
 
   /// Gets the files pasted; they are read when asked, not before.
+  ///
+  /// It runs before the field gets the paste key, in the same turn, when the paste is the field's too. On Linux the clipboard
+  /// answers later and the key is held for it, so by then the person may have let the key go: `HardwareKeyboard` does not tell
+  /// whether a paste came from a key.
   final void Function(List<WindowFile> files) onFiles;
 
   /// Whether the area takes pastes.

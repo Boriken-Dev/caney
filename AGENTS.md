@@ -687,7 +687,8 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
 // package:caney/testing.dart, not in caney.dart: drops and pastes in an app's widget test, off the web
 final class TestDesktopFiles {
-  TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf});   // in place until dispose; one at a time
+  TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf, bool answersLate = false});   // in place until dispose; one at a time
+  void answer();                                    // answersLate: answers the reads that wait; StateError when none does
   bool listening({int? viewId});                                               // an area of the view takes drops
   bool over(List<String> paths, Offset where, {int? viewId, bool copyAllowed = true});   // true: an area there would take them
   void leave({int? viewId});
@@ -838,7 +839,9 @@ final class TestDesktopFiles {
   answers later, so the key is held: its targets are kept as the clipboard changes owner, a paste of text alone goes on to the field at
   once, and one that may carry files is read (never blocking GTK's thread) and then either gives the files or gives the field a paste
   (`PasteTextIntent`) when the modifiers have been let go, and otherwise the key itself, sent up from the focus as the focus tree sends
-  it, so a field with a handler of its own has it; after 3 seconds with no answer the field gets it so too. Files are
+  it, so a field with a handler of its own has it; after 3 seconds with no answer the field gets it so too. `onFiles` runs first and
+  the field gets the key in the same turn, as everywhere; the held key may be up by then (a quick tap), so `HardwareKeyboard` does
+  not tell a paste key from a Paste button. A widget test has this with `TestDesktopFiles(answersLate: true)`. Files are
   `x-special/gnome-copied-files` (a file manager's copy or cut), else `text/uri-list`, by the drop's rules; else a picture: `image/png` as it is, else `image/bmp`,
   `image/x-bmp`, `image/tiff`, `image/jpeg` or `image/gif` made into a PNG by GDK's pixbuf loaders in another isolate when it is read,
   as `image.png`, `image/png`, no path. Text is `UTF8_STRING`, `text/plain;charset=utf-8` or `text/plain`: with files, text
@@ -904,7 +907,8 @@ final class TestDesktopFiles {
   own, in logical pixels; a view is the implicit one unless `viewId` names another. `over` and `drop` answer as the system's effect
   would (copy or none); pump after them for a `builder` to draw `over`. A paste is `copy` and then the paste key pressed with the
   `WidgetTester` (Ctrl+V or Shift+Insert; Cmd+V when `defaultTargetPlatform` was macOS as the object was made); `clipboardHeld` is a
-  clipboard another program holds. Files are made by `filesOf` (by default the file at each path, its size read from the disk when
+  clipboard another program holds. With `answersLate` the clipboard answers at `answer()`, as Linux's does: a key that may carry files
+  is held until then, one of text alone is not. Files are made by `filesOf` (by default the file at each path, its size read from the disk when
   there is one); a picture is `image.png`, `image/png`, no path. `flutter_test` is not imported; in a browser the constructor throws
   `UnsupportedError`, since a browser gives drops and pastes through its document.
 - **Cost of the two packages.** Measured on the web test app (`flutter build web --release`): `main.dart.js` 1,842,808 to 1,844,959 bytes
