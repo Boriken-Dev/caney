@@ -977,7 +977,8 @@ final class NotifyWhenAway {
 - **macOS.** `UNUserNotificationCenter` through caney's macOS plug-in (`CaneyPlugin`, channel `caney/notices`, `CaneyNotices.swift`).
   The app must be an application bundle with a bundle identifier: `UNUserNotificationCenter.current()` ends a process that has none (an
   Objective-C exception), so caney checks first and answers `unavailable` with the reason. For macOS to put the question the app must be
-  signed; where it will not, `ask` is `unavailable` with macOS' words in `lastProblem`. A build without the plug-in (a unit test, a runner
+  signed (ad hoc is enough) and known to LaunchServices, which an app in a temporary folder (`/private/tmp`) is not: from there macOS says
+  "Notifications are not allowed for this application", from the person's Applications folder it asked. Where it will not, `ask` is `unavailable` with macOS' words in `lastProblem`. A build without the plug-in (a unit test, a runner
   that did not register it) is `unavailable`, never an exception. `appName` and `appId` are not used: macOS knows the app by its bundle.
   - Making the notifier and registering the plug-in touch no centre; the first read of `leave`, `ask` or `show` does.
   - `leave` is `getNotificationSettings`: not determined `notAsked`; denied, or authorized with its alerts off or the alert style None,
@@ -1083,11 +1084,15 @@ final class NotifyWhenAway {
   and one while the second is in front (after each the main window is key and main, not miniaturized, the second not key; the id given
   once), a dismissal, withdraw, a change of the settings read as the app became active, dispose, and a quit with a notice shown (exit
   code 0). `restart_macos.sh` (4 checks after three hot restarts): a click on a notice of an earlier isolate gives nothing, and one
-  shown after the restarts gives its id once. The real centre was only read: `check_macos.sh --centre` asks the ad-hoc signed test app's
-  `getNotificationSettings`, which answered not determined (status 0, alerts 0, style 0): `notAsked`.
-  Not seen: a real notice (nobody may answer macOS' question on that Mac, so `requestAuthorization` was never called and nothing was
-  shown), the real centre's presenting and the thread it calls on, a person's click, a click that starts the app, an app signed with
-  a developer identity or sandboxed, Apple silicon, and the stock runner's main window.
+  shown after the restarts gives its id once. `check_macos.sh --centre` only reads the real centre: before anybody was asked,
+  `getNotificationSettings` of the ad-hoc signed test app answered not determined (status 0, alerts 0, style 0): `notAsked`.
+  With a person at the screen (`check_macos.sh --ask`, 19 checks, once, the clicks made with the virtual machine's own mouse): macOS put its
+  question for the ad-hoc signed app, and after Allow `ask` gave `given`, as a later start of the app read it. Three notices were clicked:
+  one in Notification Center while the app was in front, and two banners through `NotifyWhenAway` while the app was hidden, and while it was
+  hidden with its window in the Dock. Each gave its id once and left the main window in front with the focus. A second notice of an id was
+  one notice, and `withdraw` and `forget` left none in the centre.
+  Not seen: a refusal by a person, a click that starts the app, an app signed with a developer identity or sandboxed, Apple silicon, a
+  newer macOS, and the stock runner's main window.
 - Measured on Linux (WSL `FedoraLinux-44`, Arm64): `test/notify_linux_test.dart` (rules over a stand-in, run on Windows and WSL Linux) and
   `tool/desktop_test/notify_linux_bus_test.dart` (6 cases, run 5 times consecutively) inside a private `dbus-run-session`
   (`tool/desktop_test/dbus_session.conf`) against a stand-in `org.freedesktop.Notifications` server

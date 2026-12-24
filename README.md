@@ -199,7 +199,7 @@ page is closed. On Windows it is a toast under the app's own application id, reg
 first show, with no Start menu shortcut and no plug-in; a click restores and fronts the main window. A toast stays in the notification
 centre after the app ends, where nothing opens it, so dispose the notifier before the app exits. `AppNotifier.forget` takes the id away
 again. On macOS it is the notification centre (`UNUserNotificationCenter`) through caney's plug-in: the app needs a bundle identifier and,
-for macOS to ask the person, a signature; caney becomes the centre's delegate at its first show and passes what is not its own on to the
+for macOS to ask the person, a signature (ad hoc is enough) and a place outside the temporary folders; caney becomes the centre's delegate at its first show and passes what is not its own on to the
 delegate that was there, so an app with a delegate of its own sets it before then. A click brings the main window forward. On Linux it
 talks to `org.freedesktop.Notifications` on the D-Bus session bus through the pure-Dart `dbus` package, honours the server's capabilities
 (`body`, `body-markup`, `actions`), and a click presents the main window over GTK 3 `dart:ffi`; whether it comes to the front is the

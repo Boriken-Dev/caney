@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   withdrawn pending and delivered; caney becomes the centre's delegate at its first show and passes what is not its own to the one that
   was there; a click brings the main window forward and gives the id; `AppNotifier.forget` removes caney's requests. A process with no
   bundle identifier, or an app built without the plug-in, is `unavailable`. `check_macos.sh` checks it over a stand-in centre,
-  `--centre` reads the real centre's settings.
+  `--centre` reads the real centre's settings, and `--ask` runs it with a person at the screen, who allows the notices and clicks them.
 - `AppWindows.attended`, a `ValueListenable<bool>`: whether any window of the app, the main one included, has the keyboard focus.
 - `package:caney/window_files.dart` (also in `caney.dart`): files and links from any window.
   - `FileDropArea` and `FilePasteArea` take files dropped or pasted in the document of the window they are drawn in and look it up again when they
