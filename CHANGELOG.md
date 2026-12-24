@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `package:caney/instance_link.dart` (also in `caney.dart`): `InstanceLink.connect` links two running instances of an app over a
+  `LinkChannel` (`pageChannel` between two pages of one origin, `streamChannel` over one stream of a cabuya link, `memoryChannels` for
+  tests), each told what the other says of itself; named streams of cabuya's multiplexer, `CallStream`, `StatePublisher` and
+  `StateStream` over them; and `handOver`, which lets go last (ready, go, have), with `fateOf` an id on a later link. A third page on a
+  page channel is refused. `tool/browser_test/instance_link.mjs` runs it in Chrome, Edge and Firefox.
 - `package:caney/playback.dart` (also in `caney.dart`): `PictureHost` keeps a player's `ElementPicture` (a browser's media element) or
   `TexturePicture` (a `TextureFrame` that may change while it plays), and `PictureSurface` shows it, in the `fit`, in whichever window it
   is drawn: a texture in every surface, an element in the newest surface in the tree with its tickers on, waiting in the page and playing
