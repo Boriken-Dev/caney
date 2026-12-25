@@ -41,17 +41,20 @@ final class WindowsSessionLock implements SessionLock {
         )
       >('WTSQuerySessionInformationW');
   static final _release = DynamicLibrary.open('wtsapi32.dll')
-      .lookupFunction<Void Function(Pointer<Uint8>), void Function(Pointer<Uint8>)>(
-        'WTSFreeMemory',
-      );
+      .lookupFunction<
+        Void Function(Pointer<Uint8>),
+        void Function(Pointer<Uint8>)
+      >('WTSFreeMemory');
   static final _alloc = DynamicLibrary.open('ole32.dll')
-      .lookupFunction<Pointer<Uint8> Function(IntPtr), Pointer<Uint8> Function(int)>(
-        'CoTaskMemAlloc',
-      );
+      .lookupFunction<
+        Pointer<Uint8> Function(IntPtr),
+        Pointer<Uint8> Function(int)
+      >('CoTaskMemAlloc');
   static final _free = DynamicLibrary.open('ole32.dll')
-      .lookupFunction<Void Function(Pointer<Uint8>), void Function(Pointer<Uint8>)>(
-        'CoTaskMemFree',
-      );
+      .lookupFunction<
+        Void Function(Pointer<Uint8>),
+        void Function(Pointer<Uint8>)
+      >('CoTaskMemFree');
 
   @override
   bool get locked {
@@ -61,7 +64,13 @@ final class WindowsSessionLock implements SessionLock {
     try {
       final buffer = out.cast<Pointer<Uint8>>();
       final length = (out + sizeOf<IntPtr>()).cast<Uint32>();
-      if (_query(nullptr, _wtsCurrentSession, _wtsSessionInfoEx, buffer, length) ==
+      if (_query(
+            nullptr,
+            _wtsCurrentSession,
+            _wtsSessionInfoEx,
+            buffer,
+            length,
+          ) ==
           0) {
         return false;
       }

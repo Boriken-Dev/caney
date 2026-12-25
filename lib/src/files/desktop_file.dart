@@ -38,7 +38,9 @@ final class DesktopFile implements WindowFile {
 /// The last part of [path], a folder's too when the path ends in a separator; a root gives its drive (`C:`) or `/`.
 /// A backslash separates only on Windows: elsewhere it is part of a name.
 String fileNameOf(String path, {bool? windows}) {
-  final separator = (windows ?? Platform.isWindows) ? RegExp(r'[/\\]') : RegExp('/');
+  final separator = (windows ?? Platform.isWindows)
+      ? RegExp(r'[/\\]')
+      : RegExp('/');
   final parts = path.split(separator).where((part) => part.isNotEmpty);
   return parts.isEmpty ? path : parts.last;
 }

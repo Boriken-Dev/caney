@@ -23,7 +23,9 @@ PlatformRouteInformationProvider pageRouteInformationProvider() {
   if (platform.engineKeepsAddress) {
     return PlatformRouteInformationProvider(
       initialRouteInformation: RouteInformation(
-        uri: _parse(WidgetsBinding.instance.platformDispatcher.defaultRouteName),
+        uri: _parse(
+          WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+        ),
       ),
     );
   }

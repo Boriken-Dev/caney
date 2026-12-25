@@ -14,10 +14,7 @@ void main() {
 
   test('two pages do not share a name', () {
     expect(PopupNames().next(), isNot(PopupNames().next()));
-    expect(
-      PopupNames(Random(1)).next(),
-      isNot(PopupNames(Random(2)).next()),
-    );
+    expect(PopupNames(Random(1)).next(), isNot(PopupNames(Random(2)).next()));
   });
 
   test('the part comes from the random source given', () {

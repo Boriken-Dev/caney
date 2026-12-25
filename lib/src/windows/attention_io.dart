@@ -16,10 +16,7 @@ final _attention = LifecycleAttention(platformSessionLock());
 final class LifecycleAttention extends ChangeNotifier
     with WidgetsBindingObserver
     implements ValueListenable<bool> {
-  LifecycleAttention(
-    this._lock, {
-    this.every = const Duration(seconds: 2),
-  }) {
+  LifecycleAttention(this._lock, {this.every = const Duration(seconds: 2)}) {
     _told = value;
     WidgetsBinding.instance.addObserver(this);
   }
