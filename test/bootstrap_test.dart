@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('the browser test page uses the shared bootstrap and splash files', () {
+  test('the browser test page and the gallery use the shared bootstrap and splash files', () {
     for (final name in [
       'caney_bootstrap.js',
       'caney_splash.css',
@@ -13,6 +13,10 @@ void main() {
       final shipped = File('tool/web/$name').readAsStringSync();
       final page = File('tool/browser_test/app/web/$name').readAsStringSync();
       expect(page, shipped, reason: name);
+      // The gallery starts the engine in its own words, as an app does.
+      if (name == 'flutter_bootstrap.js') continue;
+      final gallery = File('tool/gallery/web/$name').readAsStringSync();
+      expect(gallery, shipped, reason: 'the gallery: $name');
     }
     expect(
       _block('tool/browser_test/app/web/index.html'),
