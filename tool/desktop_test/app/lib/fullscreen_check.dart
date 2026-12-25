@@ -1,6 +1,8 @@
 // With CANEY_DESKTOP_FULLSCREEN set to a folder: the main window (made in Dart, so CANEY_DESKTOP_MAIN=dart where the runner makes one)
 // and a second window each go full screen for a second and back, asked through `WindowFullscreen`, and what each said is written to
-// `fullscreen.txt` there. The screen is covered while it runs: about two seconds a window.
+// `fullscreen.txt` there. The screen is covered while it runs: about two seconds a window. With CANEY_DESKTOP_FULLSCREEN_SYSTEM set,
+// each window is then put in and out by the system: its title is added to `asked.txt` there each time, for whoever runs the check
+// to toggle its full screen (`check_linux.sh` does with sway).
 import 'dart:io';
 import 'dart:ui' show FlutterView;
 
@@ -95,6 +97,8 @@ Future<void> runFullscreenCheck(String folder) async {
   await until(() => _faces.containsKey('second'));
   await Future<void>.delayed(const Duration(seconds: 1));
 
+  final system =
+      Platform.environment['CANEY_DESKTOP_FULLSCREEN_SYSTEM'] != null;
   for (final name in ['main', 'second']) {
     final face = _faces[name];
     final fullscreen = face?.fullscreen;
@@ -133,6 +137,39 @@ Future<void> runFullscreenCheck(String folder) async {
         size() == before,
         _shown(size()),
       );
+      check(
+        '$name, $how: heard both',
+        '${face.heard}' == '[true, false]',
+        '${face.heard}',
+      );
+    }
+    if (!system) continue;
+    for (final (how, byCall) in [
+      ('by the system', false),
+      ('by the call and back by the system', true),
+    ]) {
+      face.heard.clear();
+      for (final on in [true, false]) {
+        if (on && byCall) {
+          fullscreen.request(true);
+        } else {
+          await File('$folder/asked.txt').writeAsString(
+            'caney full screen check${name == 'main' ? '' : ' 2'}\n',
+            mode: FileMode.append,
+            flush: true,
+          );
+        }
+        bool done() =>
+            fullscreen.value == on &&
+            (on ? size().width >= screen.width - 1 : size() == before);
+        await until(done);
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        check(
+          '$name, $how: ${on ? 'full screen' : 'back, its size as before'}',
+          done(),
+          '${fullscreen.value}, ${_shown(size())}',
+        );
+      }
       check(
         '$name, $how: heard both',
         '${face.heard}' == '[true, false]',

@@ -3,9 +3,10 @@
 # headless sway with Xwayland, in a user, mount and network namespace, on a private D-Bus session bus (`dbus-run-session`) with a
 # stand-in notification server (`notify_linux_serve.dart`). A virtual pointer and keyboard (`linux_native/input.c`) move, press
 # and type, and a GTK program (`linux_native/source.c`) offers files by drag and on the clipboard as another program does. The
-# person's displays, clipboard and session bus are never touched.
+# app's windows also go full screen and back, asked by the app and by sway. The person's displays, clipboard and session bus are
+# never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|notices|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|notices|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR]
 #
 # Needs sway, Xwayland, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
@@ -158,6 +159,7 @@ for_window [title="^caney files\$"] floating enable, resize set 640 560, move po
 for_window [title="^caney-source-wayland\$"] floating enable, resize set 240 200, move position 700 580
 for_window [title="^caney-source-x11\$"] floating enable, resize set 240 200, move position 960 580
 for_window [title="^caney-cover\$"] floating enable, resize set 400 300, move position 100 100
+for_window [title="^caney full screen check( 2)?\$"] floating enable
 EOF
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$log/sway.log" 2>&1 &
 pids+=($!)
@@ -785,6 +787,50 @@ notices() {
   fi
 }
 
+# fullscreens APP: the main window (made in Dart) and a second one go full screen and back, by the app's call and by sway's. The
+# app checks what it was told and its size (`fullscreen_check.dart`); sway says here where the window is.
+fullscreens() {
+  local t="$1 app, full screen:" attempt asked title rect end
+  backend=$1
+  for attempt in 1 2 3; do
+    appdir=$work/app-$1-fullscreen-$attempt
+    mkdir -p "$appdir"
+    : >"$appdir/asked.txt"
+    : >"$appdir/sway.txt"
+    local env=(CANEY_DESKTOP_FULLSCREEN="$appdir" CANEY_DESKTOP_FULLSCREEN_SYSTEM=1 GDK_BACKEND="$1" LIBGL_ALWAYS_SOFTWARE=1)
+    [ "$1" = x11 ] && env+=(DISPLAY="$xdisplay" FLUTTER_LINUX_RENDERER=software)
+    env "${env[@]}" "$bundle/caney_desktop_test" >"$appdir/app.log" 2>&1 &
+    app=$!
+    pids+=("$app")
+    asked=0
+    end=$((SECONDS + 90))
+    while app_alive && [ $SECONDS -lt $end ]; do
+      if [ "$(wc -l <"$appdir/asked.txt")" -gt "$asked" ]; then
+        asked=$((asked + 1))
+        title=$(sed -n "${asked}p" "$appdir/asked.txt")
+        rect=$(window_rect "$title")
+        swaymsg "[title=\"^$title\$\"] fullscreen toggle" >/dev/null
+        until_ok 3 eval '[ "$(window_rect "$title")" != "$rect" ]'
+        echo "$title: $rect -> $(window_rect "$title")" >>"$appdir/sway.txt"
+      fi
+      sleep 0.05
+    done
+    app_alive && [ $attempt -lt 3 ] && engine_hang || break
+    say "$t Flutter's engine hung, waiting for a buffer of Mesa's software drawing; started again"
+    kill -9 "$app" 2>/dev/null
+    wait "$app" 2>/dev/null
+  done
+  app_alive && kill -9 "$app" 2>/dev/null
+  wait "$app" 2>/dev/null
+  app_status=$?
+  app=
+  sed -n "s/^pass /PASS $t /p; s/^FAIL /FAIL $t /p" "$appdir/fullscreen.txt" 2>/dev/null
+  check "$t the app ends with exit code 0" eval '[ "$app_status" = 0 ]'
+  # For each window: in and out by sway, then out by sway after the app's call, always from and to the same place.
+  check "$t sway puts each window over the whole screen, and back in its place" eval \
+    '[ "$(grep -c -- "-> 0 0 1600 1000$" "$appdir/sway.txt")" = 2 ] && [ "$(sort -u "$appdir/sway.txt" | wc -l)" = 4 ] && [ "$asked" = 6 ]'
+}
+
 # attach: `flutter attach` to the debug app just started, its input on attach_fd.
 attach() {
   local uri
@@ -923,6 +969,10 @@ for backend in $apps; do
       stop_app
     fi
   fi
+done
+
+for backend in $apps; do
+  case_set fullscreen && fullscreens "$backend"
 done
 
 if case_set notices; then
