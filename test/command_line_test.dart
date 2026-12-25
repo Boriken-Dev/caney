@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:caney/command_line.dart';
 import 'package:caney/shell.dart' show ShellWords;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +16,39 @@ import 'shell/frame_support.dart';
 
 const _command =
     'outer-office pools sign-in --pool "first floor" --with a-very-long-name-that-has-no-space-to-break-at-0123456789';
+
+/// The command's text, in as many pieces as it is drawn in.
+final _words = find.descendant(
+  of: find.byType(SelectionArea),
+  matching: find.byType(RichText),
+);
+
+/// Each line as it is drawn, and where it ends.
+List<({String text, double right})> _lines(WidgetTester tester) {
+  final lines = <double, ({String text, double right})>{};
+  for (final element in _words.evaluate()) {
+    final box = element.renderObject! as RenderParagraph;
+    final text = box.text.toPlainText();
+    for (var i = 0; i < text.length; i++) {
+      final at = box
+          .getBoxesForSelection(
+            TextSelection(baseOffset: i, extentOffset: i + 1),
+          )
+          .firstOrNull;
+      final corner = at == null
+          ? null
+          : box.localToGlobal(Offset(at.right, at.top));
+      final line = corner?.dy.roundToDouble() ?? lines.keys.last;
+      final before = lines[line];
+      lines[line] = (
+        text: '${before?.text ?? ''}${text[i]}',
+        // A space at the end of a line hangs over it.
+        right: text[i].trim().isEmpty ? before?.right ?? 0 : corner!.dx,
+      );
+    }
+  }
+  return [...lines.values];
+}
 
 void main() {
   final copied = <Object?>[];
@@ -36,16 +71,18 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null),
   );
 
-  Widget page(double width, {String command = _command}) => host(
-    Material(
-      child: SingleChildScrollView(
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(width: width, child: CommandLine(command)),
+  Widget page(double width, {String command = _command, double scale = 1}) =>
+      host(
+        textScale: scale,
+        Material(
+          child: SingleChildScrollView(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(width: width, child: CommandLine(command)),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   testWidgets('it copies the command, says so and stops saying it', (
     tester,
@@ -57,6 +94,8 @@ void main() {
       tester.getSemantics(button),
       isSemantics(label: 'Copy the command', isButton: true),
     );
+    // The name is the button's, not that of a group around it.
+    expect(tester.getSemantics(button).childrenCount, 0);
     await tester.tap(button);
     await tester.pump();
     expect(copied, [_command]);
@@ -106,12 +145,96 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  const flags =
+      r'tool run --very-long-flag=some/path/of-a-file.txt  --another-long-flag --no-web-resources-cdn -x C:\Users\me\a-b';
+
+  testWidgets('a flag that has room on a line of its own is on one line', (
+    tester,
+  ) async {
+    for (final (width, scale) in [
+      (420.0, 1.0),
+      (500.0, 1.0),
+      (640.0, 1.0),
+      (760.0, 1.4),
+    ]) {
+      await tester.pumpWidget(page(width, command: flags, scale: scale));
+      final room = tester.getRect(find.byType(CommandLine));
+      final lines = _lines(tester);
+      expect(lines.map((line) => line.text).join(), flags);
+      expect(lines.length, greaterThan(2));
+      for (final (:text, :right) in lines) {
+        expect(right, lessThanOrEqualTo(room.right - 48), reason: text);
+      }
+      final drawn = [
+        for (final (:text, right: _) in lines)
+          ...text.trim().split(RegExp(' +')),
+      ];
+      final whole = flags
+          .split(RegExp(' +'))
+          .where((word) => word.length * 14.3 * scale < width - 62);
+      expect(whole, hasLength(greaterThan(4)));
+      expect(drawn, containsAll(whole), reason: 'at $width');
+    }
+  });
+
+  testWidgets('one longer than a line is broken and not cut', (tester) async {
+    await tester.pumpWidget(page(260, command: flags));
+    final lines = _lines(tester);
+    expect(lines.map((line) => line.text).join(), flags);
+    for (final (:text, :right) in lines) {
+      expect(right, lessThanOrEqualTo(260 - 48), reason: text);
+    }
+  });
+
+  testWidgets('what is selected is copied as it is in the command', (
+    tester,
+  ) async {
+    await tester.pumpWidget(page(420, command: flags));
+    final text = tester.getRect(_words.first);
+    final mouse = await tester.startGesture(
+      text.topLeft + const Offset(1, 5),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await mouse.moveTo(tester.getRect(_words.last).bottomRight);
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pump();
+    expect(copied, [flags]);
+  });
+
+  testWidgets('a screen reader has the command in one piece', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(page(420, command: flags));
+    expect(find.bySemanticsLabel(flags), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets(
+    'it can be in a dialog, and a command of several lines keeps them',
+    (tester) async {
+      const several = 'one --two \\\n  --three';
+      await tester.pumpWidget(
+        host(const AlertDialog(content: CommandLine(several))),
+      );
+      expect(tester.takeException(), isNull);
+      expect(_lines(tester).map((line) => line.text), [
+        'one --two \\\n',
+        '  --three',
+      ]);
+    },
+  );
+
   testWidgets('the command is whole at a narrow width', (tester) async {
     await tester.pumpWidget(page(600));
     final wide = tester.getSize(find.byType(CommandLine)).height;
     await tester.pumpWidget(page(180));
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(CommandLine)).height, greaterThan(wide));
-    expect(find.text(_command), findsOneWidget);
+    expect(_lines(tester).map((line) => line.text).join(), _command);
   });
 }

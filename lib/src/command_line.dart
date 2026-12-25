@@ -6,7 +6,7 @@ import '../look.dart';
 import '../shell.dart' show ShellWords;
 import '../window_files.dart' show copyText;
 
-/// A command the person is to run somewhere else, whole: it wraps and is never cut, can be selected,
+/// A command the person is to run somewhere else, whole: it wraps between its words and is never cut, can be selected,
 /// and has a button that copies it and says whether it did.
 class CommandLine extends StatefulWidget {
   const CommandLine(this.command, {super.key, this.style});
@@ -26,6 +26,12 @@ class _CommandLineState extends State<CommandLine> {
   /// Whether the last press copied; null when there is nothing to say.
   bool? _copied;
   Timer? _over;
+
+  /// Drawn each on its own: in one text a line may end at any hyphen, and half a flag reads as another. Each has the spaces
+  /// after it, so that what is selected is the command as it is. One of several lines is in one piece, for its own breaks.
+  Iterable<String> get _words => widget.command.contains('\n')
+      ? [widget.command]
+      : RegExp(' *[^ ]+ *').allMatches(widget.command).map((word) => word[0]!);
 
   @override
   void didUpdateWidget(CommandLine old) {
@@ -59,6 +65,9 @@ class _CommandLineState extends State<CommandLine> {
     final look = LookTokens.of(context);
     final words = ShellWords.of(context);
     final text = Theme.of(context).textTheme;
+    final style = (text.bodyMedium ?? const TextStyle())
+        .copyWith(fontFamily: 'monospace', color: look.text)
+        .merge(widget.style);
     final done = _copied ?? false;
     final says = done ? words.copied : words.copyCommand;
     return Column(
@@ -75,32 +84,41 @@ class _CommandLineState extends State<CommandLine> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 0, 8),
-                  // A command reads from left to right in every language.
-                  child: SelectableText(
-                    widget.command,
+                  child: Semantics(
+                    label: widget.command,
                     textDirection: TextDirection.ltr,
-                    style: (text.bodyMedium ?? const TextStyle())
-                        .copyWith(fontFamily: 'monospace', color: look.text)
-                        .merge(widget.style),
+                    excludeSemantics: true,
+                    child: SelectionArea(
+                      // A command reads from left to right in every language.
+                      child: Wrap(
+                        textDirection: TextDirection.ltr,
+                        children: [
+                          for (final word in _words)
+                            Text(
+                              word,
+                              textDirection: TextDirection.ltr,
+                              style: style,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-              MergeSemantics(
-                child: Semantics(
-                  liveRegion: done,
-                  label: says,
-                  child: Tooltip(
-                    message: says,
-                    excludeFromSemantics: true,
-                    child: IconButton(
-                      icon: Icon(
-                        done ? Icons.check : Icons.copy,
-                        size: 18,
-                        color: done ? look.success : null,
-                      ),
-                      onPressed: _copy,
+              Tooltip(
+                message: says,
+                excludeFromSemantics: true,
+                child: IconButton(
+                  icon: Semantics(
+                    liveRegion: done,
+                    child: Icon(
+                      done ? Icons.check : Icons.copy,
+                      semanticLabel: says,
+                      size: 18,
+                      color: done ? look.success : null,
                     ),
                   ),
+                  onPressed: _copy,
                 ),
               ),
             ],

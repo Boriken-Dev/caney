@@ -158,6 +158,22 @@ try {
     await at("Row 0");
   });
 
+  await check("with semantics on, the command is one text and its button is told by its name, then says that it copied", async () => {
+    const buttons = () => opener.run(`[...document.querySelectorAll('[role="button"], button')].map((each) => (each.getAttribute('aria-label') || each.textContent || '').trim())`);
+    expect((await buttons()).includes("Copy the command"), JSON.stringify(await buttons()));
+    expect(await opener.run(`[...document.querySelectorAll('flt-semantics')].some((each) => (each.getAttribute('aria-label') || each.textContent) === 'caney table --all')`), "the command is not one text");
+    // The engine announces a live region by a text it puts in the page for a moment.
+    await opener.run(`(() => {
+      window.said = [];
+      const note = (root) => new MutationObserver((changes) => { for (const { addedNodes } of changes) for (const node of addedNodes) window.said.push(node.textContent); }).observe(root, { childList: true, subtree: true });
+      for (const root of document.querySelectorAll('[aria-live]')) note(root);
+    })()`);
+    await clickAt((await state()).copy);
+    await waitFor("Copied to be said", async () => (await opener.run("window.said")).some((each) => each.includes("Copied")), 5_000).catch(async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await opener.run("window.said"))}, ${await opener.run("document.querySelectorAll('[aria-live]').length")} regions`);
+    });
+  });
+
   await check("the scroll bar of 100,000 rows pulled to the end and back in small steps follows the pointer and builds what is there", async () => {
     const rows = 100_000;
     await opener.navigate(`${origin}/index.html?table&rows=${rows}`);

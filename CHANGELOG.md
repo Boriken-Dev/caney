@@ -291,6 +291,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - In the narrow rail a count no longer hides the icon under it when the person enlarges text: the entry is higher.
 - `ItemTable`: moving with the keyboard builds the row left and the row reached, where it built every row in view.
 - `ItemTable`: a scroll bar pulled far, or any jump, builds the rows it lands on, where it built every row on the way. Rows that come or go above those in view leave them where they are.
+- `CommandLine` wraps between its words, so a flag is no longer in two at one of its hyphens while it has room on a line of its own. It is drawn as one text a word: a test that looks for
+  the whole command finds it by `find.bySemanticsLabel`.
 - On a window so narrow that a panel has it whole, a `ShellFrame` no longer shows at start a panel remembered as open, nor keeps one that was beside the main view as the window narrows unless the person is in it:
   `ShellLayout.panelOpen` is false there, `togglePanel` opens it, and it is beside the main view again where there is room.
 - The action of a notice is on the line of its text, and the actions of an `ItemTable`'s card at the end of its first line, where there is room; under it where there is not.
@@ -327,6 +329,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - In a browser, on Windows, Linux and Android a `ShellDialog`'s title is the name of the dialog; a browser told it as a description and the dialog had no name.
+- The copy button of a `CommandLine` had its name on a group around it and none of its own.
 - `ShortcutSettings`, `ShortcutTable.keys` and `help` showed a person's own shortcut with `Mod` in it as `Mod`; a row with the button that takes it back was higher than the others.
 - `SegmentedChoice`: the outline was faint around an option that is off. `SettingsRow`: a text given as `note` looked like the title.
 - The narrow rail had a line above its first group; the checkbox of an `ItemTable`'s card and the palette's search icon were not at the height of the words beside them.
