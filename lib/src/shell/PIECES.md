@@ -43,6 +43,7 @@ class ShellMenuItem {
 - **Menus.** Entries are asked for at each press, and may come later: "Loading", then the entries, "Nothing here" or that they could not be loaded (the error goes to
   `FlutterError.reportError`). An answer to a press that is over is dropped. An entry runs in the click itself, so it may open a window, a tab or a file chooser; Flutter's own `MenuItemButton`
   runs a frame later. The keyboard goes back to where it was as the menu opened, unless the entry moves it.
+- The strip draws no line under itself: a panel's bar has one, and elsewhere it is the host's.
 - In a panel: `ShellPanel(header: (context, controls) => TabStrip(..., trailing: [controls]))`.
 
 ### Links

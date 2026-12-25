@@ -86,7 +86,8 @@ class ShellTab {
 ///
 /// The selected tab is always there with its label. Where not all fit, the others have shorter labels, then
 /// their icons alone (those that share an icon keep a label), and the rest are in a menu at the end. The strip
-/// holds no list: closing, moving and renaming ask the app, and what it draws is what the app gives next.
+/// holds no list: closing, moving and renaming ask the app, and what it draws is what the app gives next. The line under
+/// a strip that is not in a panel's bar is the host's to draw.
 class TabStrip extends StatefulWidget {
   const TabStrip({
     super.key,
