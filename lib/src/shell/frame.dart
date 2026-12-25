@@ -669,7 +669,19 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
           slot,
   ];
 
-  bool get _nestedCanPop => _navigator.currentState?.canPop() ?? false;
+  // Whether something in the section shown takes back itself (a `PopScope`): the navigator tells of it.
+  bool _sectionTakesBack = false;
+
+  bool get _nestedCanPop =>
+      _sectionTakesBack || (_navigator.currentState?.canPop() ?? false);
+
+  bool _navigationTold(NavigationNotification told) {
+    if (told.canHandlePop != _sectionTakesBack) {
+      _sectionTakesBack = told.canHandlePop;
+      _routesChanged();
+    }
+    return false;
+  }
 
   void _back() {
     if (_drawerOpen) {
@@ -797,17 +809,20 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     key: _mainKey,
     container: true,
     explicitChildNodes: true,
-    child: Navigator(
-      key: _navigator,
-      // The first route would take the focus from the top bar at start; a route pushed later takes
-      // it (_Routes).
-      requestFocus: false,
-      observers: [_routes],
-      onGenerateRoute: (settings) => PageRouteBuilder<void>(
-        settings: settings,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, _, _) => const _Sections(),
+    child: NotificationListener<NavigationNotification>(
+      onNotification: _navigationTold,
+      child: Navigator(
+        key: _navigator,
+        // The first route would take the focus from the top bar at start; a route pushed later takes
+        // it (_Routes).
+        requestFocus: false,
+        observers: [_routes],
+        onGenerateRoute: (settings) => PageRouteBuilder<void>(
+          settings: settings,
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => const _Sections(),
+        ),
       ),
     ),
   );

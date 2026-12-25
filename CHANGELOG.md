@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ListDetail`: a list and its detail beside each other where both have room, else the detail as a page over the list, with the state of both
+  kept, and `ShellLayout.paneSize` for the size the person gives them.
 - `showShellDialog` and `ShellDialog`: a dialog in the middle of the window that is a sheet in a narrow one, keeps its state between the two,
   and asks `dismissible` with the cause (`ShellDismissal`) before it is dismissed.
 - `ShellFrame(railNames: true)`, `SectionRail(named: true)`: each section's name under its icon in the narrow rail, `ShellLook.namedRailWidth`
@@ -275,6 +277,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Back reaches a `PopScope` in the section a `ShellFrame` shows; it was asked only of routes pushed in the frame.
 - A dialog or a menu asked for by a panel out in a window opens there: the window had no navigator, and `showDialog` threw.
 - More, in the phone's bar, has the sum of the badges of the sections it opens. A section there said nothing of what waited in it.
 - A panel whose window the browser refused stays where it was, and a notice says why, with a button that asks again. It was pinned beside

@@ -478,6 +478,7 @@ class ShellLayout extends ChangeNotifier {
   Future<void> load();   Future<void> flush();   void reset();
   String? get section;   void select(String id);   void knowSections(List<String> ids, {bool complete = false});
   double? sideWidth(String id);   void setSideWidth(String id, double? width, {bool keep = false});
+  double? paneSize(String id);  void setPaneSize(String id, double? size, {bool keep = false});   // a ListDetail's
   bool? get railLabelled;  void setRailLabelled(bool? labelled);   // null: the width decides
   bool sideCollapsed(String id);  void setSideCollapsed(String id, bool collapsed);  void toggleSide(String id);
   String? item(String id);        void setItem(String id, String? item);
@@ -504,6 +505,26 @@ class ShellLayout extends ChangeNotifier {
 - Sections may be unknown when the text is read (a server's list arrives after the first frame). `section` is the remembered one while no list was given or while it is in the
   list; otherwise the first of the list, **without** replacing what is remembered, until `knowSections(ids, complete: true)`: then a remembered section that is not in the list is replaced by
   the first and written. `select` is always remembered.
+
+### A list and its detail
+
+```dart
+class ListDetail extends StatefulWidget {
+  const ListDetail({required Widget list, required Widget? detail, required VoidCallback onClose, Widget? empty,
+      SplitPart sized = SplitPart.second, double size = 480, listMin = 360, detailMin = 360, maxSize = double.infinity,
+      ShellLayout? layout, String? id, ValueChanged<double>? onResized, String? label, detailLabel});
+  static bool isBeside(BuildContext context);   // false in a detail that is a page: draw a button that goes back
+}
+```
+
+- Beside each other where its own room has `listMin` and `detailMin`, else one at a time, the detail over the list as a page. With nothing chosen (`detail` null) `empty` is beside the list, or the
+  list has all the room. The app holds what is chosen; `onClose` asks it to give null. Nothing is added to a browser's history.
+- The list keeps its `State` and its scroll under a page. The detail keeps its `State` between the two forms by its key: give each choice a key, or two share one `State`. Into a window or full
+  screen it goes along only if the app moves it there; while it is out give `detail: null`.
+- `sized` is the pane with the size (`first` the list, `second` the detail), the other takes the rest. `onResized` tells the size once, at the end of a drag; the panes themselves are laid out at
+  each step. With `layout` and `id` it is remembered (`ShellLayout.paneSize`), else kept while the widget is.
+- As a page: back and Escape call `onClose`, Escape only when nothing in the detail took it (a terminal keeps it). The focus goes to the detail and returns to where it was in the list; beside
+  each other it stays where it is. A screen reader hears `detailLabel` and not the list. In a section that is hidden, back is not its.
 
 ### Dialogs
 
@@ -722,7 +743,7 @@ class LayoutControls extends StatelessWidget {
   `ShellLayout.section`; an unknown one shows the first section.
 - **From above.** What is bound around the frame (shortcuts, a menu bar) reaches it through `ShellFrame(controller:)`. At start the frame holds the focus itself, so a
   shortcut bound above it works before any click.
-- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then asks a route in the frame (its `PopScope` may refuse), before the app's own routes. Tab runs
+- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then asks a route in the frame (its `PopScope` may refuse) or the section shown (a `PopScope` in it), before the app's own routes. Tab runs
   bar, rail, side, main, right, bottom, dock, from the bar at start; Tab stays in a sheet or a full-screen panel. Right to left mirrors the frame.
 - **Screen reader.** Every part of the frame is read out in every form; a route pushed in the main view hides that view alone; under a sheet or a full-screen
   panel nothing is; a closed panel is not. The main view is a semantics container of its own, since a route's barrier silences what was painted before it.

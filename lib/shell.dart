@@ -9,6 +9,7 @@ export 'src/shell/dialog.dart'
 export 'src/shell/frame.dart';
 export 'src/shell/kept_alive.dart' show KeptAlive;
 export 'src/shell/layout.dart';
+export 'src/shell/list_detail.dart';
 export 'src/shell/notices.dart';
 export 'src/shell/panels.dart';
 export 'src/shell/section.dart';

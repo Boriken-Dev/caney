@@ -86,6 +86,8 @@ class ShellLayout extends ChangeNotifier {
   List<String> _known = const [];
   final _sections = <String, _Side>{};
   final _panels = <PanelSlot, _Panel>{};
+  final _panes = <String, double>{};
+  final _panesSet = <String>{};
 
   bool _dirty = false, _disposed = false;
 
@@ -193,6 +195,21 @@ class ShellLayout extends ChangeNotifier {
     if (keep) _save();
   }
 
+  /// The size the person gave the pane [id] of the app's own (a `ListDetail`'s), or null before they did.
+  double? paneSize(String id) => _panes[id];
+
+  /// Sets or, with null, clears the size of the pane [id], as [setSideWidth] does a side pane's.
+  void setPaneSize(String id, double? size, {bool keep = false}) {
+    if (size != null && !_isSize(size)) return;
+    _panesSet.add(id);
+    if (_panes[id] != size) {
+      size == null ? _panes.remove(id) : _panes[id] = size;
+      _touch(save: keep || size == null);
+    } else if (keep) {
+      _save();
+    }
+  }
+
   bool? _railLabelled;
 
   /// Whether the person chose the rail with its labels (true) or the narrow one (false); null: the
@@ -252,6 +269,7 @@ class ShellLayout extends ChangeNotifier {
   void reset() {
     _reset = true;
     _railLabelled = null;
+    _panes.clear();
     for (final side in _sections.values) {
       side
         ..width = null
@@ -312,6 +330,7 @@ class ShellLayout extends ChangeNotifier {
   bool get _chosen =>
       _sectionSet ||
       _railSet ||
+      _panesSet.isNotEmpty ||
       _reset ||
       _sections.values.any((side) => side.set.isNotEmpty) ||
       _panels.values.any((panel) => panel.set.isNotEmpty);
@@ -334,6 +353,16 @@ class ShellLayout extends ChangeNotifier {
         'narrow' => false,
         _ => null,
       };
+    }
+    if (json['panes'] case final Map<Object?, Object?> panes when !_reset) {
+      for (final MapEntry(:key, :value) in panes.entries) {
+        if (key is String &&
+            value is num &&
+            !_panesSet.contains(key) &&
+            _isSize(value.toDouble())) {
+          _panes[key] = value.toDouble();
+        }
+      }
     }
     if (json['sections'] case final Map<Object?, Object?> sections) {
       for (final MapEntry(:key, :value) in sections.entries) {
@@ -358,6 +387,7 @@ class ShellLayout extends ChangeNotifier {
       false => 'narrow',
       null => null,
     },
+    if (_panes.isNotEmpty) 'panes': _panes,
     'sections': {
       for (final MapEntry(:key, :value) in _sections.entries)
         if (value.isSet) key: value._toJson(),
