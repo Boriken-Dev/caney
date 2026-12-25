@@ -325,6 +325,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- In a browser, on Windows, Linux and Android a `ShellDialog`'s title is the name of the dialog; a browser told it as a description and the dialog had no name.
 - `ShortcutSettings`, `ShortcutTable.keys` and `help` showed a person's own shortcut with `Mod` in it as `Mod`; a row with the button that takes it back was higher than the others.
 - `SegmentedChoice`: the outline was faint around an option that is off. `SettingsRow`: a text given as `note` looked like the title.
 - The narrow rail had a line above its first group; the checkbox of an `ItemTable`'s card and the palette's search icon were not at the height of the words beside them.

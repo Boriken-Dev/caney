@@ -137,7 +137,7 @@ class ShellDialog extends StatelessWidget {
 - `ShellDialog` has its title in `titleMedium` for a pointer and `titleLarge` for a finger, keeps it and its actions in view and scrolls the body; `scrolls: false` for a body that scrolls itself. The main action is the last of `actions`; where they do not fit beside
   each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
 - To follow something that changes while it is open, put a `ListenableBuilder` around the `ShellDialog` in `builder`; a field in the body keeps its text.
-- A screen reader hears it as a dialog by its title (`label` for content of the app's own); the ground and the handle are `ShellWords.closeDialog`.
+- A screen reader hears it as a dialog named by its title (`label` for content of the app's own); in a browser the title is an `<h2>` in it as well; the ground and the handle are `ShellWords.closeDialog`.
 
 ### A choice out of a few, and a command to copy
 

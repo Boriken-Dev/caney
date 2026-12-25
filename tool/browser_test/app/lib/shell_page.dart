@@ -36,7 +36,18 @@ Widget shellPage() {
           icon: Icons.home_outlined,
           main: (context) {
             _inFrame = context;
-            return const Center(child: Text('Home'));
+            return Center(
+              child: TextButton(
+                onPressed: () => showShellDialog<void>(
+                  context,
+                  builder: (_) => const ShellDialog(
+                    title: 'Add a notifier',
+                    body: Text('Where it is sent'),
+                  ),
+                ),
+                child: const Text('Add'),
+              ),
+            );
           },
         ),
         AppSection(

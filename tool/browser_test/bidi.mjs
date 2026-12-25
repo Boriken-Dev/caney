@@ -157,6 +157,12 @@ class Page {
     await this.send("input.performActions", { context: this.id, actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
   }
 
+  /** How many elements the browser tells a screen reader of with this [role] and [name]. */
+  async countNamed(role, name) {
+    const { nodes } = await this.send("browsingContext.locateNodes", { context: this.id, locator: { type: "accessibility", value: { role, name } } });
+    return nodes.length;
+  }
+
   /** Presses and releases [key] (a name from `KEYS`, or one character) with the modifiers held. */
   async press(key, { ctrl = false, alt = false, shift = false, meta = false } = {}) {
     const code = KEYS[key] ?? key;

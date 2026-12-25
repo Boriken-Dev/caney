@@ -157,6 +157,13 @@ class Page {
     if (type === "up") this.down = false;
   }
 
+  /** How many elements the browser tells a screen reader of with this [role] and [name]. */
+  async countNamed(role, name) {
+    const { root } = await this.call("DOM.getDocument", { depth: 0 });
+    const { nodes } = await this.call("Accessibility.queryAXTree", { nodeId: root.nodeId, role, accessibleName: name });
+    return nodes.length;
+  }
+
   /** Presses and releases [key] (a name from `NAMED`, or one character) with the modifiers held. */
   async press(key, { ctrl = false, alt = false, shift = false, meta = false } = {}) {
     const modifiers = (ctrl ? CTRL : 0) | (alt ? ALT : 0) | (shift ? SHIFT : 0) | (meta ? META : 0);

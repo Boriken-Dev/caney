@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart' show RenderSemanticsAnnotations;
+import 'package:flutter/semantics.dart' show SemanticsProperties, SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -167,6 +169,36 @@ class _PlaceState extends State<_Place> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
+  /// The title of the [ShellDialog] in it, which a browser takes for the name of a dialog only from the dialog itself.
+  /// VoiceOver goes to the title by its own mark, so there it stays without.
+  String? _title;
+
+  /// Called as the content is built: what a screen reader is told comes after, in the same frame.
+  void _call(String title) {
+    if (title == _title) return;
+    _title = title;
+    (_content.currentContext?.findRenderObject() as RenderSemanticsAnnotations?)
+            ?.properties =
+        _said;
+  }
+
+  SemanticsProperties get _said {
+    final apple =
+        !kIsWeb &&
+        switch (Theme.of(context).platform) {
+          TargetPlatform.iOS || TargetPlatform.macOS => true,
+          _ => false,
+        };
+    final label = widget.route.label ?? (apple ? null : _title);
+    return SemanticsProperties(
+      role: SemanticsRole.dialog,
+      scopesRoute: true,
+      namesRoute: label != null,
+      label: label,
+      textDirection: Directionality.of(context),
+    );
+  }
+
   double get _height => math.max(1, _content.currentContext?.size?.height ?? 1);
 
   void _pull(DragUpdateDetails drag) =>
@@ -195,34 +227,29 @@ class _PlaceState extends State<_Place> with SingleTickerProviderStateMixin {
     final keyboard = media.viewInsets.bottom;
     final corner = Radius.circular(look.radius + 4);
     final edge = media.size.height < 480 ? 12.0 : 24.0;
-    final dialog = KeyedSubtree(
+    final dialog = Semantics.fromProperties(
       key: _content,
-      child: Semantics(
-        role: SemanticsRole.dialog,
-        container: true,
-        scopesRoute: true,
-        namesRoute: route.label != null,
-        label: route.label,
-        explicitChildNodes: true,
-        child: Material(
-          color: look.raised,
-          elevation: 6,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: look.border),
-            borderRadius: sheet
-                ? BorderRadius.vertical(top: corner)
-                : BorderRadius.all(corner),
-          ),
-          child: _Sheet(
-            state: sheet ? this : null,
-            child: SafeArea(
-              top: false,
-              left: sheet,
-              right: sheet,
-              bottom: sheet && keyboard == 0,
-              child: widget.content,
-            ),
+      properties: _said,
+      container: true,
+      explicitChildNodes: true,
+      child: Material(
+        color: look.raised,
+        elevation: 6,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: look.border),
+          borderRadius: sheet
+              ? BorderRadius.vertical(top: corner)
+              : BorderRadius.all(corner),
+        ),
+        child: _Sheet(
+          state: sheet ? this : null,
+          child: SafeArea(
+            top: false,
+            left: sheet,
+            right: sheet,
+            bottom: sheet && keyboard == 0,
+            child: widget.content,
           ),
         ),
       ),
@@ -306,6 +333,7 @@ class ShellDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.findAncestorStateOfType<_PlaceState>()?._call(title);
     final sheet = _Sheet.of(context);
     final look = LookTokens.of(context);
     final head = Padding(

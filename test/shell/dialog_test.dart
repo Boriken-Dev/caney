@@ -1,6 +1,8 @@
 // showShellDialog: in the middle or a sheet by the window's width, what asks it to close, a body that follows its data, low windows, a
 // dialog over a dialog, and a dialog in the window a panel went out to.
 import 'package:caney/caney.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -319,6 +321,70 @@ void main() {
     expect(find.byType(ShellDialog), findsOneWidget, reason: 'Open has it');
     handle.dispose();
   });
+
+  testWidgets(
+    'the dialog itself is named, by its title as it changes or by the label',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final apple =
+          debugDefaultTargetPlatformOverride == TargetPlatform.iOS ||
+          debugDefaultTargetPlatformOverride == TargetPlatform.macOS;
+      Matcher named(String label) => isSemantics(
+        label: apple ? '' : label,
+        role: SemanticsRole.dialog,
+        scopesRoute: true,
+        namesRoute: !apple,
+      );
+      SemanticsNode dialog() {
+        var node = tester.getSemantics(find.text('Body'));
+        while (node.role != SemanticsRole.dialog) {
+          node = node.parent!;
+        }
+        return node;
+      }
+
+      final title = ValueNotifier('One');
+      addTearDown(title.dispose);
+      Widget content(BuildContext _) => ListenableBuilder(
+        listenable: title,
+        builder: (_, _) =>
+            ShellDialog(title: title.value, body: const Text('Body')),
+      );
+      await _open(
+        tester,
+        (context) => showShellDialog<void>(context, builder: content),
+      );
+      expect(dialog(), named('One'));
+      title.value = 'Two';
+      await tester.pump();
+      expect(dialog(), named('Two'));
+      setSize(tester, 400, 800);
+      await tester.pumpAndSettle();
+      expect(dialog(), named('Two'));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await _open(
+        tester,
+        (context) => showShellDialog<void>(
+          context,
+          label: 'Of the app',
+          builder: content,
+        ),
+      );
+      expect(
+        dialog(),
+        isSemantics(label: 'Of the app', scopesRoute: true, namesRoute: true),
+      );
+      handle.dispose();
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
 
   testWidgets('opens in the window a panel went out to', (tester) async {
     setSize(tester, 1400);

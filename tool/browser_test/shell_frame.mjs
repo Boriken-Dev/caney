@@ -218,6 +218,20 @@ try {
     });
   });
 
+  await check("a dialog has its title as its name, and the title is a text in it", async () => {
+    const add = await button("Add", mainView);
+    await clickAt(opener, add.rect);
+    const said = await waitFor("the dialog", () => opener.run(`(() => {
+      const dialog = document.querySelector('[role=dialog]');
+      return dialog && dialog.textContent.includes('Where it is sent') ? { text: dialog.textContent, html: dialog.outerHTML.replace(/ style="[^"]*"/g, '') } : null;
+    })()`), 10_000);
+    const named = await opener.countNamed("dialog", "Add a notifier");
+    expect(named === 1, `${named} dialogs have the title as their name: ${said.html}`);
+    expect(said.text.includes("Add a notifier"), `the title is no text: ${said.html}`);
+    await opener.press("Escape");
+    await waitFor("the dialog gone", () => opener.run("!document.querySelector('[role=dialog]')"), 10_000);
+  });
+
   const count = (status) => outcomes.filter((each) => each.status === status).length;
   console.log(`\n${count("pass")} passed, ${count("fail")} failed`);
   exitCode = count("fail") === 0 ? 0 : 1;
