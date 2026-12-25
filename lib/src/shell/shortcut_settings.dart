@@ -189,6 +189,9 @@ class _RecorderState extends State<_Recorder> {
       style: OutlinedButton.styleFrom(
         foregroundColor: look.text,
         side: BorderSide(color: _waits ? look.accent : look.border),
+        minimumSize: Size(0, ToolButton.sizeOf(context)),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(look.controlRadius),
         ),
