@@ -54,6 +54,14 @@ class SystemKeysArea extends StatefulWidget {
   final bool enabled;
   final Widget child;
 
+  /// Asks for the keys again after the person took them back, where the focus is still inside an area: for a button beside the view.
+  /// A press on the area does the same.
+  static void askAgain() {
+    for (final area in [..._SystemKeysAreaState._areas]) {
+      if (area._focused) area._back();
+    }
+  }
+
   @override
   State<SystemKeysArea> createState() => _SystemKeysAreaState();
 }
@@ -61,6 +69,7 @@ class SystemKeysArea extends StatefulWidget {
 class _SystemKeysAreaState extends State<SystemKeysArea>
     with WidgetsBindingObserver {
   static _SystemKeysAreaState? _holder;
+  static final _areas = <_SystemKeysAreaState>{};
 
   bool _focused = false;
   bool _out = false;
@@ -69,6 +78,7 @@ class _SystemKeysAreaState extends State<SystemKeysArea>
   @override
   void initState() {
     super.initState();
+    _areas.add(this);
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -130,6 +140,7 @@ class _SystemKeysAreaState extends State<SystemKeysArea>
 
   @override
   void dispose() {
+    _areas.remove(this);
     WidgetsBinding.instance.removeObserver(this);
     if (_holder == this) scheduleMicrotask(_update);
     super.dispose();

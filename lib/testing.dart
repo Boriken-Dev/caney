@@ -9,6 +9,7 @@ import 'src/sign_in/background.dart' show contrastRatio;
 export 'src/files/test_files_io.dart'
     if (dart.library.js_interop) 'src/files/test_files_web.dart'
     show TestDesktopFiles;
+export 'src/input/test_input.dart' show TestInput;
 export 'src/windows/page_address.dart'
     show PageAddress, addressRouteInformationProvider;
 

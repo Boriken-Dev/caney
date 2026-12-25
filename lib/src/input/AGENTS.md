@@ -7,7 +7,10 @@ system: where a system cannot, the value says so, nothing is thrown, and an app 
 ```dart
 enum SystemKeys { free, held, needsFullScreen, unavailable }   // who has them now: the system, the app, the system until full screen, the system always
 ValueListenable<SystemKeys> get systemKeys;                    // what is true, not what was asked
-class SystemKeysArea extends StatefulWidget { const SystemKeysArea({bool enabled = true, required Widget child}); }
+class SystemKeysArea extends StatefulWidget {
+  const SystemKeysArea({bool enabled = true, required Widget child});
+  static void askAgain();                                     // after the way out, for a button beside the view
+}
 
 class PointerPicture {                                         // straight RGBA, `width * height * 4` bytes; ArgumentError otherwise
   PointerPicture(Uint8List rgba, {required int width, required int height, Offset hotSpot = Offset.zero, double scale = 1});
@@ -21,6 +24,14 @@ abstract interface class PointerLock implements ValueListenable<bool> {   // val
   void release();
 }
 class PointerLockArea extends StatefulWidget { const PointerLockArea({required ValueChanged<Offset> onMotion, required Widget child}); }
+
+// package:caney/testing.dart, not in caney.dart: the keys and the lock in an app's widget test
+final class TestInput {
+  TestInput({SystemKeys keys = SystemKeys.held, bool locks = true});   // in place until dispose; one at a time
+  SystemKeys keys;                                             // what the system answers an area that asks; set it to change that
+  void wayOut();                                               // what Ctrl+Alt+Shift+Escape does
+  bool get locked;  void move(Offset delta);  void endLock();  void dispose();
+}
 ```
 
 ```dart
@@ -43,7 +54,8 @@ where the keys are held. The systems keep ways of their own: Ctrl+Alt+Del on Win
 the pointer; what a Wayland compositor has (GNOME: Super+Escape by its settings, not tried); a click on another window. In Chrome and Edge the
 chord may end full screen as well, its Escape being the browser's again.
 
-After the way out the keys stay with the system until the person comes back: a press on the area, or the focus or the window left and come back to.
+After the way out the keys stay with the system until the person comes back: a press on the area, the focus or the window left and come back to, or
+`SystemKeysArea.askAgain()` from a button beside the view, while the focus is still inside.
 The pointer stays free until the next `request`.
 
 ## The system's keys
@@ -106,4 +118,6 @@ second isolate lets go of the keys and the pointer once the app's has not run fo
   parted from the pointer, and whether a program that hangs, loses the front or is killed keeps the person's mouse. `tool/desktop_test/check_macos.sh --only lock` answers both, with somebody to move the mouse.
   A lock has to read the motion from a monitor of the app's events: the engine tells no hover that stays in its place. And it needs the watcher in any case: the
   pointer a hung program hid stays hidden while that program is in front.
-- Tests replace `keyHold`, `pointerHold` and `pictureCursors` (`lib/src/input/`): **never set the hook, lock the pointer or send input in a test on a person's machine.**
+- **An app's tests** take nothing from the machine: under `flutter test` the keys and the lock are `unavailable`, and a picture is drawn in the widget. `TestInput` plays a system that has them. The
+  chord sent by the tester's keyboard works too, after `pump(Duration.zero)`: a plain `pump()` runs no timer. An integration test on a device is the app itself, and takes them; `--platform chrome` has the test page's.
+- caney's own tests replace `keyHold`, `pointerHold` and `pictureCursors` (`lib/src/input/`): **never set the hook, lock the pointer or send input in a test on a person's machine.**

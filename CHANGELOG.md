@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `fileLayoutStore`: a `SyncLayoutStore` over a file.
 - `package:caney/input.dart` (also in `caney.dart`), for a view of another computer: `SystemKeysArea`, inside which Alt+Tab, the Windows key and the like go to the
   app while it has the focus, with `systemKeys` saying whether they do and Ctrl+Alt+Shift+Escape always giving them back; `PointerPictureArea`, whose pointer is a picture of the
-  app's; and `PointerLockArea`, which locks the pointer and tells its motion.
+  app's; and `PointerLockArea`, which locks the pointer and tells its motion. `SystemKeysArea.askAgain` is for a button that gives the keys again, and `TestInput` of `testing.dart` plays
+  the keys and the lock in a widget test: `flutter test` takes neither from the machine.
 - `package:caney/plots.dart` (also in `caney.dart`): `IntensityGrid`, a dense grid of numbers drawn through a colour ramp of the theme (`PlotRamp`, sequential or diverging) with zoom, pan and a readout, and
   `SeriesPlot`, a line or an area of up to millions of points with a position and a range that is brushed and adjusted by pointer, finger, keyboard and screen reader.
 - `ShortcutSettings`: the person changes a shortcut by pressing the keys, and is told when another has them.
