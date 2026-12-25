@@ -22,6 +22,7 @@ dependencies:
   file_selector: ^1.0.0
   flutter_svg: ^2.3.0
   material_ui: ^1.11.1
+  qr: ^3.0.2
   url_launcher: ^6.2.0
   web: ^1.1.2
 

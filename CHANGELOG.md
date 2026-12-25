@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SettingsGroup`, `SettingsRow` and `SettingsSwitch`: settings in cards, the control at the end of its row or under its words where the row is narrow.
+- `EmptyState`: what a place says while it has nothing to show, or could not read it.
+- `QrPicture` (`package:caney/qr.dart`), a QR code in whole pixels of the screen, which needs the `qr` package.
 - `TabStrip`: tabs on one line that never scroll, whose labels, icons and last a menu give way to the room; drag, keys, close, rename and a menu a tab, and the selected tab stays where it
   is while titles change. `ToolButton`, `ToolMenu` and `ShellMenuItem` for the bars around it, 28 a side for a pointer and 40 for a finger.
 - `ShellPanel.menu` and `LayoutControls.items`: the app's own entries in the panel's menu.

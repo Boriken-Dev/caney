@@ -1,7 +1,7 @@
 # caney: API header
 
 The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell, files and links from any window, a player's picture in any window and a link between two running instances, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/command_line.dart` (a command to copy alone), `package:caney/notify.dart` (notices alone), `package:caney/playback.dart` (a player's picture alone), `package:caney/instance_link.dart` (a link between two instances alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/command_line.dart` (a command to copy alone), `package:caney/qr.dart` (a QR code alone), `package:caney/notify.dart` (notices alone), `package:caney/playback.dart` (a player's picture alone), `package:caney/instance_link.dart` (a link between two instances alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -657,6 +657,33 @@ class ItemTable<T> extends StatefulWidget {
 - Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 6 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
   and Firefox 162, headless: the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
   Safari, a touch screen, a person's screen reader.
+
+### Settings, and a place with nothing in it
+
+```dart
+class SettingsGroup extends StatelessWidget { const SettingsGroup({String? title, String? description, Widget? trailing, required List<Widget> children}); }
+class SettingsRow extends StatelessWidget {
+  const SettingsRow({required String title, String? description, Widget? content, leading, note, control, below, bool indented = false, bool enabled = true,
+      bool controlEnabled = true, bool controlSaysTitle = false});
+}
+class SettingsSwitch extends StatelessWidget {   // onChanged null: off
+  const SettingsSwitch({required String title, String? description, Widget? leading, note, required bool value, required ValueChanged<bool>? onChanged, bool indented = false});
+}
+class EmptyState extends StatelessWidget {
+  const EmptyState({IconData? icon, Widget? symbol, required String title, String? body, Widget? content, List<Widget> actions = const [], bool problem = false});
+}
+class QrPicture extends StatefulWidget { const QrPicture(String data, {required String label, double size = 220, Widget? tooLong}); }   // package:caney/qr.dart
+```
+
+- A `SettingsRow` has its control at the end, and under its words where it is narrower than 380 (more with larger text); the control keeps its state between the two. It has at most 6 tenths of
+  the row, so a `SegmentedChoice` there is a menu where it is too wide. `note` is beside the title ("Set by your organisation"), `content` in place of the description, `below` in the
+  whole width. `enabled: false` makes all of it faint and dead, `controlEnabled: false` the control alone.
+- A control that says the title itself (a `SegmentedChoice` with the title as its `label`) gets `controlSaysTitle: true`, or a screen reader hears it twice. `SettingsSwitch` is one switch to
+  it, and a press anywhere on the row changes it.
+- `EmptyState` is in the middle of its room, scrolls where that is low, and leaves its picture out below a height of 200. `problem: true` is for what failed: said as it appears, its icon in
+  `LookTokens.danger`. It has no retry of its own: give a button.
+- `QrPicture` is black on white in every theme, in whole pixels of the screen, with an edge of 4 modules (error correction M). A screen reader hears `label` and never the data, which may be a
+  secret. Above 2,331 bytes `tooLong` is shown.
 
 ### Command palette and shortcuts
 

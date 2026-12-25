@@ -19,6 +19,8 @@
 /// A link between two instances: [InstanceLink] links two running instances of the app over a [LinkChannel]. See
 /// `instance_link.dart`.
 ///
+/// A QR code: [QrPicture]. See `qr.dart`.
+///
 /// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
@@ -27,6 +29,7 @@ export 'instance_link.dart';
 export 'look.dart';
 export 'notify.dart';
 export 'playback.dart';
+export 'qr.dart';
 export 'shell.dart';
 export 'sign_in.dart';
 export 'src/windows/app_windows.dart';
