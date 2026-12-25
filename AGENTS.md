@@ -972,7 +972,7 @@ final class TestDesktopFiles {
   `Saved.path` is null because a browser says neither where nor whether the person kept it (`SaveRefused` when the document has no body).
 - **Desktop.** `pickFiles` and `saveFile` are `file_selector` (1.0.0 and later), `openLink` and `openLinkWhen` are `url_launcher` (6.2.0 and
   later; 6.3.3 with web 2.4.3, windows 3.1.6, macos 3.2.6, linux 3.2.3 and platform interface 2.3.2 is accepted). A `WindowFile` has its `path` and
-  its `size` is read from the file system when the object is made; `mimeType` is null. `accept` is one type group: `.pdf` an extension, a
+  its `size` is read from the file system when the object is made; its `name` is the path's last part (a folder's too, never empty; a backslash separates on Windows only); `mimeType` is null. `accept` is one type group: `.pdf` an extension, a
   `type/subtype` or a wildcard (`image/*`, `audio/*`, `video/*`, `text/*`) itself with the extensions caney knows for it. Windows' dialog filters by
   extension alone, so there one media type caney knows no extension for means no filter: a file asked for is never hidden. Without `folder`, `saveFile` asks (`SaveCancelled` when the person closes the dialog, `SaveRefused` on a
   platform with no save dialog) and writes where the person chose. With `folder` it saves there without asking, makes the folder if it is not

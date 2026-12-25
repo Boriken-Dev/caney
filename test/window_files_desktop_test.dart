@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:caney/src/files/calls_io.dart' show acceptGroups;
+import 'package:caney/src/files/desktop_file.dart' show fileNameOf;
 import 'package:caney/window_files.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -109,6 +110,17 @@ void main() {
 
   Uint8List bytes(String text) => Uint8List.fromList(text.codeUnits);
   String readIn(String name) => File('${work.path}/$name').readAsStringSync();
+
+  test('a file or folder is named by the last part of its path', () {
+    expect(fileNameOf('/home/u/dir/', windows: false), 'dir');
+    expect(fileNameOf('/home/u/a.txt', windows: false), 'a.txt');
+    expect(fileNameOf(r'/home/u/a\b.txt', windows: false), r'a\b.txt');
+    expect(fileNameOf('/', windows: false), '/');
+    expect(fileNameOf(r'C:\x\y.txt', windows: true), 'y.txt');
+    expect(fileNameOf(r'C:\x\dir\', windows: true), 'dir');
+    expect(fileNameOf('C:/x/dir/', windows: true), 'dir');
+    expect(fileNameOf(r'C:\', windows: true), 'C:');
+  });
 
   group('pickFiles', () {
     testWidgets('one file: its name, size, path and bytes', (tester) async {

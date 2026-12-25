@@ -303,6 +303,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ItemTable`: Tab stopped at the checkbox and at each control of every row. It stops at the rows and at the controls of the row the keyboard is at. Tab into
   rows that were scrolled is at one in view.
 - `SplitPane` without a `defaultSize` went back to the last size on Home, not the first, where the app gives back the sizes it is told.
+- `WindowFile.name` of a folder dropped with a trailing separator is the folder's name, not empty, and a backslash is part of a name on Linux and macOS.
 - The page's address provider no longer throws on an address that is no URI, at the start or when typed, nor on a query that is not UTF-8; the route is `/` for the first.
 - An `onClosed` that throws is reported and no longer stops `AppWindows.dispose` from closing the other windows; a closing window is out of `AppWindows.windows` while its `onClosed` runs.
 - A `FileDropArea` whose `onFiles` throws reports the error and finishes the drop on every system; on Linux the drop was left unfinished and the error unreported.

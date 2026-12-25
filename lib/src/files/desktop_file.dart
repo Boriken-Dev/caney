@@ -19,9 +19,8 @@ final class DesktopFile implements WindowFile {
     }
   }
 
-  // The last part of the path, whichever separator the dialog used.
   @override
-  String get name => _file.path.split(RegExp(r'[/\\]')).last;
+  String get name => fileNameOf(_file.path);
 
   @override
   String? get mimeType => _file.mimeType;
@@ -34,4 +33,12 @@ final class DesktopFile implements WindowFile {
 
   @override
   Future<Uint8List> readAsBytes() => _file.readAsBytes();
+}
+
+/// The last part of [path], a folder's too when the path ends in a separator; a root gives its drive (`C:`) or `/`.
+/// A backslash separates only on Windows: elsewhere it is part of a name.
+String fileNameOf(String path, {bool? windows}) {
+  final separator = (windows ?? Platform.isWindows) ? RegExp(r'[/\\]') : RegExp('/');
+  final parts = path.split(separator).where((part) => part.isNotEmpty);
+  return parts.isEmpty ? path : parts.last;
 }
