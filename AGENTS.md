@@ -1490,15 +1490,20 @@ final class CallFailure; final class StateCodec<S, U>; final class StatePublishe
 - **Streams.** Protocols that begin with `caney/` are caney's own: `open` refuses one with an `ArgumentError`, `accept` never gives one. When
   the link ends every stream's reader sees `StreamEnded` `link-lost`. `ended` says why: `closed` (this end), `ended` (the other end closed, or
   its page went), `failed` (the channel failed), `silent` (nothing heard for the heartbeat's time), `protocol`.
+- **A link holds 16 streams of one protocol and 32 in all** open at once (cabuya's limits). `open`, a call and a hand-over asked for past
+  that wait for their turn, in the order asked, until a stream closes or the link ends; none throws a `StateError`. A stream the other end
+  opened counts too. A call has no time of its own: it waits as long as the link lasts.
 - **An end that goes and comes back is a new link.** Nothing is replayed; state starts again from a snapshot.
 - **State has one owner at a time**, the end with the `StatePublisher`; the other follows and asks for a change by a call. Two owners, merging
-  and taking over the ownership are not in it.
+  and taking over the ownership are not in it. A follower's asks for a snapshot are answered with one snapshot waiting at a time, read when it is
+  sent. A reply too large for the link (past 16 MB) is answered to the caller as `CallFailure(500)` and told to `onError`.
 - **A hand-over lets go last**, in three steps. The receiver gets ready (loads, connects, signs the person in) and calls `take(start)`: *ready*.
   The sender, if it still waits, answers *go* and withdraws no more. Only then `start` runs, and when it completes the receiver says *have*:
   the sender gets `HandOverTaken` and lets go. The link ending before *go* arrives: `take` is false and `start` does not run; the sender gets
   `HandOverUnknown` and keeps it. After *go* and before *have*: both may have it for a while; the sender gets `HandOverUnknown`, and
   `take` is true once `start` completes, which goes on. Never neither.
-- **The timeout** runs until *ready*; then the offer is withdrawn (`HandOverWithdrawn`) and a `take` that comes later is false. After *go*
+- **The timeout** runs from the call until *ready*, the wait for a turn and the sending of the messages included (a channel that does not take
+  them, a link full of streams); then the offer is withdrawn (`HandOverWithdrawn`) and a `take` that comes later is false. After *go*
   the sender waits for *have* or the end of the link, however long `start` takes. A `start` that throws is a refusal (`HandOverRefused`,
   words of caney's, not the error's), the sender keeps it, and `take` throws the error. `refuse(why)` gives the sender `why` (cabuya's
   close text, at most 256 bytes); no listener on `offers` refuses. Listen as soon as `connect` has answered, before anything else is awaited:

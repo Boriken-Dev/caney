@@ -183,68 +183,67 @@ final class HandOverOffer {
   }
 }
 
-/// Offers [id] over a new hand-over stream of [open], and answers what it came to.
+/// Offers [id] over the stream [turn] will open, and answers what it came to.
+///
+/// The [timeout] runs from here to the other end's ready, so a stream that waits for its turn or a channel that does not take
+/// the messages is withdrawn at its time like any other.
 Future<HandOverResult> _sendHandOver(
-  Future<MuxStream> Function() open, {
+  _OpenTurn turn, {
   required Uint8List id,
   required Uint8List kind,
   required Uint8List what,
   required Duration timeout,
 }) async {
-  final MuxStream stream;
-  try {
-    stream = await open();
-  } on StreamEnded {
-    return const HandOverUnknown();
-  }
   final result = Completer<HandOverResult>();
   var going = false;
-  Timer? timer;
-  try {
-    await stream.send(id);
-    await stream.send(kind);
-    await stream.send(what);
-    timer = Timer(timeout, () {
-      if (going || result.isCompleted) return;
-      result.complete(const HandOverWithdrawn());
-      stream.close();
-    });
-    unawaited(() async {
-      try {
-        for (;;) {
-          final message = await stream.receive();
-          if (result.isCompleted) return;
-          if (message == null) {
-            result.complete(const HandOverRefused(''));
-            return;
-          }
-          if (message.length != 1) continue;
-          if (message[0] == _have) {
-            result.complete(const HandOverTaken());
-            return;
-          }
-          if (message[0] == _ready && !going) {
-            // From here on the sender withdraws no more, however long the start takes.
-            going = true;
-            timer?.cancel();
-            await stream.send(Uint8List.fromList([_go]));
-          }
-        }
-      } on StreamEnded catch (end) {
-        if (result.isCompleted) return;
-        result.complete(
-          end.reason == 'refused'
-              ? HandOverRefused(end.text)
-              : const HandOverUnknown(),
-        );
+  MuxStream? stream;
+  final timer = Timer(timeout, () {
+    if (going || result.isCompleted) return;
+    result.complete(const HandOverWithdrawn());
+    turn.cancelled = true;
+    stream?.close();
+  });
+  unawaited(() async {
+    try {
+      final opened = stream = await turn.stream.future;
+      if (result.isCompleted) {
+        opened.close();
+        return;
       }
-    }());
-  } on StreamEnded {
-    if (!result.isCompleted) result.complete(const HandOverUnknown());
-  }
+      await opened.send(id);
+      await opened.send(kind);
+      await opened.send(what);
+      for (;;) {
+        final message = await opened.receive();
+        if (result.isCompleted) return;
+        if (message == null) {
+          result.complete(const HandOverRefused(''));
+          return;
+        }
+        if (message.length != 1) continue;
+        if (message[0] == _have) {
+          result.complete(const HandOverTaken());
+          return;
+        }
+        if (message[0] == _ready && !going) {
+          // From here on the sender withdraws no more, however long the start takes.
+          going = true;
+          timer.cancel();
+          await opened.send(Uint8List.fromList([_go]));
+        }
+      }
+    } on StreamEnded catch (end) {
+      if (result.isCompleted) return;
+      result.complete(
+        end.reason == 'refused'
+            ? HandOverRefused(end.text)
+            : const HandOverUnknown(),
+      );
+    }
+  }());
   final answer = await result.future;
-  timer?.cancel();
-  stream.close();
+  timer.cancel();
+  stream?.close();
   return answer;
 }
 

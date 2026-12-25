@@ -321,3 +321,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   no longer comes back on a later step. New strings reach a `SignInFlow`'s screen already shown. The method tabs have a tab bar above them.
 - A passkey request's challenge and credential ids are made unpadded base64url, so the `clientDataJSON` Windows signs states the challenge as WebAuthn
   does; `PasskeyRequest.fromJson` refuses an empty one, or one with a `%`, `+` or `/`, which Dart would have decoded.
+- Instance link: the 17th hand-over or call open at once, and any stream past the multiplexer's 16 of a protocol or 32 in all, waits for its turn in
+  the order asked and no longer throws a `StateError`. A hand-over's timeout now runs from the call, so one over a channel that does not take
+  messages, or one waiting for its turn, is withdrawn at its time. A follower that asks for snapshots without reading is sent one waiting at a time,
+  not one for each ask. A reply over 16 MB in `CallStream.serve` is a `CallFailure(500)` for the caller and goes to `onError`, not an unhandled error.

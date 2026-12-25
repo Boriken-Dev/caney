@@ -74,7 +74,7 @@ abstract final class CallStream {
   /// finishes.
   ///
   /// Any other error, of [handler] or a codec, is answered as a [CallFailure] with code 500 and no detail, and told here to
-  /// [onError], or to [FlutterError.reportError] when there is none.
+  /// [onError], or to [FlutterError.reportError] when there is none. So is a reply too large for the link to carry.
   static Future<void> serve<Q, R>(
     MuxStream stream, {
     required Q Function(Uint8List) decode,
@@ -82,6 +82,23 @@ abstract final class CallStream {
     required FutureOr<R> Function(Q) handler,
     void Function(Object error, StackTrace stack)? onError,
   }) async {
+    void report(Object error, StackTrace stack) {
+      if (onError != null) {
+        onError(error, stack);
+      } else {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'caney',
+            context: ErrorDescription(
+              'while answering a call of ${stream.protocol}',
+            ),
+          ),
+        );
+      }
+    }
+
     try {
       final request = await stream.receive();
       if (request == null) return;
@@ -94,23 +111,16 @@ abstract final class CallStream {
       } on CallFailure catch (failure) {
         reply = _failure(failure);
       } on Object catch (error, stack) {
-        if (onError != null) {
-          onError(error, stack);
-        } else {
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'caney',
-              context: ErrorDescription(
-                'while answering a call of ${stream.protocol}',
-              ),
-            ),
-          );
-        }
+        report(error, stack);
         reply = _failure(const CallFailure(500, 'The call failed'));
       }
-      await stream.send(reply);
+      try {
+        await stream.send(reply);
+      } on ArgumentError catch (error, stack) {
+        // Past the largest message the link carries: the caller is told, not left waiting.
+        report(error, stack);
+        await stream.send(_failure(const CallFailure(500, 'The call failed')));
+      }
       await stream.finish();
     } on StreamEnded {
       // The caller or the link went first: there is no one to answer.
@@ -186,9 +196,7 @@ final class StatePublisher<S, U> {
     required this.snapshot,
     this.maxPending = 256,
   }) : assert(maxPending > 0) {
-    unawaited(
-      _enqueue(_sendSnapshot).then<void>((_) {}, onError: (Object _) {}),
-    );
+    _queueSnapshot();
     unawaited(_listen());
   }
 
@@ -206,6 +214,7 @@ final class StatePublisher<S, U> {
   // The updates waiting, by number, and the snapshot that is to go in place of those dropped.
   final _waiting = <int, Uint8List>{};
   Future<void>? _catchUp;
+  var _snapshotWaiting = false;
 
   /// Sends [update] as the next number. Call it right after the state changed, with no wait between: a snapshot sent meanwhile
   /// carries the number of the last update made before it. Completes when it was sent, or dropped for a snapshot.
@@ -238,6 +247,19 @@ final class StatePublisher<S, U> {
     }
   }
 
+  // A snapshot already waiting is read when it is sent, so it answers every ask made before: a follower that asks again and again
+  // gets one more, not one for each.
+  void _queueSnapshot() {
+    if (_snapshotWaiting) return;
+    _snapshotWaiting = true;
+    unawaited(
+      _enqueue(() {
+        _snapshotWaiting = false;
+        return _sendSnapshot();
+      }).then<void>((_) {}, onError: (Object _) {}),
+    );
+  }
+
   Future<void> _sendSnapshot() => stream.send(
     _numberedMessage(_snapshotTag, _number, codec.encodeSnapshot(snapshot())),
   );
@@ -253,11 +275,7 @@ final class StatePublisher<S, U> {
       for (;;) {
         final message = await stream.receive();
         if (message == null) return;
-        if (message[0] == _askTag) {
-          unawaited(
-            _enqueue(_sendSnapshot).then<void>((_) {}, onError: (Object _) {}),
-          );
-        }
+        if (message[0] == _askTag) _queueSnapshot();
       }
     } on StreamEnded {
       // The follower or the link went; the next update says so.

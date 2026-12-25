@@ -128,12 +128,57 @@ final class InstanceLink {
   /// Opens a stream for [protocol], a token of printable ASCII with no spaces, commas or equals signs that does not begin with
   /// `caney/`. [metadata] reaches the end that accepts it.
   ///
+  /// The multiplexer holds 16 streams of one protocol, and 32 in all, open at once. A stream asked for past that waits for its
+  /// turn, in the order asked, until one closes or the link ends.
+  ///
   /// Throws [ArgumentError] for a protocol of caney's or one that is no token, and [StreamEnded] when the link has ended.
   Future<MuxStream> open(String protocol, [Uint8List? metadata]) {
     if (protocol.startsWith(_ownPrefix)) {
       throw ArgumentError.value(protocol, 'protocol', 'caney/ is caney\'s own');
     }
-    return _mux.open(protocol, metadata);
+    return _queueOpen(protocol, metadata).stream.future;
+  }
+
+  // Streams to open, by protocol, in the order asked. The multiplexer refuses one past its limits with a StateError, and says
+  // nothing when a stream closes, so the head of a queue asks again until there is room.
+  final _openQueues = <String, Queue<_OpenTurn>>{};
+
+  _OpenTurn _queueOpen(String protocol, Uint8List? metadata) {
+    final turn = _OpenTurn(protocol, metadata);
+    final queue = _openQueues[protocol];
+    if (queue != null) {
+      queue.add(turn);
+    } else {
+      _openQueues[protocol] = Queue.of([turn]);
+      unawaited(_openInTurns(protocol));
+    }
+    return turn;
+  }
+
+  Future<void> _openInTurns(String protocol) async {
+    final queue = _openQueues[protocol]!;
+    while (queue.isNotEmpty) {
+      final turn = queue.first;
+      if (turn.cancelled) {
+        queue.removeFirst();
+        continue;
+      }
+      try {
+        final stream = await _mux.open(protocol, turn.metadata);
+        queue.removeFirst();
+        if (turn.cancelled) {
+          stream.close();
+        } else {
+          turn.stream.complete(stream);
+        }
+      } on StateError {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      } on Object catch (error) {
+        queue.removeFirst();
+        if (!turn.cancelled) turn.stream.completeError(error);
+      }
+    }
+    _openQueues.remove(protocol);
   }
 
   /// The next stream the other end opened, or null when the link has ended. Never one of caney's own.
@@ -163,7 +208,8 @@ final class InstanceLink {
   /// Offers the other end [what] to take over, as [id], a hand-over of its own (a random one), and answers what it came to.
   ///
   /// The other end gets ready and says so; if this end still waits it answers go, and only then the other end starts it and
-  /// says it has it. [timeout] runs until the other end is ready: then the offer is withdrawn. After the go this end waits as
+  /// says it has it. [timeout] runs from the call until the other end is ready, waiting for its turn and sending included (16
+  /// hand-overs may be open at once, the others wait in the order asked): then the offer is withdrawn. After the go this end waits as
   /// long as the start takes, or until the link ends. The same [id] offered again is the same hand-over: an id taken is answered
   /// [HandOverTaken] again, and a second call while one is under way on this link answers what the first does.
   ///
@@ -189,7 +235,7 @@ final class InstanceLink {
     final under = _sending[id];
     if (under != null) return under;
     final result = _sendHandOver(
-      () => _mux.open(_handOverProtocol),
+      _queueOpen(_handOverProtocol, null),
       id: idBytes,
       kind: kindBytes,
       what: Uint8List.fromList(what),
@@ -204,8 +250,10 @@ final class InstanceLink {
   /// there, or a start still running, is waited for.
   ///
   /// Throws [ArgumentError] for an id out of its bounds and [StreamEnded] when the link ended first.
-  Future<HandOverFate> fateOf(String id) =>
-      _askFate(() => _mux.open(_fateProtocol), _word(id, 'id'));
+  Future<HandOverFate> fateOf(String id) => _askFate(
+    () => _queueOpen(_fateProtocol, null).stream.future,
+    _word(id, 'id'),
+  );
 
   /// The hand-overs the other end offers. While nobody listens every offer is refused: listen as soon as [connect] has answered,
   /// before anything else is awaited, and one the other end offered at once is not missed. Done when the link ended.
@@ -331,4 +379,14 @@ final class InstanceLink {
     unawaited(_offers.close());
     _wake();
   }
+}
+
+/// A stream waiting to be opened, which the one who asked may give up.
+final class _OpenTurn {
+  _OpenTurn(this.protocol, this.metadata);
+
+  final String protocol;
+  final Uint8List? metadata;
+  final stream = Completer<MuxStream>();
+  bool cancelled = false;
 }
