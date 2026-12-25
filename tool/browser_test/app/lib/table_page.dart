@@ -93,7 +93,8 @@ String _state() {
   var copied = false;
   void visit(Element element) {
     final widget = element.widget;
-    final box = widget is Text || widget is IconButton || widget is ListView
+    final box =
+        widget is Text || widget is IconButton || widget is CustomScrollView
         ? element.findRenderObject()
         : null;
     final at = box is RenderBox && box.attached && box.hasSize
@@ -109,7 +110,7 @@ String _state() {
       };
       if (widget is Text) texts[widget.data ?? ''] = rect;
       if (widget is IconButton) copy = rect;
-      if (widget is ListView) list = rect;
+      if (widget is CustomScrollView) list = rect;
     }
     if (widget is Icon && widget.icon == Icons.check) copied = true;
     element.visitChildren(visit);

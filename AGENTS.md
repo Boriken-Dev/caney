@@ -592,7 +592,8 @@ class ItemTable<T> extends StatefulWidget {
   at its end. `card` draws the content in place of the labelled cells. 0 keeps columns at every width, better for numbers that are read down. Cards have no header, so the sort needs
   a control of the app's there.
 - **Keys.** The rows are one Tab stop. Up, Down (K, J), Page Up, Page Down, Home and End move a place that is a row's id: it goes with its row when the order changes or a row comes, passes to
-  the row in its place when it is gone, and its row is scrolled into view. Enter opens, Space selects. A key pressed in a control of a cell is that control's.
+  the row in its place when it is gone, and its row is scrolled into view, however far: going far builds the rows there and none between (10,000 rows in a test). A scroll bar pulled far
+  does build those it passes, as any list of rows of their own heights. Enter opens, Space selects. A key pressed in a control of a cell is that control's.
 - **Presses.** `onOpen`, or with none a press selects. `onOpenAside` is told of the middle button and of a press with Ctrl or Cmd, inside the click, so `openLink` may open a tab there; it is not a link,
   and has no link's menu. With neither `onOpen` nor `selected` the rows take no focus.
 - **Selecting.** `selected` with `onSelected` puts a checkbox before each row and one for all shown, in three states. That one adds or takes away the rows given; ids that are not among them stay.

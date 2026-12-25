@@ -140,7 +140,7 @@ bool _inView(WidgetTester tester, String text) {
   final found = find.text(text);
   if (found.evaluate().isEmpty) return false;
   final at = tester.getRect(found);
-  final list = tester.getRect(find.byType(ListView));
+  final list = tester.getRect(find.byType(CustomScrollView));
   return at.top >= list.top && at.bottom <= list.bottom;
 }
 
@@ -223,39 +223,74 @@ void main() {
     expect(_inView(tester, 'Run 0'), isTrue);
   });
 
-  testWidgets('a row kept alive far from what is in view is gone to', (
+  testWidgets('going far builds the rows there and not those between', (
     tester,
   ) async {
     setSize(tester, 900, 500);
+    var built = 0;
     await tester.pumpWidget(
       host(
         _Page(
+          count: 10000,
           columns: [
             ItemColumn(
               id: 'a',
               label: 'A',
-              cell: (_, row) => row.id == 'r2' ? const _Kept() : Text(row.name),
+              cell: (_, row) {
+                built++;
+                return Text(row.name);
+              },
             ),
           ],
         ),
       ),
     );
     await tester.tap(find.text('Run 1'));
+    built = 0;
     await _key(tester, LogicalKeyboardKey.end);
-    expect(find.text('kept', skipOffstage: false), findsOneWidget);
-    for (var i = 0; i < 97; i++) {
+    expect(_inView(tester, 'Run 9999'), isTrue);
+    // Nothing below the last row but the end of the list.
+    expect(
+      tester.getRect(find.text('Run 9999')).bottom,
+      greaterThan(tester.getRect(find.byType(CustomScrollView)).bottom - 30),
+    );
+    for (var i = 1; i <= 30; i++) {
       await _key(tester, LogicalKeyboardKey.arrowUp);
+      expect(_inView(tester, 'Run ${9999 - i}'), isTrue);
     }
-    expect(tester.takeException(), isNull);
-    expect(_inView(tester, 'kept'), isTrue);
-    await _key(tester, LogicalKeyboardKey.end);
-    final page = _page(tester);
-    // Gone to from far away: the place is given to it as the rows change.
-    page.change(() => page.rows = [...runs(100)]);
     await _key(tester, LogicalKeyboardKey.home);
-    await _key(tester, LogicalKeyboardKey.arrowDown);
-    await _key(tester, LogicalKeyboardKey.arrowDown);
-    expect(_inView(tester, 'kept'), isTrue);
+    expect(_inView(tester, 'Run 0'), isTrue);
+    expect(built, lessThan(2500));
+
+    // Far down, the rows become few: they are drawn from the top, with none left out.
+    await _key(tester, LogicalKeyboardKey.end);
+    _page(tester).change(() => _page(tester).rows = runs(4));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 4; i++) {
+      expect(_inView(tester, 'Run $i'), isTrue);
+    }
+    expect(
+      tester.getRect(find.text('Run 0')).top,
+      lessThan(tester.getRect(find.byType(CustomScrollView)).top + 40),
+    );
+  });
+
+  testWidgets('from far down, the wheel goes up to the first row', (
+    tester,
+  ) async {
+    setSize(tester, 900, 500);
+    await tester.pumpWidget(host(const _Page(count: 80)));
+    await tester.tap(find.text('Run 1'));
+    await _key(tester, LogicalKeyboardKey.end);
+    for (var i = 0; i < 30; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 300));
+      await tester.pumpAndSettle();
+    }
+    expect(_inView(tester, 'Run 0'), isTrue);
+    expect(
+      tester.getRect(find.text('Run 0')).top,
+      lessThan(tester.getRect(find.byType(CustomScrollView)).top + 40),
+    );
   });
 
   testWidgets('Home reaches a first row that was kept alive', (tester) async {
@@ -274,8 +309,10 @@ void main() {
       ),
     );
     await tester.tap(find.text('Run 1'));
-    await _key(tester, LogicalKeyboardKey.end);
-    expect(_inView(tester, 'Run 99'), isTrue);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('kept'), findsNothing);
+    expect(find.text('kept', skipOffstage: false), findsOneWidget);
     await _key(tester, LogicalKeyboardKey.home);
     expect(tester.takeException(), isNull);
     expect(_inView(tester, 'kept'), isTrue);

@@ -146,6 +146,14 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   String? _cursor;
   int _at = 0;
 
+  /// The row the scroll offset is counted from: 0 until a row far away was gone to. A list reaches an offset only by
+  /// building every row before it, so going far moves this instead.
+  int _origin = 0;
+  final _originKey = GlobalKey();
+
+  /// Each row's place, as last built.
+  Map<String, int> _places = const {};
+
   bool get _selects => widget.selected != null;
   bool get _acts => widget.onOpen != null || _selects;
 
@@ -248,38 +256,48 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       _at = index;
       _cursor = widget.rowId(widget.rows[index]);
     });
-    _bringIn(20);
+    _bringIn();
   }
 
-  /// Scrolls as little as shows the keyboard's row whole. One that is not built is gone toward first, by
-  /// its place among the rows, since their heights are not known.
-  void _bringIn(int tries) {
+  /// Scrolls as little as shows the keyboard's row whole. For one that is not in the list, the list is built from
+  /// there first.
+  void _bringIn() {
     final id = _cursor;
     if (id == null) return;
     if (_boxOf(id) case final box?) {
       box.showOnScreen();
       return;
     }
-    if (!_scroll.hasClients || tries == 0) return;
-    final position = _scroll.position;
-    var low = widget.rows.length, high = -1;
-    for (var i = 0; i < widget.rows.length; i++) {
-      if (_boxOf(widget.rowId(widget.rows[i])) == null) continue;
-      low = math.min(low, i);
-      high = i;
-    }
-    final share = position.viewportDimension / math.max(1, high - low + 1);
-    final by = _at > high ? _at - high : _at - low;
-    final to = (position.pixels + by * share).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
+    if (!_scroll.hasClients) return;
+    final up = _built.keys.any(
+      (each) => _boxOf(each) != null && (_places[each] ?? -1) > _at,
     );
-    if (to == position.pixels) return;
-    position.jumpTo(to);
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _cursor == id) _bringIn(tries - 1);
-    });
+    setState(
+      () => _origin = up
+          ? _at
+          : math.max(0, _at - _fills(_scroll.position.viewportDimension)),
+    );
+    _scroll.jumpTo(0);
+    _whenBuilt(id, 50);
   }
+
+  /// Shows the row [id], further down by the view's height each frame while tall rows before it keep it from
+  /// being built.
+  void _whenBuilt(String id, int tries) {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _cursor != id || !_scroll.hasClients) return;
+      if (_boxOf(id) case final box?) return box.showOnScreen();
+      if (tries == 0) return;
+      final position = _scroll.position;
+      _scroll.jumpTo(position.pixels + position.viewportDimension);
+      _whenBuilt(id, tries - 1);
+    });
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
+  /// As many rows as surely fill [height]: with fewer after [_origin] there would be room below the last.
+  int _fills(double height) =>
+      (height / math.max(24, widget.minRowHeight)).ceil();
 
   void _toggle(String id) {
     final now = {...widget.selected!};
@@ -385,11 +403,17 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
                     (_selects ? _box : 0),
               ),
             );
-      final places = {
+      final places = _places = {
         for (final (index, row) in widget.rows.indexed)
           widget.rowId(row): index,
       };
       assert(places.length == widget.rows.length, 'two rows have one id');
+      if (widget.scrolls) {
+        _origin = math.min(
+          _origin,
+          math.max(0, widget.rows.length - _fills(box.maxHeight)),
+        );
+      }
       final Widget rows = widget.rows.isEmpty
           ? widget.empty ?? const SizedBox()
           : Focus(
@@ -399,26 +423,18 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               // The row the keyboard is at says it has the focus.
               includeSemantics: false,
               onKeyEvent: _key,
-              child: ListView.builder(
-                controller: widget.scrolls ? _scroll : null,
-                primary: false,
-                shrinkWrap: !widget.scrolls,
-                physics: widget.scrolls
-                    ? null
-                    : const NeverScrollableScrollPhysics(),
-                padding: widget.padding,
-                itemCount: widget.rows.length,
-                findChildIndexCallback: (key) =>
-                    places[(key as ValueKey<String>).value],
-                itemBuilder: (context, index) {
-                  final row = widget.rows[index];
-                  final id = widget.rowId(row);
-                  return KeyedSubtree(
-                    key: ValueKey(id),
-                    child: _item(row, id, columns, cards, index == cursor),
-                  );
-                },
-              ),
+              child: widget.scrolls
+                  ? _list(columns, cards, cursor)
+                  : Padding(
+                      padding: widget.padding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < widget.rows.length; i++)
+                            _keyed(i, columns, cards, cursor),
+                        ],
+                      ),
+                    ),
             );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -433,6 +449,64 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       );
     },
   );
+
+  Widget _keyed(
+    int index,
+    List<(ItemColumn<T>, double)> columns,
+    bool cards,
+    int cursor,
+  ) {
+    final row = widget.rows[index];
+    final id = widget.rowId(row);
+    return KeyedSubtree(
+      key: ValueKey(id),
+      child: _item(row, id, columns, cards, index == cursor),
+    );
+  }
+
+  /// The rows from [_origin] down, and those before it upward from there.
+  Widget _list(List<(ItemColumn<T>, double)> columns, bool cards, int cursor) {
+    final origin = _origin, places = _places;
+    Widget part({required bool before}) => SliverList.builder(
+      itemCount: before ? origin : widget.rows.length - origin,
+      findChildIndexCallback: (key) {
+        final place = places[(key as ValueKey<String>).value];
+        if (place == null || (place < origin) != before) return null;
+        return before ? origin - 1 - place : place - origin;
+      },
+      itemBuilder: (_, index) => _keyed(
+        before ? origin - 1 - index : origin + index,
+        columns,
+        cards,
+        cursor,
+      ),
+    );
+    final sides = EdgeInsets.only(
+      left: widget.padding.left,
+      right: widget.padding.right,
+    );
+    final top = widget.padding.top;
+    return CustomScrollView(
+      controller: _scroll,
+      primary: false,
+      center: _originKey,
+      slivers: [
+        if (origin > 0)
+          SliverPadding(
+            padding: sides.copyWith(top: top),
+            sliver: part(before: true),
+          ),
+        SliverPadding(
+          key: _originKey,
+          padding: sides.copyWith(
+            top: origin > 0 ? 0 : top,
+            bottom: widget.padding.bottom,
+          ),
+          sliver: part(before: false),
+        ),
+      ],
+    );
+  }
 
   Widget _checkAll(BuildContext context) {
     final selected = widget.selected!;
