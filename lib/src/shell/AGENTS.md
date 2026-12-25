@@ -208,7 +208,7 @@ class ShellFrameController { ShellFrameControl? get frame; }       // for what i
 abstract interface class ShellFrameControl {
   ShellForm get form;   bool get canFoldRail;   void toggleRail();   // labels or the narrow rail, remembered
   String? get section;   void select(String id);
-  bool get hasNavigation;   void openNavigation();                 // the drawer
+  bool get hasNavigation;   void openNavigation();   void closeNavigation();   // the drawer
   PanelFocus get focus;   void setFocus(PanelFocus focus);
   PanelPlacement? placement(PanelSlot slot);   PanelPlacement? pinned(PanelSlot slot);
   bool get canOpenWindows;   bool canOpenWindow(PanelSlot slot);   void openWindow(PanelSlot slot);   void place(PanelSlot slot, PanelPlacement? placement);   void closePanel(PanelSlot slot);
@@ -230,7 +230,8 @@ class LayoutControls extends StatelessWidget {
   section's side pane), and below `phone` a phone bar. The section's `main` is in a `KeptAlive`, or is disposed when another
   is chosen where `AppSection.keep` is false; its `side` lies beside it in a `SplitPane` with a divider
   (`ShellWords.resizeSide`; width by section, `ShellLayout.sideWidth`, collapsed by `sideCollapsed`). The drawer is opened by the app's top bar through
-  `ShellFrame.of(context).openNavigation()` when `hasNavigation` (and by the edge swipe). On a phone the side pane is in the drawer, so it stays one
+  `ShellFrame.of(context).openNavigation()` when `hasNavigation` (and by the edge swipe). A choice in the side pane closes it where the app calls `closeNavigation()`, which does
+  nothing while no drawer is open, so it needs no question first: the frame cannot tell a choice from a filter or an unfolding there. A section of the rail with no side pane closes it by itself. On a phone the side pane is in the drawer, so it stays one
   gesture away and the main view keeps the width. Fewer than two sections: no rail and no phone bar, unless the rail has `railHead` or `railFoot`.
   `toggleRail()` folds the rail or unfolds it, for a button the app draws (in `railHead`, say): `ShellLayout.railLabelled` wins over the width wherever there is a rail, and `form` says
   what is drawn. A window lower than `ShellBreakpoints.short` keeps the narrow rail (`canFoldRail` false there), and the choice comes back with the height.

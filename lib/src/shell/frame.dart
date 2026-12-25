@@ -51,6 +51,9 @@ abstract interface class ShellFrameControl {
   /// Opens the drawer, when there is one.
   void openNavigation();
 
+  /// Closes the drawer, when it is open: for a choice made in the side pane, which the frame cannot tell from any other press.
+  void closeNavigation();
+
   /// The part that takes the work area; [PanelFocus.none] when each is where the layout puts it.
   PanelFocus get focus;
 
@@ -534,9 +537,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       _layout.select(id);
     }
     final chosen = _sections.where((s) => s.id == id).firstOrNull;
-    if (_drawerOpen && _form == ShellForm.drawer && chosen?.side == null) {
-      _scaffold.currentState?.closeDrawer();
-    }
+    if (_form == ShellForm.drawer && chosen?.side == null) closeNavigation();
   }
 
   /// All a widget can read of the frame by [ShellFrame.of]: those that did are built again as it changes.
@@ -569,6 +570,11 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   @override
   void openNavigation() {
     if (hasNavigation) _scaffold.currentState?.openDrawer();
+  }
+
+  @override
+  void closeNavigation() {
+    if (_drawerOpen) _scaffold.currentState?.closeDrawer();
   }
 
   static PanelSlot? _slotOf(PanelFocus focus) => switch (focus) {
@@ -796,7 +802,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
 
   void _back() {
     if (_drawerOpen) {
-      _scaffold.currentState?.closeDrawer();
+      closeNavigation();
     } else if (_overlaid case [..., final top]) {
       closePanel(top);
     } else if (_nestedCanPop) {

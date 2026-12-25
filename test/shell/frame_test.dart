@@ -1377,6 +1377,48 @@ void main() {
     );
   });
 
+  testWidgets('a choice in the side pane closes the drawer it is in, and '
+      'nothing where the pane is beside the main view', (tester) async {
+    Widget frame() => host(
+      ShellFrame(
+        layout: _layout(),
+        sections: [
+          AppSection(
+            id: 'a',
+            label: 'Runs',
+            icon: Icons.circle_outlined,
+            main: (_) => const Counter('a'),
+            side: (context) => TextButton(
+              onPressed: () => ShellFrame.of(context).closeNavigation(),
+              child: const Text('choose'),
+            ),
+          ),
+          section('b'),
+        ],
+      ),
+    );
+    for (final width in [390.0, 700.0, 1400.0]) {
+      setSize(tester, width);
+      await tester.pumpWidget(frame());
+      final control = ShellFrame.of(tester.element(find.byType(Counter).first));
+      control.closeNavigation();
+      if (control.hasNavigation) {
+        expect(find.text('choose').hitTestable(), findsNothing);
+        control.openNavigation();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('choose'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('choose').hitTestable(),
+        width == 1400 ? findsOneWidget : findsNothing,
+      );
+      expect(find.byType(Counter).first.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('More on a phone has the count of what waits under it', (
     tester,
   ) async {

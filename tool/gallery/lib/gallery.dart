@@ -114,7 +114,7 @@ class _GalleryState extends State<Gallery> {
               label: group.label,
               icon: group.icon,
               keep: false,
-              side: (_) => SidePane(
+              side: (context) => SidePane(
                 title: group.label,
                 body: ListView(
                   children: [
@@ -123,7 +123,10 @@ class _GalleryState extends State<Gallery> {
                         title: entry.title,
                         subtitle: _names(entry),
                         selected: entry == _entry,
-                        onTap: () => _routes.go(group.id, entry.id),
+                        onTap: () {
+                          _routes.go(group.id, entry.id);
+                          ShellFrame.of(context).closeNavigation();
+                        },
                       ),
                   ],
                 ),

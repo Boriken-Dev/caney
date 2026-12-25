@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `QrPicture` (`package:caney/qr.dart`), a QR code in whole pixels of the screen, which needs the `qr` package.
 - `TabStrip`: tabs on one line that never scroll, whose labels, icons and last a menu give way to the room; drag, keys, close, rename and a menu a tab, and the selected tab stays where it
   is while titles change. `ToolButton`, `ToolMenu` and `ShellMenuItem` for the bars around it, 28 a side for a pointer and 40 for a finger.
+- `ShellFrameControl.closeNavigation()`: closes the drawer after a choice in the side pane.
 - `ShellPanel.menu` and `LayoutControls.items`: the app's own entries in the panel's menu.
 - `ItemTable`: rows under columns that leave in the app's order where there is no room, or a card a row; sort headers, selection, what is unfolded under a
   row, and a keyboard's place that is a row and not its number. `tool/browser_test/item_table.mjs` runs it in Chrome, Edge and Firefox.
