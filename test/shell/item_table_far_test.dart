@@ -452,6 +452,75 @@ void main() {
       });
     });
   }
+
+  testWidgets('rows of no height, and none at all, end every layout', (
+    tester,
+  ) async {
+    setSize(tester, 900, 700);
+    var rows = [for (var i = 0; i < 400; i++) i];
+    var height = 0.0;
+    late StateSetter set;
+    await tester.pumpWidget(
+      host(
+        Material(
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              set = setState;
+              return ItemTable<int>(
+                rows: rows,
+                rowId: (row) => '$row',
+                onOpen: (_) {},
+                minRowHeight: 0,
+                padding: EdgeInsets.zero,
+                columns: [
+                  ItemColumn(
+                    id: 'name',
+                    label: 'Name',
+                    cell: (_, row) => height == 0
+                        ? null
+                        : SizedBox(height: row.isEven ? height : 0, width: 9),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    Future<void> goAbout() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      for (final key in [
+        LogicalKeyboardKey.end,
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.home,
+        LogicalKeyboardKey.end,
+      ]) {
+        await _key(tester, key);
+      }
+      final position = _position(tester);
+      for (final to in [0.0, .5, 1.0, .25]) {
+        position.jumpTo(position.maxScrollExtent * to);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    await goAbout();
+    set(() => height = 40);
+    await tester.pumpAndSettle();
+    await goAbout();
+    final all = rows;
+    set(() => rows = const []);
+    await tester.pumpAndSettle();
+    set(() => rows = all);
+    await tester.pumpAndSettle();
+    set(() => height = 0);
+    await tester.pumpAndSettle();
+    await goAbout();
+    set(() => rows = const [7]);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// How far the first row seen both times moved.
