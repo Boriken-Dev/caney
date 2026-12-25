@@ -3,10 +3,10 @@
 # headless sway with Xwayland, in a user, mount and network namespace, on a private D-Bus session bus (`dbus-run-session`) with a
 # stand-in notification server (`notify_linux_serve.dart`). A virtual pointer and keyboard (`linux_native/input.c`) move, press
 # and type, and a GTK program (`linux_native/source.c`) offers files by drag and on the clipboard as another program does. The
-# app's windows also go full screen and back, asked by the app and by sway, and hold sway's own keys and the pointer. The person's displays, clipboard and session bus are
-# never touched.
+# app's windows also go full screen and back, asked by the app and by sway, hold sway's own keys and the pointer, and are tiled and
+# resized by sway. The person's displays, clipboard and session bus are never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|notices|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|tiled|notices|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR] [--wm COMMAND]
 #
 # `--wm openbox` checks where windows open again under that X11 window manager too, which is not needed otherwise.
@@ -132,6 +132,8 @@ check() { # check NAME COMMAND...: PASS when the command succeeds within 3 secon
     pass "$name"
   else
     fail "$name"
+    # What every thread of the app did as it failed.
+    [ -n "$app" ] && eu-stack -p "$app" >>"$appdir/failed-stacks.txt" 2>/dev/null
     {
       echo "== $name"
       since 2>/dev/null | grep -v ' hover ' | tail -12
@@ -1219,6 +1221,112 @@ inputs() {
 }
 
 # inputs_restart: a hot restart while the keys and the pointer are held.
+# tiled APP [dart]: the app's windows as sway tiles them, with no rule that floats them: drawn to the edges of the tile, with a press and a
+# key near its far corner, as they open, after sway made the tile larger and smaller, and as the second window has closed. A start in which
+# Flutter's engine hung (engine_hang) is counted and said, and another is made; its checks are not.
+fills() { # fills VIEW TITLE: whether the view has the tile's size and draws its first and its last pixels
+  local x y w h size first last
+  read -r x y w h <<<"$(window_rect "$2")"
+  mark
+  ask report reported
+  size=$(views | jq -r --arg v "$1" '.[] | select(.view == ($v | tonumber)) | "\(.plain.left + .plain.width) \(.plain.top + .plain.height)"')
+  first=$(colour $((x + 2)) $((y + 2)))
+  last=$(colour $((x + w - 3)) $((y + h - 3)))
+  echo "$SECONDS $2: tile $x $y $w $h, view $size, colours $first and $last" >>"$appdir/fills.txt"
+  [ "$size $first $last" = "$w $h 176 200 224 255 255 255" ]
+}
+tiled_window() { # tiled_window NAME VIEW TITLE; a large window drawn by the processor may take seconds, a hang has no end
+  until_ok 15 fills "$2" "$3"
+  check "$1: drawn to the edges of the tile" fills "$2" "$3"
+  # Under Xwayland a press in a tiled window may be told at another point, in a GTK program without Flutter too: the main window is asked
+  # only whether it hears one, and the second, which the press may miss, is not asked.
+  local box=" plain"
+  if [ "$backend" = x11 ]; then
+    [ "$2" = "$v" ] && return
+    box=
+  fi
+  mark
+  click $(point "$2" plain -30 -30)
+  wait_heard "view $2 pressed$box" 15
+  check "$1: a press near its far corner arrives" heard_since "view $2 pressed$box"
+  if [ "$2" = "$v" ] && [ "$tiled_main" = runner ]; then
+    # The engine watches the runner's window alone: as it loses the focus to this one Flutter takes the focus from what was pressed.
+    sleep 0.3
+    click $(point "$2" plain -30 -30)
+  fi
+  pointer keys 30
+  wait_heard "view $2 down A" 15
+  check "$1: ... and a key" heard_since "view $2 down A"
+}
+tiled_steps() { # tiled_steps NAME
+  know_views
+  local step
+  for step in "as they open" "after sway's resize" "after another"; do
+    case $step in
+      *resize) swaymsg "[title=\"^$main_title\$\"] resize set width 70 ppt" >/dev/null ;;
+      *another) swaymsg "[title=\"^$main_title\$\"] resize set width 35 ppt; gaps outer current set 40" >/dev/null ;;
+    esac
+    tiled_window "$1 the main window, $step" "$m" "$main_title"
+    tiled_window "$1 the second, $step" "$v" "$second_title"
+    engine_hang && return
+  done
+  ask close closed
+  until_ok 5 eval '[ -z "$(window_rect "$second_title")" ]'
+  tiled_window "$1 the main window, the second closed" "$m" "$main_title"
+}
+tiled() {
+  local t="$1 app, tiled, $([ "${2:-}" = dart ] && echo "main window made in Dart" || echo "the runner's main window")${tiled_env:+, software renderer}:"
+  local start hangs=0 done= tiled_main=${2:-runner}
+  for start in 1 2 3 4 5 6; do
+    app_env="CANEY_DESKTOP_INPUT=1 ${tiled_env:-}"
+    if start_once "$1" ${2:-}; then
+      tiled_steps "$t" >"$appdir/tiled.txt"
+    else
+      fail "$t both windows drawn" >"$appdir/tiled.txt"
+    fi
+    app_env=
+    if grep -q '^FAIL' "$appdir/tiled.txt" && engine_hang; then
+      hangs=$((hangs + 1))
+      kill -9 "$app" 2>/dev/null
+      wait "$app" 2>/dev/null
+      app=
+    else
+      done=1
+      cat "$appdir/tiled.txt"
+      stop_app
+      check "$t ends with exit code 0" eval '[ "$app_status" = 0 ]'
+    fi
+    swaymsg "gaps outer current set 0" >/dev/null
+    until_ok 5 eval '[ -z "$(window_rect "$main_title")" ]'
+    [ -n "$done" ] && break
+  done
+  [ -n "$done" ] || fail "$t one start of $start without a hang of Flutter's engine"
+  [ $hangs -gt 0 ] && say "$t Flutter's engine hung in $hangs of $start starts"
+}
+tiled_parts() {
+  local floating
+  floating=$(<"$work/sway.conf")
+  grep -v '^for_window .*\^caney\(_desktop_test\| files\)' <<<"$floating" >"$work/sway.conf"
+  swaymsg reload >/dev/null
+  swaymsg '[title="^caney-source"] move container to workspace 9' >/dev/null
+  sleep 0.5
+  for backend in $apps; do
+    tiled "$backend"
+    tiled "$backend" dart
+    if [ "$backend" = wayland ]; then
+      # The engine's software renderer has no part in its hang: what fails there is not the engine's hang.
+      tiled_env=FLUTTER_LINUX_RENDERER=software
+      tiled wayland
+      tiled wayland dart
+      tiled_env=
+    fi
+  done
+  echo "$floating" >"$work/sway.conf"
+  swaymsg reload >/dev/null
+  swaymsg '[title="^caney-source"] move container to workspace 1' >/dev/null
+  sleep 0.5
+}
+
 inputs_restart() {
   local t="wayland app, input, hot restart:" n
   one_window=1
@@ -1293,6 +1401,8 @@ done
 for backend in $apps; do
   case_set input && inputs "$backend"
 done
+
+case_set tiled && tiled_parts
 
 if case_set notices; then
   start_server || { fail "the notification server owns its name"; echo END; exit 1; }

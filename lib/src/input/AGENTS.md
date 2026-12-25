@@ -111,8 +111,8 @@ second isolate lets go of the keys and the pointer once the app's has not run fo
 ## Gotchas
 
 - What was tried, and what a person at the machine has yet to see: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEASURED.md`, "Keys and pointer".
-- **Linux with two windows**: the engine tells the lifecycle of each window as the app's, the last one told wins, so `lifecycleState` may stay `inactive` as the person
-  goes from one window of the app to another, and Flutter then takes the focus out of the widget. A press gives it back. The keys follow the window itself.
+- **Linux, the runner's main window and a second one**: Flutter takes the focus out of the second window's widget as the person comes to it, and a second press gives
+  it back; not with a main window made in Dart (`lib/src/windows/AGENTS.md`). The system's keys follow the window itself.
 - **Linux on X11, the second window**: its lock was refused in every run under Xwayland, the value staying false; the first window's was given.
 - **Why macOS has no lock yet**: its calls need no permission, and are still answered to a watcher in a program that hangs. Not known is whether each motion is told once while the mouse is
   parted from the pointer, and whether a program that hangs, loses the front or is killed keeps the person's mouse. `tool/desktop_test/check_macos.sh --only lock` answers both, with somebody to move the mouse.

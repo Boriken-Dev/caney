@@ -44,12 +44,11 @@ const _macMainWindow = MainWindow(
 /// Whether the app makes its main window in Dart.
 final dartMainWindow = Platform.environment['CANEY_DESKTOP_MAIN'] == 'dart';
 
-void _run() => WindowsHost.run(
-  const _App(),
-  mainWindow: dartMainWindow
-      ? const MainWindow(size: Size(1280, 720), title: 'caney_desktop_test')
-      : null,
-);
+final _mainWindow = dartMainWindow
+    ? const MainWindow(size: Size(1280, 720), title: 'caney_desktop_test')
+    : null;
+
+void _run() => WindowsHost.run(const _App(), mainWindow: _mainWindow);
 
 void main() {
   final close = Platform.environment['CANEY_DESKTOP_CLOSE'];
@@ -118,7 +117,7 @@ void main() {
   }
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
   if (folder != null && Platform.environment['CANEY_DESKTOP_INPUT'] != null) {
-    WindowsHost.run(inputApp());
+    WindowsHost.run(inputApp(), mainWindow: _mainWindow);
     runInputCheck(folder);
     return;
   }

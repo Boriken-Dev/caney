@@ -104,6 +104,19 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   tried: 5 of 5 starts under Xvnc on x86-64 (Mesa 25.2, software drawing), and under Xwayland in a headless sway. One window ran there,
   and two ran with the engine's software renderer (`FLUTTER_LINUX_RENDERER=software`, with Impeller off in a release runner, as
   `tool/desktop_test/app/linux/runner/my_application.cc` does). Not tried: an X server with a graphics card. On Wayland two windows run.
+- **On Wayland an app may stop for good as a window opens or is resized: a fault of Flutter's engine at the commit of `tool/flutter.lock`, fixed in a newer one.** What a person sees: a
+  window at its old size in a corner of its place, or one with nothing in it, that hears no key and no press; the process lives on. The raster thread presents a frame with the
+  view's lock held (`fl_view_renderer_subsurface.cc`, `fl_view_renderer_subsurface_present_layers`) and waits in the driver for a buffer; GTK's thread waits for that lock in the
+  view's size-allocate, and only its next commit would give the buffer back. A plain Flutter app does the same, without caney. Tiled windows meet it most, as the compositor resizes
+  each as it opens; floating ones have hung as they opened too, more rarely.
+  - The way out is a Flutter with "Fix deadlock presenting to a Wayland subsurface" (flutter/flutter#196945): 3.52.0-0.1.pre and later, 3.50.2 and later of the stable ones.
+  - Until then `FLUTTER_LINUX_RENDERER=software` in the environment, set before the app starts, takes that code out: for checks on a machine with no screen, or a computer with
+    no graphics card. It is no answer for one that has a card, where others have reported the hang too (flutter/flutter#196529).
+  - caney does nothing about it: a window that already runs hangs as well when it is resized, so no choice of its first size helps.
+  - `MEASURED.md` beside `tool/desktop_test/check_linux.sh` has the counts.
+- **On Linux with the runner's main window (`wrap`), the first press in a second window may lose the focus it gave**: Flutter's engine watches the runner's window alone and calls the app
+  inactive as that one is left, so Flutter takes the focus out of what was pressed. A second press gives it back. Not with a main window made in Dart (`run(mainWindow:)`): take that one
+  for an app of several windows.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see `lib/src/files/AGENTS.md`.
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 

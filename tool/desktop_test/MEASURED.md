@@ -112,6 +112,31 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   after one second, the window was still full screen and `value` still true. The check waits for AppKit's `didEnter` and `didExit`. A change took 2.5 to 11 seconds there, over a Metal device that draws nothing: no measure of a real Mac.
 - Not seen: pixels, a Mac with Metal, two displays, Apple silicon, a person's hand on the button.
 
+## Tiled windows on Linux
+
+- Fedora 44, arm64, sway 1.11 headless, Mesa 26.2.5 drawing with the processor (`llvmpipe`), release builds. "Hung" is the engine's deadlock of `lib/src/windows/AGENTS.md`, known by the
+  stacks of the app's threads. **A plain Flutter app, without caney**, on Wayland:
+
+  | The app's window | Flutter of `tool/flutter.lock` | the same, `FLUTTER_LINUX_RENDERER=software` | Flutter 3.52.0-0.2.pre |
+  | --- | --- | --- | --- |
+  | tiled as it opens, made in Dart, animating | hung in 4 of 10 starts, and in 2 of 10 more | 0 of 20 | 0 of 20 |
+  | tiled as it opens, made in Dart, still | 1 of 10 | | |
+  | tiled as it opens, the runner's, animating | 1 of 10 | 0 of 20 | 0 of 20 |
+  | tiled as it opens, the runner's, still | 0 of 10 | | |
+  | floating as it opens (three kinds) | 0 of 30 | | |
+  | the runner's, tiled and resized 40 times, animating | 8 of 8 | 0 of 8 | 0 of 8 |
+  | the runner's, tiled and resized 40 times, still | 3 of 8 | | |
+
+  The smallest repeat: a page that animates, tiled by sway, and `swaymsg gaps outer current set N` with another N a few times a second.
+- **caney's windows**, `check_linux.sh --only tiled`: the main window (the runner's and one made in Dart) and a second one, drawn to the edges of the tile, a press near the far corner
+  and a key, as they open, after two resizes by sway and after the second closed; with the default renderer and the software one on Wayland, and on X11 (Xwayland).
+  6 runs of 120 checks on the Flutter of `tool/flutter.lock`, none failed; the engine hung in 6 of the 18 starts with the default renderer and in none of
+  the 12 with the software one. The script counts such a start, says so, and makes
+  another. On Flutter 3.52.0-0.2.pre, Wayland alone, 8 runs: no hang in the 16 starts with the default renderer; one check failed, a frame that came late, for which the script now waits up to 15 seconds.
+- Under Xwayland a press in a tiled window came at another point than where it was made, in a GTK program without Flutter too, so there the script asks the main window only whether it
+  heard one, and the second nothing about presses and keys.
+- Not tried: a computer with a graphics card, a compositor other than sway, a screen of another scale while tiled.
+
 ## Notices when no window is looked at
 
 - Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` runs the app with the runner's main window and with one made in Dart

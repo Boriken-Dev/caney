@@ -1,10 +1,10 @@
 // With CANEY_DESKTOP_INPUT set: two windows, each with a place for the system's keys, one for the pointer's lock, one for a picture
 // as the pointer and one that asks for nothing. It is driven from outside, by a compositor's pointer and keyboard (`check_linux.sh
-// --only input`) or by a person (`remote_keys.ps1`), and says what it saw in the folder CANEY_DESKTOP_CHECK names:
+// --only input` and `--only tiled`) or by a person (`remote_keys.ps1`), and says what it saw in the folder CANEY_DESKTOP_CHECK names:
 //
 // - `views.json`: the windows, and the boxes `keys`, `lock`, `picture` and `plain` of each, in the view's logical pixels;
 // - `heard.txt`: `keys held` (each value of `systemKeys`), `view 1 down Tab`, `view 1 locked true`, `view 1 motion 3.0 -2.0`,
-//   `view 1 hover 12.0 40.0`;
+//   `view 1 hover 12.0 40.0`, `view 1 pressed plain`;
 // - `commands.txt`, a command a line: `picture red|blue|large|none`,
 //   `hang SECONDS` (this isolate does nothing else meanwhile), `close` (the second window), `report`, `quit`.
 import 'dart:async';
@@ -117,7 +117,10 @@ final class _FaceState extends State<_Face> {
       child: GestureDetector(
         key: keys[at],
         behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => nodes[at].requestFocus(),
+        onTapDown: (_) {
+          _write('view $view pressed ${_boxes[at]}');
+          nodes[at].requestFocus();
+        },
         onTap: onTap,
         child: ColoredBox(
           color: Color(_colours[at]),
