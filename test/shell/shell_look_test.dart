@@ -193,9 +193,8 @@ void main() {
           }
           if (line.contains("'../")) {
             expect(
-              RegExp(
-                r"'\.\./(\.\./(look|windows)|web/browser_menu)\.dart'",
-              ).hasMatch(line),
+              RegExp(r"'\.\./(\.\./(look|windows)|web/browser_menu)\.dart'")
+                  .hasMatch(line),
               isTrue,
               reason: '${file.path}: $line',
             );

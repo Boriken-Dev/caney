@@ -178,6 +178,22 @@ try {
   }
   const close = (page) => chrome.closePage(page.id);
 
+  await check("another tab of the app that is looked at counts, and one that is gone does not", async () => {
+    const first = await open({ state: "granted" });
+    const second = await open({ state: "granted" });
+    await attend(second);
+    await sleep(300);
+    expect((await state(first)).attended === true, "the tab behind does not know of the one in front");
+    await leave(second);
+    await waitFor("the first tab to know that nobody is at the app", async () => (await state(first)).attended === false, 5000);
+    await attend(second);
+    await waitFor("the first tab to know that the person is back", async () => (await state(first)).attended === true, 5000);
+    await close(second);
+    await holder.front();
+    await waitFor("the first tab to know that the other is gone", async () => (await state(first)).attended === false, 5000);
+    await close(first);
+  });
+
   await check("nothing happens before the first ask or show: no question, no notice, no permission watch", async () => {
     const page = await open({ state: "prompt" });
     const spy = await spyOf(page);

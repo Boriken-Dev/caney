@@ -4,8 +4,10 @@ import 'dart:js_interop';
 import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
 
-/// Whether any window of the app has the keyboard focus: the page's own or one it opened.
-ValueListenable<bool> get appAttention => pageAttention;
+import 'tab_attention_web.dart';
+
+/// Whether any window of the app has the keyboard focus: the page's own, one it opened, or one of another tab of the app.
+final ValueListenable<bool> appAttention = TabAttention(pageAttention);
 
 /// The page's one [PageAttention]. It listens from its first use, which is before the listeners that hold the page's own `focus`
 /// and `blur` back from those after them (`Shims`).

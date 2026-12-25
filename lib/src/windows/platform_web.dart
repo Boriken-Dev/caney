@@ -19,6 +19,8 @@ BrowserViewWindows? _factory;
 AppWindows createAppWindows() {
   // Before a window's shims hold the page's own `focus` and `blur` back from later listeners.
   pageAttention;
+  // From the start, so that the app's other tabs know of this one whatever it reads itself.
+  appAttention;
   final factory = _factory ??= BrowserViewWindows.ofPage();
   final fallback = webFallbackFor(
     multiView: factory != null,

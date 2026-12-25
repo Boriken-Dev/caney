@@ -162,7 +162,7 @@ abstract interface class AppWindows implements Listenable {
   WebWindowFallback? get webFallback;
 
   /// Whether any window of the app, the main one included, has the keyboard focus, so that the person is at the app: false when they
-  /// are in another program or, in a browser, another tab. For deciding whether to raise a notification or keep a sign-in alive.
+  /// are in another program or, in a browser, at another page: the app's other tabs count, where the page is secure. For deciding whether to raise a notification or keep a sign-in alive.
   ValueListenable<bool> get attended;
 
   /// Opens a window for [request], or returns null when the content must be shown inline: [lastRefusal] says why.

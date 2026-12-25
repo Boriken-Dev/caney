@@ -1697,7 +1697,8 @@ final class CallFailure; final class StateCodec<S, U>; final class StatePublishe
   the list (not in a frame, and not past `viewsReason`).
 - `AppWindows.attended` answers for the page and every window it opened, where `document.hasFocus()` answers for one document: read it
   to decide whether to notify the person. A gain of the focus is told at once, a loss 60 ms later, so going from one window of the app to
-  another tells nothing. On a desktop it is the app's lifecycle (`resumed`), which the engine keeps for all its windows together (read
+  another tells nothing. **The app's other tabs count**: those of the same browser, origin and base address, so a notice is not shown, and is withdrawn, in every tab
+  while one is looked at. The tab in front holds a shared Web Lock (`caney:attended:<base path>`), which the browser takes back however the tab ends; a page that is not secure has no locks and counts itself alone. On a desktop it is the app's lifecycle (`resumed`), which the engine keeps for all its windows together (read
   in the engine's source for Windows, not run in an app of two windows on any desktop). **On Windows it is false while the session is
   locked** (a window made there keeps the focus): each read asks `WTSQuerySessionInformationW(WTSSessionInfoEx)` for `SessionFlags`, with no
   window procedure or hook, and while a listener is there and a window claims the focus a timer looks every 2 seconds, so a lock or an unlock
