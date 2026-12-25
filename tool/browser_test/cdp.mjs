@@ -340,6 +340,12 @@ class Browser {
   }
 
   /** Hides the window [page] is in. */
+  async grow(page, width, height) {
+    const windowId = await this.window(page);
+    const { bounds } = await this.root.call("Browser.getWindowBounds", { windowId });
+    await this.root.call("Browser.setWindowBounds", { windowId, bounds: { width: bounds.width + width, height: bounds.height + height } });
+  }
+
   async minimize(page) {
     await this.root.call("Browser.setWindowBounds", { windowId: await this.window(page), bounds: { windowState: "minimized" } });
   }

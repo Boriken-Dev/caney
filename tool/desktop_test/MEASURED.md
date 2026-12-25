@@ -90,6 +90,16 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   holders broken on purpose, each of which it failed. With nobody at the mouse it fails. While the mouse is parted it cannot see a motion that is lost: it prints
   the sum, for whoever knows how far the mouse went. It does not try the lock in a Flutter app, a hot restart or the way out: caney has no lock there yet.
 
+## Size and place
+
+- **Linux**, `check_linux.sh --only places` (the test app with `CANEY_DESKTOP_PLACES`; 37 checks a run with `--wm`, 5 runs), on Fedora 44 (Arm64): the main window made in Dart and an opened one. In a headless sway 1.11 on
+  Wayland both open in the sizes asked for, a size given by sway is in the store as the app ends, and three more starts open in it to the pixel, with nothing written over; no place is
+  kept. On an X server with no window manager (Xwayland 24.1 in a window of its own): the same, and the place as well, to the pixel; windows left on a display that is not there come whole
+  into the one that is, and what was kept stays. Under openbox 3.6 there (`--wm`) the same again, and a window that was maximised opens maximised and keeps the size and place it goes back to. The main window's closing ends the app with exit code 0 while nothing else happens in it.
+- **Windows**: the rules over stand-ins for the windows and the displays (`test/window_places_test.dart`), and the displays read from the system. The app itself was not run: `places.ps1` does that on
+  the screen, with a second display of another scale if there is one.
+- Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays, macOS.
+
 ## Full screen on macOS
 
 - `tool/desktop_test/check_macos.sh --only fullscreen` on macOS 15.7.7 (x86_64, a virtual machine with no Metal, one display of 1920 by

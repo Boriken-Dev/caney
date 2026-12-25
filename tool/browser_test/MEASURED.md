@@ -15,6 +15,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - Measured with `tool/browser_test/close_guard.mjs` (the test app opened with `?guard`; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless: the browser's question comes for a window that holds something, which
   stays or goes as it is answered; not for one that holds nothing, nor when the app closes it; and for the page, for what it or a window of it holds. The close is the driver's, made to ask as for a person.
 
+## Size and place
+
+- `places.mjs` (the test app with `?places`; 5 cases, twice), headless on Windows 11 (Arm64): in Firefox 162 a pop-up sized with `resizeTo` is kept, opens again in that size twice and after a
+  reload, another kind opens in the size asked for, and one nobody sized keeps nothing. Chrome 159 and Edge 159 give every headless window a size of their own: the size the browser gave
+  the window over the DevTools protocol is kept, and what the page then asks `window.open` for is that size.
+- Not measured: a Chrome or Edge window on a screen opening in that size, Safari, a pop-up the person maximised (a page is not told: it is kept as a large one).
+
 ## Links
 
 - Measured with `tool/browser_test/tabs.mjs` (the test app opened with `?tabs`; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless on Windows, where the browser asks for its menu as the button

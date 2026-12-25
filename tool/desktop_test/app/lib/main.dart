@@ -13,6 +13,7 @@
 // with CANEY_DESKTOP_NOTIFY_ASK too, asks a person at the screen for leave and for clicks (`runMacNoticeAsk`; `--ask`).
 // With CANEY_DESKTOP_FULLSCREEN set to a folder, its windows go full screen and back (`fullscreen_check.dart`).
 // With CANEY_DESKTOP_CLOSE set to a folder, its windows ask before they close (`close_check.dart`, Windows).
+// With CANEY_DESKTOP_PLACES set to a folder, its windows open again where they were (`places_check.dart`).
 // With CANEY_DESKTOP_INPUT set, its windows hold the system's keys and the pointer (`input_check.dart`; CANEY_DESKTOP_CHECK names its
 // folder).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area. CANEY_DESKTOP_MAIN=dart makes the main window in Dart
@@ -30,6 +31,7 @@ import 'close_check.dart';
 import 'fullscreen_check.dart';
 import 'input_check.dart';
 import 'notify_check.dart';
+import 'places_check.dart';
 
 /// Whether the panels draw their drop and paste areas.
 final drawAreas = Platform.environment['CANEY_DESKTOP_AREAS'] != 'none';
@@ -77,6 +79,8 @@ void main() {
     runFullscreenCheck(fullscreen);
     return;
   }
+  final places = Platform.environment['CANEY_DESKTOP_PLACES'];
+  if (places != null) return runPlacesCheck(places);
   final notify = Platform.environment['CANEY_DESKTOP_NOTIFY'];
   if (notify != null && Platform.isMacOS) {
     WindowsHost.run(const _App(), mainWindow: _macMainWindow);

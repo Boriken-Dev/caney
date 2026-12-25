@@ -112,6 +112,7 @@ void openRun(BuildContext context, String id) {
 | `WindowRequest`, `WindowPlacement` | What a window shows and where: `auto`, `window`, `tab` or `inline` |
 | `AppWindowHandle` | A window that opened: title, size, `activate`, `close`, `closed` |
 | `WindowsHost` | `wrap` an app with its windows, or `run` it, in a browser too |
+| `WindowPlaces` | the windows open again in the size and place they were left in |
 | `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `engine`, `frame`, `start`, `windowing`, `app` |
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
 | `pageRouteInformationProvider` | A `Router`'s address and history in a page whose windows are views; Flutter's own provider elsewhere |
@@ -381,6 +382,8 @@ as Finder copies them, with Cmd+V, in a browser with windows; it uses the system
 `address.mjs` drives a `Router` over `pageRouteInformationProvider()`: a link into the app, navigation, replacement, back and forward, a
 hash typed, a reload with the router's state, the path strategy under a prefix, a navigation made in a pop-up, and the page in one view.
 
+`places.mjs` sizes a pop-up, closes it and opens it again, in the same page and after a reload.
+
 `first_paint.mjs` serves the page under a path prefix with the content security policy of `tool/web/content_security_policy.txt` and every
 request outside its origin blocked, and checks the splash, the first frame and that nothing was refused.
 
@@ -388,7 +391,8 @@ request outside its origin blocked, and checks the splash, the first frame and t
 `tool/desktop_test/check.ps1` runs its own checks of drops and pastes in both windows, with no pointer and no key of the person's, and
 calls the windows' drop targets from another process (`-Runs 20` for twenty runs).
 `tool/desktop_test/notify.ps1` shows, replaces and withdraws silent toasts and reads them back from Windows' history, clicks one while the
-main window is minimized, and removes what the check's application id left in the registry. On a Mac,
+main window is minimized, and removes what the check's application id left in the registry. `tool/desktop_test/places.ps1` opens the app's windows on the
+screen, moves, sizes and maximises them and starts the app again to see where they are: run it while nobody works at the computer. On a Mac,
 `sh tool/desktop_test/check_macos.sh` checks caney's drop view, pasteboard reader and notices in a plain AppKit window
 (`tool/desktop_test/macos_native`) and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts
 the debug app and checks it again; the general pasteboard is left alone, and notices go through a stand-in centre that asks nobody.

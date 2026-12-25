@@ -6,8 +6,10 @@
 # app's windows also go full screen and back, asked by the app and by sway, and hold sway's own keys and the pointer. The person's displays, clipboard and session bus are
 # never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|input|notices|restart]
-#       [--apps "wayland x11"] [--debug-bundle DIR]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|notices|restart]
+#       [--apps "wayland x11"] [--debug-bundle DIR] [--wm COMMAND]
+#
+# `--wm openbox` checks where windows open again under that X11 window manager too, which is not needed otherwise.
 #
 # Needs sway, Xwayland, grim, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
 # (the pinned one) is taken from `--flutter DIR` or PATH, for the notification server. Prints one line a check, then
@@ -25,6 +27,7 @@ only=
 flutter=
 ids=
 apps="wayland x11"
+wm=
 while [ $# -gt 0 ]; do
   case $1 in
     --runs) runs=$2; shift 2 ;;
@@ -33,18 +36,19 @@ while [ $# -gt 0 ]; do
     --work) work=$2; shift 2 ;;
     --only) only=$2; shift 2 ;;
     --apps) apps=$2; shift 2 ;;
+    --wm) wm=$2; shift 2 ;;
     --flutter) flutter=$2; shift 2 ;;
     --stage) stage=$2; shift 2 ;;
     --ids) ids=$2; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
-args=(--bundle "$bundle" --debug-bundle "$debug_bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps")
+args=(--bundle "$bundle" --debug-bundle "$debug_bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps" --wm "$wm")
 
 # ---------------------------------------------------------------------------------------------------------------- outer
 if [ "$stage" = outer ]; then
   mkdir -p "$work/bin"
-  if [ ! -x "$work/bin/caney-source" ] || [ ! -x "$work/bin/caney-input" ]; then
+  if [ ! -x "$work/bin/caney-source" ] || [ ! -x "$work/bin/caney-input" ] || [ ! -x "$work/bin/caney-xplace" ]; then
     (
       cd "$work/bin" &&
         wayland-scanner client-header "$here/linux_native/virtual-pointer.xml" vp.h &&
@@ -52,6 +56,7 @@ if [ "$stage" = outer ]; then
         wayland-scanner client-header "$here/linux_native/virtual-keyboard.xml" vk.h &&
         wayland-scanner private-code "$here/linux_native/virtual-keyboard.xml" vk.c &&
         cc -O1 -I. -o caney-input "$here/linux_native/input.c" vp.c vk.c -lwayland-client -lxkbcommon &&
+        cc -O1 -o caney-xplace "$here/linux_native/xplace.c" -lX11 &&
         cc -O1 -o caney-source "$here/linux_native/source.c" $(pkg-config --cflags --libs gtk+-3.0)
     ) || { echo "could not build the native helpers" >&2; exit 2; }
   fi
@@ -60,7 +65,7 @@ if [ "$stage" = outer ]; then
     (cd "$root" && "$flutter/bin/flutter" --no-version-check pub get --offline >/dev/null) ||
       { echo "flutter pub get in $root failed" >&2; exit 2; }
   fi
-  args=(--bundle "$bundle" --debug-bundle "$debug_bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps")
+  args=(--bundle "$bundle" --debug-bundle "$debug_bundle" --work "$work" --only "$only" --flutter "$flutter" --apps "$apps" --wm "$wm")
   if [ "$only" = restart ] && [ ! -x "$debug_bundle/caney_desktop_test" ]; then
     echo "no debug app at $debug_bundle: flutter build linux --debug in $here/app" >&2
     exit 2
@@ -160,6 +165,7 @@ for_window [title="^caney-source-wayland\$"] floating enable, resize set 240 200
 for_window [title="^caney-source-x11\$"] floating enable, resize set 240 200, move position 960 580
 for_window [title="^caney-cover\$"] floating enable, resize set 400 300, move position 100 100
 for_window [title="^caney full screen check( 2)?\$"] floating enable
+for_window [title="^caney places (main|side)\$"] floating enable
 EOF
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$log/sway.log" 2>&1 &
 pids+=($!)
@@ -831,6 +837,125 @@ fullscreens() {
     '[ "$(grep -c -- "-> 0 0 1600 1000$" "$appdir/sway.txt")" = 2 ] && [ "$(sort -u "$appdir/sway.txt" | wc -l)" = 4 ] && [ "$asked" = 6 ]'
 }
 
+# places BACKEND [WM]: the app opens again as it was left (`places_check.dart`). `x11` is an X server of its own inside sway, with no window
+# manager: sway gives no program the place of its windows, and an X11 one the wrong place.
+places_start() { # places_start BACKEND: the app, with the same store as before
+  local env=(CANEY_DESKTOP_PLACES="$appdir" GDK_BACKEND="$1" LIBGL_ALWAYS_SOFTWARE=1) attempt
+  [ "$1" = x11 ] && env+=(DISPLAY=:77 FLUTTER_LINUX_RENDERER=software)
+  for attempt in 1 2 3; do
+    rm -f "$appdir/views.json"
+    env "${env[@]}" "$bundle/caney_desktop_test" >>"$appdir/app.log" 2>&1 &
+    app=$!
+    pids+=("$app")
+    until_ok 30 eval '[ -n "$(places_rect main)" ] && [ -n "$(places_rect side)" ]' && sleep 1 && return 0
+    [ $attempt -lt 3 ] && engine_hang || return 1
+    say "places: Flutter's engine hung as the app started; started again"
+    kill -9 "$app" 2>/dev/null
+    wait "$app" 2>/dev/null
+  done
+}
+places_rect() { # "x y width height" of the main or the side window
+  if [ "$backend" = x11 ]; then
+    DISPLAY=:77 "$bin/caney-xplace" "caney places $1" get
+  else
+    window_rect "caney places $1"
+  fi
+}
+places_drawn() { jq -r --arg t "caney places $1" '.[$t] | "\(.[0]) \(.[1])"' "$appdir/views.json"; }
+places_size() { # places_size WINDOW WIDTH HEIGHT, as a person dragging an edge
+  if [ "$backend" = x11 ]; then
+    DISPLAY=:77 "$bin/caney-xplace" "caney places $1" size "$2" "$3"
+  else
+    swaymsg "[title=\"^caney places $1\$\"] resize set $2 $3" >/dev/null
+  fi
+  sleep 0.8
+}
+places_stop() { # closes the main window as a person does: the app ends with it
+  if [ "$backend" = x11 ]; then
+    DISPLAY=:77 "$bin/caney-xplace" "caney places main" close
+  else
+    swaymsg '[title="^caney places main$"] kill' >/dev/null
+  fi
+  until_ok 10 bash -c "! kill -0 $app" || kill -9 "$app" 2>/dev/null
+  wait "$app" 2>/dev/null
+  app_status=$?
+  app=
+}
+places() {
+  local t="$1 app, places${2:+ under $(basename "$2")}:" main side kept start
+  backend=$1
+  appdir=$work/app-$1-places${2:+-wm}
+  mkdir -p "$appdir"
+  if [ "$1" = x11 ]; then
+    if [ ! -S /tmp/.X11-unix/X77 ]; then
+      Xwayland :77 -geometry 1600x1000 -noreset >"$log/xwayland-77.log" 2>&1 &
+      pids+=($!)
+      until_ok 10 test -S /tmp/.X11-unix/X77
+    fi
+    if [ -n "${2:-}" ]; then
+      DISPLAY=:77 "$2" >"$log/wm.log" 2>&1 &
+      kept=$!
+      pids+=("$kept")
+      sleep 1.5
+      kill -0 "$kept" 2>/dev/null || { fail "$t the window manager runs"; return; }
+    fi
+  fi
+  places_start "$1" || { fail "$t the app starts"; return; }
+  check "$t the first start opens in the sizes asked for" eval '[ "$(places_drawn main) $(places_drawn side)" = "700.0 500.0 420.0 320.0" ]'
+  places_stop
+  check "$t the app ends with exit code 0" eval '[ "$app_status" = 0 ]'
+  check "$t windows nobody touched keep nothing" eval '[ ! -e "$appdir/places.json" ]'
+
+  places_start "$1"
+  places_size main 900 640
+  places_size side 510 390
+  if [ "$1" = x11 ]; then
+    DISPLAY=:77 "$bin/caney-xplace" "caney places main" move 310 120
+    DISPLAY=:77 "$bin/caney-xplace" "caney places side" move 40 560
+    sleep 0.8
+  fi
+  main=$(places_drawn main) side=$(places_drawn side)
+  kept="$(places_rect main) / $(places_rect side)"
+  places_stop
+  check "$t the sizes are in the store as the app ends" eval '[ "$(jq -c "[.main.size[], .windows.side.size[]] | map(floor)" "$appdir/places.json")" = "[900,640,510,390]" ]'
+  cp "$appdir/places.json" "$appdir/places.kept"
+  for start in 1 2 3; do
+    places_start "$1"
+    check "$t start $start after that opens in the same sizes" eval '[ "$(places_drawn main) $(places_drawn side)" = "$main $side" ]'
+    [ "$1" = x11 ] && check "$t ... and in the same places" eval '[ "$(places_rect main) / $(places_rect side)" = "$kept" ]'
+    places_stop
+  done
+  check "$t the store says the same after them" cmp -s "$appdir/places.json" "$appdir/places.kept"
+  if [ "$1" != x11 ]; then
+    check "$t no place is kept: Wayland tells none" eval '! grep -q "\"at\"" "$appdir/places.json"'
+    return
+  fi
+  if [ -n "${2:-}" ]; then
+    places_start "$1"
+    DISPLAY=:77 "$bin/caney-xplace" "caney places main" maximise
+    sleep 1
+    main=$(places_rect main)
+    places_stop
+    check "$t that a window is maximised is kept" eval '[ "$(jq .main.maximized "$appdir/places.json")" = true ]'
+    places_start "$1"
+    say "$t maximised it was at $main, opened again it is at $(places_rect main)"
+    check "$t a maximised window opens maximised" eval '[ "$(places_rect main)" = "$main" ] && [ "$(echo "$main" | cut -d" " -f3)" = 1600 ]'
+    places_stop
+    check "$t ... and keeps the size and place it goes back to" eval '[ "$(jq -c "del(.main.maximized)" "$appdir/places.json")" = "$(jq -c . "$appdir/places.kept")" ]'
+  fi
+  # A display that is gone: the windows were to the right of this one, and below it.
+  jq -c '.main.at = [4000, 200] | .windows.side.at = [100, 3000]' "$appdir/places.kept" >"$appdir/places.json"
+  cp "$appdir/places.json" "$appdir/places.kept"
+  places_start "$1"
+  if [ -z "${2:-}" ]; then
+    check "$t windows left on a display that is gone come into sight whole" eval '[ "$(places_rect main) / $(places_rect side)" = "700 200 900 640 / 100 610 510 390" ]'
+  else
+    say "$t windows left on a display that is gone are at $(places_rect main) and $(places_rect side) of 1600x1000"
+  fi
+  places_stop
+  check "$t ... and their places are kept for when it is back" cmp -s "$appdir/places.json" "$appdir/places.kept"
+}
+
 # attach: `flutter attach` to the debug app just started, its input on attach_fd.
 attach() {
   local uri
@@ -1161,7 +1286,9 @@ done
 
 for backend in $apps; do
   case_set fullscreen && fullscreens "$backend"
+  case_set places && places "$backend"
 done
+[ -n "$wm" ] && case_set places && places x11 "$wm"
 
 for backend in $apps; do
   case_set input && inputs "$backend"
