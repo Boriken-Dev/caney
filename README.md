@@ -35,6 +35,20 @@ do that, `open` returns null and the caller shows the content inline.
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
+## Pictures
+
+![A shell: the sections, a list, a table and a panel](docs/gallery/frame.png)
+
+![Panels beside and under the main view, in the dark look](docs/gallery/panels.png)
+
+![On a phone: the sections in a bar, settings, the sign-in screen](docs/gallery/phone.png)
+
+![A table, settings, shortcuts, a choice, the command palette and notices](docs/gallery/pieces.png)
+
+![Plots: a grid of levels and a series with a range](docs/gallery/plots.png)
+
+`tool/gallery` is an app that shows every widget with the code that makes it; `flutter test tool/gallery/pictures.dart` draws these pictures.
+
 ## A new app
 
 ```
@@ -221,6 +235,8 @@ for now. `lib/src/notify/AGENTS.md` has the rules.
 
 ### Sign in
 
+![The sign-in screen in the dark look](docs/gallery/sign_in.png)
+
 ```dart
 SignInScreen(
   brand: const SignInBrand(name: 'My app', accent: Color(0xFF1E6FD9)),
@@ -322,6 +338,9 @@ dart format --output=none --set-exit-if-changed .
 flutter analyze --fatal-infos
 flutter test
 flutter test --platform chrome test/*_web_test.dart      # the tests that need a browser
+flutter test --run-skipped test/create_app_test.dart     # makes an app, analyzes and tests it
+flutter test tool/gallery/pictures.dart                  # draws the pictures of this page
+flutter test tool/benchmark/shell.dart                   # counts builds and times frames of a shell with a long list
 ```
 
 The browser test builds `tool/browser_test/app` for the web and drives Chromium or Edge headless over the DevTools protocol (or Firefox
