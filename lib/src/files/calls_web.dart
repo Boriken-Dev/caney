@@ -127,6 +127,58 @@ Future<List<WindowFile>> clipboardFilesIn(
   }
 }
 
+Future<PasteAnswer> clipboardTextIn(BuildContext context) async {
+  final window = _windowOf(_documentOf(context));
+  if (window == null || !window.isSecureContext) return const PasteRefused();
+  try {
+    // Asked before anything is awaited, while the click still counts.
+    return PastedText(
+      (await window.navigator.clipboard.readText().toDart).toDart,
+    );
+  } on Object {
+    return const PasteRefused();
+  }
+}
+
+Future<bool> copyTextIn(BuildContext context, String text) async {
+  final document = _documentOf(context);
+  final window = _windowOf(document);
+  if (window == null) return false;
+  if (window.isSecureContext) {
+    try {
+      await window.navigator.clipboard.writeText(text).toDart;
+      return true;
+    } on Object {
+      // The copy command may still have the click.
+    }
+  }
+  return _copyCommand(document, text);
+}
+
+bool _copyCommand(web.Document document, String text) {
+  final body = document.body;
+  if (body == null) return false;
+  final holder = document.createElement('textarea') as web.HTMLTextAreaElement
+    ..value = text
+    ..readOnly = true;
+  holder.style
+    ..position = 'fixed'
+    ..left = '-9999px'
+    ..opacity = '0';
+  final before = document.activeElement;
+  body.append(holder);
+  try {
+    holder.select();
+    return document.execCommand('copy');
+  } on Object {
+    return false;
+  } finally {
+    holder.remove();
+    // Of the window's own classes, so a plain cast.
+    if (before != null) (before as web.HTMLElement).focus();
+  }
+}
+
 void _follow(web.Document document, Uri address) {
   final link = document.createElement('a') as web.HTMLAnchorElement
     ..href = address.toString();

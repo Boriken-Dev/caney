@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `clipboardText` and `copyText` in `package:caney/window_files.dart`: the clipboard's text, answered within a time (`PastedText`,
+  `PasteRefused`, `PasteUnanswered`), and a copy that says whether it was made, both through the window the click was in.
 - `ListDetail`: a list and its detail beside each other where both have room, else the detail as a page over the list, with the state of both
   kept, and `ShellLayout.paneSize` for the size the person gives them.
 - `showShellDialog` and `ShellDialog`: a dialog in the middle of the window that is a sheet in a narrow one, keeps its state between the two,

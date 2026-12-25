@@ -780,11 +780,14 @@ class FilePasteArea extends StatefulWidget {
 }
 
 Future<List<WindowFile>> clipboardFiles(BuildContext context, {bool alsoWithText = false});   // what a paste would give now; empty for none
+Future<PasteAnswer> clipboardText(BuildContext context, {Duration timeout = const Duration(seconds: 5)});
+Future<bool> copyText(BuildContext context, String text, {Duration timeout = const Duration(seconds: 5)});   // true: it is there
 Future<PickAnswer> pickFiles(BuildContext context, {bool multiple = true, List<String> accept = const []});
 Future<bool> openLink(BuildContext context, Uri address);            // true: asked for; false: refused, so show the address
 Future<bool> openLinkWhen(BuildContext context, Future<Uri> address);  // for an address not known yet at the click
 Future<SaveAnswer> saveFile(BuildContext context, {required String name, required Uint8List bytes, String? mimeType, String? folder});
 sealed class PickAnswer {}   // PickedFiles(files), PickCancelled(), PickRefused()
+sealed class PasteAnswer {}  // PastedText(text), '' for none; PasteRefused(), PasteUnanswered()
 sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
 // package:caney/testing.dart, not in caney.dart: drops and pastes in an app's widget test, off the web
@@ -832,6 +835,13 @@ final class TestDesktopFiles {
   gives none, and a picture beside text is given only with `alsoWithText`. A refusal set in the browser gives none in Chrome and Edge (not
   checked in Firefox, whose driver cannot set it). The content there is the page's own; what a browser asks the person before it reads
   another program's, and Safari, are not checked.
+- **`clipboardText`** is for a Paste button and a paste key the app handles itself, and always answers: a browser may ask the person
+  first and say nothing while they do not answer, so after `timeout` it is `PasteUnanswered` and what comes later is dropped. Outside a
+  secure context, and for any refusal, `PasteRefused`: say that the keyboard's paste still works. A paste key into a text field is the
+  platform's and needs none of this.
+- **`copyText`** answers whether the text is on the clipboard, where Flutter's `Clipboard.setData` awaited by nobody says nothing: on false,
+  show the text to be selected. In a browser it is written through the clicked view's own window, and by that document's copy command where
+  the clipboard is refused to a script (a page that is not on https).
 - **`openLink`** takes `http`, `https` and `mailto`; anything else is an `ArgumentError`, thrown by the call itself. In a browser it clicks, in the
   view's document, a link with `target="_blank"` and `rel="noopener"` (a `mailto` link has no target). `true` means the click still counted and
   the tab was asked for; with `noopener` a browser answers the same whether it opened one or not, so nothing says it was seen to open.
@@ -1018,13 +1028,13 @@ final class TestDesktopFiles {
   `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
   includes `file_selector_web` and `url_launcher_web` whether or not the app calls them); the licences are the Flutter team's BSD-3-Clause.
   Every app that depends on caney gets them, on every platform.
-- **Measured** with `tool/browser_test/window_files.mjs` (66 cases in Chrome 159 and Edge 159; 62 in Firefox 162.0.2, 4 not measurable), each in the page
+- **Measured** with `tool/browser_test/window_files.mjs` (81 cases in Chrome 159 and Edge 159; 75 in Firefox 162.0.2, 6 not measurable), each in the page
   and in an undocked window, the app drawn by `tool/browser_test/app` with `?files`. What is the browser's own and what the test makes:
   over the DevTools protocol the drop is the browser's own drag input (`Input.dispatchDragEvent`); over WebDriver BiDi there is none, so the
   test makes `dragenter`, `dragover` and `drop` events with a `DataTransfer` that holds the files, which is weaker (a browser opens nothing for
   such events, so "the file does not open" is read from the events' `defaultPrevented`, and the drop effect from the drag's data). Every paste is an
   event made by the test, and the chooser's cancel over the DevTools protocol is a `cancel` event made by the test. Firefox cancels the input as
-  WebDriver takes its dialog, before the driver sets the files, so a chosen file cannot be told from a cancel there: the four "chosen" cases are
+  WebDriver takes its dialog, before the driver sets the files, so a chosen file cannot be told from a cancel there: the four "chosen" cases, and the two of a clipboard refused by a setting its driver cannot make, are
   not measurable, and "called later" is measured by the chooser opening. Clicks are the browser's own pointer input. Not measured: a real
   clipboard in Chromium and Firefox (a person's paste of a picture), a real drag from the operating system into Firefox, a page in a frame.
   In Safari 18.6 on macOS 15.7, by hand-written calls to its driver, from the page and from a window: `openLink` and `openLinkWhen` open the

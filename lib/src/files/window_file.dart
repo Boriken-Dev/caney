@@ -61,3 +61,25 @@ final class SaveCancelled extends SaveAnswer {
 final class SaveRefused extends SaveAnswer {
   const SaveRefused();
 }
+
+/// What `clipboardText` gave.
+sealed class PasteAnswer {
+  const PasteAnswer();
+}
+
+/// The clipboard's text; empty when it holds none.
+final class PastedText extends PasteAnswer {
+  const PastedText(this.text);
+
+  final String text;
+}
+
+/// The platform did not give it: a browser with no permission, no click, or a page that is not on https.
+final class PasteRefused extends PasteAnswer {
+  const PasteRefused();
+}
+
+/// The platform did not answer in time, as a browser whose question to the person is still open.
+final class PasteUnanswered extends PasteAnswer {
+  const PasteUnanswered();
+}

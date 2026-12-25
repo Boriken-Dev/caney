@@ -2,7 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -82,6 +83,24 @@ Future<List<WindowFile>> clipboardFilesIn(
   BuildContext context, {
   required bool alsoWithText,
 }) => readClipboardFiles(alsoWithText: alsoWithText);
+
+Future<PasteAnswer> clipboardTextIn(BuildContext context) async {
+  try {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    return PastedText(data?.text ?? '');
+  } on PlatformException {
+    return const PasteRefused();
+  }
+}
+
+Future<bool> copyTextIn(BuildContext context, String text) async {
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+    return true;
+  } on PlatformException {
+    return false;
+  }
+}
 
 Future<bool> openLinkIn(BuildContext context, Uri address) => _launch(address);
 

@@ -30,6 +30,30 @@ Future<List<WindowFile>> clipboardFiles(
   bool alsoWithText = false,
 }) => calls.clipboardFilesIn(context, alsoWithText: alsoWithText);
 
+/// The text on the clipboard, for a Paste button or a key the app handles itself; always answered within [timeout].
+///
+/// Call it from the click or key, with the [context] of what it was in, and await nothing before it. A browser may ask the person
+/// first and never say that they did not answer: after [timeout] the result is [PasteUnanswered], and what comes later is dropped, so
+/// nothing is pasted long after the click. It never throws. A paste made with the platform's own key into a text field needs none of
+/// this.
+Future<PasteAnswer> clipboardText(
+  BuildContext context, {
+  Duration timeout = const Duration(seconds: 5),
+}) => calls
+    .clipboardTextIn(context)
+    .timeout(timeout, onTimeout: () => const PasteUnanswered());
+
+/// Puts [text] on the clipboard, and says whether it is there: false when the platform refused it or did not answer within [timeout], so
+/// that the app shows the text to be selected instead of saying it was copied.
+///
+/// Call it from the click or key, with the [context] of what it was in. In a browser it is written through that window, by its copy command
+/// where the clipboard is refused to a script (a page that is not on https, for one).
+Future<bool> copyText(
+  BuildContext context,
+  String text, {
+  Duration timeout = const Duration(seconds: 5),
+}) => calls.copyTextIn(context, text).timeout(timeout, onTimeout: () => false);
+
 /// Opens [address] outside the app, in a new browser tab or the platform's handler, from the window [context] is drawn in.
 ///
 /// Returns true when it was asked for, and false when it was refused, so the caller shows the address: in a browser the click no

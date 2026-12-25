@@ -306,6 +306,24 @@ Widget filesPanel(BuildContext context, VoidCallback open) {
                   ),
                 ),
                 button(
+                  'text',
+                  () => call('text', () async {
+                    final answer = await clipboardText(
+                      context,
+                      timeout: const Duration(seconds: 1),
+                    );
+                    return switch (answer) {
+                      PastedText(:final text) => 'text $text',
+                      PasteRefused() => 'refused',
+                      PasteUnanswered() => 'unanswered',
+                    };
+                  }),
+                ),
+                button(
+                  'copy',
+                  () => call('copy', () => copyText(context, 'words of $id')),
+                ),
+                button(
                   'pick_one',
                   () => call(
                     'pick_one',

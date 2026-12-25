@@ -656,6 +656,41 @@ try {
       }
     });
   }
+  for (const w of wheres) {
+    const label = (text) => `${w.name}: ${text}`;
+    await check(label("copyText puts the text on the clipboard and clipboardText gives it back"), async () => {
+      const copied = await clickAndWait(w, "copy", "copy");
+      expect(copied.result === "true", JSON.stringify(copied));
+      const read = await clickAndWait(w, "text", "text");
+      expect(read.result === `text words of ${w.view}`, JSON.stringify(read));
+    });
+    await check(label("clipboardText that the browser never answers ends, and what comes later is dropped"), async () => {
+      await w.page.run(`(() => {
+        window.ownRead = navigator.clipboard.readText;
+        navigator.clipboard.readText = () => new Promise((done) => { window.lateRead = done; });
+        return true;
+      })()`);
+      try {
+        const read = await clickAndWait(w, "text", "text");
+        expect(read.result === "unanswered" && read.ms >= 900 && read.ms < 3000, JSON.stringify(read));
+        await w.page.run("window.lateRead('late'); true");
+        await sleep(300);
+        expect((await files()).calls.filter((call) => call.name === "text").at(-1).result === "unanswered", "the late answer was taken");
+      } finally {
+        await w.page.run("delete navigator.clipboard.readText; true");
+      }
+    });
+    await check(label("copyText where the clipboard is refused to a script goes by the copy command"), async () => {
+      await w.page.run("navigator.clipboard.writeText = () => Promise.reject(new DOMException('no', 'NotAllowedError')); document.addEventListener('copy', () => { window.commanded = true; }, { once: true }); true");
+      try {
+        const copied = await clickAndWait(w, "copy", "copy");
+        expect(copied.result === "true", JSON.stringify(copied));
+        expect(await w.page.run("window.commanded === true"), "no copy command ran");
+      } finally {
+        await w.page.run("delete navigator.clipboard.writeText; true");
+      }
+    });
+  }
   await check("clipboardFiles with no click behind it answers without throwing (what it gives is the browser's rule)", async () => {
     await sleep(6000);
     for (const w of wheres) {
