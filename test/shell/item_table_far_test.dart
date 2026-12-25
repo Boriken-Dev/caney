@@ -1,6 +1,7 @@
 // An ItemTable scrolled far at once: it builds about what it lands on, whatever the count of rows, and what the person sees does not move
 // when a height that was guessed is measured, when rows come or go above it, or while the scroll bar is pulled.
 import 'package:caney/shell.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,9 +115,12 @@ Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
 void main() {
   for (final (what, width, scale, direction) in [
     ('in columns', 900.0, 1.0, TextDirection.ltr),
-    ('as cards', 400.0, 1.0, TextDirection.ltr),
-    ('right to left, with text at 200%', 900.0, 2.0, TextDirection.rtl),
-    ('as cards with text at 200%', 400.0, 2.0, TextDirection.rtl),
+    // Hundreds of frames each, which take minutes in a browser.
+    if (!kIsWeb) ...[
+      ('as cards', 400.0, 1.0, TextDirection.ltr),
+      ('right to left, with text at 200%', 900.0, 2.0, TextDirection.rtl),
+      ('as cards with text at 200%', 400.0, 2.0, TextDirection.rtl),
+    ],
   ]) {
     group(what, () {
       Future<void> pump(
