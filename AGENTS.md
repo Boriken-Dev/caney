@@ -370,7 +370,8 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
   `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `paletteFirst(shown, count)`, `withKeys(what, keys)`, `dismissNotice`, `noticeKind(kind)`,
-  `noticesWaiting(count)`, `copyCommand`, `copied`, `copyRefused`.
+  `noticesWaiting(count)`, `copyCommand`, `copied`, `copyRefused`, `selectAll`, `selectRow(name)`,
+  `sortedBy(label, ascending:)`.
 
 ### Sections and the rail
 
@@ -565,6 +566,43 @@ class CommandLine extends StatefulWidget { const CommandLine(String command, {Te
 - `CommandLine` is in `package:caney/command_line.dart` (also in `caney.dart`), not in `shell.dart`: it needs `copyText`, and the shell alone brings no file or link plug-in. It shows the command whole (it wraps, left to right in every language), selectable, with a button that copies it by `copyText`: a check mark and "Copied" for 2 seconds, or
   under the line `ShellWords.copyRefused`, which stays until a press that copies. It needs no `ShellNotices`. The `monospace` family is the platform's; in a browser give a font of the app's own
   in `style`.
+
+### A table of rows
+
+```dart
+typedef ItemSort = ({String column, bool ascending});
+class ItemColumn<T> {
+  const ItemColumn({required String id, required String label, required Widget? Function(BuildContext context, T row) cell,
+      double? width, int flex = 1, double minWidth = 80, bool sortable = false, bool atEnd = false, bool actions = false, int? leaves});
+}
+class ItemTable<T> extends StatefulWidget {
+  const ItemTable({required List<T> rows, required String Function(T row) rowId, required List<ItemColumn<T>> columns, String Function(T row)? rowName,
+      ItemSort? sort, ValueChanged<String>? onSort, ValueChanged<T>? onOpen, onOpenAside, Set<String>? selected, ValueChanged<Set<String>>? onSelected,
+      Widget? Function(BuildContext context, T row)? below, Widget Function(BuildContext context, T row)? card, Widget? empty,
+      double cardsBelow = 600, double minRowHeight = 44, EdgeInsets padding = symmetric(horizontal: 12), bool scrolls = true});
+}
+```
+
+- The app sorts, narrows and holds what is selected; the table draws `rows` as given. It keeps no row it built: each build asks the cells in view again, so a cell may
+  read something beside its row. `rowId` is unique (an assertion) and stays with its row.
+- **Columns.** One with `width` has it; the others share the rest by `flex`, none below `minWidth`. Where they do not all fit, those with `leaves` go, the lowest number first; then all
+  give way alike. A cell may be null, may wrap (its row grows) and may hold controls. A header is two lines at most. `onSort` is told the id of a `sortable` column pressed;
+  which way it sorts then is the app's, and `sort` draws the arrow.
+- **Cards.** Below `cardsBelow` of the table's own width a row is a card: the first column's cell, then each other's label and cell, a null cell with no label, and the cells of `actions` columns
+  at its end. `card` draws the content in place of the labelled cells. 0 keeps columns at every width, better for numbers that are read down. Cards have no header, so the sort needs
+  a control of the app's there.
+- **Keys.** The rows are one Tab stop. Up, Down (K, J), Page Up, Page Down, Home and End move a place that is a row's id: it goes with its row when the order changes or a row comes, passes to
+  the row in its place when it is gone, and its row is scrolled into view. Enter opens, Space selects. A key pressed in a control of a cell is that control's.
+- **Presses.** `onOpen`, or with none a press selects. `onOpenAside` is told of the middle button and of a press with Ctrl or Cmd, inside the click, so `openLink` may open a tab there; it is not a link,
+  and has no link's menu. With neither `onOpen` nor `selected` the rows take no focus.
+- **Selecting.** `selected` with `onSelected` puts a checkbox before each row and one for all shown, in three states. That one adds or takes away the rows given; ids that are not among them stay.
+- `below` is unfolded under its row, outside of what is pressed. `scrolls: false` builds all rows in the height they need, for a short table in a page that scrolls; otherwise the table
+  needs a bounded height and builds what is in view.
+- A screen reader hears each cell after its column's label, the row by `rowName` with whether it is selected, and the page's focus is on the row the keyboard is at. The table roles are
+  not used: Flutter allows none with a scrolling list between a table and its rows.
+- Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 6 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
+  and Firefox 162, headless: the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
+  Safari, a touch screen, a person's screen reader.
 
 ### Command palette and shortcuts
 

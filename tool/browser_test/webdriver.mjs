@@ -166,12 +166,12 @@ class Page {
     await this.focusWindow();
   }
 
-  /** A pointer event at [x], [y] of the page's viewport: "move", "down" or "up" of the left button. */
-  async pointer(type, x, y) {
+  /** A pointer event at [x], [y] of the page's viewport: "move", "down" or "up" of [button], "left" or "middle". */
+  async pointer(type, x, y, button = "left") {
     await this.focusWindow();
     const actions = [{ type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }];
-    if (type === "down") actions.push({ type: "pointerDown", button: 0 });
-    if (type === "up") actions.push({ type: "pointerUp", button: 0 });
+    if (type === "down") actions.push({ type: "pointerDown", button: button === "middle" ? 1 : 0 });
+    if (type === "up") actions.push({ type: "pointerUp", button: button === "middle" ? 1 : 0 });
     await this.client.request("POST", `/session/${this.client.sessionId}/actions`, {
       actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }],
     });

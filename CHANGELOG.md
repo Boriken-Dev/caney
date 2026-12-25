@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ItemTable`: rows under columns that leave in the app's order where there is no room, or a card a row; sort headers, selection, what is unfolded under a
+  row, and a keyboard's place that is a row and not its number. `tool/browser_test/item_table.mjs` runs it in Chrome, Edge and Firefox.
 - `SegmentedChoice`, one choice out of a few in a row, which is a button with a menu where the row does not fit.
 - `CommandLine` (`package:caney/command_line.dart`), a command the person is to run, whole and selectable, with a button that copies it and says whether it did.
 - `clipboardText` and `copyText` in `package:caney/window_files.dart`: the clipboard's text, answered within a time (`PastedText`,

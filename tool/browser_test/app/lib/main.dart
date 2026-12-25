@@ -7,7 +7,7 @@
 // `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`), and with `window.caneyAddressMode` set
 // `address_page.dart` (a router over the page's address, driven by `address.mjs`), and with `?link` `link_page.dart` (a link to
 // another tab over a page channel, driven by `instance_link.mjs`), and with `?fullscreen` `fullscreen_page.dart` (driven by
-// `fullscreen.mjs`).
+// `fullscreen.mjs`), and with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`).
 //
 //   flutter build web --release --no-web-resources-cdn
 import 'dart:async';
@@ -30,6 +30,7 @@ import 'link_page.dart';
 import 'notify_page.dart';
 import 'playback_page.dart';
 import 'shell_page.dart';
+import 'table_page.dart';
 
 /// One view's widgets, kept by view id so `probeState()` reads them while they are alive.
 final class _Probe {
@@ -209,6 +210,8 @@ void main() {
         ? addressPage()
         : playbackMode
         ? playbackPage()
+        : tableMode
+        ? tablePage()
         : shellMode
         ? shellPage()
         : const _Panel(),

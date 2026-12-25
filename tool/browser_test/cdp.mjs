@@ -126,11 +126,11 @@ class Page {
     await this.call("Page.bringToFront");
   }
 
-  /** A pointer event at [x], [y] of the page's viewport: "move", "down" or "up" of the left button. */
-  async pointer(type, x, y) {
+  /** A pointer event at [x], [y] of the page's viewport: "move", "down" or "up" of [button], "left" or "middle". */
+  async pointer(type, x, y, button = "left") {
     const cdp = { move: "mouseMoved", down: "mousePressed", up: "mouseReleased" }[type];
     if (type === "down") this.down = true;
-    await this.call("Input.dispatchMouseEvent", { type: cdp, x, y, button: "left", clickCount: 1, buttons: this.down && type !== "up" ? 1 : 0 });
+    await this.call("Input.dispatchMouseEvent", { type: cdp, x, y, button, clickCount: 1, buttons: this.down && type !== "up" ? (button === "middle" ? 4 : 1) : 0 });
     if (type === "up") this.down = false;
   }
 

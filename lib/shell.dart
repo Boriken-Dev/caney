@@ -7,6 +7,7 @@ export 'src/shell/command_palette.dart';
 export 'src/shell/dialog.dart'
     show ShellDialog, ShellDismissal, showShellDialog;
 export 'src/shell/frame.dart';
+export 'src/shell/item_table.dart';
 export 'src/shell/kept_alive.dart' show KeptAlive;
 export 'src/shell/layout.dart';
 export 'src/shell/list_detail.dart';
