@@ -92,7 +92,7 @@ second isolate lets go of the keys and the pointer once the app's has not run fo
 | --- | --- |
 | Windows (**not yet run with a person**), Linux on X11 | The pointer is put back in the middle of the area at each motion. Nothing is confined, so a program that hangs leaves it free |
 | Linux, Wayland | `pointer-constraints` and `relative-pointer`; `available` is false for a compositor without them |
-| macOS | `available` is false. Parting the mouse from the pointer needs no permission, but the engine tells no hover that stays in its place, so the motion has to be read from the system |
+| macOS | `available` is false until it is seen with a mouse that moves (below) |
 | Browsers | Pointer Lock on the view's own element and document. A browser may refuse a new one for about a second after Escape |
 | Android, iOS | `available` is false |
 
@@ -102,4 +102,8 @@ second isolate lets go of the keys and the pointer once the app's has not run fo
 - **Linux with two windows**: the engine tells the lifecycle of each window as the app's, the last one told wins, so `lifecycleState` may stay `inactive` as the person
   goes from one window of the app to another, and Flutter then takes the focus out of the widget. A press gives it back. The keys follow the window itself.
 - **Linux on X11, the second window**: its lock was refused in every run under Xwayland, the value staying false; the first window's was given.
+- **Why macOS has no lock yet**: its calls need no permission, and are still answered to a watcher in a program that hangs. Not known is whether each motion is told once while the mouse is
+  parted from the pointer, and whether a program that hangs, loses the front or is killed keeps the person's mouse. `tool/desktop_test/check_macos.sh --only lock` answers both, with somebody to move the mouse.
+  A lock has to read the motion from a monitor of the app's events: the engine tells no hover that stays in its place. And it needs the watcher in any case: the
+  pointer a hung program hid stays hidden while that program is in front.
 - Tests replace `keyHold`, `pointerHold` and `pictureCursors` (`lib/src/input/`): **never set the hook, lock the pointer or send input in a test on a person's machine.**
