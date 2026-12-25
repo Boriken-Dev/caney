@@ -31,6 +31,8 @@ This file is the index. Each part has a file of its own with every signature, de
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
 | `testing.dart` | for an app's own tests: `TestDesktopFiles`, `addressRouteInformationProvider`, `checkContrast` | with the part each is for |
 
+Every widget with the code that makes it, and pictures of them: `tool/gallery/AGENTS.md`.
+
 What was tried on which browser and system, and what was not: `tool/browser_test/MEASURED.md` and `tool/desktop_test/MEASURED.md`.
 
 ## Start
