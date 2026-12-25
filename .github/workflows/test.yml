@@ -65,7 +65,7 @@ jobs:
         shell: bash
         run: |
           flutter pub get
-          flutter test --platform chrome $(grep -rl "TestOn('browser')" test)
+          flutter test --platform chrome $(grep -rlE "TestOn\('[^']*browser" test)
       - name: Build the page
         working-directory: tool/browser_test/app
         run: |

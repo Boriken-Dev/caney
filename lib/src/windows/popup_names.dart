@@ -13,6 +13,6 @@ final class PopupNames {
 
   static String _randomPart(Random random) => [
     for (var part = 0; part < 4; part++)
-      random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0'),
+      random.nextInt(0x100000000).toRadixString(16).padLeft(8, '0'),
   ].join();
 }

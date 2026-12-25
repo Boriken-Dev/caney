@@ -1,3 +1,7 @@
+// Runs on the VM and in a browser, where an int shift is 32 bits wide: flutter test --platform chrome test/popup_names_test.dart
+@TestOn('vm || browser')
+library;
+
 import 'dart:math';
 
 import 'package:caney/src/windows/popup_names.dart';
