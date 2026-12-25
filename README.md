@@ -361,9 +361,11 @@ CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node notify.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node address.mjs
 CANEY_DRIVER=bidi CANEY_BROWSER=path/to/firefox CANEY_PAGE=app/build/web node popup_view.mjs
 CANEY_DRIVER=webdriver CANEY_BROWSER=http://127.0.0.1:4467 CANEY_PAGE=app/build/web node popup_view.mjs
+CANEY_BROWSER=http://127.0.0.1:4467 CANEY_DEVICE=udid CANEY_PAGE=app/build/web node ios_views.mjs   # a booted iPhone or iPad simulator
+CANEY_BROWSER=path/to/browser CANEY_PAGE=app/build/web node mac_paste.mjs                           # on a Mac
 ```
 
-The last line is for Safari: run it on the Mac itself, in the login session of an account that has turned on Safari's remote automation (`safaridriver --enable`), with `safaridriver -p 4467` already running there (the address is the one the driver answers on, or
+The line with `webdriver` is for Safari: run it on the Mac itself, in the login session of an account that has turned on Safari's remote automation (`safaridriver --enable`), with `safaridriver -p 4467` already running there (the address is the one the driver answers on, or
 the path of `safaridriver` to have it started). A case Safari cannot be driven to do (an input method's composition, another screen
 scale, a pop-up with no click behind it) prints "not measurable here" and is counted apart from the passes and the failures. Safari
 shows a prompt before a page reads text another page copied, which no driver answers, so the test reads the Mac's clipboard with
@@ -372,6 +374,9 @@ shows a prompt before a page reads text another page copied, which no driver ans
 `start_failure.mjs` starts the page with a file missing or held back, an unknown option, another script's failure and the app's own words, and
 reads what the splash shows (the failed or slow words and the reload button). `window_calls.mjs` prints a table of what a browser does with `window.open`, links, downloads and file choosers made from a click in a page's view and a pop-up's view. `window_files.mjs` drops, pastes, picks, opens links (also ones that come later) and saves from the page and from a window of its own, and prints which inputs are the browser's own and which the test makes. `notify.mjs` shows real notices from the page, with the permission set through the driver, and reads back what the browser showed, withdrew and told; a case a headless browser cannot be made to do is printed as a skip with its reason. `views_reason.mjs` starts the page in each way the bootstrap decides (the engine list emptied, a frame, no check in the
 bootstrap), reads the reason the page and the app give, and checks `open` returns null and opens no window when views are unavailable. `popup_view.mjs` also draws a window on a screen of another scale (emulated) and checks the canvas has one pixel per device pixel and that input lands in the right place.
+
+`ios_views.mjs` runs the page in Safari of a simulated iPhone or iPad, as one view and then with views asked for. `mac_paste.mjs` pastes files copied
+as Finder copies them, with Cmd+V, in a browser with windows; it uses the system's clipboard and puts its text back.
 
 `address.mjs` drives a `Router` over `pageRouteInformationProvider()`: a link into the app, navigation, replacement, back and forward, a
 hash typed, a reload with the router's state, the path strategy under a prefix, a navigation made in a pop-up, and the page in one view.
@@ -387,6 +392,7 @@ main window is minimized, and removes what the check's application id left in th
 `sh tool/desktop_test/check_macos.sh` checks caney's drop view, pasteboard reader and notices in a plain AppKit window
 (`tool/desktop_test/macos_native`) and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts
 the debug app and checks it again; the general pasteboard is left alone, and notices go through a stand-in centre that asks nobody.
+`check_macos.sh --only fullscreen` takes both windows into full screen and back by the app's call, the menu and the green button.
 `check_macos.sh --centre` only reads the real centre's settings. Where the Mac has no Metal device the app runs over a stand-in that draws nothing
 (`tool/desktop_test/macos_no_metal`), loaded into the test app alone.
 On Linux, `sh tool/desktop_test/check_linux.sh --flutter <flutter root>` builds the native helpers of `tool/desktop_test/linux_native` and runs the

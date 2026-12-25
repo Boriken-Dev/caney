@@ -74,6 +74,18 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Not seen on Windows: a hook that was set, a pointer that was moved or a picture on the screen.** `remote_keys.ps1` asks a person for each, a hang included. It has not been run.
 - Not run: macOS, where the keys and the lock are not available and the picture is drawn in the widget. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
 
+## Full screen on macOS
+
+- `tool/desktop_test/check_macos.sh --only fullscreen` on macOS 15.7.7 (x86_64, a virtual machine with no Metal, one display of 1920 by
+  1200): 54 checks a run, 5 runs, exit code 0. The app's main window made in Dart (700 by 500) and a second one (500 by 350), one after the
+  other: in and out by `WindowFullscreen.request`, with no display named and with its own; by the menu item that sends `toggleFullScreen:`,
+  pressed through AppKit; by the green button (`performClick`); and in by the call and out by the menu or the button. Each time `value`
+  is right, listeners hear it once each way, the window is as large as the display, the other window is not full screen, and the frame AppKit
+  gives afterwards is the one before to the point.
+- AppKit animates each change, and a window's style says full screen as the animation begins. A change asked for before it ends is dropped: asked back
+  after one second, the window was still full screen and `value` still true. The check waits for AppKit's `didEnter` and `didExit`. A change took 2.5 to 11 seconds there, over a Metal device that draws nothing: no measure of a real Mac.
+- Not seen: pixels, a Mac with Metal, two displays, Apple silicon, a person's hand on the button.
+
 ## Notices when no window is looked at
 
 - Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` runs the app with the runner's main window and with one made in Dart

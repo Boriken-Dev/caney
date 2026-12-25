@@ -49,8 +49,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   clipboard in Chromium and Firefox (a person's paste of a picture), a real drag from the operating system into Firefox, a page in a frame.
   In Safari 18.6 on macOS 15.7, by hand-written calls to its driver, from the page and from a window: `openLink` and `openLinkWhen` open the
   tab, whose page has no `opener`; a file on the system clipboard pasted with Cmd+V reaches the area, also when the clipboard holds the
-  file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`. Not measured in
-  Chrome and Firefox on a Mac: whether they give that name as text, which would make it a paste of text and files.
+  file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`.
+- **A file copied on a Mac** (`tool/browser_test/mac_paste.mjs`, 12 cases, the page and a pop-up, macOS 15.7 on x86_64): Finder puts a file's name on the
+  clipboard as text beside the file. Chrome for Testing 159.0.8154.112, Firefox 162.0.2 and Safari 18.6, each with windows on the screen, leave that text out: the paste
+  event's `types` are `["Files"]`, its one item is `file text/plain` and `getData("text/plain")` is empty, so the file is given and the field gets
+  nothing, with a name of accents written either way and with `alsoWithText` too. Of two files copied Chrome and Safari give both,
+  Firefox the first alone. Text alone is the field's. The key is the driver's Cmd+V (over the DevTools protocol with the `paste` command a Mac's menu
+  gives) and the event the browser's own (`isTrusted`). The clipboard is the system's, filled by the script with an item for each file, its address and its name as
+  text: Finder itself was not driven, since macOS asks the person first.
 
 ## Keys and pointer
 
@@ -123,9 +129,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
   - Chrome, Edge and Firefox are started muted (`--mute-audio`, `media.volume_scale`), as a headless browser plays through the speakers:
     their sound stream measured 0 while the page's own analyser and media ran as before. Safari has no such setting.
-  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (2 need windows that lose and gain the focus, which headless Chromium's do not), `views_reason.mjs` 10 of 10, `first_paint.mjs`
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 41 of 41 measurable (2 need windows that lose and gain the focus, which headless Chromium's do not), `views_reason.mjs` 10 of 10, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
-  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 42 of 42; `views_reason.mjs` 10 of 10; `first_paint.mjs`
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 43 of 43; `views_reason.mjs` 10 of 10; `first_paint.mjs`
     6 of 6). WebDriver BiDi has no composition command, so the driver makes one with Firefox's own `nsITextInputProcessor` in the browser
     window (its `Process` keys, then trusted `composition` and `input` events): the text and the composing range show in the pop-up's field,
     then the commit, whose Enter is no submit. An input method of the system was not tried.
@@ -133,7 +139,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     next key replaces it: Flutter's own rule for such a field on the web and the desktop (`EditableText.selectAllOnFocus`), never for a
     field of several lines.
   - WebKit: Safari 18.6 on macOS 15.7 (x86_64, a virtual machine with no Metal), headed, driven through `safaridriver` from a script
-    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 26 of 26 measurable cases pass, 16 are not
+    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 27 of 27 measurable cases pass, 16 are not
     measurable (3 input method composition, which WebDriver classic has no command for: an Option+E key reaches the page as the plain
     character "´" with no composition event; 12 another device pixel ratio, which cannot be emulated; 1 a pop-up with no click behind
     it, since `window.open` opens a window under automation, on a page with no caney as well); `views_reason.mjs` 8 of 8 measurable
@@ -143,9 +149,22 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     the opener minimized: each alone stops them), `lifecycle` (typing in a window with no click after the person was in the other
     window). Without `clipboard` 25 of 25 still pass: Safari does not need that shim. With all left out 16 pass and 9 fail.
     `writeText` works in Safari inside a click; a script's `readText` of text another document wrote waits on a prompt of Safari's own
-    that no driver answers (paste keys worked, with text from another program too). Not measured: iOS and iPadOS (every browser there
-    is WebKit; an iPhone or iPad has touch events, which the bootstrap's test for Safari requires absent), a real second screen, an
+    that no driver answers (paste keys worked, with text from another program too). Not measured: a real second screen, an
     input method, and Safari outside automation (its own setting for pop-ups).
+  - iOS and iPadOS: Safari 18.5 in the simulators of an iPhone 16 and an 11-inch iPad Pro (M4) with iOS 18.5, on a Mac with no Metal
+    (`ios_views.mjs` over `safaridriver`). The iPad's Safari calls itself `Macintosh` and `MacIntel`, and both have `TouchEvent`, 5 touch
+    points, a `GestureEvent` and no `safari` object, so the bootstrap does not take either for Safari on a Mac: `caneyViewsReason` and
+    `AppWindows.webFallback` are `engine`. The page of one view draws, takes a tap and text, and `open` is refused as `unavailable` with no tab opened.
+    With `?caney_windows=views` a window opened from a tap is a tab in front of the page. In it the view draws at the tab's size, frames go on, a tap, text, a
+    deletion and Enter reach it, the page's own view goes on working, and a tab closed by the person, by the app or by the page's leaving is gone at the other end too. What does not:
+    back in the tab after the other was used, its field needs a tap before it takes text again; and on the iPhone the tab is laid out 980 wide where the
+    screen is 393, since the document of a window has no `viewport` element. With `BrowserViewWindows` not following the frames asked for
+    ahead of the first window, the tab stays blank until the person goes to the page and back (the iPad).
+    Weaker than a device: text is put in by the browser's editing command (`execCommand`), since the driver's keys type nothing in a plain page's field there
+    either; every WebGL context is lost there, in a plain page too, and the app drew about 3 frames a second. Not measured: a real iPhone or iPad, the software
+    keyboard and an input method, two pages side by side on an iPad, another browser there, a page iOS has put to sleep.
+  - The first window as a tab, which hides the page (`popup_view.mjs`, `?tab`): the app goes on drawing in Chrome 159, Edge 159 and Firefox 162 on Windows,
+    headless, and in Chrome, Firefox and Safari on the Mac with windows. In these but Edge, where it was not tried, it does so too with the frames ahead of the first window not followed; `test/shims_web_test.dart` holds that case.
   - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its
     pop-up blocker on: a `window.open` with no click behind it returns null, one in a click on the same document opens a window).
     The three browsers gave the same table. A `window.open`, a link with `target="_blank" rel="noopener"`, a download of a blob link and an

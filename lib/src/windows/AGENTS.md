@@ -75,8 +75,10 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   Windows 11 ARM64 with the desktop test app (`CANEY_DESKTOP_MAIN=dart CANEY_DESKTOP_FULLSCREEN=FOLDER`; 30 points twice): the main window and an opened
   one fill the screen and return to their size. Flutter tells of the change there before the window says it, so listeners are told once it does. On
   Linux with `check_linux.sh --only fullscreen` (88 checks, 6 runs, in a headless sway 1.11): both windows, on Wayland and under Xwayland (software
-  renderer), in and out by the call and by sway's own toggle, `value` right, size and place back after. Not measured: a Linux desktop other than
-  sway, macOS, two displays.
+  renderer), in and out by the call and by sway's own toggle, `value` right, size and place back after. On macOS 15.7 with
+  `check_macos.sh --only fullscreen` (54 checks, 5 runs, over a Metal device that draws nothing): both windows, in and out by the call, by a menu item
+  that sends `toggleFullScreen:` and by the green button, `value` right and told once each way, size and place back after. **macOS animates the change and drops a
+  request made before it has ended**: `value` then stays as it is, so ask again. Not measured: a Linux desktop other than sway, two displays, pixels on a Mac.
 - **`CloseGuard`** asks when a person closes its window while `holds()` is true: `ask` shows the app's own question in that window (`showShellDialog`), and true lets it close.
   It goes with its widget, so a panel sent out to a window guards that window. A second close while the question is open asks nothing more. Quitting the app, or closing a main window whose closing ends it, asks every
   window in turn, and one refusal keeps all. `AppWindowHandle.close` asks nothing. An `ask` that throws is reported and the window closes.
@@ -147,8 +149,8 @@ abstract interface class PageAddress {
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
     — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS —
     and WebKit by `typeof window.safari === "object" && typeof window.GestureEvent === "function" && typeof window.TouchEvent === "undefined"
-    && navigator.maxTouchPoints === 0`: Safari on a Mac; false in Chrome, Edge and Firefox on Windows (measured),
-    and an iPhone or iPad browser has `TouchEvent` and touch points, so it should not match: iOS was not measured).
+    && navigator.maxTouchPoints === 0`: Safari on a Mac; false in Chrome, Edge and Firefox on Windows and in Safari of a simulated iPhone and iPad
+    (measured: an iPad's calls itself a Mac's, but has `TouchEvent`, 5 touch points and no `safari` object)).
   The promise resolves when the app's view is added and rejects with what failed in the chain `caneyStart` waits on itself: the check of
   the options, the loader, `initializeEngine`, `runApp`, `addView`. It also dispatches `caney-load` with `detail` `failed`, which the splash
   shows, and logs nothing: an app that ignores the promise gets the browser's one report of an unhandled rejection, and one that handles
@@ -158,6 +160,8 @@ abstract interface class PageAddress {
   Without `caneyStart`, in an engine not on the list (a browser on iOS or iPadOS), in a frame, or when `viewsReason` returns a reason, the page is one
   view and `AppWindows.open` returns null (`lastRefusal` `unavailable`). `?caney_windows=views` asks for views in an engine not on
   the list (not in a frame, and not past `viewsReason`).
+  An iPhone or iPad stays one view: a window is a tab there, never beside the page, and a real device, its keyboard and an input method were not
+  measured. What was seen in the simulator with the views asked for is in `tool/browser_test/MEASURED.md`.
 - `AppWindows.attended` answers for the page and every window it opened, where `document.hasFocus()` answers for one document: read it
   to decide whether to notify the person. A gain of the focus is told at once, a loss 60 ms later, so going from one window of the app to
   another tells nothing. **The app's other tabs count**: those of the same browser, origin and base address, so a notice is not shown, and is withdrawn, in every tab
