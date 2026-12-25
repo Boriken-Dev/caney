@@ -2,6 +2,7 @@
 // text at twice its size, and the colours of the look.
 import 'package:caney/look.dart';
 import 'package:caney/shell.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -633,6 +634,126 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('a finger beside the bar', () {
+    Future<void> dragFrom(
+      WidgetTester tester,
+      Offset at,
+      Offset by, {
+      PointerDeviceKind kind = PointerDeviceKind.touch,
+    }) async {
+      final gesture = await tester.startGesture(at, kind: kind);
+      await gesture.moveBy(by / 2);
+      await gesture.moveBy(by / 2);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    for (final direction in TextDirection.values) {
+      for (final sized in SplitPart.values) {
+        testWidgets('takes hold of it (${direction.name}, ${sized.name})', (
+          tester,
+        ) async {
+          final ends = <double>[];
+          await tester.pumpWidget(
+            _host(
+              _split(sized: sized, onEnd: ends.add),
+              direction: direction,
+            ),
+          );
+          final key = sized == SplitPart.first ? _first : _second;
+          final bar = tester.getRect(find.byType(ResizeDivider));
+          expect(bar.width, 9, reason: 'the layout has not moved');
+          // Toward the end of the text for the first pane, toward the start for the second: larger.
+          final grows =
+              (direction == TextDirection.ltr) == (sized == SplitPart.first);
+          for (final x in [bar.left - 6, bar.right + 6]) {
+            final before = _w(tester, key);
+            final now = tester.getRect(find.byType(ResizeDivider));
+            await dragFrom(
+              tester,
+              Offset(x + now.left - bar.left, bar.center.dy + 90),
+              Offset(grows ? 40 : -40, 0),
+            );
+            expect(_w(tester, key), moreOrLessEquals(before + 40));
+          }
+          expect(ends, hasLength(2), reason: 'each drag kept once');
+        });
+      }
+    }
+
+    testWidgets('takes hold of one between panes one above the other', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(_split(axis: Axis.vertical, size: 200, height: 600)),
+      );
+      final bar = tester.getRect(find.byType(ResizeDivider));
+      await dragFrom(
+        tester,
+        Offset(bar.left + 30, bar.bottom + 6),
+        const Offset(0, 50),
+      );
+      expect(_h(tester, _first), moreOrLessEquals(250));
+    });
+
+    testWidgets('leaves taps, scrolls and a mouse to the panes', (
+      tester,
+    ) async {
+      var taps = 0;
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        _host(
+          _split(
+            first: ListView.builder(
+              controller: scroll,
+              itemExtent: 50,
+              itemBuilder: (_, i) =>
+                  TextButton(onPressed: () => taps++, child: Text('$i')),
+            ),
+          ),
+        ),
+      );
+      final bar = tester.getRect(find.byType(ResizeDivider));
+      final beside = Offset(bar.left - 5, bar.top + 25);
+      await tester.tapAt(beside);
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      await dragFrom(
+        tester,
+        beside + const Offset(0, 200),
+        const Offset(0, -150),
+      );
+      expect(scroll.offset, greaterThan(50));
+      await dragFrom(
+        tester,
+        beside,
+        const Offset(60, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      expect(tester.getRect(find.byType(ResizeDivider)), bar);
+    });
+  });
+
+  testWidgets(
+    'the bar has a mark in the outline, and the accent while it is used',
+    (tester) async {
+      await tester.pumpWidget(_host(_split()));
+      final context = tester.element(find.byType(ResizeDivider));
+      final mark = find.descendant(
+        of: find.byType(ResizeDivider),
+        matching: find.byType(DecoratedBox),
+      );
+      Color? color() =>
+          (tester.widget<DecoratedBox>(mark).decoration as BoxDecoration).color;
+      expect(tester.getSize(mark), const Size(4, 32));
+      expect(color(), Theme.of(context).colorScheme.outline);
+      await tester.tap(find.byType(ResizeDivider));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(color(), LookTokens.of(context).accent);
+    },
+  );
 }
 
 Future<void> _drag(WidgetTester tester, Finder finder, Offset offset) async {

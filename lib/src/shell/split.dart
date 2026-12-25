@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/gestures.dart'
+    show DragStartBehavior, PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,15 @@ import 'shell_words.dart';
 
 const double _thickness = 9;
 const double _step = 16;
+
+/// How wide a finger may take hold of the bar: more than it is drawn, over both panes.
+const double _touch = 24;
+const double _markLength = 32, _markWidth = 4;
+
+/// The bar a [SplitPane]'s wider touch area moves.
+class _Grip {
+  _ResizeDividerState? bar;
+}
 
 /// A bar between two panes that the person drags, moves with the arrow keys (Shift for larger
 /// steps), resets with Home or a double click, and adjusts with a screen reader.
@@ -30,7 +40,24 @@ class ResizeDivider extends StatefulWidget {
     required this.onDelta,
     required this.onEnd,
     required this.onReset,
+  }) : _grip = null;
+
+  const ResizeDivider._held({
+    super.key,
+    required this.axis,
+    required this.label,
+    required this.value,
+    required this.increasedValue,
+    required this.decreasedValue,
+    required this.growsTowardEnd,
+    required this.step,
+    required this.onDelta,
+    required this.onEnd,
+    required this.onReset,
+    required this._grip,
   });
+
+  final _Grip? _grip;
 
   final Axis axis;
 
@@ -68,7 +95,21 @@ class _ResizeDividerState extends State<ResizeDivider> {
   final _node = FocusNode(debugLabel: 'divider');
 
   @override
+  void initState() {
+    super.initState();
+    widget._grip?.bar = this;
+  }
+
+  @override
+  void didUpdateWidget(ResizeDivider old) {
+    super.didUpdateWidget(old);
+    widget._grip?.bar = this;
+  }
+
+  @override
   void dispose() {
+    final grip = widget._grip;
+    if (identical(grip?.bar, this)) grip!.bar = null;
     _node.dispose();
     super.dispose();
   }
@@ -116,6 +157,9 @@ class _ResizeDividerState extends State<ResizeDivider> {
     setState(() => _drag = true);
   }
 
+  void _move(DragUpdateDetails details) =>
+      widget.onDelta(_horizontal ? details.delta.dx * _sign : details.delta.dy);
+
   void _finish() {
     setState(() => _drag = false);
     widget.onEnd();
@@ -132,12 +176,29 @@ class _ResizeDividerState extends State<ResizeDivider> {
     final tokens = LookTokens.of(context);
     final active = _hover || _focus || _drag;
     final width = active ? 3.0 : 1.0;
-    final line = Center(
-      child: SizedBox(
-        width: _horizontal ? width : double.infinity,
-        height: _horizontal ? double.infinity : width,
-        child: ColoredBox(color: active ? tokens.accent : tokens.border),
-      ),
+    final line = Stack(
+      alignment: Alignment.center,
+      children: [
+        SizedBox(
+          width: _horizontal ? width : double.infinity,
+          height: _horizontal ? double.infinity : width,
+          child: ColoredBox(color: active ? tokens.accent : tokens.border),
+        ),
+        // The line parts two panes; the mark says that it moves, which no pointer hovers to learn on a
+        // touch screen.
+        SizedBox(
+          width: _horizontal ? _markWidth : _markLength,
+          height: _horizontal ? _markLength : _markWidth,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: active
+                  ? tokens.accent
+                  : Theme.of(context).colorScheme.outline,
+              borderRadius: BorderRadius.circular(_markWidth / 2),
+            ),
+          ),
+        ),
+      ],
     );
     return Semantics(
       container: true,
@@ -174,14 +235,10 @@ class _ResizeDividerState extends State<ResizeDivider> {
               widget.onReset();
             },
             onHorizontalDragStart: _horizontal ? (_) => _begin() : null,
-            onHorizontalDragUpdate: _horizontal
-                ? (details) => widget.onDelta(details.delta.dx * _sign)
-                : null,
+            onHorizontalDragUpdate: _horizontal ? _move : null,
             onHorizontalDragEnd: _horizontal ? (_) => _finish() : null,
             onVerticalDragStart: _horizontal ? null : (_) => _begin(),
-            onVerticalDragUpdate: _horizontal
-                ? null
-                : (details) => widget.onDelta(details.delta.dy),
+            onVerticalDragUpdate: _horizontal ? null : _move,
             onVerticalDragEnd: _horizontal ? null : (_) => _finish(),
             child: SizedBox(
               width: _horizontal ? _thickness : null,
@@ -270,6 +327,8 @@ class _SplitPaneState extends State<SplitPane> {
   late final double _initial = widget.size;
   double _available = double.infinity;
 
+  final _grip = _Grip();
+
   @override
   void didUpdateWidget(SplitPane old) {
     super.didUpdateWidget(old);
@@ -308,7 +367,8 @@ class _SplitPaneState extends State<SplitPane> {
         final horizontal = widget.axis == Axis.horizontal;
         _available = (horizontal ? box.maxWidth : box.maxHeight) - _thickness;
         final size = _current;
-        final divider = ResizeDivider(
+        final divider = ResizeDivider._held(
+          grip: _grip,
           key: widget.dividerKey,
           axis: widget.axis,
           label: widget.label,
@@ -336,12 +396,60 @@ class _SplitPaneState extends State<SplitPane> {
         final second = widget.sized == SplitPart.second
             ? fixed(widget.second)
             : Expanded(child: widget.second);
-        return Flex(
-          direction: widget.axis,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [first, divider, second],
+        final edge = size - (_touch - _thickness) / 2;
+        final fromStart = widget.sized == SplitPart.first;
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Flex(
+              direction: widget.axis,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [first, divider, second],
+            ),
+            PositionedDirectional(
+              start: horizontal ? (fromStart ? edge : null) : 0,
+              end: horizontal ? (fromStart ? null : edge) : 0,
+              top: horizontal ? 0 : (fromStart ? edge : null),
+              bottom: horizontal ? 0 : (fromStart ? null : edge),
+              width: horizontal ? _touch : null,
+              height: horizontal ? null : _touch,
+              child: _TouchGrip(grip: _grip, horizontal: horizontal),
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// Takes a finger's drag along the axis beside the bar and lets everything else through to the panes: a tap, a
+/// scroll the other way, and a mouse, which has the bar itself.
+class _TouchGrip extends StatelessWidget {
+  const _TouchGrip({required this.grip, required this.horizontal});
+
+  final _Grip grip;
+  final bool horizontal;
+
+  @override
+  Widget build(BuildContext context) {
+    void begin(DragStartDetails _) => grip.bar?._begin();
+    void move(DragUpdateDetails details) => grip.bar?._move(details);
+    void end(DragEndDetails _) => grip.bar?._finish();
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      supportedDevices: const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+      },
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragStart: horizontal ? begin : null,
+      onHorizontalDragUpdate: horizontal ? move : null,
+      onHorizontalDragEnd: horizontal ? end : null,
+      onVerticalDragStart: horizontal ? null : begin,
+      onVerticalDragUpdate: horizontal ? null : move,
+      onVerticalDragEnd: horizontal ? null : end,
     );
   }
 }

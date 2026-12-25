@@ -427,7 +427,9 @@ class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? 
 ```
 
 - `axis` is the axis the panes lie along: `Axis.horizontal` is a vertical bar between panes side by side. The bar is 9 logical pixels thick with a 1 px line
-  (3 px, accent, while hovered, focused or dragged). `ResizeDivider` reports the distance asked, positive toward the end of the axis (left in right-to-left
+  (3 px, accent, while hovered, focused or dragged) and at its middle a mark of 4 by 32 px in the scheme's `outline` that says it moves. In a `SplitPane`, the
+  frame's included, a finger or a pen may take hold of it over 24 px, 7.5 of each pane: a drag along the axis alone; taps, scrolls the other way and a mouse
+  there are the pane's. A `ResizeDivider` an app places by itself has its 9 px. `ResizeDivider` reports the distance asked, positive toward the end of the axis (left in right-to-left
   text), and leaves limits to its owner: a drag reports each move and then `onEnd` once; an arrow key moves `step` (Shift: four times that) and calls `onEnd`; Home and a
   double click call `onReset`. Up and Down are for `Axis.vertical`, Left and Right for `Axis.horizontal` (reversed in right-to-left text). It takes the focus on a
   press, a drag start and a double click. It is a slider to a screen reader, with `label` (`ShellWords.resize`), `value`, `ShellWords.resizeHint`, and increase and decrease actions,

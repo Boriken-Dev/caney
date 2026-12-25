@@ -264,6 +264,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The bar between two panes has a mark at its middle, so it is seen to move on a touch screen too, and in a `SplitPane` a finger may take
+  hold of it over 24 logical pixels where it had 9. The layout has not moved; a golden with a divider in it changes.
 - On a desktop, a `FilePasteArea` heard no paste key when a field inside it handled the key itself (its own `onKeyEvent`): the areas now
   hear the paste keys before the focus tree, and the field gets the key only when the paste is its own.
 - On macOS, an app that quit with a `FileDropArea` in a second window ended with a crash: AppKit closes the windows left after the engine has ended Dart, and the drop view told the area's window closing to Dart then. Nothing is told to Dart once the app terminates.
