@@ -393,6 +393,7 @@ main window is minimized, and removes what the check's application id left in th
 (`tool/desktop_test/macos_native`) and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts
 the debug app and checks it again; the general pasteboard is left alone, and notices go through a stand-in centre that asks nobody.
 `check_macos.sh --only fullscreen` takes both windows into full screen and back by the app's call, the menu and the green button.
+`check_macos.sh --only lock` asks for motions of the mouse and says what macOS does with one parted from its pointer (`--no-motion`: what needs none).
 `check_macos.sh --centre` only reads the real centre's settings. Where the Mac has no Metal device the app runs over a stand-in that draws nothing
 (`tool/desktop_test/macos_no_metal`), loaded into the test app alone.
 On Linux, `sh tool/desktop_test/check_linux.sh --flutter <flutter root>` builds the native helpers of `tool/desktop_test/linux_native` and runs the

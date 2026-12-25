@@ -4,11 +4,17 @@
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
 #   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
-#       [--centre | --ask | --only fullscreen]
+#       [--centre | --ask | --only fullscreen | --only lock [--no-motion | --rehearse]]
 #
 # `--only fullscreen` checks full screen alone (app/lib/fullscreen_check.dart): each of the app's two windows goes in and out by the
 # app's call, by the View menu's item and by the window's green button. The screen is covered while it runs: some 24
 # changes, each as long as macOS animates it.
+#
+# `--only lock` checks what a lock of the pointer would stand on, without the app and without a permission (macos_lock/main.swift): the
+# mouse parted from the pointer, what its events tell then, and what becomes of both as the program hangs, loses the front or is
+# killed. It wants the mouse moved: a line beginning with WAIT says how, one with STOP that it is enough. Whose hand moves it is the
+# same to it. Nine such lines, about three minutes; Ctrl+C gives the mouse back. `--no-motion` runs what needs no hand,
+# `--rehearse` tries the judging with events of its own and says nothing about macOS.
 #
 # The notices shown by these checks go through a centre of the runner's own (macos_native/CentreStandIn.swift), which asks the person
 # nothing. `--centre` runs none of them: it starts the app once with CANEY_DESKTOP_NOTIFY, and the app reads the real notification
@@ -36,6 +42,7 @@ native=1
 centre=0
 ask=0
 only=
+lock=
 while [ $# -gt 0 ]; do
   case "$1" in
     --runs) runs=$2; shift 2 ;;
@@ -45,16 +52,26 @@ while [ $# -gt 0 ]; do
     --ask) ask=1; native=0; shift ;;
     --only)
       only=$2
-      [ "$only" = fullscreen ] || { echo "--only takes fullscreen, not $only"; exit 2; }
+      case "$only" in
+        fullscreen | lock) ;;
+        *) echo "--only takes fullscreen or lock, not $only"; exit 2 ;;
+      esac
       native=0
       shift 2
       ;;
+    --no-motion | --rehearse) lock=$1; shift ;;
     *) echo "unknown argument: $1"; exit 2 ;;
   esac
 done
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/caney-check.XXXXXX") || exit 2
 trap 'rm -rf "$work"' EXIT
+
+if [ "$only" = lock ]; then
+  xcrun swiftc -O -o "$work/lock" "$here/macos_lock/main.swift" || { echo "the lock check did not compile"; exit 2; }
+  "$work/lock" $lock
+  exit $?
+fi
 
 native_passed=0
 native_failed=0

@@ -72,7 +72,23 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   real (`test/input_windows_test.dart`): colours and transparency are kept, and 500 leave no handle behind. The engine's `deleteCustomCursor/windows` calls `DeleteObject`, which freed
   none of 200 cursors; `DestroyCursor` freed all.
 - **Not seen on Windows: a hook that was set, a pointer that was moved or a picture on the screen.** `remote_keys.ps1` asks a person for each, a hang included. It has not been run.
-- Not run: macOS, where the keys and the lock are not available and the picture is drawn in the widget. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
+- Not run: macOS, where the keys and the lock are not available (below) and the picture is drawn in the widget. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
+
+### The pointer's lock on macOS: what is known without a mouse that moves
+
+- macOS 15.7.7 (x86_64, a virtual machine), `check_macos.sh --only lock --no-motion`: a plain AppKit program, no Flutter, without the permission to post events
+  (`CGPreflightPostEventAccess` false). 7 checks, none failed, the facts the same in each of 5 runs.
+  - Parting the mouse (`CGAssociateMouseAndMouseCursorPosition`), hiding the pointer and undoing both are answered with success. The pointer stays where it is as the mouse is
+    parted; another program can still put it elsewhere (`CGWarpMouseCursorPosition`).
+  - **The pointer a program hid stays hidden 4 seconds after its main thread stopped**, while it is in front. As another program comes to the front, which the hung one does not hinder, and
+    after `kill -9`, it is shown again.
+  - A second thread of the hung program is still answered: a watcher's call to join the mouse succeeded 3 seconds after the main thread stopped, and the pointer was shown.
+  - Shown or hidden is what `CGCursorIsVisible` told another program, not what was seen on the screen.
+- Events with a motion of their own, posted by the program to its own queue, come once each to a local `NSEvent` monitor with the same `deltaX` and `deltaY`. `CGGetLastMouseDelta` stays 0 for them.
+- **Not known, since no mouse was moved**: whether a real motion comes to the monitor once and whole while the mouse is parted; what `CGGetLastMouseDelta` gives when read twice; and whether a mouse that a
+  hung, a background or a killed program parted moves the pointer again. `check_macos.sh --only lock` says which motion it waits for and judges each. Only its rehearsal ran (11 checks passed, over events of its own), and five
+  holders broken on purpose, each of which it failed. With nobody at the mouse it fails. While the mouse is parted it cannot see a motion that is lost: it prints
+  the sum, for whoever knows how far the mouse went. It does not try the lock in a Flutter app, a hot restart or the way out: caney has no lock there yet.
 
 ## Full screen on macOS
 
