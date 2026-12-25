@@ -327,18 +327,19 @@ void main() {
     expect(_where(), PanelPlacement.fullScreen);
   });
 
-  testWidgets('a frame that goes leaves the panel to the next one, which has room for it', (
-    tester,
-  ) async {
-    setSize(tester, 390);
-    final layout = _layout(_Kept());
-    await tester.pumpWidget(_app(layout));
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox());
-    await _at(tester, 1300);
-    await tester.pumpWidget(_app(layout));
-    expect(_where(), PanelPlacement.side);
-  });
+  testWidgets(
+    'a frame that goes leaves the panel to the next one, which has room for it',
+    (tester) async {
+      setSize(tester, 390);
+      final layout = _layout(_Kept());
+      await tester.pumpWidget(_app(layout));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await _at(tester, 1300);
+      await tester.pumpWidget(_app(layout));
+      expect(_where(), PanelPlacement.side);
+    },
+  );
 
   testWidgets('back is not taken by one that waits', (tester) async {
     setSize(tester, 390);
