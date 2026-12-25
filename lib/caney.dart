@@ -16,6 +16,9 @@
 ///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
+/// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
+/// See `plots.dart`.
+///
 /// A link between two instances: [InstanceLink] links two running instances of the app over a [LinkChannel]. See
 /// `instance_link.dart`.
 ///
@@ -32,6 +35,7 @@ export 'links.dart';
 export 'look.dart';
 export 'notify.dart';
 export 'playback.dart';
+export 'plots.dart';
 export 'qr.dart';
 export 'shell.dart';
 export 'sign_in.dart';
