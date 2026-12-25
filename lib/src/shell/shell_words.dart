@@ -92,6 +92,9 @@ class ShellWords {
   /// The button of that notice, where asking again may help.
   String get tryAgain => 'Try again';
 
+  /// What a screen reader calls the dark ground around a dialog and the handle of its sheet.
+  String get closeDialog => 'Close';
+
   /// The panel's menu of placements.
   String get panelPlace => 'Place the panel';
 

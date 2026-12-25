@@ -263,7 +263,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   final _viewKeys = <_PanelId, GlobalKey>{};
   // Takes the focus nothing else has at start, so that shortcuts bound above the frame work at once.
   final _rootNode = FocusNode(debugLabel: 'frame', skipTraversal: true);
-  late final _routes = _Routes(_routesChanged);
+  late final _routes = FocusingRoutes(_routesChanged);
   // Tells the windows that panels went out to that the frame was built again.
   final _windowChanges = ValueNotifier(0);
 
@@ -1365,37 +1365,6 @@ class _UnderBar extends StatelessWidget {
       child: child,
     );
   }
-}
-
-/// Counts the routes of the frame's navigator, so that back knows whether it can pop one.
-class _Routes extends NavigatorObserver {
-  _Routes(this.changed);
-
-  final VoidCallback changed;
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (previousRoute != null && route is ModalRoute) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        final context = route.subtreeContext;
-        if (route.isActive && context != null && context.mounted) {
-          FocusScope.of(context).requestFocus();
-        }
-      });
-    }
-    changed();
-  }
-
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => changed();
-
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      changed();
-
-  @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
-      changed();
 }
 
 class _FrameScope extends InheritedWidget {

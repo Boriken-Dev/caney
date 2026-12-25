@@ -2,6 +2,7 @@
 // of its own. Private to the package.
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -245,6 +246,8 @@ class _PanelWindowState extends State<PanelWindow> {
     );
   }();
 
+  final _routes = FocusingRoutes(() {});
+
   @override
   void initState() {
     super.initState();
@@ -286,13 +289,19 @@ class _PanelWindowState extends State<PanelWindow> {
         child: Actions(
           actions: WidgetsApp.defaultActions,
           child: FocusTraversalGroup(
-            child: Overlay.wrap(child: widget.wrap()?.call(app, body) ?? body),
+            // Dialogs and menus asked for in the window open there, over this one page.
+            child: Navigator(
+              requestFocus: false,
+              observers: [_routes],
+              pages: [_WindowPage(widget.wrap()?.call(app, body) ?? body)],
+              onDidRemovePage: (_) {},
+            ),
           ),
         ),
       ),
     );
     // The window's view is not under the app's MaterialApp: its theme, localizations, words and
-    // direction come from the frame, and the text editing keys and an overlay are its own.
+    // direction come from the frame, and the text editing keys and a navigator are its own.
     return Localizations.override(
       context: app,
       child: ShellWordsScope(
@@ -346,4 +355,51 @@ class _PanelWindowState extends State<PanelWindow> {
       ),
     );
   }
+}
+
+class _WindowPage extends Page<void> {
+  const _WindowPage(this.child);
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) => PageRouteBuilder(
+    settings: this,
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (context, _, _) =>
+        (ModalRoute.settingsOf(context)! as _WindowPage).child,
+  );
+}
+
+/// For a navigator that asks no focus for itself: a route pushed over its first one takes the focus, and
+/// [changed] is told of every change.
+class FocusingRoutes extends NavigatorObserver {
+  FocusingRoutes(this.changed);
+
+  final VoidCallback changed;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null && route is ModalRoute) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        final context = route.subtreeContext;
+        if (route.isActive && context != null && context.mounted) {
+          FocusScope.of(context).requestFocus();
+        }
+      });
+    }
+    changed();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => changed();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      changed();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      changed();
 }

@@ -505,6 +505,27 @@ class ShellLayout extends ChangeNotifier {
   list; otherwise the first of the list, **without** replacing what is remembered, until `knowSections(ids, complete: true)`: then a remembered section that is not in the list is replaced by
   the first and written. `select` is always remembered.
 
+### Dialogs
+
+```dart
+Future<T?> showShellDialog<T>(BuildContext context, {required WidgetBuilder builder, double maxWidth = 560, double sheetBelow = 600,
+    bool Function(ShellDismissal cause)? dismissible, String? label});
+enum ShellDismissal { outside, escape, back, drag }
+class ShellDialog extends StatelessWidget {
+  const ShellDialog({required String title, required Widget body, Widget? leading, List<Widget> actions = const [], bool scrolls = true});
+}
+```
+
+- In the middle of the window; a sheet along the bottom of one narrower than `sheetBelow`. It changes between the two with the window, and its content keeps its `State`. The keyboard
+  of a phone pushes it up. Close it with `Navigator.of(context).pop(answer)` from inside, which `dismissible` is not asked about.
+- `dismissible` is asked with what caused the dismissal: a press on the ground, Escape (only when nothing in the dialog took it), back, or the sheet pulled down (its handle pressed too). False
+  leaves it open: to ask "Discard?" first, show another dialog from there, answer false, and pop this one when the answer comes.
+- It opens in the window of `context`: a panel out in a window has a `Navigator` of its own there, so `showDialog` and menus open there too.
+- `ShellDialog` keeps its title and actions in view and scrolls the body; `scrolls: false` for a body that scrolls itself. The main action is the last of `actions`; where they do not fit beside
+  each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
+- To follow something that changes while it is open, put a `ListenableBuilder` around the `ShellDialog` in `builder`; a field in the body keeps its text.
+- A screen reader hears it as a dialog by its title (`label` for content of the app's own); the ground and the handle are `ShellWords.closeDialog`.
+
 ### Command palette and shortcuts
 
 ```dart
@@ -683,7 +704,7 @@ class LayoutControls extends StatelessWidget {
 - **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is shown
   where it would be without a window (its pin stays) and a notice says `ShellWords.windowRefused(lastRefusal)`, with `tryAgain` where the browser blocked it. An app that opens
   windows of its own may say the same words.
-  While it is out the frame gives its room back; the window has the app's theme, localizations, words and direction, an `Overlay` of its own, under it what `wrapWindow` puts around the panel
+  While it is out the frame gives its room back; the window has the app's theme, localizations, words and direction, an `Overlay` of its own, a `Navigator` for its dialogs and menus, under it what `wrapWindow` puts around the panel
   (the app's own inherited widgets, read from the frame's context and asked again when they change), its own `ShellNoticesScope` and `NoticeView`, and a
   button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel, or an app that
   no longer gives it, closes the window.

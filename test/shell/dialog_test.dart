@@ -1,0 +1,377 @@
+// showShellDialog: in the middle or a sheet by the window's width, what asks it to close, a body that follows its data, low windows, a
+// dialog over a dialog, and a dialog in the window a panel went out to.
+import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'frame_support.dart';
+
+class _Page extends StatelessWidget {
+  const _Page(this.open);
+  final void Function(BuildContext context) open;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: TextButton(
+        autofocus: true,
+        onPressed: () => open(context),
+        child: const Text('Open'),
+      ),
+    ),
+  );
+}
+
+Widget _close(BuildContext context, [String answer = 'done']) => FilledButton(
+  onPressed: () => Navigator.of(context).pop(answer),
+  child: Text(answer),
+);
+
+ShellDialog _filters(BuildContext context, {Widget? body}) => ShellDialog(
+  title: 'Filters',
+  body: body ?? const TextField(),
+  actions: [_close(context)],
+);
+
+Future<void> _open(
+  WidgetTester tester,
+  void Function(BuildContext context) open, {
+  double textScale = 1,
+}) async {
+  await tester.pumpWidget(host(_Page(open), textScale: textScale));
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+}
+
+Rect _dialog(WidgetTester tester) => tester.getRect(
+  find
+      .ancestor(
+        of: find.byType(ShellDialog).last,
+        matching: find.byType(Material),
+      )
+      .first,
+);
+
+void main() {
+  testWidgets('in the middle of a wide window, along the bottom of a narrow '
+      'one, with what was typed kept, and its answer given', (tester) async {
+    setSize(tester, 1000, 800);
+    Object? answer;
+    await _open(
+      tester,
+      (context) async =>
+          answer = await showShellDialog<String>(context, builder: _filters),
+    );
+    final middle = _dialog(tester);
+    expect(middle.width, 560);
+    expect(middle.center, const Offset(500, 400));
+    await tester.enterText(find.byType(TextField), 'drama');
+    setSize(tester, 400, 800);
+    await tester.pumpAndSettle();
+    final sheet = _dialog(tester);
+    expect(sheet.bottomLeft, const Offset(0, 800));
+    expect(sheet.width, 400);
+    expect(find.text('drama'), findsOneWidget);
+    await tester.tap(find.text('done'));
+    await tester.pumpAndSettle();
+    expect(answer, 'done');
+    expect(find.byType(ShellDialog), findsNothing);
+  });
+
+  testWidgets('asks before it is dismissed, with the cause', (tester) async {
+    setSize(tester, 400, 800);
+    final causes = <ShellDismissal>[];
+    var allow = false;
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        builder: _filters,
+        dismissible: (cause) {
+          causes.add(cause);
+          return allow;
+        },
+      ),
+    );
+    await tester.tapAt(const Offset(200, 40));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final at = _dialog(tester);
+    await tester.drag(find.text('Filters'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(causes, [
+      ShellDismissal.outside,
+      ShellDismissal.escape,
+      ShellDismissal.back,
+      ShellDismissal.drag,
+    ]);
+    expect(_dialog(tester), at, reason: 'refused: it goes back to its place');
+    allow = true;
+    await tester.drag(find.text('Filters'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsNothing);
+  });
+
+  testWidgets('a small pull is no dismissal', (tester) async {
+    setSize(tester, 400, 800);
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(context, builder: _filters),
+    );
+    final at = _dialog(tester);
+    await tester.drag(find.text('Filters'), const Offset(0, 30));
+    await tester.pumpAndSettle();
+    expect(_dialog(tester), at);
+  });
+
+  testWidgets('Escape is first its content\'s', (tester) async {
+    setSize(tester, 1000, 800);
+    var taken = 0;
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        builder: (context) => _filters(
+          context,
+          body: Focus(
+            autofocus: true,
+            onKeyEvent: (_, event) {
+              if (event.logicalKey != LogicalKeyboardKey.escape) {
+                return KeyEventResult.ignored;
+              }
+              taken++;
+              return KeyEventResult.handled;
+            },
+            child: const SizedBox(height: 40),
+          ),
+        ),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(taken, greaterThan(0));
+    expect(find.byType(ShellDialog), findsOneWidget);
+  });
+
+  testWidgets('asks "discard?" over itself and closes on the answer', (
+    tester,
+  ) async {
+    setSize(tester, 1000, 800);
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        builder: _filters,
+        dismissible: (_) {
+          showShellDialog<String>(
+            context,
+            builder: (context) => ShellDialog(
+              title: 'Discard?',
+              body: const Text('What you wrote is lost.'),
+              actions: [_close(context, 'Discard')],
+            ),
+          ).then((answer) {
+            if (answer != null && context.mounted) {
+              Navigator.of(context, rootNavigator: true).pop();
+            }
+          });
+          return false;
+        },
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsNWidgets(2));
+    expect(_dialog(tester).center, const Offset(500, 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Filters'), findsOneWidget, reason: 'only the upper one');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsNothing);
+  });
+
+  testWidgets('its body and actions follow what changes while it is open', (
+    tester,
+  ) async {
+    setSize(tester, 400, 800);
+    final count = ValueNotifier(12);
+    addTearDown(count.dispose);
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        builder: (context) => ValueListenableBuilder(
+          valueListenable: count,
+          builder: (context, count, _) => ShellDialog(
+            title: 'Filters',
+            body: const TextField(),
+            actions: [_close(context, 'Show $count')],
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'drama');
+    count.value = 3;
+    await tester.pump();
+    expect(find.text('Show 3'), findsOneWidget);
+    expect(find.text('drama'), findsOneWidget);
+  });
+
+  for (final (size, scale) in const [
+    (Size(360, 260), 1.0),
+    (Size(360, 640), 2.0),
+    (Size(844, 390), 1.5),
+    (Size(1000, 200), 1.0),
+  ]) {
+    testWidgets('stays in a window ${size.width} by ${size.height}, text '
+        '$scale, with every action in reach', (tester) async {
+      setSize(tester, size.width, size.height);
+      await _open(
+        tester,
+        textScale: scale,
+        (context) => showShellDialog<void>(
+          context,
+          builder: (context) => ShellDialog(
+            title: 'May this command always run in this folder?',
+            body: Text('A long reason. ' * 60),
+            actions: [
+              for (final each in ['Deny', 'Allow once', 'Always allow here'])
+                _close(context, each),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final dialog = _dialog(tester);
+      expect(dialog.top, greaterThanOrEqualTo(0));
+      expect(dialog.bottom, lessThanOrEqualTo(size.height));
+      expect(find.text('Always allow here').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Deny'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deny'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellDialog), findsNothing);
+    });
+  }
+
+  testWidgets('the keyboard of a phone pushes the sheet up', (tester) async {
+    setSize(tester, 400, 800);
+    addTearDown(tester.view.resetViewInsets);
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(context, builder: _filters),
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(_dialog(tester).bottom, 500);
+  });
+
+  testWidgets('a body that scrolls itself has the height that is left', (
+    tester,
+  ) async {
+    setSize(tester, 1000, 600);
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        builder: (context) => ShellDialog(
+          title: 'Files',
+          scrolls: false,
+          body: ListView(
+            children: [for (var i = 0; i < 100; i++) Text('file $i')],
+          ),
+          actions: [_close(context)],
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(_dialog(tester).height, 552);
+    expect(find.text('done').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('is told as a dialog by its title, and gives the focus back', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    setSize(tester, 400, 800);
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(context, builder: _filters),
+    );
+    expect(
+      tester.getSemantics(find.text('Filters')),
+      isSemantics(label: 'Filters', isHeader: true, namesRoute: true),
+    );
+    expect(find.semantics.byLabel('Open'), findsNothing);
+    expect(find.semantics.byLabel('Close'), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    final context = FocusManager.instance.primaryFocus!.context!;
+    expect(ModalRoute.of(context), isA<PopupRoute<void>>());
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsOneWidget, reason: 'Open has it');
+    handle.dispose();
+  });
+
+  testWidgets('opens in the window a panel went out to', (tester) async {
+    setSize(tester, 1400);
+    final windows = FakeWindows();
+    addTearDown(windows.dispose);
+    final layout = ShellLayout()..setPanelOpen(PanelSlot.right, true);
+    addTearDown(layout.dispose);
+    // As caney draws a window: beside the app, below no navigator of its.
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+            Expanded(
+              child: host(
+                ShellFrame(
+                  layout: layout,
+                  sections: threeSections(),
+                  right: ShellPanel(
+                    title: 'Chat',
+                    body: (_) => Builder(
+                      builder: (context) => TextButton(
+                        onPressed: () =>
+                            showShellDialog<void>(context, builder: _filters),
+                        child: const Text('Ask'),
+                      ),
+                    ),
+                  ),
+                ),
+                windows: windows,
+              ),
+            ),
+            MediaQuery(
+              data: const MediaQueryData(size: Size(400, 800)),
+              child: SizedBox(width: 400, child: windows.draw()),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    ShellFrame.of(tester.element(find.byType(Counter).first))
+        .openWindow(PanelSlot.right);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ask'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_dialog(tester).left, 1000);
+    expect(_dialog(tester).width, 400);
+    await tester.enterText(find.byType(TextField), 'yes');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsNothing);
+    expect(find.text('Ask'), findsOneWidget);
+  });
+}

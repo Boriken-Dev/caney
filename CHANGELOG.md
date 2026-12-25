@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `showShellDialog` and `ShellDialog`: a dialog in the middle of the window that is a sheet in a narrow one, keeps its state between the two,
+  and asks `dismissible` with the cause (`ShellDismissal`) before it is dismissed.
 - `ShellFrame(railNames: true)`, `SectionRail(named: true)`: each section's name under its icon in the narrow rail, `ShellLook.namedRailWidth`
   (88) wide and wider as the person enlarges text; a name that is cut is told whole by a tooltip.
 - `ShellFrameControl.toggleRail` and `canFoldRail`, `ShellLayout.railLabelled`: the person folds the rail or unfolds it at any width that has
@@ -273,6 +275,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A dialog or a menu asked for by a panel out in a window opens there: the window had no navigator, and `showDialog` threw.
 - More, in the phone's bar, has the sum of the badges of the sections it opens. A section there said nothing of what waited in it.
 - A panel whose window the browser refused stays where it was, and a notice says why, with a button that asks again. It was pinned beside
   the main view, silently and for good, at any width. New words: `ShellWords.windowRefused(why)` and `tryAgain`.
