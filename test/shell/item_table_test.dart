@@ -15,6 +15,8 @@ List<Run> runs(int count) => [
     (id: 'r$i', name: 'Run $i', note: i.isEven ? 'note $i' : '', cost: i * 7),
 ];
 
+void _nothing() {}
+
 class _Page extends StatefulWidget {
   const _Page({
     super.key,
@@ -361,6 +363,79 @@ void main() {
     await _key(tester, LogicalKeyboardKey.enter);
     expect(_page(tester).pressed, ['r1']);
     expect(_page(tester).opened, isEmpty);
+  });
+
+  testWidgets('Tab stops once at the rows, then at the controls of the row the '
+      'keyboard is at, and goes on', (tester) async {
+    setSize(tester, 900, 500);
+    await tester.pumpWidget(
+      host(
+        const Material(
+          child: Column(
+            children: [
+              Expanded(child: _Page(selects: true)),
+              TextButton(onPressed: _nothing, child: Text('After')),
+            ],
+          ),
+        ),
+      ),
+    );
+    bool at(String text) =>
+        Focus.of(tester.element(find.text(text))).hasPrimaryFocus;
+    Future<int> tabsTo(String text) async {
+      for (var tabs = 1; tabs < 20; tabs++) {
+        await _key(tester, LogicalKeyboardKey.tab);
+        if (find.text(text).evaluate().isNotEmpty && at(text)) return tabs;
+      }
+      return -1;
+    }
+
+    // Select all, the header that sorts, the rows, then the first row's button.
+    expect(await tabsTo('Stop r0'), 4);
+    expect(await tabsTo('After'), 1);
+    // A press on a control of another row takes the keyboard's place there.
+    Focus.of(tester.element(find.text('Stop r3'))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(await tabsTo('After'), 1);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await _key(tester, LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(at('Stop r3'), isTrue);
+  });
+
+  testWidgets('Tab into rows that were scrolled is at one in view, and brings '
+      'the place in when there is one', (tester) async {
+    setSize(tester, 900, 500);
+    await tester.pumpWidget(host(const _Page()));
+    Future<void> wheel(double by) async {
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getCenter(find.byType(CustomScrollView)),
+          scrollDelta: Offset(0, by),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final page = _page(tester);
+    await wheel(1500);
+    await _key(tester, LogicalKeyboardKey.tab);
+    await _key(tester, LogicalKeyboardKey.tab);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(page.opened, hasLength(1));
+    final first = page.opened.single;
+    expect(first, isNot('r0'));
+    expect(_inView(tester, 'Run ${first.substring(1)}'), isTrue);
+
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    await wheel(-5000);
+    expect(_inView(tester, 'Run 0'), isTrue);
+    await _key(tester, LogicalKeyboardKey.tab);
+    await _key(tester, LogicalKeyboardKey.tab);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(page.opened, [first, first]);
+    expect(_inView(tester, 'Run ${first.substring(1)}'), isTrue);
   });
 
   testWidgets('selecting: one, all shown, and those not shown stay', (

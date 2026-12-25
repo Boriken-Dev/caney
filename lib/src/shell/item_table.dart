@@ -151,6 +151,9 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   int _origin = 0;
   final _originKey = GlobalKey();
 
+  /// The focus comes from a press on a row, which is where the person sees it.
+  bool _byPress = false;
+
   /// Each row's place, as last built.
   Map<String, int> _places = const {};
 
@@ -170,11 +173,39 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     super.dispose();
   }
 
-  void _focusChanged() => setState(() {
-    if (_focus.hasPrimaryFocus && _cursor == null && widget.rows.isNotEmpty) {
-      _cursor = widget.rowId(widget.rows.first);
+  void _focusChanged() {
+    final pressed = _byPress;
+    _byPress = false;
+    final came = _focus.hasPrimaryFocus && !pressed && widget.rows.isNotEmpty;
+    setState(() {
+      if (came) _cursor ??= _firstInView() ?? widget.rowId(widget.rows.first);
+    });
+    if (!came) return;
+    _cursorIndex();
+    _bringIn();
+  }
+
+  /// The first row that is whole in view, or with none the one that covers it; null where none is laid out.
+  String? _firstInView() {
+    if (!_scroll.hasClients) return null;
+    final top = _scroll.position.pixels - 0.5;
+    ({String id, double at})? whole, part;
+    for (final id in _built.keys) {
+      final box = _boxOf(id);
+      if (box == null) continue;
+      final at = RenderAbstractViewport.of(box)
+          .getOffsetToReveal(box, 0)
+          .offset;
+      if (at >= top) {
+        if (whole == null || at < whole.at) whole = (id: id, at: at);
+      } else if (part == null || at > part.at) {
+        part = (id: id, at: at);
+      }
     }
-  });
+    final bottom = top + _scroll.position.viewportDimension;
+    if (whole != null && (whole.at < bottom || part == null)) return whole.id;
+    return part?.id;
+  }
 
   /// The place of the row the keyboard is at; when that row is gone, of the one that has its place now.
   int _cursorIndex() {
@@ -327,6 +358,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     }
     final id = widget.rowId(row);
     setState(() => _cursor = id);
+    _byPress = !_focus.hasPrimaryFocus;
     _focus.requestFocus();
     final open = widget.onOpen;
     if (open != null) {
@@ -460,7 +492,17 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     final id = widget.rowId(row);
     return KeyedSubtree(
       key: ValueKey(id),
-      child: _item(row, id, columns, cards, index == cursor),
+      // Tab goes from the rows to the controls of the one the keyboard is at, and then out of the table.
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        descendantsAreTraversable: !_acts || index == cursor,
+        onFocusChange: (has) {
+          if (has && _acts && _cursor != id) setState(() => _cursor = id);
+        },
+        child: _item(row, id, columns, cards, index == cursor),
+      ),
     );
   }
 
@@ -700,12 +742,15 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     },
   );
 
+  // No Tab stop: Space on the row does the same.
   Widget _check(BuildContext context, T row, String id, bool selected) =>
-      Checkbox(
-        value: selected,
-        semanticLabel: ShellWords.of(context)
-            .selectRow(widget.rowName?.call(row)),
-        onChanged: (_) => _toggle(id),
+      ExcludeFocusTraversal(
+        child: Checkbox(
+          value: selected,
+          semanticLabel: ShellWords.of(context)
+              .selectRow(widget.rowName?.call(row)),
+          onChanged: (_) => _toggle(id),
+        ),
       );
 
   /// [cell] after its column's name, for a screen reader.
