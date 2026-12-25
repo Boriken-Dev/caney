@@ -9,6 +9,7 @@ import 'chrome.dart';
 import 'model.dart';
 import 'passkey.dart';
 import 'sign_in_screen.dart';
+import 'uptime.dart';
 
 /// Thrown to the screen for an answer that arrived after what asked for it was gone; the screen is replaced in the next frame.
 class _Superseded implements Exception {
@@ -94,17 +95,20 @@ class _SignInFlowState extends State<SignInFlow> {
 
   /// Names the screen shown; a new one is a new screen, with nothing typed.
   int _session = 0;
-  List<SignInMethod> _methods = const [];
+
+  /// The offer that began the screen shown (its methods) and the latest one (its words and notices).
+  SignInOffer? _first;
+  SignInOffer? _latest;
+  bool _later = false;
   SignInStep _step = const SignInStep.first();
-  SignInStrings? _strings;
-  SignInNotice? _setup;
-  SignInNotice? _why;
   SignInNotice? _transient;
   Timer? _ends;
 
   /// Why there is no offer, in words, and the seconds until the person may ask again.
   String _refusal = '';
   int _held = 0;
+  int _heldSeconds = 0;
+  Duration _heldEnd = Duration.zero;
   Timer? _holds;
 
   @override
@@ -178,8 +182,10 @@ class _SignInFlowState extends State<SignInFlow> {
       }
     });
     if (_mode != _Mode.refused || _held == 0) return;
+    _heldSeconds = _held;
+    _heldEnd = uptime() + Duration(seconds: _held);
     _holds = Timer.periodic(const Duration(seconds: 1), (timer) {
-      setState(() => _held--);
+      setState(() => _held = secondsUntil(_heldEnd, uptime()));
       if (_held == 0) timer.cancel();
     });
   }
@@ -194,13 +200,12 @@ class _SignInFlowState extends State<SignInFlow> {
       }
       _mode = _Mode.screen;
       _session++;
-      _methods = shape.methods;
+      _first = offer;
+      _latest = offer;
+      _later = offer.next;
       _step = offer.next
           ? const SignInStep.next(account: '')
           : const SignInStep.first();
-      _strings = _stringsFor(offer);
-      _setup = _setupNotice(offer);
-      _why = shape.why;
     });
     _watch(offer, epoch);
   }
@@ -326,6 +331,8 @@ class _SignInFlowState extends State<SignInFlow> {
   ) {
     switch (answer) {
       case SignInDone():
+        // Signed in: the step's time is no longer running.
+        _ends?.cancel();
         return const SignedIn();
       case SignInMore(:final offer):
         return _more(offer, epoch);
@@ -359,9 +366,8 @@ class _SignInFlowState extends State<SignInFlow> {
       throw const _Superseded();
     }
     setState(() {
-      _strings = _stringsFor(offer);
-      _setup = _setupNotice(offer);
-      _why = shape.why;
+      _latest = offer;
+      _later = true;
       _transient = null;
     });
     _watch(offer, epoch);
@@ -410,6 +416,30 @@ class _SignInFlowState extends State<SignInFlow> {
     startAgain: _startAgain,
   );
 
+  /// The screen, with words and notices made from the offers as they are now, so new strings reach it.
+  Widget _screen() {
+    final first = _first!;
+    final latest = _latest!;
+    return SignInScreen(
+      key: ValueKey('flow-screen-$_session'),
+      methods: _shape(first).methods,
+      step: _step,
+      callbacks: _callbacks,
+      brand: widget.brand,
+      background: widget.background,
+      strings: _stringsFor(latest),
+      accountHints: widget.accountHints,
+      // The notice of the app is for the first step.
+      notice:
+          _setupNotice(latest) ??
+          _shape(latest).why ??
+          _transient ??
+          (_later ? null : widget.notice),
+      onSignedIn: widget.onSignedIn,
+      passkeys: widget.passkeys,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
@@ -418,6 +448,7 @@ class _SignInFlowState extends State<SignInFlow> {
       bool busy = false,
       bool retry = false,
       String? key,
+      String? announced,
     }) => SignInMessagePanel(
       key: ValueKey('flow-$key'),
       brand: widget.brand,
@@ -426,6 +457,7 @@ class _SignInFlowState extends State<SignInFlow> {
       message: text,
       busy: busy,
       retry: retry ? _retry : null,
+      announced: announced,
     );
     final panel = switch (_mode) {
       _Mode.loading => message(strings.loading, busy: true, key: 'loading'),
@@ -437,6 +469,9 @@ class _SignInFlowState extends State<SignInFlow> {
       _Mode.refused => message(
         _held > 0 ? '$_refusal ${strings.waitCountdown(_held)}' : _refusal,
         retry: _held == 0,
+        announced: _held > 0
+            ? '$_refusal ${strings.waitCountdown(_heldSeconds)}'
+            : null,
         key: 'refused',
       ),
       _Mode.nothingSetUp => message(
@@ -450,19 +485,7 @@ class _SignInFlowState extends State<SignInFlow> {
         key: 'not-usable',
       ),
       _Mode.signedIn => message(strings.signedIn, key: 'signed-in'),
-      _Mode.screen => SignInScreen(
-        key: ValueKey('flow-screen-$_session'),
-        methods: _methods,
-        step: _step,
-        callbacks: _callbacks,
-        brand: widget.brand,
-        background: widget.background,
-        strings: _strings ?? strings,
-        accountHints: widget.accountHints,
-        notice: _setup ?? _why ?? _transient ?? widget.notice,
-        onSignedIn: widget.onSignedIn,
-        passkeys: widget.passkeys,
-      ),
+      _Mode.screen => _screen(),
     };
     return widget.frame?.call(context, panel) ?? panel;
   }

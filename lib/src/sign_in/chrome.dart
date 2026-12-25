@@ -247,6 +247,7 @@ class SignInMessagePanel extends StatelessWidget {
     required this.strings,
     required this.message,
     this.busy = false,
+    this.announced,
     this.retry,
     super.key,
   });
@@ -256,6 +257,9 @@ class SignInMessagePanel extends StatelessWidget {
   final SignInStrings strings;
   final String message;
   final bool busy;
+
+  /// What a screen reader is told in place of [message] while the message changes by itself (a countdown), so it speaks once.
+  final String? announced;
 
   /// Pressed by the person to ask again; no button when null.
   final VoidCallback? retry;
@@ -273,6 +277,8 @@ class SignInMessagePanel extends StatelessWidget {
           const SizedBox(height: 16),
           Semantics(
             liveRegion: true,
+            label: announced,
+            excludeSemantics: announced != null,
             container: true,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,

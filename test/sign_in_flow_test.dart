@@ -97,6 +97,7 @@ void main() {
     testWidgets(
       'an offer held counts down with its reason, and the retry comes when the wait is over',
       (tester) async {
+        useMovedTime();
         final backend = FakeBackend(first: passwordOffer)
           ..onOffer = () async =>
               throw const SignInHeld(3, reason: 'unavailable');
@@ -105,10 +106,10 @@ void main() {
         final retry = find.byKey(const ValueKey('sign-in-retry'));
         expect(find.text('$words Try again in 3 seconds.'), findsOneWidget);
         expect(retry, findsNothing);
-        await tester.pump(const Duration(seconds: 2));
+        await passTime(tester, const Duration(seconds: 2));
         expect(find.text('$words Try again in 1 second.'), findsOneWidget);
         expect(retry, findsNothing);
-        await tester.pump(const Duration(seconds: 1));
+        await passTime(tester, const Duration(seconds: 1));
         expect(find.text(words), findsOneWidget);
         expect(retry, findsOneWidget);
         expect(backend.offers, 1);
@@ -593,6 +594,7 @@ void main() {
     testWidgets(
       '"held" counts down with its reason, "too many attempts" when it gives none',
       (tester) async {
+        useMovedTime();
         final backend = FakeBackend(first: passwordOffer)
           ..onPassword = (_, _) async => const SignInHeld(5);
         await pumpFlow(tester, flowApp(backend: backend));
@@ -601,7 +603,7 @@ void main() {
         expect(find.textContaining('Too many attempts.'), findsOneWidget);
         expect(find.textContaining('Try again in 5 seconds.'), findsOneWidget);
         expect(tester.widget<FilledButton>(submitButton()).onPressed, isNull);
-        await tester.pump(const Duration(seconds: 5));
+        await passTime(tester, const Duration(seconds: 5));
         await type(tester, secretField(SignInMethodKind.password), 'pw');
         expect(
           tester.widget<FilledButton>(submitButton()).onPressed,

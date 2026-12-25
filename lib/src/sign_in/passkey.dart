@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'passkey_codec.dart' show decodeBase64Url;
+import 'passkey_codec.dart' show canonicalBase64Url;
 import 'passkey_stub.dart'
     if (dart.library.js_interop) 'passkey_web.dart'
     if (dart.library.io) 'passkey_io.dart'
@@ -65,8 +65,11 @@ class PasskeyRequest {
         );
       }
     }
-    final challenge = options['challenge'];
-    if (challenge is! String || !_isBase64Url(challenge)) {
+    final rawChallenge = options['challenge'];
+    final challenge = rawChallenge is String
+        ? canonicalBase64Url(rawChallenge)
+        : null;
+    if (challenge == null) {
       throw const FormatException(
         'The request\'s challenge is missing or is not base64url.',
       );
@@ -113,8 +116,9 @@ class PasskeyRequest {
           'allowCredentials[$index] has a type other than public-key.',
         );
       }
-      final id = entry['id'];
-      if (id is! String || !_isBase64Url(id)) {
+      final rawId = entry['id'];
+      final id = rawId is String ? canonicalBase64Url(rawId) : null;
+      if (id == null) {
         throw FormatException(
           'allowCredentials[$index] has an id that is missing or not base64url.',
         );
@@ -179,15 +183,6 @@ class PasskeyAssertion {
     'clientExtensionResults': <String, Object?>{},
     'type': 'public-key',
   };
-}
-
-bool _isBase64Url(String value) {
-  try {
-    decodeBase64Url(value);
-    return true;
-  } on FormatException {
-    return false;
-  }
 }
 
 /// The person dismissed the prompt, or the authenticator held no credential for the site.

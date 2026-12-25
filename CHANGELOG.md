@@ -314,3 +314,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   key whenever it comes, as the engine does for a key in the opener's own view: a key the framework handled is the framework's, and
   a key it did not handle (a text field's native paste) keeps the browser's behaviour. `tool/browser_test` has a field that pastes
   for itself, in a window and in the opener, and finds the page with a relative `CANEY_PAGE`.
+- Sign in: a `SignInFlow` no longer asks for an offer and calls `onSignedIn` again when the time of a step runs out after the person is signed in.
+  A refused or failed attempt puts the focus back in the field however long the server took. A step after a certificate, passkey or proxy does not
+  name the account left typed in the password tab. A wait ends at its time, as a hidden page or a machine asleep finds it, and not after a count of
+  ticks; its countdown is not read out each second (the reason once, then `SignInStrings.waitOver`). "Start again" ends a wait. The first step's `notice`
+  no longer comes back on a later step. New strings reach a `SignInFlow`'s screen already shown. The method tabs have a tab bar above them.
+- A passkey request's challenge and credential ids are made unpadded base64url, so the `clientDataJSON` Windows signs states the challenge as WebAuthn
+  does; `PasskeyRequest.fromJson` refuses an empty one, or one with a `%`, `+` or `/`, which Dart would have decoded.

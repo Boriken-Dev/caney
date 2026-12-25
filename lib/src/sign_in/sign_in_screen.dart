@@ -10,6 +10,7 @@ import 'background.dart';
 import 'chrome.dart';
 import 'model.dart';
 import 'passkey.dart';
+import 'uptime.dart';
 
 /// Below this width the methods are a picker, not tabs.
 const double signInNarrowWidth = 480;
@@ -80,6 +81,8 @@ class _SignInScreenState extends State<SignInScreen> {
   late bool _error = widget.notice?.error ?? true;
   bool _reveal = false;
   int _waitLeft = 0;
+  int _waitSeconds = 0;
+  Duration _waitEnd = Duration.zero;
   String? _waitText;
   Timer? _timer;
 
@@ -122,12 +125,22 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   void didUpdateWidget(SignInScreen old) {
     super.didUpdateWidget(old);
-    if (!listEquals(old.methods, widget.methods) || old.step != widget.step) {
+    final sameKinds = listEquals(
+      [for (final m in old.methods) m.kind],
+      [for (final m in widget.methods) m.kind],
+    );
+    if (!sameKinds || old.step != widget.step) {
       _methods = widget.methods;
       _step = widget.step;
       _index = 0;
       _secret.clear();
       _message = null;
+    } else if (!listEquals(old.methods, widget.methods)) {
+      // Only the words changed: what was typed, the step and the choice stay.
+      _methods = [
+        for (final m in _methods)
+          widget.methods.firstWhere((w) => w.kind == m.kind, orElse: () => m),
+      ];
     }
     if (old.notice != widget.notice) {
       final notice = widget.notice;
@@ -177,24 +190,40 @@ class _SignInScreenState extends State<SignInScreen> {
     _action = text == null ? null : action;
   }
 
+  /// The wait ends at a time, not after a count of ticks: a timer of a hidden page or a sleeping machine runs late.
   void _startWait(int seconds, String? text) {
     _timer?.cancel();
-    _waitLeft = seconds;
     _waitText = text ?? widget.strings.waitMessage;
-    if (seconds <= 0) {
-      _waitLeft = 0;
-      return;
-    }
+    _waitSeconds = seconds;
+    _waitLeft = seconds > 0 ? seconds : 0;
+    if (seconds <= 0) return;
+    _waitEnd = uptime() + Duration(seconds: seconds);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       setState(() {
-        _waitLeft -= 1;
-        if (_waitLeft <= 0) {
-          _waitLeft = 0;
+        _waitLeft = secondsUntil(_waitEnd, uptime());
+        if (_waitLeft == 0) {
           timer.cancel();
-          _message = null;
+          _say(widget.strings.waitOver, error: false);
         }
       });
+    });
+  }
+
+  void _endWait() {
+    _timer?.cancel();
+    _waitLeft = 0;
+  }
+
+  /// Back in the field once it is enabled again: the frame that ends the answer's wait draws it so.
+  void _focusSecret() {
+    if (_method.kind != SignInMethodKind.password &&
+        _method.kind != SignInMethodKind.totp &&
+        _method.kind != SignInMethodKind.recoveryCode) {
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_busy) _secretFocus.requestFocus();
     });
   }
 
@@ -205,7 +234,8 @@ class _SignInScreenState extends State<SignInScreen> {
     // The button is off while a field is empty; the keyboard action reaches here too.
     if (!_filled) return;
     final kind = _method.kind;
-    final account = _accountName;
+    // Only a method that asks for the account has one typed; for the others the account is the step's, or not known.
+    final account = _knownAccount ?? (_needsAccount ? _accountName : '');
     final secret = _secret.text;
     final callbacks = widget.callbacks;
     await _run(() async {
@@ -236,6 +266,8 @@ class _SignInScreenState extends State<SignInScreen> {
         _index = 0;
       }
       _secret.clear();
+      // A new sign-in: if the server still holds this person back, its answer to the next attempt says so.
+      _endWait();
       _say(null);
     });
     widget.callbacks.startAgain?.call();
@@ -246,6 +278,7 @@ class _SignInScreenState extends State<SignInScreen> {
     required String account,
   }) async {
     final strings = widget.strings;
+    final bound = account;
     setState(() {
       _busy = true;
       _message = null;
@@ -267,6 +300,7 @@ class _SignInScreenState extends State<SignInScreen> {
         _secret.clear();
         _say(strings.failed);
       });
+      _focusSecret();
       return;
     }
     if (!mounted) return;
@@ -286,11 +320,7 @@ class _SignInScreenState extends State<SignInScreen> {
           _secret.clear();
           _say(message, action: action);
         });
-        if (_method.kind != SignInMethodKind.certificate &&
-            _method.kind != SignInMethodKind.passkey &&
-            _method.kind != SignInMethodKind.proxy) {
-          _secretFocus.requestFocus();
-        }
+        _focusSecret();
       case SignInWait(:final seconds, :final message):
         setState(() {
           _busy = false;
@@ -313,7 +343,7 @@ class _SignInScreenState extends State<SignInScreen> {
           } else {
             _methods = offered;
             _index = 0;
-            _step = SignInStep.next(account: account ?? _accountName);
+            _step = SignInStep.next(account: account ?? bound);
             _say(null);
           }
         });
@@ -368,9 +398,15 @@ class _SignInScreenState extends State<SignInScreen> {
     final foreground = _error
         ? scheme.onErrorContainer
         : scheme.onSecondaryContainer;
+    // While it counts down, the screen reader is told the reason once, with the time as it began; the number drawn is not read.
+    final announced = _waitLeft > 0 && message != null
+        ? '$message ${strings.waitCountdown(_waitSeconds)}'
+        : null;
     return Semantics(
       liveRegion: true,
       container: true,
+      label: announced,
+      excludeSemantics: announced != null,
       child: message == null
           ? const SizedBox(height: 0)
           : Padding(
@@ -460,6 +496,7 @@ class _SignInScreenState extends State<SignInScreen> {
           );
         }
         return Semantics(
+          role: SemanticsRole.tabBar,
           container: true,
           child: Wrap(
             alignment: WrapAlignment.center,

@@ -186,6 +186,37 @@ void main() {
       );
     });
 
+    test('a padded challenge or credential id is made canonical', () {
+      final request = PasskeyRequest.fromJson({
+        'challenge': 'AAECAw==',
+        'allowCredentials': [
+          {'type': 'public-key', 'id': 'AQI='},
+        ],
+      });
+      expect(request.challenge, 'AAECAw');
+      expect(request.allowCredentials, ['AQI']);
+    });
+
+    test('what is not base64url is refused, however Dart would decode it', () {
+      for (final bad in ['AA%3D%3D', 'a+/b', 'ab=c', '', '=', 'A']) {
+        expect(
+          () => PasskeyRequest.fromJson({'challenge': bad}),
+          _refuses('challenge'),
+          reason: 'challenge "$bad"',
+        );
+        expect(
+          () => PasskeyRequest.fromJson({
+            'challenge': _challenge,
+            'allowCredentials': [
+              {'type': 'public-key', 'id': bad},
+            ],
+          }),
+          _refuses('allowCredentials'),
+          reason: 'id "$bad"',
+        );
+      }
+    });
+
     test('a bad credential id, timeout or user verification is refused', () {
       expect(
         () => PasskeyRequest.fromJson({

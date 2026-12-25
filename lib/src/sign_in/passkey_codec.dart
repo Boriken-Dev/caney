@@ -15,6 +15,18 @@ Uint8List decodeBase64Url(String value) {
   return Uint8List.fromList(_urlSafe.decode(padded));
 }
 
+final _base64Url = RegExp(r'^[A-Za-z0-9_-]+={0,2}$');
+
+/// [value] as unpadded base64url, or null when it is empty or not base64url (a `+`, a `/`, a `%` and the like are refused).
+String? canonicalBase64Url(String value) {
+  if (!_base64Url.hasMatch(value)) return null;
+  try {
+    return encodeBase64Url(decodeBase64Url(value));
+  } on FormatException {
+    return null;
+  }
+}
+
 /// The `rpId` a desktop request needs: there is no page whose host could stand in for it.
 String requireRpId(PasskeyRequest request) {
   final rpId = request.rpId;
@@ -37,7 +49,7 @@ Uint8List clientDataJson(PasskeyRequest request, String rpId) {
     utf8.encode(
       jsonEncode({
         'type': 'webauthn.get',
-        'challenge': request.challenge,
+        'challenge': canonicalBase64Url(request.challenge) ?? request.challenge,
         'origin': origin,
         'crossOrigin': false,
       }),

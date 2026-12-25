@@ -233,12 +233,16 @@ void main() {
     testWidgets('the platform authenticator is not available on Linux', (
       tester,
     ) async {
+      if (!Platform.isLinux) {
+        markTestSkipped('The other platforms have an authenticator.');
+        return;
+      }
       expect(PasskeyAuthenticator.platform.available, isFalse);
       await expectLater(
         PasskeyAuthenticator.platform.get(const PasskeyRequest(challenge: 'c')),
         throwsUnsupportedError,
       );
-    }, skip: !Platform.isLinux);
+    });
 
     testWidgets(
       'the button is off while a required field is empty, follows typing, and an empty press says nothing',
@@ -860,6 +864,7 @@ void main() {
     testWidgets(
       'wait: the count runs down, nothing is sent meanwhile, then the button returns',
       (tester) async {
+        useMovedTime();
         var calls = 0;
         await pumpSignIn(
           tester,
@@ -877,11 +882,11 @@ void main() {
         await tester.pump();
         expect(find.textContaining('Try again in 3 seconds.'), findsOneWidget);
         expect(submitEnabled(tester), isFalse);
-        await tester.pump(const Duration(seconds: 1));
+        await passTime(tester, const Duration(seconds: 1));
         expect(find.textContaining('Try again in 2 seconds.'), findsOneWidget);
-        await tester.pump(const Duration(seconds: 1));
+        await passTime(tester, const Duration(seconds: 1));
         expect(find.textContaining('Try again in 1 second.'), findsOneWidget);
-        await tester.pump(const Duration(seconds: 1));
+        await passTime(tester, const Duration(seconds: 1));
         expect(find.textContaining('Try again'), findsNothing);
         await type(tester, secretField(SignInMethodKind.password), 'pw');
         await tester.pump();

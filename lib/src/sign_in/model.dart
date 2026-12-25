@@ -234,6 +234,7 @@ class SignInStrings {
     this.chooseMethod = 'Sign in with',
     this.waitMessage = 'Too many attempts.',
     this.waitCountdown = _waitCountdown,
+    this.waitOver = 'You can try again.',
     this.failed = 'Sign in failed. Try again.',
     this.certificateNote = 'This connection is signed in with a certificate your browser or system chooses when it connects.',
     this.certificateRetry = 'Try again',
@@ -279,6 +280,10 @@ class SignInStrings {
   final String chooseMethod;
   final String waitMessage;
   final String Function(int seconds) waitCountdown;
+
+  /// Said once when a wait is over.
+  final String waitOver;
+
   final String failed;
   final String certificateNote;
   final String certificateRetry;
@@ -347,6 +352,7 @@ class SignInStrings {
     chooseMethod: chooseMethod,
     waitMessage: waitMessage,
     waitCountdown: waitCountdown,
+    waitOver: waitOver,
     failed: failed,
     certificateNote: certificateNote,
     certificateRetry: certificateRetry,
@@ -376,7 +382,8 @@ class SignInStrings {
     refusal: refusal ?? this.refusal,
   );
 
-  static String _signingInAs(String account) => 'Signing in as $account';
+  static String _signingInAs(String account) =>
+      account.isEmpty ? 'Continuing your sign-in' : 'Signing in as $account';
 
   static String _waitCountdown(int seconds) => seconds == 1
       ? 'Try again in 1 second.'

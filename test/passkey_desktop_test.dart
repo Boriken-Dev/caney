@@ -48,6 +48,14 @@ void main() {
       });
     });
 
+    test('a padded challenge is signed without its padding', () {
+      final native = mapWindowsRequest(
+        const PasskeyRequest(challenge: 'AAECAw==', rpId: 'portal.example'),
+      );
+      final data = jsonDecode(utf8.decode(native.clientDataJson)) as Map;
+      expect(data['challenge'], 'AAECAw');
+    });
+
     test('defaults: no timeout, preferred verification, no credentials', () {
       final native = mapWindowsRequest(
         const PasskeyRequest(challenge: 'AAAA', rpId: 'portal.example'),

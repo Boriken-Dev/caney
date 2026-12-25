@@ -174,7 +174,7 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 ```
 
 - Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
-  A tab is one semantics node (a tab and a button, its label, `selected`), focusable and focused as the keyboard's focus is.
+  A tab is one semantics node (a tab and a button, its label, `selected`), focusable and focused as the keyboard's focus is, under a tab bar.
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
@@ -189,6 +189,10 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   announce; errors on the theme's error container, the rest on the secondary container. A `SignInNotice.action` or `SignInRefused.action`
   is a text button under the message, focusable and announced as a button; the app handles it (for example opening a code setup page).
   A new action closure with the same label does not reset a notice shown.
+- A wait (`SignInWait`) ends at the time it was given, read from a clock that does not go back and that sleep does not stop, so a timer that
+  runs late (a hidden page) ends it at once. The drawn count changes each second and is not read out: the live region says the reason with the
+  time as it began, once, and `strings.waitOver` ("You can try again.") when it is over. "Start again" ends a wait; a server that still holds
+  the person says so at the next attempt. After a refusal or a failure the focus is in the secret field once it is enabled again.
 - `SignInCallbacks.startAgain` shows a "start again" button (`strings.startAgain`) on a next step: it calls the app and, on a screen
   that began at the first step, returns to it with the methods given. A screen the app started on a next step stays until the app
   passes its first step.
@@ -202,7 +206,8 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   `PasskeyRequest` and `PasskeyAssertion` carry WebAuthn's fields as base64url strings: the app fetches the challenge, builds
   the request, and posts what it chooses of the assertion. The two WebAuthn conversions are `PasskeyRequest.fromJson(Map<String, Object?>)`
   (`PublicKeyCredentialRequestOptionsJSON`, with or without the outer `publicKey`) and `PasskeyAssertion.toJson()`
-  (`AuthenticationResponseJSON`, `clientExtensionResults` empty, `userHandle` left out when null). `fromJson` throws a `FormatException`
+  (`AuthenticationResponseJSON`, `clientExtensionResults` empty, `userHandle` left out when null). `fromJson` makes `challenge` and each
+  credential id unpadded base64url and throws a `FormatException` for one that is empty or not base64url (a `+`, a `/`, a `%`); it also throws
   naming a member that is invalid or that the class does not carry (a non-empty `extensions`, a member the
   specification does not list); only `hints` and a credential's `transports`, hints to the specification, are ignored. The message names members, never values. A desktop request must name `rpId` (no page host to default to).
   `PasskeyRequest.origin` (default `https://<rpId>`) is the origin Windows' `clientDataJSON` states, the one the server expects; the
@@ -292,12 +297,13 @@ class SignInFlow extends StatefulWidget {
   remains, when they are shown and the screen says why. The password tab and field take `passwordLabel`, else `labels`, else
   `strings.password`; the other tabs take `labels`, else `strings`' method words. `proxy` is shown as `certificate` is.
 - A later step (`next`) opens at it, the account not asked, under `strings.continuing`; `SignInMore` after a password moves on with the
-  account typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
+  account typed (after a certificate, passkey or proxy, with none: the step does not name an account nobody gave). `notice` is the first
+  step's alone. New `strings` or `labels` reach the screen shown, which keeps its step and what was typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
   without one.
 - `endsIn` counts from the moment the offer arrived (one `Timer`, not restarted by a refused code); when it is up the flow goes back to
   the start with `strings.timeUp`, calling `offer()` and not `startAgain()`. `SignInDenied('ended')` does the same with the reason's words.
   A non-positive `endsIn` is not counted. `SignInDenied('unavailable')` keeps the step and what was typed, but the secret.
-  `SignInHeld` counts down as `SignInWait` does. "Start again" on a step calls `startAgain()`, then `offer()`.
+  `SignInHeld` counts down as `SignInWait` does. A sign-in that is done ends the step's time. "Start again" on a step calls `startAgain()`, then `offer()`.
 - `SignInDone` finishes the autofill context, then calls `onSignedIn`; an `offer()` of null calls `onSignedIn` without finishing it.
   No browser is assumed.
 - `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer.
