@@ -36,6 +36,7 @@ export 'qr.dart';
 export 'shell.dart';
 export 'sign_in.dart';
 export 'src/windows/app_windows.dart';
+export 'src/windows/close_guard.dart' show CloseGuard;
 export 'src/windows/page_address.dart' show pageRouteInformationProvider;
 export 'src/windows/seam.dart' show WebWindowingOwner;
 export 'src/windows/view_backend.dart'

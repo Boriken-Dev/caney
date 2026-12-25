@@ -52,6 +52,10 @@ abstract final class WindowsHost {
 }
 class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed}); }
 
+class CloseGuard extends StatefulWidget {          // asks before the window it is drawn in closes
+  const CloseGuard({required bool Function() holds, required Future<bool> Function(BuildContext context) ask, required Widget child});
+}
+
 abstract interface class WindowFullscreen implements ValueListenable<bool> {   // value: what the window says, not what was asked
   static WindowFullscreen? of(BuildContext context);  // the window this widget is in; null where it cannot be asked
   void request(bool on, {Display? display});          // may be refused: value stays, nothing is thrown
@@ -75,7 +79,12 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   Windows 11 ARM64 with the desktop test app (`CANEY_DESKTOP_MAIN=dart CANEY_DESKTOP_FULLSCREEN=FOLDER`; 30 points twice): the main window and an opened
   one fill the screen and return to their size. Flutter tells of the change there before the window says it, so listeners are told once it does. Not
   measured: Linux, macOS, two displays.
-- `wrap` disposes windows it made, and leaves one it was given.
+- **`CloseGuard`** asks when a person closes its window while `holds()` is true: `ask` shows the app's own question in that window (`showShellDialog`), and true lets it close.
+  It goes with its widget, so a panel sent out to a window guards that window. A second close while the question is open asks nothing more. Quitting the app, or closing a main window whose closing ends it, asks every
+  window in turn, and one refusal keeps all. `AppWindowHandle.close` asks nothing. An `ask` that throws is reported and the window closes.
+  - In a browser a page may only have the browser ask, in the browser's words: `ask` is not called there, `holds` is asked for the window, and for the page of every window (they go with it). A browser asks only for a
+    page the person has used, and a phone's may not ask at all. The page listens for it only while a guard is there.
+  - With `wrap`, Windows asks for the runner's window only when it is the last one open: an app that keeps others open beside it makes its main window with `run(mainWindow:)`.
 - On macOS `wrap` offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the
   runner made none before Dart ran, and throws otherwise. An app with windows there has Flutter's engine-only runner (a
   `FlutterEngine` run from `applicationDidFinishLaunching`, no `MainFlutterWindow`, as `tool/desktop_test/app/macos/Runner` and
@@ -771,6 +780,18 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
   widget as they were pressed, and their key-ups follow, so the other side sees `Ctrl+Shift` go down and up with nothing between. What else such a widget does is its own: send
   with a key-up what its key-down sent (the character has changed when Shift is up first), let everything go when the focus or the window's focus leaves (Flutter's focus stays
   where it is when a person switches to another program, and no key-up comes), and drop the key-up of a key it no longer holds.
+
+### A bar that hides
+
+```dart
+class EdgeBar extends StatefulWidget {
+  const EdgeBar({required Widget bar, required bool hides, Duration after = const Duration(seconds: 2), required Widget child});
+}
+```
+
+- For a film or another computer's screen that fills the window: `hides: false` has the bar above `child`, `hides: true` over it, gone `after` a pause. It comes back as the pointer touches the top edge, a finger is pulled
+  down from there, or the keyboard goes into it, and stays while either is in it. `child` keeps its `State` and has every press and hover while the bar is away. It never hides under a screen reader.
+- With `WindowFullscreen`: `ValueListenableBuilder(valueListenable: fullscreen, builder: (context, on, _) => EdgeBar(hides: on, ...))`.
 
 ### Notices
 

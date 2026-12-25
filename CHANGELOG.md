@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `CloseGuard`: a window asks before the person closes it while there is something to lose, on the desktop in the app's words and in a browser in the browser's.
+- `EdgeBar`: a bar that hides in full screen and comes back at the top edge.
 - `AppLink` (`package:caney/links.dart`): opens here by a press, aside by the middle button or Ctrl, with a menu that has its address to copy; `pageLink` gives a route's whole address.
 - `SettingsGroup`, `SettingsRow` and `SettingsSwitch`: settings in cards, the control at the end of its row or under its words where the row is narrow.
 - `EmptyState`: what a place says while it has nothing to show, or could not read it.

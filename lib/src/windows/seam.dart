@@ -17,6 +17,7 @@ import 'package:flutter/widgets.dart';
 
 import '../main_view.dart';
 import 'app_windows.dart';
+import 'close_guard.dart' show closeGuards;
 import 'view_backend.dart';
 import 'window_fullscreen.dart';
 
@@ -29,13 +30,41 @@ final class _Delegate with WindowControllerDelegate {
 
   final void Function() onClose, onGone;
 
+  // A browser has asked already, by the time it says that the window goes.
   @override
-  void onWindowCloseRequested(WindowController controller) => onClose();
+  void onWindowCloseRequested(WindowController controller) =>
+      controller is _ViewWindowController
+      ? onClose()
+      : _askThen(controller, controller.rootView.viewId, onClose);
 
   @override
   void onWindowDestroyed() {
     super.onWindowDestroyed();
     onGone();
+  }
+}
+
+void _askThen(WindowController controller, int? view, VoidCallback close) =>
+    unawaited(
+      closeGuards.mayClose(view).then((may) {
+        if (may && !controller.isDestroyed) close();
+      }),
+    );
+
+final _delegates = Expando<WindowControllerDelegate>();
+
+/// Tells the window [context] is drawn in what the system does when a person closes it.
+@visibleForTesting
+void closeAsPerson(BuildContext context) {
+  final window = WindowScope.of(context) as WindowController;
+  _delegates[window]!.onWindowCloseRequested(window);
+}
+
+/// Brings the window [context] is drawn in to the front, where a controller made it.
+void activateWindowOf(BuildContext context) {
+  if (WindowScope.maybeOf(context) case final WindowController window
+      when !window.isDestroyed) {
+    window.activate();
   }
 }
 
@@ -46,11 +75,13 @@ final class _FlutterWindow implements AppWindowHandle {
     required this.owner,
     required this.tab,
   }) {
+    final delegate = _Delegate(close, _gone);
     controller = WindowController(
       size: request.size,
       title: request.title,
-      delegate: _Delegate(close, _gone),
+      delegate: delegate,
     );
+    _delegates[controller] = delegate;
     entry = WindowEntry(controller: controller, builder: request.builder);
   }
 
@@ -280,6 +311,14 @@ final class _MainDelegate with WindowControllerDelegate {
 
   final VoidCallback? onClosed;
 
+  // The app goes with its main window, unless it said otherwise, and every other window with the app.
+  @override
+  void onWindowCloseRequested(WindowController controller) => _askThen(
+    controller,
+    onClosed == null ? null : controller.rootView.viewId,
+    controller.destroy,
+  );
+
   @override
   void onWindowDestroyed() {
     super.onWindowDestroyed();
@@ -297,11 +336,13 @@ final class _ManagedRootState extends State<_ManagedRoot> {
   @override
   void initState() {
     super.initState();
+    final delegate = _MainDelegate(widget.onMainClosed);
     _main = WindowController(
       size: widget.size,
       title: widget.title,
-      delegate: _MainDelegate(widget.onMainClosed),
+      delegate: delegate,
     );
+    _delegates[_main] = delegate;
     dartMainView = _mainView = _main.rootView.viewId;
   }
 

@@ -149,3 +149,15 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node item_table.mjs
+      - name: Move, close and open tabs and links, with the menus of the app alone
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node tabs.mjs
+      - name: Ask before a window closes
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node close_guard.mjs

@@ -118,6 +118,25 @@ class Page {
     await this.call("Page.navigateToHistoryEntry", { entryId: entry.id });
   }
 
+  /**
+   * Closes the page as a person does, so that it may have the browser ask first. The question, if one comes within [within] ms, is
+   * answered with [leave]; returns whether one came.
+   */
+  async closeAsPerson(leave, within = 1500) {
+    let answered;
+    this.onUnload = () => {
+      answered = this.call("Page.handleJavaScriptDialog", { accept: leave }).catch(() => {});
+    };
+    if (!this.watchesUnload) {
+      this.watchesUnload = true;
+      this.session.on("Page.javascriptDialogOpening", (event) => event.type === "beforeunload" && this.onUnload());
+    }
+    this.call("Page.close").catch(() => {});
+    for (let i = 0; !answered && i < within / 50; i++) await sleep(50);
+    await answered;
+    return Boolean(answered);
+  }
+
   /** The browser's reload. */
   async reload() {
     await this.call("Page.reload");

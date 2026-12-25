@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../files/listen_web.dart' show guardDocument;
 import 'attention_web.dart';
+import 'close_guard.dart' show closeGuards;
 import 'popup_names.dart';
 import 'view_backend.dart';
 
@@ -827,6 +828,7 @@ final class _BrowserWindow implements ViewWindowBackend {
     _gone = true;
     _poll.cancel();
     unguard();
+    closeGuards.release(viewId);
     if (closePopup && !popup.closed) popup.close();
     owner._release(this);
   }

@@ -6,6 +6,7 @@ export 'src/shell/breakpoints.dart';
 export 'src/shell/command_palette.dart';
 export 'src/shell/dialog.dart'
     show ShellDialog, ShellDismissal, showShellDialog;
+export 'src/shell/edge_bar.dart';
 export 'src/shell/empty_state.dart';
 export 'src/shell/frame.dart';
 export 'src/shell/item_table.dart';

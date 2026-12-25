@@ -117,6 +117,26 @@ class Page {
     await this.send("browsingContext.traverseHistory", { context: this.id, delta });
   }
 
+  /**
+   * Closes the page as a person does, so that it may have the browser ask first. The question, if one comes within [within] ms, is
+   * answered with [leave]; returns whether one came.
+   */
+  async closeAsPerson(leave, within = 1500) {
+    const { connection } = this.browser;
+    await this.send("session.subscribe", { events: ["browsingContext.userPromptOpened"] });
+    let answered;
+    const listener = (method, params) => {
+      if (method !== "browsingContext.userPromptOpened" || params.context !== this.id || params.type !== "beforeunload") return;
+      answered = this.send("browsingContext.handleUserPrompt", { context: this.id, accept: leave }).catch(() => {});
+    };
+    connection.listeners.push(listener);
+    this.send("browsingContext.close", { context: this.id, promptUnload: true }).catch(() => {});
+    for (let i = 0; !answered && i < within / 50; i++) await sleep(50);
+    await answered;
+    connection.listeners.splice(connection.listeners.indexOf(listener), 1);
+    return Boolean(answered);
+  }
+
   /** The browser's reload. */
   async reload() {
     await this.send("browsingContext.reload", { context: this.id, wait: "none" });
@@ -409,7 +429,7 @@ export async function launch({ path: executable, profile, flags = [], prefs: mor
   for (let i = 0; !address && i < 600; i++) await sleep(100);
   if (!address) throw new Error(`Firefox did not start: ${seen.slice(0, 300)}`);
   const connection = new Connection(`${address}/session`);
-  await connection.send("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+  await connection.send("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true, unhandledPromptBehavior: { beforeUnload: "ignore" } } } });
   await connection.send("session.subscribe", { events: ["log.entryAdded", "network.beforeRequestSent", "browsingContext.contextCreated", "browsingContext.contextDestroyed"] });
   const browser = new Browser(child, connection, profile);
   await browser.refresh();
