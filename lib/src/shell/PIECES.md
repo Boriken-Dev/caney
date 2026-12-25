@@ -22,6 +22,7 @@ class ToolButton extends StatelessWidget {   // onPressed null: off
 }
 typedef ShellMenuItems = FutureOr<List<ShellMenuItem>> Function();
 class ToolMenu extends StatelessWidget { const ToolMenu({required IconData icon, required String tooltip, required ShellMenuItems items, String? keys}); }
+class MenuArea extends StatelessWidget { const MenuArea({required ShellMenuItems items, required Widget child}); }   // a menu without a button
 class ShellMenuItem {
   const ShellMenuItem({required String label, required VoidCallback? onPressed, IconData? icon, bool? checked, String? keys, Widget? trailing, String? semanticsLabel});
   const ShellMenuItem.divider();
@@ -43,6 +44,11 @@ class ShellMenuItem {
 - **Menus.** Entries are asked for at each press, and may come later: "Loading", then the entries, "Nothing here" or that they could not be loaded (the error goes to
   `FlutterError.reportError`). An answer to a press that is over is dropped. An entry runs in the click itself, so it may open a window, a tab or a file chooser; Flutter's own `MenuItemButton`
   runs a frame later. The keyboard goes back to where it was as the menu opened, unless the entry moves it.
+- **A menu without a button.** `MenuArea(items: ..., child: row)` opens it by the right button at the pointer, by a held finger there, and by the menu key and Shift+F10 under the control in the child
+  that has the focus; a screen reader has an action for it, `ShellWords.openMenu`. The list of a row's `ToolMenu` serves both. Put it around a `SideRow`, a tile or a card; a row of an
+  `ItemTable` has `ItemTable.menu` instead. The child needs something that takes the focus, or the keys reach no menu. Presses, scrolling and drags of the child stay its own, and what in it
+  answers the right button or a held finger itself keeps it: a `MenuArea` further in, a link, a tooltip, a `LongPressDraggable`, text that can be selected (in a browser with the browser's
+  menu). The browser's own menu stays away elsewhere in the area.
 - The strip draws no line under itself: a panel's bar has one, and elsewhere it is the host's.
 - In a panel: `ShellPanel(header: (context, controls) => TabStrip(..., trailing: [controls]))`.
 
@@ -168,7 +174,7 @@ class ItemColumn<T> {
 }
 class ItemTable<T> extends StatefulWidget {
   const ItemTable({required List<T> rows, required String Function(T row) rowId, required List<ItemColumn<T>> columns, String Function(T row)? rowName,
-      ItemSort? sort, ValueChanged<String>? onSort, ValueChanged<T>? onOpen, onOpenAside, Set<String>? selected, ValueChanged<Set<String>>? onSelected,
+      ItemSort? sort, ValueChanged<String>? onSort, ValueChanged<T>? onOpen, onOpenAside, FutureOr<List<ShellMenuItem>> Function(T row)? menu, Set<String>? selected, ValueChanged<Set<String>>? onSelected,
       Widget? Function(BuildContext context, T row)? below, Widget Function(BuildContext context, T row)? card, Widget? empty,
       double cardsBelow = 600, double? minRowHeight, EdgeInsets padding = symmetric(horizontal: 12), bool scrolls = true});
 }
@@ -190,7 +196,9 @@ class ItemTable<T> extends StatefulWidget {
   the first ones were on average, so the bar's length and place are a close guess, and a row in view does not move when a guess above it is measured. Rows that come or go above those in view leave
   them where they are; at the very top a new first row is seen. After another order (most rows in view no longer follow each other) the place in the table stays, not the row. Each build of the table asks `rowId` of every row.
 - **Presses.** `onOpen`, or with none a press selects. `onOpenAside` is told of the middle button and of a press with Ctrl or Cmd, inside the click, so `openLink` may open a tab there; it is not a link,
-  and has no link's menu. With neither `onOpen` nor `selected` the rows take no focus.
+  and has no link's menu. With none of `onOpen`, `selected` and `menu` the rows take no focus.
+- **A row's menu.** `menu` gives the entries of a row's menu, as for `MenuArea`: the right button and a held finger on the row, the menu key and Shift+F10 for the row the keyboard is at, which is brought into view
+  first, or under the control in it that has the focus. The keyboard goes to the row the menu was of. With `menu` alone the rows take the focus too. What is `below` a row is outside of it.
 - **Selecting.** `selected` with `onSelected` puts a checkbox before each row and one for all shown, in three states. That one adds or takes away the rows given; ids that are not among them stay.
 - `below` is unfolded under its row, outside of what is pressed. `scrolls: false` builds all rows in the height they need, for a short table in a page that scrolls; otherwise the table
   needs a bounded height and builds what is in view.

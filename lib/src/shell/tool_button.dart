@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import '../web/browser_menu.dart' show holdBrowserMenu;
+import '../web/browser_menu.dart' show NoBrowserMenu, holdBrowserMenu;
 import 'focus_ring.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
@@ -171,6 +174,82 @@ class ToolMenu extends StatelessWidget {
   );
 }
 
+/// [child] with a menu of [items]: the right button and a held finger open it where they are, the menu key and Shift+F10 under
+/// the control in [child] that has the focus, and a screen reader by an action with a name.
+///
+/// Of two, one in the other, the inner has its menu. What in [child] answers the right button or a held finger itself, such as
+/// text that can be selected, keeps it.
+class MenuArea extends StatelessWidget {
+  const MenuArea({super.key, required this.items, required this.child});
+
+  /// Read as the menu opens, as those of a [ToolMenu]: one list may serve both.
+  final ShellMenuItems items;
+
+  /// Has something that takes the focus, or the keys reach no menu.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MenuAt(
+    builder: (context, menu, _) => Semantics(
+      container: true,
+      customSemanticsActions: menuAction(context, () => menu.openUnder(items)),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onKeyEvent: (_, event) {
+          if (!asksForMenu(event)) return KeyEventResult.ignored;
+          if (event is KeyDownEvent) {
+            menu.openUnder(items, FocusManager.instance.primaryFocus?.rect);
+          }
+          return KeyEventResult.handled;
+        },
+        child: MenuPress(onMenu: (at) => menu.openAt(items, at), child: child),
+      ),
+    ),
+  );
+}
+
+/// The menu key or Shift+F10, held too.
+bool asksForMenu(KeyEvent event) =>
+    event is! KeyUpEvent &&
+    (event.logicalKey == LogicalKeyboardKey.contextMenu ||
+        event.logicalKey == LogicalKeyboardKey.f10 &&
+            HardwareKeyboard.instance.isShiftPressed);
+
+/// How a screen reader opens a menu that has no button of its own.
+Map<CustomSemanticsAction, VoidCallback> menuAction(
+  BuildContext context,
+  VoidCallback open,
+) => {CustomSemanticsAction(label: ShellWords.of(context).openMenu): open};
+
+/// Tells where in the window the right button or a held finger asks for a menu.
+class MenuPress extends StatelessWidget {
+  const MenuPress({super.key, required this.onMenu, required this.child});
+
+  final ValueChanged<Offset> onMenu;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    // The whole room of the child, what is drawn there or not.
+    behavior: HitTestBehavior.translucent,
+    excludeFromSemantics: true,
+    supportedDevices: const {
+      PointerDeviceKind.touch,
+      PointerDeviceKind.stylus,
+      PointerDeviceKind.invertedStylus,
+    },
+    onLongPressStart: (at) => onMenu(at.globalPosition),
+    child: GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onSecondaryTapUp: (at) => onMenu(at.globalPosition),
+      child: NoBrowserMenu(child: child),
+    ),
+  );
+}
+
 /// A place a menu opens from: under what [builder] draws, or at a point of it.
 class MenuAt extends StatefulWidget {
   const MenuAt({super.key, required this.builder});
@@ -183,6 +262,8 @@ class MenuAt extends StatefulWidget {
 }
 
 class MenuAtState extends State<MenuAt> {
+  static const _leastWidth = 160.0;
+
   final _menu = MenuController();
   final _node = FocusNode(debugLabel: 'menu button');
   List<ShellMenuItem>? _items;
@@ -234,6 +315,22 @@ class MenuAtState extends State<MenuAt> {
     return KeyEventResult.handled;
   }
 
+  /// Opens at [global], a point of the window.
+  void openAt(ShellMenuItems items, Offset global) => open(
+    items,
+    position: (context.findRenderObject()! as RenderBox).globalToLocal(global),
+  );
+
+  /// Opens under [at], a place in the window, or under all that is drawn here.
+  void openUnder(ShellMenuItems items, [Rect? at]) {
+    final box = context.findRenderObject()! as RenderBox;
+    final under = at ?? box.localToGlobal(Offset.zero) & box.size;
+    final x = Directionality.of(context) == TextDirection.ltr
+        ? under.left + 8
+        : math.max(under.left, under.right - 8 - _leastWidth);
+    openAt(items, Offset(x, under.bottom));
+  }
+
   void toggle(ShellMenuItems items) =>
       _menu.isOpen ? _menu.close() : open(items);
 
@@ -280,7 +377,7 @@ class MenuAtState extends State<MenuAt> {
     final words = ShellWords.of(context);
     final height = ToolButton.sizeOf(context) + 4;
     final style = ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(Size(160, height)),
+      minimumSize: WidgetStatePropertyAll(Size(_leastWidth, height)),
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(horizontal: 12),
       ),

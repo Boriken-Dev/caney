@@ -43,6 +43,7 @@ Widget table(BuildContext context) => Held(
       rows: state.up ? rows : rows.reversed.toList(),
       rowId: (host) => host.name,
       onOpen: (host) => ShellNotices.maybeOf(context)?.show(host.name),
+      menu: menuOf,
       selected: state.chosen,
       onSelected: (to) => set((sort: state.sort, up: state.up, chosen: to)),
       sort: (column: state.sort, ascending: state.up),
@@ -87,13 +88,17 @@ Widget table(BuildContext context) => Held(
           cell: (_, host) => ToolMenu(
             icon: Icons.more_horiz,
             tooltip: 'More for ${host.name}',
-            items: () => [ShellMenuItem(label: 'Restart', onPressed: () {})],
+            items: () => menuOf(host),
           ),
         ),
       ],
     );
   },
 );
+
+List<ShellMenuItem> menuOf(Host host) => [
+  ShellMenuItem(label: 'Restart ${host.name}', onPressed: () {}),
+];
 
 typedef Host = ({String name, String system, int memory, String note});
 

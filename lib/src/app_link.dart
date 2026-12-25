@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,7 +10,6 @@ import 'shell/focus_ring.dart';
 import 'shell/notices.dart';
 import 'shell/shell_words.dart';
 import 'shell/tool_button.dart';
-import 'web/browser_menu.dart';
 
 /// [child] as a link: a press opens it here; the middle button, or a press with Ctrl (Cmd on a Mac), aside; the right button, a held
 /// press or the menu key a menu of both, with its address to copy.
@@ -56,8 +54,6 @@ class AppLink extends StatefulWidget {
 }
 
 class _AppLinkState extends State<AppLink> {
-  final _menu = GlobalKey<MenuAtState>();
-
   bool get _hasAside => widget.onOpenAside != null || widget.address != null;
 
   void _aside() {
@@ -115,26 +111,11 @@ class _AppLinkState extends State<AppLink> {
     };
   }
 
-  void _open([Offset? global]) {
-    final box = context.findRenderObject();
-    if (box is! RenderBox) return;
-    _menu.currentState?.open(
-      _items,
-      position: global == null
-          ? Offset(8, box.size.height)
-          : box.globalToLocal(global),
-    );
-  }
-
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent || !node.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
-    final keys = HardwareKeyboard.instance;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.contextMenu:
-      case LogicalKeyboardKey.f10 when keys.isShiftPressed:
-        _open();
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         _pressed();
       default:
@@ -148,39 +129,26 @@ class _AppLinkState extends State<AppLink> {
     final corner =
         widget.borderRadius ??
         BorderRadius.circular(LookTokens.of(context).controlRadius);
-    return MenuAt(
-      key: _menu,
-      builder: (context, _, _) => NoBrowserMenu(
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          supportedDevices: const {
-            PointerDeviceKind.touch,
-            PointerDeviceKind.stylus,
-            PointerDeviceKind.invertedStylus,
-          },
-          onLongPressStart: (at) => _open(at.globalPosition),
-          child: Semantics(
-            container: true,
-            link: true,
-            label: widget.label,
-            child: FocusRing(
-              radius: corner,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Focus(
-                  focusNode: widget.focusNode,
-                  onKeyEvent: _key,
-                  child: InkWell(
-                    canRequestFocus: false,
-                    borderRadius: corner,
-                    onTap: _pressed,
-                    onTertiaryTapUp: _hasAside ? (_) => _aside() : null,
-                    onSecondaryTapUp: (at) => _open(at.globalPosition),
-                    child: widget.label == null
-                        ? widget.child
-                        : ExcludeSemantics(child: widget.child),
-                  ),
-                ),
+    return MenuArea(
+      items: _items,
+      child: Semantics(
+        link: true,
+        label: widget.label,
+        child: FocusRing(
+          radius: corner,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Focus(
+              focusNode: widget.focusNode,
+              onKeyEvent: _key,
+              child: InkWell(
+                canRequestFocus: false,
+                borderRadius: corner,
+                onTap: _pressed,
+                onTertiaryTapUp: _hasAside ? (_) => _aside() : null,
+                child: widget.label == null
+                    ? widget.child
+                    : ExcludeSemantics(child: widget.child),
               ),
             ),
           ),

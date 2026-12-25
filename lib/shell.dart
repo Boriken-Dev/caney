@@ -31,4 +31,4 @@ export 'src/shell/side_pane.dart';
 export 'src/shell/split.dart';
 export 'src/shell/tab_strip.dart';
 export 'src/shell/tool_button.dart'
-    show ShellMenuItem, ShellMenuItems, ToolButton, ToolMenu;
+    show MenuArea, ShellMenuItem, ShellMenuItems, ToolButton, ToolMenu;

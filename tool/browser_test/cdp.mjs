@@ -80,7 +80,9 @@ const NAMED = {
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
   ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
+  ContextMenu: { key: "ContextMenu", code: "ContextMenu", vk: 93 },
   End: { key: "End", code: "End", vk: 35 },
+  F10: { key: "F10", code: "F10", vk: 121 },
   F11: { key: "F11", code: "F11", vk: 122 },
 };
 const ALT = 1;

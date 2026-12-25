@@ -78,6 +78,12 @@ class _PageState extends State<_Page> {
             onOpenAside: (row) => unawaited(
               openLink(context, Uri.base.replace(path: '/aside-$row')),
             ),
+            menu: (row) => [
+              ShellMenuItem(
+                label: 'Stop $row',
+                onPressed: () => _did['stopped'] = row,
+              ),
+            ],
             selected: _selected,
             onSelected: (now) => setState(() => _selected = now),
             columns: [

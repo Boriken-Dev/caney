@@ -22,7 +22,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
-| `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `CommandPalette`, `ShortcutTable`, `ShortcutSettings`, `EdgeBar`, `ShellNotices` | `lib/src/shell/PIECES.md` |
+| `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `CommandPalette`, `ShortcutTable`, `ShortcutSettings`, `EdgeBar`, `ShellNotices` | `lib/src/shell/PIECES.md` |
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |

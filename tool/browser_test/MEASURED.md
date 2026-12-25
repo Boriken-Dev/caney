@@ -24,14 +24,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## Links
 
-- Measured with `tool/browser_test/tabs.mjs` (the test app opened with `?tabs`; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless on Windows, where the browser asks for its menu as the button
-  is let go: the right button on a tab and a link, a window from a tab's menu, a tab dragged and one closed by the middle button, a link in a new tab at its route. Not measured: macOS and Linux, where it
+- Measured with `tool/browser_test/tabs.mjs` (the test app opened with `?tabs`; 6 cases) in Chrome 159, Edge 159 and Firefox 162, headless on Windows, where the browser asks for its menu as the button
+  is let go: the right button on a tab, a link and a row in a `MenuArea`, Shift+F10 there (the menu key in Chrome and Edge alone), a window from a tab's menu, a tab dragged and one closed by the middle button, a link in a new tab at its route. Not measured: macOS and Linux, where it
   is asked for as the button goes down.
 
 ## A table of rows
 
-- Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 8 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
-  and Firefox 162, headless: the thumb of the scroll bar pulled through 100,000 rows of several heights and back in 80 steps builds at most 46 rows a step and shows the rows of the pointer's place, a command's copy button has its name and "Copied" is announced, the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
+- Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 9 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
+  and Firefox 162, headless: the thumb of the scroll bar pulled through 100,000 rows of several heights and back in 80 steps builds at most 46 rows a step and shows the rows of the pointer's place, a command's copy button has its name and "Copied" is announced, the right button and Shift+F10 open a row's menu and no menu of the browser's, the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
   Safari, a touch screen, a person's screen reader.
 
 ## Frame and panels

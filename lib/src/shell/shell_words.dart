@@ -147,6 +147,9 @@ class ShellWords {
   String get menuFailed => 'This could not be loaded';
   String get menuEmpty => 'Nothing here';
 
+  /// What a screen reader says of opening a menu that has no button.
+  String get openMenu => 'Open the menu';
+
   /// The panel's menu: the app's entries, a window of its own and the placements.
   String get panelMenu => 'More';
 

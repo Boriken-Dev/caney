@@ -20,6 +20,13 @@ const inputEntries = [
     size: Size(420, 90),
   ),
   GalleryEntry(
+    'menu_area',
+    'Menu by the right button',
+    widgets: {'MenuArea', 'SideRow'},
+    builder: menuArea,
+    size: Size(420, 180),
+  ),
+  GalleryEntry(
     'segments',
     'Choice out of a few',
     widgets: {'SegmentedChoice'},
@@ -155,6 +162,37 @@ Widget tools(BuildContext context) => Held(
     ],
   ),
 );
+//<
+
+//> menu_area
+Widget menuArea(BuildContext context) {
+  // One list for the right button, a held finger, the menu key and the row's button.
+  List<ShellMenuItem> menuOf(String host) => [
+    ShellMenuItem(label: 'Open $host aside', onPressed: () {}),
+    const ShellMenuItem.divider(),
+    ShellMenuItem(label: 'Restart', icon: Icons.refresh, onPressed: () {}),
+  ];
+  return ListView(
+    shrinkWrap: true,
+    children: [
+      for (final host in const ['Atlas', 'Borealis', 'Cygnus'])
+        MenuArea(
+          items: () => menuOf(host),
+          child: SideRow(
+            title: host,
+            onTap: () {},
+            trailing: [
+              ToolMenu(
+                icon: Icons.more_horiz,
+                tooltip: 'More for $host',
+                items: () => menuOf(host),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
 //<
 
 //> segments

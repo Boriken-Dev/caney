@@ -2,6 +2,7 @@
 import 'package:caney/caney.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -188,6 +189,9 @@ void main() {
         isFocusable: true,
         hasTapAction: true,
         hasFocusAction: true,
+        customActions: [
+          CustomSemanticsAction(label: const ShellWords().openMenu),
+        ],
       ),
     );
     expect(

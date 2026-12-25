@@ -131,6 +131,23 @@ try {
     expect(await opener.run("window.scrollY") === 0, "the browser scrolled the page");
   });
 
+  await check("the right button on a row opens its menu, Shift+F10 that of the row the keyboard is at, and the browser's stays away", async () => {
+    await opener.run("window.menus = []; window.addEventListener('contextmenu', (event) => window.menus.push(event.defaultPrevented))");
+    let row = 0;
+    while (!(await inView(row))) row++;
+    await clickAt(await texts(`name ${row}`), "right");
+    await waitFor("the row's menu", () => texts(`Stop ${row}`), 5_000);
+    const seen = await opener.run("window.menus.splice(0)");
+    expect(seen.length === 1 && seen[0], `the page saw ${JSON.stringify(seen)}`);
+    await opener.press("Escape");
+    await waitFor("the menu to go", async () => !(await texts(`Stop ${row}`)), 5_000);
+    await opener.press("ArrowDown");
+    await opener.press("F10", { shift: true });
+    await clickAt(await waitFor("the next row's menu", () => texts(`Stop ${row + 1}`), 5_000));
+    await waitFor("its entry to run", async () => (await state()).stopped === row + 1, 5_000);
+    expect((await opener.run("window.menus.splice(0)")).every((each) => each), "the browser's menu came with the key");
+  });
+
   await check("with a screen reader's semantics on, the page's focus is on the row the keyboard is at, by its name", async () => {
     await opener.navigate(`${origin}/index.html?table`);
     await waitFor("the page again", () => opener.run("typeof window.probeTable === 'function' && Boolean(document.querySelector('flt-semantics-placeholder'))").catch(() => false), 60_000);

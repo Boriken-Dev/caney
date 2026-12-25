@@ -2,13 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/semantics.dart' show SemanticsRole, SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import '../web/browser_menu.dart' show NoBrowserMenu;
 import 'count_pill.dart';
 import 'focus_ring.dart';
 import 'shell_words.dart';
@@ -233,7 +231,6 @@ class _TabStripState extends State<TabStrip> {
 
   final _nodes = <String, FocusNode>{};
   final _menu = GlobalKey<MenuAtState>();
-  final _area = GlobalKey();
 
   _Laid? _laid;
   bool _hover = false;
@@ -456,8 +453,7 @@ class _TabStripState extends State<TabStrip> {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.contextMenu ||
-        (key == LogicalKeyboardKey.f10 && keyboard.isShiftPressed)) {
+    if (asksForMenu(event)) {
       _openMenu(id);
       return KeyEventResult.handled;
     }
@@ -566,17 +562,13 @@ class _TabStripState extends State<TabStrip> {
   /// The menu of the tab [id], at a point of the screen or under the tab.
   void _openMenu(String id, [Offset? global]) {
     if (!_hasMenu(_tab(id))) return;
-    final area = _area.currentContext!.findRenderObject()! as RenderBox;
     final tab = _nodes[id]!.context!.findRenderObject()! as RenderBox;
-    final position = global == null
-        ? tab.localToGlobal(Offset(0, tab.size.height), ancestor: area)
-        : area.globalToLocal(global);
     final app = widget.menu?.call(id);
-    _menu.currentState!.open(
+    _menu.currentState!.openAt(
       () => app is Future<List<ShellMenuItem>>
           ? app.then((items) => _entries(id, items))
           : _entries(id, app ?? const []),
-      position: position,
+      global ?? tab.localToGlobal(Offset(0, tab.size.height)),
     );
   }
 
@@ -860,7 +852,6 @@ class _TabStripState extends State<TabStrip> {
             child: MenuAt(
               key: _menu,
               builder: (context, _, _) => LayoutBuilder(
-                key: _area,
                 builder: (context, box) => Row(
                   children: [
                     _tabs(context, math.max(0, box.maxWidth - tool), at),
@@ -1074,7 +1065,6 @@ class _TabViewState extends State<_TabView> {
         onTap: widget.onTap,
         onHover: (over) => setState(() => _over = over),
         onTertiaryTapUp: (_) => widget.onClose?.call(),
-        onSecondaryTapUp: (at) => widget.onMenu?.call(at.globalPosition),
         excludeFromSemantics: true,
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -1111,16 +1101,7 @@ class _TabViewState extends State<_TabView> {
       );
     }
     if (widget.onMenu case final menu?) {
-      view = GestureDetector(
-        excludeFromSemantics: true,
-        supportedDevices: const {
-          PointerDeviceKind.touch,
-          PointerDeviceKind.stylus,
-          PointerDeviceKind.invertedStylus,
-        },
-        onLongPressStart: (at) => menu(at.globalPosition),
-        child: NoBrowserMenu(child: view),
-      );
+      view = MenuPress(onMenu: menu, child: view);
     }
     return Semantics(
       container: true,

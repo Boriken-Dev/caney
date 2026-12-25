@@ -24,6 +24,7 @@ import 'shell/kept_alive_test.dart' as kept_alive;
 import 'shell/layout_test.dart' as layout;
 import 'shell/line_end_test.dart' as line_end;
 import 'shell/list_detail_test.dart' as list_detail;
+import 'shell/menu_area_test.dart' as menu_area;
 import 'shell/narrow_rail_test.dart' as narrow_rail;
 import 'shell/notices_test.dart' as notices;
 import 'shell/panel_held_test.dart' as panel_held;
@@ -62,6 +63,7 @@ void main() {
   group('layout', layout.main);
   group('line_end', line_end.main);
   group('list_detail', list_detail.main);
+  group('menu_area', menu_area.main);
   group('narrow_rail', narrow_rail.main);
   group('notices', notices.main);
   group('panel_held', panel_held.main);

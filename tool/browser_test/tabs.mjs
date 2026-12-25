@@ -100,8 +100,8 @@ try {
   })()`);
   const menus = () => opener.run("window.menus.splice(0)");
 
-  await check("the right button on a tab and on a link opens the app's menu and not the browser's", async () => {
-    for (const [text, entry] of [["Tab two", "To a window"], ["Run 3", "Copy the address"]]) {
+  await check("the right button on a tab, on a link and on a row with a menu opens the app's menu and not the browser's", async () => {
+    for (const [text, entry] of [["Tab two", "To a window"], ["Run 3", "Copy the address"], ["Host 7", "Stop"]]) {
       await click(text, "right");
       await place(entry);
       const seen = await menus();
@@ -111,11 +111,36 @@ try {
     }
   });
 
-  await check("the browser's own menu is left alone elsewhere", async () => {
-    await click("nothing here", "right");
-    const seen = await menus();
-    expect(seen.length === 1 && !seen[0], `the page saw ${JSON.stringify(seen)}`);
-    await opener.press("Escape");
+  await check("the browser's own menu is left alone elsewhere, and on text that can be selected in a row's area", async () => {
+    for (const text of ["nothing here", "a note to select"]) {
+      await click(text, "right");
+      const seen = await menus();
+      expect(seen.length === 1 && !seen[0], `on ${text} the page saw ${JSON.stringify(seen)}`);
+      expect(!(await state()).texts.Stop, `the app's menu opened on ${text}`);
+      await opener.press("Escape");
+    }
+  });
+
+  await check("Shift+F10 and the menu key open the menu of the row that has the focus, and not the browser's", async () => {
+    await click("Host 7");
+    expect((await state()).did.at(-1) === "host", JSON.stringify((await state()).did));
+    await menus();
+    for (const [key, held] of [["F10", { shift: true }], ...(driver === "bidi" ? [] : [["ContextMenu", {}]])]) {
+      for (let steps = 0; !(await state()).texts.Stop && steps < 16; steps++) {
+        await opener.press("Tab");
+        await opener.press(key, held);
+        await sleep(250);
+        if ((await state()).texts.Rename || (await state()).texts["To a window"] || (await state()).texts["Copy the address"]) await opener.press("Escape");
+        await sleep(100);
+      }
+      await place("Stop");
+      const seen = await menus();
+      expect(seen.every((each) => each), `with ${key} the page saw ${JSON.stringify(seen)}`);
+      const { texts } = await state();
+      expect(texts.Stop.y > texts["Host 7"].y, "the menu is not under the row");
+      await opener.press("Escape");
+      await waitFor("the menu to go", async () => !(await state()).texts.Stop, 5_000);
+    }
   });
 
   await check("an entry of a tab's menu opens a window from the click", async () => {

@@ -25,7 +25,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const KEYS = {
   Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", End: "\uE010", Home: "\uE011",
   ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", Escape: "\uE00C", Alt: "\uE00A",
-  F11: "\uE03B", Meta: "\uE03D",
+  F10: "\uE03A", F11: "\uE03B", Meta: "\uE03D",
 };
 
 /** A BiDi value as the plain JavaScript value it stands for. */

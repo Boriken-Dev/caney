@@ -1,5 +1,5 @@
-// The page `tool/browser_test/tabs.mjs` drives (the test app opened with `?tabs`): a `TabStrip` whose menu opens a window, and `AppLink`s with
-// the address of a route. What they did, and where each text is, is read back through `window.probeTabs()`.
+// The page `tool/browser_test/tabs.mjs` drives (the test app opened with `?tabs`): a `TabStrip` whose menu opens a window, an `AppLink` with
+// the address of a route, and a `MenuArea` with a row and text in it. What they did, and where each text is, is read back through `window.probeTabs()`.
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -75,6 +75,17 @@ class _PageState extends State<_Page> {
             padding: EdgeInsets.all(16),
             child: Text('Run 3'),
           ),
+        ),
+      ),
+      MenuArea(
+        items: () => [
+          ShellMenuItem(label: 'Stop', onPressed: () => _did.add('stop')),
+        ],
+        child: Column(
+          children: [
+            SideRow(title: 'Host 7', onTap: () => _did.add('host')),
+            const SelectionArea(child: Text('a note to select')),
+          ],
         ),
       ),
       const Text('nothing here'),

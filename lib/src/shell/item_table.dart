@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -7,11 +8,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../web/browser_menu.dart' show holdBrowserMenu;
 import 'far_rows.dart';
 import 'line_end.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
-import 'tool_button.dart' show compactnessOf;
+import 'tool_button.dart';
 
 /// The column an [ItemTable] says its rows are sorted by.
 typedef ItemSort = ({String column, bool ascending});
@@ -76,6 +78,7 @@ class ItemTable<T> extends StatefulWidget {
     this.onSort,
     this.onOpen,
     this.onOpenAside,
+    this.menu,
     this.selected,
     this.onSelected,
     this.below,
@@ -108,6 +111,9 @@ class ItemTable<T> extends StatefulWidget {
   /// A row was pressed with the middle button, or with Ctrl (Cmd on a Mac): to open it in another tab,
   /// which a browser allows inside this call.
   final ValueChanged<T>? onOpenAside;
+
+  /// The menu of a row: by the right button, a held finger, and the menu key and Shift+F10 for the row the keyboard is at.
+  final FutureOr<List<ShellMenuItem>> Function(T row)? menu;
 
   /// The ids selected; with [onSelected], rows have a checkbox.
   final Set<String>? selected;
@@ -164,6 +170,11 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
 
   bool get _selects => widget.selected != null;
   bool get _acts => widget.onOpen != null || _selects;
+
+  /// Whether the keyboard goes through the rows.
+  bool get _walks => _acts || widget.menu != null;
+
+  final _menu = GlobalKey<MenuAtState>();
 
   @override
   void initState() {
@@ -226,7 +237,21 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    // A key for a button or a field in a cell is that one's.
+    if (asksForMenu(event) && widget.menu != null) {
+      final at = _cursorIndex();
+      if (at < 0) return KeyEventResult.ignored;
+      if (event is KeyDownEvent) {
+        final row = widget.rows[at];
+        node.hasPrimaryFocus
+            ? _openMenu(row)
+            : _menu.currentState!.openUnder(
+                () => widget.menu!(row),
+                FocusManager.instance.primaryFocus?.rect,
+              );
+      }
+      return KeyEventResult.handled;
+    }
+    // Any other key for a button or a field in a cell is that one's.
     if (event is KeyUpEvent || !node.hasPrimaryFocus || widget.rows.isEmpty) {
       return KeyEventResult.ignored;
     }
@@ -365,16 +390,36 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       return _aside(row);
     }
     if (!_acts) return;
-    final id = widget.rowId(row);
-    _moveTo(id);
-    _byPress = !_focus.hasPrimaryFocus;
-    _focus.requestFocus();
+    _takeKeyboard(row);
     final open = widget.onOpen;
     if (open != null) {
       open(row);
     } else {
-      _toggle(id);
+      _toggle(widget.rowId(row));
     }
+  }
+
+  void _takeKeyboard(T row) {
+    _moveTo(widget.rowId(row));
+    _byPress = !_focus.hasPrimaryFocus;
+    _focus.requestFocus();
+  }
+
+  /// Opens the menu of [row] under it, once it is in view.
+  void _openMenu(T row) {
+    _goTo(_places[widget.rowId(row)]!);
+    holdBrowserMenu(context);
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || widget.menu == null) return;
+        if (_boxOf(widget.rowId(row)) case final box?) {
+          _menu.currentState?.openUnder(
+            () => widget.menu!(row),
+            box.localToGlobal(Offset.zero) & box.size,
+          );
+        }
+      })
+      ..scheduleFrame();
   }
 
   /// The columns there is room for in [room], each with its width.
@@ -493,8 +538,8 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
           ? widget.empty ?? const SizedBox()
           : Focus(
               focusNode: _focus,
-              canRequestFocus: _acts,
-              skipTraversal: !_acts,
+              canRequestFocus: _walks,
+              skipTraversal: !_walks,
               // The row the keyboard is at says it has the focus.
               includeSemantics: false,
               onKeyEvent: _key,
@@ -511,6 +556,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
                       ),
                     ),
             );
+      // One place for the menus of all rows, which opens without building them.
+      final body = widget.menu == null
+          ? rows
+          : MenuAt(key: _menu, builder: (_, _, _) => rows);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: widget.scrolls ? MainAxisSize.max : MainAxisSize.min,
@@ -519,7 +568,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
             _header(context, columns)
           else if (_selects && widget.rows.isNotEmpty)
             _allRow(context),
-          if (widget.scrolls) Expanded(child: rows) else rows,
+          if (widget.scrolls) Expanded(child: body) else body,
         ],
       );
     },
@@ -546,9 +595,9 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
           canRequestFocus: false,
           skipTraversal: true,
           includeSemantics: false,
-          descendantsAreTraversable: !_acts || mark != _Mark.none,
+          descendantsAreTraversable: !_walks || mark != _Mark.none,
           onFocusChange: (has) {
-            if (has && _acts && _cursor != id) _moveTo(id);
+            if (has && _walks && _cursor != id) _moveTo(id);
           },
           child: _item(row, id, columns, cards, mark == _Mark.focused),
         );
@@ -752,14 +801,27 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
           child: content,
         );
       }
+      if (widget.menu != null) {
+        content = MenuPress(
+          onMenu: (at) {
+            _takeKeyboard(row);
+            FocusManager.instance.applyFocusChangesIfNeeded();
+            _menu.currentState!.openAt(() => widget.menu!(row), at);
+          },
+          child: content,
+        );
+      }
       content = Semantics(
         container: true,
         explicitChildNodes: true,
         label: widget.rowName?.call(row),
         selected: _selects ? selected : null,
-        focusable: _acts ? true : null,
-        focused: _acts ? focused : null,
+        focusable: _walks ? true : null,
+        focused: _walks ? focused : null,
         onTap: _acts ? () => _pressed(row) : null,
+        customSemanticsActions: widget.menu == null
+            ? null
+            : menuAction(context, () => _openMenu(row)),
         child: Material(
           color: selected
               ? shell.selected
