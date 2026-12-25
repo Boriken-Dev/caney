@@ -61,6 +61,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Run the Dart tests that need a browser
+        shell: bash
+        run: |
+          flutter pub get
+          flutter test --platform chrome $(grep -rl "TestOn('browser')" test)
       - name: Build the page
         working-directory: tool/browser_test/app
         run: |
@@ -114,3 +119,33 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node instance_link.mjs
+      - name: Keep the page's address and the router's state
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node address.mjs
+      - name: Open links, files and pop-ups from a click in a page and in a window
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node window_calls.mjs
+      - name: Take a window to full screen and back
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node fullscreen.mjs
+      - name: Lay out the shell's frame, send a panel out to a window and back
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node shell_frame.mjs
+      - name: Show a table of rows, a choice and a command to copy
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node item_table.mjs
