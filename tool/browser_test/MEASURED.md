@@ -1,0 +1,151 @@
+# What was measured in browsers
+
+Each script here says how to run it. What a part does is in its own `AGENTS.md`; this is what was seen, where, and what was not.
+
+## The page's address
+
+- Measured with `tool/browser_test/address.mjs` (the test app's address page; 13 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless: a link into the app, navigation, replacement, back, forward, a hash typed, a reload with the router's state beside another
+  script's, the path strategy under `/some/prefix/` with a reload, a navigation made in a pop-up, and the page in one view. Back, forward,
+  reload and the address typed are the driver's (`Page.navigateToHistoryEntry`, `browsingContext.traverseHistory`); clicks are the
+  browser's own pointer input. Not measured: Safari.
+
+## A window that asks before it closes
+
+- Measured with `tool/browser_test/close_guard.mjs` (the test app opened with `?guard`; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless: the browser's question comes for a window that holds something, which
+  stays or goes as it is answered; not for one that holds nothing, nor when the app closes it; and for the page, for what it or a window of it holds. The close is the driver's, made to ask as for a person.
+
+## Links
+
+- Measured with `tool/browser_test/tabs.mjs` (the test app opened with `?tabs`; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless on Windows, where the browser asks for its menu as the button
+  is let go: the right button on a tab and a link, a window from a tab's menu, a tab dragged and one closed by the middle button, a link in a new tab at its route. Not measured: macOS and Linux, where it
+  is asked for as the button goes down.
+
+## A table of rows
+
+- Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 6 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
+  and Firefox 162, headless: the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
+  Safari, a touch screen, a person's screen reader.
+
+## Frame and panels
+
+- Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
+  headless: the panel's menu sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
+  the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there; what was typed goes out and
+  comes back with it. With semantics turned on by a click on the engine's placeholder, Tab reaches the selected rail entry and Down and Up the next
+  and back, and `document.activeElement` is that entry's element each time. Clicks, keys and
+  typing are the browser's own input. Not measured: Safari, a person closing the window by its title bar (the driver closes it).
+
+## Files and links
+
+- **Measured** with `tool/browser_test/window_files.mjs` (81 cases in Chrome 159 and Edge 159; 75 in Firefox 162.0.2, 6 not measurable), each in the page
+  and in an undocked window, the app drawn by `tool/browser_test/app` with `?files`. What is the browser's own and what the test makes:
+  over the DevTools protocol the drop is the browser's own drag input (`Input.dispatchDragEvent`); over WebDriver BiDi there is none, so the
+  test makes `dragenter`, `dragover` and `drop` events with a `DataTransfer` that holds the files, which is weaker (a browser opens nothing for
+  such events, so "the file does not open" is read from the events' `defaultPrevented`, and the drop effect from the drag's data). Every paste is an
+  event made by the test, and the chooser's cancel over the DevTools protocol is a `cancel` event made by the test. Firefox cancels the input as
+  WebDriver takes its dialog, before the driver sets the files, so a chosen file cannot be told from a cancel there: the four "chosen" cases, and the two of a clipboard refused by a setting its driver cannot make, are
+  not measurable, and "called later" is measured by the chooser opening. Clicks are the browser's own pointer input. Not measured: a real
+  clipboard in Chromium and Firefox (a person's paste of a picture), a real drag from the operating system into Firefox, a page in a frame.
+  In Safari 18.6 on macOS 15.7, by hand-written calls to its driver, from the page and from a window: `openLink` and `openLinkWhen` open the
+  tab, whose page has no `opener`; a file on the system clipboard pasted with Cmd+V reaches the area, also when the clipboard holds the
+  file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`. Not measured in
+  Chrome and Firefox on a Mac: whether they give that name as text, which would make it a paste of text and files.
+
+## Notices when no window is looked at
+
+- Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 17 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless, each in a profile of the run's own with the permission set through the browser's driver: nothing before first use; a second tab of the app that is looked at counts, and one that is closed does not; the
+  question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
+  `silent`; shown only while the page is behind another tab and withdrawn when it is in front; an undocked window in front counts; the
+  click; replacing and withdrawing; dispose; the permission changed in the settings while the page is open; a frame, a page that is not
+  secure (served on the machine's own address), no `Notification` and a throwing constructor. The click on a notice is an event the test
+  makes on the real object (a click on a toast needs the operating system), and so is the `close` of a replaced one; every other call
+  is the page's own. A headless browser keeps a window it opened focused behind another tab, so that case ends the window by closing it.
+  Not measured: what is drawn on a desktop (headless shows nothing), Safari, a browser on a phone, a real person's prompt.
+
+## Playback
+
+- **An hour of it.** An H.264 and AAC film in 6 s segments, fed through Media Source, its size changing each minute, with its captured
+  stream in a muted `<video>` of a pop-up (a page of plain JavaScript, not caney's widgets): over 63 minutes in headless Chrome 159 and
+  Edge 159 the pop-up's picture was behind the sound by 3 to 49 ms (each minute's median), no more at the end than at the start, with no
+  frame dropped and no pause.
+- Measured with `tool/browser_test/playback.mjs` (the test app opened with `?playback`; 15 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless, twice each, all passing: the element plays in the page's surface; goes on in the holder with no surface; is shown in a pop-up
+  while it plays on (two pixels of the window's own `<video>`, 400 ms apart, are the film's saturated colours and differ; the copy is muted,
+  or the element itself in Firefox) while the page's surface shows its placeholder; comes back to the page's surface, clock gone on and
+  not paused, when the app closes the window and when the driver does; a paused film stays paused, clock unmoved, through all of that; two
+  surfaces in one page; the shell's panel out to a window and back by its own buttons, with the picture shown there and back; a source
+  changed from Media Source to a file while the window shows it; sources changed again and again with no captured stream but the one shown
+  left live, and none after `dispose`; Media Source in `sequence` mode, fed pieces of about a second (Firefox
+  162 buffered only the first second or two of a whole 6 s recording appended at once), as well as a file; a file from a second local
+  server without CORS: `restarts` and `resume` once a move (into the window and back) with the place and playing, and never the place of a film the app replaced meanwhile, in Chromium, and
+  `continuous` with no `resume` in Firefox; a tap on a Flutter button over the picture in the page and in the window, a tap around the
+  surface, and no pointer for the element unless `takesPointer`; `dispose` giving back the style and the place; no console error. The film is
+  recorded in the page (a canvas and a tone through `MediaRecorder`); clicks are the browser's own pointer input; the window is opened and
+  closed by the page's code from a user gesture of the driver, or by the driver; the pixels are drawn on a canvas of the window. With the
+  probe planted to answer "no reload" in Chrome, 10 of the first 14 fail. Not measured: Safari (it has no `captureStream`, so its element would
+  move, as Firefox's), protected content, a real screen and its frame rate, a player package's own HLS, `resume` left out (the default seek and play), and a person's click.
+
+## A link between two instances
+
+- Measured with `tool/browser_test/instance_link.mjs` (the test app opened with `?link`; 9 cases) in Chrome 159, Edge 159 and Firefox 162.0,
+  headless, twice each, all passing: two tabs linked, told who the other is; a call each way; state followed; a hand-over taken with its start
+  run once and its fate `taken`; a third tab refused while the two stay linked; a tab gone to another address ends the link at the other end,
+  and back (loaded again, and from the back/forward cache) links again with calls both ways; the receiving tab closed while `start` runs
+  gives the sender `HandOverUnknown`; the sending tab closed then leaves the receiver with it taken. The tabs, their closing, navigation and
+  history are the browser's; calls and hand-overs are the page's code asked by the script, with no click. Not measured: Safari, a crashed
+  page (the heartbeat's 2 minutes), a page frozen by the browser.
+- Also measured there, not passed or failed: a page of `localhost` framed in a page of `127.0.0.1` (another site) does not reach a tab of its
+  own origin over `BroadcastChannel` in any of the three, where the same page framed in a page of its own site does. In headless Chrome 159, with
+  an unpacked extension of the test's own (`Extensions.loadUnpacked` over `--remote-debugging-pipe` with
+  `--enable-unsafe-extension-debugging`; Chrome 159 loads none from `--load-extension`), a full page of the extension reaches its side panel's
+  page (`chrome.sidePanel.open`), its popup page (`chrome.action.openPopup`) and that page opened as a tab. In headless the panel and the popup
+  are targets of type `page`; whether they are drawn as a side panel and a popup was not seen.
+
+## The web
+
+- Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):
+  - Chrome, Edge and Firefox are started muted (`--mute-audio`, `media.volume_scale`), as a headless browser plays through the speakers:
+    their sound stream measured 0 while the page's own analyser and media ran as before. Safari has no such setting.
+  - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (2 need windows that lose and gain the focus, which headless Chromium's do not), `views_reason.mjs` 10 of 10, `first_paint.mjs`
+    6 of 6; Chromium 156 on Linux was 37, 6 and 6).
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 39 of 39 measurable cases pass, 3 IME
+    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 10 of 10; `first_paint.mjs`
+    6 of 6).
+    A field of one line that gets the focus back after the person was in the other window may have its whole text selected there, so the
+    next key replaces it: Flutter's own rule for such a field on the web and the desktop (`EditableText.selectAllOnFocus`), never for a
+    field of several lines.
+  - WebKit: Safari 18.6 on macOS 15.7 (x86_64, a virtual machine with no Metal), headed, driven through `safaridriver` from a script
+    run on the Mac itself (`webdriver.mjs`, `CANEY_DRIVER=webdriver`): `popup_view.mjs` 26 of 26 measurable cases pass, 16 are not
+    measurable (3 input method composition, which WebDriver classic has no command for: an Option+E key reaches the page as the plain
+    character "´" with no composition event; 12 another device pixel ratio, which cannot be emulated; 1 a pop-up with no click behind
+    it, since `window.open` opens a window under automation, on a page with no caney as well); `views_reason.mjs` 8 of 8 measurable
+    (2 need a console stream); `first_paint.mjs` 1 of 1 measurable (5 need a preload script or request interception). With one shim left
+    out at a time, a case fails without: `keys` (Ctrl+K, Tab, and a copy key the framework handles), `types` (Enter), `selection`
+    (the caret after Left), `focus` (typing in a window after the other was used), `visibility` or `frames` (the app's frames with
+    the opener minimized: each alone stops them), `lifecycle` (typing in a window with no click after the person was in the other
+    window). Without `clipboard` 25 of 25 still pass: Safari does not need that shim. With all left out 16 pass and 9 fail.
+    `writeText` works in Safari inside a click; a script's `readText` of text another document wrote waits on a prompt of Safari's own
+    that no driver answers (paste keys worked, with text from another program too). Not measured: iOS and iPadOS (every browser there
+    is WebKit; an iPhone or iPad has touch events, which the bootstrap's test for Safari requires absent), a real second screen, an
+    input method, and Safari outside automation (its own setting for pop-ups).
+  - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its
+    pop-up blocker on: a `window.open` with no click behind it returns null, one in a click on the same document opens a window).
+    The three browsers gave the same table. A `window.open`, a link with `target="_blank" rel="noopener"`, a download of a blob link and an
+    `<input type="file">` clicked, each made on the page's own window or document and on those of the clicked view's own window:
+
+    | click in a view of | `window.open`: page's / view's | link: page's / view's | download: page's / view's | file chooser: page's / view's |
+    | ------------------ | ------------------------------ | --------------------- | ------------------------- | ----------------------------- |
+    | the page           | opens / opens                  | opens / opens         | begins / begins           | opens / opens                 |
+    | a pop-up           | null / opens                   | nothing / opens       | begins / begins           | does not open / opens         |
+
+    A call that needs a click is the click's document's: the click in a pop-up's view gives its own window the activation, not the
+    page's, so `window.open`, a `target="_blank"` link or a file chooser made on the page's own window or document from there is refused.
+    Downloads begin either way. Not measured: a real person's blocker settings, a second download in a row (a browser may ask), WebKit.
+  A headless Chromium or Firefox reports every window focused and fires no focus event on `bringToFront`, so the focus cases do not show
+  whether those need the focus and lifecycle shims, and the tests press the pointer in a window to make it the one in use (Safari ran
+  headed: its windows were really activated and deactivated). Reading text copied
+  on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
+  run cannot answer). Also not measured: a headed run of Chromium or Firefox (`document.hasFocus`), IME composition in Firefox and Safari, a real screen of another scale
+  (the scale is emulated).

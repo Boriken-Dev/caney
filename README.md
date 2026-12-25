@@ -26,7 +26,7 @@ do that, `open` returns null and the caller shows the content inline.
   (also when the page is loaded in the middle of one), refusals in words, a waiting sign-in that ends, a factor to set up. The product writes a `SignInBackend`.
 - **A page that paints at once** — a loading splash (the app's mark, light and dark, reduced motion, a live region) that goes at the first
   frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
-  content security policy such a page needs. See `AGENTS.md`, "The page".
+  content security policy such a page needs. See `tool/web/AGENTS.md`.
 - **Files and links from any window** — `FileDropArea` and `FilePasteArea` take the files dropped or pasted in whichever window they are drawn, each file to one place, and `WindowsHost` makes a file dropped anywhere else never open in the browser; `pickFiles`, `openLink`, `openLinkWhen` and `saveFile` go through the window the person's click was in (a browser gives a chooser or a tab only to that window), refuse at once when the browser does not count the click, and are `file_selector` and `url_launcher` on a desktop.
 - **A player's picture in any window** — `PictureHost` and `PictureSurface` (`package:caney/playback.dart`): the app keeps its player, and caney shows its picture where a surface is drawn. A texture in every surface at once; a browser's `<video>` in the newest surface, waiting in the page and playing on while there is none, shown in a browser window of the app by its captured stream in a muted copy (Chrome, Edge) or moved there (Firefox), with `resume` told where it was when the browser must load it again.
 - **A link between two running instances** — `InstanceLink` (`package:caney/instance_link.dart`) over a channel the app gives: two tabs of one origin (`pageChannel`), one stream of a cabuya link (`streamChannel`); named streams, calls, one owner's state followed by the other end, and a hand-over that lets go last (ready, go, have) with the fate of an id asked on a later link. Not for child windows, it proves nobody, and it is not for handing over what may exist only once.
@@ -113,7 +113,7 @@ void openRun(BuildContext context, String id) {
 | `ShellNotices`, `ShellNoticesScope`, `NoticeView` | One queue of short notices, announced to screen readers, held while the pointer or focus is on one |
 | `ShellLook`, `ShellWords`, `ShellWordsScope` | The shell's own colours and sizes from `LookTokens`, and every word it shows, replaceable |
 
-`AGENTS.md` has the signatures, defaults and the gotchas.
+`AGENTS.md` is the index of the API: each part has a file with its signatures, defaults and gotchas.
 
 ### The shell's frame
 
@@ -144,7 +144,7 @@ Widget shell() => ShellFrame(
 
 The width picks a labelled rail, an icon rail, a drawer or a phone bar; a panel lies beside the main view, over it as a sheet, over the whole
 frame, or in a window of its own (its header's button, in the click). What the person changes goes through the `ShellLayout`. A route pushed
-from a section stays under the bars and the dock. `AGENTS.md` has the rules.
+from a section stays under the bars and the dock. `lib/src/shell/AGENTS.md` has the rules.
 
 ### Files and links
 
@@ -176,8 +176,8 @@ await saveFile(context, name: 'report.csv', bytes: bytes);       // a download; 
 A browser opens a chooser or a tab only for the window that has the person's click, so these take the `BuildContext` of what was clicked. A
 file dropped on a window where no area takes it does not open in the browser. On Windows each window that has an area takes files dropped
 from another program, and Ctrl+V pastes files and pictures into a paste area, through `dart:ffi` with no plug-in; on macOS caney's plug-in
-does the same with Cmd+V (tested on a Mac without Metal, so its pixels were never seen: see `AGENTS.md`); on Linux GTK 3 over `dart:ffi`
-does the same with Ctrl+V and Shift+Insert (seen in a headless sway on Wayland and X11). `AGENTS.md` has the rules.
+does the same with Cmd+V (tested on a Mac without Metal, so its pixels were never seen: see `tool/desktop_test/MEASURED.md`); on Linux GTK 3 over `dart:ffi`
+does the same with Ctrl+V and Shift+Insert (seen in a headless sway on Wayland and X11). `lib/src/files/AGENTS.md` has the rules.
 
 ### Telling the person when no window is looked at
 
@@ -207,7 +207,7 @@ delegate that was there, so an app with a delegate of its own sets it before the
 talks to `org.freedesktop.Notifications` on the D-Bus session bus through the pure-Dart `dbus` package, honours the server's capabilities
 (`body`, `body-markup`, `actions`), and a click presents the main window over GTK 3 `dart:ffi`; whether it comes to the front is the
 desktop's rule. The words are on a lock screen, so they hold nothing the person did not ask to show. Other platforms answer `unavailable`
-for now. `AGENTS.md` has the rules.
+for now. `lib/src/notify/AGENTS.md` has the rules.
 
 ### Sign in
 
@@ -300,7 +300,7 @@ void main() => runApp(
 
 `passkey` takes `PasskeyAuthenticator.platform` unless `SignInFlow.passkeys` is given. A new `backend` makes the flow begin again with its
 offer; `frame` wraps every panel (for an app's own "another node" button); `onSetUp` is the button of a step that needs a code set up.
-`AGENTS.md` has the rules.
+`lib/src/sign_in/AGENTS.md` has the rules.
 
 ## Development
 

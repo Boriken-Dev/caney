@@ -268,7 +268,7 @@ point() {
 
 both_windows() { { [ -n "${one_window:-}" ] || [ -n "$(window_rect "$second_title")" ]; } && [ -n "$(window_rect "$main_title")" ]; }
 # Whether the app is in the hang of Flutter's engine over Mesa's software drawing on Wayland: the raster thread waits in Mesa for a
-# free buffer with the engine's lock held, and GTK's thread waits for that lock (see "Files and links" in AGENTS.md).
+# free buffer with the engine's lock held, and GTK's thread waits for that lock (see lib/src/files/AGENTS.md).
 engine_hang() {
   command -v eu-stack >/dev/null && [ -n "$app" ] && eu-stack -p "$app" 2>/dev/null >"$appdir/stack.txt"
   grep -q swrast_update_buffers "$appdir/stack.txt" 2>/dev/null && grep -q g_mutex_lock_slowpath "$appdir/stack.txt"

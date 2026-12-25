@@ -6,7 +6,7 @@
 #   bash tool/desktop_test/check_gnome.sh [--bundle DIR] [--display N]
 #
 # Needs gnome-shell, nautilus, Xvnc, xdotool, dbus-run-session and an app built with `flutter build linux`. The app draws with
-# the engine's software renderer: over OpenGL a second window ends it on a virtual X server (see AGENTS.md). Prints one line a
+# the engine's software renderer: over OpenGL a second window ends it on a virtual X server (see lib/src/windows/AGENTS.md). Prints one line a
 # check, then `DONE passed P failed F`, and exits 0 only when nothing failed.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

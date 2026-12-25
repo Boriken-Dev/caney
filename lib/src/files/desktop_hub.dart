@@ -340,7 +340,7 @@ final class _DropHub implements DropSink {
       owner._tellOnce(
         'thread',
         'caney: files dropped on a window are not taken: Flutter runs Dart on another thread than the window\'s, where the '
-            'system would call (see "Files and links" in caney\'s AGENTS.md).',
+            'system would call (see caney\'s lib/src/files/AGENTS.md).',
       );
       return;
     }

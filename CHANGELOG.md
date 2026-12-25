@@ -273,6 +273,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `AGENTS.md` is an index: each part has its own file beside its code, and what was measured is beside the scripts that measured it.
 - `AppWindows.attended` in a browser is true while any tab of the app is looked at, not this page's windows alone.
 - A panel's bar has three buttons: one menu with the window and the placements, fill, and close. It is 35 high with buttons of 28 for a pointer, by `LookTokens.density`, 44 and 40 for
   a finger. `LayoutButton.window` and `place` are there for an app that names them; a test that looks for them opens the menu (`ShellWords.panelMenu`) first.
