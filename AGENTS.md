@@ -85,6 +85,7 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   - In a browser a page may only have the browser ask, in the browser's words: `ask` is not called there, `holds` is asked for the window, and for the page of every window (they go with it). A browser asks only for a
     page the person has used, and a phone's may not ask at all. The page listens for it only while a guard is there.
   - With `wrap`, Windows asks for the runner's window only when it is the last one open: an app that keeps others open beside it makes its main window with `run(mainWindow:)`.
+  - Measured on Windows 11 (Arm64) with `tool/desktop_test/close.ps1`: WM_CLOSE posted to a second window and to the main one, the runner's and one made in Dart: 7 points each. Not measured: Linux, macOS (Cmd+Q).
 - On macOS `wrap` offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the
   runner made none before Dart ran, and throws otherwise. An app with windows there has Flutter's engine-only runner (a
   `FlutterEngine` run from `applicationDidFinishLaunching`, no `MainFlutterWindow`, as `tool/desktop_test/app/macos/Runner` and
