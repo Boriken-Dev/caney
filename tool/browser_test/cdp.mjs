@@ -76,6 +76,7 @@ const NAMED = {
   Backspace: { key: "Backspace", code: "Backspace", vk: 8 },
   Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
   Tab: { key: "Tab", code: "Tab", vk: 9 },
+  Escape: { key: "Escape", code: "Escape", vk: 27 },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
   ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
@@ -126,11 +127,11 @@ class Page {
     await this.call("Page.bringToFront");
   }
 
-  /** A pointer event at [x], [y] of the page's viewport: "move", "down" or "up" of [button], "left" or "middle". */
+  /** A pointer event at [x], [y] of the page's viewport: "move", "down" or "up" of [button], "left", "middle" or "right". */
   async pointer(type, x, y, button = "left") {
     const cdp = { move: "mouseMoved", down: "mousePressed", up: "mouseReleased" }[type];
     if (type === "down") this.down = true;
-    await this.call("Input.dispatchMouseEvent", { type: cdp, x, y, button, clickCount: 1, buttons: this.down && type !== "up" ? (button === "middle" ? 4 : 1) : 0 });
+    await this.call("Input.dispatchMouseEvent", { type: cdp, x, y, button, clickCount: 1, buttons: this.down && type !== "up" ? { left: 1, right: 2, middle: 4 }[button] : 0 });
     if (type === "up") this.down = false;
   }
 

@@ -19,6 +19,8 @@
 /// A link between two instances: [InstanceLink] links two running instances of the app over a [LinkChannel]. See
 /// `instance_link.dart`.
 ///
+/// Links: [AppLink] opens here, in a new tab or in a window. See `links.dart`.
+///
 /// A QR code: [QrPicture]. See `qr.dart`.
 ///
 /// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
@@ -26,6 +28,7 @@ library;
 
 export 'command_line.dart';
 export 'instance_link.dart';
+export 'links.dart';
 export 'look.dart';
 export 'notify.dart';
 export 'playback.dart';

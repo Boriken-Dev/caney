@@ -96,6 +96,15 @@ class ShellWords {
   String get closeDialog => 'Close';
 
   /// The button of a command to copy, what it says once it did, and what to do where it could not.
+  // A link's menu.
+  String get linkOpen => 'Open';
+  String get linkNewTab => 'Open in a new tab';
+  String get linkNewWindow => 'Open in a new window';
+  String get linkCopy => 'Copy the address';
+
+  /// The address follows, to be read off or selected.
+  String get linkNotCopied => 'It could not be copied:';
+
   String get copyCommand => 'Copy the command';
   String get copied => 'Copied';
   String get copyRefused =>

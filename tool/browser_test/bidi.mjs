@@ -23,7 +23,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The WebDriver code points of the keys a case presses. */
 const KEYS = {
   Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", End: "\uE010", Home: "\uE011",
-  ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015",
+  ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", Escape: "\uE00C",
 };
 
 /** A BiDi value as the plain JavaScript value it stands for. */
@@ -129,8 +129,8 @@ class Page {
   /** A pointer event at [x], [y] of the page's viewport: "move", "down" or "up" of [button], "left" or "middle". */
   async pointer(type, x, y, button = "left") {
     const actions = [{ type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }];
-    if (type === "down") actions.push({ type: "pointerDown", button: button === "middle" ? 1 : 0 });
-    if (type === "up") actions.push({ type: "pointerUp", button: button === "middle" ? 1 : 0 });
+    if (type === "down") actions.push({ type: "pointerDown", button: { left: 0, middle: 1, right: 2 }[button] });
+    if (type === "up") actions.push({ type: "pointerUp", button: { left: 0, middle: 1, right: 2 }[button] });
     await this.send("input.performActions", { context: this.id, actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
   }
 

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../web/browser_menu.dart' show NoBrowserMenu;
 import 'count_pill.dart';
 import 'focus_ring.dart';
 import 'shell_words.dart';
@@ -1117,7 +1118,7 @@ class _TabViewState extends State<_TabView> {
           PointerDeviceKind.invertedStylus,
         },
         onLongPressStart: (at) => menu(at.globalPosition),
-        child: view,
+        child: NoBrowserMenu(child: view),
       );
     }
     return Semantics(

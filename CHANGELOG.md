@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `AppLink` (`package:caney/links.dart`): opens here by a press, aside by the middle button or Ctrl, with a menu that has its address to copy; `pageLink` gives a route's whole address.
 - `SettingsGroup`, `SettingsRow` and `SettingsSwitch`: settings in cards, the control at the end of its row or under its words where the row is narrow.
 - `EmptyState`: what a place says while it has nothing to show, or could not read it.
 - `QrPicture` (`package:caney/qr.dart`), a QR code in whole pixels of the screen, which needs the `qr` package.
@@ -295,6 +296,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On the web a right click on a tab opened the browser's own menu beside the app's. `tool/browser_test/tabs.mjs` runs the strip in Chrome, Edge and Firefox.
 - `ShellFrame.of` threw in the phone's More and in a panel's window, and `ShellNotices.of` in a shell dialog; the command palette had English words under an app's own `ShellWordsScope`.
 - A dialog's sheet pulled down stayed low when the app asked first and the person kept it.
 - `ShellLayout` could write a nearly empty text over the one remembered, when its read failed or it was disposed while reading.

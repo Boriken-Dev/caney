@@ -1,7 +1,7 @@
 # caney: API header
 
 The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell, files and links from any window, a player's picture in any window and a link between two running instances, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/command_line.dart` (a command to copy alone), `package:caney/qr.dart` (a QR code alone), `package:caney/notify.dart` (notices alone), `package:caney/playback.dart` (a player's picture alone), `package:caney/instance_link.dart` (a link between two instances alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/command_line.dart` (a command to copy alone), `package:caney/qr.dart` (a QR code alone), `package:caney/links.dart` (links alone), `package:caney/notify.dart` (notices alone), `package:caney/playback.dart` (a player's picture alone), `package:caney/instance_link.dart` (a link between two instances alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -462,6 +462,25 @@ class ShellMenuItem {
   `FlutterError.reportError`). An answer to a press that is over is dropped. An entry runs in the click itself, so it may open a window, a tab or a file chooser; Flutter's own `MenuItemButton`
   runs a frame later. The keyboard goes back to where it was as the menu opened, unless the entry moves it.
 - In a panel: `ShellPanel(header: (context, controls) => TabStrip(..., trailing: [controls]))`.
+
+### Links
+
+```dart
+class AppLink extends StatefulWidget {   // package:caney/links.dart
+  const AppLink({required VoidCallback onOpen, Uri? address, VoidCallback? onOpenAside, ShellMenuItems? menu, String? label, BorderRadius? borderRadius,
+      FocusNode? focusNode, required Widget child});
+}
+Uri? pageLink(String route);   // package:caney/web.dart: the whole address of a route of this app; null off the web, and where the app turned addresses off
+```
+
+- A press or Enter calls `onOpen`; the middle button, or either with Ctrl (Cmd on a Mac), opens it aside: `onOpenAside` (a window of the app, for one), else a new tab at `address`. The right button, a
+  held finger and the menu key open a menu with both, the address to copy, and the app's own `menu`. With neither `address` nor `onOpenAside` every press opens it here.
+- Buttons inside keep their presses. A screen reader hears one link, by its words or `label`. The copy is told in the window's `ShellNotices`, where there is one; one that failed says the address.
+- `address` is not put on the page as an `href`, which a screen reader's click would follow beside `onOpen`: the browser shows no address on hover.
+- On the web the browser's own menu stays away from a tab's and a link's; elsewhere on the page it is as the app has it.
+- Measured with `tool/browser_test/tabs.mjs` (the test app opened with `?tabs`; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless on Windows, where the browser asks for its menu as the button
+  is let go: the right button on a tab and a link, a window from a tab's menu, a tab dragged and one closed by the middle button, a link in a new tab at its route. Not measured: macOS and Linux, where it
+  is asked for as the button goes down.
 
 ### Splits and the side pane
 

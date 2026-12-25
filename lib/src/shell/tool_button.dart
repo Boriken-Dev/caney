@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../web/browser_menu.dart' show holdBrowserMenu;
 import 'focus_ring.dart';
 import 'shell_words.dart';
 
@@ -263,6 +264,8 @@ class MenuAtState extends State<MenuAt> {
         ),
       );
     }
+    // The menu key brings the browser's own menu as the right button does.
+    holdBrowserMenu(context);
     _before = FocusManager.instance.primaryFocus;
     _menu.open(position: position);
   }
