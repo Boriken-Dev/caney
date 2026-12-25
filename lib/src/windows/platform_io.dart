@@ -6,13 +6,14 @@ import '../files/linux_gtk.dart' show LinuxGtkCalls;
 import 'app_windows.dart';
 import 'seam.dart';
 import 'window_fullscreen.dart';
+import 'window_places.dart';
 
 // What a platform with `dart:io` does: windows of its own engine on the desktop, none elsewhere.
 
 /// The windows a stock runner's app opens: native ones on Windows and Linux when Flutter's windowing is on, else none.
-AppWindows createAppWindows() {
+AppWindows createAppWindows([WindowPlaces? places]) {
   return nativeWindows && opensBesideStockView(Platform.operatingSystem)
-      ? FlutterWindows()
+      ? FlutterWindows(places)
       : InlineWindows();
 }
 

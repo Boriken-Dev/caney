@@ -43,10 +43,15 @@ abstract interface class AppWindowHandle {
 }
 
 abstract final class WindowsHost {
-  static Widget wrap(Widget app, {AppWindows? windows});
-  static void run(Widget app, {MainWindow? mainWindow});
+  static Widget wrap(Widget app, {AppWindows? windows, WindowPlaces? places});   // places: not beside windows of the app's own
+  static void run(Widget app, {MainWindow? mainWindow, WindowPlaces? places});
 }
 class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed}); }
+
+final class WindowPlaces {                          // remembers the windows' size and place; see "Size and place"
+  WindowPlaces(LayoutStore store, {void Function(Object error, StackTrace stack)? onError});
+  Future<void> load();                               // to wait for before run, with a store that is not a SyncLayoutStore
+}
 
 class CloseGuard extends StatefulWidget {          // asks before the window it is drawn in closes
   const CloseGuard({required bool Function() holds, required Future<bool> Function(BuildContext context) ask, required Widget child});
@@ -85,7 +90,7 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   - In a browser a page may only have the browser ask, in the browser's words: `ask` is not called there, `holds` is asked for the window, and for the page of every window (they go with it). A browser asks only for a
     page the person has used, and a phone's may not ask at all. The page listens for it only while a guard is there.
   - With `wrap`, Windows asks for the runner's window only when it is the last one open: an app that keeps others open beside it makes its main window with `run(mainWindow:)`.
-  - Measured on Windows 11 (Arm64) with `tool/desktop_test/close.ps1`: WM_CLOSE posted to a second window and to the main one, the runner's and one made in Dart: 7 points each. Not measured: Linux, macOS (Cmd+Q).
+  - Measured on Windows 11 (Arm64) with `tool/desktop_test/close.ps1`: WM_CLOSE posted to a second window and to the main one, the runner's and one made in Dart: 7 points each. On Linux only that a window nothing guards closes (`check_linux.sh --only places`). Not measured: a guard on Linux, macOS (Cmd+Q).
 - On macOS `wrap` offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the
   runner made none before Dart ran, and throws otherwise. An app with windows there has Flutter's engine-only runner (a
   `FlutterEngine` run from `applicationDidFinishLaunching`, no `MainFlutterWindow`, as `tool/desktop_test/app/macos/Runner` and
@@ -101,6 +106,39 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   `tool/desktop_test/app/linux/runner/my_application.cc` does). Not tried: an X server with a graphics card. On Wayland two windows run.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see `lib/src/files/AGENTS.md`.
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
+
+### Size and place
+
+```dart
+void main() => WindowsHost.run(
+  const MyApp(),
+  mainWindow: const MainWindow(size: Size(1280, 800), title: 'My app'),
+  places: WindowPlaces(fileLayoutStore('$folder/windows.json')),   // a page: browserLayoutStore('windows'), from package:caney/web.dart
+);
+```
+
+- Nothing is remembered without a `WindowPlaces`, and it writes to its store alone. Give it a store of its own, not `ShellLayout`'s: each keeps one text.
+  `LayoutStore`, `SyncLayoutStore`, `MemoryLayoutStore` and `fileLayoutStore` are in `windows.dart` too.
+- The main window made in Dart has a place of its own, and opened windows have one for each `WindowRequest.kind`: windows to be told apart (one a computer, say) need kinds of their own.
+  64 kinds are kept, the ones used last. While one of a kind is open, another of it opens in the size alone. A tab has none, and the main window of a stock runner (`wrap`, or `run` with no
+  `mainWindow`) is the runner's.
+- The size asked for stands until the window is changed, so an app may ask for another in a later version. A change is written half a second after the last one, and as the window closes;
+  the app does not end by its main window's closing or `Cmd+Q` before it is written (2 seconds at most). A window that is maximised keeps the size and place it goes back to; one that is
+  minimised or full screen keeps what it had, and opens plain.
+- A window opens where it was while its top can be taken hold of on some display. Otherwise (a display taken away, a title bar out of reach) it is moved whole into the work area of the nearest one, no
+  larger than that; what was kept stays, so it is back in its place when the display is. The size is in logical pixels, whatever the scale of the display.
+- A store that fails is told to `onError` and nothing is thrown; a text that could not be read is asked for again before anything is written over it, and one that is no such text counts as none.
+
+| | Size | Maximised | Place |
+| --- | --- | --- | --- |
+| Windows (over stand-ins alone, not run) | yes | yes, once the first frame is shown | yes |
+| Linux, X11 | yes | yes | yes |
+| Linux, Wayland | yes | yes (not run) | no: Wayland tells no program where its windows are |
+| macOS (not run) | yes | yes | no: not asked for, macOS opens it where it likes |
+| A browser's pop-up | yes | no: a page is not told | no |
+
+- On Windows Flutter tells an app of a size and of the focus, not of a move: a move alone is kept with the next of those, or as the window closes. An app that is killed loses it.
+- What was run and what was not: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEASURED.md`, "Size and place".
 
 ### The page's address
 

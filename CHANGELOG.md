@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `tool/benchmark/shell.dart`: counts builds and times frames of a shell with a long list.
 - `ShellRoutes`: the section and the item of a shell in the address, over `MaterialApp.router`.
 - `fileLayoutStore`: a `SyncLayoutStore` over a file.
+- `WindowPlaces`, for `WindowsHost.run` and `wrap`: the main window made in Dart and the opened windows open again in the size they were left in, maximised, and where the system tells it
+  (Windows, X11) in the same place, or in sight when that display is gone. Kept through a `LayoutStore` of the app's.
 - `package:caney/input.dart` (also in `caney.dart`), for a view of another computer: `SystemKeysArea`, inside which Alt+Tab, the Windows key and the like go to the
   app while it has the focus, with `systemKeys` saying whether they do and Ctrl+Alt+Shift+Escape always giving them back; `PointerPictureArea`, whose pointer is a picture of the
   app's; and `PointerLockArea`, which locks the pointer and tells its motion. `SystemKeysArea.askAgain` is for a button that gives the keys again, and `TestInput` of `testing.dart` plays

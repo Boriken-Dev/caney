@@ -176,6 +176,14 @@ final _HandleOfView? _topLevelOf = () {
 }();
 typedef _HandleOfView = _Handle Function(int engine, int view);
 
+/// The top-level window the view [viewId] is drawn in; 0 when it has none.
+int topLevelWindowOf(int viewId) {
+  final engine = PlatformDispatcher.instance.engineId;
+  final topLevelOf = _topLevelOf;
+  if (engine == null || topLevelOf == null) return 0;
+  return topLevelOf(engine, viewId).address;
+}
+
 const _oleTargetProperty = 'OleDropTargetInterface';
 const _sOk = 0;
 const _eNoInterface = 0x80004002 - 0x100000000;
@@ -677,12 +685,7 @@ final class Win32DropSystem implements DropSystem {
   }
 
   @override
-  int windowOf(int viewId) {
-    final engine = PlatformDispatcher.instance.engineId;
-    final topLevelOf = _topLevelOf;
-    if (engine == null || topLevelOf == null) return 0;
-    return topLevelOf(engine, viewId).address;
-  }
+  int windowOf(int viewId) => topLevelWindowOf(viewId);
 
   @override
   bool onWindowThread(int window) =>

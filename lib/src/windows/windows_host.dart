@@ -5,6 +5,7 @@ import 'platform_io.dart'
     if (dart.library.js_interop) 'platform_web.dart'
     as platform;
 import 'seam.dart' show managedWindowsRoot;
+import 'window_places.dart';
 
 /// A main window the app makes itself, as Outer Office does: Flutter's `WindowManager` draws it and the app's other windows
 /// from one registry, and the stock runner makes no view of its own.
@@ -23,14 +24,24 @@ class MainWindow {
 abstract final class WindowsHost {
   /// [app] with [AppWindows] for the widgets below, and the place the windows are drawn, for an app on the stock runner: its
   /// one view is the main window. [windows] defaults to what the platform opens; the host disposes the windows it made.
-  static Widget wrap(Widget app, {AppWindows? windows}) =>
-      _WindowsHost(windows: windows, child: app);
+  ///
+  /// [places] remembers the windows it opens; the main window is the runner's own business. It is for the platform's windows, not for
+  /// [windows] of the app's.
+  static Widget wrap(Widget app, {AppWindows? windows, WindowPlaces? places}) {
+    assert(
+      windows == null || places == null,
+      'places is for the platform\'s windows',
+    );
+    return _WindowsHost(windows: windows, places: places, child: app);
+  }
 
   /// Starts [app] with its windows: the engine's one view is the main window, or [mainWindow] is one the app makes.
   ///
   /// In a browser started in multi-view mode (`tool/web/caney_bootstrap.js`) the page's own view is added by the bootstrap and
   /// drawn with `runWidget`, and every other window is another view of the running app; elsewhere the page is one view.
-  static void run(Widget app, {MainWindow? mainWindow}) {
+  ///
+  /// [places] remembers the size and place of [mainWindow] and of the windows opened.
+  static void run(Widget app, {MainWindow? mainWindow, WindowPlaces? places}) {
     WidgetsFlutterBinding.ensureInitialized();
     if (mainWindow != null && platform.nativeWindows) {
       runWidget(
@@ -38,19 +49,25 @@ abstract final class WindowsHost {
           size: mainWindow.size,
           title: mainWindow.title,
           onMainClosed: mainWindow.onClosed,
+          places: places,
           builder: (context, windows) => app,
         ),
       );
       return;
     }
-    platform.startApp(wrap(app));
+    platform.startApp(wrap(app, places: places));
   }
 }
 
 final class _WindowsHost extends StatefulWidget {
-  const _WindowsHost({required this.windows, required this.child});
+  const _WindowsHost({
+    required this.windows,
+    required this.places,
+    required this.child,
+  });
 
   final AppWindows? windows;
+  final WindowPlaces? places;
   final Widget child;
 
   @override
@@ -71,7 +88,7 @@ final class _WindowsHostState extends State<_WindowsHost> {
 
   void _make() {
     _owned = widget.windows == null;
-    _windows = widget.windows ?? platform.createAppWindows();
+    _windows = widget.windows ?? platform.createAppWindows(widget.places);
   }
 
   @override

@@ -16,7 +16,7 @@ This file is the index. Each part has a file of its own with every signature, de
 
 | Import `package:caney/` | What it gives | Read |
 | --- | --- | --- |
-| `windows.dart` | `WindowsHost`, `AppWindows`, `WindowRequest`, `AppWindowHandle`, `MainWindow`, `WindowFullscreen`, `CloseGuard`, `pageRouteInformationProvider` | `lib/src/windows/AGENTS.md` |
+| `windows.dart` | `WindowsHost`, `AppWindows`, `WindowRequest`, `AppWindowHandle`, `MainWindow`, `WindowPlaces`, `WindowFullscreen`, `CloseGuard`, `pageRouteInformationProvider` | `lib/src/windows/AGENTS.md` |
 | `web.dart` | `servedBase`, `viewDocument`, `pageLink`, `browserLayoutStore`; how a browser page starts with windows (`caneyStart`) | `lib/src/windows/AGENTS.md`, "The web" |
 | (files copied to the app's `web/`) | the first paint, the splash, the engine's files, the content security policy: `dart run caney:web` | `tool/web/AGENTS.md` |
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |

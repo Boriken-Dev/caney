@@ -9,6 +9,7 @@ import 'seam.dart';
 import 'web_fallback.dart';
 import 'web_views.dart';
 import 'window_fullscreen.dart';
+import 'window_places.dart';
 
 // What a browser does: windows that are views of the running app when the page started in multi-view mode and Flutter's windowing
 // is on, else inline.
@@ -16,7 +17,7 @@ import 'window_fullscreen.dart';
 BrowserViewWindows? _factory;
 
 /// The windows this page opens.
-AppWindows createAppWindows() {
+AppWindows createAppWindows([WindowPlaces? places]) {
   // Before a window's shims hold the page's own `focus` and `blur` back from later listeners.
   pageAttention;
   // From the start, so that the app's other tabs know of this one whatever it reads itself.
@@ -29,7 +30,7 @@ AppWindows createAppWindows() {
   );
   if (fallback == null) {
     installWebWindowingOwner(factory!);
-    return FlutterWindows();
+    return FlutterWindows(places);
   }
   return InlineWindows(webFallback: fallback);
 }
