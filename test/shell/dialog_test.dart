@@ -326,9 +326,11 @@ void main() {
     'the dialog itself is named, by its title as it changes or by the label',
     (tester) async {
       final handle = tester.ensureSemantics();
+      // Not in a browser there, which names it as on every other system.
       final apple =
-          debugDefaultTargetPlatformOverride == TargetPlatform.iOS ||
-          debugDefaultTargetPlatformOverride == TargetPlatform.macOS;
+          !kIsWeb &&
+          (debugDefaultTargetPlatformOverride == TargetPlatform.iOS ||
+              debugDefaultTargetPlatformOverride == TargetPlatform.macOS);
       Matcher named(String label) => isSemantics(
         label: apple ? '' : label,
         role: SemanticsRole.dialog,
