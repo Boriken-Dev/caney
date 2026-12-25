@@ -1644,6 +1644,7 @@ final class CallFailure; final class StateCodec<S, U>; final class StatePublishe
 - `WebWindowingOwner(ViewWindowFactory)` is Flutter's `WindowingOwner` for a browser: `WindowController` opens a pop-up (or a tab)
   and adds a view to it, a dialog, popup or tooltip controller throws `UnsupportedError`. `WindowsHost` installs it; do not.
   `ViewWindowFactory.open` returns null when the browser blocked the window and the owner throws `WindowBlockedException`.
+- A pop-up is named `caney-window-<random>-<n>`: the random part is made once for the page (`Random.secure`), so a page that another page opened cannot guess a name and be handed a window by `window.open`. The shims let go of a window when it closes.
 - Shims in a pop-up view (`web_views.dart`): keys re-dispatched on the opener's window (Tab is always prevented in the pop-up, a
   key the framework handled is prevented whenever the engine cancels the copy, which is a microtask after the dispatch; every other
   key keeps the browser's behaviour, so a text field's paste key pastes natively and an app that reads the clipboard for it pastes once),

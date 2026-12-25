@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../files/listen_web.dart' show guardDocument;
 import 'attention_web.dart';
+import 'popup_names.dart';
 import 'view_backend.dart';
 
 // Browser windows that are views of the running app. The page's engine runs in multi-view mode (tool/web/caney_bootstrap.js).
@@ -127,6 +128,25 @@ final class Shims {
   web.Document? _focused;
 
   Iterable<web.Window> get _live => _popups.where((popup) => !popup.closed);
+
+  /// How many windows are answered for.
+  @visibleForTesting
+  int get attached => _popups.length;
+
+  /// Stops answering for [popup], which has gone: nothing of it is kept.
+  void detach(web.Window popup) {
+    final at = _popups.indexWhere((each) => sameObject(each, popup));
+    if (at < 0) return;
+    _popups.removeAt(at);
+    // The document of a window that went may not be there to compare: the focus is then nobody's, as it is after a close.
+    final document = _focused;
+    if (document == null) return;
+    try {
+      if (sameObject(document, popup.document)) _focused = null;
+    } on Object {
+      _focused = null;
+    }
+  }
 
   /// Starts answering for [popup], whose document the engine has not seen yet.
   void attach(web.Window popup) {
@@ -812,6 +832,9 @@ final class _BrowserWindow implements ViewWindowBackend {
   }
 }
 
+/// One for the page, whatever number of factories it makes.
+final _names = PopupNames();
+
 /// Opens browser windows that hold a view of the running app: the factory a [WebWindowingOwner] opens its windows with.
 final class BrowserViewWindows implements ViewWindowFactory {
   /// Windows over the page's engine, whose `FlutterApp` handle (`addView`, `removeView`) the bootstrap keeps once the app's `main`
@@ -836,8 +859,6 @@ final class BrowserViewWindows implements ViewWindowFactory {
   final _open = <_BrowserWindow>[];
   late final _shims = Shims();
   final _ratio = WindowRatio.install();
-  var _next = 0;
-
   @override
   ViewWindowBackend? open(ViewWindowSpec spec) {
     final app = webFlutterApp;
@@ -847,7 +868,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
         ? ''
         : 'popup=yes,width=${spec.size.width.round()},height=${spec.size.height.round()}';
     final shims = _shims;
-    final popup = web.window.open('', 'caney-window-${_next++}', features);
+    final popup = web.window.open('', _names.next(), features);
     // A blocker may hand back a window it has already closed.
     if (popup == null || popup.closed) return null;
     final document = popup.document;
@@ -884,6 +905,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
   void _release(_BrowserWindow window) {
     if (!_open.remove(window)) return;
     _ratio?.detach(window.popup);
+    _shims.detach(window.popup);
     unawaited(
       WidgetsBinding.instance.endOfFrame.then(
         (_) => webFlutterApp?.callMethod('removeView'.toJS, window.viewId.toJS),
