@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:caney/caney.dart';
 import 'package:caney/src/windows/attention_io.dart';
 import 'package:caney/src/windows/session_lock.dart';
 import 'package:flutter/widgets.dart';
@@ -10,9 +9,9 @@ void main() {
   testWidgets(
     'attended follows the app going to the back and coming to the front, and tells each change once',
     (tester) async {
-      final windows = InlineWindows();
-      addTearDown(windows.dispose);
-      final attended = windows.attended;
+      // Not the machine's own session, which may be locked as the test runs.
+      final attended = LifecycleAttention(_Lock());
+      addTearDown(attended.dispose);
       expect(attended.value, isTrue);
       final told = <bool>[];
       void listen() => told.add(attended.value);
