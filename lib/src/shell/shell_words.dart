@@ -109,7 +109,30 @@ class ShellWords {
   String sortedBy(String label, {required bool ascending}) =>
       '$label, sorted ${ascending ? 'ascending' : 'descending'}';
 
-  /// The panel's menu of placements.
+  /// Where a tab is among [count], and what is said once it was moved there.
+  String tabPlace(int place, int count) => 'tab $place of $count';
+  String tabMoved(String label, int place, int count) =>
+      '$label, moved to $place of $count';
+
+  /// The button of the [count] tabs there is no room for, and the one that adds a tab.
+  String tabsMore(int count) => count == 1 ? '1 more tab' : '$count more tabs';
+  String get tabAdd => 'New tab';
+
+  /// A tab's menu, and the field its name is typed in.
+  String get tabRename => 'Rename';
+  String get tabClose => 'Close';
+  String tabMove({required bool right}) => right ? 'Move right' : 'Move left';
+  String get tabName => 'Name';
+
+  /// A menu whose entries are on their way, did not come, or are none.
+  String get menuLoading => 'Loading…';
+  String get menuFailed => 'This could not be loaded';
+  String get menuEmpty => 'Nothing here';
+
+  /// The panel's menu: the app's entries, a window of its own and the placements.
+  String get panelMenu => 'More';
+
+  /// The panel's menu of placements alone.
   String get panelPlace => 'Place the panel';
 
   /// A placement in that menu; null is the one the window's width decides.
@@ -131,10 +154,15 @@ class ShellWords {
 }
 
 /// Gives the widgets below it [words].
-class ShellWordsScope extends InheritedWidget {
+class ShellWordsScope extends InheritedTheme {
   const ShellWordsScope({super.key, required this.words, required super.child});
 
   final ShellWords words;
+
+  // An InheritedTheme, so that dialogs, sheets and menus of the app's navigator have it too.
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      ShellWordsScope(words: words, child: child);
 
   @override
   bool updateShouldNotify(ShellWordsScope oldWidget) =>

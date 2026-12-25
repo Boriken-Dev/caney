@@ -205,17 +205,42 @@ void main() {
       );
     }
 
-    testWidgets('are all there unless told otherwise', (tester) async {
-      await show(tester, null);
-      for (final tip in [
-        _words.panelWindow,
-        _words.panelPlace,
-        _words.panelFocus,
-        _words.panelClose,
-      ]) {
-        expect(_tip(tip), findsOneWidget);
-      }
-    });
+    testWidgets(
+      'are a menu, fill and close unless told otherwise; the menu has '
+      'the window and the placements',
+      (tester) async {
+        await show(tester, null);
+        for (final tip in [
+          _words.panelMenu,
+          _words.panelFocus,
+          _words.panelClose,
+        ]) {
+          expect(_tip(tip), findsOneWidget);
+        }
+        expect(_tip(_words.panelWindow), findsNothing);
+        await openPanelMenu(tester);
+        expect(panelWindowEntry, findsOneWidget);
+        for (final each in [null, PanelPlacement.side, PanelPlacement.sheet]) {
+          expect(find.text(_words.panelPlacement(each)), findsOneWidget);
+        }
+      },
+    );
+
+    testWidgets(
+      'of the window and of the placements are there when asked for',
+      (tester) async {
+        await show(
+          tester,
+          (_, _) => const LayoutControls(
+            slot: PanelSlot.right,
+            buttons: {LayoutButton.window, LayoutButton.place},
+          ),
+        );
+        expect(_tip(_words.panelWindow), findsOneWidget);
+        expect(_tip(_words.panelPlace), findsOneWidget);
+        expect(_tip(_words.panelMenu), findsNothing);
+      },
+    );
 
     testWidgets('are those the app names, with the keys it bound', (
       tester,

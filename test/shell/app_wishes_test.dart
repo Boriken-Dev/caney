@@ -77,7 +77,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(_words.panelWindow));
+      await panelToWindow(tester);
       await tester.pumpAndSettle();
       ShellNotices.of(
         tester.element(find.byKey(const ValueKey('right button'))),
@@ -262,7 +262,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(_words.panelWindow));
+    await panelToWindow(tester);
     await tester.pumpAndSettle();
     final window = find.byKey(ValueKey('window ${windows.windows.single.id}'));
     expect(

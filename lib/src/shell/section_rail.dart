@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'count_pill.dart';
 import 'focus_ring.dart';
 import 'reveal.dart';
 import 'section.dart';
@@ -327,7 +328,7 @@ class _Entry extends StatelessWidget {
           ),
           child: section.symbol ?? Icon(section.icon),
         );
-        final pill = count > 0 ? _Pill(count) : null;
+        final pill = count > 0 ? CountPill(count) : null;
         final Widget content = labelled
             ? ConstrainedBox(
                 constraints: BoxConstraints(minHeight: look.rowHeight),
@@ -503,33 +504,3 @@ BorderRadiusGeometry? _radiusOf(Decoration? decoration) => switch (decoration) {
     borderRadius,
   _ => null,
 };
-
-class _Pill extends StatelessWidget {
-  const _Pill(this.count);
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = LookTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.accent,
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        child: Text(
-          count > 99 ? '99+' : '$count',
-          maxLines: 1,
-          style: TextStyle(
-            color: tokens.onAccent,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            height: 1.2,
-          ),
-        ),
-      ),
-    );
-  }
-}

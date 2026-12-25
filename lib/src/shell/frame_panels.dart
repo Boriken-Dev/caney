@@ -12,6 +12,8 @@ import 'moved.dart';
 import 'notices.dart';
 import 'panels.dart';
 import 'shell_words.dart';
+import 'tab_strip.dart';
+import 'tool_button.dart';
 
 /// A panel as the frame draws it: its title and [controls] over its body, which [bodyKey] keeps
 /// between placements.
@@ -78,9 +80,9 @@ class PanelHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 44),
+    constraints: BoxConstraints(minHeight: TabStrip.heightOf(context)),
     child: Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 4, 2),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 4, 0),
       child: Row(
         children: [
           Expanded(
@@ -213,6 +215,7 @@ class PanelWindow extends StatefulWidget {
     required this.app,
     required this.changes,
     required this.wrap,
+    required this.carry,
     required this.notices,
     required this.bodyKey,
     required this.onBack,
@@ -224,6 +227,9 @@ class PanelWindow extends StatefulWidget {
 
   /// The app's own widgets to put around the window's content, given [app].
   final Widget Function(BuildContext app, Widget child)? Function() wrap;
+
+  /// Puts what `ShellFrame.of` finds around the window's content.
+  final Widget Function(Widget child) carry;
 
   /// The frame's notices, whose times the window's own queue keeps.
   final ShellNotices Function() notices;
@@ -304,13 +310,13 @@ class _PanelWindowState extends State<PanelWindow> {
     // direction come from the frame, and the text editing keys and a navigator are its own.
     return Localizations.override(
       context: app,
-      child: ShellWordsScope(
-        words: words,
-        child: ShellNoticesScope(
+      child: InheritedTheme.captureAll(
+        app,
+        ShellNoticesScope(
           notices: _notices,
           child: Directionality(
             textDirection: Directionality.of(app),
-            child: InheritedTheme.captureAll(app, content),
+            child: widget.carry(content),
           ),
         ),
       ),
@@ -331,12 +337,21 @@ class _PanelWindowState extends State<PanelWindow> {
           children: [
             PanelBar(
               panel: panel,
-              controls: IconButton(
-                tooltip: words.panelBack,
-                visualDensity: VisualDensity.compact,
-                color: tokens.muted,
-                icon: const Icon(Icons.input, size: 18),
-                onPressed: widget.onBack,
+              controls: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (panel.menu case final items?)
+                    ToolMenu(
+                      icon: Icons.more_horiz,
+                      tooltip: words.panelMenu,
+                      items: items,
+                    ),
+                  ToolButton(
+                    icon: Icons.input,
+                    tooltip: words.panelBack,
+                    onPressed: widget.onBack,
+                  ),
+                ],
               ),
             ),
             Divider(height: 1, color: tokens.border),

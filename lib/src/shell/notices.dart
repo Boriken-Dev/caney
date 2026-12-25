@@ -175,7 +175,7 @@ class ShellNotices extends ChangeNotifier {
 }
 
 /// Gives the widgets of one window its queue of notices, which [ShellNotices.of] finds.
-class ShellNoticesScope extends InheritedWidget {
+class ShellNoticesScope extends InheritedTheme {
   const ShellNoticesScope({
     super.key,
     required this.notices,
@@ -183,6 +183,11 @@ class ShellNoticesScope extends InheritedWidget {
   });
 
   final ShellNotices notices;
+
+  // An InheritedTheme, so that dialogs, sheets and menus of the app's navigator have it too.
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      ShellNoticesScope(notices: notices, child: child);
 
   @override
   bool updateShouldNotify(ShellNoticesScope oldWidget) =>

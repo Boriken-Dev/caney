@@ -246,3 +246,19 @@ class CountingStore implements LayoutStore {
 /// The form the frame says it draws.
 ShellForm formOf(WidgetTester tester) =>
     ShellFrame.of(tester.element(find.byType(Counter).first)).form;
+
+/// Opens the panel's menu.
+Future<void> openPanelMenu(WidgetTester tester) async {
+  await tester.tap(find.byTooltip(const ShellWords().panelMenu));
+  await tester.pumpAndSettle();
+}
+
+/// The entry of the panel's menu, once open, that sends it out to a window.
+Finder get panelWindowEntry =>
+    find.widgetWithText(TextButton, const ShellWords().panelWindow);
+
+/// Sends the panel out to a window by its menu.
+Future<void> panelToWindow(WidgetTester tester) async {
+  await openPanelMenu(tester);
+  await tester.tap(panelWindowEntry);
+}

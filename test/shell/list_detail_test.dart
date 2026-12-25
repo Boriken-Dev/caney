@@ -119,7 +119,7 @@ void main() {
     _key.currentState!.choose(20);
     await tester.pumpAndSettle();
     expect(find.text('beside'), findsOneWidget);
-    expect(tester.getSize(find.byType(ListView)).width, 1000 - 480 - 9);
+    expect(tester.getSize(find.byType(ListView)).width, 1000 - 480 - 1);
     await tester.enterText(find.byType(TextField), 'half an answer');
 
     setSize(tester, 500);

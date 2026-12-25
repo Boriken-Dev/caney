@@ -101,9 +101,13 @@ try {
   // tell one letter from another and the caret goes to the start.
   const holds = (text, typed) => text?.length === typed.join("").length && typed.every((word) => text.includes(word));
 
-  // Sends the panel out from the page's own button, in the click; returns the window's page and its view.
+  // Sends the panel out by its menu in the page; returns the window's page and its view.
   async function sendOut() {
-    const out = await waitFor("the panel's button that sends it out", () => button(words.out, mainView));
+    const menu = await waitFor("the panel's menu", () => button(words.menu, mainView));
+    await clickAt(opener, menu.rect);
+    await waitFor("the menu to open", () => button(words.out, mainView));
+    await sleep(400); // it grows as it opens
+    const out = await button(words.out, mainView);
     const before = await pageIds();
     await clickAt(opener, out.rect);
     const id = await waitFor("the window", async () => (await newPages(before))[0]?.id);
@@ -116,11 +120,11 @@ try {
     return { id, page, view };
   }
 
-  await check("the frame draws the panel beside the main view, with its field and the button that sends it out", async () => {
+  await check("the frame draws the panel beside the main view, with its field and its menu", async () => {
     const now = await state();
     expect(now.placement === "side", `placement ${now.placement}`);
     expect(now.fields[mainView]?.rect, `no field in the page's view: ${JSON.stringify(now.fields)}`);
-    expect(await button(words.out, mainView), "no button to send the panel out");
+    expect(await button(words.menu, mainView), "no menu on the panel");
   });
 
   await check("typing in the panel's field beside the main view", async () => {
@@ -131,7 +135,7 @@ try {
   });
 
   let out;
-  await check("the button sends the panel out to a window in the click: the window draws it, the page gives its room back", async () => {
+  await check("an entry of the panel's menu sends it out to a window, for the click: the window draws it, the page gives its room back", async () => {
     out = await sendOut();
     const now = await state();
     expect(now.placement === "window", `placement ${now.placement}`);

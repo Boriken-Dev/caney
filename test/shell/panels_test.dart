@@ -229,16 +229,14 @@ void main() {
       final store = MemoryLayoutStore();
       final layout = _layout(store)..setPanelOpen(PanelSlot.right, true);
       await tester.pumpWidget(host(_frame(layout)));
-      await tester.tap(find.byTooltip(_words.panelPlace));
-      await tester.pumpAndSettle();
+      await openPanelMenu(tester);
       await tester.tap(find.text(_words.panelPlacement(PanelPlacement.sheet)));
       await tester.pumpAndSettle();
       expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.sheet);
       expect(_barrier(), findsOneWidget);
       await layout.flush();
       expect(store.kept, contains('sheet'));
-      await tester.tap(find.byTooltip(_words.panelPlace));
-      await tester.pumpAndSettle();
+      await openPanelMenu(tester);
       await tester.tap(find.text(_words.panelPlacement(null)));
       await tester.pumpAndSettle();
       expect(layout.panelPlacement(PanelSlot.right), isNull);
@@ -551,7 +549,7 @@ void main() {
         await tester.pumpWidget(host(_frame(layout), windows: windows));
         await tester.pumpAndSettle();
         final before = _rectOf(tester, 'right');
-        await tester.tap(find.byTooltip(_words.panelWindow));
+        await panelToWindow(tester);
         await tester.pumpAndSettle();
         expect(windows.asked, 1);
         expect(layout.panelPlacement(PanelSlot.right), isNull);
@@ -607,7 +605,7 @@ void main() {
         final layout = _layout()..setPanelOpen(PanelSlot.right, true);
         await tester.pumpWidget(host(_frame(layout), windows: windows));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip(_words.panelWindow));
+        await panelToWindow(tester);
         await tester.pumpAndSettle();
         expect(
           find.text(_words.windowRefused(WindowRefusal.unavailable)),
@@ -628,7 +626,7 @@ void main() {
         await tester.pumpAndSettle();
         final mainBefore = _rectOf(tester, 'a');
         final inFrame = counter(tester, 'right');
-        await tester.tap(find.byTooltip(_words.panelWindow));
+        await panelToWindow(tester);
         expect(windows.asked, 1, reason: 'opened in the click, before a frame');
         await tester.pumpAndSettle();
         final window = windows.windows.single;
@@ -678,7 +676,7 @@ void main() {
         expect(counter(tester, 'right'), same(inFrame));
         expect(_rectOf(tester, 'a'), mainBefore);
 
-        await tester.tap(find.byTooltip(_words.panelWindow));
+        await panelToWindow(tester);
         await tester.pumpAndSettle();
         final again = windows.windows.single;
         await tester.tap(
@@ -691,7 +689,7 @@ void main() {
         expect(again.isClosed, isTrue);
         expect(layout.panelPlacement(PanelSlot.right), isNull);
 
-        await tester.tap(find.byTooltip(_words.panelWindow));
+        await panelToWindow(tester);
         await tester.pumpAndSettle();
         final third = windows.windows.single;
         layout.setPanelOpen(PanelSlot.right, false);
@@ -731,7 +729,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byTooltip(_words.panelWindow));
+      await panelToWindow(tester);
       await tester.pumpAndSettle();
       final inWindow = find.descendant(
         of: find.byKey(ValueKey('window ${windows.windows.single.id}')),
@@ -761,14 +759,17 @@ void main() {
         _rectOf(tester, 'right').left,
         greaterThan(_rectOf(tester, 'a').right),
       );
-      expect(find.byTooltip(_words.panelWindow), findsOneWidget);
+      await openPanelMenu(tester);
+      expect(panelWindowEntry, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(panelWindowEntry, findsNothing);
       expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.window);
       setSize(tester, 1000);
       await tester.pumpAndSettle();
       expect(_barrier(), findsOneWidget, reason: 'as the width decides');
       expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.window);
-      await tester.tap(find.byTooltip(_words.panelPlace));
-      await tester.pumpAndSettle();
+      await openPanelMenu(tester);
       await tester.tap(find.text(_words.panelPlacement(PanelPlacement.side)));
       await tester.pumpAndSettle();
       expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.side);
@@ -810,7 +811,7 @@ void main() {
         1300,
       );
       await tester.pumpWidget(frame(panel: true));
-      await tester.tap(find.byTooltip(_words.panelWindow));
+      await panelToWindow(tester);
       await tester.pumpAndSettle();
       expect(windows.windows, hasLength(1));
       await tester.pumpWidget(frame(panel: false));
@@ -825,7 +826,7 @@ void main() {
       addTearDown(windows.dispose);
       final layout = _layout()..setPanelOpen(PanelSlot.right, true);
       await tester.pumpWidget(hostWithWindows(_frame(layout), windows, 1300));
-      await tester.tap(find.byTooltip(_words.panelWindow));
+      await panelToWindow(tester);
       await tester.pumpAndSettle();
       await tester.pumpWidget(hostWithWindows(const SizedBox(), windows, 1300));
       await tester.pumpAndSettle();
@@ -837,8 +838,12 @@ void main() {
       setSize(tester, 1300);
       final layout = _layout()..setPanelOpen(PanelSlot.right, true);
       await tester.pumpWidget(host(_frame(layout)));
-      expect(find.byTooltip(_words.panelWindow), findsNothing);
-      expect(find.byTooltip(_words.panelPlace), findsOneWidget);
+      await openPanelMenu(tester);
+      expect(panelWindowEntry, findsNothing);
+      expect(
+        find.text(_words.panelPlacement(PanelPlacement.side)),
+        findsOneWidget,
+      );
     });
   });
 }

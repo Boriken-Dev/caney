@@ -31,23 +31,23 @@ import 'shell_words.dart';
   return (bar: order.take(count).toList(), rest: order.skip(count).toList());
 }
 
-/// Shows [rest] in a sheet, as a labelled rail with [head] and [foot]; choosing one closes it.
+/// Shows [rest] in a sheet, as a labelled rail with [head] and [foot]; choosing one closes it. [carry] puts what
+/// `ShellFrame.of` finds around it.
 void showMoreSheet(
   BuildContext context, {
   required List<AppSection> rest,
   required String? selected,
   required ValueChanged<String> onSelect,
+  required Widget Function(Widget child) carry,
   Widget? head,
   Widget? foot,
 }) {
-  final words = ShellWords.of(context);
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     backgroundColor: ShellLook.of(context).rail,
-    builder: (sheet) => ShellWordsScope(
-      words: words,
-      child: LayoutBuilder(
+    builder: (sheet) => carry(
+      LayoutBuilder(
         builder: (sheet, box) => withRailWidth(
           sheet,
           box.maxWidth,

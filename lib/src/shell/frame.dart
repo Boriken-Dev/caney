@@ -267,8 +267,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   // Takes the focus nothing else has at start, so that shortcuts bound above the frame work at once.
   final _rootNode = FocusNode(debugLabel: 'frame', skipTraversal: true);
   late final _routes = FocusingRoutes(_routesChanged);
-  // Tells the windows that panels went out to that the frame was built again.
-  final _windowChanges = ValueNotifier(0);
+  // Tells what is drawn elsewhere (a panel's window, a sheet, a dialog) that the frame was built again.
+  final _changes = ValueNotifier(0);
 
   ShellNotices? _ownNotices;
   ShellNotices get _notices =>
@@ -354,10 +354,21 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       window.close();
     }
     _ownNotices?.dispose();
-    _windowChanges.dispose();
+    _changes.dispose();
     _rootNode.dispose();
     super.dispose();
   }
+
+  /// [child], drawn elsewhere than in the frame, with what [ShellFrame.of] finds.
+  Widget _carry(Widget child) => ListenableBuilder(
+    listenable: _changes,
+    builder: (_, child) {
+      if (mounted) _carried = _said;
+      return _FrameScope(state: this, said: _carried, child: child!);
+    },
+    child: child,
+  );
+  Object _carried = 0;
 
   ShellLayout get _layout => widget.layout;
 
@@ -584,8 +595,9 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         builder: (_) => PanelWindow(
           panel: () => mounted ? _panelOf(id) : null,
           app: () => mounted ? context : null,
-          changes: _windowChanges,
+          changes: _changes,
           wrap: () => widget.wrapWindow,
+          carry: _carry,
           notices: () => _notices,
           bodyKey: () => _leaving.contains(id) ? null : _bodyKey(id),
           onBack: () => _out[id]?.close(),
@@ -613,7 +625,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!_leaving.remove(id) || !mounted) return;
       setState(() {});
-      _windowChanges.value++;
+      _changes.value++;
     });
     // With another section's panel of this slot out already, what was pinned before that one.
     _before[id] = pinned == PanelPlacement.window ? _beforeOf(slot) : pinned;
@@ -879,7 +891,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       ),
       panel: _panelOf(id)!,
       bodyKey: _bodyKey(id),
-      controls: LayoutControls(slot: slot),
+      controls: LayoutControls(slot: slot, items: _panelOf(id)!.menu),
     );
   }
 
@@ -955,19 +967,17 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   @override
   Widget build(BuildContext context) {
     // A panel's window takes these from the frame: read here so that a change builds the frame, and
-    // tell the windows after the frame (they are not below it, so not during its build).
+    // tell what is elsewhere after the frame (they are not below it, so not during its build).
     Theme.of(context);
     Directionality.of(context);
     ShellWords.of(context);
-    if (_out.isNotEmpty) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        for (final MapEntry(key: id, value: window) in [..._out.entries]) {
-          if (_gone(id)) window.close();
-        }
-        _windowChanges.value++;
-      });
-    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final MapEntry(key: id, value: window) in [..._out.entries]) {
+        if (_gone(id)) window.close();
+      }
+      _changes.value++;
+    });
     return _build(context);
   }
 
@@ -1005,22 +1015,25 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
           return _FrameScope(
             state: this,
             said: _said,
-            child: PopScope<Object?>(
-              canPop: !_drawerOpen && _overlaid.isEmpty && !_nestedCanPop,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) _back();
-              },
-              child: FocusTraversalGroup(
-                policy: OrderedTraversalPolicy(),
-                child: _AreaScope(
-                  area: _area,
-                  // A bar or a strip may grow without the frame being built.
-                  child: NotificationListener<SizeChangedLayoutNotification>(
-                    onNotification: (_) {
-                      _measureLater();
-                      return false;
-                    },
-                    child: _scaffoldFor(context),
+            child: _FrameCarrier(
+              state: this,
+              child: PopScope<Object?>(
+                canPop: !_drawerOpen && _overlaid.isEmpty && !_nestedCanPop,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) _back();
+                },
+                child: FocusTraversalGroup(
+                  policy: OrderedTraversalPolicy(),
+                  child: _AreaScope(
+                    area: _area,
+                    // A bar or a strip may grow without the frame being built.
+                    child: NotificationListener<SizeChangedLayoutNotification>(
+                      onNotification: (_) {
+                        _measureLater();
+                        return false;
+                      },
+                      child: _scaffoldFor(context),
+                    ),
                   ),
                 ),
               ),
@@ -1209,6 +1222,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
                 rest: rest,
                 selected: shown,
                 onSelect: select,
+                carry: _carry,
                 head: widget.railHead,
                 foot: widget.railFoot,
               )
@@ -1418,6 +1432,20 @@ class _UnderBar extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// Gives the dialogs, sheets and menus asked for in the frame, which the app's navigator draws, their
+/// [ShellFrame.of].
+class _FrameCarrier extends InheritedTheme {
+  const _FrameCarrier({required this.state, required super.child});
+
+  final _ShellFrameState state;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) => state._carry(child);
+
+  @override
+  bool updateShouldNotify(_FrameCarrier old) => false;
 }
 
 class _FrameScope extends InheritedModel<_Reads> {

@@ -9,6 +9,10 @@ import '../../look.dart';
 import 'shell_words.dart';
 
 const double _thickness = 9;
+
+/// What the bar of a [SplitPane] takes of its room, and how wide a pointer takes hold of it, over both panes.
+const double splitLine = 1;
+const double _hold = 5;
 const double _step = 16;
 
 /// How wide a finger may take hold of the bar: more than it is drawn, over both panes.
@@ -115,6 +119,8 @@ class _ResizeDividerState extends State<ResizeDivider> {
   }
 
   bool get _horizontal => widget.axis == Axis.horizontal;
+
+  double get _width => widget._grip == null ? _thickness : _hold;
 
   /// 1 where toward the end of the axis is toward positive coordinates.
   double get _sign =>
@@ -241,8 +247,8 @@ class _ResizeDividerState extends State<ResizeDivider> {
             onVerticalDragUpdate: _horizontal ? null : _move,
             onVerticalDragEnd: _horizontal ? null : (_) => _finish(),
             child: SizedBox(
-              width: _horizontal ? _thickness : null,
-              height: _horizontal ? null : _thickness,
+              width: _horizontal ? _width : null,
+              height: _horizontal ? null : _width,
               child: line,
             ),
           ),
@@ -327,6 +333,9 @@ class _SplitPaneState extends State<SplitPane> {
   late final double _initial;
   double _available = double.infinity;
 
+  /// Where the drag under way has asked the size to be, past the limits too: the bar stays at the pointer.
+  double? _asked;
+
   final _grip = _Grip();
 
   @override
@@ -352,13 +361,18 @@ class _SplitPaneState extends State<SplitPane> {
 
   void _delta(double delta) {
     final sign = widget.sized == SplitPart.first ? 1 : -1;
-    setState(() => _size = _held(_current + sign * delta, _available));
+    final asked = _asked = (_asked ?? _current) + sign * delta;
+    setState(() => _size = _held(asked, _available));
     widget.onChanged?.call(_size);
   }
 
-  void _end() => widget.onEnd?.call(_current);
+  void _end() {
+    _asked = null;
+    widget.onEnd?.call(_current);
+  }
 
   void _reset() {
+    _asked = null;
     setState(() => _size = widget.defaultSize ?? _initial);
     if (widget.onReset case final reset?) return reset();
     widget.onChanged?.call(_current);
@@ -371,7 +385,7 @@ class _SplitPaneState extends State<SplitPane> {
     return LayoutBuilder(
       builder: (context, box) {
         final horizontal = widget.axis == Axis.horizontal;
-        _available = (horizontal ? box.maxWidth : box.maxHeight) - _thickness;
+        _available = (horizontal ? box.maxWidth : box.maxHeight) - splitLine;
         final size = _current;
         final divider = ResizeDivider._held(
           grip: _grip,
@@ -402,25 +416,38 @@ class _SplitPaneState extends State<SplitPane> {
         final second = widget.sized == SplitPart.second
             ? fixed(widget.second)
             : Expanded(child: widget.second);
-        final edge = size - (_touch - _thickness) / 2;
         final fromStart = widget.sized == SplitPart.first;
+        // Over both panes, its middle on the line between them.
+        Widget over(double width, Widget child) {
+          final edge = size - (width - splitLine) / 2;
+          return PositionedDirectional(
+            start: horizontal ? (fromStart ? edge : null) : 0,
+            end: horizontal ? (fromStart ? null : edge) : 0,
+            top: horizontal ? 0 : (fromStart ? edge : null),
+            bottom: horizontal ? 0 : (fromStart ? null : edge),
+            width: horizontal ? width : null,
+            height: horizontal ? null : width,
+            child: child,
+          );
+        }
+
         return Stack(
           fit: StackFit.passthrough,
           children: [
             Flex(
               direction: widget.axis,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [first, divider, second],
+              children: [
+                first,
+                SizedBox(
+                  width: horizontal ? splitLine : null,
+                  height: horizontal ? null : splitLine,
+                ),
+                second,
+              ],
             ),
-            PositionedDirectional(
-              start: horizontal ? (fromStart ? edge : null) : 0,
-              end: horizontal ? (fromStart ? null : edge) : 0,
-              top: horizontal ? 0 : (fromStart ? edge : null),
-              bottom: horizontal ? 0 : (fromStart ? null : edge),
-              width: horizontal ? _touch : null,
-              height: horizontal ? null : _touch,
-              child: _TouchGrip(grip: _grip, horizontal: horizontal),
-            ),
+            over(_hold, divider),
+            over(_touch, _TouchGrip(grip: _grip, horizontal: horizontal)),
           ],
         );
       },

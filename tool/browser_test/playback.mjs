@@ -359,7 +359,12 @@ try {
     await waitFor("the page's surface to give way to the panel's", async () => (await placeholders("page")) === 1);
     await inPageSurface();
     const words = (await state()).words;
-    const button = await waitFor("the panel's button that sends it out", async () => (await state()).buttons.find((each) => each.tooltip === words.out && each.view === mainView));
+    const buttonOf = async (said) => (await state()).buttons.find((each) => each.tooltip === said && each.view === mainView);
+    const menu = await waitFor("the panel's menu", () => buttonOf(words.menu));
+    await clickAt(opener, centre(menu.rect));
+    await waitFor("the menu to open", () => buttonOf(words.out));
+    await sleep(400); // it grows as it opens
+    const button = await buttonOf(words.out);
     const out = await newWindow(() => clickAt(opener, centre(button.rect)));
     await windowShows(out);
     await playsOn();

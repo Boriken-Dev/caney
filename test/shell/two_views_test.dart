@@ -139,7 +139,8 @@ void main() {
         }
 
         if (typedFirst) await type('beside');
-        await _tapIn(tester, find.byTooltip(_words.panelWindow));
+        await _tapIn(tester, find.byTooltip(_words.panelMenu));
+        await _tapIn(tester, panelWindowEntry);
         expect(View.of(tester.element(field)).viewId, 100);
         expect(tester.state(find.byType(_Notes)), same(notes));
         await type('in the window');

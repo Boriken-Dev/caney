@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../look.dart';
 import 'breakpoints.dart';
 import 'frame.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
 import 'shell_words.dart';
+import 'tool_button.dart';
 
 /// Which part of the frame takes the whole work area, the rest kept as it was; never remembered.
 enum PanelFocus {
@@ -41,6 +41,7 @@ class ShellPanel {
     this.atStart = false,
     this.underMain = false,
     this.header,
+    this.menu,
     this.windowed = true,
     this.windowTitle,
     this.windowSize = const Size(480, 640),
@@ -68,6 +69,9 @@ class ShellPanel {
   /// [title] stays what a screen reader calls the panel.
   final Widget Function(BuildContext context, Widget controls)? header;
 
+  /// The app's own entries of the panel's menu, before its window and its placements; read at each press.
+  final ShellMenuItems? menu;
+
   /// Whether a right panel lies at the start side instead, between the rail and the section, taking
   /// room from it as it does at the end; a bottom panel ignores it. Its body keeps its state when
   /// this changes.
@@ -90,6 +94,9 @@ class ShellPanel {
 
 /// One of the [LayoutControls].
 enum LayoutButton {
+  /// One menu of the app's entries, a window of its own and the placements.
+  menu,
+
   /// Out to a window of its own.
   window,
 
@@ -103,110 +110,111 @@ enum LayoutButton {
   close,
 }
 
-/// The buttons that place, focus and close the panel in [slot]: out to a window (where the app
-/// has windows), a menu of placements, fill the work area or give it back (beside the main view),
-/// and close. The frame draws them in each panel's header; an app may draw them elsewhere in the
-/// frame too, with [buttons] alone where there is no room for all (40 logical pixels each).
+/// The buttons of the panel in [slot]: a menu of the app's own [items], a window of its own (where the app has
+/// windows) and the placements; fill the work area or give it back (beside the main view); and close. The frame
+/// draws them in each panel's header; an app may draw them elsewhere in the frame too. Each is a [ToolButton].
 class LayoutControls extends StatelessWidget {
   const LayoutControls({
     super.key,
     required this.slot,
-    this.buttons = const {...LayoutButton.values},
+    this.buttons = const {
+      LayoutButton.menu,
+      LayoutButton.fill,
+      LayoutButton.close,
+    },
     this.shortcuts = const {},
+    this.items,
   });
 
   final PanelSlot slot;
 
-  /// The buttons to draw, in their own order.
+  /// The buttons to draw, in their own order: the window and the placements have buttons of their own too.
   final Set<LayoutButton> buttons;
 
-  /// The keys the app bound to what a button does ([ShortcutTable.keys]), shown in its tooltip.
+  /// The keys the app bound to what a button does ([ShortcutTable.keys]), shown in its tooltip or in the menu.
   final Map<LayoutButton, String> shortcuts;
+
+  /// The first entries of the menu, read at each press.
+  final ShellMenuItems? items;
 
   @override
   Widget build(BuildContext context) {
     final frame = ShellFrame.of(context);
     final words = ShellWords.of(context);
-    final tokens = LookTokens.of(context);
     final placement = frame.placement(slot);
-    final pinned = frame.pinned(slot);
     final mine = slot == PanelSlot.right ? PanelFocus.right : PanelFocus.bottom;
     final focused = frame.focus == mine;
-    Widget button(
-      LayoutButton which,
-      String tip,
-      IconData icon,
-      VoidCallback onPressed,
-    ) => IconButton(
-      tooltip: switch (shortcuts[which]) {
-        final keys? => words.withKeys(tip, keys),
-        null => tip,
-      },
-      visualDensity: VisualDensity.compact,
-      color: tokens.muted,
-      icon: Icon(icon, size: 18),
-      onPressed: onPressed,
-    );
+    final windows =
+        frame.canOpenWindow(slot) && placement != PanelPlacement.window;
+    List<ShellMenuItem> places() => [
+      for (final each in const [
+        null,
+        PanelPlacement.side,
+        PanelPlacement.sheet,
+        PanelPlacement.fullScreen,
+      ])
+        ShellMenuItem(
+          label: words.panelPlacement(each),
+          checked: frame.pinned(slot) == each,
+          onPressed: () => frame.place(slot, each),
+        ),
+    ];
+    List<ShellMenuItem> all(List<ShellMenuItem> app) => [
+      ...app,
+      if (app.isNotEmpty) const ShellMenuItem.divider(),
+      if (windows) ...[
+        ShellMenuItem(
+          label: words.panelWindow,
+          icon: Icons.open_in_new,
+          keys: shortcuts[LayoutButton.window],
+          onPressed: () => frame.openWindow(slot),
+        ),
+        const ShellMenuItem.divider(),
+      ],
+      ...places(),
+    ];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (buttons.contains(LayoutButton.window) &&
-            frame.canOpenWindow(slot) &&
-            placement != PanelPlacement.window)
-          // A browser opens a window only inside the click: this calls AppWindows.open in it.
-          button(
-            LayoutButton.window,
-            words.panelWindow,
-            Icons.open_in_new,
-            () => frame.openWindow(slot),
+        if (buttons.contains(LayoutButton.menu))
+          ToolMenu(
+            icon: Icons.more_horiz,
+            tooltip: words.panelMenu,
+            keys: shortcuts[LayoutButton.menu],
+            items: () => switch (items?.call()) {
+              final Future<List<ShellMenuItem>> later => later.then(all),
+              final List<ShellMenuItem>? now => all(now ?? const []),
+            },
+          ),
+        if (buttons.contains(LayoutButton.window) && windows)
+          ToolButton(
+            icon: Icons.open_in_new,
+            tooltip: words.panelWindow,
+            keys: shortcuts[LayoutButton.window],
+            onPressed: () => frame.openWindow(slot),
           ),
         if (buttons.contains(LayoutButton.place))
-          MenuAnchor(
-            menuChildren: [
-              for (final each in const [
-                null,
-                PanelPlacement.side,
-                PanelPlacement.sheet,
-                PanelPlacement.fullScreen,
-              ])
-                MenuItemButton(
-                  leadingIcon: Icon(
-                    pinned == each ? Icons.check : null,
-                    size: 18,
-                  ),
-                  onPressed: () => frame.place(slot, each),
-                  child: Text(words.panelPlacement(each)),
-                ),
-            ],
-            builder: (context, menu, _) => button(
-              LayoutButton.place,
-              words.panelPlace,
-              Icons.view_quilt_outlined,
-              () => menu.isOpen ? menu.close() : menu.open(),
-            ),
+          ToolMenu(
+            icon: Icons.view_quilt_outlined,
+            tooltip: words.panelPlace,
+            keys: shortcuts[LayoutButton.place],
+            items: places,
           ),
         if (buttons.contains(LayoutButton.fill) &&
             (placement == PanelPlacement.side ||
                 placement == PanelPlacement.sheet))
-          focused
-              ? button(
-                  LayoutButton.fill,
-                  words.panelRestore,
-                  Icons.close_fullscreen,
-                  () => frame.setFocus(PanelFocus.none),
-                )
-              : button(
-                  LayoutButton.fill,
-                  words.panelFocus,
-                  Icons.open_in_full,
-                  () => frame.setFocus(mine),
-                ),
+          ToolButton(
+            icon: focused ? Icons.close_fullscreen : Icons.open_in_full,
+            tooltip: focused ? words.panelRestore : words.panelFocus,
+            keys: shortcuts[LayoutButton.fill],
+            onPressed: () => frame.setFocus(focused ? PanelFocus.none : mine),
+          ),
         if (buttons.contains(LayoutButton.close))
-          button(
-            LayoutButton.close,
-            words.panelClose,
-            Icons.close,
-            () => frame.closePanel(slot),
+          ToolButton(
+            icon: Icons.close,
+            tooltip: words.panelClose,
+            keys: shortcuts[LayoutButton.close],
+            onPressed: () => frame.closePanel(slot),
           ),
       ],
     );

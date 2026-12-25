@@ -256,11 +256,11 @@ void main() {
 
   group('SplitPane', () {
     testWidgets(
-      'sizes the first pane, leaves the divider 9 and gives the rest to the second',
+      'sizes the first pane, leaves the divider 1 and gives the rest to the second',
       (tester) async {
         await tester.pumpWidget(_host(_split()));
         expect(_w(tester, _first), 260);
-        expect(_w(tester, _second), 800 - 260 - 9);
+        expect(_w(tester, _second), 800 - 260 - 1);
         expect(_h(tester, _first), 400);
       },
     );
@@ -270,7 +270,27 @@ void main() {
         _host(_split(sized: SplitPart.second, size: 300)),
       );
       expect(_w(tester, _second), 300);
-      expect(_w(tester, _first), 800 - 300 - 9);
+      expect(_w(tester, _first), 800 - 300 - 1);
+    });
+
+    testWidgets('the bar stays at the pointer that went past a limit and came '
+        'back', (tester) async {
+      await tester.pumpWidget(_host(_split()));
+      final mouse = await tester.startGesture(
+        tester.getCenter(find.byType(ResizeDivider)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(-400, 0));
+      await tester.pump();
+      expect(_w(tester, _first), 100);
+      await mouse.moveBy(const Offset(200, 0));
+      await tester.pump();
+      expect(_w(tester, _first), 100, reason: 'the pointer is not back yet');
+      await mouse.moveBy(const Offset(240, 0));
+      await tester.pump();
+      expect(_w(tester, _first), 300);
+      await mouse.up();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('a drag changes the size, reports it, and tells the end once', (
@@ -322,7 +342,7 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await _key(tester, LogicalKeyboardKey.arrowRight, shift: true);
         }
-        expect(_w(tester, _first), 400 - 9 - 120);
+        expect(_w(tester, _first), 400 - 1 - 120);
         expect(_w(tester, _second), 120);
         for (var i = 0; i < 20; i++) {
           await _key(tester, LogicalKeyboardKey.arrowLeft, shift: true);
@@ -380,7 +400,7 @@ void main() {
         _host(_split(width: 150, minSize: 100, otherMin: 100)),
       );
       expect(tester.takeException(), isNull);
-      expect(_w(tester, _first) + 9 + _w(tester, _second), 150);
+      expect(_w(tester, _first) + 1 + _w(tester, _second), 150);
       expect(
         _w(tester, _second),
         100,
@@ -390,7 +410,7 @@ void main() {
         _host(_split(width: 60, minSize: 100, otherMin: 100)),
       );
       expect(tester.takeException(), isNull);
-      expect(_w(tester, _first) + 9 + _w(tester, _second), 60);
+      expect(_w(tester, _first) + 1 + _w(tester, _second), 60);
     });
 
     testWidgets('follows a size the app gives it', (tester) async {
@@ -445,7 +465,7 @@ void main() {
       expect(tester.takeException(), isNull);
       final dividers = find.byType(ResizeDivider);
       expect(dividers, findsNWidgets(2));
-      await _drag(tester, dividers.last, const Offset(-30, 0));
+      await _drag(tester, dividers.first, const Offset(-30, 0));
       await tester.pump();
       expect(_w(tester, const Key('innermost')), 180);
       expect(_w(tester, _first), 260);
@@ -683,7 +703,7 @@ void main() {
           );
           final key = sized == SplitPart.first ? _first : _second;
           final bar = tester.getRect(find.byType(ResizeDivider));
-          expect(bar.width, 9, reason: 'the layout has not moved');
+          expect(bar.width, 5, reason: 'over both panes');
           // Toward the end of the text for the first pane, toward the start for the second: larger.
           final grows =
               (direction == TextDirection.ltr) == (sized == SplitPart.first);

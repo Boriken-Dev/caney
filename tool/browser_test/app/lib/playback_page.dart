@@ -253,6 +253,7 @@ String _state() => jsonEncode({
       name: {'area': _rect(_areaKeys[name]), 'over': _rect(_overKeys[name])},
   },
   'words': {
+    'menu': const ShellWords().panelMenu,
     'out': const ShellWords().panelWindow,
     'back': const ShellWords().panelBack,
   },
@@ -265,12 +266,18 @@ List<Map<String, Object?>> _buttons(Element root) {
   final found = <Map<String, Object?>>[];
   void visit(Element element) {
     final widget = element.widget;
-    if (widget is IconButton && widget.tooltip != null) {
+    // An entry of an open menu by its words.
+    final said = switch (widget) {
+      IconButton(:final tooltip) => tooltip,
+      Text(:final data) => data,
+      _ => null,
+    };
+    if (said != null) {
       final box = element.findRenderObject();
       if (box is RenderBox && box.attached && box.hasSize) {
         final at = box.localToGlobal(Offset.zero);
         found.add({
-          'tooltip': widget.tooltip,
+          'tooltip': said,
           'view': View.of(element).viewId,
           'rect': {
             'x': at.dx,

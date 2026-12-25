@@ -109,9 +109,15 @@ String _state() {
   final buttons = <Map<String, Object?>>[];
   void visit(Element element) {
     final widget = element.widget;
-    if (widget is IconButton && widget.tooltip != null) {
+    // An entry of an open menu by its words.
+    final said = switch (widget) {
+      IconButton(:final tooltip) => tooltip,
+      Text(:final data) => data,
+      _ => null,
+    };
+    if (said != null) {
       buttons.add({
-        'tooltip': widget.tooltip,
+        'tooltip': said,
         'view': View.of(element).viewId,
         'rect': _rectOf(element),
       });
@@ -129,6 +135,7 @@ String _state() {
     'pinned': _layout.panelPlacement(PanelSlot.right)?.name,
     'open': _layout.panelOpen(PanelSlot.right),
     'words': {
+      'menu': const ShellWords().panelMenu,
       'out': const ShellWords().panelWindow,
       'back': const ShellWords().panelBack,
     },

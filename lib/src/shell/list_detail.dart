@@ -9,9 +9,6 @@ import 'layout.dart';
 import 'moved.dart';
 import 'split.dart';
 
-/// The bar between the two, which their room does not have.
-const _bar = 9.0;
-
 /// A list and what is chosen in it: beside each other where both have the room, else one at a time, the
 /// detail over the list as a page.
 ///
@@ -190,7 +187,8 @@ class _ListDetailState extends State<ListDetail> {
     final front = KeptAlive.shownOf(context);
     return LayoutBuilder(
       builder: (context, box) {
-        final beside = box.maxWidth >= widget.listMin + widget.detailMin + _bar;
+        final beside =
+            box.maxWidth >= widget.listMin + widget.detailMin + splitLine;
         final page = !beside && widget.detail != null;
         _focus(beside: beside, page: page);
         final list = Moved(

@@ -69,12 +69,13 @@ final class LookTokens extends ThemeExtension<LookTokens> {
   /// The corner of a card or dialog, and of a field or button.
   final double radius, controlRadius;
 
-  /// The space between blocks, and inside one.
+  /// The space between blocks, and inside one, for the app's own layout: caney's pieces have room of their own.
   final double gap, padding;
 
   final VisualDensity? _density;
 
-  /// How compact controls are; [VisualDensity.adaptivePlatformDensity] when none was given.
+  /// How compact tool buttons, tab strips, panel bars and menus are: [VisualDensity.compact] for a pointer,
+  /// [VisualDensity.standard] for a finger; [VisualDensity.adaptivePlatformDensity] when none was given.
   VisualDensity get density =>
       _density ?? VisualDensity.adaptivePlatformDensity;
 

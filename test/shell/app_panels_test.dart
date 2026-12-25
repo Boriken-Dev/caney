@@ -216,7 +216,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(_words.panelWindow));
+      await panelToWindow(tester);
       await tester.pumpAndSettle();
       final ofA = counter(tester, 'of a');
       for (final id in ['b', 'c', 'a', 'b']) {
@@ -264,7 +264,7 @@ void main() {
     for (final id in ['a', 'b']) {
       layout.select(id);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(_words.panelWindow));
+      await panelToWindow(tester);
       await tester.pumpAndSettle();
     }
     expect(windows.windows, hasLength(2));
@@ -365,7 +365,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.byTooltip(_words.panelWindow));
+      await panelToWindow(tester);
       await tester.pumpAndSettle();
       expect(find.text('Tabs'), findsOneWidget);
       await tester.tap(find.byTooltip(_words.panelBack));
@@ -473,7 +473,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(_words.panelWindow));
+    await panelToWindow(tester);
     await tester.pumpAndSettle();
     expect(windows.windows, hasLength(1));
     expect(find.text('in es'), findsOneWidget);
