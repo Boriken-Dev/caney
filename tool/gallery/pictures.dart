@@ -1,5 +1,5 @@
 // Draws the gallery to files, in Flutter's own Roboto: from the root, `flutter test tool/gallery/pictures.dart` writes the pictures of the
-// README to docs/gallery/. With CANEY_GALLERY_ALL=<folder> it writes every entry there instead, in four looks.
+// README to docs/gallery/. With CANEY_GALLERY_ALL=<folder> it writes every entry there instead, in six looks.
 // ignore_for_file: avoid_relative_lib_imports, as the root's packages do not name this app
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -46,6 +46,7 @@ Future<void> _picture(
   Size size,
   Widget child, {
   double scale = 2,
+  double text = 1,
   Future<void> Function()? then,
 }) async {
   // A desktop's sizes, in the one font there is.
@@ -55,6 +56,8 @@ Future<void> _picture(
     ..devicePixelRatio = scale
     ..physicalSize = size * scale;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = text;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final key = GlobalKey();
   await tester.pumpWidget(
     RepaintBoundary(key: key, child: WindowsHost.wrap(child)),
@@ -100,11 +103,23 @@ void main() {
   if (Platform.environment['CANEY_GALLERY_ALL'] case final folder?) {
     for (final entry in entries.values) {
       testWidgets(entry.id, (tester) async {
-        for (final (name, look, size) in [
-          ('light', const StageLook(), entry.size),
-          ('dark', const StageLook(dark: true), entry.size),
-          ('finger_rtl', const StageLook(finger: true, rtl: true), entry.size),
-          ('narrow', const StageLook(finger: true), const Size(390, 700)),
+        for (final (name, look, size, text) in [
+          ('light', const StageLook(), entry.size, 1.0),
+          ('dark', const StageLook(dark: true), entry.size, 1.0),
+          (
+            'finger_rtl',
+            const StageLook(finger: true, rtl: true),
+            entry.size,
+            1.0,
+          ),
+          ('narrow', const StageLook(finger: true), const Size(390, 700), 1.0),
+          ('large_text', const StageLook(), entry.size * 1.6, 2.0),
+          (
+            'narrow_large_text',
+            const StageLook(finger: true, dark: true),
+            const Size(390, 900),
+            2.0,
+          ),
         ]) {
           await _picture(
             tester,
@@ -112,6 +127,7 @@ void main() {
             size,
             _app(Stage(entry: entry, look: look)),
             scale: 1,
+            text: text,
           );
         }
       });
