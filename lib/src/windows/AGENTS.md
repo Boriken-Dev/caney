@@ -73,8 +73,10 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   null where the page may not (`fullscreenEnabled`). `PanelPlacement.fullScreen` is another thing: a panel over the frame, inside the window.
   Measured with `tool/browser_test/fullscreen.mjs` (the test app with `?fullscreen`; 5 cases, headless) in Chrome 159, Edge 159 and Firefox 162, and on
   Windows 11 ARM64 with the desktop test app (`CANEY_DESKTOP_MAIN=dart CANEY_DESKTOP_FULLSCREEN=FOLDER`; 30 points twice): the main window and an opened
-  one fill the screen and return to their size. Flutter tells of the change there before the window says it, so listeners are told once it does. Not
-  measured: Linux, macOS, two displays.
+  one fill the screen and return to their size. Flutter tells of the change there before the window says it, so listeners are told once it does. On
+  Linux with `check_linux.sh --only fullscreen` (88 checks, 6 runs, in a headless sway 1.11): both windows, on Wayland and under Xwayland (software
+  renderer), in and out by the call and by sway's own toggle, `value` right, size and place back after. Not measured: a Linux desktop other than
+  sway, macOS, two displays.
 - **`CloseGuard`** asks when a person closes its window while `holds()` is true: `ask` shows the app's own question in that window (`showShellDialog`), and true lets it close.
   It goes with its widget, so a panel sent out to a window guards that window. A second close while the question is open asks nothing more. Quitting the app, or closing a main window whose closing ends it, asks every
   window in turn, and one refusal keeps all. `AppWindowHandle.close` asks nothing. An `ask` that throws is reported and the window closes.

@@ -219,5 +219,9 @@ final class TestDesktopFiles {
   `plugin_platform_interface` and the `file_selector` and `url_launcher` packages with their platform packages (the app's plug-in registrant
   includes `file_selector_web` and `url_launcher_web` whether or not the app calls them); the licences are the Flutter team's BSD-3-Clause.
   Every app that depends on caney gets them, on every platform.
+- **Cost of the parts an app does not use.** Release builds of one small app with windows and sign-in: importing `caney.dart`, or `windows.dart` and
+  `sign_in.dart` alone, gives the same `main.dart.js` byte for byte. Without the packages those two do not need (`file_selector`,
+  `url_launcher`, `dbus`, cabuya) it would be 2,124 bytes smaller (829 in gzip) and `NOTICES` 31,770, and a Windows folder (Arm64, 26 MB) about 0.2 MB,
+  196,096 bytes of it the two plug-ins' DLLs. Not measured: other platforms.
 - What was measured, and where: `tool/browser_test/MEASURED.md`, "Files and links".
 - What was measured, and where: `tool/desktop_test/MEASURED.md`, "Files and links".

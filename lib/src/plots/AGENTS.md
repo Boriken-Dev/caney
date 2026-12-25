@@ -52,6 +52,4 @@ class PlotWordsScope extends InheritedWidget { const PlotWordsScope({required Pl
   a phone with actions for the next and the previous column and row), and the position and the handles as sliders with a value to adjust.
 - **Right to left** text turns the readout's line and nothing of the plot: time and frequency go from left to right in every language. `direction: TextDirection.rtl` turns the columns or the axis, as for a calendar.
 - With no bounded size a plot is 640 by 240; in a small one the readout, the labels under it and those beside it are left out in turn.
-- Tests: `flutter test test/plots`; goldens `test/goldens/plots_*.png` by `test/plots/plots_golden_test.dart`. All but the ramp's and the
-  goldens also passed in headless Chrome 159 (`flutter test --platform chrome`), from copies directly under `test/`: from `test/plots` the browser's runner does not start them. Not tried: another browser, a touch screen, a
-  person's screen reader.
+- Tests: `flutter test test/plots`; goldens `test/goldens/plots_*.png` by `test/plots/plots_golden_test.dart`. All but the ramp's and the goldens passed once in headless Chrome 159, from copies right under `test/`.

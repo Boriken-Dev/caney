@@ -282,5 +282,5 @@ class LayoutControls extends StatelessWidget {
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
 - Words: `more`, `windowRefused(why)`, `tryAgain`, `resizeSide`, `resizePanel(title)`, `panelMenu`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
-- Tests: `flutter test test/shell`.
+- Tests: `flutter test test/shell`, and the same in Chrome, but the goldens: `flutter test --platform chrome test/shell_web_test.dart`.
 - What was measured, and where: `tool/browser_test/MEASURED.md`, "Frame and panels".

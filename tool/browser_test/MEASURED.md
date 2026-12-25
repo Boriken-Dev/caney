@@ -110,9 +110,10 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     their sound stream measured 0 while the page's own analyser and media ran as before. Safari has no such setting.
   - Chromium: Chrome 159 and Edge 159 on Windows (`cdp.mjs`: `popup_view.mjs` 40 of 40 measurable (2 need windows that lose and gain the focus, which headless Chromium's do not), `views_reason.mjs` 10 of 10, `first_paint.mjs`
     6 of 6; Chromium 156 on Linux was 37, 6 and 6).
-  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 39 of 39 measurable cases pass, 3 IME
-    composition cases are not measurable because WebDriver BiDi has no composition command; `views_reason.mjs` 10 of 10; `first_paint.mjs`
-    6 of 6).
+  - Gecko: Firefox 162.0.2 on Windows (`bidi.mjs` over WebDriver BiDi: `popup_view.mjs` 42 of 42; `views_reason.mjs` 10 of 10; `first_paint.mjs`
+    6 of 6). WebDriver BiDi has no composition command, so the driver makes one with Firefox's own `nsITextInputProcessor` in the browser
+    window (its `Process` keys, then trusted `composition` and `input` events): the text and the composing range show in the pop-up's field,
+    then the commit, whose Enter is no submit. An input method of the system was not tried.
     A field of one line that gets the focus back after the person was in the other window may have its whole text selected there, so the
     next key replaces it: Flutter's own rule for such a field on the web and the desktop (`EditableText.selectAllOnFocus`), never for a
     field of several lines.
@@ -147,5 +148,5 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   whether those need the focus and lifecycle shims, and the tests press the pointer in a window to make it the one in use (Safari ran
   headed: its windows were really activated and deactivated). Reading text copied
   on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
-  run cannot answer). Also not measured: a headed run of Chromium or Firefox (`document.hasFocus`), IME composition in Firefox and Safari, a real screen of another scale
+  run cannot answer). Also not measured: a headed run of Chromium or Firefox (`document.hasFocus`), IME composition in Safari, an input method of the system in any browser, a real screen of another scale
   (the scale is emulated).

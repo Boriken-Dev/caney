@@ -60,6 +60,9 @@ ShellFrame(
 - Flutter's windowing API is `@internal` and changes between commits. One file, `lib/src/windows/seam.dart`, imports it;
   `test/window_seam_test.dart` fails when another does. After a Flutter bump run `flutter test` and `tool/browser_test`.
 - `flutter test` runs with windowing on only when `FLUTTER_WINDOWING=true` (or `flutter config --enable-windowing`) is set.
+- Tests that need a browser are the `test/*_web_test.dart`: `flutter test --platform chrome test/*_web_test.dart`; plain `flutter test` skips them.
+  On Windows (Flutter 3.51.0-1.0.pre-291) one in a folder under `test/` never starts, whatever it imports, and ends after 3 minutes with "Iframe JS
+  Execution Stalled": Flutter's test page names the file with a backslash, the compiled tests with a slash.
 - A call that needs the person's click (`window.open`, a link with `target="_blank"`, a file chooser) from a view in a browser window is made
   on that view's own window and document (`viewDocument(context)`, its `defaultView`), not on the page's own (`window`, `document`).
 - What a window's document gives is of that window's own classes: cast it plainly (`as web.Node`), never `isA<web.Node>()`, which is false for it.

@@ -126,7 +126,8 @@ double contrastRatio(Color a, Color b);
   the surrounding `DefaultAssetBundle`.
 - The screen renders in the test font under `flutter test`; `test/goldens/` shows layout and colour, not letterforms. Regenerate with
   `flutter test test/sign_in_golden_test.dart --update-goldens`. `test/passkey_web_test.dart` runs in a browser:
-  `flutter test --platform chrome test/passkey_web_test.dart` (`CHROME_EXECUTABLE`). `test/passkey_desktop_test.dart` runs the
+  `flutter test --platform chrome test/passkey_web_test.dart` (`CHROME_EXECUTABLE`), over a stand-in for `navigator.credentials.get`, since
+  a headless Chrome on Windows hands a real request to Windows' passkey service. `test/passkey_desktop_test.dart` runs the
   Windows and macOS mappings against stand-ins everywhere; its webauthn.dll structure tests run on Windows only. A real assertion needs a
   person at Windows Hello, so no test makes one.
 
