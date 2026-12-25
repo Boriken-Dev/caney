@@ -116,11 +116,21 @@ bool shimOff(String name) {
 /// The set is the smallest that gave typing, composition, Enter, arrows, shortcuts, Tab, clipboard, focus switching and frames in a
 /// pop-up view in Chrome, Edge and Firefox at Flutter 3.51.0-1.0.pre-291. The pixel ratio is [WindowRatio]'s.
 final class Shims {
+  /// Knows from here on of each frame asked for: one that waits as the first window opens may never come from a page that the window
+  /// hides, as a tab does.
   Shims() {
+    if (!shimOff('frames')) _paintFromPopups();
+  }
+
+  bool _answering = false;
+
+  /// Takes over what the engine asks of the page. Called before the first window opens, and a page that opens none keeps its own.
+  void begin() {
+    if (_answering) return;
+    _answering = true;
     if (!shimOff('types')) _widenTypes();
     if (!shimOff('focus')) _followFocus();
     if (!shimOff('visibility')) _followVisibility();
-    if (!shimOff('frames')) _paintFromPopups();
     if (!shimOff('clipboard')) _clipboardFromPopups();
     if (!shimOff('lifecycle')) _followAppFocus();
   }
@@ -859,7 +869,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
       webMultiView ? BrowserViewWindows() : null;
 
   final _open = <_BrowserWindow>[];
-  late final _shims = Shims();
+  final _shims = Shims();
   final _ratio = WindowRatio.install();
   @override
   ViewWindowBackend? open(ViewWindowSpec spec) {
@@ -869,7 +879,7 @@ final class BrowserViewWindows implements ViewWindowFactory {
     final features = spec.tab
         ? ''
         : 'popup=yes,width=${spec.size.width.round()},height=${spec.size.height.round()}';
-    final shims = _shims;
+    final shims = _shims..begin();
     final popup = web.window.open('', _names.next(), features);
     // A blocker may hand back a window it has already closed.
     if (popup == null || popup.closed) return null;

@@ -319,6 +319,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ShortcutSettings`, `ShortcutTable.keys` and `help` showed a person's own shortcut with `Mod` in it as `Mod`; a row with the button that takes it back was higher than the others.
 - `SegmentedChoice`: the outline was faint around an option that is off. `SettingsRow`: a text given as `note` looked like the title.
 - The narrow rail had a line above its first group; the checkbox of an `ItemTable`'s card and the palette's search icon were not at the height of the words beside them.
+- In a browser, a first window that is a tab stayed blank, and the app stood still, where a frame was waiting as the tab hid the page: seen in Safari of a simulated iPad, where frames are
+  slow. `tool/browser_test/ios_views.mjs` runs the page there; an iPhone or iPad still starts one view.
 - On the web a right click on a tab opened the browser's own menu beside the app's. `tool/browser_test/tabs.mjs` runs the strip in Chrome, Edge and Firefox.
 - `ShellFrame.of` threw in the phone's More and in a panel's window, and `ShellNotices.of` in a shell dialog; the command palette had English words under an app's own `ShellWordsScope`.
 - A dialog's sheet pulled down stayed low when the app asked first and the person kept it.

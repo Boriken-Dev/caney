@@ -85,6 +85,9 @@ const _callNames = [
   'file_view',
 ];
 final _callsMode = Uri.base.queryParameters.containsKey('calls');
+
+/// `?tab`: the window the panel opens is a tab, which hides the page.
+final _tab = Uri.base.queryParameters.containsKey('tab');
 final _calls = <Map<String, Object?>>[];
 
 JSObject get _globals => globalContext;
@@ -241,6 +244,7 @@ String _open() {
       kind: 'probe',
       title: 'caney probe window',
       size: filesMode ? const Size(900, 820) : const Size(640, 520),
+      placement: _tab ? WindowPlacement.tab : WindowPlacement.auto,
       builder: (_) => const _Panel(),
     ),
   );

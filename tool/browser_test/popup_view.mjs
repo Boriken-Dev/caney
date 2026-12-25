@@ -804,6 +804,32 @@ async function allowed(c) {
     await opener.navigate("about:blank");
     await waitFor("both windows gone", async () => !(await targets()).some((id) => id === first || id === second), 10_000);
   });
+
+  // A frame is always waiting as the click comes: the panel has an animation that runs.
+  await check("tab: the first window is a tab, which hides the page in its click, and the app goes on drawing", async () => {
+    await opener.navigate(`${origin}/index.html${query ? `${query}&` : "?"}tab`);
+    await waitFor("the page", async () => opener.run("typeof window.probeState === 'function' && Object.values(JSON.parse(window.probeState()).views).some((view) => view.rects.open)").catch(() => false), 60_000);
+    await sleep(1000);
+    const known = await targets();
+    await click(opener, ...center((await state()).views[(await ids()).own].rects.open));
+    const found = await waitFor("the tab", async () => (await targets()).find((each) => !known.includes(each)), 15_000);
+    const tab = await c.attach(found);
+    c.activePage = tab;
+    const hidden = await tab.run("Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState').get.call(window.opener.document)");
+    if (hidden !== "hidden") throw new NotMeasurable(`the page is ${hidden} beside its tab`);
+    await waitFor("a view drawn in the tab", async () => {
+      const now = await state();
+      return now.views[now.popupViews.at(-1)]?.rects.a;
+    }, 15_000);
+    const before = (await state()).frames;
+    await sleep(1500);
+    const after = (await state()).frames;
+    if (after - before < 5) throw new Error(`the app's frames went ${before} to ${after}`);
+    await front(opener);
+    await opener.run("window.probeClose()");
+    await waitFor("the tab gone", async () => !(await targets()).includes(found), 8000);
+    return `the app's frames ${before} to ${after}`;
+  });
 }
 
 try {
