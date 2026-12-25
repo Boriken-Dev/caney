@@ -12,7 +12,7 @@
 //
 // `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`), and `CANEY_DRIVER=webdriver` drives Safari over
 // WebDriver classic (`webdriver.mjs`), instead of Chrome or Edge over the DevTools protocol (`cdp.mjs`). A case the driver cannot
-// make (an input method's composition over BiDi or WebDriver classic) says "not measurable here" and is counted apart from the
+// make (an input method's composition over WebDriver classic) says "not measurable here" and is counted apart from the
 // passes and the failures. `CANEY_QUERY` is appended to the page's address (`?caney_windows=views` for a browser the bootstrap does
 // not start views in), and `CANEY_SHIMS_OFF` is the comma-separated names of the page-side shims to leave out (`all`, or `types`,
 // `focus`, `visibility`, `frames`, `keys`, `selection`, `ratio`).
@@ -298,7 +298,6 @@ async function allowed(c) {
 
   /** A composition in a field of the view [id] of [page]: the composing range while it is open, then no range after the commit. */
   async function composeIn(page, id, field) {
-    let seen;
     const view = (await state()).views[id];
     await click(page, ...center(view.rects[field]));
     await page.compose("ni", 2);
@@ -306,7 +305,7 @@ async function allowed(c) {
     await withDiag(page, async () => {
       const during = (await state()).views[id];
       same(during[field], "ni", "the field during composition");
-      seen = during.composing;
+      same(during.composing[field], [0, 2], "the composing range during the composition");
     });
     await page.compose("に", 1);
     await sleep(300);
@@ -315,9 +314,8 @@ async function allowed(c) {
     await withDiag(page, async () => {
       const after = (await state()).views[id];
       same(after[field], "に", "the field after the commit");
-      same(after.composing, [-1, -1], "no composing range after the commit");
+      same(after.composing[field], [-1, -1], "no composing range after the commit");
     });
-    return `composing range seen during the composition: ${JSON.stringify(seen)}`;
   }
 
   await check("IME: a composition shows in the field, then commits", () => composeIn(c.popup, c.popupId, "b"));
@@ -325,11 +323,13 @@ async function allowed(c) {
   await check("Enter after a composition: the field's submit action fires", async () => {
     const view = (await state()).views[c.popupId];
     await click(c.popup, ...center(view.rects.a));
+    await c.probe("probeReset()");
     await c.popup.compose("ka", 2);
     await sleep(300);
     await c.popup.insertText("か");
     await sleep(300);
-    await c.probe("probeReset()");
+    // Firefox's composition is committed by an Enter that is the input method's, and is no submit.
+    await withDiag(c.popup, async () => same((await state()).views[c.popupId].submitted, 0, "submitted by the commit"));
     await modifierKey(c.popup, named.Enter);
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].submitted, 1, "submitted after the composition"));
   });

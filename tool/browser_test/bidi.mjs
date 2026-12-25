@@ -3,8 +3,9 @@
 //   const browser = await launch({ path, profile, flags });
 //   const page = await browser.newPage();
 //
-// Where BiDi has no way to do what a case asks (an input method's composition), the call throws `NotMeasurable`, which a case
-// counts apart from a pass and a failure.
+// Where BiDi has no way to do what a case asks (a click on a file dialog this Firefox does not report), the call throws
+// `NotMeasurable`, which a case counts apart from a pass and a failure. An input method's composition is made with Firefox's own
+// `nsITextInputProcessor` from its browser window, which the driver reaches only with `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS`.
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -88,6 +89,7 @@ class Page {
     this.entries = [];
     this.frames = new Set();
     this.down = false;
+    this.composing = false;
   }
 
   send(method, params = {}) {
@@ -167,15 +169,45 @@ class Page {
     });
   }
 
-  /** Types [text] as the browser's own text input does, as a paste or an input method's commit would. */
+  /** Types [text] as the browser's own text input does; while a composition is open ([compose]), commits it as [text]. */
   async insertText(text) {
+    if (this.composing) {
+      this.composing = false;
+      await this.inputMethod(`input.commitCompositionWith(${JSON.stringify(text)}, key("Enter", "Enter", 13));`);
+      return;
+    }
     const actions = [];
     for (const character of text) actions.push({ type: "keyDown", value: character }, { type: "keyUp", value: character });
     await this.send("input.performActions", { context: this.id, actions: [{ type: "key", id: "keyboard", actions }] });
   }
 
-  async compose() {
-    throw new NotMeasurable("WebDriver BiDi has no input method composition");
+  /** An input method's open composition: [text] with the caret at [caret], after the key press the method took (`Process`). */
+  async compose(text, caret) {
+    await this.inputMethod(`
+      if (!input.hasComposition && !input.beginInputTransaction(window, () => true)) throw new Error("the window takes no input method");
+      input.setPendingCompositionString(${JSON.stringify(text)});
+      input.appendClauseToPendingComposition(${text.length}, input.ATTR_RAW_CLAUSE);
+      input.setCaretInPendingComposition(${caret});
+      input.flushPendingComposition(key("a", "KeyA", 65));`);
+    this.composing = true;
+  }
+
+  /** Runs [script] in the browser window this page is in, with `input`, the window's text input processor, and `key(key, code, keyCode)`. */
+  async inputMethod(script) {
+    const clientWindow = await this.browser.windowOf(this);
+    const { contexts } = await this.send("browsingContext.getTree", { "moz:scope": "chrome" });
+    const window = contexts.find((each) => each.clientWindow === clientWindow);
+    const reply = await this.send("script.evaluate", {
+      expression: `{
+        const input = (window.caneyInput ??= Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor));
+        const key = (key, code, keyCode) => new KeyboardEvent("", { key, code, keyCode });
+        ${script}
+      }`,
+      target: { context: window.context },
+      awaitPromise: false,
+      resultOwnership: "none",
+    });
+    if (reply.type === "exception") throw new Error(`the input method: ${reply.exceptionDetails.text}`);
   }
 
   async screenshot() {
@@ -418,7 +450,10 @@ export async function launch({ path: executable, profile, flags = [], prefs: mor
     ...more,
   };
   writeFileSync(path.join(profile, "user.js"), Object.entries(prefs).map(([key, value]) => `user_pref(${JSON.stringify(key)}, ${JSON.stringify(value)});`).join("\n") + "\n");
-  const child = spawn(executable, ["--headless", "--remote-debugging-port=0", "--profile", profile, "--no-remote", ...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(executable, ["--headless", "--remote-debugging-port=0", "--profile", profile, "--no-remote", ...flags, "about:blank"], {
+    stdio: ["ignore", "ignore", "pipe"],
+    env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
+  });
   endWithRun(child, profile);
   let address;
   let seen = "";

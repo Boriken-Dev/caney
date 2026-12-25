@@ -128,10 +128,16 @@ String _state() => jsonEncode({
             entry.value.a.selection.start,
             entry.value.a.selection.end,
           ],
-          'composing': [
-            entry.value.a.value.composing.start,
-            entry.value.a.value.composing.end,
-          ],
+          'composing': {
+            for (final (field, controller) in [
+              ('a', entry.value.a),
+              ('b', entry.value.b),
+            ])
+              field: [
+                controller.value.composing.start,
+                controller.value.composing.end,
+              ],
+          },
           'b': entry.value.b.text,
           'c': entry.value.c.text,
           'aFocus': entry.value.aFocus.hasFocus,
