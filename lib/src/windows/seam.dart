@@ -347,39 +347,63 @@ final class _ManagedScopeState extends State<_ManagedScope> {
   }
 }
 
-/// The full screen of the native window [context] is drawn in, or null when no controller made that window.
+final _fullscreens = Expando<_NativeFullscreen>();
+
+/// The full screen of the native window [context] is drawn in, one object for each window, or null when no controller made that
+/// window.
 WindowFullscreen? nativeFullscreenOf(BuildContext context) =>
     switch (WindowScope.maybeOf(context)) {
-      final WindowController controller => _NativeFullscreen(controller),
+      final WindowController window =>
+        _fullscreens[window] ??= _NativeFullscreen(window),
       _ => null,
     };
 
-final class _NativeFullscreen implements WindowFullscreen {
-  const _NativeFullscreen(this._window);
+final class _NativeFullscreen extends ChangeNotifier
+    implements WindowFullscreen {
+  _NativeFullscreen(this._window);
 
   final WindowController _window;
+  bool _told = false;
 
   @override
   bool get value => !_window.isDestroyed && _window.isFullscreen;
 
   @override
   void request(bool on, {Display? display}) {
-    if (!_window.isDestroyed) _window.setFullscreen(on, display: display);
+    if (_window.isDestroyed) return;
+    _window.setFullscreen(on, display: display);
+    _tell();
+  }
+
+  // On Windows the controller tells of the new size while the window still says its old state, and says nothing after: so the
+  // state is read again once the call that made the change is over.
+  void _changed() {
+    _tell();
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _tell())
+      ..ensureVisualUpdate();
+  }
+
+  void _tell() {
+    if (!hasListeners || value == _told) return;
+    _told = value;
+    notifyListeners();
   }
 
   @override
-  void addListener(VoidCallback listener) => _window.addListener(listener);
+  void addListener(VoidCallback listener) {
+    if (!hasListeners) {
+      _told = value;
+      _window.addListener(_changed);
+    }
+    super.addListener(listener);
+  }
 
   @override
-  void removeListener(VoidCallback listener) =>
-      _window.removeListener(listener);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _NativeFullscreen && identical(other._window, _window);
-
-  @override
-  int get hashCode => identityHashCode(_window);
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) _window.removeListener(_changed);
+  }
 }
 
 /// Installs a [WebWindowingOwner] over [factory] as the binding's [WindowingOwner], where the default is none; one already

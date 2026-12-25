@@ -26,7 +26,7 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {
   /// The one of the window [context] is drawn in, or null where that window cannot be asked: a phone, and the window the stock
   /// runner makes on a desktop (`WindowsHost.run` with a `mainWindow` makes one that can).
   ///
-  /// Two answers for one window are equal. Ask again after a widget moved to another window.
+  /// One window has one, whoever asks. Ask again after a widget moved to another window.
   static WindowFullscreen? of(BuildContext context) =>
       platform.windowFullscreenOf(context);
 

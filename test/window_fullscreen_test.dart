@@ -82,7 +82,7 @@ void main() {
   );
 
   testWidgets(
-    'a widget that moves to another window asks that one, and two answers for a window are equal',
+    'a widget that moves to another window asks that one, and one window has one answer',
     (tester) async {
       final windows = FlutterWindows();
       addTearDown(windows.dispose);
@@ -110,4 +110,32 @@ void main() {
       expect(find.text('moving: false'), findsOneWidget);
     },
   );
+
+  testWidgets('listeners hear the state turn, and nothing else of the window', (
+    tester,
+  ) async {
+    final windows = FlutterWindows();
+    addTearDown(windows.dispose);
+    await tester.pumpWidget(windows.host(const SizedBox()));
+    final window = open(windows, _Probe('a', found));
+    await tester.pump();
+    final heard = <bool>[];
+    void hear() => heard.add(found['a']!.value);
+    found['a']!.addListener(hear);
+    window.setTitle('B');
+    window.setSize(const Size(300, 200));
+    await tester.pump();
+    expect(heard, isEmpty);
+    found['a']!.request(true);
+    found['a']!.request(true);
+    await tester.pump();
+    found['a']!.request(false);
+    await tester.pump();
+    expect(heard, [true, false]);
+    found['a']!
+      ..removeListener(hear)
+      ..request(true);
+    await tester.pump();
+    expect(heard, [true, false]);
+  });
 }

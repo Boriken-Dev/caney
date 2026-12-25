@@ -11,6 +11,7 @@
 // With CANEY_DESKTOP_NOTIFY set to a folder, it checks notices (`notify_check.dart`; `tool/desktop_test/notify.ps1` runs it); on
 // macOS it only reads the real centre's settings (`check_macos.dart`, `runMacNoticeRead`; `check_macos.sh --centre` runs it), or,
 // with CANEY_DESKTOP_NOTIFY_ASK too, asks a person at the screen for leave and for clicks (`runMacNoticeAsk`; `--ask`).
+// With CANEY_DESKTOP_FULLSCREEN set to a folder, its windows go full screen and back (`fullscreen_check.dart`).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area. CANEY_DESKTOP_MAIN=dart makes the main window in Dart
 // (`WindowsHost.run(mainWindow:)`), as is always done on macOS; the runner then starts the engine with no view of its own.
 import 'dart:io';
@@ -22,6 +23,7 @@ import 'package:flutter/widgets.dart';
 import 'check.dart';
 import 'check_linux.dart';
 import 'check_macos.dart';
+import 'fullscreen_check.dart';
 import 'notify_check.dart';
 
 /// Whether the panels draw their drop and paste areas.
@@ -43,6 +45,18 @@ void _run() => WindowsHost.run(
 );
 
 void main() {
+  final fullscreen = Platform.environment['CANEY_DESKTOP_FULLSCREEN'];
+  if (fullscreen != null) {
+    WindowsHost.run(
+      fullscreenApp(),
+      mainWindow: const MainWindow(
+        size: Size(700, 500),
+        title: 'caney full screen check',
+      ),
+    );
+    runFullscreenCheck(fullscreen);
+    return;
+  }
   final notify = Platform.environment['CANEY_DESKTOP_NOTIFY'];
   if (notify != null && Platform.isMacOS) {
     WindowsHost.run(const _App(), mainWindow: _macMainWindow);
