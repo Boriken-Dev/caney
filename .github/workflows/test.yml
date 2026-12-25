@@ -147,6 +147,12 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node fullscreen.mjs
+      - name: Open a window again in the size it was left in
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node places.mjs
       - name: Hold the keys and the pointer in a page and in a window
         working-directory: tool/browser_test
         env:
