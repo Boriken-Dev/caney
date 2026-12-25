@@ -662,4 +662,52 @@ void main() {
       greaterThan(tester.getCenter(find.text('Cost')).dx),
     );
   });
+
+  testWidgets('the last rows stay at the bottom while the window grows', (
+    tester,
+  ) async {
+    setSize(tester, 900, 400);
+    tester.view.display.size = const Size(1200, 1200);
+    tester.view.display.devicePixelRatio = 1;
+    addTearDown(tester.view.display.reset);
+    await tester.pumpWidget(host(const _Page(count: 500)));
+    await tester.tap(find.text('Run 1'));
+    await _key(tester, LogicalKeyboardKey.end);
+    for (var height = 450.0; height <= 1200; height += 50) {
+      setSize(tester, 900, height);
+      await tester.pump();
+      expect(
+        tester.getRect(find.text('Run 499')).bottom,
+        inInclusiveRange(height - 45, height),
+        reason: '$height',
+      );
+    }
+  });
+
+  testWidgets('with onOpenAside alone, a press with Ctrl opens aside and one '
+      'without does nothing', (tester) async {
+    setSize(tester, 900, 500);
+    final aside = <String>[];
+    await tester.pumpWidget(
+      host(
+        Material(
+          child: ItemTable<Run>(
+            rows: runs(3),
+            rowId: (row) => row.id,
+            onOpenAside: (row) => aside.add(row.id),
+            columns: [
+              ItemColumn(id: 'a', label: 'A', cell: (_, row) => Text(row.name)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Run 1'));
+    expect(aside, isEmpty);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.text('Run 2'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(aside, ['r2']);
+  });
 }

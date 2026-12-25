@@ -123,12 +123,9 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
           child: FocusScope(
             autofocus: true,
             child: themes.wrap(
-              ShellWordsScope(
-                words: words,
-                child: _Place(
-                  route: this,
-                  content: Builder(builder: builder),
-                ),
+              _Place(
+                route: this,
+                content: Builder(builder: builder),
               ),
             ),
           ),
@@ -178,7 +175,8 @@ class _PlaceState extends State<_Place> with SingleTickerProviderStateMixin {
     if (_pulled.value > .3 || drag.primaryVelocity! > 700) {
       widget.route.dismiss(ShellDismissal.drag);
     }
-    if (widget.route.isCurrent) _back();
+    // Left open, it goes back up, under a question of the app's too.
+    if (widget.route.isActive) _back();
   }
 
   void _back() => _pulled.animateTo(

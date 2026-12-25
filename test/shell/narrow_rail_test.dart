@@ -293,7 +293,8 @@ void main() {
       expect(store.text, contains('"narrow"'));
     });
 
-    test('and throws, or holds something else: the defaults', () async {
+    test('and throws, once more as it is loaded, or holds something else: the '
+        'defaults', () async {
       final told = <Object>[];
       final broken = ShellLayout(
         store: _Broken(),
@@ -302,7 +303,7 @@ void main() {
       expect(told.single, isStateError);
       expect(broken.section, isNull);
       await broken.load();
-      expect(told, hasLength(1));
+      expect(told, hasLength(2));
       broken.dispose();
       final odd = ShellLayout(store: _Kept('{"rail":7,"section":[]}'));
       expect(odd.railLabelled, isNull);

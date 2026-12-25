@@ -374,4 +374,37 @@ void main() {
     expect(find.byType(ShellDialog), findsNothing);
     expect(find.text('Ask'), findsOneWidget);
   });
+
+  testWidgets(
+    'a sheet pulled down goes back up when the app asks first and the '
+    'person keeps it',
+    (tester) async {
+      setSize(tester, 400, 800);
+      await _open(
+        tester,
+        (context) => showShellDialog<void>(
+          context,
+          builder: _filters,
+          dismissible: (_) {
+            showShellDialog<void>(
+              context,
+              builder: (inner) => ShellDialog(
+                title: 'Discard?',
+                body: const SizedBox(),
+                actions: [_close(inner, 'Keep')],
+              ),
+            );
+            return false;
+          },
+        ),
+      );
+      final at = _dialog(tester);
+      await tester.drag(find.text('Filters'), const Offset(0, 200));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard?'), findsNothing);
+      expect(_dialog(tester), at);
+    },
+  );
 }

@@ -69,9 +69,9 @@ class ShellLayout extends ChangeNotifier {
   ShellLayout({this._store, this.onError}) {
     final store = _store;
     if (store is! SyncLayoutStore) return;
-    _loading = Future.value();
     try {
       if (_decode(store.readNow()) case final kept?) _apply(kept);
+      _loading = Future.value();
     } on Object catch (error, stack) {
       onError?.call(error, stack);
     }
@@ -97,6 +97,9 @@ class ShellLayout extends ChangeNotifier {
   // Whether the list of sections is whole, and whether the text is still being read: until it is, a list decides nothing.
   bool _complete = false, _reading = false;
   Future<void>? _loading, _running;
+
+  // The text was there and could not be read: it is asked for again before anything is written over it.
+  bool _unread = false;
 
   /// The section to show: the remembered one while it is in the list the app gave (or no list was
   /// given), else the first of the list, else null.
@@ -299,7 +302,13 @@ class ShellLayout extends ChangeNotifier {
 
   /// Reads what an earlier run kept. Values that are not readable are skipped; a value set, or
   /// cleared, before the read finishes is the person's and is not replaced.
-  Future<void> load() => _loading ??= _read();
+  Future<void> load() {
+    if (_unread) {
+      _unread = false;
+      _loading = null;
+    }
+    return _loading ??= _read();
+  }
 
   Future<void> _read() async {
     final store = _store;
@@ -309,10 +318,10 @@ class ShellLayout extends ChangeNotifier {
     try {
       text = await store.read();
     } on Object catch (error, stack) {
+      _unread = true;
       onError?.call(error, stack);
     }
     _reading = false;
-    if (_disposed) return;
     final kept = _decode(text);
     if (kept != null) _apply(kept);
     if (_settleSection()) {
@@ -405,6 +414,9 @@ class ShellLayout extends ChangeNotifier {
   Future<void> _drain() async {
     try {
       await load();
+      // Once more; a text that cannot be read twice in a row is lost, and what the person chose now is kept.
+      if (_unread) await load();
+      _unread = false;
       final store = _store;
       while (_dirty) {
         _dirty = false;

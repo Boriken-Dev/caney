@@ -36,6 +36,27 @@ class _Store implements LayoutStore {
   }
 }
 
+/// Read at once, and busy the first time.
+class _Now implements SyncLayoutStore {
+  _Now(this.text);
+
+  String text;
+  bool _busy = true;
+
+  @override
+  String? readNow() {
+    if (!_busy) return text;
+    _busy = false;
+    throw StateError('busy');
+  }
+
+  @override
+  Future<String?> read() async => readNow();
+
+  @override
+  Future<void> write(String text) async => this.text = text;
+}
+
 Future<ShellLayout> _loaded(LayoutStore store) async {
   final layout = ShellLayout(store: store);
   await layout.load();
@@ -613,5 +634,53 @@ void main() {
     layout.select('a');
     await layout.flush();
     expect(layout.section, 'a');
+  });
+
+  group('a text that is there and is not read', () {
+    const kept = '{"section":"b","sections":{"b":{"width":300}}}';
+
+    test('is read again before anything is written over it', () async {
+      final store = _Store()
+        ..text = kept
+        ..failRead = StateError('busy');
+      final layout = ShellLayout(store: store, onError: (_, _) {});
+      await layout.load();
+      store.failRead = null;
+      layout.setPanelOpen(PanelSlot.right, true);
+      await layout.flush();
+      expect(layout.section, 'b');
+      expect(layout.sideWidth('b'), 300);
+      final now = await _loaded(store);
+      expect(now.sideWidth('b'), 300);
+      expect(now.panelOpen(PanelSlot.right), isTrue);
+    });
+
+    test('nor lost when the layout is disposed while it is read', () async {
+      final store = _Store()
+        ..text = kept
+        ..readGate = Completer<void>();
+      final layout = ShellLayout(store: store)..select('c');
+      await Future<void>.delayed(Duration.zero);
+      layout.dispose();
+      store.readGate!.complete();
+      await Future<void>.delayed(Duration.zero);
+      final now = await _loaded(store);
+      expect(now.section, 'c');
+      expect(now.sideWidth('b'), 300);
+    });
+
+    test('nor by a store that is read at once', () async {
+      final store = _Now(kept);
+      final errors = <Object>[];
+      final layout = ShellLayout(
+        store: store,
+        onError: (e, _) => errors.add(e),
+      );
+      expect(errors, hasLength(1));
+      layout.select('c');
+      await layout.flush();
+      expect(jsonDecode(store.text), containsPair('section', 'c'));
+      expect(store.text, contains('300'));
+    });
   });
 }

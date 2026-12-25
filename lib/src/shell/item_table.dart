@@ -25,7 +25,7 @@ class ItemColumn<T> {
     this.atEnd = false,
     this.actions = false,
     this.leaves,
-  });
+  }) : assert(flex > 0, 'a column has a share of the room');
 
   final String id;
 
@@ -303,11 +303,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     final up = _built.keys.any(
       (each) => _boxOf(each) != null && (_places[each] ?? -1) > _at,
     );
-    setState(
-      () => _origin = up
-          ? _at
-          : math.max(0, _at - _fills(_scroll.position.viewportDimension)),
-    );
+    setState(() => _origin = up ? _at : math.max(0, _at - _fills(_mostHeight)));
     _scroll.jumpTo(0);
     _whenBuilt(id, 50);
   }
@@ -324,6 +320,16 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       _whenBuilt(id, tries - 1);
     });
     SchedulerBinding.instance.scheduleFrame();
+  }
+
+  /// The most the list can be high while the window grows: a place found for the last rows has to hold then too, as
+  /// moving it is a jump.
+  double get _mostHeight {
+    final display = View.of(context).display;
+    return math.max(
+      _scroll.position.viewportDimension,
+      display.size.height / display.devicePixelRatio,
+    );
   }
 
   /// As many rows as surely fill [height]: with fewer after [_origin] there would be room below the last.
@@ -356,6 +362,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         (keys.isControlPressed || keys.isMetaPressed)) {
       return _aside(row);
     }
+    if (!_acts) return;
     final id = widget.rowId(row);
     setState(() => _cursor = id);
     _byPress = !_focus.hasPrimaryFocus;
@@ -682,7 +689,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       Widget content = cards
           ? _card(context, row, id, selected)
           : _cells(context, row, id, selected, columns);
-      if (_acts) {
+      if (_acts || widget.onOpenAside != null) {
         content = InkWell(
           onTap: () => _pressed(row),
           borderRadius: radius,
