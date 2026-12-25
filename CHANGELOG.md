@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `TabStrip`: tabs on one line that never scroll, whose labels, icons and last a menu give way to the room; drag, keys, close, rename and a menu a tab, and the selected tab stays where it
+  is while titles change. `ToolButton`, `ToolMenu` and `ShellMenuItem` for the bars around it, 28 a side for a pointer and 40 for a finger.
+- `ShellPanel.menu` and `LayoutControls.items`: the app's own entries in the panel's menu.
 - `ItemTable`: rows under columns that leave in the app's order where there is no room, or a card a row; sort headers, selection, what is unfolded under a
   row, and a keyboard's place that is a row and not its number. `tool/browser_test/item_table.mjs` runs it in Chrome, Edge and Firefox.
 - `SegmentedChoice`, one choice out of a few in a row, which is a button with a menu where the row does not fit.
@@ -261,6 +264,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A panel's bar has three buttons: one menu with the window and the placements, fill, and close. It is 35 high with buttons of 28 for a pointer, by `LookTokens.density`, 44 and 40 for
+  a finger. `LayoutButton.window` and `place` are there for an app that names them; a test that looks for them opens the menu (`ShellWords.panelMenu`) first.
+- The divider of a `SplitPane` takes 1 logical pixel of the room and not 9; it is taken hold of over both panes.
+- `ShellWordsScope` and `ShellNoticesScope` reach dialogs, sheets and menus of the app's navigator, and so does `ShellFrame.of`.
 - Dragging a `ShellFrame`'s divider no longer builds its sections, panels and bars again at each step, and a widget that reads `ShellFrame.of` is
   built again only when what the frame answers has changed. One that draws with `ShellLayout.sideWidth` or `panelSize` listens to the layout.
 - A window lower than 480 has the narrow rail where its width would give the labelled one (`ShellBreakpoints(short: 0)`: as before).
@@ -285,6 +292,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `ShellFrame.of` threw in the phone's More and in a panel's window, and `ShellNotices.of` in a shell dialog; the command palette had English words under an app's own `ShellWordsScope`.
+- A dialog's sheet pulled down stayed low when the app asked first and the person kept it.
+- `ShellLayout` could write a nearly empty text over the one remembered, when its read failed or it was disposed while reading.
+- A divider dragged past its limit came loose from the pointer.
+- `ItemTable`: after End the rows jumped as the window grew; with `onOpenAside` alone a press with Ctrl or Cmd did nothing.
 - A size reset or cleared right after a divider was dragged goes back on the screen too: a side pane, a panel and a `ListDetail` stayed at the
   dragged size while `ShellLayout` said it was cleared.
 - `pickFiles` with media types alone (`text/csv`) threw on Windows, and beside a wildcard they hid the files asked for.

@@ -336,6 +336,8 @@ List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, n
   `text` is `onSurface`, `muted` is `onSurfaceVariant`, `accent` is `primary`, `onAccent` is `onPrimary`, `danger` is `error`. `success` and
   `warning` are a fixed green and amber chosen by the scheme's brightness (`#1B6B2F` and `#8A4F00` on light, `#7FD68F` and `#F2B866` on dark),
   since no scheme role means them and `tertiary` and `secondary` miss 4.5:1 on some seeds.
+- `density` sizes caney's tool buttons, tab strips, panel bars and menus (`compact` for a pointer, `standard` for a finger). `gap` and `padding` are for the app's own layout: caney's pieces have
+  room of their own.
 - No text styles: they stay in the `TextTheme`.
 - `checkContrast` gives one line per pair below 4.5:1 (WCAG 2 relative luminance, `contrastRatio`), empty when all pass: `text` and `muted`
   on `bg`, `surface` and `raised`; `onAccent` on `accent`; `success`, `warning` and `danger` as text on `bg` and `surface`. `fromScheme` of a
@@ -348,7 +350,7 @@ List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, n
 
 `package:caney/shell.dart` (also in `caney.dart`): the pieces a shell is built from, over data and callbacks. Each draws with `material_ui`, takes
 its colours from `LookTokens` and `ShellLook`, says every word through `ShellWords`, works from the keyboard and to a screen reader, and has a
-visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`. There is no preset, no tab strip and no full
+visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`. There is no preset and no full
 screen of the window here.
 
 ### Look and words
@@ -418,6 +420,49 @@ class SectionRail extends StatefulWidget {
 while `shown` is false: not painted, `TickerMode` off, no pointer, no focus (an `ExcludeFocus`), not read out, and never an `Offstage`, so a surface sized
 from its constraints keeps its size. `KeptAlive.shownOf(context)` says whether the widget is in front (no `KeptAlive` above hides it).
 
+### Tabs, tool buttons and their menus
+
+```dart
+class TabMark { const TabMark({required String label, Color? color, IconData? icon, int urgency = 0}); }   // a dot, or an icon; value equality
+class ShellTab {
+  const ShellTab({required String id, required String label, IconData? icon, Widget? symbol, String? tooltip, int badge = 0, TabMark? mark, bool closable = true});
+}
+class TabStrip extends StatefulWidget {
+  const TabStrip({required String label, required List<ShellTab> tabs, required String? selected, required ValueChanged<String> onSelect,
+      ValueChanged<String>? onClose, void Function(String id, int index)? onMove, void Function(String id, String label)? onRename,
+      FutureOr<List<ShellMenuItem>> Function(String id)? menu, VoidCallback? onAdd, ShellMenuItems? addItems, String? addTooltip,   // onAdd or addItems
+      Widget? leading, List<Widget> trailing = const []});
+  static double heightOf(BuildContext context);
+}
+class ToolButton extends StatelessWidget {   // onPressed null: off
+  const ToolButton({required IconData icon, required String tooltip, required VoidCallback? onPressed, String? keys, bool? selected, FocusNode? focusNode});
+  static double sizeOf(BuildContext context);
+}
+typedef ShellMenuItems = FutureOr<List<ShellMenuItem>> Function();
+class ToolMenu extends StatelessWidget { const ToolMenu({required IconData icon, required String tooltip, required ShellMenuItems items, String? keys}); }
+class ShellMenuItem {
+  const ShellMenuItem({required String label, required VoidCallback? onPressed, IconData? icon, bool? checked, String? keys, Widget? trailing, String? semanticsLabel});
+  const ShellMenuItem.divider();
+}
+```
+
+- **Sizes** go by `LookTokens.density`: a strip and a panel's bar are 35 high and a button 28 for a pointer (`VisualDensity.compact`), 44 and 40 for a finger
+  (`standard`), and in between for one between. Without a `density` it is Flutter's for the platform. A strip grows with the person's text size.
+- **The strip never scrolls.** All labels whole (200 at most) where they fit; then labels of 76 at most; then icons alone; then labels of 44; then the rest is in a menu at the
+  end, "+2", with the most urgent mark and the sum of the counts of what is in it. The selected tab always has its place and its whole label while there is room. A tab whose icon
+  another tab has too is never its icon alone, nor one with a `symbol`.
+- **It stays still.** Titles, counts and marks that change never move the selected tab: what is before it keeps its width. Under the pointer nothing grows: tabs closed one after the
+  other keep their widths until the pointer leaves the strip.
+- The strip holds no list. `onClose` (the button of the selected tab and of the one under the pointer, the middle button, Delete, the menu), `onMove` and `onRename` ask, and it draws
+  what the app gives next. `onMove`'s index is the tab's place in the list with it taken out. A tab is moved by a drag, by Ctrl+Shift (Cmd on a Mac) with Left and Right, and by its
+  menu; the new place is said to a screen reader. F2 or the menu renames in place; Escape or an empty name changes nothing.
+- **Keys.** One Tab stop. Left, Right, Home and End move along the tabs drawn, Enter and Space select, Shift+F10 and the menu key open the tab's menu.
+- A screen reader hears a tab list and tabs: the label, the count, the mark's label and "tab 2 of 5", in the menu too.
+- **Menus.** Entries are asked for at each press, and may come later: "Loading", then the entries, "Nothing here" or that they could not be loaded (the error goes to
+  `FlutterError.reportError`). An answer to a press that is over is dropped. An entry runs in the click itself, so it may open a window, a tab or a file chooser; Flutter's own `MenuItemButton`
+  runs a frame later. The keyboard goes back to where it was as the menu opened, unless the entry moves it.
+- In a panel: `ShellPanel(header: (context, controls) => TabStrip(..., trailing: [controls]))`.
+
 ### Splits and the side pane
 
 ```dart
@@ -435,10 +480,10 @@ class SidePane extends StatelessWidget { const SidePane({required String title, 
 class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? title, Widget? titleWidget, String? subtitle, bool selected = false, required VoidCallback onTap, List<Widget> trailing = const []}); }
 ```
 
-- `axis` is the axis the panes lie along: `Axis.horizontal` is a vertical bar between panes side by side. The bar is 9 logical pixels thick with a 1 px line
+- `axis` is the axis the panes lie along: `Axis.horizontal` is a vertical bar between panes side by side. It draws a 1 px line
   (3 px, accent, while hovered, focused or dragged) and at its middle a mark of 4 by 32 px in the scheme's `outline` that says it moves. In a `SplitPane`, the
-  frame's included, a finger or a pen may take hold of it over 24 px, 7.5 of each pane: a drag along the axis alone; taps, scrolls the other way and a mouse
-  there are the pane's. A `ResizeDivider` an app places by itself has its 9 px. `ResizeDivider` reports the distance asked, positive toward the end of the axis (left in right-to-left
+  frame's included, the line is all it takes of the room; a mouse takes hold of it over 5 px, and a finger or a pen over 24, laid over both panes: a drag along the axis alone; taps and
+  scrolls the other way are the pane's. The bar stays at a pointer that went past a limit and comes back. A `ResizeDivider` an app places by itself is 9 px wide. `ResizeDivider` reports the distance asked, positive toward the end of the axis (left in right-to-left
   text), and leaves limits to its owner: a drag reports each move and then `onEnd` once; an arrow key moves `step` (Shift: four times that) and calls `onEnd`; Home and a
   double click call `onReset`. Up and Down are for `Axis.vertical`, Left and Right for `Axis.horizontal` (reversed in right-to-left text). It takes the focus on a
   press, a drag start and a double click. It is a slider to a screen reader, with `label` (`ShellWords.resize`), `value`, `ShellWords.resizeHint`, and increase and decrease actions,
@@ -503,8 +548,9 @@ class ShellLayout extends ChangeNotifier {
 - Writes run one at a time, in order, each carrying the latest state; changes made during a write are coalesced into the next one. `flush` writes what is held and
   completes when the writes are done. Nothing is written before the text has been read: the first write reads it when nobody called `load`. A value set, or
   cleared, before that is the person's and wins over the one in the text, and the rest of the text stands. A complete list of sections given meanwhile decides once it has been read.
+- A read that fails is tried once more before anything is written over the text; when that fails too, what the person chose now is written.
 - A text that is not a layout is ignored, value by value: invalid JSON, another type, or a field of the wrong type leave the default for that field.
-- **The first frame.** With a `SyncLayoutStore` the layout is what was kept as soon as it is made, and `load` has nothing to do; a `readNow` that throws is told to `onError` and the defaults
+- **The first frame.** With a `SyncLayoutStore` the layout is what was kept as soon as it is made, and `load` has nothing to do; a `readNow` that throws is told to `onError`, asked for again before the first write, and the defaults
   stand. With any other store the first frame has the defaults until `load` has read. `browserLayoutStore` throws nothing: where the browser refuses its storage the layout is kept while
   the page is open. Each tab writes the whole text, so the last to change it is remembered.
 - `reset` puts the arrangement back: the rail by the width, side panes shown at their own widths, panels closed, at their own sizes, placed by the width. The section, items and scrolls stay.
@@ -736,12 +782,13 @@ abstract interface class ShellFrameControl {
 enum PanelFocus { none, main, right, bottom }
 class ShellPanel {
   const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
-      double maxShare = 1, bool keep = true, bool atStart = false, bool underMain = false, Widget Function(BuildContext context, Widget controls)? header,
+      double maxShare = 1, bool keep = true, bool atStart = false, bool underMain = false, Widget Function(BuildContext context, Widget controls)? header, ShellMenuItems? menu,
       bool windowed = true, String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
 }
-enum LayoutButton { window, place, fill, close }
+enum LayoutButton { menu, window, place, fill, close }   // menu: the app's entries, the window and the placements in one
 class LayoutControls extends StatelessWidget {
-  const LayoutControls({required PanelSlot slot, Set<LayoutButton> buttons = all, Map<LayoutButton, String> shortcuts = const {}});
+  const LayoutControls({required PanelSlot slot, Set<LayoutButton> buttons = const {menu, fill, close}, Map<LayoutButton, String> shortcuts = const {},
+      ShellMenuItems? items});
 }
 ```
 
@@ -770,11 +817,12 @@ class LayoutControls extends StatelessWidget {
 - **Panels.** `right` and `bottom` are open as `ShellLayout.panelOpen` says. Placement is `ShellLayout.panelPlacement` when the person pinned one,
   else by width (`ShellBreakpoints.placementFor`): `side` (beside the main view, sized by a divider within `minSize`, `maxSize` and `maxShare` of the frame, and
   remembered by `panelSize`), `sheet` (over the frame on a scrim; Escape or the scrim closes it), `fullScreen`. The body keeps its `State` between those and through a change of width. Under a sheet the
-  frame takes no focus; under a full-screen panel it is not drawn either. Each panel's header holds its `LayoutControls`: out to a window (where
-  `AppWindows` has them), a menu of placements (`ShellWords.panelPlacement`), take the work area and give it back (beside the main view or a sheet), and close.
-  `ShellPanel.header` draws the bar instead, given those buttons (in a window, the one that brings the panel back): the app's tabs, for one. A bar with no room
-  for all of them (40 pixels each) draws its own `LayoutControls` with some `buttons`; `shortcuts` puts the keys the app bound in a button's tooltip
-  (`ShellWords.withKeys`). `windowed: false` keeps a panel from going out to a window: no button, and `openWindow` does nothing.
+  frame takes no focus; under a full-screen panel it is not drawn either. Each panel's header holds its `LayoutControls`: a menu (`ShellPanel.menu`'s
+  entries of the app, read at the press; out to a window, where `AppWindows` has them; the placements, `ShellWords.panelPlacement`), take the work area and give it back (beside the main
+  view or a sheet), and close. In a window the bar has the app's entries and the button that brings the panel back.
+  `ShellPanel.header` draws the bar instead, given those buttons (in a window, the one that brings the panel back): the app's tabs, for one. A bar may draw
+  its own `LayoutControls` with other `buttons` (`window` and `place` are the buttons of what is in the menu); `shortcuts` puts the keys the app bound in a button's tooltip
+  (`ShellWords.withKeys`) or beside the menu's entry. `windowed: false` keeps a panel from going out to a window: no entry, and `openWindow` does nothing.
 - **Kept panels.** A panel's body is built when first shown and stays built, at the size it would be shown at (the frame's on a phone), while the panel is closed or another section is shown: not painted, its
   tickers off, `KeptAlive.shownOf` false. `ShellPanel.keep: false` disposes it.
 - **A section's own panels.** `AppSection.right` and `bottom` are shown in place of the frame's while the section is, each with a body of its own; whether a slot is
@@ -803,6 +851,8 @@ class LayoutControls extends StatelessWidget {
   person makes another.
 - **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
   the left is the app's, there. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
+- `ShellFrame.of` answers in the dialogs, sheets and menus asked for inside the frame, in the phone's More and in a panel's window too. So do `ShellWords.of` and `ShellNotices.of`
+  in what the app's navigator draws (a panel's window has a queue of its own).
 - **What is built again.** A widget that calls `ShellFrame.of` is built again when something `ShellFrameControl` answers has changed, and not at each build of the frame. A step of a
   divider's drag builds nothing of the sections, the panels or the bars, and its end builds the frame once; `layout` tells its listeners each step, so a widget that draws with `sideWidth` or `panelSize` listens to it.
 - **Remembered.** Only through `layout`, by section; the frame never calls `load` and draws at once, following the layout when it has been read. With
@@ -815,10 +865,10 @@ class LayoutControls extends StatelessWidget {
 - **Screen reader.** Every part of the frame is read out in every form; a route pushed in the main view hides that view alone; under a sheet or a full-screen
   panel nothing is; a closed panel is not. The main view is a semantics container of its own, since a route's barrier silences what was painted before it.
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
-- Words: `more`, `windowRefused(why)`, `tryAgain`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
+- Words: `more`, `windowRefused(why)`, `tryAgain`, `resizeSide`, `resizePanel(title)`, `panelMenu`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
 - Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
-  headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
+  headless: the panel's menu sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,
   the pop-up's own button and the driver closing the pop-up each bring the panel back beside the main view, and typing reaches it there; what was typed goes out and
   comes back with it. With semantics turned on by a click on the engine's placeholder, Tab reaches the selected rail entry and Down and Up the next
   and back, and `document.activeElement` is that entry's element each time. Clicks, keys and
