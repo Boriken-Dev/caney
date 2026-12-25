@@ -975,7 +975,7 @@ void main() {
     });
 
     testWidgets(
-      'an app\'s error in onFiles reaches the caller, not the area\'s state',
+      'an app\'s error in onFiles is reported, the drop is finished and the area is unharmed',
       (tester) async {
         await tester.pumpWidget(
           Directionality(
@@ -988,9 +988,10 @@ void main() {
         );
         final sink = system.registered[window(tester)]!;
         expect(
-          () => sink.drop(_Data([r'C:\a.txt']), 5, 5, dropEffectCopy),
-          throwsStateError,
+          sink.drop(_Data([r'C:\a.txt']), 5, 5, dropEffectCopy),
+          dropEffectCopy,
         );
+        expect(tester.takeException(), isStateError);
         expect(
           sink.enter(_Data([r'C:\a.txt']), 5, 5, dropEffectCopy),
           dropEffectCopy,

@@ -998,8 +998,9 @@ final class TestDesktopFiles {
     another thread (`GetWindowThreadProcessId` of the window is not `GetCurrentThreadId`), nothing is registered and `debugPrint` says so
     once.
   - A window that has a drop target already (another plug-in's, on the top-level window or on its `FLUTTERVIEW`) is left alone and
-    `debugPrint` says so once; caney never revokes another's target. An error thrown by an app's `onFiles` or `hit` goes to
-    `FlutterError.reportError`, and OLE gets `E_UNEXPECTED`. An `onFiles` may close the window it was dropped on: the target is revoked
+    `debugPrint` says so once; caney never revokes another's target. An error thrown by an app's `hit` goes to
+    `FlutterError.reportError`, and OLE gets `E_UNEXPECTED`. One thrown by `onFiles` is reported too, on every system, and the drop is
+    finished as taken (copy). An `onFiles` may close the window it was dropped on: the target is revoked
     and let go before OLE's `Drop` returns, and nothing reads it after.
   - A hot restart ends the isolate whose callables the hook and the target call. The hook is let go then by a `NativeFinalizer` on
     `UnhookWindowsHookEx`. The target stays with OLE, so each target is named by a window property of caney's own, `CaneyDropTarget`, beside

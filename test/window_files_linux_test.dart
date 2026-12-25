@@ -364,6 +364,32 @@ void main() {
       },
     );
 
+    for (final late in [false, true]) {
+      testWidgets(
+        'an onFiles that throws is reported and the drop is finished (addresses late: $late)',
+        (tester) async {
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: FileDropArea(
+                onFiles: (_) => throw StateError('the app'),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          );
+          final drag = events(tester);
+          gtk.log.clear();
+          drag.motion(_context, 5, 5, 1);
+          if (!late) drag.received(_context, _bytes('file:///a'), 2);
+          drag.leave(_context, 3);
+          drag.drop(_context, 5, 5, 4);
+          if (late) drag.received(_context, _bytes('file:///a'), 5);
+          expect(gtk.log.last, startsWith('finish $_context true'));
+          expect(tester.takeException(), isStateError);
+        },
+      );
+    }
+
     testWidgets('a drop before the addresses arrive is taken when they do', (
       tester,
     ) async {

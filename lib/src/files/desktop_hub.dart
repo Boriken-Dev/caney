@@ -417,7 +417,11 @@ final class _DropHub implements DropSink {
       final paths = data.paths;
       if (paths.isEmpty) return dropEffectNone;
       _setOver(null);
-      taker.onFiles(owner.filesOf(paths));
+      try {
+        taker.onFiles(owner.filesOf(paths));
+      } catch (error, stack) {
+        _report(error, stack, 'while giving dropped files to a FileDropArea');
+      }
       return dropEffectCopy;
     } finally {
       _setOver(null);
