@@ -13,6 +13,16 @@ const _sharedFiles = [
 
 String _normalizeLf(String text) => text.replaceAll('\r\n', '\n');
 
+/// Copies the shared files of the caney in [package] to [target].
+void copyWebFiles(Directory package, Directory target) {
+  target.createSync(recursive: true);
+  for (final name in _sharedFiles) {
+    final source = File('${package.path}/tool/web/$name');
+    File('${target.path}/$name')
+        .writeAsStringSync(_normalizeLf(source.readAsStringSync()));
+  }
+}
+
 Future<int> runWeb(List<String> arguments) async {
   var to = 'web';
   var check = false;
@@ -73,12 +83,7 @@ Future<int> runWeb(List<String> arguments) async {
     return 0;
   }
 
-  targetDir.createSync(recursive: true);
-  for (final name in _sharedFiles) {
-    final source = File.fromUri(sourceRoot.resolve(name));
-    final target = File('${targetDir.path}/$name');
-    target.writeAsStringSync(_normalizeLf(source.readAsStringSync()));
-  }
+  copyWebFiles(Directory.fromUri(libUri.resolve('..')), targetDir);
   stdout.writeln('Copied ${_sharedFiles.length} web files to $to.');
   return 0;
 }

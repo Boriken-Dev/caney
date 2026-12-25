@@ -1,0 +1,70 @@
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../bin/create.dart';
+
+void main() {
+  test('the package is named after the folder, unless it is given a name', () {
+    expect(parseCreate(['some/My-App']).name, 'my_app');
+    expect(parseCreate(['some/my_app/']).name, 'my_app');
+    expect(parseCreate(['x', '--name', 'field_notes']).name, 'field_notes');
+    expect(parseCreate(['--org=dev.example', 'x']).org, 'dev.example');
+    expect(titleOf('field_notes'), 'Field notes');
+  });
+
+  test('what cannot be made is said, with nothing done', () {
+    for (final (arguments, words) in [
+      (<String>[], 'Name a folder'),
+      (['a', 'b'], 'not also b'),
+      (['a', '--nme', 'b'], 'no option --nme'),
+      (['a', '--name'], 'needs a value'),
+      (['2048'], 'name of a package'),
+      (['a', '--name', 'My App'], 'name of a package'),
+    ]) {
+      expect(
+        () => parseCreate(arguments),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains(words),
+          ),
+        ),
+        reason: '$arguments',
+      );
+    }
+  });
+
+  test('the commit is read from where pub and dart run put a git package', () {
+    const sha = '51af29a73e2152446ce13b2281599e10196210d1';
+    expect(commitIn('/home/a/.pub-cache/git/caney-$sha/'), sha);
+    expect(
+      commitIn(
+        r'D:\a\Dart\install\app-bundles\caney\git\'
+        '$sha'
+        r'\bundle\bin\caney.exe',
+      ),
+      sha,
+    );
+    expect(commitIn('/home/a/devel/caney/'), isNull);
+  });
+
+  test('a folder with anything a new app has is left alone', () async {
+    final folder = Directory.systemTemp.createTempSync('caney_create_');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    expect(inTheWay(Directory('${folder.path}/none')), isNull);
+    // A repository just made has these.
+    File('${folder.path}/README.md').writeAsStringSync('mine');
+    Directory('${folder.path}/.git').createSync();
+    expect(inTheWay(folder), isNull);
+    File('${folder.path}/pubspec.yaml').writeAsStringSync('mine');
+    expect(inTheWay(folder), 'pubspec.yaml');
+    expect(await runCreate([folder.path, '--caney', '.']), 1);
+    expect(folder.listSync(), hasLength(3));
+    expect(File('${folder.path}/pubspec.yaml').readAsStringSync(), 'mine');
+  });
+}

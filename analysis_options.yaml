@@ -4,6 +4,8 @@ analyzer:
   exclude:
     - build/**
     - example/build/**
+    # An app of its own, with packages this one has not: test/create_app_test.dart analyzes the app made of it.
+    - tool/new_app/**
 
 linter:
   rules:
