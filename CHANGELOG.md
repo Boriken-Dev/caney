@@ -333,6 +333,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - In a browser, on Windows, Linux and Android a `ShellDialog`'s title is the name of the dialog; a browser told it as a description and the dialog had no name.
 - The copy button of a `CommandLine` had its name on a group around it and none of its own.
 - On Linux a window that a person closed stayed open until something else happened in the app.
+- `ShellFrame.over` takes a `Positioned` itself; it threw, and a release build showed grey.
 - `ShortcutSettings`, `ShortcutTable.keys` and `help` showed a person's own shortcut with `Mod` in it as `Mod`; a row with the button that takes it back was higher than the others.
 - `SegmentedChoice`: the outline was faint around an option that is off. `SettingsRow`: a text given as `note` looked like the title.
 - The narrow rail had a line above its first group; the checkbox of an `ItemTable`'s card and the palette's search icon were not at the height of the words beside them.

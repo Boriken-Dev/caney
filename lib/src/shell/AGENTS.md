@@ -288,7 +288,8 @@ class LayoutControls extends StatelessWidget {
   browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
   person makes another.
 - **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
-  the left is the app's, there. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
+  the left is the app's, there. It is given the frame's whole size; a `Positioned` given as `over` itself is placed in the frame, and one below another widget
+  (a `Builder`, say) needs a `Stack` of its own. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
 - `ShellFrame.of` answers in the dialogs, sheets and menus asked for inside the frame, in the phone's More and in a panel's window too. So do `ShellWords.of` and `ShellNotices.of`
   in what the app's navigator draws (a panel's window has a queue of its own).
 - **What is built again.** A widget that calls `ShellFrame.of` is built again when something `ShellFrameControl` answers has changed, and not at each build of the frame. A step of a

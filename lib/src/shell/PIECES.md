@@ -295,6 +295,8 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
   }
   ```
 
+  **Answer `ignored` and run nothing**: the `CallbackShortcuts` above hears the key next and runs the shortcut. A handler that calls the spec's action as well runs it twice.
+
   `specOf` decides at the key-down by the rules of `bindings`, and gives the same answer for that key's repeats and its key-up, whatever the modifiers did since: with Ctrl let go
   before F11, the widget does not see an F11 come up that it never saw go down. Every key event has to be asked about. Only a chord's last key is kept: its modifiers went to the
   widget as they were pressed, and their key-ups follow, so the other side sees `Ctrl+Shift` go down and up with nothing between. What else such a widget does is its own: send

@@ -189,7 +189,8 @@ class ShellFrame extends StatefulWidget {
   /// finds it below the frame.
   final ShellNotices? notices;
 
-  /// Over the frame, under its sheets and drawer (a floating panel of the app's own).
+  /// Over the frame, under its sheets and drawer (a floating panel of the app's own). As large as the frame, or where its
+  /// [Positioned] says when that is the widget given here; one further down needs a [Stack] of its own.
   final Widget? over;
 
   /// Reaches the frame from above it.
@@ -1130,7 +1131,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     // not drawn either. The rest stays built, so nothing of it starts again.
     final under = [
       _body(context, side),
-      if (widget.over case final over?) _region(4.5, over),
+      if (widget.over case final over?)
+        _region(4.5, Stack(fit: StackFit.expand, children: [over])),
     ];
     return Scaffold(
       key: _scaffold,

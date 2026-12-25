@@ -1270,6 +1270,35 @@ void main() {
       expect(layout.panelOpen(PanelSlot.right), isTrue);
     });
 
+    testWidgets('over: a Positioned given itself is placed in the frame', (
+      tester,
+    ) async {
+      setSize(tester, 1400, 900);
+      await tester.pumpWidget(
+        host(
+          everything(
+            _layout(),
+            over: const Positioned(
+              right: 20,
+              bottom: 30,
+              width: 100,
+              height: 50,
+              child: ColoredBox(key: ValueKey('placed'), color: Colors.purple),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('placed'))),
+        const Rect.fromLTWH(1280, 820, 100, 50),
+      );
+      await tester.tap(find.byKey(const ValueKey('a button')));
+      await tester.pump();
+      expect(counter(tester, 'a').count, 1, reason: 'through what is empty');
+    });
+
     testWidgets(
       'over: drawn over the frame, under its sheets, taking only its own pointers, told the work area',
       (tester) async {

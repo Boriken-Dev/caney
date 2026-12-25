@@ -274,7 +274,8 @@ final class BoundShortcuts {
 
   final _held = <PhysicalKeyboardKey, ShortcutSpec?>{};
 
-  /// The shortcut [event] belongs to, or null when the key is the focused widget's.
+  /// The shortcut [event] belongs to, or null when the key is the focused widget's. With one, answer
+  /// [KeyEventResult.ignored] and do not run it: [bindings] above the widget does, and it would run twice.
   ///
   /// The answer is given at the key-down by the rules of [bindings] (AltGr, a typed key in a text
   /// field, `leaveTo`, [ShortcutSpec.reserved], the person's keys), kept by the physical key, and
