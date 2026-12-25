@@ -64,6 +64,16 @@ enum CheckDriver {
         result(nil)
       case "windowFrame":
         result(window(arguments["view"] as! Int64).map { NSStringFromRect($0.frame) })
+      case "resizeWindow":
+        window(arguments["view"] as! Int64)?.setContentSize(
+          NSSize(width: arguments["width"] as! Double, height: arguments["height"] as! Double))
+        result(nil)
+      case "zoomWindow":
+        // As the Window menu's Zoom does.
+        window(arguments["view"] as! Int64)?.performZoom(nil)
+        result(nil)
+      case "windowZoomed":
+        result(window(arguments["view"] as! Int64)?.isZoomed)
       case "fullScreenMoves":
         result(["moving": moving.count, "took": moves])
       case "toggleFullScreen":

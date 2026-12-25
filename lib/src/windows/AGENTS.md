@@ -147,7 +147,7 @@ void main() => WindowsHost.run(
 | Windows (over stand-ins alone, not run) | yes | yes, once the first frame is shown | yes |
 | Linux, X11 | yes | yes | yes |
 | Linux, Wayland | yes | yes (not run) | no: Wayland tells no program where its windows are |
-| macOS (not run) | yes | yes | no: not asked for, macOS opens it where it likes |
+| macOS | yes | yes, zoomed | no: not asked for, macOS opens it where it likes |
 | A browser's pop-up | yes | no: a page is not told | no |
 
 - On Windows Flutter tells an app of a size and of the focus, not of a move: a move alone is kept with the next of those, or as the window closes. An app that is killed loses it.

@@ -96,9 +96,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   Wayland both open in the sizes asked for, a size given by sway is in the store as the app ends, and three more starts open in it to the pixel, with nothing written over; no place is
   kept. On an X server with no window manager (Xwayland 24.1 in a window of its own): the same, and the place as well, to the pixel; windows left on a display that is not there come whole
   into the one that is, and what was kept stays. Under openbox 3.6 there (`--wm`) the same again, and a window that was maximised opens maximised and keeps the size and place it goes back to. The main window's closing ends the app with exit code 0 while nothing else happens in it.
+- **macOS** 15.7.7 (x86_64, a virtual machine with no Metal, one display of 1920 by 1200), `check_macos.sh --only places` (19 checks a run of nine starts, 5 runs): the
+  same two windows, sized, zoomed and closed by the app's own runner through AppKit (`setContentSize`, `performZoom`, `performClose`), open again in their sizes, and the zoomed one zoomed; zoomed
+  back it has the size from before. No place is in the store. Not seen: a person's hand on the window, tiling (macOS 15's halves of the screen), two displays, Cmd+Q, a Mac with Metal.
 - **Windows**: the rules over stand-ins for the windows and the displays (`test/window_places_test.dart`), and the displays read from the system. The app itself was not run: `places.ps1` does that on
   the screen, with a second display of another scale if there is one.
-- Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays, macOS.
+- Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays.
 
 ## Full screen on macOS
 

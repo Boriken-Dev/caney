@@ -4,11 +4,14 @@
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
 #   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
-#       [--centre | --ask | --only fullscreen | --only lock [--no-motion | --rehearse]]
+#       [--centre | --ask | --only fullscreen | --only places | --only lock [--no-motion | --rehearse]]
 #
 # `--only fullscreen` checks full screen alone (app/lib/fullscreen_check.dart): each of the app's two windows goes in and out by the
 # app's call, by the View menu's item and by the window's green button. The screen is covered while it runs: some 24
 # changes, each as long as macOS animates it.
+#
+# `--only places` checks that windows open again in the size they were left in, and zoomed when they were (app/lib/places_check.dart):
+# nine starts of the app, which sizes, zooms and closes its own windows through its runner, so nothing asks for a permission.
 #
 # `--only lock` checks what a lock of the pointer would stand on, without the app and without a permission (macos_lock/main.swift): the
 # mouse parted from the pointer, what its events tell then, and what becomes of both as the program hangs, loses the front or is
@@ -53,8 +56,8 @@ while [ $# -gt 0 ]; do
     --only)
       only=$2
       case "$only" in
-        fullscreen | lock) ;;
-        *) echo "--only takes fullscreen or lock, not $only"; exit 2 ;;
+        fullscreen | places | lock) ;;
+        *) echo "--only takes fullscreen, places or lock, not $only"; exit 2 ;;
       esac
       native=0
       shift 2
@@ -139,6 +142,83 @@ if [ "$centre" = 1 ]; then
     exit 1
   fi
   exit 0
+fi
+
+# places_start STEP: one start of the app, over the same store; sets `before` and `after`, how its windows were around the step.
+places_start() {
+  rm -f "$folder/told.txt"
+  if [ -n "$insert" ]; then
+    CANEY_DESKTOP_PLACES="$folder" CANEY_DESKTOP_PLACES_STEP="$1" DYLD_INSERT_LIBRARIES="$insert" "$binary" >> "$folder/app.log" 2>&1 &
+  else
+    CANEY_DESKTOP_PLACES="$folder" CANEY_DESKTOP_PLACES_STEP="$1" "$binary" >> "$folder/app.log" 2>&1 &
+  fi
+  pid=$!
+  waited=0
+  while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 90 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if kill -0 "$pid" 2> /dev/null; then kill "$pid"; echo "  the app did not end in 90 s; stopped"; fi
+  wait "$pid"
+  code=$?
+  before=$(sed -n 1p "$folder/told.txt" 2> /dev/null)
+  after=$(sed -n 2p "$folder/told.txt" 2> /dev/null)
+}
+
+places_is() { # places_is WHAT FOUND WANTED
+  if [ "$2" = "$3" ]; then
+    places_passed=$((places_passed + 1))
+    echo "  PASS $1"
+  else
+    places_failed=$((places_failed + 1))
+    echo "  FAIL $1: $2, not $3"
+  fi
+}
+
+if [ "$only" = places ]; then
+  places_passed=0
+  places_failed=0
+  run=1
+  while [ "$run" -le "$runs" ]; do
+    folder="$work/places-$run"
+    mkdir -p "$folder"
+    asked="700.0 500.0 false / 420.0 320.0 false"
+    sized="900.0 640.0 false / 510.0 390.0 false"
+    places_start leave
+    places_is "the first start opens in the sizes asked for" "$before" "$asked"
+    places_is "the app ends with exit code 0" "$code" 0
+    places_is "windows nobody touched keep nothing" "$([ -e "$folder/places.json" ] && cat "$folder/places.json")" ""
+    places_start size
+    places_is "a start after that still opens in the sizes asked for" "$before" "$asked"
+    places_is "both windows are sized" "$after" "$sized"
+    places_is "the sizes are in the store, and no place" "$(cat "$folder/places.json" 2> /dev/null)" \
+      '{"main":{"size":[900.0,640.0]},"windows":{"side":{"size":[510.0,390.0]}}}'
+    cp "$folder/places.json" "$folder/places.kept" 2> /dev/null
+    for start in 1 2 3; do
+      places_start leave
+      places_is "start $start after that opens in the same sizes" "$before" "$sized"
+      places_is "... and the store says the same" "$(cat "$folder/places.json" 2> /dev/null)" "$(cat "$folder/places.kept" 2> /dev/null)"
+    done
+    places_start zoom
+    zoomed=$after
+    echo "  NOTE zoomed, the windows are $zoomed"
+    places_is "the main window is zoomed" "$(echo "$zoomed" | cut -d' ' -f3)" true
+    places_is "that it is zoomed is kept, with the size it goes back to" "$(cat "$folder/places.json" 2> /dev/null)" \
+      '{"main":{"size":[900.0,640.0],"maximized":true},"windows":{"side":{"size":[510.0,390.0]}}}'
+    places_start leave
+    places_is "it opens zoomed" "$before" "$zoomed"
+    places_start zoom
+    places_is "... and once more" "$before" "$zoomed"
+    places_is "zoomed back, it has the size from before" "$after" "$sized"
+    places_start leave
+    places_is "... and opens in it" "$before" "$sized"
+    places_is "the store says that too" "$(cat "$folder/places.json" 2> /dev/null)" "$(cat "$folder/places.kept" 2> /dev/null)"
+    [ "$places_failed" = 0 ] || sed 's/^/  log: /' "$folder/app.log" | tail -20
+    run=$((run + 1))
+  done
+  echo "DONE $runs run(s), places $places_passed passed $places_failed failed"
+  [ "$places_failed" = 0 ]
+  exit
 fi
 
 limit=240
