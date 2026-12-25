@@ -52,6 +52,21 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   file's name as text beside it, which Safari leaves out of the paste. Not measured there: drops, `pickFiles`, `saveFile`. Not measured in
   Chrome and Firefox on a Mac: whether they give that name as text, which would make it a paste of text and files.
 
+## Keys and pointer
+
+- Measured with `tool/browser_test/input.mjs` (the test app opened with `?input`), headless on Windows, in the page and in a window of the app: Chrome 159 and Edge 159, 26 cases
+  each; Firefox 162, 18 (it has no keyboard lock).
+  - **Keys** (Chrome, Edge): asked for outside full screen they are `needsFullScreen`; in the full screen of the view's own document `held`, given back as the focus leaves, by the way
+    out and as the window closes. Alt+Tab and Escape came to the app and full screen stayed. **F11 did not come**, though the lock was granted: it left full screen. After the way out
+    the chord's own Escape left full screen too. Firefox: `unavailable`.
+  - **Lock**: `document.pointerLockElement` is the view's `flutter-view`, in the view's document and not in the other. It ends by the way out, by the browser, as the focus leaves and
+    as the window closes. In Chrome and Edge the motions told are the driver's to the pixel. In Firefox motions are told, but not how far was checked: the driver moves to
+    places, and Firefox recentres a locked pointer between them. Chromium refused a new lock right after an Escape; after 1.5 s it gave one.
+  - **Picture**: the CSS cursor of the view's `flutter-view` is the picture, with its hot spot, density and one pixel's colour and transparency; one larger than 128 logical pixels hides
+    the pointer. What the screen then shows was not seen.
+- The keys are the driver's, given to the browser and never to an operating system. Not seen: Alt+Tab or the Windows key kept from a system, the browser's own notices about full screen and
+  the pointer, Escape held, a person's mouse, Safari, browsers on macOS and Linux.
+
 ## Notices when no window is looked at
 
 - Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 17 cases) in Chrome 159, Edge 159 and Firefox 162.0,

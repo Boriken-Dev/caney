@@ -57,6 +57,23 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Not seen: pixels, a Mac with Metal, Apple silicon, a sandboxed app's security scope, Finder's own drag or copy, Safari's or
     another app's drag, the general pasteboard (the checks use their own), a person's hand on the mouse or the keyboard.
 
+## Keys and pointer
+
+- **Measured on Linux** (Fedora 44, arm64, sway 1.11 headless, release build) with `check_linux.sh --only input`: 5 runs of 69 checks, none failed, and one thing noted in each.
+  The keys and the motions are a virtual keyboard's and pointer's; sway has shortcuts of its own on Super+T, Alt+Tab, Alt+F4 and Ctrl+Escape, which say when they run.
+  - **Wayland, keys**, in both windows: sway's while nothing asks; the app's with the focus inside; given back by the way out, held again by a click; free as another program's window or the
+    app's other one is used, and as the window closes. When sway's user ends the inhibitor and allows it again the value follows. With the app hung sway had its keys five seconds later,
+    and the app said so when it went on. An app that ended while holding both left sway its keys.
+  - **Wayland, lock**, in both windows: each motion told once, the pointer staying; given back by the way out, as another window is used, and to another program with the app hung.
+  - **Picture**, on both backends and in both windows, read from the screen (`grim`): its colour, place and size, two pictures after each other, one of another size, and the pointer's own outside.
+  - **X11** (Xwayland): the keys are `unavailable` and sway keeps them. The lock works in the first window. **In the second it was refused in every run.**
+  - Hot restart (debug build, `--only restart --apps wayland`), twice in a run: nothing is held after it, sway has its keys and another program the pointer.
+- **Windows 11** (Arm64): the hook, the pointer's lock and their ends are tested over stand-ins for the calls (`test/input_keys_test.dart`, `test/input_pointer_test.dart`). Cursors are made and freed for
+  real (`test/input_windows_test.dart`): colours and transparency are kept, and 500 leave no handle behind. The engine's `deleteCustomCursor/windows` calls `DeleteObject`, which freed
+  none of 200 cursors; `DestroyCursor` freed all.
+- **Not seen on Windows: a hook that was set, a pointer that was moved or a picture on the screen.** `remote_keys.ps1` asks a person for each, a hang included. It has not been run.
+- Not run: macOS, over stand-ins only. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
+
 ## Notices when no window is looked at
 
 - Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` runs the app with the runner's main window and with one made in Dart

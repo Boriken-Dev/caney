@@ -27,6 +27,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |
 | `notify.dart` | `AppNotifier`, `NotifyWhenAway`, `AppNotice` | `lib/src/notify/AGENTS.md` |
+| `input.dart` | `SystemKeysArea`, `systemKeys`, `PointerPicture`, `PointerPictureArea`, `PointerLock`, `PointerLockArea`: for a view of another computer | `lib/src/input/AGENTS.md` |
 | `playback.dart` | `PictureHost`, `PictureSurface` | `lib/src/playback/AGENTS.md` |
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
 | `testing.dart` | for an app's own tests: `TestDesktopFiles`, `addressRouteInformationProvider`, `checkContrast` | with the part each is for |
