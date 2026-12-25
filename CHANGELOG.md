@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
   looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. It writes over nothing.
 - `tool/gallery`: an app that shows every widget with the code that makes it, and the pictures of the README drawn by one command.
+- `tool/benchmark/shell.dart`: counts builds and times frames of a shell with a long list.
 - `ShellRoutes`: the section and the item of a shell in the address, over `MaterialApp.router`.
 - `fileLayoutStore`: a `SyncLayoutStore` over a file.
 - `package:caney/plots.dart` (also in `caney.dart`): `IntensityGrid`, a dense grid of numbers drawn through a colour ramp of the theme (`PlotRamp`, sequential or diverging) with zoom, pan and a readout, and
