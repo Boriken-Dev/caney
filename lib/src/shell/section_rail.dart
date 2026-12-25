@@ -10,7 +10,7 @@ import 'section.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 
-/// The rail of sections: an icon for each, or an icon and a label, in groups, with entries that
+/// The rail of sections: an icon for each, alone or with its name under it, or an icon and a label, in groups, with entries that
 /// sit at the foot and slots the app fills above and below.
 ///
 /// Arrow keys, Home and End move between entries; Tab stops only on the selected one. The entries
@@ -23,6 +23,7 @@ class SectionRail extends StatefulWidget {
     required this.selected,
     required this.onSelect,
     this.labelled = false,
+    this.named = false,
     this.head,
     this.foot,
   });
@@ -41,6 +42,10 @@ class SectionRail extends StatefulWidget {
   /// Whether labels sit beside the icons ([ShellLook.railWidth] wide) or the icons stand alone
   /// ([ShellLook.iconRailWidth]).
   final bool labelled;
+
+  /// Whether a rail that is not [labelled] has each section's name under its icon
+  /// ([ShellLook.namedRailWidth] wide): for sections a person names, which often share an icon.
+  final bool named;
 
   /// Above the entries, and below them (after the entries at the foot): the app's own, such as
   /// an account or an assistant.
@@ -77,7 +82,11 @@ class _SectionRailState extends State<SectionRail> {
   void didUpdateWidget(SectionRail old) {
     super.didUpdateWidget(old);
     _syncNodes();
-    if (old.selected != widget.selected) _reveal();
+    if (old.selected != widget.selected ||
+        old.labelled != widget.labelled ||
+        old.named != widget.named) {
+      _reveal();
+    }
   }
 
   @override
@@ -108,6 +117,16 @@ class _SectionRailState extends State<SectionRail> {
   void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted) _show(widget.selected);
   });
+
+  double? _height;
+
+  /// A window turned or made lower may leave the selected entry outside what shows.
+  bool _measured(ScrollMetricsNotification told) {
+    final height = told.metrics.viewportDimension;
+    if (_height != null && height != _height) _reveal();
+    _height = height;
+    return false;
+  }
 
   /// Brings the entry [id] into view; one at the foot always is.
   void _show(String id) {
@@ -147,6 +166,7 @@ class _SectionRailState extends State<SectionRail> {
     section: section,
     selected: section.id == widget.selected,
     labelled: widget.labelled,
+    named: widget.named,
     node: _nodes[section.id]!,
     onTap: () => widget.onSelect(section.id),
   );
@@ -200,7 +220,12 @@ class _SectionRailState extends State<SectionRail> {
     return Material(
       color: look.rail,
       child: SizedBox(
-        width: widget.labelled ? look.railWidth : look.iconRailWidth,
+        width: widget.labelled
+            ? look.railWidth
+            : widget.named
+            ? look.namedRailWidth *
+                  math.max(1, MediaQuery.textScalerOf(context).scale(11) / 11)
+            : look.iconRailWidth,
         child: Semantics(
           container: true,
           label: words.sections,
@@ -213,13 +238,16 @@ class _SectionRailState extends State<SectionRail> {
               children: [
                 ?widget.head,
                 Expanded(
-                  child: SingleChildScrollView(
-                    controller: _scroll,
-                    primary: false,
-                    padding: padding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _topEntries(context),
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: _measured,
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      primary: false,
+                      padding: padding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _topEntries(context),
+                      ),
                     ),
                   ),
                 ),
@@ -269,12 +297,13 @@ class _Entry extends StatelessWidget {
     required this.section,
     required this.selected,
     required this.labelled,
+    required this.named,
     required this.node,
     required this.onTap,
   });
 
   final AppSection section;
-  final bool selected, labelled;
+  final bool selected, labelled, named;
   final FocusNode node;
   final VoidCallback onTap;
 
@@ -328,6 +357,19 @@ class _Entry extends StatelessWidget {
                   ),
                 ),
               )
+            : named
+            ? _Named(
+                icon: icon,
+                pill: pill,
+                label: section.label,
+                // Its whole name is said by the tooltip a section has, or else by one of its own.
+                tip: section.tooltip == null,
+                minHeight: look.rowHeight,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w600 : null,
+                ),
+              )
             : SizedBox(
                 height: look.rowHeight,
                 child: Stack(
@@ -359,7 +401,8 @@ class _Entry extends StatelessWidget {
           ),
         );
         entry = FocusRing(radius: radius, child: entry);
-        final tip = section.tooltip ?? (labelled ? null : section.label);
+        final tip =
+            section.tooltip ?? (labelled || named ? null : section.label);
         if (tip != null) {
           entry = Tooltip(
             message: tip,
@@ -383,6 +426,74 @@ class _Entry extends StatelessWidget {
       },
     );
   }
+}
+
+/// An entry of the narrow rail with its name under its icon, on two lines at most; a longer one is told
+/// whole by a tooltip, on hover and on a held press.
+class _Named extends StatelessWidget {
+  const _Named({
+    required this.icon,
+    required this.pill,
+    required this.label,
+    required this.tip,
+    required this.minHeight,
+    required this.style,
+  });
+
+  final Widget icon;
+  final Widget? pill;
+  final String label;
+  final bool tip;
+  final double minHeight;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final style = DefaultTextStyle.of(context).style.merge(this.style);
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 2,
+      )..layout(maxWidth: math.max(0, box.maxWidth - 8));
+      final cut = painter.didExceedMaxLines;
+      painter.dispose();
+      final content = ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: icon,
+                  ),
+                  if (pill case final pill?)
+                    // From the icon's end outward, so that a longer count or larger text leaves the icon seen.
+                    PositionedDirectional(top: -4, start: 28, child: pill),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: style,
+              ),
+            ],
+          ),
+        ),
+      );
+      return cut && tip ? Tooltip(message: label, child: content) : content;
+    },
+  );
 }
 
 /// The corners [decoration] draws, which the ink and the focus ring follow.

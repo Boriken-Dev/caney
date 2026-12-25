@@ -349,7 +349,7 @@ screen of the window here.
 
 ```dart
 final class ShellLook extends ThemeExtension<ShellLook> {
-  const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, railWidth = 226, barHeight = 56,
+  const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, namedRailWidth = 88, railWidth = 226, barHeight = 56,
       Decoration? selectedDecoration, Color? selectedIcon, EdgeInsetsGeometry railPadding = symmetric(horizontal: 6, vertical: 8),
       double rowHeight = 44, rowGap = 4, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
   factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: accent at 16% over surface; onSelected: text
@@ -383,7 +383,7 @@ class AppSection {
 }
 class SectionRail extends StatefulWidget {
   const SectionRail({required List<AppSection> sections, required String selected, required ValueChanged<String> onSelect,
-      bool labelled = false, Widget? head, Widget? foot});
+      bool labelled = false, bool named = false, Widget? head, Widget? foot});
   static Key entryKey(String id);
 }
 ```
@@ -391,6 +391,8 @@ class SectionRail extends StatefulWidget {
 - The rail is `ShellLook.iconRailWidth` (56) wide with icons alone, `railWidth` (226) with `labelled`. Icon entries have a tooltip (`AppSection.tooltip`, else the label), labelled ones
   only a `tooltip` given; labelled entries show the label (one line, ellipsis). A heading (`group.label`, upper case, a semantics header) stands where the group changes in the labelled rail; the icon rail has a
   divider there that a screen reader names. Entries with `atFoot` sit below the others, above `foot`. `head` and `foot` are the app's slots.
+- `named` (a frame's `railNames`) puts each section's name under its icon in the narrow rail, for sections a person names, which often share an icon: `labelSmall`, two lines at most,
+  `ShellLook.namedRailWidth` (88) wide, wider as the person enlarges text. A name that is cut is told whole by a tooltip, on hover and on a held press.
 - A section with `listed: false` has no entry in a `ShellFrame`'s rail, phone bar or More: the app shows it by its id (an address, a button of its own), and no entry
   is selected meanwhile. It is never the section shown for want of another while one is listed. (`SectionRail` itself draws every section it is given.)
 - The entries above the foot are one scrolling column, built together, between `head` and the foot, which stay in place: fifty sections in a rail 400 high
@@ -449,14 +451,16 @@ class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? 
 enum ShellForm { phone, drawer, iconRail, labelledRail }
 class ShellBreakpoints {
   const ShellBreakpoints({double phone = 600, double compact = 900, double wide = 1200,
-      double? panelBeside, panelSheet});   // assert: 0 <= phone <= compact <= wide
-  PanelPlacement placementFor(double width);   ShellForm formFor(double width);   ShellForm of(BuildContext context);
+      double short = 480, double? panelBeside, panelSheet});   // assert: 0 <= phone <= compact <= wide
+  PanelPlacement placementFor(double width);   ShellForm formFor(double width, [double height = double.infinity]);   ShellForm of(BuildContext context);
 }
 ```
 
 - Below `phone`: `phone`; below `compact`: `drawer`; below `wide`: `iconRail`; from `wide`: `labelledRail`. Neighbouring numbers may be equal and that step is
   never answered: 600, 600, 840 gives no drawer, `compact` equal to `wide` no icon rail, a `phone` of 0 no phone bar, a `wide` of
   `double.infinity` icons alone at every width. Numbers that decrease are an assertion.
+- A window lower than `short` (a phone on its side) has the narrow rail where its width would give the labelled one; 0 for never, and nothing changes where `compact` equals
+  `wide`. It is the window's height (`MediaQuery`'s size), so a keyboard that opens changes nothing.
 - `placementFor`: a panel nobody pinned lies beside the main view from `panelBeside` (`wide` when null), is a sheet from `panelSheet` (`compact` when null, never above
   `panelBeside`), and full screen below.
 
@@ -464,7 +468,9 @@ class ShellBreakpoints {
 
 ```dart
 abstract interface class LayoutStore { Future<String?> read(); Future<void> write(String text); }
+abstract interface class SyncLayoutStore implements LayoutStore { String? readNow(); }   // read as the ShellLayout is made
 final class MemoryLayoutStore implements LayoutStore { String? kept; }
+SyncLayoutStore browserLayoutStore(String key);   // package:caney/web.dart: the page's localStorage; UnsupportedError off the web
 enum PanelSlot { right, bottom }
 enum PanelPlacement { hidden, side, sheet, fullScreen, window }
 class ShellLayout extends ChangeNotifier {
@@ -472,6 +478,7 @@ class ShellLayout extends ChangeNotifier {
   Future<void> load();   Future<void> flush();   void reset();
   String? get section;   void select(String id);   void knowSections(List<String> ids, {bool complete = false});
   double? sideWidth(String id);   void setSideWidth(String id, double? width, {bool keep = false});
+  bool? get railLabelled;  void setRailLabelled(bool? labelled);   // null: the width decides
   bool sideCollapsed(String id);  void setSideCollapsed(String id, bool collapsed);  void toggleSide(String id);
   String? item(String id);        void setItem(String id, String? item);
   double scroll(String id);       void setScroll(String id, double offset, {bool keep = false});
@@ -489,7 +496,10 @@ class ShellLayout extends ChangeNotifier {
   completes when the writes are done. Nothing is written before the text has been read: the first write reads it when nobody called `load`. A value set, or
   cleared, before that is the person's and wins over the one in the text, and the rest of the text stands. A complete list of sections given meanwhile decides once it has been read.
 - A text that is not a layout is ignored, value by value: invalid JSON, another type, or a field of the wrong type leave the default for that field.
-- `reset` puts the arrangement back: side panes shown at their own widths, panels closed, at their own sizes, placed by the width. The section, items and scrolls stay.
+- **The first frame.** With a `SyncLayoutStore` the layout is what was kept as soon as it is made, and `load` has nothing to do; a `readNow` that throws is told to `onError` and the defaults
+  stand. With any other store the first frame has the defaults until `load` has read. `browserLayoutStore` throws nothing: where the browser refuses its storage the layout is kept while
+  the page is open. Each tab writes the whole text, so the last to change it is remembered.
+- `reset` puts the arrangement back: the rail by the width, side panes shown at their own widths, panels closed, at their own sizes, placed by the width. The section, items and scrolls stay.
 - A store that throws is told to `onError` (read or write) and never thrown into a frame; the next change writes again.
 - Sections may be unknown when the text is read (a server's list arrives after the first frame). `section` is the remembered one while no list was given or while it is in the
   list; otherwise the first of the list, **without** replacing what is remembered, until `knowSections(ids, complete: true)`: then a remembered section that is not in the list is replaced by
@@ -602,14 +612,15 @@ class ShellFrame extends StatefulWidget {
       Widget? topBar, Set<ShellForm> topBarOver = const {}, List<Widget> strips = const [], Widget? railHead, railFoot,
       ShellPanel? right, bottom, Widget? dock, statusBar, ShellNotices? notices, Widget? over,
       ShellFrameController? controller, Widget Function(BuildContext context, Widget child)? wrapWindow,
-      int phoneBarCount = 4, double sideWidth = 280, double dividerStep = 16, bool drawerIcons = false});
+      int phoneBarCount = 4, double sideWidth = 280, double dividerStep = 16, bool drawerIcons = false, bool railNames = false});
   static ShellFrameControl of(BuildContext context);   static Rect areaOf(BuildContext context);
   static const Key sideDividerKey;   static Key panelDividerKey(PanelSlot slot);   // for tests: the frame's ResizeDividers
   static const Key phoneBarKey;                                                       // for tests: the bar shown on a phone
 }
 class ShellFrameController { ShellFrameControl? get frame; }       // for what is above the frame; null while none is built
 abstract interface class ShellFrameControl {
-  ShellForm get form;   String? get section;   void select(String id);
+  ShellForm get form;   bool get canFoldRail;   void toggleRail();   // labels or the narrow rail, remembered
+  String? get section;   void select(String id);
   bool get hasNavigation;   void openNavigation();                 // the drawer
   PanelFocus get focus;   void setFocus(PanelFocus focus);
   PanelPlacement? placement(PanelSlot slot);   PanelPlacement? pinned(PanelSlot slot);
@@ -633,6 +644,8 @@ class LayoutControls extends StatelessWidget {
   (`ShellWords.resizeSide`; width by section, `ShellLayout.sideWidth`, collapsed by `sideCollapsed`). The drawer is opened by the app's top bar through
   `ShellFrame.of(context).openNavigation()` when `hasNavigation` (and by the edge swipe). On a phone the side pane is in the drawer, so it stays one
   gesture away and the main view keeps the width. Fewer than two sections: no rail and no phone bar, unless the rail has `railHead` or `railFoot`.
+  `toggleRail()` folds the rail or unfolds it, for a button the app draws (in `railHead`, say): `ShellLayout.railLabelled` wins over the width wherever there is a rail, and `form` says
+  what is drawn. A window lower than `ShellBreakpoints.short` keeps the narrow rail (`canFoldRail` false there), and the choice comes back with the height.
   `drawerIcons`: where the section has a side pane, the drawer holds the icon rail beside it, and the pane has the whole height.
 - **Phone bar.** The first `phoneBarCount` sections (those `atFoot` last) and More, which opens the rest in a sheet as a labelled rail, with groups,
   at-foot entries, `railHead` and `railFoot`; More has the sum of the `badge`s of the sections it opens; More is selected while the section shown is not in the bar. When the sections fit with one more and the rail

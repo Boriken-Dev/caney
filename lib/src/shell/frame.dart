@@ -27,8 +27,16 @@ import 'split.dart';
 /// What may be asked of a [ShellFrame]: by the widgets inside it through [ShellFrame.of], from above
 /// it through a [ShellFrameController].
 abstract interface class ShellFrameControl {
-  /// The form the frame draws at its width.
+  /// The form the frame draws: by its width and the window's height, and by the person's choice where
+  /// there is a rail ([toggleRail]).
   ShellForm get form;
+
+  /// Whether [toggleRail] does something: there is a rail, in a window high enough for its labels.
+  bool get canFoldRail;
+
+  /// Changes the rail between its labels and the narrow one, and remembers it
+  /// ([ShellLayout.railLabelled]): for a button of the app's, in the rail's head for one.
+  void toggleRail();
 
   /// The section shown, or null while there is none.
   String? get section;
@@ -63,8 +71,8 @@ abstract interface class ShellFrameControl {
   bool canOpenWindow(PanelSlot slot);
 
   /// Sends the panel in [slot] out to a window of its own, through [AppWindows.open]: call it in the
-  /// person's click, with nothing awaited first. Where no window opens it is pinned beside the main
-  /// view.
+  /// person's click, with nothing awaited first. Where no window opens the panel is shown where it would
+  /// be without one, and a notice says why.
   void openWindow(PanelSlot slot);
 
   /// Pins [placement] for the panel in [slot], or with null lets the width decide; a window it was
@@ -132,6 +140,7 @@ class ShellFrame extends StatefulWidget {
     this.sideWidth = 280,
     this.dividerStep = 16,
     this.drawerIcons = false,
+    this.railNames = false,
   }) : assert(
          (section == null) == (onSection == null),
          'give section and onSection together, or neither',
@@ -205,6 +214,9 @@ class ShellFrame extends StatefulWidget {
   /// Whether the drawer of a section that has a side pane holds the icon rail beside the pane, which
   /// then has the whole height, rather than the labelled rail above it.
   final bool drawerIcons;
+
+  /// Whether the narrow rail has each section's name under its icon ([SectionRail.named]).
+  final bool railNames;
 
   /// The keys of the frame's [ResizeDivider]s: beside the side pane, and beside the panel in [slot].
   static const Key sideDividerKey = ValueKey('side divider');
@@ -725,6 +737,30 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     });
   }
 
+  bool _low = false;
+
+  /// [byWidth], or the rail the person chose in its place. A low window keeps the narrow one, and the
+  /// choice comes back with the height.
+  ShellForm _formOf(ShellForm byWidth) {
+    final labelled = _layout.railLabelled;
+    if (labelled == null || !_railIn(byWidth)) return byWidth;
+    if (labelled) return _low ? byWidth : ShellForm.labelledRail;
+    return ShellForm.iconRail;
+  }
+
+  static bool _railIn(ShellForm form) =>
+      form == ShellForm.iconRail || form == ShellForm.labelledRail;
+
+  @override
+  bool get canFoldRail => _hasRail && _railIn(_form) && !_low;
+
+  @override
+  void toggleRail() {
+    if (canFoldRail) {
+      _layout.setRailLabelled(_form != ShellForm.labelledRail);
+    }
+  }
+
   // Building.
 
   Widget _region(double order, Widget child) => FocusTraversalOrder(
@@ -737,6 +773,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     selected: section ?? '',
     onSelect: select,
     labelled: labelled,
+    named: widget.railNames,
     head: widget.railHead,
     foot: widget.railFoot,
   );
@@ -891,7 +928,13 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         builder: (context, box) {
           _width = box.maxWidth;
           _height = box.maxHeight;
-          _form = widget.breakpoints.formFor(box.maxWidth);
+          _low = MediaQuery.sizeOf(context).height < widget.breakpoints.short;
+          _form = _formOf(
+            widget.breakpoints.formFor(
+              box.maxWidth,
+              MediaQuery.sizeOf(context).height,
+            ),
+          );
           final shown = section;
           if (shown != null) _shown.add(shown);
           for (final each in _sections) {

@@ -12,7 +12,7 @@ enum ShellForm {
   /// One view at a time, the rail and the side pane in a drawer.
   drawer,
 
-  /// The rail with icons alone, beside the views.
+  /// The narrow rail, icons alone or with names under them, beside the views.
   iconRail,
 
   /// The rail with a label beside each icon, beside the views.
@@ -27,6 +27,10 @@ enum ShellForm {
 /// `phone` of 0 gives no phone bar; a `wide` of [double.infinity] keeps the icons alone at every
 /// width. Numbers that decrease are an assertion.
 ///
+/// A window lower than [short] (a phone on its side) has the narrow rail where its width would give the
+/// labelled one, which takes a quarter of such a window and shows no more entries; 0 for never. Where
+/// [compact] and [wide] are equal there is no narrow rail to give.
+///
 /// A panel nobody pinned lies beside the main view from [panelBeside] ([wide] when null), is a sheet
 /// from [panelSheet] ([compact] when null) and fills the window below.
 @immutable
@@ -35,22 +39,25 @@ class ShellBreakpoints {
     this.phone = 600,
     this.compact = 900,
     this.wide = 1200,
+    this.short = 480,
     this.panelBeside,
     this.panelSheet,
-  }) : assert(phone >= 0, 'a breakpoint is not negative'),
+  }) : assert(phone >= 0 && short >= 0, 'a breakpoint is not negative'),
        assert(
          phone <= compact && compact <= wide,
          'phone, compact and wide must not decrease',
        );
 
-  final double phone, compact, wide;
+  final double phone, compact, wide, short;
   final double? panelBeside, panelSheet;
 
-  /// The form of a window [width] logical pixels wide.
-  ShellForm formFor(double width) {
+  /// The form of a window [width] by [height] logical pixels.
+  ShellForm formFor(double width, [double height = double.infinity]) {
     if (width < phone) return ShellForm.phone;
     if (width < compact) return ShellForm.drawer;
-    if (width < wide) return ShellForm.iconRail;
+    if (width < wide || (height < short && compact < wide)) {
+      return ShellForm.iconRail;
+    }
     return ShellForm.labelledRail;
   }
 
@@ -65,8 +72,10 @@ class ShellBreakpoints {
   }
 
   /// The form of the window [context] is drawn in.
-  ShellForm of(BuildContext context) =>
-      formFor(MediaQuery.sizeOf(context).width);
+  ShellForm of(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return formFor(size.width, size.height);
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -74,10 +83,11 @@ class ShellBreakpoints {
       other.phone == phone &&
       other.compact == compact &&
       other.wide == wide &&
+      other.short == short &&
       other.panelBeside == panelBeside &&
       other.panelSheet == panelSheet;
 
   @override
   int get hashCode =>
-      Object.hash(phone, compact, wide, panelBeside, panelSheet);
+      Object.hash(phone, compact, wide, short, panelBeside, panelSheet);
 }

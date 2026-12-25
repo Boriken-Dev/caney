@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ShellFrame(railNames: true)`, `SectionRail(named: true)`: each section's name under its icon in the narrow rail, `ShellLook.namedRailWidth`
+  (88) wide and wider as the person enlarges text; a name that is cut is told whole by a tooltip.
+- `ShellFrameControl.toggleRail` and `canFoldRail`, `ShellLayout.railLabelled`: the person folds the rail or unfolds it at any width that has
+  one, and it is remembered.
+- `SyncLayoutStore`: a `ShellLayout` made with one is as it was kept from the first frame. `browserLayoutStore(key)` in
+  `package:caney/web.dart` is one over the page's `localStorage`.
+- `ShellBreakpoints.short` and a height for `formFor`.
 - `WindowFullscreen.of(context)`: whether the window a widget is drawn in is full screen, told to listeners however it changes, and
   `request` to enter or leave it: a window opened by the app, a main window made by `WindowsHost.run`, a browser page and its windows.
   `tool/browser_test/fullscreen.mjs` runs it in Chrome, Edge and Firefox.
@@ -244,6 +251,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A window lower than 480 has the narrow rail where its width would give the labelled one (`ShellBreakpoints(short: 0)`: as before).
+- The rail brings the selected section into view when its own height changes too, as when a phone is turned.
 - `tool/web/caney_bootstrap.js` holds the shared web start (`caneyStart(options)`), leaving `tool/web/flutter_bootstrap.js` as the
   app's template. An app that copied the old `flutter_bootstrap.js` now:
   run `dart run caney:web` (`--check` to verify) to copy `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into `web/`,

@@ -17,6 +17,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     required this.selected,
     required this.onSelected,
     this.iconRailWidth = 56,
+    this.namedRailWidth = 88,
     this.railWidth = 226,
     this.barHeight = 56,
     this.selectedDecoration,
@@ -53,8 +54,9 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   /// The ground of the selected entry, and the colour of its icon and text.
   final Color selected, onSelected;
 
-  /// The rail's width with icons alone, and with labels beside them.
-  final double iconRailWidth, railWidth;
+  /// The rail's width with icons alone, with names under them (wider as the person enlarges text), and
+  /// with labels beside them.
+  final double iconRailWidth, namedRailWidth, railWidth;
 
   /// The top bar's height.
   final double barHeight;
@@ -88,6 +90,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     Color? selected,
     Color? onSelected,
     double? iconRailWidth,
+    double? namedRailWidth,
     double? railWidth,
     double? barHeight,
     Decoration? selectedDecoration,
@@ -105,6 +108,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     selected: selected ?? this.selected,
     onSelected: onSelected ?? this.onSelected,
     iconRailWidth: iconRailWidth ?? this.iconRailWidth,
+    namedRailWidth: namedRailWidth ?? this.namedRailWidth,
     railWidth: railWidth ?? this.railWidth,
     barHeight: barHeight ?? this.barHeight,
     selectedDecoration: selectedDecoration ?? this.selectedDecoration,
@@ -127,6 +131,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       selected: Color.lerp(selected, other.selected, t)!,
       onSelected: Color.lerp(onSelected, other.onSelected, t)!,
       iconRailWidth: lerpDouble(iconRailWidth, other.iconRailWidth, t)!,
+      namedRailWidth: lerpDouble(namedRailWidth, other.namedRailWidth, t)!,
       railWidth: lerpDouble(railWidth, other.railWidth, t)!,
       barHeight: lerpDouble(barHeight, other.barHeight, t)!,
       selectedDecoration: Decoration.lerp(
@@ -167,6 +172,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       other.selected == selected &&
       other.onSelected == onSelected &&
       other.iconRailWidth == iconRailWidth &&
+      other.namedRailWidth == namedRailWidth &&
       other.railWidth == railWidth &&
       other.barHeight == barHeight &&
       other.selectedDecoration == selectedDecoration &&
@@ -186,6 +192,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     selected,
     onSelected,
     iconRailWidth,
+    namedRailWidth,
     railWidth,
     barHeight,
     selectedDecoration,

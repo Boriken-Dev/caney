@@ -11,6 +11,13 @@ abstract interface class LayoutStore {
   Future<void> write(String text);
 }
 
+/// A [LayoutStore] that can be read at once: a [ShellLayout] made with one is as it was kept from the
+/// first frame, with no [ShellLayout.load] to wait for. The browser's storage is one
+/// (`browserLayoutStore` in `package:caney/web.dart`), a small file another.
+abstract interface class SyncLayoutStore implements LayoutStore {
+  String? readNow();
+}
+
 /// A [LayoutStore] that keeps its text only while the app runs.
 final class MemoryLayoutStore implements LayoutStore {
   /// What was written last.
@@ -59,7 +66,16 @@ enum PanelPlacement {
 /// frame): [section] is the remembered one until [knowSections] gives the list, and the first of
 /// an incomplete list shows without replacing what is remembered.
 class ShellLayout extends ChangeNotifier {
-  ShellLayout({LayoutStore? store, this.onError}) : _store = store; // ignore: prefer_initializing_formals (a named parameter cannot be private)
+  ShellLayout({this._store, this.onError}) {
+    final store = _store;
+    if (store is! SyncLayoutStore) return;
+    _loading = Future.value();
+    try {
+      if (_decode(store.readNow()) case final kept?) _apply(kept);
+    } on Object catch (error, stack) {
+      onError?.call(error, stack);
+    }
+  }
 
   final LayoutStore? _store;
 
@@ -74,7 +90,7 @@ class ShellLayout extends ChangeNotifier {
   bool _dirty = false, _disposed = false;
 
   // What the person chose before the text was read: the text does not replace it.
-  bool _sectionSet = false, _reset = false;
+  bool _sectionSet = false, _railSet = false, _reset = false;
 
   // Whether the list of sections is whole, and whether the text is still being read: until it is, a list decides nothing.
   bool _complete = false, _reading = false;
@@ -177,6 +193,19 @@ class ShellLayout extends ChangeNotifier {
     if (keep) _save();
   }
 
+  bool? _railLabelled;
+
+  /// Whether the person chose the rail with its labels (true) or the narrow one (false); null: the
+  /// window's width decides.
+  bool? get railLabelled => _railLabelled;
+
+  void setRailLabelled(bool? labelled) {
+    _railSet = true;
+    if (_railLabelled == labelled) return;
+    _railLabelled = labelled;
+    _touch(save: true);
+  }
+
   _Panel? _panel(PanelSlot slot) => _panels[slot];
   _Panel _panelFor(PanelSlot slot) => _panels.putIfAbsent(slot, _Panel.new);
 
@@ -217,10 +246,12 @@ class ShellLayout extends ChangeNotifier {
   }
 
   /// Puts the arrangement back as it was before the person changed it: every side pane shown at its
-  /// own width, both panels closed, at their own sizes, placed by the window's width. The section
+  /// own width, the rail by the window's width, both panels closed, at their own sizes, placed by the
+  /// window's width. The section
   /// shown, and each one's item and scroll, stay.
   void reset() {
     _reset = true;
+    _railLabelled = null;
     for (final side in _sections.values) {
       side
         ..width = null
@@ -280,6 +311,7 @@ class ShellLayout extends ChangeNotifier {
 
   bool get _chosen =>
       _sectionSet ||
+      _railSet ||
       _reset ||
       _sections.values.any((side) => side.set.isNotEmpty) ||
       _panels.values.any((panel) => panel.set.isNotEmpty);
@@ -296,6 +328,13 @@ class ShellLayout extends ChangeNotifier {
 
   void _apply(Map<Object?, Object?> json) {
     if (json['section'] case final String id when !_sectionSet) _section = id;
+    if (json['rail'] case final String rail when !_railSet && !_reset) {
+      _railLabelled = switch (rail) {
+        'labels' => true,
+        'narrow' => false,
+        _ => null,
+      };
+    }
     if (json['sections'] case final Map<Object?, Object?> sections) {
       for (final MapEntry(:key, :value) in sections.entries) {
         if (key is String && value is Map) {
@@ -314,6 +353,11 @@ class ShellLayout extends ChangeNotifier {
 
   Map<String, Object?> _toJson() => {
     'section': ?_section,
+    'rail': ?switch (_railLabelled) {
+      true => 'labels',
+      false => 'narrow',
+      null => null,
+    },
     'sections': {
       for (final MapEntry(:key, :value) in _sections.entries)
         if (value.isSet) key: value._toJson(),
