@@ -1,5 +1,7 @@
 // The frame's bar on a phone: the first sections and More, which opens the rest in a sheet. Private to
 // the package.
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,6 +76,7 @@ class PhoneBar extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.moreSelected,
+    this.moreBadges = const [],
     required this.onMore,
   });
 
@@ -83,6 +86,10 @@ class PhoneBar extends StatelessWidget {
 
   /// Whether More stands for the section shown: it is not in the bar.
   final bool moreSelected;
+
+  /// The counts of the sections under More, which has their sum: a section hidden there still says that
+  /// something waits.
+  final List<ValueListenable<int>> moreBadges;
   final VoidCallback? onMore;
 
   @override
@@ -105,7 +112,7 @@ class PhoneBar extends StatelessWidget {
                   child: _PhoneEntry(
                     label: each.label,
                     icon: each.symbol ?? Icon(each.icon),
-                    badge: each.badge,
+                    badges: [?each.badge],
                     selected: each.id == selected,
                     onTap: () => onSelect(each.id),
                   ),
@@ -115,6 +122,7 @@ class PhoneBar extends StatelessWidget {
                   child: _PhoneEntry(
                     label: words.more,
                     icon: const Icon(Icons.more_horiz),
+                    badges: moreBadges,
                     selected: moreSelected,
                     onTap: more,
                   ),
@@ -127,20 +135,20 @@ class PhoneBar extends StatelessWidget {
   }
 }
 
-final _noBadge = ValueNotifier<int>(0);
-
 class _PhoneEntry extends StatelessWidget {
   const _PhoneEntry({
     required this.label,
     required this.icon,
-    this.badge,
+    required this.badges,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
   final Widget icon;
-  final ValueListenable<int>? badge;
+
+  /// The entry's count is the sum of these.
+  final List<ValueListenable<int>> badges;
   final bool selected;
   final VoidCallback onTap;
 
@@ -151,81 +159,87 @@ class _PhoneEntry extends StatelessWidget {
     final words = ShellWords.of(context);
     final color = selected ? look.onSelected : tokens.muted;
     final radius = BorderRadius.circular(tokens.controlRadius);
-    return ValueListenableBuilder<int>(
-      valueListenable: badge ?? _noBadge,
-      builder: (context, count, _) => Semantics(
-        container: true,
-        button: true,
-        selected: selected,
-        label: count > 0 ? '$label, ${words.badge(count)}' : label,
-        onTap: onTap,
-        child: FocusRing(
-          radius: radius,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            // The node above says the tap and the words; the ink's focus joins that node.
-            excludeFromSemantics: true,
-            child: ExcludeSemantics(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 64),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 8,
-                    horizontal: 2,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? look.selected
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 4,
+    return ListenableBuilder(
+      listenable: Listenable.merge(badges),
+      builder: (context, _) {
+        final count = badges.fold(
+          0,
+          (sum, each) => sum + math.max(0, each.value),
+        );
+        return Semantics(
+          container: true,
+          button: true,
+          selected: selected,
+          label: count > 0 ? '$label, ${words.badge(count)}' : label,
+          onTap: onTap,
+          child: FocusRing(
+            radius: radius,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: onTap,
+              // The node above says the tap and the words; the ink's focus joins that node.
+              excludeFromSemantics: true,
+              child: ExcludeSemantics(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 64),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 2,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? look.selected
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(16),
                               ),
-                              child: IconTheme.merge(
-                                data: IconThemeData(color: color, size: 22),
-                                child: icon,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 4,
+                                ),
+                                child: IconTheme.merge(
+                                  data: IconThemeData(color: color, size: 22),
+                                  child: icon,
+                                ),
                               ),
                             ),
-                          ),
-                          if (count > 0)
-                            PositionedDirectional(
-                              top: -2,
-                              end: 6,
-                              child: _Badge(count: count),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: color,
-                              fontWeight: selected ? FontWeight.w600 : null,
-                            ),
-                      ),
-                    ],
+                            if (count > 0)
+                              PositionedDirectional(
+                                top: -2,
+                                end: 6,
+                                child: _Badge(count: count),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: color,
+                                fontWeight: selected ? FontWeight.w600 : null,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

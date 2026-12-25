@@ -264,6 +264,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- More, in the phone's bar, has the sum of the badges of the sections it opens. A section there said nothing of what waited in it.
 - A panel whose window the browser refused stays where it was, and a notice says why, with a button that asks again. It was pinned beside
   the main view, silently and for good, at any width. New words: `ShellWords.windowRefused(why)` and `tryAgain`.
 - A notice shown while a panel is a sheet or fills the screen, or while the drawer is open, is above it and can be pressed. It lay under.

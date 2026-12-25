@@ -1347,4 +1347,64 @@ void main() {
       },
     );
   });
+
+  testWidgets('More on a phone has the count of what waits under it', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    setSize(tester, 390);
+    final counts = [for (var i = 0; i < 4; i++) ValueNotifier(0)];
+    addTearDown(() {
+      for (final each in counts) {
+        each.dispose();
+      }
+    });
+    final layout = ShellLayout();
+    addTearDown(layout.dispose);
+    await tester.pumpWidget(
+      host(
+        ShellFrame(
+          layout: layout,
+          phoneBarCount: 2,
+          sections: [
+            section('a', badge: counts[0]),
+            section('b'),
+            section('c', badge: counts[1]),
+            section('d', badge: counts[2]),
+            section('e'),
+            AppSection(
+              id: 'unlisted',
+              label: 'Unlisted',
+              icon: Icons.circle_outlined,
+              listed: false,
+              badge: counts[3],
+              main: (_) => const SizedBox(),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = find.byKey(ShellFrame.phoneBarKey);
+    Finder inBar(String text) =>
+        find.descendant(of: bar, matching: find.text(text));
+    String moreSays() => tester.getSemantics(inBar('More')).label;
+
+    counts[0].value = 7;
+    counts[3].value = 5;
+    await tester.pump();
+    expect(moreSays(), 'More', reason: 'neither is under More');
+    counts[1].value = 2;
+    await tester.pump();
+    expect(moreSays(), 'More, 2 new');
+    counts[2].value = 3;
+    await tester.pump();
+    expect(inBar('5'), findsOneWidget);
+    expect(moreSays(), 'More, 5 new');
+    counts[1].value = 0;
+    counts[2].value = 0;
+    await tester.pump();
+    expect(moreSays(), 'More');
+    handle.dispose();
+  });
 }

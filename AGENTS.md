@@ -635,7 +635,7 @@ class LayoutControls extends StatelessWidget {
   gesture away and the main view keeps the width. Fewer than two sections: no rail and no phone bar, unless the rail has `railHead` or `railFoot`.
   `drawerIcons`: where the section has a side pane, the drawer holds the icon rail beside it, and the pane has the whole height.
 - **Phone bar.** The first `phoneBarCount` sections (those `atFoot` last) and More, which opens the rest in a sheet as a labelled rail, with groups,
-  at-foot entries, `railHead` and `railFoot`; More is selected while the section shown is not in the bar. When the sections fit with one more and the rail
+  at-foot entries, `railHead` and `railFoot`; More has the sum of the `badge`s of the sections it opens; More is selected while the section shown is not in the bar. When the sections fit with one more and the rail
   has no head or foot, there is no More: it would take that section's room. A test finds the bar by `ShellFrame.phoneBarKey`, an entry by its
   words inside it, and reads the one shown from the semantics: `expect(tester.getSemantics(entry), isSemantics(isSelected: true))`.
 - **Routes and the dock.** The sections' part has a `Navigator` of the frame's own: `Navigator.of(context).push` from a section covers that part only,

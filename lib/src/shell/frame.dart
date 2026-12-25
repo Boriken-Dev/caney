@@ -1108,6 +1108,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         selected: shown,
         onSelect: select,
         moreSelected: rest.any((s) => s.id == shown),
+        moreBadges: [for (final s in rest) ?s.badge],
         onMore: more
             ? () => showMoreSheet(
                 context,
