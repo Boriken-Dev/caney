@@ -25,7 +25,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const KEYS = {
   Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", End: "\uE010", Home: "\uE011",
   ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", Escape: "\uE00C", Alt: "\uE00A",
-  F11: "\uE03B",
+  F11: "\uE03B", Meta: "\uE03D",
 };
 
 /** A BiDi value as the plain JavaScript value it stands for. */
@@ -158,13 +158,14 @@ class Page {
   }
 
   /** Presses and releases [key] (a name from `KEYS`, or one character) with the modifiers held. */
-  async press(key, { ctrl = false, alt = false, shift = false } = {}) {
+  async press(key, { ctrl = false, alt = false, shift = false, meta = false } = {}) {
     const code = KEYS[key] ?? key;
     const down = [];
     const up = [];
     if (ctrl) { down.push({ type: "keyDown", value: KEYS.Control }); up.unshift({ type: "keyUp", value: KEYS.Control }); }
     if (alt) { down.push({ type: "keyDown", value: KEYS.Alt }); up.unshift({ type: "keyUp", value: KEYS.Alt }); }
     if (shift) { down.push({ type: "keyDown", value: KEYS.Shift }); up.unshift({ type: "keyUp", value: KEYS.Shift }); }
+    if (meta) { down.push({ type: "keyDown", value: KEYS.Meta }); up.unshift({ type: "keyUp", value: KEYS.Meta }); }
     await this.send("input.performActions", {
       context: this.id,
       actions: [{ type: "key", id: "keyboard", actions: [...down, { type: "keyDown", value: code }, { type: "keyUp", value: code }, ...up] }],
@@ -428,8 +429,11 @@ class Browser {
   }
 }
 
-/** Starts Firefox headless with the profile folder [profile] (new, the caller deletes it) and returns the [Browser]. */
-export async function launch({ path: executable, profile, flags = [], prefs: more = {} }) {
+/**
+ * Starts Firefox headless with the profile folder [profile] (new, the caller deletes it) and returns the [Browser]. With [headed] it
+ * has windows on the screen and the system's clipboard, which a headless one does not.
+ */
+export async function launch({ path: executable, profile, flags = [], prefs: more = {}, headed = false }) {
   mkdirSync(profile, { recursive: true });
   // Preferences of a test profile: nothing phones home, and a pop-up the page opens with no click is blocked, as in a person's browser
   // (WebDriver's own setting lets it open).
@@ -452,7 +456,7 @@ export async function launch({ path: executable, profile, flags = [], prefs: mor
     ...more,
   };
   writeFileSync(path.join(profile, "user.js"), Object.entries(prefs).map(([key, value]) => `user_pref(${JSON.stringify(key)}, ${JSON.stringify(value)});`).join("\n") + "\n");
-  const child = spawn(executable, ["--headless", "--remote-debugging-port=0", "--profile", profile, "--no-remote", ...flags, "about:blank"], {
+  const child = spawn(executable, [...(headed ? [] : ["--headless"]), "--remote-debugging-port=0", "--profile", profile, "--no-remote", ...flags, "about:blank"], {
     stdio: ["ignore", "ignore", "pipe"],
     env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
   });

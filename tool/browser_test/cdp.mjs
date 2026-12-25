@@ -85,6 +85,7 @@ const NAMED = {
 };
 const ALT = 1;
 const CTRL = 2;
+const META = 4;
 const SHIFT = 8;
 
 class Page {
@@ -157,18 +158,23 @@ class Page {
   }
 
   /** Presses and releases [key] (a name from `NAMED`, or one character) with the modifiers held. */
-  async press(key, { ctrl = false, alt = false, shift = false } = {}) {
-    const modifiers = (ctrl ? CTRL : 0) | (alt ? ALT : 0) | (shift ? SHIFT : 0);
-    const held = [[CTRL, "Control", "ControlLeft", 17], [ALT, "Alt", "AltLeft", 18], [SHIFT, "Shift", "ShiftLeft", 16]].filter(([flag]) => modifiers & flag);
+  async press(key, { ctrl = false, alt = false, shift = false, meta = false } = {}) {
+    const modifiers = (ctrl ? CTRL : 0) | (alt ? ALT : 0) | (shift ? SHIFT : 0) | (meta ? META : 0);
+    const held = [
+      [CTRL, "Control", "ControlLeft", 17], [ALT, "Alt", "AltLeft", 18], [META, "Meta", "MetaLeft", 91], [SHIFT, "Shift", "ShiftLeft", 16],
+    ].filter(([flag]) => modifiers & flag);
     let down = 0;
     for (const [flag, name, code, vk] of held) {
       down |= flag;
       await this.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: down });
     }
     const named = NAMED[key] ?? { key, code: `Key${key.toUpperCase()}`, vk: key.toUpperCase().charCodeAt(0), text: key };
-    const text = modifiers & (CTRL | ALT) ? undefined : named.text;
+    const text = modifiers & (CTRL | ALT | META) ? undefined : named.text;
+    // On a Mac the edit keys are the menu's, which the protocol's keys do not reach: the command goes with the key.
+    const command = { c: "copy", v: "paste", x: "cut", a: "selectAll" }[key];
+    const commands = meta && command ? { commands: [command] } : {};
     const base = { key: named.key, code: named.code, windowsVirtualKeyCode: named.vk, nativeVirtualKeyCode: named.vk, modifiers };
-    await this.call("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, ...(text ? { text, unmodifiedText: text } : {}) });
+    await this.call("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, ...commands, ...(text ? { text, unmodifiedText: text } : {}) });
     await this.call("Input.dispatchKeyEvent", { type: "keyUp", ...base });
     for (const [flag, name, code, vk] of held.reverse()) {
       down &= ~flag;
@@ -353,11 +359,14 @@ class Browser {
   }
 }
 
-/** Starts a Chromium browser headless with the profile folder [profile] (new, the caller deletes it) and returns the [Browser]. */
-export async function launch({ path: executable, profile, flags = [] }) {
+/**
+ * Starts a Chromium browser headless with the profile folder [profile] (new, the caller deletes it) and returns the [Browser]. With
+ * [headed] it has windows on the screen and the system's clipboard, which a headless one does not.
+ */
+export async function launch({ path: executable, profile, flags = [], headed = false }) {
   // Headless plays through the speakers of whoever sits there; muted, a page's media and Web Audio run the same.
   const child = spawn(executable, [
-    "--headless=new", "--mute-audio", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
+    ...(headed ? [] : ["--headless=new"]), "--mute-audio", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
     "--window-size=1000,720", "--no-sandbox", ...flags, "about:blank",
   ], { stdio: "ignore" });
   endWithRun(child, profile);
