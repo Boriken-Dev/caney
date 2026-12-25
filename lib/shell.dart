@@ -8,6 +8,9 @@ export 'src/shell/dialog.dart'
     show ShellDialog, ShellDismissal, showShellDialog;
 export 'src/shell/edge_bar.dart';
 export 'src/shell/empty_state.dart';
+export 'src/shell/file_layout_store_io.dart'
+    if (dart.library.js_interop) 'src/shell/file_layout_store_web.dart'
+    show fileLayoutStore;
 export 'src/shell/frame.dart';
 export 'src/shell/item_table.dart';
 export 'src/shell/kept_alive.dart' show KeptAlive;
@@ -15,6 +18,7 @@ export 'src/shell/layout.dart';
 export 'src/shell/list_detail.dart';
 export 'src/shell/notices.dart';
 export 'src/shell/panels.dart';
+export 'src/shell/routes.dart';
 export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';
 export 'src/shell/segmented_choice.dart';

@@ -26,6 +26,7 @@ import 'shell/narrow_rail_test.dart' as narrow_rail;
 import 'shell/notices_test.dart' as notices;
 import 'shell/panels_test.dart' as panels;
 import 'shell/reserved_shortcuts_test.dart' as reserved_shortcuts;
+import 'shell/routes_test.dart' as routes;
 import 'shell/section_rail_test.dart' as section_rail;
 import 'shell/segmented_choice_test.dart' as segmented_choice;
 import 'shell/semantics_test.dart' as semantics;
@@ -59,6 +60,7 @@ void main() {
   group('notices', notices.main);
   group('panels', panels.main);
   group('reserved_shortcuts', reserved_shortcuts.main);
+  group('routes', routes.main);
   group('section_rail', section_rail.main);
   group('segmented_choice', segmented_choice.main);
   group('semantics', semantics.main);

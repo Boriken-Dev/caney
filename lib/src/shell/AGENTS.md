@@ -134,6 +134,7 @@ class ShellBreakpoints {
 abstract interface class LayoutStore { Future<String?> read(); Future<void> write(String text); }
 abstract interface class SyncLayoutStore implements LayoutStore { String? readNow(); }   // read as the ShellLayout is made
 final class MemoryLayoutStore implements LayoutStore { String? kept; }
+SyncLayoutStore fileLayoutStore(String path);    // a file; UnsupportedError in a browser
 SyncLayoutStore browserLayoutStore(String key);   // package:caney/web.dart: the page's localStorage; UnsupportedError off the web
 enum PanelSlot { right, bottom }
 enum PanelPlacement { hidden, side, sheet, fullScreen, window }
@@ -165,11 +166,29 @@ class ShellLayout extends ChangeNotifier {
 - **The first frame.** With a `SyncLayoutStore` the layout is what was kept as soon as it is made, and `load` has nothing to do; a `readNow` that throws is told to `onError`, asked for again before the first write, and the defaults
   stand. With any other store the first frame has the defaults until `load` has read. `browserLayoutStore` throws nothing: where the browser refuses its storage the layout is kept while
   the page is open. Each tab writes the whole text, so the last to change it is remembered.
+- `fileLayoutStore` makes the file's folder at the first write, writes beside the file and renames into place, and one write after another. No file is null; one that cannot be read or written throws, to `onError`. The app
+  names the path (`getApplicationSupportDirectory` of `path_provider`).
 - `reset` puts the arrangement back: the rail by the width, side panes shown at their own widths, panels closed, at their own sizes, placed by the width. The section, items and scrolls stay.
 - A store that throws is told to `onError` (read or write) and never thrown into a frame; the next change writes again.
 - Sections may be unknown when the text is read (a server's list arrives after the first frame). `section` is the remembered one while no list was given or while it is in the
   list; otherwise the first of the list, **without** replacing what is remembered, until `knowSections(ids, complete: true)`: then a remembered section that is not in the list is replaced by
   the first and written. `select` is always remembered.
+
+### The section in the address
+
+```dart
+class ShellRoutes extends RouterDelegate<Uri> with ChangeNotifier {
+  ShellRoutes({required WidgetBuilder home, PlatformRouteInformationProvider? information});   // information: pageRouteInformationProvider()
+  RouterConfig<Uri> get config;                       // for MaterialApp.router
+  String? get section, item;                          // /tasks/2: 'tasks' and '2'; null for none
+  void go(String section, [String? item]);            // tells its listeners; an entry of the page's history in a browser
+}
+```
+
+- `home` draws the app at every address, under one `Navigator`, so nothing loses its `State` as the address changes. Give `section` and `go` to `ShellFrame(section:, onSection:)`,
+  and put what draws them under a `ListenableBuilder` of the routes. Off the web the address is kept in memory alone, and starts at `/`.
+- An id may be any text: it is escaped. An address a person typed that is no text reads as null, and one that names nothing is the app's to answer: `ShellFrame` shows its first section.
+- For addresses of another form (a query, more parts) write the app's own `RouterDelegate` over `pageRouteInformationProvider`. `dispose` it with the app.
 
 ### Frame and panels
 
