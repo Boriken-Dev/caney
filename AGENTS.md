@@ -591,7 +591,8 @@ class ItemTable<T> extends StatefulWidget {
 - **Cards.** Below `cardsBelow` of the table's own width a row is a card: the first column's cell, then each other's label and cell, a null cell with no label, and the cells of `actions` columns
   at its end. `card` draws the content in place of the labelled cells. 0 keeps columns at every width, better for numbers that are read down. Cards have no header, so the sort needs
   a control of the app's there.
-- **Keys.** The rows are one Tab stop. Up, Down (K, J), Page Up, Page Down, Home and End move a place that is a row's id: it goes with its row when the order changes or a row comes, passes to
+- **Keys.** The rows are one Tab stop, and Tab goes from there to the controls in the cells of the row the keyboard is at, then out of the table; a row's checkbox is no stop,
+  since Space does the same. Tab into rows that were scrolled is at the first in view, or brings the keyboard's row back. Up, Down (K, J), Page Up, Page Down, Home and End move a place that is a row's id: it goes with its row when the order changes or a row comes, passes to
   the row in its place when it is gone, and its row is scrolled into view, however far: going far builds the rows there and none between (10,000 rows in a test). A scroll bar pulled far
   does build those it passes, as any list of rows of their own heights. Enter opens, Space selects. A key pressed in a control of a cell is that control's.
 - **Presses.** `onOpen`, or with none a press selects. `onOpenAside` is told of the middle button and of a press with Ctrl or Cmd, inside the click, so `openLink` may open a tab there; it is not a link,
@@ -797,7 +798,7 @@ class LayoutControls extends StatelessWidget {
 - **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
   the left is the app's, there. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
 - **What is built again.** A widget that calls `ShellFrame.of` is built again when something `ShellFrameControl` answers has changed, and not at each build of the frame. A step of a
-  divider's drag builds nothing of the sections, the panels or the bars; `layout` tells its listeners each step, so a widget that draws with `sideWidth` or `panelSize` listens to it.
+  divider's drag builds nothing of the sections, the panels or the bars, and its end builds the frame once; `layout` tells its listeners each step, so a widget that draws with `sideWidth` or `panelSize` listens to it.
 - **Remembered.** Only through `layout`, by section; the frame never calls `load` and draws at once, following the layout when it has been read. With
   `section` and `onSection` the app owns the section (from the address, say): the frame shows it, calls `onSection` on a choice, and neither reads nor writes
   `ShellLayout.section`; an unknown one shows the first section.
@@ -915,9 +916,9 @@ final class TestDesktopFiles {
   `Saved.path` is null because a browser says neither where nor whether the person kept it (`SaveRefused` when the document has no body).
 - **Desktop.** `pickFiles` and `saveFile` are `file_selector` (1.0.0 and later), `openLink` and `openLinkWhen` are `url_launcher` (6.2.0 and
   later; 6.3.3 with web 2.4.3, windows 3.1.6, macos 3.2.6, linux 3.2.3 and platform interface 2.3.2 is accepted). A `WindowFile` has its `path` and
-  its `size` is read from the file system when the object is made; `mimeType` is null. `accept` is one type group: `.pdf` an extension, `image/*`,
-  `audio/*` and `video/*` the media type plus the extensions and type identifier of the wildcard, any other `type/subtype` a media type (which
-  Windows and macOS do not filter by). Without `folder`, `saveFile` asks (`SaveCancelled` when the person closes the dialog, `SaveRefused` on a
+  its `size` is read from the file system when the object is made; `mimeType` is null. `accept` is one type group: `.pdf` an extension, a
+  `type/subtype` or a wildcard (`image/*`, `audio/*`, `video/*`, `text/*`) itself with the extensions caney knows for it. Windows' dialog filters by
+  extension alone, so there one media type caney knows no extension for means no filter: a file asked for is never hidden. Without `folder`, `saveFile` asks (`SaveCancelled` when the person closes the dialog, `SaveRefused` on a
   platform with no save dialog) and writes where the person chose. With `folder` it saves there without asking, makes the folder if it is not
   there, and never writes over a file that is there: the new one is `name (2).ext`, `name (3).ext`, taken with an exclusive create so that two
   saves at once do not meet; `Saved.path` is where it went. A failed write throws a `FileSystemException`. `openLinkWhen` awaits the address and

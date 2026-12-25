@@ -285,6 +285,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A size reset or cleared right after a divider was dragged goes back on the screen too: a side pane, a panel and a `ListDetail` stayed at the
+  dragged size while `ShellLayout` said it was cleared.
+- `pickFiles` with media types alone (`text/csv`) threw on Windows, and beside a wildcard they hid the files asked for.
+- `ItemTable`: Tab stopped at the checkbox and at each control of every row. It stops at the rows and at the controls of the row the keyboard is at. Tab into
+  rows that were scrolled is at one in view.
+- `SplitPane` without a `defaultSize` went back to the last size on Home, not the first, where the app gives back the sizes it is told.
 - Back reaches a `PopScope` in the section a `ShellFrame` shows; it was asked only of routes pushed in the frame.
 - A dialog or a menu asked for by a panel out in a window opens there: the window had no navigator, and `showDialog` threw.
 - More, in the phone's bar, has the sum of the badges of the sections it opens. A section there said nothing of what waited in it.

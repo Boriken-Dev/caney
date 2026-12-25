@@ -80,9 +80,10 @@ void main() {
         await drag.moveBy(Offset(by, 0));
         await tester.pump();
       }
+      expect((_main, _side, _panel, _bar), (0, 0, 0, 0));
       await drag.up();
       await tester.pumpAndSettle();
-      expect((_main, _side, _panel, _bar), (0, 0, 0, 0));
+      expect(_main, lessThan(2), reason: 'its end is one build');
       final after = tester.getCenter(find.byKey(divider)).dx;
       expect((after - before).abs(), greaterThan(50));
       expect(told, greaterThan(5));
@@ -91,9 +92,41 @@ void main() {
       await tester.pumpWidget(_app(layout, title: 'Notes'));
       await tester.pumpAndSettle();
       expect(tester.getCenter(find.byKey(divider)).dx, after);
-      layout.reset();
+    });
+
+    testWidgets('the $name goes back on the screen as its size is cleared '
+        'right after a drag', (tester) async {
+      setSize(tester, 1400);
+      final layout = _layout();
+      await tester.pumpWidget(_app(layout));
       await tester.pumpAndSettle();
-      expect(layout.sideWidth('a'), isNull);
+      double at() => tester.getCenter(find.byKey(divider)).dx;
+      final before = at();
+      for (final clear in [
+        () {
+          layout.setSideWidth('a', null);
+          layout.setPanelSize(PanelSlot.right, null);
+        },
+        () {
+          layout.reset();
+          layout.setPanelOpen(PanelSlot.right, true);
+        },
+      ]) {
+        final drag = await tester.startGesture(
+          tester.getCenter(find.byKey(divider)),
+          kind: PointerDeviceKind.mouse,
+        );
+        for (var i = 0; i < 8; i++) {
+          await drag.moveBy(Offset(by, 0));
+          await tester.pump();
+        }
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect((at() - before).abs(), greaterThan(50));
+        clear();
+        await tester.pumpAndSettle();
+        expect(at(), before);
+      }
     });
   }
 

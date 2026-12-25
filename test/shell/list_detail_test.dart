@@ -313,6 +313,29 @@ void main() {
     expect(again.paneSize('runs'), isNull);
   });
 
+  testWidgets('a size cleared right after a drag goes back on the screen', (
+    tester,
+  ) async {
+    setSize(tester, 1000);
+    final layout = ShellLayout();
+    addTearDown(layout.dispose);
+    await tester.pumpWidget(host(_Runs(key: _key, layout: layout)));
+    _key.currentState!.choose(3);
+    await tester.pumpAndSettle();
+    final divider = find.byType(ResizeDivider);
+    final before = tester.getCenter(divider).dx;
+    await tester.drag(
+      divider,
+      const Offset(-60, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(divider).dx, isNot(before));
+    layout.reset();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(divider).dx, before);
+  });
+
   testWidgets('without a layout the size lasts through a page', (tester) async {
     setSize(tester, 1000);
     await tester.pumpWidget(_app(_Runs(key: _key)));

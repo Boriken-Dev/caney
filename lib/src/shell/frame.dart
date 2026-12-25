@@ -383,6 +383,13 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     _measureLater();
   }
 
+  /// The end of a drag: the frame is built once with the size it ended at, so that a size given later, the
+  /// one before the drag too, is another one to the split.
+  void _stepsEnd(VoidCallback set) {
+    set();
+    if (mounted) setState(() {});
+  }
+
   void _layoutChanged() {
     if (_dragging) return;
     for (final MapEntry(key: id, value: window) in [..._out.entries]) {
@@ -1318,7 +1325,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         step: widget.dividerStep,
         onReset: () => _layout.setPanelSize(slot, null),
         onChanged: (size) => _step(() => _layout.setPanelSize(slot, size)),
-        onEnd: (size) => _layout.setPanelSize(slot, size, keep: true),
+        onEnd: (size) =>
+            _stepsEnd(() => _layout.setPanelSize(slot, size, keep: true)),
       );
     }
 
@@ -1350,7 +1358,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         step: widget.dividerStep,
         onReset: () => _layout.setSideWidth(id, null),
         onChanged: (width) => _step(() => _layout.setSideWidth(id, width)),
-        onEnd: (width) => _layout.setSideWidth(id, width, keep: true),
+        onEnd: (width) =>
+            _stepsEnd(() => _layout.setSideWidth(id, width, keep: true)),
       );
     }
     var normal = underMain ? center : overBottom(center);

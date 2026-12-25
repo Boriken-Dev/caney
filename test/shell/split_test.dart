@@ -353,6 +353,26 @@ void main() {
       expect(ended.last, 240);
     });
 
+    testWidgets('with no default, Home goes to the first size though the app '
+        'gives back each size it is told', (tester) async {
+      var size = 260.0;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (_, set) =>
+                _split(size: size, onChanged: (to) => set(() => size = to)),
+          ),
+        ),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(size, 292);
+      await _key(tester, LogicalKeyboardKey.home);
+      expect(size, 260);
+      expect(tester.getSize(find.byKey(_first)).width, 260);
+    });
+
     testWidgets('when both minimums do not fit nothing overflows', (
       tester,
     ) async {
