@@ -122,7 +122,19 @@ final class _FlutterWindow implements AppWindowHandle {
     unawaited(
       WidgetsBinding.instance.endOfFrame.then((_) => controller.dispose()),
     );
-    request.onClosed?.call();
+    owner.untrack(this);
+    try {
+      request.onClosed?.call();
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'caney',
+          context: ErrorDescription('while running a window\'s onClosed'),
+        ),
+      );
+    }
   }
 }
 

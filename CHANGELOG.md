@@ -303,6 +303,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ItemTable`: Tab stopped at the checkbox and at each control of every row. It stops at the rows and at the controls of the row the keyboard is at. Tab into
   rows that were scrolled is at one in view.
 - `SplitPane` without a `defaultSize` went back to the last size on Home, not the first, where the app gives back the sizes it is told.
+- An `onClosed` that throws is reported and no longer stops `AppWindows.dispose` from closing the other windows; a closing window is out of `AppWindows.windows` while its `onClosed` runs.
 - A `FileDropArea` whose `onFiles` throws reports the error and finishes the drop on every system; on Linux the drop was left unfinished and the error unreported.
 - Back reaches a `PopScope` in the section a `ShellFrame` shows; it was asked only of routes pushed in the frame.
 - A dialog or a menu asked for by a panel out in a window opens there: the window had no navigator, and `showDialog` threw.

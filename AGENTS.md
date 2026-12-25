@@ -19,7 +19,7 @@ class WindowRequest {
     Size size = const Size(960, 720),
     Map<String, String> args = const {},
     WindowPlacement placement = WindowPlacement.auto,
-    VoidCallback? onClosed,          // once, whoever closed the window
+    VoidCallback? onClosed,          // once, whoever closed the window; the window is no longer in `windows`; an error it throws is reported
   });
 }
 
@@ -1794,7 +1794,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
 
 ## Also public
 
-`AppWindowList` (a `ChangeNotifier` that keeps the list: `track`, `refuse`), `AppWindowsScope`, `InlineWindows`
+`AppWindowList` (a `ChangeNotifier` that keeps the list: `track`, `untrack`, `refuse`), `AppWindowsScope`, `InlineWindows`
 (`reason: WindowRefusal.unavailable`), `ViewWindowBackend`, `ViewWindowFactory`, `ViewWindowSpec`, `WindowBlockedException`.
 
 ## Gotchas

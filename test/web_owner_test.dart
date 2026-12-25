@@ -156,6 +156,32 @@ void main() {
     },
   );
 
+  test('a window is no longer listed while its onClosed runs', () {
+    List<AppWindowHandle>? listed;
+    final window = windows.open(
+      request(onClosed: () => listed = windows.windows),
+    )!;
+    window.close();
+    expect(listed, isEmpty);
+  });
+
+  test('an onClosed that throws is reported, and dispose closes every window', () {
+    final reported = <Object>[];
+    final before = FlutterError.onError;
+    FlutterError.onError = (details) => reported.add(details.exception);
+    addTearDown(() => FlutterError.onError = before);
+    windows.open(request(onClosed: () => throw StateError('the app')));
+    final other = windows.open(request())!;
+    windows.dispose();
+    expect(reported, [isStateError]);
+    expect(other.isClosed, isTrue);
+    expect(browser.windows.map((w) => w.calls), [
+      ['close'],
+      ['close'],
+    ]);
+    windows = FlutterWindows();
+  });
+
   test('a window that went with the opener is gone without the browser being asked to close it', () async {
     var closed = 0;
     final window = windows.open(request(onClosed: () => closed++))!;

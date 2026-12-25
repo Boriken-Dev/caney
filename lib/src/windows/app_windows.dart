@@ -222,12 +222,13 @@ abstract class AppWindowList extends ChangeNotifier implements AppWindows {
     _refusal = null;
     _windows.add(window);
     notifyListeners();
-    unawaited(
-      window.closed.then((_) {
-        if (_windows.remove(window) && !_disposed) notifyListeners();
-      }),
-    );
+    unawaited(window.closed.then((_) => untrack(window)));
     return window;
+  }
+
+  /// Takes [window] out of the list at once, for one that is closing before its `closed` completes; twice does nothing.
+  void untrack(AppWindowHandle window) {
+    if (_windows.remove(window) && !_disposed) notifyListeners();
   }
 
   @override
