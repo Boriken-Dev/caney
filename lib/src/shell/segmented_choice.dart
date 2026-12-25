@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../look.dart';
 import 'shell_look.dart';
 
 /// One of the choices of a [SegmentedChoice].
@@ -113,6 +114,14 @@ class SegmentedChoice<T> extends StatelessWidget {
           EdgeInsets.symmetric(horizontal: _padding),
         ),
         iconSize: const WidgetStatePropertyAll(_icon),
+        // One outline, also around an option that is off.
+        side: WidgetStatePropertyAll(
+          BorderSide(
+            color: onChanged == null
+                ? LookTokens.of(context).border
+                : Theme.of(context).colorScheme.outline,
+          ),
+        ),
         textStyle: WidgetStateProperty.resolveWith(
           (states) =>
               _style(context, chosen: states.contains(WidgetState.selected)),
@@ -171,6 +180,7 @@ class SegmentedChoice<T> extends StatelessWidget {
           tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
           padding: const EdgeInsets.symmetric(horizontal: _padding),
           textStyle: _style(context, chosen: true),
+          foregroundColor: LookTokens.of(context).text,
         ),
         onPressed: onChanged == null
             ? null

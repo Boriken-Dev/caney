@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../windows/page_address.dart';
+import '../../windows.dart' show pageRouteInformationProvider;
 
 /// Where the person is, as an address: `/tasks/2` is the section `tasks` with the item `2` open.
 ///

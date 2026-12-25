@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
+import 'tool_button.dart' show compactnessOf;
 
 /// The column an [ItemTable] says its rows are sorted by.
 typedef ItemSort = ({String column, bool ascending});
@@ -77,7 +78,7 @@ class ItemTable<T> extends StatefulWidget {
     this.card,
     this.empty,
     this.cardsBelow = 600,
-    this.minRowHeight = 44,
+    this.minRowHeight,
     this.padding = const EdgeInsets.symmetric(horizontal: 12),
     this.scrolls = true,
   }) : assert((selected == null) == (onSelected == null));
@@ -120,10 +121,10 @@ class ItemTable<T> extends StatefulWidget {
   /// The width of the table's own room below which rows are cards; 0 keeps columns always.
   final double cardsBelow;
 
-  /// The least height of a row; a taller cell makes its row taller.
-  final double minRowHeight;
+  /// The least height of a row; a taller cell makes its row taller. Null: 32 for a pointer and 44 for a finger, by `LookTokens.density`.
+  final double? minRowHeight;
 
-  /// Around the rows and, at its sides, the header.
+  /// Around the rows; at the sides it is inside a row in columns, and inside the header.
   final EdgeInsets padding;
 
   /// False for a short table in a page that scrolls: all the rows are built and none scroll by themselves.
@@ -333,8 +334,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   }
 
   /// As many rows as surely fill [height]: with fewer after [_origin] there would be room below the last.
-  int _fills(double height) =>
-      (height / math.max(24, widget.minRowHeight)).ceil();
+  int _fills(double height) => (height / math.max(24, _leastRow)).ceil();
 
   void _toggle(String id) {
     final now = {...widget.selected!};
@@ -465,7 +465,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               child: widget.scrolls
                   ? _list(columns, cards, cursor)
                   : Padding(
-                      padding: widget.padding,
+                      padding: _around(cards),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -530,11 +530,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         cursor,
       ),
     );
-    final sides = EdgeInsets.only(
-      left: widget.padding.left,
-      right: widget.padding.right,
-    );
-    final top = widget.padding.top;
+    final around = _around(cards);
     return CustomScrollView(
       controller: _scroll,
       primary: false,
@@ -542,20 +538,48 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       slivers: [
         if (origin > 0)
           SliverPadding(
-            padding: sides.copyWith(top: top),
+            padding: around.copyWith(bottom: 0),
             sliver: part(before: true),
           ),
         SliverPadding(
           key: _originKey,
-          padding: sides.copyWith(
-            top: origin > 0 ? 0 : top,
-            bottom: widget.padding.bottom,
-          ),
+          padding: origin > 0 ? around.copyWith(top: 0) : around,
           sliver: part(before: false),
         ),
       ],
     );
   }
+
+  double get _leastRow =>
+      widget.minRowHeight ?? 44 - 12 * compactnessOf(context);
+
+  /// The table's padding at its sides, which a row in columns has inside, so that its ground and its line reach the edges.
+  EdgeInsets get _sides => widget.padding.copyWith(top: 0, bottom: 0);
+
+  /// What of the table's padding is around the rows.
+  EdgeInsets _around(bool cards) =>
+      cards ? widget.padding : widget.padding.copyWith(left: 0, right: 0);
+
+  /// The side of a checkbox: a box of 18 and what a pointer or a finger needs around it.
+  double get _checkSide => compactnessOf(context) > .5 ? 32 : 48;
+
+  Widget _checkbox({
+    required bool? value,
+    required String semanticLabel,
+    required ValueChanged<bool?>? onChanged,
+    bool tristate = false,
+  }) => Checkbox(
+    tristate: tristate,
+    value: value,
+    semanticLabel: semanticLabel,
+    onChanged: onChanged,
+    visualDensity: _checkSide < 48
+        ? VisualDensity.compact
+        : VisualDensity.standard,
+    materialTapTargetSize: _checkSide < 48
+        ? MaterialTapTargetSize.shrinkWrap
+        : MaterialTapTargetSize.padded,
+  );
 
   Widget _checkAll(BuildContext context) {
     final selected = widget.selected!;
@@ -563,7 +587,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         .where((row) => selected.contains(widget.rowId(row)))
         .length;
     final all = count > 0 && count == widget.rows.length;
-    return Checkbox(
+    return _checkbox(
       tristate: true,
       value: all ? true : (count == 0 ? false : null),
       semanticLabel: ShellWords.of(context).selectAll,
@@ -572,13 +596,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   }
 
   Widget _allRow(BuildContext context) => Padding(
-    padding: EdgeInsets.only(
-      left: widget.padding.left,
-      right: widget.padding.right,
-    ),
+    padding: _sides,
     child: Row(
       children: [
-        _checkAll(context),
+        SizedBox(width: _box, child: _checkAll(context)),
         Flexible(
           child: ExcludeSemantics(
             child: Text(ShellWords.of(context).selectAll),
@@ -595,10 +616,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         border: Border(bottom: BorderSide(color: look.border)),
       ),
       child: Padding(
-        padding: EdgeInsets.only(
-          left: widget.padding.left,
-          right: widget.padding.right,
-        ),
+        padding: _sides,
         child: Row(
           children: [
             if (_selects) SizedBox(width: _box, child: _checkAll(context)),
@@ -628,7 +646,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       ),
     );
     final content = Container(
-      constraints: const BoxConstraints(minHeight: 40),
+      constraints: BoxConstraints(minHeight: 40 - 4 * compactnessOf(context)),
       alignment: column.atEnd
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
@@ -688,7 +706,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       final line = Border(bottom: BorderSide(color: look.border));
       Widget content = cards
           ? _card(context, row, id, selected)
-          : _cells(context, row, id, selected, columns);
+          : Padding(
+              padding: _sides,
+              child: _cells(context, row, id, selected, columns),
+            );
       if (_acts || widget.onOpenAside != null) {
         content = InkWell(
           onTap: () => _pressed(row),
@@ -743,7 +764,11 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
-          children: [content, ?below],
+          children: [
+            content,
+            if (below != null)
+              cards ? below : Padding(padding: _sides, child: below),
+          ],
         ),
       );
     },
@@ -752,7 +777,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   // No Tab stop: Space on the row does the same.
   Widget _check(BuildContext context, T row, String id, bool selected) =>
       ExcludeFocusTraversal(
-        child: Checkbox(
+        child: _checkbox(
           value: selected,
           semanticLabel: ShellWords.of(context)
               .selectRow(widget.rowName?.call(row)),
@@ -774,7 +799,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     bool selected,
     List<(ItemColumn<T>, double)> columns,
   ) => ConstrainedBox(
-    constraints: BoxConstraints(minHeight: widget.minRowHeight),
+    constraints: BoxConstraints(minHeight: _leastRow),
     child: Row(
       children: [
         if (_selects)
@@ -785,7 +810,9 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
             width: width,
             child: switch (column.cell(context, row)) {
               final cell? => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: EdgeInsets.symmetric(
+                  vertical: 4 - 2 * compactnessOf(context),
+                ),
                 child: Align(
                   alignment: column.atEnd
                       ? AlignmentDirectional.centerEnd
@@ -834,7 +861,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // The first line beside the middle of the checkbox.
-                if (_selects) const SizedBox(height: 12),
+                if (_selects) SizedBox(height: _checkSide / 2 - 12),
                 ?widget.card?.call(context, row),
                 for (final (index, (column, cell)) in fields.indexed)
                   Padding(

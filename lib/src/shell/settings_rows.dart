@@ -189,7 +189,11 @@ class SettingsRow extends StatelessWidget {
               style: (compact > 0.5 ? text.bodyMedium : text.bodyLarge)
                   ?.copyWith(color: look.text),
             ),
-            ?note,
+            if (note case final note?)
+              DefaultTextStyle.merge(
+                style: text.bodySmall?.copyWith(color: look.muted),
+                child: note,
+              ),
           ],
         ),
         if (said != null)

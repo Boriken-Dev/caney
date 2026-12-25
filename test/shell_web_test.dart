@@ -25,6 +25,7 @@ import 'shell/list_detail_test.dart' as list_detail;
 import 'shell/narrow_rail_test.dart' as narrow_rail;
 import 'shell/notices_test.dart' as notices;
 import 'shell/panels_test.dart' as panels;
+import 'shell/pointer_density_test.dart' as pointer_density;
 import 'shell/reserved_shortcuts_test.dart' as reserved_shortcuts;
 import 'shell/routes_test.dart' as routes;
 import 'shell/section_rail_test.dart' as section_rail;
@@ -59,6 +60,7 @@ void main() {
   group('narrow_rail', narrow_rail.main);
   group('notices', notices.main);
   group('panels', panels.main);
+  group('pointer_density', pointer_density.main);
   group('reserved_shortcuts', reserved_shortcuts.main);
   group('routes', routes.main);
   group('section_rail', section_rail.main);

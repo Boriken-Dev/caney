@@ -277,6 +277,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- For a pointer (`LookTokens.density`) `SidePane`, `SideRow`, the command palette and `ItemTable` are lower and their text is a step smaller: a pane's title is on a line as
+  high as a panel's bar, a command is one line, a row of a table is 32 high. `ItemTable.minRowHeight` and `SidePane.titlePadding` are null for that, and a value given is kept.
+- `ItemTable`: the ground of a selected row and the lines between rows reach the edges, as the header's does.
+- A `ToolButton` that is `selected` has a ground.
 - `AGENTS.md` is an index: each part has its own file beside its code, and what was measured is beside the scripts that measured it.
 - `AppWindows.attended` in a browser is true while any tab of the app is looked at, not this page's windows alone.
 - A panel's bar has three buttons: one menu with the window and the placements, fill, and close. It is 35 high with buttons of 28 for a pointer, by `LookTokens.density`, 44 and 40 for
@@ -307,6 +311,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `ShortcutSettings`, `ShortcutTable.keys` and `help` showed a person's own shortcut with `Mod` in it as `Mod`; a row with the button that takes it back was higher than the others.
+- `SegmentedChoice`: the outline was faint around an option that is off. `SettingsRow`: a text given as `note` looked like the title.
+- The narrow rail had a line above its first group; the checkbox of an `ItemTable`'s card and the palette's search icon were not at the height of the words beside them.
 - On the web a right click on a tab opened the browser's own menu beside the app's. `tool/browser_test/tabs.mjs` runs the strip in Chrome, Edge and Firefox.
 - `ShellFrame.of` threw in the phone's More and in a panel's window, and `ShellNotices.of` in a shell dialog; the command palette had English words under an app's own `ShellWordsScope`.
 - A dialog's sheet pulled down stayed low when the app asked first and the person kept it.

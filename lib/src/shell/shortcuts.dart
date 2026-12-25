@@ -97,7 +97,7 @@ class ShortcutTable {
         if (activator == null) {
           _rejected.add(key);
         } else {
-          _entries[key] = _Entry(activator, _onMac ? _apple(text) : text);
+          _entries[key] = _Entry(activator, _label(text));
           _overrides[key] = text;
         }
       }

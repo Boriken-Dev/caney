@@ -649,7 +649,9 @@ class _SignInScreenState extends State<SignInScreen> {
                 key: const ValueKey('sign-in-show-password'),
                 tooltip: _reveal ? strings.hidePassword : strings.showPassword,
                 icon: Icon(
-                  _reveal ? Icons.visibility_off : Icons.visibility,
+                  _reveal
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
                   semanticLabel: _reveal
                       ? strings.hidePassword
                       : strings.showPassword,

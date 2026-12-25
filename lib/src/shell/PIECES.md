@@ -75,7 +75,7 @@ class SplitPane extends StatefulWidget {
       double? defaultSize, double minSize = 120, double maxSize = double.infinity, double otherMin = 120,
       ValueChanged<double>? onChanged, ValueChanged<double>? onEnd, VoidCallback? onReset, String? label, double step = 16, Key? dividerKey});
 }
-class SidePane extends StatelessWidget { const SidePane({required String title, required Widget body, Widget? trailing, List<Widget> aboveDivider = const [], Widget? footer, EdgeInsetsGeometry titlePadding}); }
+class SidePane extends StatelessWidget { const SidePane({required String title, required Widget body, Widget? trailing, List<Widget> aboveDivider = const [], Widget? footer, EdgeInsetsGeometry? titlePadding}); }
 class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? title, Widget? titleWidget, String? subtitle, bool selected = false, required VoidCallback onTap, List<Widget> trailing = const []}); }
 ```
 
@@ -95,6 +95,7 @@ class SideRow extends StatelessWidget { const SideRow({Widget? leading, String? 
   hold others and needs a bounded extent along `axis`.
 - `SidePane` is a title (a semantics header, two lines at most), a `trailing` control, `aboveDivider` widgets, a divider, `body` filling the rest, and a `footer`, on
   `ShellLook.rail`. `SideRow` is a button with `selected` on `ShellLook.selected`, an icon or picture, a title and a second line, each one line with ellipsis.
+  By `LookTokens.density`: for a pointer the pane's title is in `titleSmall` on a line as high as a panel's bar and a row's in `bodyMedium`; for a finger they are `titleLarge` and `bodyLarge`.
 
 ### A list and its detail
 
@@ -168,14 +169,14 @@ class ItemTable<T> extends StatefulWidget {
   const ItemTable({required List<T> rows, required String Function(T row) rowId, required List<ItemColumn<T>> columns, String Function(T row)? rowName,
       ItemSort? sort, ValueChanged<String>? onSort, ValueChanged<T>? onOpen, onOpenAside, Set<String>? selected, ValueChanged<Set<String>>? onSelected,
       Widget? Function(BuildContext context, T row)? below, Widget Function(BuildContext context, T row)? card, Widget? empty,
-      double cardsBelow = 600, double minRowHeight = 44, EdgeInsets padding = symmetric(horizontal: 12), bool scrolls = true});
+      double cardsBelow = 600, double? minRowHeight, EdgeInsets padding = symmetric(horizontal: 12), bool scrolls = true});
 }
 ```
 
 - The app sorts, narrows and holds what is selected; the table draws `rows` as given. It keeps no row it built: each build asks the cells in view again, so a cell may
   read something beside its row. `rowId` is unique (an assertion) and stays with its row.
 - **Columns.** One with `width` has it; the others share the rest by `flex`, none below `minWidth`. Where they do not all fit, those with `leaves` go, the lowest number first; then all
-  give way alike. A cell may be null, may wrap (its row grows) and may hold controls. A header is two lines at most. `onSort` is told the id of a `sortable` column pressed;
+  give way alike. A row is at least `minRowHeight` high: null is 32 for a pointer and 44 for a finger. A selected row and the lines go to the table's edges; `padding`'s sides are inside them. A cell may be null, may wrap (its row grows) and may hold controls. A header is two lines at most. `onSort` is told the id of a `sortable` column pressed;
   which way it sorts then is the app's, and `sort` draws the arrow.
 - **Cards.** Below `cardsBelow` of the table's own width a row is a card: the first column's cell, then each other's label and cell, a null cell with no label, and the cells of `actions` columns
   at its end. `card` draws the content in place of the labelled cells. 0 keeps columns at every width, better for numbers that are read down. Cards have no header, so the sort needs
@@ -253,6 +254,7 @@ class ShortcutSettings extends StatefulWidget {   // the table's shortcuts in a 
 final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings;  ShortcutSpec? specOf(KeyEvent event); }
 ```
 
+- For a pointer a command is one line, its `detail` beside its label; for a finger the detail is under it.
 - The palette's field takes the focus. Every word typed must be in a label, detail or keyword (any case); a label equal to the text comes first, then labels that begin with it, the rest in the
   given order. Up and Down choose (wrapping), the chosen row is brought into view and is `selected` to a screen reader; Enter (or the keyboard's done) runs it; Escape calls `onClose`. While an input method composes a word these keys are its own. A
   choice calls `onClose` first, then `run`. A `source` is asked for the empty query when the palette opens and for each query after; it may answer at once or later, and the palette shows
@@ -267,7 +269,7 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
   letters, digits, `, . / ` = -`, `Esc`, `Tab`, `Space`, `Enter`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `F1`..`F12`, in any case.
   `parse` is null for anything else. A default that is not a chord, or two specs with one id, is an assertion.
 - `overrides` map an id to chord text; a blank one is the default. One that is not a chord, names no spec or names a note is skipped, its id is in `rejected`, and the default stays. `keys` shows
-  a default with `Mod` written as `Ctrl`, and an override as the person wrote it; on a Mac both in Apple's symbols and order (`⌃⌥⇧⌘` before the key: `⌃⌘I`), a chord
+  `Mod` written as `Ctrl`, and the rest of an override as the person wrote it; on a Mac both in Apple's symbols and order (`⌃⌥⇧⌘` before the key: `⌃⌘I`), a chord
   inside a note's text too. A `note` is a line for the help sheet with no binding.
 - `ShortcutSettings` gives `onChanged` all the person's keys; keep them and give a new table with them. Keys another shortcut has are refused and it says which; Escape or leaving changes nothing. Keys the
   system or the browser keeps (Ctrl+W, Alt+F4) never reach the app, so they cannot be pressed there; say so where that matters.

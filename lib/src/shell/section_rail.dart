@@ -185,13 +185,16 @@ class _SectionRailState extends State<SectionRail> {
               : Semantics(
                   container: true,
                   label: group.label,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 6,
-                      horizontal: 4,
-                    ),
-                    child: Divider(height: 1, color: tokens.border),
-                  ),
+                  // Nothing is above the first to be divided from.
+                  child: out.isEmpty
+                      ? const SizedBox(height: 4)
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                            horizontal: 4,
+                          ),
+                          child: Divider(height: 1, color: tokens.border),
+                        ),
                 ),
         );
       } else if (group == null && previous != null && index > 0) {

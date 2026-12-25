@@ -189,7 +189,9 @@ class _RecorderState extends State<_Recorder> {
       style: OutlinedButton.styleFrom(
         foregroundColor: look.text,
         side: BorderSide(color: _waits ? look.accent : look.border),
+        // As high as the button beside it, so that no row is higher than another.
         minimumSize: Size(0, ToolButton.sizeOf(context)),
+        visualDensity: VisualDensity.standard,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(

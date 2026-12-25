@@ -60,7 +60,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 - `selectedDecoration` replaces the flat `selected` behind the rail's selected entry (a border, a gradient, a glow; the ink and the focus ring take its
   corners), and `selectedIcon` colours that entry's icon apart from its label. They are the rail's alone: `SideRow`, the palette and the phone bar keep
   `selected`. A contrast check of `onSelected` over a decoration is the app's.
-- `sideTitle` and `sideSubtitle` go over a `SideRow`'s `bodyLarge` in `text` and `bodySmall` in `muted`; while it is selected its colour is `onSelected`, then what
+- `sideTitle` and `sideSubtitle` go over a `SideRow`'s `bodyLarge` (`bodyMedium` for a pointer) in `text` and `bodySmall` in `muted`; while it is selected its colour is `onSelected`, then what
   `sideTitleSelected` and `sideSubtitleSelected` say.
 - `rowHeight` is the least height of a rail entry and `rowGap` the room between two; `railPadding` is around what scrolls, and its sides around the
   entries at the foot too. A glow is cut at the edge of the scrolling part, so give it `railPadding` as wide as its blur.
@@ -88,7 +88,7 @@ class SectionRail extends StatefulWidget {
 
 - The rail is `ShellLook.iconRailWidth` (56) wide with icons alone, `railWidth` (226) with `labelled`. Icon entries have a tooltip (`AppSection.tooltip`, else the label), labelled ones
   only a `tooltip` given; labelled entries show the label (one line, ellipsis). A heading (`group.label`, upper case, a semantics header) stands where the group changes in the labelled rail; the icon rail has a
-  divider there that a screen reader names. Entries with `atFoot` sit below the others, above `foot`. `head` and `foot` are the app's slots.
+  divider there that a screen reader names, but none above the first group. Entries with `atFoot` sit below the others, above `foot`. `head` and `foot` are the app's slots.
 - `named` (a frame's `railNames`) puts each section's name under its icon in the narrow rail, for sections a person names, which often share an icon: `labelSmall`, two lines at most,
   `ShellLook.namedRailWidth` (88) wide, wider as the person enlarges text. A name that is cut is told whole by a tooltip, on hover and on a held press.
 - A section with `listed: false` has no entry in a `ShellFrame`'s rail, phone bar or More: the app shows it by its id (an address, a button of its own), and no entry

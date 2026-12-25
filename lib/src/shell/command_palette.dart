@@ -7,6 +7,7 @@ import '../../look.dart';
 import 'reveal.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
+import 'tool_button.dart' show compactnessOf;
 
 /// Something the palette can do.
 @immutable
@@ -281,6 +282,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     final tokens = LookTokens.of(context);
     final look = ShellLook.of(context);
     final theme = Theme.of(context);
+    final dense = compactnessOf(context) > .5;
     final visible = _visible;
     if (_rows.length != visible.length) {
       _rows = [for (var i = 0; i < visible.length; i++) GlobalKey()];
@@ -316,9 +318,19 @@ class _CommandPaletteState extends State<CommandPalette> {
                   focusNode: _node,
                   autofocus: true,
                   textInputAction: TextInputAction.done,
+                  style: dense ? theme.textTheme.bodyMedium : null,
                   decoration: InputDecoration(
                     hintText: words.paletteHint,
-                    prefixIcon: const Icon(Icons.search),
+                    isDense: dense,
+                    // Even above and below, so that the text is at the height of the icon.
+                    contentPadding: EdgeInsets.symmetric(
+                      vertical: dense ? 8 : 12,
+                    ),
+                    border: dense ? const OutlineInputBorder() : null,
+                    prefixIcon: Icon(Icons.search, size: dense ? 18 : null),
+                    prefixIconConstraints: dense
+                        ? const BoxConstraints(minWidth: 38, minHeight: 36)
+                        : null,
                   ),
                   onChanged: (query) => setState(() => _refresh(query)),
                   onSubmitted: (_) => _runChosen(),
@@ -343,6 +355,7 @@ class _CommandPaletteState extends State<CommandPalette> {
               child: SingleChildScrollView(
                 controller: _scroll,
                 primary: false,
+                padding: const EdgeInsets.only(bottom: 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -364,9 +377,9 @@ class _CommandPaletteState extends State<CommandPalette> {
                             onTap: () => _run(item),
                             child: Padding(
                               key: _rows[index],
-                              padding: const EdgeInsetsDirectional.symmetric(
+                              padding: EdgeInsetsDirectional.symmetric(
                                 horizontal: 16,
-                                vertical: 8,
+                                vertical: 8 - 2 * compactnessOf(context),
                               ),
                               child: _Row(item: item, chosen: index == _chosen),
                             ),
@@ -398,6 +411,22 @@ class _Row extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final main = chosen ? look.onSelected : tokens.text;
     final quiet = chosen ? look.onSelected : tokens.muted;
+    // For a pointer the detail is beside the label, and a row is one line.
+    final dense = compactnessOf(context) > .5;
+    final label = Text(
+      item.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: (dense ? text.bodyMedium : text.bodyLarge)?.copyWith(color: main),
+    );
+    final detail = item.detail == null
+        ? null
+        : Text(
+            item.detail!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.bodySmall?.copyWith(color: quiet),
+          );
     return Row(
       children: [
         if (item.symbol != null || item.icon != null) ...[
@@ -408,24 +437,29 @@ class _Row extends StatelessWidget {
           const SizedBox(width: 12),
         ],
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.bodyLarge?.copyWith(color: main),
-              ),
-              if (item.detail != null)
-                Text(
-                  item.detail!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall?.copyWith(color: quiet),
+          child: dense
+              ? LayoutBuilder(
+                  builder: (context, room) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Flexible(child: label),
+                      if (detail != null) ...[
+                        const SizedBox(width: 10),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: room.maxWidth * .45,
+                          ),
+                          child: detail,
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [label, ?detail],
                 ),
-            ],
-          ),
         ),
       ],
     );

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import '../web/browser_menu.dart' show holdBrowserMenu;
 import 'focus_ring.dart';
+import 'shell_look.dart';
 import 'shell_words.dart';
 
 /// How far [LookTokens.density] is from a touch screen's: 0 for a finger, 1 for a pointer.
@@ -68,6 +69,11 @@ class ToolButton extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: radius),
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? ShellLook.of(context).selected
+                : null,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)

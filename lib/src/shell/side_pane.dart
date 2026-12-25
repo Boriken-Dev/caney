@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'focus_ring.dart';
 import 'shell_look.dart';
+import 'tab_strip.dart' show TabStrip;
+import 'tool_button.dart' show compactnessOf;
 
 /// A section's side view: a title with an optional control, controls above a divider, a body, and
-/// an optional footer, on the rail's ground.
+/// an optional footer, on the rail's ground. For a pointer ([LookTokens.density]) its title is a line as high as a panel's bar.
 class SidePane extends StatelessWidget {
   const SidePane({
     super.key,
@@ -14,7 +16,7 @@ class SidePane extends StatelessWidget {
     this.trailing,
     this.aboveDivider = const [],
     this.footer,
-    this.titlePadding = const EdgeInsetsDirectional.fromSTEB(18, 14, 8, 6),
+    this.titlePadding,
   });
 
   final String title;
@@ -30,35 +32,46 @@ class SidePane extends StatelessWidget {
 
   final Widget? footer;
 
-  /// Around the title and [trailing].
-  final EdgeInsetsGeometry titlePadding;
+  /// Around the title and [trailing]; by the density when null.
+  final EdgeInsetsGeometry? titlePadding;
 
   @override
   Widget build(BuildContext context) {
     final tokens = LookTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final dense = compactnessOf(context) > .5;
     return Material(
       color: ShellLook.of(context).rail,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: titlePadding,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(color: tokens.text),
+            padding:
+                titlePadding ??
+                (dense
+                    ? const EdgeInsetsDirectional.fromSTEB(12, 0, 4, 0)
+                    : const EdgeInsetsDirectional.fromSTEB(18, 14, 8, 6)),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: dense ? TabStrip.heightOf(context) : 0,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: (dense ? text.titleSmall : text.titleLarge)
+                            ?.copyWith(color: tokens.text),
+                      ),
                     ),
                   ),
-                ),
-                ?trailing,
-              ],
+                  ?trailing,
+                ],
+              ),
             ),
           ),
           ...aboveDivider,
@@ -103,6 +116,7 @@ class SideRow extends StatelessWidget {
     final look = ShellLook.of(context);
     final tokens = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
+    final dense = compactnessOf(context) > .5;
     final quiet = selected ? look.onSelected : tokens.muted;
     TextStyle style(
       TextStyle? base,
@@ -128,15 +142,17 @@ class SideRow extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 10),
+              padding: dense
+                  ? const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 5)
+                  : const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 10),
               child: Row(
                 children: [
                   if (leading != null) ...[
                     IconTheme.merge(
-                      data: IconThemeData(color: quiet, size: 20),
+                      data: IconThemeData(color: quiet, size: dense ? 18 : 20),
                       child: leading!,
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: dense ? 10 : 12),
                   ],
                   Expanded(
                     child: Column(
@@ -144,7 +160,7 @@ class SideRow extends StatelessWidget {
                       children: [
                         DefaultTextStyle.merge(
                           style: style(
-                            text.bodyLarge,
+                            dense ? text.bodyMedium : text.bodyLarge,
                             tokens.text,
                             look.sideTitle,
                             look.sideTitleSelected,
