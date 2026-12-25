@@ -257,6 +257,10 @@ class LayoutControls extends StatelessWidget {
   `ShellPanel.header` draws the bar instead, given those buttons (in a window, the one that brings the panel back): the app's tabs, for one. A bar may draw
   its own `LayoutControls` with other `buttons` (`window` and `place` are the buttons of what is in the menu); `shortcuts` puts the keys the app bound in a button's tooltip
   (`ShellWords.withKeys`) or beside the menu's entry. `windowed: false` keeps a panel from going out to a window: no entry, and `openWindow` does nothing.
+- **On a narrow window.** Where the width makes a panel full screen, one that was not opened there does not cover the window. One remembered as open (read by the layout) waits: `ShellLayout.panelOpen` is
+  false, its button opens it at the first press, and it lies beside the main view as soon as there is room; it stays remembered all along. One beside the main view as the window narrows goes away the same way,
+  with its body's `State`, and is back when the window is wide; but when the focus is in it, when it has the whole work area, or with `keep: false`, it stays and is full screen, so nobody loses the field they type in. A
+  sheet becomes full screen. `setPanelOpen` before the first frame is a call to open it, and does; a panel pinned `side` stays beside.
 - **Kept panels.** A panel's body is built when first shown and stays built, at the size it would be shown at (the frame's on a phone), while the panel is closed or another section is shown: not painted, its
   tickers off, `KeptAlive.shownOf` false. `ShellPanel.keep: false` disposes it.
 - **A section's own panels.** `AppSection.right` and `bottom` are shown in place of the frame's while the section is, each with a body of its own; whether a slot is

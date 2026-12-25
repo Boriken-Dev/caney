@@ -278,6 +278,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   String? _lastShown;
   ShellForm _form = ShellForm.labelledRail;
   double _width = 0, _height = 0;
+  bool _sized = false;
   PanelFocus _focus = PanelFocus.none;
   (String?, PanelFocus, PanelPlacement?, PanelPlacement?)? _arranged;
   bool _measuring = false;
@@ -293,6 +294,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   // Panels that were shown and stay built.
   final _keptPanels = <_PanelId>{};
   final _wasOpen = <PanelSlot, bool>{};
+  // Panels remembered as open that this frame keeps from covering a narrow window.
+  final _held = <PanelSlot>{};
 
   @override
   void initState() {
@@ -321,6 +324,9 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     }
     if (old.layout != widget.layout) {
       old.layout.removeListener(_layoutChanged);
+      _held
+        ..forEach(old.layout.leaveHeld)
+        ..clear();
       widget.layout.addListener(_layoutChanged);
       _noteOpen();
     }
@@ -348,6 +354,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   void dispose() {
     if (widget.controller?._frame == this) widget.controller?._frame = null;
     widget.layout.removeListener(_layoutChanged);
+    _held.forEach(widget.layout.leaveHeld);
     final out = [..._out.values];
     _out.clear();
     for (final window in out) {
@@ -381,6 +388,60 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       _wasOpen[slot] = open;
     }
     return changed;
+  }
+
+  /// Keeps back a panel that would cover a window without having been opened on it: one remembered as open, and one beside
+  /// the main view as the window narrows. One the person is in stays, and so does one whose body is not kept.
+  void _holdBack({required double? widthBefore}) {
+    final covers = widget.breakpoints.placementFor;
+    final narrow = covers(_width) == PanelPlacement.fullScreen;
+    final narrowed =
+        narrow &&
+        widthBefore != null &&
+        covers(widthBefore) != PanelPlacement.fullScreen;
+    var changed = false;
+    for (final slot in PanelSlot.values) {
+      if (_out.keys.any((id) => id.slot == slot)) continue;
+      final fresh = _layout.takeFresh(slot);
+      if (!narrow) {
+        if (!_held.remove(slot)) continue;
+        _layout.holdBack(slot, false);
+      } else {
+        if (!_layout.panelOpen(slot)) continue;
+        final over = switch (_layout.panelPlacement(slot)) {
+          PanelPlacement.side || PanelPlacement.hidden => false,
+          _ => true,
+        };
+        final was = slot == PanelSlot.right ? _arranged?.$3 : _arranged?.$4;
+        final left =
+            narrowed &&
+            was == PanelPlacement.side &&
+            _slotOf(_focus) != slot &&
+            (_panel(slot)?.keep ?? true) &&
+            !_isIn(slot);
+        if (!over || !(fresh || left)) continue;
+        _held.add(slot);
+        _layout.holdBack(slot, true);
+      }
+      changed = true;
+    }
+    if (!changed) return;
+    // The person opened or closed nothing.
+    _noteOpen();
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _layout.tellHeld();
+    });
+  }
+
+  /// Whether the focus is in the panel [slot] shows.
+  bool _isIn(PanelSlot slot) {
+    final panel = _viewKeys[_idOf(slot)]?.currentContext;
+    var inside = false;
+    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((each) {
+      inside = identical(each, panel);
+      return !inside;
+    });
+    return inside;
   }
 
   bool _dragging = false;
@@ -988,8 +1049,11 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       includeSemantics: false,
       child: LayoutBuilder(
         builder: (context, box) {
+          final widthBefore = _sized ? _width : null;
+          _sized = true;
           _width = box.maxWidth;
           _height = box.maxHeight;
+          _holdBack(widthBefore: widthBefore);
           _low = MediaQuery.sizeOf(context).height < widget.breakpoints.short;
           _form = _formOf(
             widget.breakpoints.formFor(

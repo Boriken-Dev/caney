@@ -229,13 +229,23 @@ class ShellLayout extends ChangeNotifier {
   _Panel? _panel(PanelSlot slot) => _panels[slot];
   _Panel _panelFor(PanelSlot slot) => _panels.putIfAbsent(slot, _Panel.new);
 
-  bool panelOpen(PanelSlot slot) => _panel(slot)?.open ?? false;
+  /// Whether the panel is open. One that is remembered as open and that a `ShellFrame` keeps from covering a narrow
+  /// window is not, until it is opened there or there is room for it.
+  bool panelOpen(PanelSlot slot) => switch (_panel(slot)) {
+    final panel? => panel.open && !panel.held,
+    null => false,
+  };
 
   void setPanelOpen(PanelSlot slot, bool open) {
     final panel = _panelFor(slot)..set.add('open');
-    if (panel.open == open) return;
-    panel.open = open;
-    _touch(save: true);
+    final wasHeld = panel.held;
+    panel.held = panel.fresh = false;
+    if (panel.open != open) {
+      panel.open = open;
+      _touch(save: true);
+    } else if (wasHeld) {
+      _tell();
+    }
   }
 
   void togglePanel(PanelSlot slot) => setPanelOpen(slot, !panelOpen(slot));
@@ -281,6 +291,7 @@ class ShellLayout extends ChangeNotifier {
     for (final panel in _panels.values) {
       panel
         ..open = false
+        ..held = false
         ..size = null
         ..placement = null;
     }
@@ -445,6 +456,27 @@ class ShellLayout extends ChangeNotifier {
   }
 }
 
+/// For a frame: a panel that is remembered as open and not shown, since it would cover the window.
+extension PanelsHeldBack on ShellLayout {
+  /// Whether the panel is open as an earlier run left it, and no frame has shown it yet; asked once.
+  bool takeFresh(PanelSlot slot) {
+    final panel = _panel(slot);
+    final fresh = panel != null && panel.fresh && panel.open;
+    panel?.fresh = false;
+    return fresh;
+  }
+
+  /// Keeps the panel back, or lets it be. [tellHeld] says so to the listeners, which a build must not.
+  void holdBack(PanelSlot slot, bool held) => _panelFor(slot).held = held;
+
+  /// As [holdBack] with false, by a frame that goes: the next one finds it as at the start.
+  void leaveHeld(PanelSlot slot) => _panelFor(slot)
+    ..fresh = _panelFor(slot).held
+    ..held = false;
+
+  void tellHeld() => _tell();
+}
+
 class _Side {
   /// The names of the values the person set: a text read later does not replace them.
   final set = <String>{};
@@ -487,6 +519,9 @@ class _Side {
 class _Panel {
   final set = <String>{};
   bool open = false;
+
+  /// What [PanelsHeldBack] is about; neither is written.
+  bool held = false, fresh = false;
   double? size;
   PanelPlacement? placement;
 
@@ -499,7 +534,7 @@ class _Panel {
   };
 
   void _read(Map<Object?, Object?> json) {
-    if (!set.contains('open') && json['open'] == true) open = true;
+    if (!set.contains('open') && json['open'] == true) open = fresh = true;
     if (json['size'] case final num value
         when !set.contains('size') && ShellLayout._isSize(value.toDouble())) {
       size = value.toDouble();

@@ -14,7 +14,7 @@ export 'src/shell/file_layout_store_io.dart'
 export 'src/shell/frame.dart';
 export 'src/shell/item_table.dart';
 export 'src/shell/kept_alive.dart' show KeptAlive;
-export 'src/shell/layout.dart';
+export 'src/shell/layout.dart' hide PanelsHeldBack;
 export 'src/shell/list_detail.dart';
 export 'src/shell/notices.dart';
 export 'src/shell/panels.dart';
