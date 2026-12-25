@@ -864,7 +864,6 @@ void main() {
     testWidgets(
       'wait: the count runs down, nothing is sent meanwhile, then the button returns',
       (tester) async {
-        useMovedTime();
         var calls = 0;
         await pumpSignIn(
           tester,
@@ -882,11 +881,11 @@ void main() {
         await tester.pump();
         expect(find.textContaining('Try again in 3 seconds.'), findsOneWidget);
         expect(submitEnabled(tester), isFalse);
-        await passTime(tester, const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.textContaining('Try again in 2 seconds.'), findsOneWidget);
-        await passTime(tester, const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.textContaining('Try again in 1 second.'), findsOneWidget);
-        await passTime(tester, const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.textContaining('Try again'), findsNothing);
         await type(tester, secretField(SignInMethodKind.password), 'pw');
         await tester.pump();

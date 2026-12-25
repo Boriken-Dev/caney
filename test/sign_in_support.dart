@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:caney/caney.dart';
-import 'package:caney/src/sign_in/uptime.dart' as clock;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -180,19 +179,4 @@ Future<void> settleSvg(WidgetTester tester) async {
     () => Future<void>.delayed(const Duration(milliseconds: 200)),
   );
   await tester.pumpAndSettle();
-}
-
-/// Time that moves only when a test says so: the sign-in's waits count against it, not against the pumps.
-Duration movedTime = Duration.zero;
-
-void useMovedTime() {
-  movedTime = Duration.zero;
-  clock.useUptime(() => movedTime);
-  addTearDown(() => clock.useUptime(null));
-}
-
-/// Moves the time by [by] and draws the frame the timers of that long give.
-Future<void> passTime(WidgetTester tester, Duration by) async {
-  movedTime += by;
-  await tester.pump(by);
 }

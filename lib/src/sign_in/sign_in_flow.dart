@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'backend.dart';
 import 'background.dart';
 import 'chrome.dart';
+import 'countdown.dart';
 import 'model.dart';
 import 'passkey.dart';
 import 'sign_in_screen.dart';
-import 'uptime.dart';
 
 /// Thrown to the screen for an answer that arrived after what asked for it was gone; the screen is replaced in the next frame.
 class _Superseded implements Exception {
@@ -108,7 +108,6 @@ class _SignInFlowState extends State<SignInFlow> {
   String _refusal = '';
   int _held = 0;
   int _heldSeconds = 0;
-  Duration _heldEnd = Duration.zero;
   Timer? _holds;
 
   @override
@@ -183,9 +182,9 @@ class _SignInFlowState extends State<SignInFlow> {
     });
     if (_mode != _Mode.refused || _held == 0) return;
     _heldSeconds = _held;
-    _heldEnd = uptime() + Duration(seconds: _held);
+    final countdown = Countdown(_held);
     _holds = Timer.periodic(const Duration(seconds: 1), (timer) {
-      setState(() => _held = secondsUntil(_heldEnd, uptime()));
+      setState(() => _held = countdown.left);
       if (_held == 0) timer.cancel();
     });
   }

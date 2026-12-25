@@ -1,6 +1,7 @@
 // The sign-in screen and flow over time and between steps: waits, focus, the account a step names, words that change.
 import 'package:caney/caney.dart';
-import 'package:caney/src/sign_in/uptime.dart' as clock;
+import 'package:caney/src/sign_in/countdown.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -144,10 +145,7 @@ void main() {
   });
 
   group('a wait', () {
-    testWidgets('ends at its time, however late the timer ticks', (
-      tester,
-    ) async {
-      useMovedTime();
+    testWidgets('ends at its time', (tester) async {
       await pumpSignIn(
         tester,
         methods: const [passwordMethod],
@@ -155,34 +153,35 @@ void main() {
       );
       await _enter(tester);
       expect(find.textContaining('Try again in 600 seconds'), findsOneWidget);
-      // A hidden page runs one tick after ten minutes.
-      movedTime = const Duration(seconds: 600);
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 600));
       expect(find.textContaining('Try again in'), findsNothing);
       expect(find.text('You can try again.'), findsOneWidget);
       await type(tester, secretField(SignInMethodKind.password), 'y');
       expect(tester.widget<FilledButton>(submitButton()).enabled, isTrue);
     });
 
-    test('the clock it counts against does not go back', () {
-      final first = clock.uptime();
-      expect(clock.uptime(), greaterThanOrEqualTo(first));
-      expect(clock.secondsUntil(const Duration(seconds: 3), Duration.zero), 3);
-      expect(
-        clock.secondsUntil(
-          const Duration(seconds: 3),
-          const Duration(milliseconds: 2500),
-        ),
-        1,
-      );
-      expect(
-        clock.secondsUntil(
-          const Duration(seconds: 3),
-          const Duration(seconds: 9),
-        ),
-        0,
-      );
-    });
+    test(
+      'counts the time that passed, however late or seldom it is asked, and a '
+      'clock put back does not lengthen it',
+      () {
+        final began = DateTime(2026);
+        var now = began;
+        withClock(Clock(() => now), () {
+          final countdown = Countdown(600);
+          now = began.add(const Duration(milliseconds: 1001));
+          expect(countdown.left, 599);
+          now = began.add(const Duration(seconds: 590));
+          expect(countdown.left, 10);
+          now = began.add(const Duration(minutes: 20));
+          expect(countdown.left, 0);
+        });
+        withClock(Clock(() => now), () {
+          final countdown = Countdown(5);
+          now = began;
+          expect(countdown.left, lessThanOrEqualTo(5));
+        });
+      },
+    );
 
     testWidgets('start again in it leaves the first step usable', (
       tester,
@@ -217,7 +216,6 @@ void main() {
     });
 
     testWidgets('is announced once, with its time as it began', (tester) async {
-      useMovedTime();
       final handle = tester.ensureSemantics();
       await pumpSignIn(
         tester,
@@ -227,13 +225,11 @@ void main() {
       await _enter(tester);
       final labels = <String>{};
       for (var i = 0; i < 4; i++) {
-        movedTime += const Duration(seconds: 1);
         await tester.pump(const Duration(seconds: 1));
         _labels(tester, labels);
       }
       expect(find.textContaining('Try again in'), findsOneWidget);
       expect(labels, {'Too many attempts. Try again in 5 seconds.'});
-      movedTime += const Duration(seconds: 2);
       await tester.pump(const Duration(seconds: 2));
       _labels(tester, labels);
       expect(labels, contains('You can try again.'));
@@ -378,17 +374,14 @@ void main() {
     });
 
     testWidgets('a hold counts to its time', (tester) async {
-      useMovedTime();
       final handle = tester.ensureSemantics();
       final backend = FakeBackend()
         ..onOffer = (() async => throw const SignInHeld(120));
       await pumpFlow(tester, flowApp(backend: backend));
       expect(find.textContaining('Try again in 120 seconds'), findsOneWidget);
-      movedTime = const Duration(seconds: 30);
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 30));
       expect(find.textContaining('Try again in 90 seconds'), findsOneWidget);
-      movedTime = const Duration(seconds: 120);
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 90));
       expect(find.byKey(const ValueKey('sign-in-retry')), findsOneWidget);
       expect(find.textContaining('Try again in'), findsNothing);
       handle.dispose();

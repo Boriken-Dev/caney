@@ -8,9 +8,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'background.dart';
 import 'chrome.dart';
+import 'countdown.dart';
 import 'model.dart';
 import 'passkey.dart';
-import 'uptime.dart';
 
 /// Below this width the methods are a picker, not tabs.
 const double signInNarrowWidth = 480;
@@ -82,7 +82,6 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _reveal = false;
   int _waitLeft = 0;
   int _waitSeconds = 0;
-  Duration _waitEnd = Duration.zero;
   String? _waitText;
   Timer? _timer;
 
@@ -190,18 +189,17 @@ class _SignInScreenState extends State<SignInScreen> {
     _action = text == null ? null : action;
   }
 
-  /// The wait ends at a time, not after a count of ticks: a timer of a hidden page or a sleeping machine runs late.
   void _startWait(int seconds, String? text) {
     _timer?.cancel();
     _waitText = text ?? widget.strings.waitMessage;
     _waitSeconds = seconds;
     _waitLeft = seconds > 0 ? seconds : 0;
     if (seconds <= 0) return;
-    _waitEnd = uptime() + Duration(seconds: seconds);
+    final countdown = Countdown(seconds);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       setState(() {
-        _waitLeft = secondsUntil(_waitEnd, uptime());
+        _waitLeft = countdown.left;
         if (_waitLeft == 0) {
           timer.cancel();
           _say(widget.strings.waitOver, error: false);
