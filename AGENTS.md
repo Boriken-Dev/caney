@@ -1,7 +1,7 @@
 # caney: API header
 
 The shared Flutter app framework of Boriken Dev: multiple windows, a sign-in screen, the pieces of a shell, files and links from any window, a player's picture in any window and a link between two running instances, one package. Import `package:caney/caney.dart` (everything),
-`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/notify.dart` (notices alone), `package:caney/playback.dart` (a player's picture alone), `package:caney/instance_link.dart` (a link between two instances alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
+`package:caney/windows.dart` (the windows alone), `package:caney/sign_in.dart` (the sign-in screen alone), `package:caney/shell.dart` (the shell's pieces alone), `package:caney/window_files.dart` (files and links alone), `package:caney/command_line.dart` (a command to copy alone), `package:caney/notify.dart` (notices alone), `package:caney/playback.dart` (a player's picture alone), `package:caney/instance_link.dart` (a link between two instances alone): import what the app uses. Flutter `main` with windowing on; not on pub.dev, depend on a
 git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
 ## Windows
@@ -370,7 +370,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
   `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `paletteFirst(shown, count)`, `withKeys(what, keys)`, `dismissNotice`, `noticeKind(kind)`,
-  `noticesWaiting(count)`.
+  `noticesWaiting(count)`, `copyCommand`, `copied`, `copyRefused`.
 
 ### Sections and the rail
 
@@ -546,6 +546,25 @@ class ShellDialog extends StatelessWidget {
   each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
 - To follow something that changes while it is open, put a `ListenableBuilder` around the `ShellDialog` in `builder`; a field in the body keeps its text.
 - A screen reader hears it as a dialog by its title (`label` for content of the app's own); the ground and the handle are `ShellWords.closeDialog`.
+
+### A choice out of a few, and a command to copy
+
+```dart
+class SegmentOption<T> { const SegmentOption({required T value, required String label, IconData? icon, String? tooltip, bool enabled = true}); }
+class SegmentedChoice<T> extends StatelessWidget {
+  const SegmentedChoice({required String label, required List<SegmentOption<T>> options, required T? selected,
+      required ValueChanged<T>? onChanged, bool compact = false});   // label: what is chosen, for a screen reader; onChanged null: off
+}
+class CommandLine extends StatefulWidget { const CommandLine(String command, {TextStyle? style}); }   // style over bodyMedium in 'monospace'
+```
+
+- `SegmentedChoice` has its options beside each other where all their labels fit whole in the width its parent allows, at the person's text size; else it is a button with the chosen
+  label and a menu of the same options. Where the width has no limit (in a `Row`, not `Expanded`) it is always segments. It has no intrinsic size: in an `IntrinsicWidth` give it a width.
+- `onChanged` is not told the value already chosen. A `selected` that no option has, or null, leaves none chosen, and the menu's button then says `label`. An option that is not `enabled`
+  keeps its place; its `tooltip` can say why. `compact` is lower, for a row of tools. The chosen one is on `ShellLook.selected`, in bold.
+- `CommandLine` is in `package:caney/command_line.dart` (also in `caney.dart`), not in `shell.dart`: it needs `copyText`, and the shell alone brings no file or link plug-in. It shows the command whole (it wraps, left to right in every language), selectable, with a button that copies it by `copyText`: a check mark and "Copied" for 2 seconds, or
+  under the line `ShellWords.copyRefused`, which stays until a press that copies. It needs no `ShellNotices`. The `monospace` family is the platform's; in a browser give a font of the app's own
+  in `style`.
 
 ### Command palette and shortcuts
 

@@ -95,6 +95,12 @@ class ShellWords {
   /// What a screen reader calls the dark ground around a dialog and the handle of its sheet.
   String get closeDialog => 'Close';
 
+  /// The button of a command to copy, what it says once it did, and what to do where it could not.
+  String get copyCommand => 'Copy the command';
+  String get copied => 'Copied';
+  String get copyRefused =>
+      'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
+
   /// The panel's menu of placements.
   String get panelPlace => 'Place the panel';
 

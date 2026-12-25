@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SegmentedChoice`, one choice out of a few in a row, which is a button with a menu where the row does not fit.
+- `CommandLine` (`package:caney/command_line.dart`), a command the person is to run, whole and selectable, with a button that copies it and says whether it did.
 - `clipboardText` and `copyText` in `package:caney/window_files.dart`: the clipboard's text, answered within a time (`PastedText`,
   `PasteRefused`, `PasteUnanswered`), and a copy that says whether it was made, both through the window the click was in.
 - `ListDetail`: a list and its detail beside each other where both have room, else the detail as a page over the list, with the state of both
