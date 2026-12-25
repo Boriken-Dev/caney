@@ -310,4 +310,34 @@ void main() {
       contains("if (dart.library.js_interop) 'page_address_web.dart'"),
     );
   });
+
+  test('an address that is no URI starts the app at /, and one typed later does not throw', () {
+    for (final bad in ['//x:y', '//[']) {
+      final history = _History(bad);
+      final provider = addressRouteInformationProvider(history);
+      expect(provider.value.uri.toString(), '/', reason: bad);
+      provider.dispose();
+    }
+    final history = _History('/');
+    final provider = addressRouteInformationProvider(history);
+    history.type('//x:y');
+    expect(provider.value.uri.toString(), '/');
+    provider.dispose();
+  });
+
+  test('a query that is not UTF-8 is a route like another', () {
+    for (final first in ['/search?q=%E9', '/search?q=caf%C3%A9']) {
+      final history = _History(first);
+      final provider = addressRouteInformationProvider(history);
+      provider.routerReportsNewRouteInformation(
+        RouteInformation(uri: Uri.parse(first)),
+      );
+      expect(history.pushes + history.replaces, 0, reason: first);
+      provider.routerReportsNewRouteInformation(
+        RouteInformation(uri: Uri.parse('/search?q=%E8')),
+      );
+      expect(history.route, '/search?q=%E8');
+      provider.dispose();
+    }
+  });
 }

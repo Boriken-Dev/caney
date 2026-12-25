@@ -109,7 +109,7 @@ abstract interface class PageAddress {
   through the page's URL strategy (hash by default, the app's `usePathUrlStrategy()` or its own; a `<base href>` prefix works with the
   path strategy). Everywhere else (a desktop, a phone, a page of one view) it is Flutter's own `PlatformRouteInformationProvider` at
   `defaultRouteName`, so an app writes no platform test.
-- The first route is the address's, `/` for none. A navigation (`navigate`, or a new route) adds one history entry; a replacement
+- The first route is the address's, `/` for none or for one that is no URI (`//x:y`); a query that is not UTF-8 is compared as text. A navigation (`navigate`, or a new route) adds one history entry; a replacement
   (`neglect`, or the same route: path, fragment and the query in any order) adds none. Back, forward and an address typed give the app
   the route, and nothing is written in answer.
 - The router's `state` is kept as JSON text under `caneyRouteState` in the entry's `history.state` and given back on back, forward and a

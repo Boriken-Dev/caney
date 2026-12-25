@@ -23,9 +23,7 @@ PlatformRouteInformationProvider pageRouteInformationProvider() {
   if (platform.engineKeepsAddress) {
     return PlatformRouteInformationProvider(
       initialRouteInformation: RouteInformation(
-        uri: Uri.parse(
-          WidgetsBinding.instance.platformDispatcher.defaultRouteName,
-        ),
+        uri: _parse(WidgetsBinding.instance.platformDispatcher.defaultRouteName),
       ),
     );
   }
@@ -55,6 +53,9 @@ abstract interface class PageAddress {
   /// Calls [popped] when another entry is shown (back, forward, an address typed); the answer stops it.
   VoidCallback listen(VoidCallback popped);
 }
+
+/// [route] as a URI; `/` for an address that is none (`//x:y`), which a person may type or a page link to.
+Uri _parse(String route) => Uri.tryParse(route) ?? Uri(path: '/');
 
 /// The key of the router's state, as JSON text, in an entry's `history.state`.
 const _stateKey = 'caneyRouteState';
@@ -86,7 +87,7 @@ final class _AddressProvider extends PlatformRouteInformationProvider {
         state = null;
       }
     }
-    return RouteInformation(uri: Uri.parse(address.route), state: state);
+    return RouteInformation(uri: _parse(address.route), state: state);
   }
 
   @override
@@ -153,8 +154,14 @@ final class _AddressProvider extends PlatformRouteInformationProvider {
   /// Whether [a] and [b] are one route as Flutter's provider tells it: the path, the fragment and the query in any order.
   static bool _sameRoute(Uri a, Uri b) {
     if (a.path != b.path || a.fragment != b.fragment) return false;
-    final left = a.queryParametersAll;
-    final right = b.queryParametersAll;
+    final Map<String, List<String>> left, right;
+    try {
+      left = a.queryParametersAll;
+      right = b.queryParametersAll;
+    } on FormatException {
+      // A query that is not UTF-8 (`?q=%E9`) has no parameters: it is the same when it is the same text.
+      return a.query == b.query;
+    }
     if (left.length != right.length) return false;
     for (final entry in left.entries) {
       final other = right[entry.key];
