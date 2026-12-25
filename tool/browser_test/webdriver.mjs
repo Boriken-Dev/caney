@@ -6,10 +6,14 @@
 // `path` is a WebDriver endpoint URL (`http://127.0.0.1:4467`) or a driver executable (`/usr/bin/safaridriver`). Where WebDriver
 // classic has no way to do what a case asks (an input method's composition, device pixel ratio emulation, preload scripts, network
 // interception), the call throws `NotMeasurable`, which a case counts apart from a pass and a failure.
+//
+// `launch({ path, capabilities })` asks for a session with these W3C capabilities: Safari of a simulated iPhone or iPad is
+// `{ platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": "..." }`, where a page is a tab and `tap` a finger's.
 import { execFileSync, spawn } from "node:child_process";
 import net from "node:net";
 
 import { NotMeasurable } from "./bidi.mjs";
+import { endWithRun } from "./ending.mjs";
 
 export { NotMeasurable };
 
@@ -177,6 +181,20 @@ class Page {
     });
   }
 
+  /**
+   * A tap, or a click, at [x], [y] of the viewport. Safari of a simulated device lets the finger go only as further requests come,
+   * so two pauses follow, and puts a finger it knows down where it was the last time: each tap is another finger.
+   */
+  async tap(x, y) {
+    await this.focusWindow();
+    const id = this.browser.touch ? `finger-${this.browser.taps++}` : "mouse";
+    const parameters = { pointerType: this.browser.touch ? "touch" : "mouse" };
+    const act = (...actions) => this.client.request("POST", `/session/${this.client.sessionId}/actions`, { actions: [{ type: "pointer", id, parameters, actions }] });
+    const pause = (duration) => ({ type: "pause", duration });
+    await act({ type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }, { type: "pointerDown", button: 0 }, pause(60), { type: "pointerUp", button: 0 });
+    if (this.browser.touch) for (let i = 0; i < 2; i++) await act(pause(30));
+  }
+
   /** Presses and releases [key] (a name from `KEYS`, or one character) with the modifiers held. */
   async press(key, { ctrl = false, shift = false, alt = false, meta = false } = {}) {
     await this.focusWindow();
@@ -230,7 +248,9 @@ class Page {
 }
 
 class Browser {
-  constructor(child, client, name, initialHandle) {
+  constructor(child, client, name, initialHandle, touch) {
+    this.touch = touch;
+    this.taps = 0;
     this.name = name;
     this.child = child;
     this.client = client;
@@ -262,7 +282,7 @@ class Browser {
       const handles = await this.pageIds();
       if (handles.length) await this.client.switchTo(handles[0]);
     }
-    const made = await this.client.request("POST", `/session/${this.client.sessionId}/window/new`, { type: "window" });
+    const made = await this.client.request("POST", `/session/${this.client.sessionId}/window/new`, { type: this.touch ? "tab" : "window" });
     const page = await this.attach(made.handle);
     await page.focusWindow();
     await this.client.request("POST", `/session/${this.client.sessionId}/window/rect`, { width: 1000, height: 720 }).catch(() => {});
@@ -328,7 +348,7 @@ class Browser {
 }
 
 /** Connects to a WebDriver classic server (`http://...`) or starts the executable at `path`, opens a session, and returns [Browser]. */
-export async function launch({ path: executable, flags = [] }) {
+export async function launch({ path: executable, flags = [], capabilities = {} }) {
   let child = null;
   let baseUrl = executable;
   if (!/^https?:\/\//.test(executable)) {
@@ -351,10 +371,10 @@ export async function launch({ path: executable, flags = [] }) {
     child?.kill();
     throw new Error(`the WebDriver server at ${client.baseUrl} did not answer`);
   }
-  const session = await client.request("POST", "/session", { capabilities: { alwaysMatch: {} } });
+  const session = await client.request("POST", "/session", { capabilities: { alwaysMatch: capabilities } }, 300_000);
   client.sessionId = session.sessionId;
   const initialHandle = await client.request("GET", `/session/${client.sessionId}/window`);
   client.currentHandle = initialHandle;
   const name = String(session.capabilities?.browserName ?? "webdriver").toLowerCase();
-  return new Browser(child, client, name, initialHandle);
+  return new Browser(child, client, name, initialHandle, /^ios$/i.test(capabilities.platformName ?? ""));
 }
