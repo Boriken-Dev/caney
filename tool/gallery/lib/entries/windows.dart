@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,6 +34,13 @@ const windowEntries = [
     builder: picture,
     size: Size(560, 320),
     padded: false,
+  ),
+  GalleryEntry(
+    'remote',
+    'Keys and pointer of another computer',
+    widgets: {'SystemKeysArea', 'PointerLockArea', 'PointerPictureArea'},
+    builder: remote,
+    size: Size(560, 260),
   ),
 ];
 
@@ -154,4 +163,48 @@ Widget picture(BuildContext context) => Held(
   ),
 );
 
+//<
+
+//> remote
+Widget remote(BuildContext context) => Held(
+  () => Offset.zero,
+  builder: (context, moved, set) => SystemKeysArea(
+    child: PointerLockArea(
+      onMotion: (delta) => set(moved + delta),
+      child: PointerPictureArea(
+        picture: _square,
+        child: Focus(
+          child: Builder(
+            builder: (context) => InkWell(
+              canRequestFocus: false,
+              onTap: () {
+                Focus.of(context).requestFocus();
+                PointerLock.of(context).request();
+              },
+              child: ValueListenableBuilder(
+                valueListenable: systemKeys,
+                builder: (context, keys, _) => EmptyState(
+                  icon: Icons.desktop_windows_outlined,
+                  title: 'Click to lock the pointer here',
+                  body:
+                      'System keys: ${keys.name}. Moved ${moved.dx.round()}, '
+                      '${moved.dy.round()}. Ctrl+Alt+Shift+Escape gives both back.',
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+// The pointer the other computer shows: here a red square of 16 pixels.
+final _square = PointerPicture(
+  Uint8List.fromList([
+    for (var i = 0; i < 256; i++) ...const [220, 40, 40, 255],
+  ]),
+  width: 16,
+  height: 16,
+);
 //<
