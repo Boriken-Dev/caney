@@ -108,7 +108,7 @@ void openRun(BuildContext context, String id) {
 | `ShellBreakpoints`, `ShellForm` | The widths at which the shell changes form: phone bar, drawer, icon rail, labelled rail |
 | `ShellLayout`, `LayoutStore`, `MemoryLayoutStore` | What the shell remembers (section, side widths, panels) as one text in a store the app writes |
 | `CommandPalette`, `CommandItem`, `showCommandPalette` | A filtered list of commands, from items or an async source, run from the keyboard |
-| `ShortcutTable`, `ShortcutSpec`, `chord` | Keyboard shortcuts as one table, with the person's overrides and Command or Control by platform |
+| `ShortcutTable`, `ShortcutSpec`, `BoundShortcuts`, `chord` | Keyboard shortcuts as one table, with the person's overrides and Command or Control by platform |
 | `ShellFrame`, `ShellFrameControl` | The frame of a window over the sections: rail, drawer or phone bar by width, top bar, strips, side pane, panels, dock, status bar, notices |
 | `ShellPanel`, `PanelFocus`, `LayoutControls` | A panel at the right or the bottom, the part that takes the work area, and the buttons that place, focus and close it |
 | `ShellNotices`, `ShellNoticesScope`, `NoticeView` | One queue of short notices, announced to screen readers, held while the pointer or focus is on one |

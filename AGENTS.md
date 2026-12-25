@@ -494,15 +494,17 @@ class CommandPalette extends StatefulWidget {
 Future<void> showCommandPalette(BuildContext context, {List<CommandItem>? items, CommandSource? source, Listenable? refresh, int limit = 100});
 
 SingleActivator chord(LogicalKeyboardKey key, {bool shift = false, bool alt = false});   // Cmd on macOS, Ctrl elsewhere
-class ShortcutSpec { const ShortcutSpec({required String id, required String what, required String keys});
+class ShortcutSpec { const ShortcutSpec({required String id, required String what, required String keys, bool reserved = false});
                      const ShortcutSpec.note({required String id, required String what, required String shown}); }
 class ShortcutTable {
   ShortcutTable(Iterable<ShortcutSpec> specs, {Map<String, String> overrides = const {}});
   List<ShortcutSpec> get specs;  List<String> get rejected;
   SingleActivator? activator(String id);  String? keys(String id);  List<({String keys, String what})> get help;
   Map<ShortcutActivator, VoidCallback> bindings(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
+  BoundShortcuts bind(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
   static SingleActivator? parse(String text);   static String shown(String text);   // chord text as keys() writes it here
 }
+final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings;  ShortcutSpec? specOf(KeyEvent event); }
 ```
 
 - The palette's field takes the focus. Every word typed must be in a label, detail or keyword (any case); a label equal to the text comes first, then labels that begin with it, the rest in the
@@ -524,7 +526,26 @@ class ShortcutTable {
 - `bindings` is for a `CallbackShortcuts`: only the specs that have an action. Two specs with the same keys are bound once, to the later. A shortcut with no Ctrl, Cmd or Alt
   (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire while a text field has the focus, so typing and editing are not taken; chords, `Esc` and function keys fire there. A chord with Ctrl and Alt does not
   fire for a character typed with AltGr, which Windows reports as those two. `leaveTo` is told the
-  context of the widget that has the focus; when it answers true, no shortcut of the table fires and the key goes on to that widget (a terminal that takes `Ctrl+K`).
+  context of the widget that has the focus; when it answers true, no shortcut of the table fires and the key goes on to that widget (a terminal that takes `Ctrl+K`),
+  but one marked `reserved`, which fires all the same.
+- **A widget that takes every key** (a view of another computer) keeps the shell's shortcuts above it from firing, since a key it handles goes no further. `bind` gives the same
+  bindings as an object to ask: in its key handler the widget answers `ignored` when `specOf(event)` is not null, and takes the key otherwise.
+
+  ```dart
+  late final shortcuts = table.bind(actions, leaveTo: (focused) => remote.hasFocus);   // kept as long as the bindings are
+  // above: CallbackShortcuts(bindings: shortcuts.bindings, child: ...)
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
+    if (shortcuts.specOf(event) != null) return KeyEventResult.ignored;                // the shell's, its key-up too
+    send(event);
+    return KeyEventResult.handled;
+  }
+  ```
+
+  `specOf` decides at the key-down by the rules of `bindings`, and gives the same answer for that key's repeats and its key-up, whatever the modifiers did since: with Ctrl let go
+  before F11, the widget does not see an F11 come up that it never saw go down. Every key event has to be asked about. Only a chord's last key is kept: its modifiers went to the
+  widget as they were pressed, and their key-ups follow, so the other side sees `Ctrl+Shift` go down and up with nothing between. What else such a widget does is its own: send
+  with a key-up what its key-down sent (the character has changed when Shift is up first), let everything go when the focus or the window's focus leaves (Flutter's focus stays
+  where it is when a person switches to another program, and no key-up comes), and drop the key-up of a key it no longer holds.
 
 ### Notices
 

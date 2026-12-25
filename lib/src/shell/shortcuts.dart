@@ -32,6 +32,7 @@ class ShortcutSpec {
     required this.id,
     required this.what,
     required String this.keys,
+    this.reserved = false,
   }) : shown = null;
 
   /// A line for the help sheet that is not a binding: [shown] is its keys as text, with `Mod`
@@ -40,7 +41,8 @@ class ShortcutSpec {
     required this.id,
     required this.what,
     required String this.shown,
-  }) : keys = null;
+  }) : keys = null,
+       reserved = false;
 
   /// What the app binds the action by.
   final String id;
@@ -53,6 +55,10 @@ class ShortcutSpec {
 
   /// The text of a note; null for a binding.
   final String? shown;
+
+  /// Whether the shortcut fires although `leaveTo` of [ShortcutTable.bindings] keeps the keys for the
+  /// focused widget: a chord the app keeps for itself over a widget that takes every key.
+  final bool reserved;
 }
 
 /// The shortcuts of an app as one table: the activators to bind, and the keys to show in help and
@@ -130,25 +136,44 @@ class ShortcutTable {
   ///
   /// [leaveTo] is told the context of the widget that has the focus; when it answers true no
   /// shortcut of the table fires and the key goes on to that widget (a terminal, which takes
-  /// `Ctrl+K` for itself).
+  /// `Ctrl+K` for itself), but one marked [ShortcutSpec.reserved].
   Map<ShortcutActivator, VoidCallback> bindings(
     Map<String, VoidCallback> actions, {
     bool Function(BuildContext focused)? leaveTo,
-  }) {
-    final byKeys = <String, (ShortcutActivator, VoidCallback)>{};
+  }) => {
+    for (final (:activator, :action, spec: _) in _bound(actions, leaveTo))
+      activator: action,
+  };
+
+  /// The [bindings] of [actions], and which of them a key event is ([BoundShortcuts.specOf]).
+  ///
+  /// A shortcut marked [ShortcutSpec.reserved] fires although [leaveTo] answers true. Keep the result as
+  /// long as the bindings live: it remembers what each key held down was.
+  BoundShortcuts bind(
+    Map<String, VoidCallback> actions, {
+    bool Function(BuildContext focused)? leaveTo,
+  }) => BoundShortcuts._(_bound(actions, leaveTo));
+
+  List<_Bound> _bound(
+    Map<String, VoidCallback> actions,
+    bool Function(BuildContext focused)? leaveTo,
+  ) {
+    final byKeys = <String, _Bound>{};
     for (final spec in specs) {
       final activator = _entries[spec.id]!.activator;
       final action = actions[spec.id];
       if (activator == null || action == null) continue;
       final typed = _isTyped(activator);
+      final kept = spec.reserved ? null : leaveTo;
       byKeys[activator.debugDescribeKeys()] = (
-        typed || leaveTo != null || (activator.control && activator.alt)
-            ? _Guarded(activator, outsideFields: typed, leaveTo: leaveTo)
+        activator: typed || kept != null || (activator.control && activator.alt)
+            ? _Guarded(activator, outsideFields: typed, leaveTo: kept)
             : activator,
-        action,
+        action: action,
+        spec: spec,
       );
     }
-    return {for (final (activator, action) in byKeys.values) activator: action};
+    return [...byKeys.values];
   }
 
   /// Chord text, or a line with some in it, as [keys] shows it on this platform: for keys that are
@@ -192,6 +217,53 @@ class ShortcutTable {
       shift: shift,
       alt: alt,
     );
+  }
+}
+
+typedef _Bound = ({
+  ShortcutActivator activator,
+  VoidCallback action,
+  ShortcutSpec spec,
+});
+
+/// A table's shortcuts bound to actions ([ShortcutTable.bind]): the [bindings] for a
+/// `CallbackShortcuts`, and [specOf], which a widget that takes every key asks in its key handler.
+final class BoundShortcuts {
+  BoundShortcuts._(this._bound)
+    : bindings = Map.unmodifiable({
+        for (final (:activator, :action, spec: _) in _bound) activator: action,
+      });
+
+  final List<_Bound> _bound;
+
+  /// The activators and actions, for a `CallbackShortcuts` above the widgets.
+  final Map<ShortcutActivator, VoidCallback> bindings;
+
+  final _held = <PhysicalKeyboardKey, ShortcutSpec?>{};
+
+  /// The shortcut [event] belongs to, or null when the key is the focused widget's.
+  ///
+  /// The answer is given at the key-down by the rules of [bindings] (AltGr, a typed key in a text
+  /// field, `leaveTo`, [ShortcutSpec.reserved], the person's keys), kept by the physical key, and
+  /// given again for its repeats and its key-up, whatever the modifiers did since. Each key-down is
+  /// judged anew, so a key let go in another window leaves nothing behind. A key-up whose key-down
+  /// was not asked about is null.
+  ShortcutSpec? specOf(KeyEvent event) {
+    final key = event.physicalKey;
+    return switch (event) {
+      KeyUpEvent() => _held.remove(key),
+      KeyRepeatEvent() when _held.containsKey(key) => _held[key],
+      _ => _held[key] = _match(event),
+    };
+  }
+
+  ShortcutSpec? _match(KeyEvent event) {
+    for (final (:activator, action: _, :spec) in _bound) {
+      final triggers = activator.triggers;
+      if (triggers != null && !triggers.contains(event.logicalKey)) continue;
+      if (activator.accepts(event, HardwareKeyboard.instance)) return spec;
+    }
+    return null;
   }
 }
 

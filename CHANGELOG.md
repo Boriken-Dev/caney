@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ShortcutSpec(reserved: true)`: a shortcut that fires although `leaveTo` keeps the keys for the focused widget. `ShortcutTable.bind` gives
+  the bindings with `BoundShortcuts.specOf(KeyEvent)`, by which a widget that takes every key knows the shell's: decided at the key-down, the
+  same for the key's repeats and its key-up.
 - `package:caney/instance_link.dart` (also in `caney.dart`): `InstanceLink.connect` links two running instances of an app over a
   `LinkChannel` (`pageChannel` between two pages of one origin, `streamChannel` over one stream of a cabuya link, `memoryChannels` for
   tests), each told what the other says of itself; named streams of cabuya's multiplexer, `CallStream`, `StatePublisher` and
