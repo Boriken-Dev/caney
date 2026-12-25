@@ -44,12 +44,16 @@ final class _Delegate with WindowControllerDelegate {
   }
 }
 
-void _askThen(WindowController controller, int? view, VoidCallback close) =>
-    unawaited(
-      closeGuards.mayClose(view).then((may) {
-        if (may && !controller.isDestroyed) close();
-      }),
-    );
+void _askThen(WindowController controller, int? view, VoidCallback close) {
+  unawaited(
+    closeGuards.mayClose(view).then((may) {
+      if (may && !controller.isDestroyed) close();
+    }),
+  );
+  // GTK calls this outside the engine's tasks, and what a future does next runs only after one: a timer makes one, where an app with
+  // nothing to do would leave its window open.
+  Zone.root.createTimer(Duration.zero, () {});
+}
 
 final _delegates = Expando<WindowControllerDelegate>();
 
