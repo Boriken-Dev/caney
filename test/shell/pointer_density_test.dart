@@ -1,6 +1,7 @@
 // What the shell's pieces measure for a pointer and for a finger, and that what lies in one line is as high.
 import 'package:caney/look.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/src/shell/count_pill.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -408,4 +409,52 @@ void main() {
     await pumpDense(tester, dialog, finger: true);
     expect(sizeOfText(tester, 'Rename'), 22);
   });
+
+  testWidgets(
+    'a count leaves its icon to be seen in the narrow rail, with large letters too',
+    (tester) async {
+      final count = ValueNotifier(12);
+      addTearDown(count.dispose);
+      for (final finger in [false, true]) {
+        final hidden = <double>[];
+        for (final scale in [1.0, 2.0]) {
+          await pumpDense(
+            tester,
+            MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SectionRail(
+                  sections: [
+                    AppSection(
+                      id: 'a',
+                      label: 'a',
+                      icon: Icons.circle,
+                      badge: count,
+                      main: (_) => const SizedBox(),
+                    ),
+                    plain('b'),
+                  ],
+                  selected: 'a',
+                  onSelect: (_) {},
+                  labelled: false,
+                ),
+              ),
+            ),
+            finger: finger,
+          );
+          hidden.add(
+            tester.getRect(find.byType(CountPill)).bottom -
+                tester.getRect(find.byIcon(Icons.circle).first).top,
+          );
+        }
+        expect(hidden.first, lessThan(12), reason: 'finger: $finger');
+        expect(
+          hidden.last,
+          closeTo(hidden.first, 1),
+          reason: 'finger: $finger',
+        );
+      }
+    },
+  );
 }

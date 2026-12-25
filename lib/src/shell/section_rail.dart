@@ -334,6 +334,15 @@ class _Entry extends StatelessWidget {
           child: section.symbol ?? Icon(section.icon),
         );
         final pill = count > 0 ? CountPill(count) : null;
+        // A count enlarged with the text would hide the icon under it.
+        final letter = CountPill.style.fontSize!;
+        final grown = pill == null
+            ? 0.0
+            : math.max(
+                0.0,
+                (MediaQuery.textScalerOf(context).scale(letter) - letter) *
+                    CountPill.style.height!,
+              );
         final Widget content = labelled
             ? ConstrainedBox(
                 constraints: BoxConstraints(minHeight: least),
@@ -377,13 +386,20 @@ class _Entry extends StatelessWidget {
                 ),
               )
             : SizedBox(
-                height: least,
+                height: least + grown,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    icon,
+                    Padding(
+                      padding: EdgeInsets.only(top: grown),
+                      child: icon,
+                    ),
                     if (pill != null)
-                      PositionedDirectional(top: 3, end: 3, child: pill),
+                      PositionedDirectional(
+                        top: 3 - 2 * compactnessOf(context),
+                        end: 3,
+                        child: pill,
+                      ),
                   ],
                 ),
               );
