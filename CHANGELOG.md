@@ -286,6 +286,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   high as a panel's bar, a command is one line, a row of a table is 32 high. `ItemTable.minRowHeight` and `SidePane.titlePadding` are null for that, and a value given is kept.
 - For a pointer an entry of the rail is 35 high, a `SegmentedChoice(compact: true)` 28, and the title of a `ShellDialog` in `titleMedium`; for a finger they are as they were.
   `ShellLook.rowHeight` is a `double?`, null for that; a height an app gives is kept.
+- The checkbox of an `ItemTable`'s card is beside its title with enlarged text too.
 - In the narrow rail a count no longer hides the icon under it when the person enlarges text: the entry is higher.
 - `ItemTable`: moving with the keyboard builds the row left and the row reached, where it built every row in view.
 - On a window so narrow that a panel has it whole, a `ShellFrame` no longer shows at start a panel remembered as open, nor keeps one that was beside the main view as the window narrows unless the person is in it:

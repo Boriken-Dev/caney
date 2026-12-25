@@ -855,6 +855,9 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       for (final column in widget.columns)
         if (column.actions) ?column.cell(context, row),
     ];
+    // The first line is beside the middle of the checkbox, whichever is the higher.
+    final line = MediaQuery.textScalerOf(context).scale(20) + 4;
+    final above = (_checkSide - line) / 2;
     Widget field(Widget child) =>
         Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: child);
     return Padding(
@@ -868,13 +871,18 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_selects)
-            SizedBox(width: _box, child: _check(context, row, id, selected)),
+            Padding(
+              padding: EdgeInsets.only(top: math.max(0, -above)),
+              child: SizedBox(
+                width: _box,
+                child: _check(context, row, id, selected),
+              ),
+            ),
           Expanded(
             child: LineEnd(
               gap: _gap,
-              // The first line beside the middle of the checkbox.
-              lead: _selects ? _checkSide / 2 - 12 : 0,
-              firstLine: MediaQuery.textScalerOf(context).scale(20) + 4,
+              lead: _selects ? math.max(0, above) : 0,
+              firstLine: line,
               main:
                   widget.card?.call(context, row) ??
                   (fields.isEmpty

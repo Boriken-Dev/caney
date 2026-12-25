@@ -249,6 +249,28 @@ void main() {
     }
 
     testWidgets(
+      'are beside the checkbox and the title with large letters too',
+      (tester) async {
+        for (final finger in [false, true]) {
+          await tester.pumpWidget(
+            app(
+              SizedBox(height: 500, child: table(name: 'Atlas')),
+              scale: 2,
+              finger: finger,
+            ),
+          );
+          await tester.pumpAndSettle();
+          final title = tester.getCenter(find.text('Atlas')).dy;
+          expect(tester.getCenter(delete('Atlas')).dy, closeTo(title, 1));
+          expect(
+            tester.getCenter(find.byType(Checkbox).at(1)).dy,
+            closeTo(title, 1),
+          );
+        }
+      },
+    );
+
+    testWidgets(
       'have a line of their own under a title that needs the whole one',
       (tester) async {
         final long = 'A name with many words ' * 4;
