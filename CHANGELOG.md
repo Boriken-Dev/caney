@@ -257,6 +257,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Dragging a `ShellFrame`'s divider no longer builds its sections, panels and bars again at each step, and a widget that reads `ShellFrame.of` is
+  built again only when what the frame answers has changed. One that draws with `ShellLayout.sideWidth` or `panelSize` listens to the layout.
 - A window lower than 480 has the narrow rail where its width would give the labelled one (`ShellBreakpoints(short: 0)`: as before).
 - The rail brings the selected section into view when its own height changes too, as when a phone is turned.
 - `tool/web/caney_bootstrap.js` holds the shared web start (`caneyStart(options)`), leaving `tool/web/flutter_bootstrap.js` as the

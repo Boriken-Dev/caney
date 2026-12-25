@@ -738,6 +738,8 @@ class LayoutControls extends StatelessWidget {
   person makes another.
 - **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
   the left is the app's, there. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
+- **What is built again.** A widget that calls `ShellFrame.of` is built again when something `ShellFrameControl` answers has changed, and not at each build of the frame. A step of a
+  divider's drag builds nothing of the sections, the panels or the bars; `layout` tells its listeners each step, so a widget that draws with `sideWidth` or `panelSize` listens to it.
 - **Remembered.** Only through `layout`, by section; the frame never calls `load` and draws at once, following the layout when it has been read. With
   `section` and `onSection` the app owns the section (from the address, say): the frame shows it, calls `onSection` on a choice, and neither reads nor writes
   `ShellLayout.section`; an unknown one shows the first section.
