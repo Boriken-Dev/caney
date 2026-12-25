@@ -2,6 +2,7 @@
 // and a second window each go full screen for a second and back, asked through `WindowFullscreen`, and what each said is written to
 // `fullscreen.txt` there. The screen is covered while it runs: about two seconds a window.
 import 'dart:io';
+import 'dart:ui' show FlutterView;
 
 import 'package:caney/caney.dart';
 import 'package:flutter/widgets.dart';
@@ -19,6 +20,10 @@ final class _Face extends StatefulWidget {
 final class _FaceState extends State<_Face> {
   WindowFullscreen? fullscreen;
   final heard = <bool>[];
+
+  AppWindows get windows => AppWindows.of(context);
+  Size get size => MediaQuery.sizeOf(context);
+  FlutterView get view => View.of(context);
 
   void _hear() {
     heard.add(fullscreen!.value);
@@ -79,7 +84,7 @@ Future<void> runFullscreenCheck(String folder) async {
 
   await until(() => _faces.containsKey('main'));
   await Future<void>.delayed(const Duration(seconds: 1));
-  AppWindows.of(_faces['main']!.context).open(
+  _faces['main']!.windows.open(
     WindowRequest(
       kind: 'fullscreen',
       title: 'caney full screen check 2',
@@ -98,8 +103,8 @@ Future<void> runFullscreenCheck(String folder) async {
       continue;
     }
     final other = _faces[name == 'main' ? 'second' : 'main']?.fullscreen;
-    Size size() => MediaQuery.sizeOf(face.context);
-    final view = View.of(face.context);
+    Size size() => face.size;
+    final view = face.view;
     final screen = view.display.size / view.devicePixelRatio;
     final before = size();
     check('$name: not full screen at first', !fullscreen.value, _shown(before));

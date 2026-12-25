@@ -126,7 +126,7 @@ try {
 
   await check("full screen left by the browser and not by the app is heard", async () => {
     await click(page, main, "full");
-    await says(main, true);
+    await heard(main, [true, false, true]);
     await page.run("document.exitFullscreen().then(() => true)");
     await says(main, false);
     await heard(main, [true, false, true, false]);

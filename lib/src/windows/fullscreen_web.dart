@@ -24,7 +24,15 @@ final class _DocumentFullscreen extends ChangeNotifier
   _DocumentFullscreen(this._document);
 
   final web.Document _document;
-  late final JSFunction _changed = ((web.Event _) => notifyListeners()).toJS;
+  late final JSFunction _changed = ((web.Event _) => _tell()).toJS;
+  bool _told = false;
+
+  // The event comes after the state, and after a quick turn back only one of the two is left to tell.
+  void _tell() {
+    if (value == _told) return;
+    _told = value;
+    notifyListeners();
+  }
 
   @override
   bool get value => _document.fullscreenElement != null;
@@ -33,6 +41,7 @@ final class _DocumentFullscreen extends ChangeNotifier
   @override
   void addListener(VoidCallback listener) {
     if (!hasListeners) {
+      _told = value;
       _document.addEventListener('fullscreenchange', _changed);
     }
     super.addListener(listener);
