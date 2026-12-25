@@ -61,11 +61,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run the Dart tests that need a browser
+      - name: Unit tests that need a browser, and the shell's in one
         shell: bash
         run: |
           flutter pub get
-          flutter test --platform chrome $(grep -rlE "TestOn\('[^']*browser" test)
+          flutter test --platform chrome test/*_web_test.dart
       - name: Build the page
         working-directory: tool/browser_test/app
         run: |
