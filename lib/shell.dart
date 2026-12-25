@@ -21,6 +21,7 @@ export 'src/shell/segmented_choice.dart';
 export 'src/shell/settings_rows.dart';
 export 'src/shell/shell_look.dart';
 export 'src/shell/shell_words.dart';
+export 'src/shell/shortcut_settings.dart';
 export 'src/shell/shortcuts.dart';
 export 'src/shell/side_pane.dart';
 export 'src/shell/split.dart';

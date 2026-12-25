@@ -98,6 +98,7 @@ class ShortcutTable {
           _rejected.add(key);
         } else {
           _entries[key] = _Entry(activator, _onMac ? _apple(text) : text);
+          _overrides[key] = text;
         }
       }
     }
@@ -108,6 +109,10 @@ class ShortcutTable {
 
   final _entries = <String, _Entry>{};
   final _rejected = <String>[];
+  final _overrides = <String, String>{};
+
+  /// The person's own keys by id, without those that were skipped: what an app keeps.
+  Map<String, String> get overrides => Map.unmodifiable(_overrides);
 
   /// The ids of overrides that were skipped.
   List<String> get rejected => List.unmodifiable(_rejected);
@@ -179,6 +184,34 @@ class ShortcutTable {
   /// Chord text, or a line with some in it, as [keys] shows it on this platform: for keys that are
   /// not in a table.
   static String shown(String text) => _label(text);
+
+  /// The shortcut that has the keys of the chord text [keys], other than [except]; null when they are free.
+  ShortcutSpec? takenBy(String keys, {String? except}) {
+    final wanted = parse(keys)?.debugDescribeKeys();
+    if (wanted == null) return null;
+    for (final spec in specs) {
+      if (spec.id != except &&
+          _entries[spec.id]!.activator?.debugDescribeKeys() == wanted) {
+        return spec;
+      }
+    }
+    return null;
+  }
+
+  /// The chord text of [event]'s key with the modifiers held now, or null when a chord cannot say it: a modifier alone, or a key
+  /// that has no name in chord text (see [ShortcutSpec]).
+  static String? chordOf(KeyEvent event) {
+    final key = _nameOf(event.logicalKey);
+    if (key == null) return null;
+    final held = HardwareKeyboard.instance;
+    return [
+      if (held.isControlPressed) 'Ctrl',
+      if (held.isMetaPressed) 'Cmd',
+      if (held.isAltPressed) 'Alt',
+      if (held.isShiftPressed) 'Shift',
+      key,
+    ].join('+');
+  }
 
   /// [text] as an activator, or null when it is not chord text (see [ShortcutSpec]).
   static SingleActivator? parse(String text) {
@@ -416,6 +449,25 @@ const _functions = [
   LogicalKeyboardKey.f11,
   LogicalKeyboardKey.f12,
 ];
+
+const _names = [
+  'Esc', 'Tab', 'Space', 'Enter', 'Backspace', 'Delete', 'Home', 'End', //
+  'PageUp', 'PageDown', 'Up', 'Down', 'Left', 'Right', //
+  ',', '.', '/', '`', '=', '-',
+];
+
+String? _nameOf(LogicalKeyboardKey key) {
+  final letter = _letters.indexOf(key);
+  if (letter >= 0) return String.fromCharCode(0x41 + letter);
+  final digit = _digits.indexOf(key);
+  if (digit >= 0) return '$digit';
+  final function = _functions.indexOf(key);
+  if (function >= 0) return 'F${function + 1}';
+  for (final name in _names) {
+    if (_keyNamed(name.toLowerCase()) == key) return name;
+  }
+  return null;
+}
 
 LogicalKeyboardKey? _keyNamed(String name) {
   if (name.length == 1) {

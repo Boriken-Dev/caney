@@ -736,7 +736,12 @@ class ShortcutTable {
   SingleActivator? activator(String id);  String? keys(String id);  List<({String keys, String what})> get help;
   Map<ShortcutActivator, VoidCallback> bindings(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
   BoundShortcuts bind(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
+  Map<String, String> get overrides;                                    // the person's own, without those rejected: what the app keeps
+  ShortcutSpec? takenBy(String keys, {String? except});   static String? chordOf(KeyEvent event);   // the chord a key-down says
   static SingleActivator? parse(String text);   static String shown(String text);   // chord text as keys() writes it here
+}
+class ShortcutSettings extends StatefulWidget {   // the table's shortcuts in a SettingsGroup, changed by pressing others
+  const ShortcutSettings({String? title, required ShortcutTable table, required ValueChanged<Map<String, String>> onChanged});
 }
 final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings;  ShortcutSpec? specOf(KeyEvent event); }
 ```
@@ -757,6 +762,8 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
 - `overrides` map an id to chord text; a blank one is the default. One that is not a chord, names no spec or names a note is skipped, its id is in `rejected`, and the default stays. `keys` shows
   a default with `Mod` written as `Ctrl`, and an override as the person wrote it; on a Mac both in Apple's symbols and order (`⌃⌥⇧⌘` before the key: `⌃⌘I`), a chord
   inside a note's text too. A `note` is a line for the help sheet with no binding.
+- `ShortcutSettings` gives `onChanged` all the person's keys; keep them and give a new table with them. Keys another shortcut has are refused and it says which; Escape or leaving changes nothing. Keys the
+  system or the browser keeps (Ctrl+W, Alt+F4) never reach the app, so they cannot be pressed there; say so where that matters.
 - `bindings` is for a `CallbackShortcuts`: only the specs that have an action. Two specs with the same keys are bound once, to the later. A shortcut with no Ctrl, Cmd or Alt
   (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire while a text field has the focus, so typing and editing are not taken; chords, `Esc` and function keys fire there. A chord with Ctrl and Alt does not
   fire for a character typed with AltGr, which Windows reports as those two. `leaveTo` is told the

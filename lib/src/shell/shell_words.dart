@@ -96,6 +96,15 @@ class ShellWords {
   String get closeDialog => 'Close';
 
   /// The button of a command to copy, what it says once it did, and what to do where it could not.
+  // Where the person changes the shortcuts.
+  String get shortcutPress => 'Press the keys';
+  String shortcutChange(String what, String keys) =>
+      '$what: $keys. Change the keys';
+  String shortcutReset(String keys) => 'Back to $keys';
+  String get shortcutUnusable => 'These keys cannot be used.';
+  String shortcutTaken(String keys, String what) =>
+      '$keys is “$what”. Change that one first.';
+
   // A link's menu.
   String get linkOpen => 'Open';
   String get linkNewTab => 'Open in a new tab';
