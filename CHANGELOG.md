@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `package:caney/plots.dart` (also in `caney.dart`): `IntensityGrid`, a dense grid of numbers drawn through a colour ramp of the theme (`PlotRamp`, sequential or diverging) with zoom, pan and a readout, and
+  `SeriesPlot`, a line or an area of up to millions of points with a position and a range that is brushed and adjusted by pointer, finger, keyboard and screen reader.
 - `ShortcutSettings`: the person changes a shortcut by pressing the keys, and is told when another has them.
 - `CloseGuard`: a window asks before the person closes it while there is something to lose, on the desktop in the app's words and in a browser in the browser's.
 - `EdgeBar`: a bar that hides in full screen and comes back at the top edge.
