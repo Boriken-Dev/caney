@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:caney/src/files/calls_io.dart' show acceptGroups;
 import 'package:caney/window_files.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -161,6 +162,31 @@ void main() {
         await pickFiles(context);
         expect(selector.groups, isEmpty);
       });
+    });
+
+    test('a media type has its extensions, and one that is not known hides no '
+        'file where a dialog knows extensions alone', () {
+      List<String>? asked(List<String> accept, {bool byExtension = true}) =>
+          acceptGroups(
+            accept,
+            byExtension: byExtension,
+          ).singleOrNull?.extensions;
+      expect(asked(['text/csv']), ['csv']);
+      expect(asked(['application/pdf', 'image/png']), ['pdf', 'png']);
+      expect(
+        asked(['image/*', 'application/pdf']),
+        containsAll(['png', 'jpg', 'webp', 'svg', 'pdf']),
+      );
+      expect(asked(['text/*']), containsAll(['txt', 'csv', 'md']));
+      expect(asked(['.pdf', 'application/x-unheard-of']), isNull);
+      expect(asked(['*/*']), isNull);
+      expect(asked(['pdf', '.', '']), isNull);
+      final elsewhere = acceptGroups([
+        '.pdf',
+        'application/x-unheard-of',
+      ], byExtension: false).single;
+      expect(elsewhere.extensions, ['pdf']);
+      expect(elsewhere.mimeTypes, ['application/x-unheard-of']);
     });
   });
 
