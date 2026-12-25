@@ -51,6 +51,11 @@ abstract final class WindowsHost {
   static void run(Widget app, {MainWindow? mainWindow});
 }
 class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed}); }
+
+abstract interface class WindowFullscreen implements ValueListenable<bool> {   // value: what the window says, not what was asked
+  static WindowFullscreen? of(BuildContext context);  // the window this widget is in; null where it cannot be asked
+  void request(bool on, {Display? display});          // may be refused: value stays, nothing is thrown
+}
 ```
 
 - `open` is synchronous: a browser opens a pop-up only inside the click that asked, so call it from the handler and `await`
@@ -61,6 +66,13 @@ class MainWindow { const MainWindow({required Size size, required String title, 
   (`ViewAnchor`), so a window's `builder` sees what is above the app and not the app's own `Theme` or `Directionality`: wrap its
   content in the app's. `run` with `mainWindow` makes the main window in Dart, as Flutter's `WindowManager` does, and exits the
   app when it closes unless `onClosed` says otherwise. `run` calls `WidgetsFlutterBinding.ensureInitialized`.
+- **Full screen** is the window's own: `WindowFullscreen.of` finds the one of the window the widget is drawn in, so a panel that moved out to a window
+  asks that window; ask again after a move. Two answers for a window are equal. It is null on a phone and in the main window a stock desktop runner makes
+  (`run` with a `mainWindow` makes one that can). Listeners hear a change made by the person or the system too. `display` is honoured by Flutter on
+  Windows only. In a browser it is the document's: the request has to come from the click or key itself, the browser's own F11 is not seen, and it is
+  null where the page may not (`fullscreenEnabled`). `PanelPlacement.fullScreen` is another thing: a panel over the frame, inside the window.
+  Measured with `tool/browser_test/fullscreen.mjs` (the test app with `?fullscreen`; 5 cases, headless) in Chrome 159, Edge 159 and Firefox 162. On a
+  desktop only Flutter's test binding was asked: no real window was seen full screen yet, on Windows, Linux or macOS.
 - `wrap` disposes windows it made, and leaves one it was given.
 - On macOS `wrap` offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the
   runner made none before Dart ran, and throws otherwise. An app with windows there has Flutter's engine-only runner (a

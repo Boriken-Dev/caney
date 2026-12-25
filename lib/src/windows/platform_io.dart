@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../files/linux_gtk.dart' show LinuxGtkCalls;
 import 'app_windows.dart';
 import 'seam.dart';
+import 'window_fullscreen.dart';
 
 // What a platform with `dart:io` does: windows of its own engine on the desktop, none elsewhere.
 
@@ -19,6 +20,10 @@ AppWindows createAppWindows() {
 /// runner made none before Dart ran (Flutter's engine-only runner, with `WindowsHost.run` and a `MainWindow`), and throws there.
 bool opensBesideStockView(String operatingSystem) =>
     operatingSystem == 'windows' || operatingSystem == 'linux';
+
+/// The full screen of the window [context] is drawn in.
+WindowFullscreen? windowFullscreenOf(BuildContext context) =>
+    nativeFullscreenOf(context);
 
 /// Runs [app], which already has its windows.
 void startApp(Widget app) => runApp(app);

@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import '../main_view.dart';
 import 'app_windows.dart';
 import 'view_backend.dart';
+import 'window_fullscreen.dart';
 
 /// Whether this build has Flutter's windowing feature on (`flutter config --enable-windowing`, or `FLUTTER_WINDOWING`).
 bool get windowingEnabled => isWindowingEnabled;
@@ -344,6 +345,41 @@ final class _ManagedScopeState extends State<_ManagedScope> {
       child: Builder(builder: (context) => widget.builder(context, windows)),
     );
   }
+}
+
+/// The full screen of the native window [context] is drawn in, or null when no controller made that window.
+WindowFullscreen? nativeFullscreenOf(BuildContext context) =>
+    switch (WindowScope.maybeOf(context)) {
+      final WindowController controller => _NativeFullscreen(controller),
+      _ => null,
+    };
+
+final class _NativeFullscreen implements WindowFullscreen {
+  const _NativeFullscreen(this._window);
+
+  final WindowController _window;
+
+  @override
+  bool get value => !_window.isDestroyed && _window.isFullscreen;
+
+  @override
+  void request(bool on, {Display? display}) {
+    if (!_window.isDestroyed) _window.setFullscreen(on, display: display);
+  }
+
+  @override
+  void addListener(VoidCallback listener) => _window.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _window.removeListener(listener);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _NativeFullscreen && identical(other._window, _window);
+
+  @override
+  int get hashCode => identityHashCode(_window);
 }
 
 /// Installs a [WebWindowingOwner] over [factory] as the binding's [WindowingOwner], where the default is none; one already

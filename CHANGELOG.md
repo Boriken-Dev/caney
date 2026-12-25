@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `WindowFullscreen.of(context)`: whether the window a widget is drawn in is full screen, told to listeners however it changes, and
+  `request` to enter or leave it: a window opened by the app, a main window made by `WindowsHost.run`, a browser page and its windows.
+  `tool/browser_test/fullscreen.mjs` runs it in Chrome, Edge and Firefox.
 - `ShortcutSpec(reserved: true)`: a shortcut that fires although `leaveTo` keeps the keys for the focused widget. `ShortcutTable.bind` gives
   the bindings with `BoundShortcuts.specOf(KeyEvent)`, by which a widget that takes every key knows the shell's: decided at the key-down, the
   same for the key's repeats and its key-up.

@@ -4,9 +4,11 @@ import 'package:web/web.dart' as web;
 import '../files/listen_web.dart' show guardDocument;
 import 'app_windows.dart';
 import 'attention_web.dart';
+import 'fullscreen_web.dart';
 import 'seam.dart';
 import 'web_fallback.dart';
 import 'web_views.dart';
+import 'window_fullscreen.dart';
 
 // What a browser does: windows that are views of the running app when the page started in multi-view mode and Flutter's windowing
 // is on, else inline.
@@ -29,6 +31,10 @@ AppWindows createAppWindows() {
   }
   return InlineWindows(webFallback: fallback);
 }
+
+/// The full screen of the page or browser window [context] is drawn in.
+WindowFullscreen? windowFullscreenOf(BuildContext context) =>
+    documentFullscreenOf(context);
 
 /// Runs [app], which already has its windows: in multi-view mode the page's own view is added by the bootstrap and drawn here.
 void startApp(Widget app) {
