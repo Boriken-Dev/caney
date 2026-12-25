@@ -20,6 +20,9 @@ final class FakeToasts implements ToastSystem {
   /// Shows wait for this, when set.
   Completer<void>? hold;
 
+  /// A click comes as a show ends, before it has returned the toast.
+  bool clickBeforeReturn = false;
+
   @override
   String? get unavailable => reason;
 
@@ -54,6 +57,7 @@ final class FakeToasts implements ToastSystem {
     if (showFails case final failure?) throw failure;
     final toast = FakeToast(this, tag, xml, onActivated);
     shown.add(toast);
+    if (clickBeforeReturn) onActivated();
     return toast;
   }
 
@@ -265,6 +269,35 @@ void main() {
       expect(toasts.calls.where((call) => call.startsWith('remove')), [
         'remove:$appId:$toastGroup:a',
       ]);
+    });
+
+    test(
+      'a click that comes as the show ends is given once the notice is shown',
+      () async {
+        toasts.clickBeforeReturn = true;
+        final opened = <String>[];
+        n.opened.listen(opened.add);
+        expect(await n.show(const AppNotice(id: 'a', title: 't')), isTrue);
+        await pumpEventQueue();
+        expect(opened, ['a']);
+        expect(toasts.calls, contains('front'));
+        expect(toasts.shown.single.released, isTrue);
+        expect(toasts.calls, contains('remove:$appId:$toastGroup:a'));
+      },
+    );
+
+    test('a click that comes as the show ends, for a notice withdrawn meanwhile, gives nothing', () async {
+      toasts.clickBeforeReturn = true;
+      toasts.hold = Completer<void>();
+      final opened = <String>[];
+      n.opened.listen(opened.add);
+      final shown = n.show(const AppNotice(id: 'a', title: 't'));
+      await pumpEventQueue();
+      n.withdraw('a');
+      toasts.hold!.complete();
+      expect(await shown, isFalse);
+      await pumpEventQueue();
+      expect(opened, isEmpty);
     });
 
     test('withdraw takes the toast away from the history; an id not shown is nothing', () async {

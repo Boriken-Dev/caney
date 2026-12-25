@@ -341,6 +341,8 @@ final class WindowsNotifier implements AppNotifier {
       entry.letGo();
       return false;
     }
+    // A click that came as the show ended, before the toast was in [_screen], is given now.
+    if (entry.clicked) _activated(id, entry);
     // A later show for the id replaces it in its turn.
     if (_asked[id] != asked) return false;
     _problem = null;
@@ -348,7 +350,12 @@ final class WindowsNotifier implements AppNotifier {
   }
 
   void _activated(String id, _Entry entry) {
-    if (_disposed || entry.released || !identical(_screen[id], entry)) return;
+    if (_disposed || entry.released) return;
+    if (!identical(_screen[id], entry)) {
+      // Clicked before the show gave the toast back: it is given once the toast is on the screen.
+      if (entry.toast == null) entry.clicked = true;
+      return;
+    }
     // Windows takes a clicked toast away itself; one activated otherwise would stay with nobody to take it away.
     _screen.remove(id);
     _system.remove(appId, tag: toastTag(id), group: toastGroup);
@@ -382,6 +389,7 @@ final class WindowsNotifier implements AppNotifier {
 final class _Entry {
   ShownToast? toast;
   bool released = false;
+  bool clicked = false;
 
   void letGo() {
     if (released) return;

@@ -15,7 +15,9 @@ final class LinuxBus implements NotificationBus {
     this.timeout = const Duration(seconds: 5),
     this.environment,
     bool Function(String path)? socketExists,
-  }) : _socketExists = socketExists ?? _defaultSocketExists;
+    @visibleForTesting DBusClient Function(DBusAddress address)? clientFactory,
+  }) : _socketExists = socketExists ?? _defaultSocketExists,
+       _clientFactory = clientFactory ?? DBusClient.new;
 
   static const _notificationsService = 'org.freedesktop.Notifications';
   static const _notificationsPath = '/org/freedesktop/Notifications';
@@ -23,8 +25,10 @@ final class LinuxBus implements NotificationBus {
   final Duration timeout;
   final Map<String, String>? environment;
   final bool Function(String path) _socketExists;
+  final DBusClient Function(DBusAddress address) _clientFactory;
 
   DBusClient? _client;
+  Future<DBusClient>? _connecting;
   bool _signalsSubscribed = false;
   bool _closed = false;
   final _subs = <StreamSubscription<Object?>>[];
@@ -72,11 +76,18 @@ final class LinuxBus implements NotificationBus {
     _onServerChanged = onServerChanged;
   }
 
-  Future<DBusClient> _ensureConnected() async {
+  // One connection at a time: calls that find none wait for the one being made.
+  Future<DBusClient> _ensureConnected() {
     if (_closed) {
-      throw const BusFailure('The notification bus has been closed.');
+      return Future.error(
+        const BusFailure('The notification bus has been closed.'),
+      );
     }
-    if (_client case final existing?) return existing;
+    if (_client case final existing?) return Future.value(existing);
+    return _connecting ??= _connect().whenComplete(() => _connecting = null);
+  }
+
+  Future<DBusClient> _connect() async {
     final address = _sessionBusAddress();
     if (address == null) {
       throw const BusFailure(
@@ -89,7 +100,7 @@ final class LinuxBus implements NotificationBus {
     } on FormatException catch (error) {
       throw BusFailure('The D-Bus session bus address is invalid: $error.');
     }
-    final client = DBusClient(parsed);
+    final client = _clientFactory(parsed);
     try {
       await client.ping().timeout(timeout);
     } on TimeoutException {
@@ -269,10 +280,11 @@ final class LinuxBus implements NotificationBus {
 
   @override
   Future<void> closeNotification(int id) {
-    final client = _client;
-    if (_closed || client == null) return Future.value();
+    if (_closed) return Future.value();
     final future = () async {
       try {
+        // A call that timed out dropped the connection, and what was shown before it is still on the server.
+        final client = _client ?? await _ensureConnected();
         await client
             .callMethod(
               destination: _notificationsService,

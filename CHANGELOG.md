@@ -325,3 +325,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the order asked and no longer throws a `StateError`. A hand-over's timeout now runs from the call, so one over a channel that does not take
   messages, or one waiting for its turn, is withdrawn at its time. A follower that asks for snapshots without reading is sent one waiting at a time,
   not one for each ask. A reply over 16 MB in `CallStream.serve` is a `CallFailure(500)` for the caller and goes to `onError`, not an unhandled error.
+- On Windows, a click on a toast that came as `show` was ending was dropped: the id was never given and the window not brought forward.
+- On Linux, `withdraw` and `dispose` did nothing for notices shown before a D-Bus call timed out, until another call reconnected: they now
+  connect again to close them.

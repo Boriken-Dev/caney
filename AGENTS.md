@@ -1182,7 +1182,7 @@ final class NotifyWhenAway {
     proxy and shown in a helper isolate, in the MTA. Whichever MTA thread calls the proxy, COM delivers the call through the window's
     message loop, so the delegate's Dart runs on the window's thread; its HRESULT goes back to the caller. A click restores the main
     window when it is minimized, calls `SetForegroundWindow` (Windows may refuse it to a process without the foreground), takes the toast
-    away and gives the id.
+    away and gives the id. A click that comes as `show` ends, before it has answered, is given when it has.
   - The main window, which a click restores, is the one made by `WindowsHost.run(mainWindow:)`, else the view with the lowest id that
     has a window: view 0 under the stock runner; with a runner that makes no view, the first window the app made (the engine still names
     a view 0 to Dart then, with no window behind it).
@@ -1255,8 +1255,8 @@ final class NotifyWhenAway {
     `ActivationToken` arrived), then emits the id on `opened` once, then calls `CloseNotification` (with `noAutoStart`). If the
     window cannot be brought forward (Dart kept off GTK's thread by the runner is one case), the id is still given. `NotificationClosed` forgets the notice; signals for unknown, closed,
     replaced, or pre-restart ids are ignored.
-  - `withdraw` and `dispose` send `CloseNotification` (with `noAutoStart`), and `dispose` closes the D-Bus connection after any
-    in-flight show and close finish. `forget` does nothing on Linux. Bus and method errors never throw (`show` returns `false` with
+  - `withdraw` and `dispose` send `CloseNotification` (with `noAutoStart`), on a new connection when a call that timed out dropped the
+    one the notice was shown over, and `dispose` closes the D-Bus connection after any in-flight show and close finish. `forget` does nothing on Linux. Bus and method errors never throw (`show` returns `false` with
     `lastProblem`), and calls time out after 5 seconds. A server that refuses one notice, such as one of too many, leaves `leave` as it
     was. A null character in the words is sent as U+FFFD: a D-Bus string cannot hold it.
 - **The words are the app's.** A lock screen shows them to whoever passes, so a title and a body hold no path, command or content nobody
