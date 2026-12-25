@@ -295,4 +295,117 @@ void main() {
       greaterThan(tester.getCenter(find.byIcon(Icons.circle).first).dy),
     );
   });
+
+  AppSection plain(String id) => AppSection(
+    id: id,
+    label: id,
+    icon: Icons.circle,
+    main: (_) => const SizedBox(),
+  );
+
+  testWidgets(
+    'a rail entry is 35 high for a pointer and 44 for a finger, or as the app says',
+    (tester) async {
+      Widget rail({required bool labelled}) => Align(
+        alignment: Alignment.topLeft,
+        child: SectionRail(
+          sections: [plain('a'), plain('b')],
+          selected: 'a',
+          onSelect: (_) {},
+          labelled: labelled,
+        ),
+      );
+      double high() =>
+          tester.getSize(find.byKey(SectionRail.entryKey('a'))).height;
+      for (final labelled in [true, false]) {
+        await pumpDense(tester, rail(labelled: labelled));
+        expect(high(), 35, reason: 'labelled: $labelled');
+        await pumpDense(tester, rail(labelled: labelled), finger: true);
+        expect(high(), 44, reason: 'labelled: $labelled');
+        await pumpDense(
+          tester,
+          Builder(
+            builder: (context) => Theme(
+              data: Theme.of(context).copyWith(
+                extensions: [
+                  LookTokens.of(context),
+                  ShellLook.of(context).copyWith(rowHeight: 52),
+                ],
+              ),
+              child: rail(labelled: labelled),
+            ),
+          ),
+        );
+        expect(high(), 52, reason: 'labelled: $labelled');
+      }
+    },
+  );
+
+  testWidgets(
+    'a compact choice is lower than the other for a pointer, in both its forms',
+    (tester) async {
+      Widget choice({required bool compact, required double width}) => Center(
+        child: SizedBox(
+          width: width,
+          child: SegmentedChoice<int>(
+            label: 'Range',
+            compact: compact,
+            options: const [
+              SegmentOption(value: 1, label: 'Day'),
+              SegmentOption(value: 2, label: 'Week'),
+            ],
+            selected: 1,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      Future<double> high({
+        required bool compact,
+        required double width,
+        bool finger = false,
+      }) async {
+        await pumpDense(
+          tester,
+          choice(compact: compact, width: width),
+          finger: finger,
+        );
+        // The outline as it is drawn, without what a finger may miss it by.
+        final button = find.byWidgetPredicate(
+          (widget) =>
+              widget is SegmentedButton<int> || widget is OutlinedButton,
+        );
+        return tester
+            .getSize(
+              find
+                  .descendant(of: button, matching: find.byType(Material))
+                  .first,
+            )
+            .height;
+      }
+
+      for (final width in [400.0, 80.0]) {
+        expect(await high(compact: true, width: width), 28, reason: '$width');
+        expect(
+          await high(compact: false, width: width),
+          greaterThanOrEqualTo(32),
+          reason: '$width',
+        );
+        expect(
+          await high(compact: true, width: width, finger: true),
+          32,
+          reason: '$width, as it was for a finger',
+        );
+      }
+    },
+  );
+
+  testWidgets('the title of a dialog is a step smaller for a pointer', (
+    tester,
+  ) async {
+    const dialog = ShellDialog(title: 'Rename', body: Text('What it says'));
+    await pumpDense(tester, dialog);
+    expect(sizeOfText(tester, 'Rename'), 16);
+    await pumpDense(tester, dialog, finger: true);
+    expect(sizeOfText(tester, 'Rename'), 22);
+  });
 }

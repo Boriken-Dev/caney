@@ -284,6 +284,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - For a pointer (`LookTokens.density`) `SidePane`, `SideRow`, the command palette and `ItemTable` are lower and their text is a step smaller: a pane's title is on a line as
   high as a panel's bar, a command is one line, a row of a table is 32 high. `ItemTable.minRowHeight` and `SidePane.titlePadding` are null for that, and a value given is kept.
+- For a pointer an entry of the rail is 35 high, a `SegmentedChoice(compact: true)` 28, and the title of a `ShellDialog` in `titleMedium`; for a finger they are as they were.
+  `ShellLook.rowHeight` is a `double?`, null for that; a height an app gives is kept.
 - `ItemTable`: the ground of a selected row and the lines between rows reach the edges, as the header's does.
 - A `ToolButton` that is `selected` has a ground.
 - `AGENTS.md` is an index: each part has its own file beside its code, and what was measured is beside the scripts that measured it.

@@ -23,7 +23,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     this.selectedDecoration,
     this.selectedIcon,
     this.railPadding = const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-    this.rowHeight = 44,
+    this.rowHeight,
     this.rowGap = 4,
     this.sideTitle,
     this.sideSubtitle,
@@ -72,9 +72,12 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   /// Around the rail's entries, inside what scrolls. The entries at the foot take the sides alone.
   final EdgeInsetsGeometry railPadding;
 
-  /// The least height of a rail entry (text enlarged by the person makes it taller), and the room
-  /// between two.
-  final double rowHeight, rowGap;
+  /// The least height of a rail entry (text enlarged by the person makes it taller); null: 35 for a pointer and 44
+  /// for a finger, by [LookTokens.density].
+  final double? rowHeight;
+
+  /// The room between two rail entries.
+  final double rowGap;
 
   /// The text of a `SideRow`, over the theme's `bodyLarge` in [LookTokens.text] for its title and
   /// `bodySmall` in [LookTokens.muted] for its second line: what one gives wins, the rest stays.
@@ -147,7 +150,10 @@ final class ShellLook extends ThemeExtension<ShellLook> {
               t,
             ),
       railPadding: EdgeInsetsGeometry.lerp(railPadding, other.railPadding, t)!,
-      rowHeight: lerpDouble(rowHeight, other.rowHeight, t)!,
+      // One that follows the density is not a number to go to or from.
+      rowHeight: rowHeight == null || other.rowHeight == null
+          ? (t < .5 ? rowHeight : other.rowHeight)
+          : lerpDouble(rowHeight, other.rowHeight, t),
       rowGap: lerpDouble(rowGap, other.rowGap, t)!,
       sideTitle: TextStyle.lerp(sideTitle, other.sideTitle, t),
       sideSubtitle: TextStyle.lerp(sideSubtitle, other.sideSubtitle, t),

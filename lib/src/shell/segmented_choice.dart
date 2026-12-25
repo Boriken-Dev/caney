@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'shell_look.dart';
+import 'tool_button.dart' show compactnessOf;
 
 /// One of the choices of a [SegmentedChoice].
 class SegmentOption<T> {
@@ -101,6 +102,11 @@ class SegmentedChoice<T> extends StatelessWidget {
     ),
   );
 
+  /// Each step takes 4 of a button's height of 40: a compact one is 28 high for a pointer and 32 for a finger.
+  VisualDensity? _density(BuildContext context) => compact
+      ? VisualDensity(horizontal: -2, vertical: -2 - compactnessOf(context))
+      : null;
+
   Widget _segments(BuildContext context) {
     final look = ShellLook.of(context);
     final has = options.any((each) => each.value == selected);
@@ -108,7 +114,7 @@ class SegmentedChoice<T> extends StatelessWidget {
       showSelectedIcon: false,
       emptySelectionAllowed: !has,
       style: ButtonStyle(
-        visualDensity: compact ? VisualDensity.compact : null,
+        visualDensity: _density(context),
         tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: _padding),
@@ -176,7 +182,7 @@ class SegmentedChoice<T> extends StatelessWidget {
       ],
       builder: (context, menu, _) => OutlinedButton(
         style: OutlinedButton.styleFrom(
-          visualDensity: compact ? VisualDensity.compact : null,
+          visualDensity: _density(context),
           tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
           padding: const EdgeInsets.symmetric(horizontal: _padding),
           textStyle: _style(context, chosen: true),

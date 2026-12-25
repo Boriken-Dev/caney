@@ -131,7 +131,9 @@ void main() {
       expect(c, isNot(a));
       expect(c, c.copyWith());
       expect(a.lerp(c, 1), c);
-      expect(a.lerp(c, .5).rowHeight, 42);
+      expect(a.rowHeight, isNull);
+      expect(a.lerp(c, .4).rowHeight, isNull);
+      expect(c.lerp(c.copyWith(rowHeight: 44), .5).rowHeight, 42);
       expect(
         a.lerp(c, .5).railPadding,
         const EdgeInsets.fromLTRB(11, 12, 11, 12),

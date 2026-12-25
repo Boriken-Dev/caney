@@ -48,7 +48,7 @@ screen of the window here.
 final class ShellLook extends ThemeExtension<ShellLook> {
   const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, namedRailWidth = 88, railWidth = 226, barHeight = 56,
       Decoration? selectedDecoration, Color? selectedIcon, EdgeInsetsGeometry railPadding = symmetric(horizontal: 6, vertical: 8),
-      double rowHeight = 44, rowGap = 4, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
+      double? rowHeight, double rowGap = 4, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
   factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: accent at 16% over surface; onSelected: text
   static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
 }
@@ -62,7 +62,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
   `selected`. A contrast check of `onSelected` over a decoration is the app's.
 - `sideTitle` and `sideSubtitle` go over a `SideRow`'s `bodyLarge` (`bodyMedium` for a pointer) in `text` and `bodySmall` in `muted`; while it is selected its colour is `onSelected`, then what
   `sideTitleSelected` and `sideSubtitleSelected` say.
-- `rowHeight` is the least height of a rail entry and `rowGap` the room between two; `railPadding` is around what scrolls, and its sides around the
+- `rowHeight` is the least height of a rail entry, null: 35 for a pointer and 44 for a finger, by `LookTokens.density`; `rowGap` is the room between two, and `railPadding` is around what scrolls, and its sides around the
   entries at the foot too. A glow is cut at the edge of the scrolling part, so give it `railPadding` as wide as its blur.
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,

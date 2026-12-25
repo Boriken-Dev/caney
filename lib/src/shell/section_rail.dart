@@ -10,6 +10,7 @@ import 'reveal.dart';
 import 'section.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
+import 'tool_button.dart' show compactnessOf;
 
 /// The rail of sections: an icon for each, alone or with its name under it, or an icon and a label, in groups, with entries that
 /// sit at the foot and slots the app fills above and below.
@@ -317,6 +318,7 @@ class _Entry extends StatelessWidget {
     final tokens = LookTokens.of(context);
     final words = ShellWords.of(context);
     final color = selected ? look.onSelected : tokens.muted;
+    final least = look.rowHeight ?? 44 - 9 * compactnessOf(context);
     final decoration = selected ? look.selectedDecoration : null;
     final radius =
         _radiusOf(decoration)?.resolve(Directionality.of(context)) ??
@@ -334,7 +336,7 @@ class _Entry extends StatelessWidget {
         final pill = count > 0 ? CountPill(count) : null;
         final Widget content = labelled
             ? ConstrainedBox(
-                constraints: BoxConstraints(minHeight: look.rowHeight),
+                constraints: BoxConstraints(minHeight: least),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -368,14 +370,14 @@ class _Entry extends StatelessWidget {
                 label: section.label,
                 // Its whole name is said by the tooltip a section has, or else by one of its own.
                 tip: section.tooltip == null,
-                minHeight: look.rowHeight,
+                minHeight: least,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: color,
                   fontWeight: selected ? FontWeight.w600 : null,
                 ),
               )
             : SizedBox(
-                height: look.rowHeight,
+                height: least,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [

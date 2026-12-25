@@ -133,7 +133,7 @@ class ShellDialog extends StatelessWidget {
 - `dismissible` is asked with what caused the dismissal: a press on the ground, Escape (only when nothing in the dialog took it), back, or the sheet pulled down (its handle pressed too). False
   leaves it open: to ask "Discard?" first, show another dialog from there, answer false, and pop this one when the answer comes.
 - It opens in the window of `context`: a panel out in a window has a `Navigator` of its own there, so `showDialog` and menus open there too.
-- `ShellDialog` keeps its title and actions in view and scrolls the body; `scrolls: false` for a body that scrolls itself. The main action is the last of `actions`; where they do not fit beside
+- `ShellDialog` has its title in `titleMedium` for a pointer and `titleLarge` for a finger, keeps it and its actions in view and scrolls the body; `scrolls: false` for a body that scrolls itself. The main action is the last of `actions`; where they do not fit beside
   each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
 - To follow something that changes while it is open, put a `ListenableBuilder` around the `ShellDialog` in `builder`; a field in the body keeps its text.
 - A screen reader hears it as a dialog by its title (`label` for content of the app's own); the ground and the handle are `ShellWords.closeDialog`.
@@ -152,7 +152,7 @@ class CommandLine extends StatefulWidget { const CommandLine(String command, {Te
 - `SegmentedChoice` has its options beside each other where all their labels fit whole in the width its parent allows, at the person's text size; else it is a button with the chosen
   label and a menu of the same options. Where the width has no limit (in a `Row`, not `Expanded`) it is always segments. It has no intrinsic size: in an `IntrinsicWidth` give it a width.
 - `onChanged` is not told the value already chosen. A `selected` that no option has, or null, leaves none chosen, and the menu's button then says `label`. An option that is not `enabled`
-  keeps its place; its `tooltip` can say why. `compact` is lower, for a row of tools. The chosen one is on `ShellLook.selected`, in bold.
+  keeps its place; its `tooltip` can say why. `compact` is lower, for a row of tools: 28 for a pointer, 32 for a finger. The chosen one is on `ShellLook.selected`, in bold.
 - `CommandLine` is in `package:caney/command_line.dart` (also in `caney.dart`), not in `shell.dart`: it needs `copyText`, and the shell alone brings no file or link plug-in. It shows the command whole (it wraps, left to right in every language), selectable, with a button that copies it by `copyText`: a check mark and "Copied" for 2 seconds, or
   under the line `ShellWords.copyRefused`, which stays until a press that copies. It needs no `ShellNotices`. The `monospace` family is the platform's; in a browser give a font of the app's own
   in `style`.

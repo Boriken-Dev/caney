@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'shell_words.dart';
+import 'tool_button.dart' show compactnessOf;
 
 /// What asks a dialog to close, other than the app itself.
 enum ShellDismissal {
@@ -320,7 +321,12 @@ class ShellDialog extends StatelessWidget {
               container: true,
               header: true,
               namesRoute: true,
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+              child: Text(
+                title,
+                style: compactnessOf(context) > .5
+                    ? Theme.of(context).textTheme.titleMedium
+                    : Theme.of(context).textTheme.titleLarge,
+              ),
             ),
           ),
         ],
