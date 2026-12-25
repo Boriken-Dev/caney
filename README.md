@@ -35,10 +35,20 @@ do that, `open` returns null and the caller shows the content inline.
 - **One file at risk** — Flutter's windowing API is experimental and marked `@internal`: a single file of this package imports it,
   and a test fails when another one does.
 
+## A new app
+
+```
+dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app
+```
+
+With the `dart` of a Flutter as new as the one below, and nothing else installed. The app has a list with its detail, settings, a command palette,
+addresses, light and dark looks, a sign-in to fill in and a passing test, in a few short files to change and delete from.
+`tool/new_app/AGENTS.md` has the options. An app that is there already adds caney as below.
+
 ## Installation
 
-caney needs Flutter `main` at or after the commit `tool/flutter.lock` names, with windowing on (`flutter config --enable-windowing`
-or `FLUTTER_WINDOWING=true`): the windowing API is not in stable Flutter. It is not published; depend on a commit:
+caney needs Flutter `main` at or after the commit `tool/flutter.lock` names, with windowing on (`flutter: config: enable-windowing: true`
+in the app's `pubspec.yaml`, `flutter config --enable-windowing`, or `FLUTTER_WINDOWING=true`): the windowing API is not in stable Flutter. It is not published; depend on a commit:
 
 ```yaml
 dependencies:

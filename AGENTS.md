@@ -6,6 +6,10 @@ a git commit. `tool/flutter.lock` names the Flutter commit it is built and teste
 
 This file is the index. Each part has a file of its own with every signature, default and rule: **read the one of the part you use before you use it.**
 
+## A new app
+
+`dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app`: a small whole app to change and delete from. `tool/new_app/AGENTS.md`.
+
 ## The parts
 
 `package:caney/caney.dart` has everything but `testing.dart`; each library alone keeps the rest out of an app.
@@ -17,7 +21,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | (files copied to the app's `web/`) | the first paint, the splash, the engine's files, the content security policy: `dart run caney:web` | `tool/web/AGENTS.md` |
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
-| `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `ShellBreakpoints`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
+| `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `CommandPalette`, `ShortcutTable`, `ShortcutSettings`, `EdgeBar`, `ShellNotices` | `lib/src/shell/PIECES.md` |
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
@@ -43,7 +47,7 @@ ShellFrame(
 )
 ```
 
-- A desktop app needs `flutter config --enable-windowing` (or `FLUTTER_WINDOWING=true`) at build time; a browser page needs `caney_bootstrap.js` and `caneyStart()`.
+- An app turns windowing on in its `pubspec.yaml` (`flutter: config: enable-windowing: true`), or it is on for the whole computer (`flutter config --enable-windowing`) or a shell (`FLUTTER_WINDOWING=true`); a browser page needs `caney_bootstrap.js` and `caneyStart()`.
 - Draw with `package:material_ui`, never `package:flutter/material.dart`: a theme extension of one is not found in the other.
 - An app gives its colours through `LookTokens` and `ShellLook` in its theme, and its words through a `ShellWords` of its own in a `ShellWordsScope`; caney's pieces read both.
 

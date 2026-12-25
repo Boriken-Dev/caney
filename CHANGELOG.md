@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
+  looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. It writes over nothing.
+- `ShellRoutes`: the section and the item of a shell in the address, over `MaterialApp.router`.
+- `fileLayoutStore`: a `SyncLayoutStore` over a file.
 - `package:caney/plots.dart` (also in `caney.dart`): `IntensityGrid`, a dense grid of numbers drawn through a colour ramp of the theme (`PlotRamp`, sequential or diverging) with zoom, pan and a readout, and
   `SeriesPlot`, a line or an area of up to millions of points with a position and a range that is brushed and adjusted by pointer, finger, keyboard and screen reader.
 - `ShortcutSettings`: the person changes a shortcut by pressing the keys, and is told when another has them.
