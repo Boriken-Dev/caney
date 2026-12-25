@@ -86,13 +86,13 @@ second isolate lets go of the keys and the pointer once the app's has not run fo
 - Call `request` from the click's handler, nothing awaited before it. The pointer is hidden and stays; `onMotion` tells each motion **in logical pixels, x to the
   right and y down, with the person's own speed and acceleration**. Not in it: the raw counts of the mouse.
 - It ends with `release`, the way out, Escape in a browser, as the focus leaves `child`, as the window stops being the active one, and as the widget goes. On
-  Windows, X11 and macOS the pointer is then where it was. Buttons and the wheel come as ever, at the place where the pointer is kept.
+  Windows and X11 the pointer is then where it was. Buttons and the wheel come as ever, at the place where the pointer is kept.
 
 | System | The lock |
 | --- | --- |
 | Windows (**not yet run with a person**), Linux on X11 | The pointer is put back in the middle of the area at each motion. Nothing is confined, so a program that hangs leaves it free |
 | Linux, Wayland | `pointer-constraints` and `relative-pointer`; `available` is false for a compositor without them |
-| macOS | The mouse is parted from the pointer (`CGAssociateMouseAndMouseCursorPosition`), which needs no permission. **Not run** |
+| macOS | `available` is false. Parting the mouse from the pointer needs no permission, but the engine tells no hover that stays in its place, so the motion has to be read from the system |
 | Browsers | Pointer Lock on the view's own element and document. A browser may refuse a new one for about a second after Escape |
 | Android, iOS | `available` is false |
 

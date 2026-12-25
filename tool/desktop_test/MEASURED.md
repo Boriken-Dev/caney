@@ -72,7 +72,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   real (`test/input_windows_test.dart`): colours and transparency are kept, and 500 leave no handle behind. The engine's `deleteCustomCursor/windows` calls `DeleteObject`, which freed
   none of 200 cursors; `DestroyCursor` freed all.
 - **Not seen on Windows: a hook that was set, a pointer that was moved or a picture on the screen.** `remote_keys.ps1` asks a person for each, a hang included. It has not been run.
-- Not run: macOS, over stand-ins only. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
+- Not run: macOS, where the keys and the lock are not available and the picture is drawn in the widget. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
 
 ## Notices when no window is looked at
 

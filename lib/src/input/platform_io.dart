@@ -2,7 +2,6 @@ import 'dart:io' show Platform;
 
 import '../files/linux_gtk.dart' show LinuxGtkCalls;
 import 'linux_input.dart';
-import 'macos_pointer.dart';
 import 'pointer_lock.dart';
 import 'pointer_picture.dart';
 import 'recentred_pointer.dart';
@@ -19,7 +18,6 @@ KeyHold createKeyHold() {
 
 PointerHold createPointerHold() {
   if (Platform.isWindows) return RecentredPointer(Win32PointerCalls());
-  if (Platform.isMacOS) return MacPointer(CoreGraphicsPointer());
   if (Platform.isLinux && LinuxGtkCalls.inApp) return createLinuxPointer();
   return NoPointer();
 }

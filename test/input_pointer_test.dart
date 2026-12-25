@@ -3,7 +3,6 @@
 library;
 
 import 'package:caney/input.dart';
-import 'package:caney/src/input/macos_pointer.dart';
 import 'package:caney/src/input/pointer_lock.dart';
 import 'package:caney/src/input/pointer_picture.dart';
 import 'package:caney/src/input/recentred_pointer.dart';
@@ -40,21 +39,6 @@ final class _Screen implements PointerCalls {
     y: 50 + (point.dy * 2).round(),
     scale: 2,
   );
-}
-
-final class _Mac implements MacPointerCalls {
-  final log = <String>[];
-  var delta = (0, 0);
-
-  @override
-  void associate(bool on) => log.add('associate $on');
-
-  @override
-  (int, int) lastDelta() {
-    final now = delta;
-    delta = (0, 0);
-    return now;
-  }
 }
 
 final class _Pictures implements PictureCalls {
@@ -272,22 +256,6 @@ void main() {
       await locked(tester);
       expect(lock.available, isFalse);
       expect(lock.value, isFalse);
-    });
-
-    testWidgets('on macOS the mouse is parted from the pointer and joined', (
-      tester,
-    ) async {
-      final mac = _Mac()..delta = (40, 40);
-      pointerHold = MacPointer(mac);
-      final mouse = await locked(tester);
-      expect(lock.value, isTrue);
-      mac.delta = (3, -4);
-      await mouse.moveTo(const Offset(10, 10));
-      await mouse.down(const Offset(10, 10));
-      await mouse.up();
-      expect(motions, [const Offset(3, -4)]);
-      lock.release();
-      expect(mac.log, ['associate false', 'associate true']);
     });
   });
 
