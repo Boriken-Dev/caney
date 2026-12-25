@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'line_end.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 import 'tool_button.dart' show compactnessOf;
@@ -47,7 +48,8 @@ class ItemColumn<T> {
   /// Whether header and cells lie at the end of the column, as numbers do.
   final bool atEnd;
 
-  /// Whether it holds what can be done to a row: a card has these together at its end, with no label.
+  /// Whether it holds what can be done to a row: a card has these together at the end of its first line, or under the rest
+  /// where there is no room for them there, with no label.
   final bool actions;
 
   /// When there is no room for all, columns are left out from the lowest number up; null always stays.
@@ -112,7 +114,7 @@ class ItemTable<T> extends StatefulWidget {
   /// What is unfolded under a row, or null.
   final Widget? Function(BuildContext context, T row)? below;
 
-  /// A card's content in place of the labelled cells; the action cells stay at its end.
+  /// A card's content in place of the labelled cells; the action cells are beside it where it leaves them the width.
   final Widget Function(BuildContext context, T row)? card;
 
   /// Shown under the header when there are no rows.
@@ -844,6 +846,8 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       for (final column in widget.columns)
         if (column.actions) ?column.cell(context, row),
     ];
+    Widget field(Widget child) =>
+        Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: child);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         _selects ? 0 : 12,
@@ -857,40 +861,46 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
           if (_selects)
             SizedBox(width: _box, child: _check(context, row, id, selected)),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // The first line beside the middle of the checkbox.
-                if (_selects) SizedBox(height: _checkSide / 2 - 12),
-                ?widget.card?.call(context, row),
-                for (final (index, (column, cell)) in fields.indexed)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: index == 0
-                        ? DefaultTextStyle.merge(
+            child: LineEnd(
+              gap: _gap,
+              // The first line beside the middle of the checkbox.
+              lead: _selects ? _checkSide / 2 - 12 : 0,
+              firstLine: MediaQuery.textScalerOf(context).scale(20) + 4,
+              main:
+                  widget.card?.call(context, row) ??
+                  (fields.isEmpty
+                      ? const SizedBox()
+                      : field(
+                          DefaultTextStyle.merge(
                             style: theme.titleSmall,
-                            child: _named(column, cell),
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Expanded(
-                                child: ExcludeSemantics(
-                                  child: Text(column.label, style: muted),
-                                ),
-                              ),
-                              const SizedBox(width: _gap),
-                              Expanded(flex: 2, child: _named(column, cell)),
-                            ],
+                            child: _named(fields.first.$1, fields.first.$2),
                           ),
-                  ),
-                if (actions.isNotEmpty)
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Wrap(spacing: 8, runSpacing: 4, children: actions),
-                  ),
-              ],
+                        )),
+              rest: fields.length < 2
+                  ? null
+                  : Column(
+                      children: [
+                        for (final (column, cell) in fields.skip(1))
+                          field(
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Expanded(
+                                  child: ExcludeSemantics(
+                                    child: Text(column.label, style: muted),
+                                  ),
+                                ),
+                                const SizedBox(width: _gap),
+                                Expanded(flex: 2, child: _named(column, cell)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+              end: actions.isEmpty
+                  ? null
+                  : Wrap(spacing: 8, runSpacing: 4, children: actions),
             ),
           ),
         ],

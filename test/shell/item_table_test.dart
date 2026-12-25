@@ -521,21 +521,24 @@ void main() {
     expect(left, ['C', 'B']);
   });
 
-  testWidgets('cards: labels, an empty field without one, actions last, and '
-      'the row pressed', (tester) async {
-    setSize(tester, 400);
-    await tester.pumpWidget(host(const _Page(count: 2)));
-    expect(tester.takeException(), isNull);
-    expect(find.text('Note'), findsOneWidget);
-    expect(find.text('Cost'), findsNWidgets(2));
-    expect(find.text('Actions'), findsNothing);
-    expect(
-      tester.getTopLeft(find.text('Stop r0')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Cost').first).dy),
-    );
-    await tester.tap(find.text('Run 1'));
-    expect(_page(tester).opened, ['r1']);
-  });
+  testWidgets(
+    'cards: labels, an empty field without one, actions beside the first, and '
+    'the row pressed',
+    (tester) async {
+      setSize(tester, 400);
+      await tester.pumpWidget(host(const _Page(count: 2)));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Note'), findsOneWidget);
+      expect(find.text('Cost'), findsNWidgets(2));
+      expect(find.text('Actions'), findsNothing);
+      expect(
+        tester.getBottomLeft(find.text('Stop r0')).dy,
+        lessThan(tester.getTopLeft(find.text('Cost').first).dy),
+      );
+      await tester.tap(find.text('Run 1'));
+      expect(_page(tester).opened, ['r1']);
+    },
+  );
 
   testWidgets('a row grows with its cells and what is unfolded under it', (
     tester,

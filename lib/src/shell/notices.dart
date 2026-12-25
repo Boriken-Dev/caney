@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'line_end.dart';
 import 'shell_words.dart';
 
 /// What a notice is about: it sets the icon and its colour, and what a screen reader hears first.
@@ -293,6 +295,13 @@ class _NoticeViewState extends State<NoticeView> {
     NoticeKind.error => Icons.error_outline,
   };
 
+  /// [child] at [place] for a screen reader and for Tab, wherever it is drawn.
+  static Widget _in(double place, Widget child) => Semantics(
+    container: true,
+    sortKey: OrdinalSortKey(place),
+    child: FocusTraversalOrder(order: NumericFocusOrder(place), child: child),
+  );
+
   @override
   Widget build(BuildContext context) {
     final notice = widget.notices.current;
@@ -338,35 +347,81 @@ class _NoticeViewState extends State<NoticeView> {
                 ),
                 child: Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Icon(_icon(notice.kind), color: accent, size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Semantics(
-                                liveRegion: true,
-                                label: prefix.isEmpty
-                                    ? notice.text
-                                    : '$prefix: ${notice.text}',
-                                excludeSemantics: true,
-                                child: Text(
-                                  notice.text,
-                                  maxLines: 4,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.bodyMedium?.copyWith(
-                                    color: tokens.text,
-                                  ),
-                                ),
+                  child: Semantics(
+                    container: true,
+                    child: FocusTraversalGroup(
+                      policy: OrderedTraversalPolicy(),
+                      child: LineEnd(
+                        start: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 12),
+                          child: Icon(
+                            _icon(notice.kind),
+                            color: accent,
+                            size: 20,
+                          ),
+                        ),
+                        main: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Semantics(
+                            container: true,
+                            sortKey: const OrdinalSortKey(0),
+                            liveRegion: true,
+                            label: prefix.isEmpty
+                                ? notice.text
+                                : '$prefix: ${notice.text}',
+                            excludeSemantics: true,
+                            child: Text(
+                              notice.text,
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodyMedium?.copyWith(
+                                color: tokens.text,
                               ),
                             ),
                           ),
+                        ),
+                        rest: widget.notices.waiting > 0
+                            ? Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Semantics(
+                                  container: true,
+                                  sortKey: const OrdinalSortKey(1),
+                                  liveRegion: true,
+                                  child: Text(
+                                    words.noticesWaiting(
+                                      widget.notices.waiting,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.bodySmall?.copyWith(
+                                      color: tokens.muted,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : null,
+                        end: action == null
+                            ? null
+                            : _in(
+                                2,
+                                TextButton(
+                                  onPressed: () {
+                                    action.onPressed();
+                                    if (identical(
+                                      widget.notices.current,
+                                      notice,
+                                    )) {
+                                      widget.notices.dismiss();
+                                    }
+                                  },
+                                  child: Text(
+                                    action.label,
+                                    style: TextStyle(color: tokens.accent),
+                                  ),
+                                ),
+                              ),
+                        close: _in(
+                          3,
                           IconButton(
                             icon: Icon(
                               Icons.close,
@@ -377,43 +432,9 @@ class _NoticeViewState extends State<NoticeView> {
                             tooltip: words.dismissNotice,
                             onPressed: widget.notices.dismiss,
                           ),
-                        ],
+                        ),
                       ),
-                      if (widget.notices.waiting > 0)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            start: 32,
-                            bottom: 4,
-                          ),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              words.noticesWaiting(widget.notices.waiting),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.bodySmall?.copyWith(
-                                color: tokens.muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (action != null)
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton(
-                            onPressed: () {
-                              action.onPressed();
-                              if (identical(widget.notices.current, notice)) {
-                                widget.notices.dismiss();
-                              }
-                            },
-                            child: Text(
-                              action.label,
-                              style: TextStyle(color: tokens.accent),
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),

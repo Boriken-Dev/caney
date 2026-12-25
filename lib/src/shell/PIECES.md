@@ -179,7 +179,8 @@ class ItemTable<T> extends StatefulWidget {
   give way alike. A row is at least `minRowHeight` high: null is 32 for a pointer and 44 for a finger. A selected row and the lines go to the table's edges; `padding`'s sides are inside them. A cell may be null, may wrap (its row grows) and may hold controls. A header is two lines at most. `onSort` is told the id of a `sortable` column pressed;
   which way it sorts then is the app's, and `sort` draws the arrow.
 - **Cards.** Below `cardsBelow` of the table's own width a row is a card: the first column's cell, then each other's label and cell, a null cell with no label, and the cells of `actions` columns
-  at its end. `card` draws the content in place of the labelled cells. 0 keeps columns at every width, better for numbers that are read down. Cards have no header, so the sort needs
+  at the end of its first line, or, where the first cell needs that room, on a line of their own under the rest. `card` draws the content in place of the labelled cells; the actions are beside it where
+  it takes no more width than it needs, and under it where it takes all. 0 keeps columns at every width, better for numbers that are read down. Cards have no header, so the sort needs
   a control of the app's there.
 - **Keys.** The rows are one Tab stop, and Tab goes from there to the controls in the cells of the row the keyboard is at, then out of the table; a row's checkbox is no stop,
   since Space does the same. Tab into rows that were scrolled is at the first in view, or brings the keyboard's row back. Up, Down (K, J), Page Up, Page Down, Home and End move a place that is a row's id: it goes with its row when the order changes or a row comes, passes to
@@ -332,7 +333,8 @@ class NoticeView extends StatefulWidget { const NoticeView({required ShellNotice
   (`ShellWords.noticesWaiting`), so nothing is lost and nothing is drawn twice. While the pointer or the focus is on a notice (`held`) it does not time out, and the
   full time starts again when it is let go. The same notice (text, kind, action label) shown again right behind itself is not queued twice. An action runs and then dismisses its notice; the close
   button dismisses. `NoticeView` draws the current notice as a card at most 480 wide on `LookTokens.raised`, its icon in the kind's colour (`accent`, `success`, `warning`, `danger`); the text is a live
-  region whose label is `ShellWords.noticeKind(kind)` and the text. The frame places it; it draws nothing when there is no notice.
+  region whose label is `ShellWords.noticeKind(kind)` and the text. The action is on the line of the text where the text is as well beside it, and under it otherwise; a screen reader
+  and Tab find the text, how many wait, the action and the close button in this order in both. The frame places it; it draws nothing when there is no notice.
 - A window shows its own notices: `ShellNotices.of(context)` finds the queue of the `ShellNoticesScope` above, which the frame gives its window and each window a
   panel goes out to, each with its `NoticeView`, so a notice is shown and read out once, where the person is. Two `NoticeView`s over one queue at the end of a
   frame are an assertion. A panel's window keeps the frame's `durations` and `actionDuration`.
