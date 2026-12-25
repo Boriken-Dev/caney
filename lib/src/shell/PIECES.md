@@ -174,7 +174,7 @@ class ItemTable<T> extends StatefulWidget {
 ```
 
 - The app sorts, narrows and holds what is selected; the table draws `rows` as given. It keeps no row it built: each build asks the cells in view again, so a cell may
-  read something beside its row. `rowId` is unique (an assertion) and stays with its row.
+  read something beside its row. As the keyboard's place or the focus moves, only the row left and the row reached are built. `rowId` is unique (an assertion) and stays with its row.
 - **Columns.** One with `width` has it; the others share the rest by `flex`, none below `minWidth`. Where they do not all fit, those with `leaves` go, the lowest number first; then all
   give way alike. A row is at least `minRowHeight` high: null is 32 for a pointer and 44 for a finger. A selected row and the lines go to the table's edges; `padding`'s sides are inside them. A cell may be null, may wrap (its row grows) and may hold controls. A header is two lines at most. `onSort` is told the id of a `sortable` column pressed;
   which way it sorts then is the app's, and `sort` draws the arrow.

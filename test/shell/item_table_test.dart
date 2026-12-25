@@ -625,6 +625,72 @@ void main() {
   });
 
   for (final width in [900.0, 400.0]) {
+    testWidgets(
+      'moving builds the row left and the row reached, and a build of the table asks every cell in view, at $width',
+      (tester) async {
+        setSize(tester, width);
+        final asked = <String>{};
+        final columns = [
+          ItemColumn<String>(
+            id: 'x',
+            label: 'X',
+            cell: (_, row) {
+              asked.add(row);
+              return Text(row);
+            },
+          ),
+        ];
+        final rows = [for (var i = 0; i < 100; i++) 'r$i'];
+        Widget page() => host(
+          Material(
+            child: ItemTable<String>(
+              rows: rows,
+              rowId: (row) => row,
+              columns: columns,
+              onOpen: (_) {},
+              onOpenAside: (_) {},
+            ),
+          ),
+        );
+        Future<Set<String>> after(Future<void> Function() what) async {
+          asked.clear();
+          await what();
+          await tester.pumpAndSettle();
+          return {...asked};
+        }
+
+        await tester.pumpWidget(page());
+        expect(await after(() => _key(tester, LogicalKeyboardKey.tab)), {'r0'});
+        expect(await after(() => _key(tester, LogicalKeyboardKey.arrowDown)), {
+          'r0',
+          'r1',
+        });
+        expect(await after(() => _key(tester, LogicalKeyboardKey.arrowDown)), {
+          'r1',
+          'r2',
+        });
+        expect(await after(() => _key(tester, LogicalKeyboardKey.arrowUp)), {
+          'r2',
+          'r1',
+        });
+        expect(await after(() => tester.tap(find.text('r4'))), {'r1', 'r4'});
+        expect(
+          await after(
+            () => tester.tap(find.text('r5'), buttons: kMiddleMouseButton),
+          ),
+          {'r4', 'r5'},
+        );
+        expect(
+          await after(
+            () async => FocusManager.instance.primaryFocus!.unfocus(),
+          ),
+          {'r5'},
+        );
+        final all = await after(() => tester.pumpWidget(page()));
+        expect(all, containsAll(['r0', 'r1', 'r2', 'r3', 'r4', 'r5']));
+      },
+    );
+
     testWidgets('a screen reader hears each cell with its column, the row and '
         'where the keyboard is, at $width', (tester) async {
       setSize(tester, width);

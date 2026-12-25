@@ -149,6 +149,9 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   String? _cursor;
   int _at = 0;
 
+  /// Tells the rows that the keyboard's place or the focus changed: those two rows it changes are built, and no other.
+  final _marks = _Marks();
+
   /// The row the scroll offset is counted from: 0 until a row far away was gone to. A list reaches an offset only by
   /// building every row before it, so going far moves this instead.
   int _origin = 0;
@@ -173,6 +176,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   void dispose() {
     _focus.dispose();
     _scroll.dispose();
+    _marks.dispose();
     super.dispose();
   }
 
@@ -180,12 +184,12 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     final pressed = _byPress;
     _byPress = false;
     final came = _focus.hasPrimaryFocus && !pressed && widget.rows.isNotEmpty;
-    setState(() {
-      if (came) _cursor ??= _firstInView() ?? widget.rowId(widget.rows.first);
-    });
-    if (!came) return;
-    _cursorIndex();
-    _bringIn();
+    if (came) {
+      _cursor ??= _firstInView() ?? widget.rowId(widget.rows.first);
+      _cursorIndex();
+    }
+    _marks.tell();
+    if (came) _bringIn();
   }
 
   /// The first row that is whole in view, or with none the one that covers it; null where none is laid out.
@@ -286,11 +290,15 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   }
 
   void _goTo(int index) {
-    setState(() {
-      _at = index;
-      _cursor = widget.rowId(widget.rows[index]);
-    });
+    _at = index;
+    _moveTo(widget.rowId(widget.rows[index]));
     _bringIn();
+  }
+
+  void _moveTo(String id) {
+    _cursor = id;
+    _at = _places[id] ?? _at;
+    _marks.tell();
   }
 
   /// Scrolls as little as shows the keyboard's row whole. For one that is not in the list, the list is built from
@@ -354,7 +362,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   }
 
   void _aside(T row) {
-    setState(() => _cursor = widget.rowId(row));
+    _moveTo(widget.rowId(row));
     widget.onOpenAside!(row);
   }
 
@@ -366,7 +374,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     }
     if (!_acts) return;
     final id = widget.rowId(row);
-    setState(() => _cursor = id);
+    _moveTo(id);
     _byPress = !_focus.hasPrimaryFocus;
     _focus.requestFocus();
     final open = widget.onOpen;
@@ -432,7 +440,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       _built.removeWhere((_, each) => !each.mounted);
-      final cursor = _cursorIndex();
+      _cursorIndex();
       final cards = box.maxWidth < widget.cardsBelow;
       final columns = cards
           ? <(ItemColumn<T>, double)>[]
@@ -465,14 +473,14 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               includeSemantics: false,
               onKeyEvent: _key,
               child: widget.scrolls
-                  ? _list(columns, cards, cursor)
+                  ? _list(columns, cards)
                   : Padding(
                       padding: _around(cards),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (var i = 0; i < widget.rows.length; i++)
-                            _keyed(i, columns, cards, cursor),
+                            _keyed(i, columns, cards),
                         ],
                       ),
                     ),
@@ -491,32 +499,39 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     },
   );
 
-  Widget _keyed(
-    int index,
-    List<(ItemColumn<T>, double)> columns,
-    bool cards,
-    int cursor,
-  ) {
+  Widget _keyed(int index, List<(ItemColumn<T>, double)> columns, bool cards) {
     final row = widget.rows[index];
     final id = widget.rowId(row);
-    return KeyedSubtree(
+    return _TableRow(
       key: ValueKey(id),
-      // Tab goes from the rows to the controls of the one the keyboard is at, and then out of the table.
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        includeSemantics: false,
-        descendantsAreTraversable: !_acts || index == cursor,
-        onFocusChange: (has) {
-          if (has && _acts && _cursor != id) setState(() => _cursor = id);
-        },
-        child: _item(row, id, columns, cards, index == cursor),
-      ),
+      marks: _marks,
+      mark: () => _cursor != id
+          ? _Mark.none
+          : _focus.hasPrimaryFocus
+          ? _Mark.focused
+          : _Mark.at,
+      gone: (context) {
+        if (identical(_built[id], context)) _built.remove(id);
+      },
+      builder: (context, mark) {
+        _built[id] = context;
+        // Tab goes from the rows to the controls of the one the keyboard is at, and then out of the table.
+        return Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          includeSemantics: false,
+          descendantsAreTraversable: !_acts || mark != _Mark.none,
+          onFocusChange: (has) {
+            if (has && _acts && _cursor != id) _moveTo(id);
+          },
+          child: _item(row, id, columns, cards, mark == _Mark.focused),
+        );
+      },
     );
   }
 
   /// The rows from [_origin] down, and those before it upward from there.
-  Widget _list(List<(ItemColumn<T>, double)> columns, bool cards, int cursor) {
+  Widget _list(List<(ItemColumn<T>, double)> columns, bool cards) {
     final origin = _origin, places = _places;
     Widget part({required bool before}) => SliverList.builder(
       itemCount: before ? origin : widget.rows.length - origin,
@@ -525,12 +540,8 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         if (place == null || (place < origin) != before) return null;
         return before ? origin - 1 - place : place - origin;
       },
-      itemBuilder: (_, index) => _keyed(
-        before ? origin - 1 - index : origin + index,
-        columns,
-        cards,
-        cursor,
-      ),
+      itemBuilder: (_, index) =>
+          _keyed(before ? origin - 1 - index : origin + index, columns, cards),
     );
     final around = _around(cards);
     return CustomScrollView(
@@ -692,14 +703,12 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     String id,
     List<(ItemColumn<T>, double)> columns,
     bool cards,
-    bool atCursor,
+    bool focused,
   ) => Builder(
     builder: (context) {
-      _built[id] = context;
       final look = LookTokens.of(context);
       final shell = ShellLook.of(context);
       final selected = widget.selected?.contains(id) ?? false;
-      final focused = atCursor && _focus.hasPrimaryFocus;
       final ring =
           focused &&
           FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
@@ -907,4 +916,55 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       ),
     );
   }
+}
+
+/// Whether the keyboard's place is at a row, and has the focus.
+enum _Mark { none, at, focused }
+
+class _Marks extends ChangeNotifier {
+  void tell() => notifyListeners();
+}
+
+/// A row, built with its table and when its own [mark] changes.
+class _TableRow extends StatefulWidget {
+  const _TableRow({
+    super.key,
+    required this.marks,
+    required this.mark,
+    required this.gone,
+    required this.builder,
+  });
+
+  final Listenable marks;
+  final _Mark Function() mark;
+  final void Function(BuildContext context) gone;
+  final Widget Function(BuildContext context, _Mark mark) builder;
+
+  @override
+  State<_TableRow> createState() => _TableRowState();
+}
+
+class _TableRowState extends State<_TableRow> {
+  var _mark = _Mark.none;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.marks.addListener(_marked);
+  }
+
+  @override
+  void dispose() {
+    widget.marks.removeListener(_marked);
+    widget.gone(context);
+    super.dispose();
+  }
+
+  void _marked() {
+    if (widget.mark() != _mark) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _mark = widget.mark());
 }
