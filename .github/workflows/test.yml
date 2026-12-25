@@ -41,6 +41,16 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --fatal-infos
       - run: flutter test
+      - name: Make a new app, analyze and test it
+        run: flutter test --run-skipped test/create_app_test.dart
+      - name: Analyze the gallery and draw its pictures
+        run: |
+          flutter test tool/gallery/pictures.dart
+          cd tool/gallery
+          flutter pub get
+          flutter analyze --fatal-infos
+      - name: Count builds and time frames of a shell with a long list
+        run: flutter test tool/benchmark/shell.dart
 
   browser:
     name: Browser (Chromium)
