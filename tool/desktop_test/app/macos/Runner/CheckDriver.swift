@@ -22,7 +22,27 @@ enum CheckDriver {
     CaneyNotices.makeCentre = { (centre, nil) }
   }
 
+  /// The windows on their way into or out of full screen, and how long each way took in milliseconds: the style of a window says
+  /// it is full screen as the animation begins, and AppKit drops a toggle asked for before it has ended.
+  static var moving: [Int: Date] = [:]
+  static var moves: [Int] = []
+
+  static func watchFullScreen() {
+    let centre = NotificationCenter.default
+    for name in [NSWindow.willEnterFullScreenNotification, NSWindow.willExitFullScreenNotification] {
+      centre.addObserver(forName: name, object: nil, queue: nil) { moving[($0.object as! NSWindow).windowNumber] = Date() }
+    }
+    for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+      centre.addObserver(forName: name, object: nil, queue: nil) {
+        if let began = moving.removeValue(forKey: ($0.object as! NSWindow).windowNumber) {
+          moves.append(Int(Date().timeIntervalSince(began) * 1000))
+        }
+      }
+    }
+  }
+
   static func register(_ messenger: FlutterBinaryMessenger) {
+    watchFullScreen()
     let channel = FlutterMethodChannel(name: "caney_check/drive", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       let arguments = call.arguments as? [String: Any] ?? [:]
@@ -42,6 +62,12 @@ enum CheckDriver {
       case "close":
         window(arguments["view"] as! Int64)?.performClose(nil)
         result(nil)
+      case "windowFrame":
+        result(window(arguments["view"] as! Int64).map { NSStringFromRect($0.frame) })
+      case "fullScreenMoves":
+        result(["moving": moving.count, "took": moves])
+      case "toggleFullScreen":
+        result(toggleFullScreen(arguments["view"] as! Int64, by: arguments["by"] as! String))
       case "flutterWindows":
         result(NSApp.windows.filter { $0.isVisible && flutter(in: $0.contentViewController) != nil }.count)
       case "frontIsOurs":
@@ -133,6 +159,28 @@ enum CheckDriver {
 
   static func dropView(_ viewId: Int64) -> NSView? {
     controller(viewId)?.view.subviews.first { NSStringFromClass(type(of: $0)).contains("CaneyDropView") }
+  }
+
+  /// Full screen as a person asks for it: by the item of the app's View menu, with the window in front, or by the window's green
+  /// button. Answers `done` when it was pressed, else why it could not be.
+  static func toggleFullScreen(_ viewId: Int64, by: String) -> String {
+    guard let window = window(viewId) else { return "no window" }
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    if by == "button" {
+      guard let button = window.standardWindowButton(.zoomButton) else { return "no green button" }
+      guard button.isEnabled else { return "the green button is off" }
+      button.performClick(nil)
+      return "done"
+    }
+    for menu in (NSApp.mainMenu?.items ?? []).compactMap({ $0.submenu }) {
+      guard let at = menu.items.firstIndex(where: { $0.action == #selector(NSWindow.toggleFullScreen(_:)) }) else { continue }
+      menu.update()
+      guard menu.items[at].isEnabled else { return "the menu's item is off" }
+      menu.performActionForItem(at: at)
+      return "done"
+    }
+    return "no menu item"
   }
 
   /// Steps of one drag over the view: each `[kind, x, y, operations]` with kind 0 enter, 1 over, 2 exit, 3 drop, x and y logical

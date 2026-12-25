@@ -3,7 +3,12 @@
 # the test app's own checks (app/lib/check_macos.dart) in its two windows, each run a new start of the app.
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
-#   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native] [--centre | --ask]
+#   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
+#       [--centre | --ask | --only fullscreen]
+#
+# `--only fullscreen` checks full screen alone (app/lib/fullscreen_check.dart): each of the app's two windows goes in and out by the
+# app's call, by the View menu's item and by the window's green button. The screen is covered while it runs: some 24
+# changes, each as long as macOS animates it.
 #
 # The notices shown by these checks go through a centre of the runner's own (macos_native/CentreStandIn.swift), which asks the person
 # nothing. `--centre` runs none of them: it starts the app once with CANEY_DESKTOP_NOTIFY, and the app reads the real notification
@@ -30,6 +35,7 @@ app="$here/app/build/macos/Build/Products/Release/caney_desktop_test.app"
 native=1
 centre=0
 ask=0
+only=
 while [ $# -gt 0 ]; do
   case "$1" in
     --runs) runs=$2; shift 2 ;;
@@ -37,6 +43,12 @@ while [ $# -gt 0 ]; do
     --no-native) native=0; shift ;;
     --centre) centre=1; native=0; shift ;;
     --ask) ask=1; native=0; shift ;;
+    --only)
+      only=$2
+      [ "$only" = fullscreen ] || { echo "--only takes fullscreen, not $only"; exit 2; }
+      native=0
+      shift 2
+      ;;
     *) echo "unknown argument: $1"; exit 2 ;;
   esac
 done
@@ -112,29 +124,41 @@ if [ "$centre" = 1 ]; then
   exit 0
 fi
 
+limit=240
+[ "$only" = fullscreen ] && limit=600
 failed_runs=0
 run=1
 while [ "$run" -le "$runs" ]; do
   folder="$work/run-$run"
   mkdir -p "$folder"
-  if [ -n "$insert" ]; then
-    CANEY_DESKTOP_CHECK="$folder" DYLD_INSERT_LIBRARIES="$insert" "$binary" > "$folder/app.log" 2>&1 &
+  if [ "$only" = fullscreen ]; then
+    export CANEY_DESKTOP_FULLSCREEN="$folder" CANEY_DESKTOP_FULLSCREEN_SYSTEM=1
   else
-    CANEY_DESKTOP_CHECK="$folder" "$binary" > "$folder/app.log" 2>&1 &
+    export CANEY_DESKTOP_CHECK="$folder"
+  fi
+  if [ -n "$insert" ]; then
+    DYLD_INSERT_LIBRARIES="$insert" "$binary" > "$folder/app.log" 2>&1 &
+  else
+    "$binary" > "$folder/app.log" 2>&1 &
   fi
   pid=$!
   waited=0
-  while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 240 ]; do
+  while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt "$limit" ]; do
     sleep 1
     waited=$((waited + 1))
   done
   if kill -0 "$pid" 2> /dev/null; then
     kill "$pid"
-    echo "run $run: the app did not end in 240 s; stopped"
+    echo "run $run: the app did not end in $limit s; stopped"
   fi
   wait "$pid"
   code=$?
   results="$folder/results.txt"
+  # The full screen check writes its file once, at its end.
+  if [ -f "$folder/fullscreen.txt" ]; then
+    sed 's/^pass /PASS /' "$folder/fullscreen.txt" > "$results"
+    echo "DONE $(grep -c '^PASS ' "$results") passed, $(grep -c '^FAIL ' "$results") failed" >> "$results"
+  fi
   [ -f "$results" ] || : > "$results"
   done_line=$(grep '^DONE ' "$results" | head -1)
   fails=$(grep -c '^FAIL ' "$results")
