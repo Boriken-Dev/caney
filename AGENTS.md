@@ -1631,7 +1631,11 @@ final class CallFailure; final class StateCodec<S, U>; final class StatePublishe
 - `AppWindows.attended` answers for the page and every window it opened, where `document.hasFocus()` answers for one document: read it
   to decide whether to notify the person. A gain of the focus is told at once, a loss 60 ms later, so going from one window of the app to
   another tells nothing. On a desktop it is the app's lifecycle (`resumed`), which the engine keeps for all its windows together (read
-  in the engine's source for Windows, not run in an app of two windows on any desktop).
+  in the engine's source for Windows, not run in an app of two windows on any desktop). **On Windows it is false while the session is
+  locked** (a window made there keeps the focus): each read asks `WTSQuerySessionInformationW(WTSSessionInfoEx)` for `SessionFlags`, with no
+  window procedure or hook, and while a listener is there and a window claims the focus a timer looks every 2 seconds, so a lock or an unlock
+  is told within that. A failed call says unlocked. Read once on Windows 11 (Arm64) in an unlocked session; the lock itself was not made. Nothing
+  of it is in the web build, Linux or macOS.
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
   - `app`: the app's `viewsReason` refused views on this page (for example `"app"`). Show content inline.
   - `engine`: the browser's engine is not on the list. The app shows content inline, or passes `engines` to `caneyStart` after
