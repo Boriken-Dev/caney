@@ -81,7 +81,9 @@ const NAMED = {
   ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
   End: { key: "End", code: "End", vk: 35 },
+  F11: { key: "F11", code: "F11", vk: 122 },
 };
+const ALT = 1;
 const CTRL = 2;
 const SHIFT = 8;
 
@@ -155,16 +157,16 @@ class Page {
   }
 
   /** Presses and releases [key] (a name from `NAMED`, or one character) with the modifiers held. */
-  async press(key, { ctrl = false, shift = false } = {}) {
-    const modifiers = (ctrl ? CTRL : 0) | (shift ? SHIFT : 0);
-    const held = [[CTRL, "Control", "ControlLeft", 17], [SHIFT, "Shift", "ShiftLeft", 16]].filter(([flag]) => modifiers & flag);
+  async press(key, { ctrl = false, alt = false, shift = false } = {}) {
+    const modifiers = (ctrl ? CTRL : 0) | (alt ? ALT : 0) | (shift ? SHIFT : 0);
+    const held = [[CTRL, "Control", "ControlLeft", 17], [ALT, "Alt", "AltLeft", 18], [SHIFT, "Shift", "ShiftLeft", 16]].filter(([flag]) => modifiers & flag);
     let down = 0;
     for (const [flag, name, code, vk] of held) {
       down |= flag;
       await this.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: down });
     }
     const named = NAMED[key] ?? { key, code: `Key${key.toUpperCase()}`, vk: key.toUpperCase().charCodeAt(0), text: key };
-    const text = modifiers & CTRL ? undefined : named.text;
+    const text = modifiers & (CTRL | ALT) ? undefined : named.text;
     const base = { key: named.key, code: named.code, windowsVirtualKeyCode: named.vk, nativeVirtualKeyCode: named.vk, modifiers };
     await this.call("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, ...(text ? { text, unmodifiedText: text } : {}) });
     await this.call("Input.dispatchKeyEvent", { type: "keyUp", ...base });

@@ -3,13 +3,13 @@
 # headless sway with Xwayland, in a user, mount and network namespace, on a private D-Bus session bus (`dbus-run-session`) with a
 # stand-in notification server (`notify_linux_serve.dart`). A virtual pointer and keyboard (`linux_native/input.c`) move, press
 # and type, and a GTK program (`linux_native/source.c`) offers files by drag and on the clipboard as another program does. The
-# app's windows also go full screen and back, asked by the app and by sway. The person's displays, clipboard and session bus are
+# app's windows also go full screen and back, asked by the app and by sway, and hold sway's own keys and the pointer. The person's displays, clipboard and session bus are
 # never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|notices|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|input|notices|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR]
 #
-# Needs sway, Xwayland, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
+# Needs sway, Xwayland, grim, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
 # (the pinned one) is taken from `--flutter DIR` or PATH, for the notification server. Prints one line a check, then
 # `DONE runs R passed P failed F`, and exits 0 only when nothing failed.
 set -u
@@ -933,6 +933,194 @@ restart() {
   detach
 }
 
+# inputs APP: the system's keys, the pointer's lock and its picture, in both windows of the app.
+binding() { [ -e "$work/bound" ]; }
+bound() { # bound CODE...: presses the keys of a binding of sway's; whether sway had them
+  rm -f "$work/bound"
+  pointer keys "$@"
+  sleep 0.3
+  binding
+}
+box_click() { # box_click VIEW BOX
+  local x y
+  read -r x y <<<"$(point "$1" "$2" 60 60)"
+  click "$x" "$y"
+}
+last_of() { grep "^$1" "$appdir/heard.txt" | tail -1; } # what the app said last of $1
+keys_are() { [ "$(last_of 'keys ')" = "keys $1" ]; }
+locked_is() { [ "$(last_of "view $1 locked")" = "view $1 locked $2" ]; }
+# colour X Y: the colour of the layout's pixel, the pointer drawn as well: "255 0 0".
+colour() {
+  grim -c -s 1 -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs
+}
+colour_is() { [ "$(colour "$1" "$2")" = "$3" ]; }
+chord() { pointer keys 29 56 42 1; }
+other_pressed() { # clicks another program's window; whether it was pressed
+  local x y rest
+  offer wayland drag text/uri-list="$files/one.uris"
+  read -r x y rest <<<"$(source_rect)"
+  click $((x + 50)) $((y + 50))
+  sleep 0.3
+  source_said | grep -q "^pressed"
+}
+
+inputs() {
+  local t="$1 app, input:" view x y
+  app_env="CANEY_DESKTOP_INPUT=1"
+  start_app "$1" || { fail "$t both windows drawn"; app_env=; stop_app; return; }
+  app_env=
+  # Now and then sway's rule for the size comes before the window's own first size, which then stays and covers the other window.
+  swaymsg "[title=\"^$main_title\$\"] resize set 640 560, move position 0 0" >/dev/null
+  until_ok 5 eval '[ "$(window_rect "$main_title")" = "0 0 640 560" ]'
+  sleep 0.5
+  know_views
+  swaymsg 'bindsym Mod4+t exec touch '"$work/bound" >/dev/null
+  swaymsg 'bindsym Mod1+Tab exec touch '"$work/bound" >/dev/null
+  swaymsg 'bindsym Mod1+F4 exec touch '"$work/bound" >/dev/null
+  swaymsg 'bindsym Control+Escape exec touch '"$work/bound" >/dev/null
+
+  if [ "$1" = x11 ]; then
+    check "$t the keys are not to be had, and it says so" keys_are unavailable
+    box_click "$m" keys
+    check "$t ... and sway has them" bound 125 20
+  else
+    for view in "$m" "$v"; do
+      box_click "$view" plain
+      check "$t view $view: sway has its keys where nothing asks for them" bound 125 20
+      check "$t view $view: ... and the app says so" keys_are free
+      box_click "$view" keys
+      check "$t view $view: held as the focus is inside" keys_are held
+      mark
+      check "$t view $view: Super+T, Alt+Tab, Alt+F4 and Ctrl+Esc are not sway's" eval \
+        '! bound 125 20 && ! bound 56 15 && ! bound 56 62 && ! bound 29 1'
+      check "$t view $view: ... and are the app's" eval \
+        'heard_since "view $view down Super" && heard_since "view $view up Super" && heard_since "view $view down Tab" &&
+         heard_since "view $view down F4" && heard_since "view $view down Escape"'
+      chord
+      check "$t view $view: Ctrl+Alt+Shift+Escape gives them back" keys_are free
+      check "$t view $view: ... to sway" bound 125 20
+      box_click "$view" keys
+      check "$t view $view: a click on the place holds them again" keys_are held
+    done
+    check "$t another program's window is used: free" eval 'other_pressed && keys_are free'
+    box_click "$v" keys
+    check "$t ... and back: held" keys_are held
+    swaymsg "[title=\"^$main_title\$\"] focus" >/dev/null
+    check "$t the other window asks for nothing: free" keys_are free
+    swaymsg "[title=\"^$second_title\$\"] focus" >/dev/null
+    box_click "$v" keys
+    check "$t the window is used again: held" keys_are held
+    swaymsg 'seat * shortcuts_inhibitor deactivate' >/dev/null
+    check "$t the person ends it with sway: the app says so" keys_are free
+    swaymsg 'seat * shortcuts_inhibitor activate' >/dev/null
+    check "$t the person allows it again: the app says so" keys_are held
+    mark
+    command hang 9
+    wait_heard hangs
+    check "$t the app hangs: still held at first" eval '! bound 125 20'
+    sleep 5
+    check "$t the app has hung for five seconds: sway has its keys" bound 125 20
+    until_ok 10 heard_since hung
+    check "$t the app goes on and says so" keys_are free
+    box_click "$v" keys
+    check "$t ... and holds them when asked again" eval 'keys_are held && ! bound 125 20'
+  fi
+
+  for view in "$m" "$v"; do
+    box_click "$view" lock
+    if [ "$1" = x11 ] && ! until_ok 3 locked_is "$view" true; then
+      say "$t view $view: the pointer is not locked: $(last_of "view $view locked")"
+      continue
+    fi
+    check "$t view $view: a click locks the pointer" locked_is "$view" true
+    mark
+    pointer by 10 5
+    pointer by -30 0
+    check "$t view $view: each motion is told once" eval \
+      '[ "$(since | grep "view $view motion" | cut -d" " -f4- | paste -sd"|")" = "10.0 5.0|-30.0 0.0" ]'
+    [ "$1" = wayland ] && check "$t view $view: the pointer stays" eval '! since | grep -q hover'
+    chord
+    check "$t view $view: Ctrl+Alt+Shift+Escape gives it back" locked_is "$view" false
+    # Xwayland keeps the pointer where it is until it is drawn again.
+    sleep 0.3
+    mark
+    pointer by 7 7
+    check "$t view $view: ... and it moves" eval 'since | grep -q "view $view hover" && ! since | grep -q motion'
+  done
+  if [ "$1" = wayland ]; then
+    box_click "$m" lock
+    until_ok 3 locked_is "$m" true
+    swaymsg "[title=\"^$second_title\$\"] focus" >/dev/null
+    check "$t another window is used: the lock ends" locked_is "$m" false
+    box_click "$m" lock
+    until_ok 3 locked_is "$m" true
+    mark
+    command hang 9
+    wait_heard hangs
+    sleep 5
+    check "$t the app has hung for five seconds: another program is clicked" other_pressed
+    until_ok 10 heard_since hung
+    check "$t the app goes on and says the lock ended" locked_is "$m" false
+  fi
+
+  for view in "$m" "$v"; do
+    read -r x y <<<"$(point "$view" picture 60 60)"
+    move_to $((x - 5)) $((y - 5))
+    move_to "$x" "$y"
+    for each in "red 255 0 0" "blue 0 0 255" "large 0 160 0"; do
+      command picture "${each%% *}"
+      check "$t view $view: the pointer is the picture, ${each%% *}" colour_is $((x + 5)) $((y + 5)) "${each#* }"
+    done
+    command picture red
+    check "$t view $view: ... at its place and as large as its scale says" eval \
+      'colour_is $x $y "255 0 0" && colour_is $((x + 19)) $((y + 19)) "255 0 0" && colour_is $((x - 1)) $((y - 1)) "224 224 224" &&
+       colour_is $((x + 21)) $((y + 21)) "224 224 224"'
+    read -r x y <<<"$(point "$view" plain 60 60)"
+    move_to "$x" "$y"
+    check "$t view $view: the pointer is its own again outside" eval '[ "$(colour $((x + 5)) $((y + 15)))" != "255 0 0" ]'
+  done
+
+  if [ "$1" = wayland ]; then
+    box_click "$v" keys
+    until_ok 3 keys_are held
+    ask close closed
+    check "$t the window with the keys is closed: free" keys_are free
+    box_click "$m" lock
+    until_ok 3 locked_is "$m" true
+  fi
+  stop_app
+  check "$t ends with exit code 0 holding both" eval '[ "$app_status" = 0 ]'
+  [ "$1" = wayland ] && check "$t ... and sway has its keys" bound 125 20
+}
+
+# inputs_restart: a hot restart while the keys and the pointer are held.
+inputs_restart() {
+  local t="wayland app, input, hot restart:" n
+  one_window=1
+  if ! debug_app wayland CANEY_DESKTOP_INPUT=1 CANEY_DESKTOP_WINDOWS=one; then
+    fail "$t flutter attach reaches the app"
+    one_window=
+    stop_app
+    return
+  fi
+  swaymsg 'bindsym Mod4+t exec touch '"$work/bound" >/dev/null
+  know_views
+  for n in 1 2; do
+    box_click "$m" lock
+    check "$t held before restart $n" eval 'keys_are held && locked_is "$m" true'
+    check "$t restart $n" hot_restart
+    sleep 1
+    check "$t nothing is held after it, and sway has its keys" bound 125 20
+    ask report reported
+    know_views
+    check "$t ... and the pointer goes to another program" other_pressed
+  done
+  one_window=
+  stop_app
+  check "$t ends with exit code 0" eval '[ "$app_status" = 0 ]'
+  detach
+}
+
 case_set() { [ -z "$only" ] || [ "$only" = "$1" ]; }
 
 for backend in $apps; do
@@ -975,6 +1163,10 @@ for backend in $apps; do
   case_set fullscreen && fullscreens "$backend"
 done
 
+for backend in $apps; do
+  case_set input && inputs "$backend"
+done
+
 if case_set notices; then
   start_server || { fail "the notification server owns its name"; echo END; exit 1; }
 fi
@@ -987,6 +1179,7 @@ done
 
 # The hot restarts are asked for alone (`--only restart`): they need the debug app (`flutter build linux --debug`) and Flutter's tool.
 if [ "$only" = restart ]; then
+  [[ $apps = *wayland* ]] && inputs_restart
   for backend in $apps; do
     restart "$backend"
   done

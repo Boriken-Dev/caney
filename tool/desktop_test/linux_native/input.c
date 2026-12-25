@@ -1,6 +1,7 @@
 // A virtual pointer and keyboard in a wlroots compositor, driven by commands on its input, one a line:
 //
 //   move X Y WIDTH HEIGHT   the pointer to the point X, Y of an extent of WIDTH by HEIGHT, which the compositor spreads over its layout
+//   by DX DY                the pointer moved by that much, as a mouse says it
 //   press | release         the left button
 //   keys CODE...            each evdev key code pressed in order, then released in reverse order ("keys 29 47" is Ctrl+V)
 //
@@ -106,8 +107,12 @@ int main(void) {
     if (!(fds[0].revents & (POLLIN | POLLHUP))) continue;
     if (fgets(line, sizeof line, stdin) == NULL) break;
     unsigned x, y, width, height;
+    int dx, dy;
     if (sscanf(line, "move %u %u %u %u", &x, &y, &width, &height) == 4) {
       zwlr_virtual_pointer_v1_motion_absolute(pointer, now(), x, y, width, height);
+      zwlr_virtual_pointer_v1_frame(pointer);
+    } else if (sscanf(line, "by %d %d", &dx, &dy) == 2) {
+      zwlr_virtual_pointer_v1_motion(pointer, now(), wl_fixed_from_int(dx), wl_fixed_from_int(dy));
       zwlr_virtual_pointer_v1_frame(pointer);
     } else if (strncmp(line, "press", 5) == 0) {
       zwlr_virtual_pointer_v1_button(pointer, now(), BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED);

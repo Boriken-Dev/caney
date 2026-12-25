@@ -14,6 +14,9 @@
 ///
 /// Notices: [AppNotifier] tells the person from outside the window, [NotifyWhenAway] only while no window is looked at. See `notify.dart`.
 ///
+/// Input: [SystemKeysArea], [PointerPictureArea] and [PointerLockArea] give a view of another computer the system's keys, a pointer of
+/// its own and the pointer's motion. See `input.dart`.
+///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
 /// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
@@ -30,6 +33,7 @@
 library;
 
 export 'command_line.dart';
+export 'input.dart';
 export 'instance_link.dart';
 export 'links.dart';
 export 'look.dart';

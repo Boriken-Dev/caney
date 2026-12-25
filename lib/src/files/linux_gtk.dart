@@ -283,6 +283,44 @@ Pointer<_Ptr>? _anchorCell({required bool make}) {
   });
 }
 
+/// The address of the `FlView` of the view [viewId]; 0 when there is none.
+int gtkViewOf(int viewId) {
+  final engine = PlatformDispatcher.instance.engineId;
+  final typeOfView = _flViewType;
+  if (engine == null || typeOfView == null) return 0;
+  final viewType = typeOfView();
+  final containerType = _containerType();
+  int search(_Ptr widget) {
+    if (_isA(widget, viewType) != 0) {
+      return _viewId(widget) == viewId && _viewEngine(widget).address == engine
+          ? widget.address
+          : 0;
+    }
+    if (_isA(widget, containerType) == 0) return 0;
+    final children = _containerChildren(widget);
+    try {
+      for (var item = children; item != nullptr; item = item.ref.next) {
+        final found = search(item.ref.data);
+        if (found != 0) return found;
+      }
+      return 0;
+    } finally {
+      _listFree(children);
+    }
+  }
+
+  final windows = _listToplevels();
+  try {
+    for (var item = windows; item != nullptr; item = item.ref.next) {
+      final found = search(item.ref.data);
+      if (found != 0) return found;
+    }
+    return 0;
+  } finally {
+    _listFree(windows);
+  }
+}
+
 /// GTK's calls over `dart:ffi`, in this isolate.
 final class LinuxGtkCalls implements LinuxGtk {
   LinuxGtkCalls() : _anchor = _invisibleNew() {
@@ -354,43 +392,7 @@ final class LinuxGtkCalls implements LinuxGtk {
   bool get onMainThread => _mainContextIsOwner(_mainContextDefault()) != 0;
 
   @override
-  int viewOf(int viewId) {
-    final engine = PlatformDispatcher.instance.engineId;
-    final typeOfView = _flViewType;
-    if (engine == null || typeOfView == null) return 0;
-    final viewType = typeOfView();
-    final containerType = _containerType();
-    int search(_Ptr widget) {
-      if (_isA(widget, viewType) != 0) {
-        return _viewId(widget) == viewId &&
-                _viewEngine(widget).address == engine
-            ? widget.address
-            : 0;
-      }
-      if (_isA(widget, containerType) == 0) return 0;
-      final children = _containerChildren(widget);
-      try {
-        for (var item = children; item != nullptr; item = item.ref.next) {
-          final found = search(item.ref.data);
-          if (found != 0) return found;
-        }
-        return 0;
-      } finally {
-        _listFree(children);
-      }
-    }
-
-    final windows = _listToplevels();
-    try {
-      for (var item = windows; item != nullptr; item = item.ref.next) {
-        final found = search(item.ref.data);
-        if (found != 0) return found;
-      }
-      return 0;
-    } finally {
-      _listFree(windows);
-    }
-  }
+  int viewOf(int viewId) => gtkViewOf(viewId);
 
   @override
   int listen(int view, LinuxDragEvents events) {

@@ -24,7 +24,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The WebDriver code points of the keys a case presses. */
 const KEYS = {
   Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", End: "\uE010", Home: "\uE011",
-  ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", Escape: "\uE00C",
+  ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", Escape: "\uE00C", Alt: "\uE00A",
+  F11: "\uE03B",
 };
 
 /** A BiDi value as the plain JavaScript value it stands for. */
@@ -157,11 +158,12 @@ class Page {
   }
 
   /** Presses and releases [key] (a name from `KEYS`, or one character) with the modifiers held. */
-  async press(key, { ctrl = false, shift = false } = {}) {
+  async press(key, { ctrl = false, alt = false, shift = false } = {}) {
     const code = KEYS[key] ?? key;
     const down = [];
     const up = [];
     if (ctrl) { down.push({ type: "keyDown", value: KEYS.Control }); up.unshift({ type: "keyUp", value: KEYS.Control }); }
+    if (alt) { down.push({ type: "keyDown", value: KEYS.Alt }); up.unshift({ type: "keyUp", value: KEYS.Alt }); }
     if (shift) { down.push({ type: "keyDown", value: KEYS.Shift }); up.unshift({ type: "keyUp", value: KEYS.Shift }); }
     await this.send("input.performActions", {
       context: this.id,

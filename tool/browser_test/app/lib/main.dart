@@ -7,7 +7,7 @@
 // `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`), and with `window.caneyAddressMode` set
 // `address_page.dart` (a router over the page's address, driven by `address.mjs`), and with `?link` `link_page.dart` (a link to
 // another tab over a page channel, driven by `instance_link.mjs`), and with `?fullscreen` `fullscreen_page.dart` (driven by
-// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), and with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`).
+// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), and with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`).
 //
 //   flutter build web --release --no-web-resources-cdn
 import 'dart:async';
@@ -27,6 +27,7 @@ import 'address_page.dart';
 import 'files_page.dart';
 import 'fullscreen_page.dart';
 import 'guard_page.dart';
+import 'input_page.dart';
 import 'link_page.dart';
 import 'notify_page.dart';
 import 'playback_page.dart';
@@ -212,6 +213,8 @@ void main() {
   WindowsHost.run(
     linkMode
         ? linkPage()
+        : inputMode
+        ? inputPage()
         : fullscreenMode
         ? fullscreenPage()
         : addressMode != null
