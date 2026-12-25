@@ -311,6 +311,7 @@ flutter pub get
 dart format --output=none --set-exit-if-changed .
 flutter analyze --fatal-infos
 flutter test
+flutter test --platform chrome test/*_web_test.dart      # the tests that need a browser
 ```
 
 The browser test builds `tool/browser_test/app` for the web and drives Chromium or Edge headless over the DevTools protocol (or Firefox

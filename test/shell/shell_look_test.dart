@@ -202,5 +202,6 @@ void main() {
         }
       }
     },
+    testOn: 'vm',
   );
 }
