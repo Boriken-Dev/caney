@@ -23,8 +23,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## A table of rows
 
-- Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 6 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
-  and Firefox 162, headless: the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
+- Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 7 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
+  and Firefox 162, headless: the thumb of the scroll bar pulled through 100,000 rows of several heights and back in 80 steps builds at most 46 rows a step and shows the rows of the pointer's place, the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
   Safari, a touch screen, a person's screen reader.
 
 ## Frame and panels

@@ -10,7 +10,14 @@ import 'package:material_ui/material_ui.dart';
 
 final tableMode = Uri.base.queryParameters.containsKey('table');
 
-final _did = <String, Object?>{'opened': <String>[], 'asked': <String>[]};
+/// With `&rows=100000`: as many, each of one height out of several.
+final _many = int.tryParse(Uri.base.queryParameters['rows'] ?? '');
+
+final _did = <String, Object?>{
+  'opened': <String>[],
+  'asked': <String>[],
+  'built': 0,
+};
 
 Widget tablePage() {
   globalContext['probeTable'] = (() => _state().toJS).toJS;
@@ -32,6 +39,7 @@ class _PageState extends State<_Page> {
   String _show = 'all';
   Set<String> _selected = {};
   ItemSort _sort = (column: 'name', ascending: true);
+  late final _rows = [for (var i = 0; i < (_many ?? 60); i++) i];
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +61,7 @@ class _PageState extends State<_Page> {
         Expanded(
           child: ItemTable<int>(
             cardsBelow: 0,
-            rows: [for (var i = 0; i < 60; i++) _sort.ascending ? i : 59 - i],
+            rows: _sort.ascending ? _rows : [..._rows.reversed],
             rowId: (row) => '$row',
             rowName: (row) => 'Row $row',
             sort: _sort,
@@ -61,6 +69,11 @@ class _PageState extends State<_Page> {
               (_did['asked']! as List).add(column);
               _sort = (column: column, ascending: !_sort.ascending);
             }),
+            below: _many == null
+                ? null
+                : (_, row) => row % 3 == 0
+                      ? SizedBox(height: 20.0 + row % 7 * 9)
+                      : null,
             onOpen: (row) => (_did['opened']! as List).add('$row'),
             onOpenAside: (row) => unawaited(
               openLink(context, Uri.base.replace(path: '/aside-$row')),
@@ -72,7 +85,10 @@ class _PageState extends State<_Page> {
                 id: 'name',
                 label: 'Name',
                 sortable: true,
-                cell: (_, row) => Text('name $row'),
+                cell: (_, row) {
+                  _did['built'] = (_did['built']! as int) + 1;
+                  return Text('name $row');
+                },
               ),
               ItemColumn(
                 id: 'cost',

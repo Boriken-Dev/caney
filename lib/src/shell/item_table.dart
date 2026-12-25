@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'far_rows.dart';
 import 'line_end.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
@@ -152,16 +154,13 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   /// Tells the rows that the keyboard's place or the focus changed: those two rows it changes are built, and no other.
   final _marks = _Marks();
 
-  /// The row the scroll offset is counted from: 0 until a row far away was gone to. A list reaches an offset only by
-  /// building every row before it, so going far moves this instead.
-  int _origin = 0;
-  final _originKey = GlobalKey();
-
   /// The focus comes from a press on a row, which is where the person sees it.
   bool _byPress = false;
 
-  /// Each row's place, as last built.
+  /// The rows' ids and each one's place, as last built, and the heights the list counts with.
+  List<String> _ids = const [];
   Map<String, int> _places = const {};
+  RowHeights? _heights;
 
   bool get _selects => widget.selected != null;
   bool get _acts => widget.onOpen != null || _selects;
@@ -301,8 +300,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     _marks.tell();
   }
 
-  /// Scrolls as little as shows the keyboard's row whole. For one that is not in the list, the list is built from
-  /// there first.
+  /// Scrolls as little as shows the keyboard's row whole.
   void _bringIn() {
     final id = _cursor;
     if (id == null) return;
@@ -314,37 +312,31 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     final up = _built.keys.any(
       (each) => _boxOf(each) != null && (_places[each] ?? -1) > _at,
     );
-    setState(() => _origin = up ? _at : math.max(0, _at - _fills(_mostHeight)));
-    _scroll.jumpTo(0);
-    _whenBuilt(id, 50);
+    _bringNear(id, up: up, tries: 50);
   }
 
-  /// Shows the row [id], further down by the view's height each frame while tall rows before it keep it from
-  /// being built.
-  void _whenBuilt(String id, int tries) {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _cursor != id || !_scroll.hasClients) return;
-      if (_boxOf(id) case final box?) return box.showOnScreen();
-      if (tries == 0) return;
-      final position = _scroll.position;
-      _scroll.jumpTo(position.pixels + position.viewportDimension);
-      _whenBuilt(id, tries - 1);
-    });
-    SchedulerBinding.instance.scheduleFrame();
-  }
-
-  /// The most the list can be high while the window grows: a place found for the last rows has to hold then too, as
-  /// moving it is a jump.
-  double get _mostHeight {
-    final display = View.of(context).display;
-    return math.max(
-      _scroll.position.viewportDimension,
-      display.size.height / display.devicePixelRatio,
+  /// Goes to where the row [id] should be and shows it when it is built, or tries again: what was built on the way has made
+  /// that place surer.
+  void _bringNear(String id, {required bool up, required int tries}) {
+    final position = _scroll.position;
+    final top = widget.padding.top + _heights!.topOf(_at);
+    final to = up
+        ? top
+        : top +
+              _heights![_at] +
+              widget.padding.bottom -
+              position.viewportDimension;
+    _scroll.jumpTo(
+      _at == 0 ? 0 : to.clamp(0, math.max(0, position.maxScrollExtent)),
     );
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || _cursor != id || !_scroll.hasClients) return;
+        if (_boxOf(id) case final box?) return box.showOnScreen();
+        if (tries > 0) _bringNear(id, up: up, tries: tries - 1);
+      })
+      ..scheduleFrame();
   }
-
-  /// As many rows as surely fill [height]: with fewer after [_origin] there would be room below the last.
-  int _fills(double height) => (height / math.max(24, _leastRow)).ceil();
 
   void _toggle(String id) {
     final now = {...widget.selected!};
@@ -436,6 +428,50 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     return [for (final each in shown) (each, widths[each]!)];
   }
 
+  /// Notes other rows, or another order. Rows in view stay where they are when others came or went above them. Where most of
+  /// them no longer follow each other, as after a sort, the place in the table is what stays.
+  void _noteRows() {
+    final ids = [for (final row in widget.rows) widget.rowId(row)];
+    if (_heights != null && listEquals(ids, _ids)) return;
+    final places = {for (final (index, id) in ids.indexed) id: index};
+    assert(places.length == ids.length, 'two rows have one id');
+    final (idsWere, placesWere, heightsWere) = (_ids, _places, _heights);
+    _ids = ids;
+    _places = places;
+    if (heightsWere == null) {
+      _heights = RowHeights(ids.length, _leastRow);
+      return;
+    }
+    final heights = _heights = RowHeights.moved(
+      heightsWere,
+      ids.length,
+      (index) => placesWere[ids[index]],
+    );
+    if (!_scroll.hasClients || !_scroll.position.hasPixels) return;
+    final position = _scroll.position;
+    final offset = position.pixels - widget.padding.top;
+    if (offset <= 0 || idsWere.isEmpty) return;
+    final first = heightsWere.rowAt(offset);
+    final last = math.min(
+      idsWere.length - 1,
+      math.max(
+        first + 1,
+        heightsWere.rowAt(offset + position.viewportDimension),
+      ),
+    );
+    // The rows in view that the next one still follows.
+    final kept = [
+      for (var at = first; at < last; at++)
+        if (places[idsWere[at]] case final now?
+            when places[idsWere[at + 1]] == now + 1)
+          (at, now),
+    ];
+    if (kept.isEmpty || kept.length * 2 < last - first) return;
+    final (at, now) = kept.first;
+    final moved = heights.topOf(now) - heightsWere.topOf(at);
+    if (moved != 0) position.correctBy(moved);
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
@@ -452,17 +488,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
                     (_selects ? _box : 0),
               ),
             );
-      final places = _places = {
-        for (final (index, row) in widget.rows.indexed)
-          widget.rowId(row): index,
-      };
-      assert(places.length == widget.rows.length, 'two rows have one id');
-      if (widget.scrolls) {
-        _origin = math.min(
-          _origin,
-          math.max(0, widget.rows.length - _fills(box.maxHeight)),
-        );
-      }
+      _noteRows();
       final Widget rows = widget.rows.isEmpty
           ? widget.empty ?? const SizedBox()
           : Focus(
@@ -530,34 +556,23 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     );
   }
 
-  /// The rows from [_origin] down, and those before it upward from there.
   Widget _list(List<(ItemColumn<T>, double)> columns, bool cards) {
-    final origin = _origin, places = _places;
-    Widget part({required bool before}) => SliverList.builder(
-      itemCount: before ? origin : widget.rows.length - origin,
-      findChildIndexCallback: (key) {
-        final place = places[(key as ValueKey<String>).value];
-        if (place == null || (place < origin) != before) return null;
-        return before ? origin - 1 - place : place - origin;
-      },
-      itemBuilder: (_, index) =>
-          _keyed(before ? origin - 1 - index : origin + index, columns, cards),
-    );
-    final around = _around(cards);
+    final places = _places;
     return CustomScrollView(
       controller: _scroll,
       primary: false,
-      center: _originKey,
       slivers: [
-        if (origin > 0)
-          SliverPadding(
-            padding: around.copyWith(bottom: 0),
-            sliver: part(before: true),
-          ),
         SliverPadding(
-          key: _originKey,
-          padding: origin > 0 ? around.copyWith(top: 0) : around,
-          sliver: part(before: false),
+          padding: _around(cards),
+          sliver: SliverFarRows(
+            heights: _heights!,
+            delegate: SliverChildBuilderDelegate(
+              childCount: widget.rows.length,
+              findChildIndexCallback: (key) =>
+                  places[(key as ValueKey<String>).value],
+              (_, index) => _keyed(index, columns, cards),
+            ),
+          ),
         ),
       ],
     );

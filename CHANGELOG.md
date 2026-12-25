@@ -290,6 +290,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The checkbox of an `ItemTable`'s card is beside its title with enlarged text too.
 - In the narrow rail a count no longer hides the icon under it when the person enlarges text: the entry is higher.
 - `ItemTable`: moving with the keyboard builds the row left and the row reached, where it built every row in view.
+- `ItemTable`: a scroll bar pulled far, or any jump, builds the rows it lands on, where it built every row on the way. Rows that come or go above those in view leave them where they are.
 - On a window so narrow that a panel has it whole, a `ShellFrame` no longer shows at start a panel remembered as open, nor keeps one that was beside the main view as the window narrows unless the person is in it:
   `ShellLayout.panelOpen` is false there, `togglePanel` opens it, and it is beside the main view again where there is room.
 - The action of a notice is on the line of its text, and the actions of an `ItemTable`'s card at the end of its first line, where there is room; under it where there is not.

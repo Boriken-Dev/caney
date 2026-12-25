@@ -185,8 +185,10 @@ class ItemTable<T> extends StatefulWidget {
   a control of the app's there.
 - **Keys.** The rows are one Tab stop, and Tab goes from there to the controls in the cells of the row the keyboard is at, then out of the table; a row's checkbox is no stop,
   since Space does the same. Tab into rows that were scrolled is at the first in view, or brings the keyboard's row back. Up, Down (K, J), Page Up, Page Down, Home and End move a place that is a row's id: it goes with its row when the order changes or a row comes, passes to
-  the row in its place when it is gone, and its row is scrolled into view, however far: going far builds the rows there and none between (10,000 rows in a test). A scroll bar pulled far
-  does build those it passes, as any list of rows of their own heights. Enter opens, Space selects. A key pressed in a control of a cell is that control's.
+  the row in its place when it is gone, and its row is scrolled into view, however far. Enter opens, Space selects. A key pressed in a control of a cell is that control's.
+- **Many rows.** A scroll bar pulled, a jump and the keys build the rows they land on and none between, of 100,000 too, though rows are of any heights: a row never laid out is taken to be as high as
+  the first ones were on average, so the bar's length and place are a close guess, and a row in view does not move when a guess above it is measured. Rows that come or go above those in view leave
+  them where they are; at the very top a new first row is seen. After another order (most rows in view no longer follow each other) the place in the table stays, not the row. Each build of the table asks `rowId` of every row.
 - **Presses.** `onOpen`, or with none a press selects. `onOpenAside` is told of the middle button and of a press with Ctrl or Cmd, inside the click, so `openLink` may open a tab there; it is not a link,
   and has no link's menu. With neither `onOpen` nor `selected` the rows take no focus.
 - **Selecting.** `selected` with `onSelected` puts a checkbox before each row and one for all shown, in three states. That one adds or takes away the rows given; ids that are not among them stay.

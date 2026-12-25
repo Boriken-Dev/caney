@@ -158,6 +158,54 @@ try {
     await at("Row 0");
   });
 
+  await check("the scroll bar of 100,000 rows pulled to the end and back in small steps follows the pointer and builds what is there", async () => {
+    const rows = 100_000;
+    await opener.navigate(`${origin}/index.html?table&rows=${rows}`);
+    await waitFor("the page with many rows", () => texts("name 1").catch(() => false), 60_000);
+    await sleep(1000);
+    await opener.front();
+    // The bar is drawn once the list was scrolled, and its thumb is at the top still.
+    await clickAt(await texts("name 1"));
+    for (let i = 0; i < 40; i++) await opener.press("ArrowDown");
+    await sleep(500);
+    const { list } = await state();
+    const [x, top] = [list.x + list.w - 5, list.y + 10];
+    const room = list.h - 48;
+    const first = async () => {
+      const { texts: all, built } = await state();
+      const seen = Object.entries(all).filter(([text, at]) => text.startsWith("name ") && at.y >= list.y && at.y + at.h <= list.y + list.h);
+      return { row: Math.min(...seen.map(([text]) => Number(text.slice(5)))), last: Math.max(...seen.map(([text]) => Number(text.slice(5)))), built };
+    };
+    await opener.pointer("move", x, top);
+    await sleep(300);
+    await opener.pointer("down", x, top);
+    let before = await first();
+    let most = 0;
+    let worst = 0;
+    const steps = [...Array(41).keys()].map((i) => i / 40);
+    for (const part of [...steps, ...steps.toReversed()]) {
+      await opener.pointer("move", x, Math.round(top + part * room));
+      // The frame of the move may come after the answer to it.
+      await sleep(60);
+      let now = await first();
+      for (let i = 0; i < 20 && Math.abs(now.row / rows - part) > 0.01; i++) {
+        await sleep(50);
+        now = await first();
+      }
+      most = Math.max(most, now.built - before.built);
+      worst = Math.max(worst, Math.abs(now.row / rows - part));
+      before = now;
+    }
+    await opener.pointer("move", x, list.y + list.h - 1);
+    await sleep(200);
+    const end = await first();
+    await opener.pointer("up", x, list.y + list.h - 1);
+    console.log(`     at most ${most} rows built in a step, the row in view at most ${(worst * 100).toFixed(1)}% from the pointer's place`);
+    expect(most > 0 && most < 300, `${most} rows were built in one step`);
+    expect(worst <= 0.01, `the rows were ${worst} of the table from the pointer's place`);
+    expect(end.last === rows - 1, `the end is row ${end.last}`);
+  });
+
   const count = (status) => outcomes.filter((each) => each.status === status).length;
   console.log(`\n${count("pass")} passed, ${count("fail")} failed`);
   exitCode = count("fail") === 0 ? 0 : 1;

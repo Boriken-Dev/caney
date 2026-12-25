@@ -84,6 +84,21 @@ void main() {
       ),
     );
 
+    final rows = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(ItemTable<int>),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    await measure(
+      'jump of the scroll bar',
+      (index) async => rows.jumpTo(
+        rows.maxScrollExtent * (index.isEven ? .5 : .25) + index * 1000,
+      ),
+    );
+
     final divider = await tester.startGesture(
       tester.getCenter(find.byKey(ShellFrame.sideDividerKey)),
       kind: PointerDeviceKind.mouse,
