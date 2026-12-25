@@ -1,10 +1,7 @@
 // The sign-in screen and flow over time and between steps: waits, focus, the account a step names, words that change.
-import 'dart:ui' show SemanticsRole;
-
 import 'package:caney/caney.dart';
 import 'package:caney/src/sign_in/uptime.dart' as clock;
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

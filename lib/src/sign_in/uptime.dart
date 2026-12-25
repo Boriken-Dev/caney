@@ -14,9 +14,14 @@ Duration _uptime() {
   return _latest;
 }
 
-/// What a wait counts against; a test replaces it to move time.
+Duration Function() _source = _uptime;
+
+/// What a wait counts against.
+Duration uptime() => _source();
+
+/// Counts against [source] from now on, or against the real clock when null; a test moves time with it.
 @visibleForTesting
-Duration Function() uptime = _uptime;
+void useUptime(Duration Function()? source) => _source = source ?? _uptime;
 
 /// The seconds, rounded up, from [now] to [end]; 0 once it has passed.
 int secondsUntil(Duration end, Duration now) {

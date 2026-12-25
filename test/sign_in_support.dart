@@ -187,9 +187,8 @@ Duration movedTime = Duration.zero;
 
 void useMovedTime() {
   movedTime = Duration.zero;
-  final real = clock.uptime;
-  clock.uptime = () => movedTime;
-  addTearDown(() => clock.uptime = real);
+  clock.useUptime(() => movedTime);
+  addTearDown(() => clock.useUptime(null));
 }
 
 /// Moves the time by [by] and draws the frame the timers of that long give.
