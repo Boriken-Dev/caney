@@ -590,7 +590,7 @@ class NoticeView extends StatefulWidget { const NoticeView({required ShellNotice
 - A window shows its own notices: `ShellNotices.of(context)` finds the queue of the `ShellNoticesScope` above, which the frame gives its window and each window a
   panel goes out to, each with its `NoticeView`, so a notice is shown and read out once, where the person is. Two `NoticeView`s over one queue at the end of a
   frame are an assertion. A panel's window keeps the frame's `durations` and `actionDuration`.
-- While a page, a dialog or a menu of the app's navigator covers the frame, its notice is drawn in the root overlay above it, at the same place of the
+- While a page, a dialog or a menu of the app's navigator covers the frame, or a sheet, a full-screen panel or the drawer of its own is open, its notice is drawn in the root overlay above it, at the same place of the
   window, and can be pressed there.
 
 ### Frame and panels
@@ -667,7 +667,9 @@ class LayoutControls extends StatelessWidget {
   panel goes from beside to a sheet. It is not remembered: opening or closing a panel ends it, so a
   shortcut that opens one while the main view is alone shows it. A panel takes it while it is beside the main
   view or a sheet over it; asked of any other, `setFocus` does nothing.
-- **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is pinned `side`.
+- **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is shown
+  where it would be without a window (its pin stays) and a notice says `ShellWords.windowRefused(lastRefusal)`, with `tryAgain` where the browser blocked it. An app that opens
+  windows of its own may say the same words.
   While it is out the frame gives its room back; the window has the app's theme, localizations, words and direction, an `Overlay` of its own, under it what `wrapWindow` puts around the panel
   (the app's own inherited widgets, read from the frame's context and asked again when they change), its own `ShellNoticesScope` and `NoticeView`, and a
   button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel, or an app that
@@ -691,7 +693,7 @@ class LayoutControls extends StatelessWidget {
 - **Screen reader.** Every part of the frame is read out in every form; a route pushed in the main view hides that view alone; under a sheet or a full-screen
   panel nothing is; a closed panel is not. The main view is a semantics container of its own, since a route's barrier silences what was painted before it.
   A panel's body forgets its old place in the semantics tree when it moves to another (`test/shell/semantics_test.dart`).
-- Words: `more`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
+- Words: `more`, `windowRefused(why)`, `tryAgain`, `resizeSide`, `resizePanel(title)`, `panelWindow`, `panelBack`, `panelPlace`, `panelPlacement(placement)`, `panelFocus`,
   `panelRestore`, `panelClose`. Goldens: `flutter test test/shell/frame_golden_test.dart --update-goldens` (`test/goldens/shell_*.png`).
 - Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,
   headless: the panel's button sends it out to a pop-up in the click, the page gives its room back, typing reaches the panel's field in the pop-up,

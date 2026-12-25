@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../windows.dart' show AppWindows, WindowRefusal;
 import 'layout.dart' show PanelPlacement;
 import 'notices.dart' show NoticeKind;
 
@@ -82,6 +83,14 @@ class ShellWords {
 
   /// The window's button that brings the panel back into the main window.
   String get panelBack => 'Back to the main window';
+
+  /// A window did not open: [why], as [AppWindows.lastRefusal] says it.
+  String windowRefused(WindowRefusal? why) => why == WindowRefusal.blocked
+      ? 'The browser blocked the window. Allow pop-ups for this page, then try again.'
+      : 'A window cannot be opened here.';
+
+  /// The button of that notice, where asking again may help.
+  String get tryAgain => 'Try again';
 
   /// The panel's menu of placements.
   String get panelPlace => 'Place the panel';

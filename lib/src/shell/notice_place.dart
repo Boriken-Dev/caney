@@ -6,12 +6,16 @@ import 'notices.dart';
 import 'shell_words.dart';
 
 /// The frame's [NoticeView]: in the frame while its route is on top, and in the app's root overlay, at
-/// the same place of the window, while a page, a dialog or a menu covers the frame, so a notice is
-/// seen, read out and pressed there.
+/// the same place of the window, while a page, a dialog or a menu covers the frame, or a sheet, a
+/// full-screen panel or the drawer of the frame's own covers this place, so a notice is seen, read out
+/// and pressed there.
 class NoticePlace extends StatefulWidget {
-  const NoticePlace({super.key, required this.notices});
+  const NoticePlace({super.key, required this.notices, this.under = false});
 
   final ShellNotices notices;
+
+  /// Whether something of the frame's own lies over this place.
+  final bool under;
 
   @override
   State<NoticePlace> createState() => _NoticePlaceState();
@@ -26,17 +30,18 @@ class _NoticePlaceState extends State<NoticePlace> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _follow();
+  }
+
+  void _follow() {
     _words = ShellWords.of(context);
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final covered =
-        overlay != null && !(ModalRoute.of(context)?.isCurrent ?? true);
+        overlay != null &&
+        (widget.under || !(ModalRoute.of(context)?.isCurrent ?? true));
     _themes = overlay == null
         ? null
         : InheritedTheme.capture(from: context, to: overlay.context);
-    if (covered == _covered) {
-      _entryLater(overlay);
-      return;
-    }
     _covered = covered;
     _entryLater(overlay);
   }
@@ -67,7 +72,7 @@ class _NoticePlaceState extends State<NoticePlace> {
   @override
   void didUpdateWidget(NoticePlace old) {
     super.didUpdateWidget(old);
-    if (old.notices != widget.notices) _entryLater(null);
+    if (old.notices != widget.notices || old.under != widget.under) _follow();
   }
 
   @override

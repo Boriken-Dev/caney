@@ -264,6 +264,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A panel whose window the browser refused stays where it was, and a notice says why, with a button that asks again. It was pinned beside
+  the main view, silently and for good, at any width. New words: `ShellWords.windowRefused(why)` and `tryAgain`.
+- A notice shown while a panel is a sheet or fills the screen, or while the drawer is open, is above it and can be pressed. It lay under.
 - The bar between two panes has a mark at its middle, so it is seen to move on a touch screen too, and in a `SplitPane` a finger may take
   hold of it over 24 logical pixels where it had 9. The layout has not moved; a golden with a divider in it changes.
 - On a desktop, a `FilePasteArea` heard no paste key when a field inside it handled the key itself (its own `onKeyEvent`): the areas now

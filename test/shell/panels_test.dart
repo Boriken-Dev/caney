@@ -1,6 +1,6 @@
 // The frame's panels: placement by width unless the person pinned one, the layout controls, a part that takes the work area and gives
-// it back to the pixel, the body kept between side, sheet and full screen, and a window opened in the click that falls back, gives the
-// room back, has its own notices and comes back as it was.
+// it back to the pixel, the body kept between side, sheet and full screen, and a window opened in the click that, refused, leaves
+// the panel where it was and says so, gives the room back, has its own notices and comes back as it was.
 import 'package:caney/caney.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -482,26 +482,140 @@ void main() {
     );
   });
 
-  group('a window', () {
-    testWidgets('one that refuses: the panel falls back beside the main view', (
-      tester,
-    ) async {
-      setSize(tester, 1000);
-      final windows = FakeWindows(refusing: true);
-      addTearDown(windows.dispose);
-      final layout = _layout()..setPanelOpen(PanelSlot.right, true);
-      await tester.pumpWidget(host(_frame(layout), windows: windows));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(_words.panelWindow));
-      await tester.pumpAndSettle();
-      expect(windows.asked, 1);
-      expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.side);
-      expect(_barrier(), findsNothing);
-      expect(
-        _rectOf(tester, 'right').left,
-        greaterThan(_rectOf(tester, 'a').right),
+  group('a notice while the frame has something over it', () {
+    for (final (name, width, open) in [
+      ('a sheet', 1000.0, true),
+      ('a full-screen panel', 500.0, true),
+      ('the drawer', 700.0, false),
+    ]) {
+      testWidgets(
+        'is above $name, pressed there, and back in its place after',
+        (tester) async {
+          setSize(tester, width);
+          final layout = _layout()..setPanelOpen(PanelSlot.right, open);
+          await tester.pumpWidget(host(_frame(layout)));
+          await tester.pumpAndSettle();
+          final frame = ShellFrame.of(
+            tester.element(find.byType(Counter).first),
+          );
+          if (!open) {
+            frame.openNavigation();
+            await tester.pumpAndSettle();
+          }
+          final notices = ShellNotices.of(
+            tester.element(find.byType(Counter).first),
+          );
+          var pressed = 0;
+          notices.show(
+            'Something happened',
+            duration: ShellNotices.stays,
+            action: NoticeAction(label: 'Do it', onPressed: () => pressed++),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Do it').hitTestable(), findsOneWidget);
+          await tester.tap(find.text('Do it'));
+          await tester.pumpAndSettle();
+          expect(pressed, 1);
+
+          notices.show('Another', duration: ShellNotices.stays);
+          await tester.pumpAndSettle();
+          if (open) {
+            frame.closePanel(PanelSlot.right);
+          } else {
+            tester
+                .state<ScaffoldState>(find.byType(Scaffold).first)
+                .closeDrawer();
+          }
+          await tester.pumpAndSettle();
+          expect(find.text('Another').hitTestable(), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(ShellFrame),
+              matching: find.text('Another'),
+            ),
+            findsOneWidget,
+          );
+        },
       );
-    });
+    }
+  });
+
+  group('a window', () {
+    testWidgets(
+      'one that refuses: the panel stays where it was, and a notice says it each time',
+      (tester) async {
+        setSize(tester, 1000);
+        final windows = FakeWindows(refusing: true);
+        addTearDown(windows.dispose);
+        final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+        await tester.pumpWidget(host(_frame(layout), windows: windows));
+        await tester.pumpAndSettle();
+        final before = _rectOf(tester, 'right');
+        await tester.tap(find.byTooltip(_words.panelWindow));
+        await tester.pumpAndSettle();
+        expect(windows.asked, 1);
+        expect(layout.panelPlacement(PanelSlot.right), isNull);
+        expect(_barrier(), findsOneWidget, reason: 'the sheet it was');
+        expect(_rectOf(tester, 'right'), before);
+        final said = find.text(_words.windowRefused(WindowRefusal.blocked));
+        expect(said, findsOneWidget);
+
+        await tester.tap(find.text(_words.tryAgain));
+        expect(windows.asked, 2, reason: 'asked in the click');
+        await tester.pumpAndSettle();
+        expect(said, findsOneWidget, reason: 'refused again, said again');
+
+        windows.refusing = false;
+        await tester.tap(find.text(_words.tryAgain));
+        await tester.pumpAndSettle();
+        expect(windows.windows, hasLength(1));
+        expect(said, findsNothing);
+        expect(layout.panelPlacement(PanelSlot.right), PanelPlacement.window);
+      },
+    );
+
+    testWidgets(
+      'one that refuses a closed panel: it opens as the width decides',
+      (tester) async {
+        setSize(tester, 1300);
+        final windows = FakeWindows(refusing: true);
+        addTearDown(windows.dispose);
+        final layout = _layout();
+        await tester.pumpWidget(host(_frame(layout), windows: windows));
+        await tester.pumpAndSettle();
+        ShellFrame.of(tester.element(find.byType(Counter).first))
+            .openWindow(PanelSlot.right);
+        await tester.pumpAndSettle();
+        expect(layout.panelOpen(PanelSlot.right), isTrue);
+        expect(layout.panelPlacement(PanelSlot.right), isNull);
+        expect(
+          _rectOf(tester, 'right').left,
+          greaterThan(_rectOf(tester, 'a').right),
+        );
+      },
+    );
+
+    testWidgets(
+      'one that no platform here has: said, with nothing to press again',
+      (tester) async {
+        setSize(tester, 1300);
+        final windows = FakeWindows(
+          refusing: true,
+          why: WindowRefusal.unavailable,
+        );
+        addTearDown(windows.dispose);
+        final layout = _layout()..setPanelOpen(PanelSlot.right, true);
+        await tester.pumpWidget(host(_frame(layout), windows: windows));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(_words.panelWindow));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(_words.windowRefused(WindowRefusal.unavailable)),
+          findsOneWidget,
+        );
+        expect(find.text(_words.tryAgain), findsNothing);
+      },
+    );
 
     testWidgets(
       'one that opens, in the click: the panel is drawn there, the room comes back, and it comes back as it was',

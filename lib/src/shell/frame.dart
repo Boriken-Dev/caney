@@ -545,9 +545,12 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       ),
     );
     if (opened == null) {
-      _layout
-        ..setPanelPlacement(slot, PanelPlacement.side)
-        ..setPanelOpen(slot, true);
+      // Shown where it was: a refusal is no choice of the person's to remember.
+      if (pinned == PanelPlacement.hidden) {
+        _layout.setPanelPlacement(slot, null);
+      }
+      _layout.setPanelOpen(slot, true);
+      _sayRefused(slot, windows.lastRefusal);
       return;
     }
     if (_focus != PanelFocus.none) _focus = PanelFocus.none;
@@ -566,6 +569,25 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     // With another section's panel of this slot out already, what was pinned before that one.
     _before[id] = pinned == PanelPlacement.window ? _beforeOf(slot) : pinned;
     setState(() {});
+  }
+
+  void _sayRefused(PanelSlot slot, WindowRefusal? why) {
+    final words = ShellWords.of(context);
+    final notices = _notices;
+    notices.show(
+      words.windowRefused(why),
+      kind: NoticeKind.warning,
+      action: why == WindowRefusal.blocked
+          ? NoticeAction(
+              label: words.tryAgain,
+              onPressed: () {
+                // First, or a second refusal is the same notice as this one, and goes with it.
+                notices.dismiss();
+                if (mounted) openWindow(slot);
+              },
+            )
+          : null,
+    );
   }
 
   /// Takes the focus from the body of the panel [id] before it moves to another view: the handles and the
@@ -1146,7 +1168,14 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     left: 0,
     right: 0,
     bottom: 0,
-    child: _region(7, NoticePlace(key: _noticeKey, notices: _notices)),
+    child: _region(
+      7,
+      NoticePlace(
+        key: _noticeKey,
+        notices: _notices,
+        under: _overlaid.isNotEmpty || _drawerOpen,
+      ),
+    ),
   );
 
   bool _atStart(PanelSlot slot) =>

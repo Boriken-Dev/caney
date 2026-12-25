@@ -131,9 +131,10 @@ void setSize(WidgetTester tester, double width, [double height = 800]) {
 
 /// Windows that open beside the app, drawn by [FakeWindows.draw] in the test, or that a browser blocks.
 class FakeWindows extends AppWindowList {
-  FakeWindows({this.refusing = false});
+  FakeWindows({this.refusing = false, this.why = WindowRefusal.blocked});
 
-  final bool refusing;
+  bool refusing;
+  final WindowRefusal why;
   int asked = 0;
 
   @override
@@ -142,7 +143,7 @@ class FakeWindows extends AppWindowList {
   @override
   AppWindowHandle? open(WindowRequest request) {
     asked++;
-    if (refusing) return refuse(WindowRefusal.blocked);
+    if (refusing) return refuse(why);
     return track(FakeHandle(request, 'w$asked'));
   }
 
