@@ -273,6 +273,8 @@ try {
     await opener.run("pb.mse()");
     expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
     await inPageSurface();
+    // `play()` is answered before the first frame, which a busy machine shows late.
+    await waitFor("the clock to start", async () => (await read()).total > 0);
     await playsOn();
     const first = await opener.run("pb.pixel()");
     await sleep(400);
