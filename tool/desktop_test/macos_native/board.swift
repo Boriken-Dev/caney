@@ -1,6 +1,7 @@
 // Another program for the pasteboard's checks (check_macos.sh --only clipboard):
 //
-//   board NAME copy [text=T] [html=H] [file=PATH] [tiff] [mark=TYPE]
+//   board NAME copy [text=T] [html=H] [file=PATH] [tiff] [mark=TYPE] [late=TYPE] [ask=FILE]
+//                      late: a mark that comes 80 ms after the rest; ask: "read" is written to FILE before it
 //   board NAME paste       prints "text=T html=H png=BYTES file=PATH private", what is there of it
 //   board NAME release     ends the pasteboard
 //
@@ -17,6 +18,8 @@ let mark = "org.nspasteboard.ConcealedType"
 switch arguments[1] {
 case "copy":
   let item = NSPasteboardItem()
+  var late: NSPasteboard.PasteboardType?
+  var ask: String?
   for word in arguments.dropFirst(2) {
     let parts = word.split(separator: "=", maxSplits: 1).map(String.init)
     switch parts[0] {
@@ -24,6 +27,8 @@ case "copy":
     case "html": item.setString(parts[1], forType: .html)
     case "file": item.setString(URL(fileURLWithPath: parts[1]).absoluteString, forType: .fileURL)
     case "mark": item.setData(Data(), forType: NSPasteboard.PasteboardType(parts[1]))
+    case "late": late = NSPasteboard.PasteboardType(parts[1])
+    case "ask": ask = parts[1]
     case "tiff":
       let picture = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -33,7 +38,16 @@ case "copy":
     }
   }
   board.clearContents()
-  exit(board.writeObjects([item]) ? 0 : 1)
+  guard board.writeObjects([item]) else { exit(1) }
+  if let file = ask.flatMap(FileHandle.init(forWritingAtPath:)) {
+    file.seekToEndOfFile()
+    file.write(Data("read\n".utf8))
+  }
+  if let late = late {
+    usleep(80_000)
+    board.addTypes([late], owner: nil)
+    board.setData(Data(), forType: late)
+  }
 case "paste":
   var found: [String] = []
   if let text = board.string(forType: .string) { found.append("text=\(text)") }

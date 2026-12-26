@@ -6,13 +6,15 @@
 //   paste TARGET                                          asks the clipboard for TARGET as a program that pastes does: "pasted
 //                                                         TARGET BYTES MS SHA1", or "pasted TARGET none MS"; TARGETS gives
 //                                                         "targets NAME,NAME..."
+//   several TARGET TARGET                                 X11 alone: both targets in one request (MULTIPLE), over a connection of its
+//                                                         own: "several BYTES BYTES MS", with -1 for one refused, or "several none MS"
 //   token                                                 an activation token from the compositor for its last press, as a
 //                                                         notification server gets one: "token TOKEN", or "token none"
 //
 // Each TARGET is offered with the bytes of its FILE, read when the command comes. One process serves a whole run: in a headless
 // sway an X11 window mapped after another X11 client ended may get no press at all.
 //
-//   cc -o caney-source source.c $(pkg-config --cflags --libs gtk+-3.0)
+//   cc -o caney-source source.c $(pkg-config --cflags --libs gtk+-3.0) -lX11
 //   caney-source TITLE
 //
 // It prints, one a line: "shown" once its window is drawn, "offered" after each command, "pressed" for each press of a button in
@@ -116,6 +118,45 @@ static void ask(const char *target) {
                                  paste);
 }
 
+#ifdef GDK_WINDOWING_X11
+static void several(const char *first, const char *second) {
+  gint64 since = g_get_monotonic_time();
+  Display *display = XOpenDisplay(NULL);
+  Window window = XCreateSimpleWindow(display, DefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0);
+  Atom slot = XInternAtom(display, "CANEY_SEVERAL", False), pair = XInternAtom(display, "ATOM_PAIR", False);
+  Atom pairs[4] = {XInternAtom(display, first, False), XInternAtom(display, "CANEY_FIRST", False),
+                   XInternAtom(display, second, False), XInternAtom(display, "CANEY_SECOND", False)};
+  XChangeProperty(display, window, slot, pair, 32, PropModeReplace, (unsigned char *)pairs, 4);
+  XConvertSelection(display, XInternAtom(display, "CLIPBOARD", False), XInternAtom(display, "MULTIPLE", False), slot, window,
+                    CurrentTime);
+  XFlush(display);
+  XEvent event;
+  gboolean came = FALSE;
+  while (!came && g_get_monotonic_time() - since < 15 * G_USEC_PER_SEC) {
+    came = XCheckTypedWindowEvent(display, window, SelectionNotify, &event);
+    if (!came) g_usleep(10000);
+  }
+  long took = (long)((g_get_monotonic_time() - since) / 1000);
+  if (!came || event.xselection.property == None) {
+    printf("several none %ld\n", took);
+  } else {
+    long bytes[2];
+    for (int at = 0; at < 2; at++) {
+      Atom type = None;
+      int format = 0;
+      unsigned long items = 0, left = 0;
+      unsigned char *data = NULL;
+      XGetWindowProperty(display, window, pairs[at * 2 + 1], 0, 1 << 20, False, AnyPropertyType, &type, &format, &items, &left, &data);
+      bytes[at] = type == None ? -1 : (long)items;
+      if (data != NULL) XFree(data);
+    }
+    printf("several %ld %ld %ld\n", bytes[0], bytes[1], took);
+  }
+  fflush(stdout);
+  XCloseDisplay(display);
+}
+#endif
+
 static gboolean pressed(GtkWidget *widget, GdkEventButton *event, gpointer data) {
   say("pressed", NULL);
   if (!clipboard_mode) return FALSE;
@@ -168,6 +209,13 @@ static gboolean command(gchar *line) {
     g_strfreev(words);
     return TRUE;
   }
+#ifdef GDK_WINDOWING_X11
+  if (strcmp(words[0], "several") == 0 && length == 3) {
+    several(words[1], words[2]);
+    g_strfreev(words);
+    return TRUE;
+  }
+#endif
   gboolean drag = strcmp(words[0], "drag") == 0;
   if (!drag && strcmp(words[0], "clipboard") != 0) {
     fprintf(stderr, "unknown command: %s\n", words[0]);

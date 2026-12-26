@@ -2,6 +2,23 @@
 // the C functions Dart calls. The general pasteboard is not named here: no name must reach none.
 import AppKit
 
+// Offers a text it is asked for as it is read, and then does [asked]: another program copies between two kinds of one read.
+private final class Between: NSObject, NSPasteboardItemDataProvider {
+  init(_ asked: @escaping (Between) -> Void) { self.asked = asked }
+  let asked: (Between) -> Void
+  func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+    item.setString("before", forType: type)
+    asked(self)
+  }
+  func put(on board: NSPasteboard) {
+    let item = NSPasteboardItem()
+    item.setDataProvider(self, forTypes: [.string])
+    item.setString("<b>before</b>", forType: .html)
+    board.clearContents()
+    board.writeObjects([item])
+  }
+}
+
 private func parts(_ data: Data) -> [UInt8: (tooLarge: Bool, bytes: Data)] {
   var found: [UInt8: (tooLarge: Bool, bytes: Data)] = [:]
   let bytes = [UInt8](data)
@@ -94,6 +111,22 @@ func clipboardChecks(_ fileA: URL, _ fileB: URL) {
   let before = state(-1).count
   check("clipboard: parts that are not whole are refused", write(all.dropLast(3)) == -1 && write(Data([0])) == -1 && write(Data()) == -1)
   check("clipboard: ... and what was there is there", state(-1).count == before && board.string(forType: .string) == "caf\u{e9}")
+  Between { _ in
+    _ = put(board) {
+      $0.setString("secret", forType: .html)
+      $0.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+    }
+  }.put(on: board)
+  check("clipboard: what a password manager copies while a read goes on is not given as what was there", read() == Data([1]), "\(parts(read()))")
+  Between { _ in board.addTypes([NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")], owner: nil) }.put(on: board)
+  let added = state(-1).count
+  check("clipboard: nor is one whose mark comes while it goes on", read() == Data([1]) && state(-1).count == added, "\(parts(read()))")
+  Between { $0.put(on: board) }.put(on: board)
+  length = 0
+  check(
+    "clipboard: one that changes again and again is refused",
+    name.withCString { caneyClipRead($0, 15, 1 << 26, 0, &length) } == nil)
+
   _ = write(part(0, Data("secret".utf8)), isPrivate: true)
   check("clipboard: a private write has its mark", state(-1).kinds == 17)
 }

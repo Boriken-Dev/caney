@@ -77,9 +77,10 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## The clipboard of every kind
 
-- `tool/browser_test/clipboard.mjs`, on Linux (Fedora 44, Arm64) with no display, so that no person's clipboard is there: Chromium 156 (13 cases) and Firefox 162 (12 cases), 3 runs each, none failed, from the page and
-  from a window: text, HTML and a picture written and read back; files, and contents fetched at the paste, said to be unavailable; with `fetchNow` fetched once, as they are written; and in Chromium
+- `tool/browser_test/clipboard.mjs`, on Linux (Fedora 44, Arm64) with no display, so that no person's clipboard is there: Chromium 156 (17 cases) and Firefox 162 (16 cases), 3 runs each, none failed, from the page and
+  from a window: text, HTML and a picture written and read back; files, and contents fetched at the paste, said to be unavailable; with `fetchNow` fetched once, as they are written, one that gives nothing left out and the others there; and in Chromium
   a change made past caney, by a script of the page, told with its kinds, the app's own not told as another's.
+  A write that waits for its contents gives way to a later one: Firefox refuses the older by itself, Chromium let it take the later one's place until caney refused it.
 - Not run: Safari, Edge, and any browser on Windows or macOS, where a headless one may share the person's clipboard. Not seen: a change by another program, the question a browser asks a person, and Firefox's for what another site copied.
 
 ## Keys and pointer

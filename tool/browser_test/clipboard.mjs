@@ -162,6 +162,24 @@ try {
       expect(nothing === "wrote refused", nothing);
       expect((await text(target)) === "beside", "the clipboard was changed");
     });
+    await check(`${where}: a kind that gives nothing is left out, the others are there`, async () => {
+      const wrote = await click(target, view, "some", "wrote");
+      expect(wrote === "wrote -", wrote);
+      const read = await click(target, view, "read", "read");
+      expect(read.startsWith("read text the text html null picture null"), read);
+    });
+    await check(`${where}: what is copied while a write waits for its contents stays`, async () => {
+      const from = (await probe()).heard.length;
+      await click(target, view, "slow", "slow");
+      await click(target, view, "write", "wrote");
+      const wrote = await waitFor("both answers", async () => {
+        const lines = (await probe()).heard.slice(from).filter((line) => line.startsWith("wrote"));
+        return lines.length === 2 && lines;
+      });
+      expect(wrote.includes("wrote -") && wrote.includes("wrote refused"), wrote.join(", "));
+      await sleep(500);
+      expect((await text(target)) === "año", "the older one took its place");
+    });
   }
   if (chromium) {
     await check("a read the person does not allow is refused", async () => {

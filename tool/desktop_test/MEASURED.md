@@ -59,19 +59,25 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## The clipboard of every kind
 
-- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build), `check_linux.sh --only clipboard`: 80 checks a run over Wayland and X11 (Xwayland), 5 runs, none failed. Another GTK program
+- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build), `check_linux.sh --only clipboard`: 81 checks a run over Wayland and X11 (Xwayland), 5 runs, none failed. Another GTK program
   copies and pastes: changes told with their kinds, a password manager's as private and not read, the app's own not told as another's; text, HTML, a picture and files both ways; what is too large left out.
   - **Contents fetched at the paste**: a picture of 3,000,000 bytes that takes 1500 ms arrives whole 1.6 to 1.9 s after it was asked for, on both. A source that throws, or gives nothing, gives the paste
-    nothing at once, and the app goes on; one that takes more than ten seconds gives nothing then. Something else copied while a paste waits: that paste gets nothing of it, the next one gets it.
+    nothing at once, and the app goes on; one that takes more than ten seconds gives nothing then. On X11 two kinds asked for in one request
+    (`MULTIPLE`), one of them ready 1.5 s later, both arrive then. Something else copied while a paste waits: that paste gets nothing of it, the next one gets it.
   - **The app ends or is killed while a paste waits**: the paste gets nothing, at once on Wayland, after 31 s on X11, which is GTK's own patience in the program that pastes. Everything the app offered goes
     with it. The app stopped (`SIGSTOP`): the paste waits, and gets the contents as the app goes on.
   - On Wayland with no window of the app in use a read and a write are refused, and what was there stays.
   - Not tried: GNOME, KDE and its clipboard manager, a real X server, a password manager itself (its mark is set by the check's program).
-- **macOS** 15.7.7 (x86_64, a virtual machine), `check_macos.sh --only clipboard`: 23 checks a run, 5 runs, none failed, between the app and a program without Flutter, on a pasteboard of its own name; with
+- **macOS** 15.7.7 (x86_64, a virtual machine), `check_macos.sh --only clipboard`: 25 checks a run, 10 runs, none failed, between the app and a program without Flutter, on a pasteboard of its own name; with
   no name, or the name of the person's, the app does not start. Changes told with their kinds, `ConcealedType` and `TransientType` told as private and not read, a TIFF read as a PNG, files, text and HTML
-  both ways, contents for later said to be unavailable. What the app copied stays after it. The person's own pasteboard was not used, so nothing was seen of what a newer macOS asks before an app reads it.
+  both ways, contents for later said to be unavailable. What the app copied stays after it. A read between a text and its mark, which
+  comes 80 ms later, gives nothing of it; without the second look it gave the text in 5 of 5 runs. AppKit puts the kinds of one copy
+  there one after another with the same change count: in 1 of 5 runs a look twice a second fell between two of them, so a change is told when a look 0.1 s later finds the same. In `macos_native` a copy, or a
+  mark, that comes between two kinds of one read has it read again. The person's own pasteboard was not used, so nothing was seen of what a newer macOS asks before an app reads it.
 - **Windows 11** (Arm64): the rules, the formats and the thread's order over stand-ins for the calls (`test/clipboard_windows_test.dart`). **Not run: the clipboard itself.** `clipboard.ps1` does that on the
-  clipboard of the person who starts it, contents fetched at the paste, a hang and an end of the app included. A window station of its own, which would leave the person's alone, was tried: `OpenClipboard`
+  clipboard of the person who starts it, contents fetched at the paste, a hang and an end of the app, and text the app copies by Flutter's own
+  `Clipboard.setData` and by `copyText` included. Its questions, a copy made while the first one waits, a clipboard that is held at the end
+  and Ctrl+C in the middle were tried over stand-ins for the clipboard, in a console that is not shown: what was there came back each time, unless given up. In a pipe PowerShell killed it at Ctrl+C before that, so it does not start in one. A window station of its own, which would leave the person's alone, was tried: `OpenClipboard`
   is refused there with error 5 although the process has every right to the station (build 28000).
 
 ## Keys and pointer

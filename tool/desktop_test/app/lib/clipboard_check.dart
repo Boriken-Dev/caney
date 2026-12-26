@@ -7,10 +7,12 @@
 //                         "read KIND=VALUE... [private] [large=KINDS]", or "read refused", "read private", "read unanswered"
 //   write KIND=VALUE... [private] [now]
 //                         "wrote KINDS-FETCHED-NOW", or "wrote refused", "wrote unavailable never=KINDS later=KINDS"
+//   copy engine|caney TEXT
+//                         text by Flutter's own `Clipboard.setData`, or by `copyText`: "copied true"
 //   hang MS               the app does nothing for so long, then "hung"
 //   quit [MS]             ends, after MS
 //
-// Values are percent-encoded. A picture is given as its number of bytes, files as paths with commas between. `later:MS:VALUE` comes MS
+// Values are percent-encoded. A picture is given as its number of bytes, or `real:WIDTH:HEIGHT` for one that can be decoded, files as paths with commas between. `later:MS:VALUE` comes MS
 // milliseconds after it is asked for ("fetch KIND" is said then), `later:throw` throws and `later:none` gives nothing.
 //
 // On macOS CANEY_DESKTOP_PASTEBOARD names the pasteboard, which must not be the general one: without a name the check does not start.
@@ -21,6 +23,7 @@ import 'dart:io';
 import 'package:caney/caney.dart';
 import 'package:caney/src/files/clipboard_system.dart';
 import 'package:caney/src/files/desktop_hub.dart' show desktopFilesOf;
+import 'package:caney/src/files/dib_png.dart' show encodePng;
 import 'package:caney/src/files/listen_io.dart' show wholeClipboardForTesting;
 import 'package:caney/src/files/macos_clipboard.dart';
 import 'package:caney/src/files/macos_plugin.dart';
@@ -42,6 +45,15 @@ Uint8List checkPicture(int length) => Uint8List.fromList([
         ? const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A][at]
         : at % 251,
 ]);
+
+Uint8List _picture(String given) {
+  final parts = given.split(':');
+  if (parts.length < 3) return checkPicture(int.parse(given));
+  final width = int.parse(parts[1]), height = int.parse(parts[2]);
+  final rgba = Uint8List(width * height * 4)
+    ..fillRange(0, width * height * 4, 255);
+  return encodePng(width, height, rgba);
+}
 
 ClipValue<T> _value<T extends Object>(
   String kind,
@@ -109,6 +121,14 @@ Future<void> clipboardCommand(
         ClipboardIsPrivate() => 'read private',
         ClipboardUnanswered() => 'read unanswered',
       });
+    case 'copy':
+      final text = Uri.decodeComponent(words[2]);
+      if (words[1] == 'engine') {
+        await Clipboard.setData(ClipboardData(text: text));
+        say('copied true');
+      } else {
+        say('copied ${await copyText(_context, text)}');
+      }
     case 'write':
       ClipValue<T>? of<T extends Object>(
         String kind,
@@ -122,7 +142,7 @@ Future<void> clipboardCommand(
         ClipboardOffer(
           text: of('text', Uri.decodeComponent),
           html: of('html', Uri.decodeComponent),
-          picture: of('picture', (it) => checkPicture(int.parse(it))),
+          picture: of('picture', _picture),
           files: of('files', (it) => it.split(',')),
           isPrivate: words.contains('private'),
         ),

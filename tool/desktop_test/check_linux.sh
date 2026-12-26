@@ -57,7 +57,7 @@ if [ "$stage" = outer ]; then
         wayland-scanner private-code "$here/linux_native/virtual-keyboard.xml" vk.c &&
         cc -O1 -I. -o caney-input "$here/linux_native/input.c" vp.c vk.c -lwayland-client -lxkbcommon &&
         cc -O1 -o caney-xplace "$here/linux_native/xplace.c" -lX11 &&
-        cc -O1 -o caney-source "$here/linux_native/source.c" $(pkg-config --cflags --libs gtk+-3.0)
+        cc -O1 -o caney-source "$here/linux_native/source.c" $(pkg-config --cflags --libs gtk+-3.0) -lX11
     ) || { echo "could not build the native helpers" >&2; exit 2; }
   fi
   if [ -z "$flutter" ]; then flutter=$(dirname "$(dirname "$(command -v flutter)")"); fi
@@ -754,6 +754,17 @@ print(hashlib.sha1(b"\x89PNG\r\n\x1a\n" + bytes(at % 251 for at in range(8, n)))
   check "$t ... the next paste too, fetched once in all" eval \
     '[ "$(cut -d" " -f3,5 <<<"$got")" = "$size $sum" ] && got_after 0 1400 && [ "$(heard | grep -c "^clip fetch picture")" = 1 ]'
 
+  if [ "$1" = x11 ]; then
+    use_app
+    clip "write text=ready html=later:1500:x" wrote
+    source_at=$(wc -l <"$work/source-x11.log")
+    echo "several UTF8_STRING text/html" >&"${source_fd[x11]}"
+    until_ok 16 eval 'source_said | grep -q "^several"'
+    got=$(source_said | grep '^several')
+    say "$t two targets in one request, one of them for later: $got"
+    check "$t ... both arrive, once the later one is there" eval '[[ "$got" =~ ^several\ 5\ 68\ (1[4-9]|[2-8].)..$ ]]'
+  fi
+
   for how in throw none; do
     use_app
     clip "write text=later:$how" wrote
@@ -822,6 +833,8 @@ print(hashlib.sha1(b"\x89PNG\r\n\x1a\n" + bytes(at % 251 for at in range(8, n)))
   know_views
   use_app
   clip "write text=ready html=later:500:x" wrote
+  # GTK tells the display server of the copy once the app's call has returned.
+  sleep 0.5
   kill -STOP "$app"
   ask_paste text/html
   sleep 3

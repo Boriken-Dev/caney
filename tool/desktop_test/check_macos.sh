@@ -305,6 +305,10 @@ if [ "$only" = clipboard ]; then
       clip read read
       is "... and not read" "$said" "read private"
     done
+    copied text=secret "ask=$folder/commands.txt" late=org.nspasteboard.ConcealedType
+    is "a mark that comes a moment after the text: told as private" "$said" "news text private"
+    heard read
+    is "... and a read in between gives nothing of it" "$said" "read private"
     clip "read private" read
     is "... unless asked for" "$said" "read text=secret private"
     clip "write text=caf%C3%A9 html=%3Ci%3Ey%3C%2Fi%3E picture=3000 files=$work/one.txt" wrote

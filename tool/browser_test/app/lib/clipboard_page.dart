@@ -1,5 +1,6 @@
 // The page `tool/browser_test/clipboard.mjs` drives, with `?clipboard` in its address: a box for each thing it does with the clipboard, in
 // the page and in the window the "open" box opens. What came of it is read back through `window.probeClipboard()`.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -133,6 +134,20 @@ final class _FaceState extends State<_Face> {
             );
           }),
           _box('read', _read),
+          _box('slow', () {
+            unawaited(
+              _write(
+                ClipboardOffer(
+                  text: ClipValue.later(() async {
+                    await Future<void>.delayed(const Duration(seconds: 2));
+                    return 'older';
+                  }),
+                ),
+                now: true,
+              ),
+            );
+            _heard.add('slow');
+          }),
           _box('small', () => _read(most: 6)),
           _box(
             'write',
@@ -154,6 +169,21 @@ final class _FaceState extends State<_Face> {
               ClipboardOffer(
                 text: const ClipValue('beside'),
                 picture: ClipValue.later(_later),
+              ),
+              now: true,
+            ),
+          ),
+          _box(
+            'some',
+            () => _write(
+              ClipboardOffer(
+                text: const ClipValue('the text'),
+                html: ClipValue.later(
+                  () => Future.delayed(
+                    const Duration(milliseconds: 300),
+                    () => null,
+                  ),
+                ),
               ),
               now: true,
             ),
