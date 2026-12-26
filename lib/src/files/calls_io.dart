@@ -144,15 +144,16 @@ Future<PickAnswer> pickFilesIn(
   required List<String> accept,
 }) async {
   if (_dialogs case final dialogs?) {
-    final outcome = await dialogs.show(_viewOf(context), (
-      save: false,
-      multiple: multiple,
-      extensions: [
-        for (final group in acceptGroups(accept, byExtension: true))
-          ...?group.extensions,
-      ],
-      name: null,
-    ));
+    final outcome = await dialogs.show(
+      _viewOf(context),
+      OpenAsk(
+        multiple: multiple,
+        extensions: [
+          for (final group in acceptGroups(accept, byExtension: true))
+            ...?group.extensions,
+        ],
+      ),
+    );
     switch (outcome) {
       case DialogChosen(:final paths):
         return PickedFiles([
@@ -175,6 +176,31 @@ Future<PickAnswer> pickFilesIn(
   }
   if (chosen.isEmpty) return const PickCancelled();
   return PickedFiles([for (final file in chosen) DesktopFile(file)]);
+}
+
+Future<FolderAnswer> pickFolderIn(
+  BuildContext context, {
+  required String? start,
+}) async {
+  if (_dialogs case final dialogs?) {
+    final outcome = await dialogs.show(_viewOf(context), FolderAsk(start));
+    switch (outcome) {
+      case DialogChosen(paths: [final path, ...]):
+        return PickedFolder(path);
+      case DialogChosen() || DialogCancelled():
+        return const FolderCancelled();
+      case DialogRefused():
+        _say(outcome);
+        return const FolderRefused();
+    }
+  }
+  final String? path;
+  try {
+    path = await getDirectoryPath(initialDirectory: start);
+  } on UnimplementedError {
+    return const FolderRefused();
+  }
+  return path == null ? const FolderCancelled() : PickedFolder(path);
 }
 
 Future<List<WindowFile>> clipboardFilesIn(
@@ -230,12 +256,7 @@ Future<SaveAnswer> saveFileIn(
     return Saved(path: await writeNew(folder, name, bytes));
   }
   if (_dialogs case final dialogs?) {
-    final outcome = await dialogs.show(_viewOf(context), (
-      save: true,
-      multiple: false,
-      extensions: const [],
-      name: name,
-    ));
+    final outcome = await dialogs.show(_viewOf(context), SaveAsk(name));
     switch (outcome) {
       case DialogChosen(paths: [final path, ...]):
         await File(path).writeAsBytes(bytes);

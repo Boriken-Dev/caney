@@ -27,10 +27,12 @@ Future<List<WindowFile>> clipboardFiles(BuildContext context, {bool alsoWithText
 Future<PasteAnswer> clipboardText(BuildContext context, {Duration? timeout});   // null: 5 seconds, and 30 in a browser
 Future<bool> copyText(BuildContext context, String text, {Duration timeout = const Duration(seconds: 5)});   // true: it is there
 Future<PickAnswer> pickFiles(BuildContext context, {bool multiple = true, List<String> accept = const []});
+Future<FolderAnswer> pickFolder(BuildContext context, {String? start});   // start: the folder it opens at
 Future<bool> openLink(BuildContext context, Uri address);            // true: asked for; false: refused, so show the address
 Future<bool> openLinkWhen(BuildContext context, Future<Uri> address);  // for an address not known yet at the click
 Future<SaveAnswer> saveFile(BuildContext context, {required String name, required Uint8List bytes, String? mimeType, String? folder});
 sealed class PickAnswer {}   // PickedFiles(files), PickCancelled(), PickRefused()
+sealed class FolderAnswer {} // PickedFolder(path), FolderCancelled(), FolderRefused()
 sealed class PasteAnswer {}  // PastedText(text), '' for none; PasteRefused(), PasteUnanswered()
 sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
@@ -69,6 +71,9 @@ final class TestDesktopFiles {
   still counts and answers `PickRefused` at once when it does not. Called later than the click, each call works while the browser still counts it
   (a few seconds, its own rule) and answers "refused" (`false`, `PickRefused`) once it does not. `pickFiles` builds an `<input type="file">` in
   the view's document with `multiple` and `accept` as given; it answers `PickCancelled` on the input's `cancel` event, on a change with no file, and when the window closes before an answer.
+- **`pickFolder`** answers the path of a folder the person chose. `start` is an absolute path; one that names nothing is no error, the
+  system then chooses where its chooser opens. A browser gives no path of a folder: `FolderRefused` at once, with nothing shown. On
+  macOS and Linux it is `file_selector`'s `getDirectoryPath`; Windows' is below.
 - **`clipboardFiles`** is for a Paste button, which has no key to hold and no paste event: it answers the files a paste would give now, by
   the paste's rules (files alone; beside text only with `alsoWithText`), whatever has the focus, and needs no `FilePasteArea`. On a desktop
   it reads through the paste's own reader (Windows' clipboard, macOS' pasteboard, GTK's clipboard), on no thread or lock of its own: a
@@ -101,7 +106,8 @@ final class TestDesktopFiles {
 - **`saveFile`** takes a file name and nothing with a place in it: an empty name, `.`, `..`, a `/`, a `\`, a `:` or a control character is an
   `ArgumentError`, on every platform. In a browser the bytes are downloaded through a link with `download` in the view's document;
   `Saved.path` is null because a browser says neither where nor whether the person kept it (`SaveRefused` when the document has no body).
-- **Desktop.** `pickFiles` and `saveFile` are `file_selector` (1.0.0 and later) on macOS and Linux and caney's own on Windows (below),
+- **Desktop.** `pickFiles`, `pickFolder` and `saveFile` are `file_selector` (1.0.0 and later) on macOS and Linux and caney's own on
+  Windows (below),
   `openLink` and `openLinkWhen` are `url_launcher` (6.2.0 and later; 6.3.3 with web 2.4.3, windows 3.1.6, macos 3.2.6, linux 3.2.3 and
   platform interface 2.3.2 is accepted). A `WindowFile` has its `path` and
   its `size` is read from the file system when the object is made; its `name` is the path's last part (a folder's too, never empty; a backslash separates on Windows only); `mimeType` is null. `accept` is one type group: `.pdf` an extension, a
@@ -116,10 +122,10 @@ final class TestDesktopFiles {
   whose runner makes no window (`file_selector`'s Windows plug-in ends such an app).
   - The dialog belongs to the window of the `context` that asked, and holds back that window alone. Each dialog runs on a thread of its
     own, so Dart goes on, and the app's windows draw and answer while it is open.
-  - A window has one dialog at a time: a second ask is `PickRefused` or `SaveRefused` at once. Windows have one each, answered in any order.
-  - `PickCancelled` or `SaveCancelled`: the person closed it, or its window or the app went. The dialog is off the screen before its window
+  - A window has one dialog at a time, of any of the three: a second ask is refused at once. Windows have one each, answered in any order.
+  - `PickCancelled`, `FolderCancelled` or `SaveCancelled`: the person closed it, or its window or the app went. The dialog is off the screen before its window
     is destroyed. One that does not close in 3 seconds (a share that does not answer) is not waited for any longer.
-  - `PickRefused` or `SaveRefused` otherwise: no window to ask over (the `context` is no longer mounted, or its view has no window: in an app
+  - `PickRefused`, `FolderRefused` or `SaveRefused` otherwise: no window to ask over (the `context` is no longer mounted, or its view has no window: in an app
     whose runner makes none, the engine's implicit view), or Windows gave no dialog or no path; `debugPrint` says which
     (`caney: no file dialog (…)`).
   - Paths come whole: longer than 260 characters too (with no `\\?\` mark and no short `NAME~1` parts), with names outside ASCII, and
@@ -127,6 +133,8 @@ final class TestDesktopFiles {
   - An open dialog names files that are there; `accept` filters by extension as above. A save dialog asks before it writes over a file,
     gives a name typed without an extension that of `name`, and offers that extension or all files; with a `name` that has no extension
     there is no filter and none is added. The app's current directory is not changed.
+  - A folder dialog is the open dialog choosing folders (`FOS_PICKFOLDERS`), of the file system alone: a library or a phone, which have
+    no path, is not chosen.
   - Under `flutter test` (`FLUTTER_TEST` set) the dialogs are `file_selector`'s, so a test's own `FileSelectorPlatform` answers. In an app
     run by `flutter test integration_test` they are caney's.
 - **Drops on Windows.** Dart over `dart:ffi`, no plug-in and no native code: each window that has a `FileDropArea` gets one `IDropTarget`

@@ -21,6 +21,14 @@ Future<PickAnswer> pickFiles(
   List<String> accept = const [],
 }) => calls.pickFilesIn(context, multiple: multiple, accept: accept);
 
+/// Asks the person for a folder with the platform's chooser, and answers its path.
+///
+/// [start] is the absolute path of the folder it opens at; one that is not there is no error, the platform then chooses. A browser
+/// gives no path of a folder: the answer is [FolderRefused] at once, with nothing shown. On Windows the chooser belongs to the
+/// window of [context] as that of [pickFiles] does.
+Future<FolderAnswer> pickFolder(BuildContext context, {String? start}) =>
+    calls.pickFolderIn(context, start: start);
+
 /// The files and the picture a paste would give now, for a Paste button: empty when the clipboard holds none.
 ///
 /// Call it from the click, with the [context] of what was clicked: a browser reads its clipboard only for the window that has the

@@ -1,4 +1,4 @@
-// pickFiles, openLink, openLinkWhen and saveFile off the web, against stand-ins for the platform interfaces of file_selector and
+// pickFiles, pickFolder, openLink, openLinkWhen and saveFile off the web, against stand-ins for the platform interfaces of file_selector and
 // url_launcher: no dialog opens and nothing is launched.
 @TestOn('vm')
 library;
@@ -27,6 +27,20 @@ final class _Selector extends FileSelectorPlatform
   final asked = <String>[];
   List<XTypeGroup>? groups;
   String? suggested;
+  String? directory;
+  String? startedAt;
+  bool unimplementedDirectory = false;
+
+  @override
+  Future<String?> getDirectoryPath({
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async {
+    asked.add('getDirectoryPath');
+    startedAt = initialDirectory;
+    if (unimplementedDirectory) throw UnimplementedError();
+    return directory;
+  }
 
   @override
   Future<XFile?> openFile({
@@ -282,6 +296,32 @@ void main() {
       );
       await expectLater(result, throwsArgumentError);
       expect(launcher.launched, isEmpty);
+    });
+  });
+
+  group('pickFolder', () {
+    testWidgets('the path the person chose, from the folder asked for', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      selector.directory = work.path;
+      await tester.runAsync(() async {
+        final answer = await pickFolder(context, start: '/tmp/a');
+        expect(selector.asked, ['getDirectoryPath']);
+        expect(selector.startedAt, '/tmp/a');
+        expect((answer as PickedFolder).path, work.path);
+      });
+    });
+
+    testWidgets('cancelled, and refused where there is no such chooser', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      await tester.runAsync(() async {
+        expect(await pickFolder(context), isA<FolderCancelled>());
+        selector.unimplementedDirectory = true;
+        expect(await pickFolder(context), isA<FolderRefused>());
+      });
     });
   });
 

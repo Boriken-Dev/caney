@@ -1,5 +1,5 @@
-# Drives the test app's open and save dialogs (app/lib/files_check.dart) with each kind of main window, the runner's and one made in
-# Dart: one file and several, save, cancel, names outside ASCII, a path over 260 characters, a network path, the window closed
+# Drives the test app's open, folder and save dialogs (app/lib/files_check.dart) with each kind of main window, the runner's and one made in
+# Dart: one file and several, a folder and where its dialog starts, save, cancel, names outside ASCII, a path over 260 characters, a network path, the window closed
 # meanwhile, two windows asking at once, the app ended while a dialog is open, an exit refused, and what stays held after many dialogs.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
@@ -194,7 +194,8 @@ function Get-Windows { if ($script:process.HasExited) { return @() } return @([C
 function Get-Window([string]$who) { return @(Get-Windows | Where-Object { $_.Text -eq $script:titles[$who] })[0] }
 function Get-Dialogs { return @(Get-Windows | Where-Object { $_.Class -eq '#32770' }) }
 # The name box of a file dialog, and its filter box.
-function Get-NameBox($dialog) { return @([CaneyFiles]::Children($dialog.Handle) | Where-Object { $_.Class -eq 'Edit' -and $_.ParentClass -eq 'ComboBox' })[0] }
+# A folder dialog's name box is in no combo box: it has the number 1152.
+function Get-NameBox($dialog) { return @([CaneyFiles]::Children($dialog.Handle) | Where-Object { $_.Class -eq 'Edit' -and ($_.ParentClass -eq 'ComboBox' -or $_.Id -eq 1152) })[0] }
 function Get-ComboTexts($dialog) { return @([CaneyFiles]::Children($dialog.Handle) | Where-Object { $_.Class -eq 'ComboBox' } | ForEach-Object { $_.Text }) }
 # The dialog of the window WHO, once it can be typed in.
 function Wait-Dialog([string]$who) {
@@ -219,6 +220,15 @@ function Press($dialog, [int]$button) { [void][CaneyFiles]::Post($dialog.Handle,
 function Press-Task($prompt, [int]$button) { [void][CaneyFiles]::Post($prompt.Handle, $taskClick, $button) }
 function Choose($dialog, [string]$text) {
     if (-not (Set-Name $dialog $text)) { Write-Host '  the name box did not take the text' }
+    Press $dialog $idOk
+}
+# A folder dialog goes into a path typed at the first press. At the next it chooses the folder its box names, and its box may
+# still hold the path: emptied, it chooses the folder shown.
+function Choose-Folder($dialog, [string]$text) {
+    Choose $dialog $text
+    $gone = { @(Get-Dialogs | Where-Object { $_.Handle -eq $dialog.Handle }).Count -eq 0 }
+    if (Wait-Until $gone 6) { return }
+    if ((Get-NameBox $dialog).Text -ceq $text) { $null = Set-Name $dialog '' }
     Press $dialog $idOk
 }
 # The prompt a save dialog shows before it writes over a file.
@@ -292,6 +302,8 @@ New-TestFile $first 'one'
 New-TestFile $second 'second!'
 New-TestFile $oddFile 'odd name'
 New-TestFile $long 'a long way down'
+$oddFolder = Join-Path $work "$odd folder"
+$null = [IO.Directory]::CreateDirectory("\\?\$oddFolder")
 $share = "\\localhost\$($work.Substring(0, 1))`$$($work.Substring(2))"
 $shared = Test-Path -LiteralPath $share
 $prepared = @($first, $second, $oddFile, $long) | ForEach-Object { "\\?\$_" }
@@ -437,6 +449,44 @@ try {
         Check "$main`: save: cancelled" ($line -eq 'main cancelled' -and (Wait-NoDialog)) $line
 
         Clear-Left
+        # A folder. Its button pressed with nothing typed answers the folder the dialog shows.
+        Send-Command "folder main $([Uri]::EscapeDataString($work))"
+        $dialog = Wait-Dialog 'main'
+        Check "$main`: folder: a dialog of the main window, which alone is held back" ([bool]$dialog -and -not (Get-Window 'main').Enabled -and (Get-Window 'second').Enabled)
+        if ($dialog) { Press $dialog $idOk }
+        $line = Wait-Line '^main (picked|cancelled|refused|threw)'
+        Check "$main`: folder: it opens at the folder asked for" ($line -ceq "main picked $work") $line
+        foreach ($case in @(
+                @('a start written with forward slashes', $oddFolder.Replace('\', '/'), $oddFolder),
+                @("a start of $($deep.Length) characters", $deep, $deep))) {
+            Clear-Left
+            $what, $from, $path = $case
+            Send-Command "folder second $([Uri]::EscapeDataString($from))"
+            $dialog = Wait-Dialog 'second'
+            if ($dialog) { Press $dialog $idOk }
+            $line = Wait-Line '^second (picked|cancelled|refused|threw)'
+            Check "$main`: folder: $what" ($line -ceq "second picked $path") $line
+        }
+        $typed = @(@('a folder typed, its name outside ASCII', $oddFolder), @("a folder typed, of $($deep.Length) characters", $deep))
+        if ($shared) { $typed += , @('a folder of a network share', $share) }
+        foreach ($case in $typed) {
+            Clear-Left
+            $what, $path = $case
+            Send-Command 'folder main'
+            $dialog = Wait-Dialog 'main'
+            if ($dialog) { Choose-Folder $dialog $path }
+            $line = Wait-Line '^main (picked|cancelled|refused|threw)' 40
+            Check "$main`: folder: $what" ($line -ieq "main picked $path") $line
+        }
+        Clear-Left
+        Send-Command "folder main $([Uri]::EscapeDataString((Join-Path $work 'caney-files-not there')))"
+        $dialog = Wait-Dialog 'main'
+        Check "$main`: folder: a start that is not there is no error" ([bool]$dialog)
+        if ($dialog) { Press $dialog $idCancel }
+        $line = Wait-Line '^main (picked|cancelled|refused|threw)'
+        Check "$main`: folder: cancelled" ($line -eq 'main cancelled' -and (Wait-NoDialog)) $line
+
+        Clear-Left
         $kept = Join-Path $work 'caney-files-kept.txt'
         New-TestFile $kept 'old'
         Send-Command "save main $suggested"
@@ -463,6 +513,9 @@ try {
         Send-Command 'open main one'
         $line = Wait-Line '^main (refused|opened|cancelled|threw)' 5
         Check "$main`: a second dialog for a window that has one is refused" ($line -eq 'main refused' -and @(Get-Dialogs).Count -eq 1) $line
+        Send-Command 'folder main'
+        $line = Wait-Line '^main (refused|picked|cancelled|threw)' 5
+        Check "$main`: and so is a folder dialog for it" ($line -eq 'main refused' -and @(Get-Dialogs).Count -eq 1) $line
         Send-Command "save second $suggested"
         $ofSecond = Wait-Dialog 'second'
         Check "$main`: two windows at once have a dialog each" ([bool]$ofMain -and [bool]$ofSecond -and @(Get-Dialogs).Count -eq 2 -and -not (Get-Window 'main').Enabled -and -not (Get-Window 'second').Enabled)
@@ -482,7 +535,7 @@ try {
         }
 
         foreach ($way in 'by the app', 'as from the taskbar') {
-            foreach ($kind in 'open second one', "save second $suggested") {
+            foreach ($kind in 'open second one', "save second $suggested", 'folder second') {
                 Clear-Left
                 $verb = $kind.Split(' ')[0]
                 if (-not (Get-Window 'second')) { $null = Open-Second }
@@ -492,7 +545,7 @@ try {
                     $script:mark = @(Read-Heard).Count
                     [void][CaneyFiles]::Post((Get-Window 'second').Handle, $wmClose, 0)
                 }
-                $line = Wait-Line '^second (saved|opened|cancelled|refused|threw)'
+                $line = Wait-Line '^second (saved|opened|picked|cancelled|refused|threw)'
                 $gone = Wait-NoDialog
                 Check "$main`: the window with its $verb dialog, closed $way`: cancelled, and nothing stays" ([bool]$dialog -and $line -eq 'second cancelled' -and $gone -and -not (Get-Window 'second')) "$line; dialogs left $(@(Get-Dialogs).Count)"
             }
@@ -517,7 +570,7 @@ try {
         $cycle = {
             param([int]$times)
             foreach ($at in 1..$times) {
-                Send-Command $(if ($at % 2) { 'open main many .txt' } else { "save main $suggested" })
+                Send-Command @('open main many .txt', "save main $suggested", 'folder main')[$at % 3]
                 $dialog = Wait-Dialog 'main'
                 if ($dialog) { Press $dialog $idCancel }
                 $null = Wait-Line '^main (cancelled|refused|threw)'
@@ -545,13 +598,14 @@ try {
 
         foreach ($end in @(
                 @('the app ends itself with a dialog of its main window open', 'main', { Send-Command 'end' }),
+                @('the app ends itself with a folder dialog open', 'main', { Send-Command 'end' }, 'folder main'),
                 @("the main window closed with the second window's dialog open", 'second', { [void][CaneyFiles]::Post((Get-Window 'main').Handle, $wmClose, 0) }),
                 @('the main window told to close with its own dialog open', 'main', { [void][CaneyFiles]::Post((Get-Window 'main').Handle, $wmClose, 0) }),
                 @('exit() with a dialog open', 'main', { Send-Command 'quit' }))) {
-            $what, $who, $do = $end
+            $what, $who, $do, $ask = $end
             Start-App $main
             $null = Open-Second
-            Send-Command "open $who one"
+            Send-Command $(if ($ask) { $ask } else { "open $who one" })
             $dialog = Wait-Dialog $who
             & $do
             $ended = $script:process.WaitForExit(20000)

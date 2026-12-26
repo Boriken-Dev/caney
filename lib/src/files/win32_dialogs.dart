@@ -1,13 +1,29 @@
 import '../windows/app_end.dart';
 import '../windows/app_life.dart';
 
-/// What a dialog is asked for: an open dialog for one file or several of [extensions] (none: any), or a save dialog suggesting [name].
-typedef DialogAsk = ({
-  bool save,
-  bool multiple,
-  List<String> extensions,
-  String? name,
-});
+/// What a dialog is asked for.
+sealed class DialogAsk {
+  const DialogAsk();
+}
+
+/// An open dialog for one file, or several when [multiple], of [extensions] (none: any).
+final class OpenAsk extends DialogAsk {
+  const OpenAsk({required this.multiple, this.extensions = const []});
+  final bool multiple;
+  final List<String> extensions;
+}
+
+/// A save dialog suggesting [name].
+final class SaveAsk extends DialogAsk {
+  const SaveAsk(this.name);
+  final String name;
+}
+
+/// A dialog that chooses a folder, opened at [start] when it is there.
+final class FolderAsk extends DialogAsk {
+  const FolderAsk(this.start);
+  final String? start;
+}
 
 /// How a dialog ended.
 sealed class DialogOutcome {
@@ -40,6 +56,7 @@ const fosForceFileSystem = 0x40;
 const fosAllowMultiSelect = 0x200;
 const fosPathMustExist = 0x800;
 const fosFileMustExist = 0x1000;
+const fosPickFolders = 0x20;
 
 /// One `IFileOpenDialog` or `IFileSaveDialog`, on the thread that made it.
 abstract interface class ComDialog {
@@ -48,6 +65,9 @@ abstract interface class ComDialog {
   /// The kinds of file to choose from, each a pattern list (`*.png;*.jpg`), the first one chosen.
   void setFilters(List<String> patterns);
   void setName(String name);
+
+  /// The folder it opens at; one that is not there is let be.
+  void setFolder(String path);
   void setDefaultExtension(String extension);
 
   /// Returns when the dialog is closed: the HRESULT.
@@ -95,7 +115,7 @@ DialogOutcome runDialog(DialogThreadCalls calls, DialogAsk ask, int owner) {
   if (initialized < 0) return failed('OleInitialize', initialized);
   try {
     if (gone()) return const DialogCancelled();
-    final (:dialog, :result) = calls.create(save: ask.save);
+    final (:dialog, :result) = calls.create(save: ask is SaveAsk);
     if (dialog == null) return failed('CoCreateInstance', result);
     try {
       return _run(calls, dialog, ask, gone, owner);
@@ -145,24 +165,33 @@ DialogOutcome _run(
   bool Function() gone,
   int owner,
 ) {
-  dialog.addOptions(
-    fosForceFileSystem |
-        fosNoChangeDir |
-        fosPathMustExist |
-        (ask.save ? fosOverwritePrompt : fosFileMustExist) |
-        (ask.multiple && !ask.save ? fosAllowMultiSelect : 0),
-  );
-  if (ask.name case final given?) {
-    final name = suggestedName(given);
-    // The default extension is what the dialog gives a name typed without one.
-    if (_extensionOf(name) case final extension?) {
-      dialog
-        ..setFilters(['*.$extension', '*.*'])
-        ..setDefaultExtension(extension);
-    }
-    dialog.setName(name);
-  } else if (ask.extensions.isNotEmpty) {
-    dialog.setFilters([ask.extensions.map((it) => '*.$it').join(';')]);
+  // Before anything is set too: the folder to start at may be on a share that answers nothing.
+  if (gone()) return const DialogCancelled();
+  const always = fosForceFileSystem | fosNoChangeDir | fosPathMustExist;
+  switch (ask) {
+    case SaveAsk():
+      final name = suggestedName(ask.name);
+      dialog.addOptions(always | fosOverwritePrompt);
+      // The default extension is what the dialog gives a name typed without one.
+      if (_extensionOf(name) case final extension?) {
+        dialog
+          ..setFilters(['*.$extension', '*.*'])
+          ..setDefaultExtension(extension);
+      }
+      dialog.setName(name);
+    case OpenAsk(:final multiple, :final extensions):
+      dialog.addOptions(
+        always | fosFileMustExist | (multiple ? fosAllowMultiSelect : 0),
+      );
+      if (extensions.isNotEmpty) {
+        dialog.setFilters([extensions.map((it) => '*.$it').join(';')]);
+      }
+    case FolderAsk(:final start):
+      dialog.addOptions(always | fosPickFolders);
+      // The shell reads no forward slash.
+      if (start != null && start.isNotEmpty) {
+        dialog.setFolder(start.replaceAll('/', r'\'));
+      }
   }
   if (gone()) return const DialogCancelled();
   final stop = calls.every(() {
@@ -179,8 +208,8 @@ DialogOutcome _run(
   }
   if (shown < 0) return _refused('Show', shown);
   final paths = dialog.results();
-  return paths == null || paths.isEmpty
-      ? const DialogRefused('the chosen files could not be read')
+  return paths == null || paths.isEmpty || paths.contains('')
+      ? const DialogRefused('what was chosen has no path')
       : DialogChosen([for (final path in paths) _whole(calls, path)]);
 }
 

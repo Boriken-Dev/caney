@@ -40,6 +40,28 @@ final class PickRefused extends PickAnswer {
   const PickRefused();
 }
 
+/// What [pickFolder] came back with.
+sealed class FolderAnswer {
+  const FolderAnswer();
+}
+
+/// The person chose the folder at [path].
+final class PickedFolder extends FolderAnswer {
+  const PickedFolder(this.path);
+
+  final String path;
+}
+
+/// The person closed the chooser without choosing.
+final class FolderCancelled extends FolderAnswer {
+  const FolderCancelled();
+}
+
+/// No folder's path can be had: a browser gives none, or the platform did not open a chooser.
+final class FolderRefused extends FolderAnswer {
+  const FolderRefused();
+}
+
 /// What [saveFile] came back with.
 sealed class SaveAnswer {
   const SaveAnswer();

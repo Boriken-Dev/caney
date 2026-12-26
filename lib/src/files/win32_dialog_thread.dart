@@ -15,13 +15,14 @@ import 'win32_files.dart'
         withMemory,
         withWide;
 
-// Windows' own open and save dialogs over dart:ffi, each on a thread of its own: an isolate with a single-threaded apartment.
+// Windows' own open, folder and save dialogs over dart:ffi, each on a thread of its own: an isolate with a single-threaded apartment.
 //
 // `Show` runs a message loop until the person answers. Called on the app's thread it would run inside an FFI call of the app's
 // isolate, where the engine can run no Dart of it: no timer, no frame, no other window's events, and a second dialog could not be
 // answered before the first. On a thread of its own the app goes on, and the dialog holds back its owner alone.
 
 final _ole32 = DynamicLibrary.open('ole32.dll');
+final _shell32 = DynamicLibrary.open('shell32.dll');
 final _user32 = DynamicLibrary.open('user32.dll');
 final _kernel32 = DynamicLibrary.open('kernel32.dll');
 
@@ -32,6 +33,12 @@ final _createInstance = _ole32
       Int32 Function(Pointer<Uint8>, _P, Uint32, Pointer<Uint8>, Pointer<_P>),
       int Function(Pointer<Uint8>, _P, int, Pointer<Uint8>, Pointer<_P>)
     >('CoCreateInstance');
+
+final _itemOfName = _shell32
+    .lookupFunction<
+      Int32 Function(Pointer<Uint16>, _P, Pointer<Uint8>, Pointer<_P>),
+      int Function(Pointer<Uint16>, _P, Pointer<Uint8>, Pointer<_P>)
+    >('SHCreateItemFromParsingName');
 
 final _createEvent = _kernel32
     .lookupFunction<
@@ -212,6 +219,18 @@ final class _Win32Dialog implements ComDialog {
   @override
   void setName(String name) =>
       withWide(name, (wide) => _withPointer(_dialog, 15, wide.cast()));
+
+  // `SetFolder` with the `IShellItem` of the path; a path that names nothing has none, and the dialog chooses where it opens.
+  @override
+  void setFolder(String path) => withWide(path, (wide) {
+    final item = _withGuid(
+      '43826D1E-E718-42EE-BC55-A1E261C37BFE',
+      (iid) => _object((out) => _itemOfName(wide, nullptr, iid, out)),
+    );
+    if (item == nullptr) return;
+    _withPointer(_dialog, 12, item);
+    _release(item);
+  });
 
   @override
   void setDefaultExtension(String extension) =>

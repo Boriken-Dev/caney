@@ -62,15 +62,21 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Not seen: pixels, a Mac with Metal, Apple silicon, a sandboxed app's security scope, Finder's own drag or copy, Safari's or
     another app's drag, the general pasteboard (the checks use their own), a person's hand on the mouse or the keyboard.
 
-## Open and save dialogs on Windows
+## Open, folder and save dialogs on Windows
 
 - **Measured on Windows** 11 (Arm64), a release build of `tool/desktop_test/app` on a desktop that is never shown, with
-  `tool/desktop_test/files.ps1 -Hidden`, which drives the dialogs by window messages: 39 cases with the runner's own window and 39 with a
+  `tool/desktop_test/files.ps1 -Hidden`, which drives the dialogs by window messages: 52 cases with the runner's own window and 52 with a
   main window made in Dart, all passed. One file and several with the filter asked for, the suggested name, the extension added, the
   question before writing over a file (no and yes), cancel and the close button, names outside ASCII, paths of about 370 characters, a
   network path (`\\localhost\C$`), a second dialog for one window refused, a dialog each for two windows answered out of order with both
   windows drawing, the asking window closed by the app and by `WM_CLOSE` (with the question about writing over open too), and the app
   ended with a dialog open (`exitApplication`, the main window closed with its own or another's dialog, `exit`): each ended with code 0.
+- **A folder** (`pickFolder`): the dialog opens at `start`, also one written with forward slashes and one of 342 characters, and one
+  that is not there opens the dialog as none does. A folder typed comes whole, with a name outside ASCII, of 342 characters and of a
+  network share.
+- **A path typed in the folder dialog** is gone into at the first press of its button and chosen at the next. For a network share the
+  box still held the typed path, and each further press went there again; with the box emptied the press chose the folder shown. Driven
+  by window messages: not tried by hand.
 - **The plug-in's dialogs** (`file_selector_windows` 0.9.3+6), same app, before these: with no window of the runner's, `pickFiles` and
   `saveFile` each ended the app with `0xC0000005`. With the runner's window a second window's dialog was owned by the main window, and
   while any dialog was open no window drew and Dart answered nothing.
@@ -82,7 +88,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   with the `\\?\` mark.
 - **What is held.** From the 6th dialog to the 26th, threads, GDI and USER objects and handles other than to processes ended at most
   10 above where they began.
-  Each showing leaves 7 to 9 handles to the program's own process; .NET's `OpenFileDialog` in a PowerShell of its own, on a hidden
+  Each showing of the open dialog leaves 7 to 9 handles to the program's own process; .NET's `OpenFileDialog` in a PowerShell of its own, on a hidden
   desktop, leaves 7 too. Whether that is Windows' dialog or an add-on to the shell on this computer is not known.
 - **`flutter test integration_test -d windows` with a runner that makes no window** (a throwaway app, on a desktop that is never
   shown) runs, clean-up included, and `FLUTTER_TEST` is not set in the app, so the dialogs are caney's. The engine still tells Dart of

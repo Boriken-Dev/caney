@@ -1,4 +1,4 @@
-// The open and save dialogs, driven from outside by commands. CANEY_DESKTOP_FILES names a folder: `commands.txt` there is read every
+// The open, folder and save dialogs, driven from outside by commands. CANEY_DESKTOP_FILES names a folder: `commands.txt` there is read every
 // 50 ms, a command a line, `heard.txt` gets the answers, and `paints.txt` how often each window has drawn (`files.ps1`).
 //
 //   window                  opens the second window: "window open"
@@ -6,6 +6,7 @@
 //                           `pickFiles` in the window WHO (`main`, `second`): "WHO asks", then "WHO opened PATH|PATH",
 //                           "WHO cancelled", "WHO refused" or "WHO threw ERROR"
 //   save WHO NAME           `saveFile` with NAME (percent-encoded): "WHO saved PATH" and the others
+//   folder WHO [START]      `pickFolder`, from START (percent-encoded): "WHO picked PATH" and the others
 //
 // An opened file is "PATH?SIZE?LENGTH", the last one of the bytes read back.
 //
@@ -75,7 +76,7 @@ Future<void> _command(List<String> words, void Function(String) say) async {
       );
       _second = opened;
       say(opened == null ? 'window refused' : 'window open');
-    case 'open' || 'save':
+    case 'open' || 'save' || 'folder':
       final who = rest.first;
       say('$who asks');
       try {
@@ -90,6 +91,16 @@ Future<void> _command(List<String> words, void Function(String) say) async {
               '$who opened ${[for (final file in files) '${file.path}?${file.size}?${(await file.readAsBytes()).length}'].join('|')}',
             PickCancelled() => '$who cancelled',
             PickRefused() => '$who refused',
+          });
+        } else if (command == 'folder') {
+          final answer = await pickFolder(
+            _contexts[who]!,
+            start: rest.length > 1 ? Uri.decodeComponent(rest[1]) : null,
+          );
+          say(switch (answer) {
+            PickedFolder(:final path) => '$who picked $path',
+            FolderCancelled() => '$who cancelled',
+            FolderRefused() => '$who refused',
           });
         } else {
           final answer = await saveFile(

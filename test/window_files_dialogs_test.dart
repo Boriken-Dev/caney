@@ -30,6 +30,9 @@ final class _Calls implements DialogThreadCalls, ComDialog {
   /// Run inside `show`, with the thread's timer running.
   void Function(_Calls calls)? whileShown;
 
+  /// Run inside `setFolder`, which the shell may take long over.
+  void Function(_Calls calls)? whileSet;
+
   /// Run inside `initialize` and `create`.
   void Function(_Calls calls)? whileInitialize, whileCreate;
   void Function()? _tick;
@@ -94,6 +97,15 @@ final class _Calls implements DialogThreadCalls, ComDialog {
   @override
   void setName(String value) => name = value;
 
+  String? folder;
+
+  @override
+  void setFolder(String path) {
+    folder = path;
+    log.add('folder');
+    whileSet?.call(this);
+  }
+
   @override
   void setDefaultExtension(String value) => extension = value;
 
@@ -121,10 +133,9 @@ final class _Calls implements DialogThreadCalls, ComDialog {
 }
 
 DialogAsk _open({bool multiple = true, List<String> extensions = const []}) =>
-    (save: false, multiple: multiple, extensions: extensions, name: null);
+    OpenAsk(multiple: multiple, extensions: extensions);
 
-DialogAsk _save(String name) =>
-    (save: true, multiple: false, extensions: const [], name: name);
+DialogAsk _save(String name) => SaveAsk(name);
 
 final class _Running implements RunningDialog {
   _Running(this.ask, this.owner, this.log);
@@ -194,6 +205,53 @@ final class _Host implements DialogHost {
 
 void main() {
   group('a dialog on its thread', () {
+    test('a folder: it chooses folders of the file system alone, opened where '
+        'it was asked to', () {
+      final calls = _Calls()..chosen = [r'C:\a\b'];
+      final outcome = runDialog(calls, const FolderAsk(r'C:\a'), 100);
+      expect((outcome as DialogChosen).paths, [r'C:\a\b']);
+      expect(
+        calls.options,
+        fosForceFileSystem | fosNoChangeDir | fosPathMustExist | fosPickFolders,
+      );
+      expect(calls.filters, isNull);
+      expect(calls.name, isNull);
+      expect(calls.extension, isNull);
+      expect(calls.folder, r'C:\a');
+      expect(calls.log, [
+        'initialize',
+        'create open',
+        'folder',
+        'timer',
+        'show',
+        'timer stopped',
+        'results',
+        'release',
+        'uninitialize',
+      ]);
+    });
+
+    test('a folder to start at may be written with forward slashes, and none '
+        'is asked for without one', () {
+      final slashes = _Calls();
+      runDialog(slashes, const FolderAsk('C:/a/b'), 100);
+      expect(slashes.folder, r'C:\a\b');
+      for (final start in [null, '']) {
+        final none = _Calls();
+        runDialog(none, FolderAsk(start), 100);
+        expect(none.folder, isNull);
+      }
+    });
+
+    test('what has no path in the file system is refused, not answered '
+        'empty', () {
+      final calls = _Calls()..chosen = [''];
+      expect(
+        runDialog(calls, const FolderAsk(null), 100),
+        isA<DialogRefused>(),
+      );
+    });
+
     test('a path the shell shortened comes back whole', () {
       final calls = _Calls()
         ..chosen = [r'C:\Temp\LONGFO~1\AFILE~1.TXT', r'\\host\s\LONGFO~1\b.txt']
@@ -409,15 +467,30 @@ void main() {
       expect(runDialog(dialog, _open(), 100), isA<DialogCancelled>());
     });
 
-    test('asked to close as it is made, it is not shown', () {
+    test('asked to close before it is set up, nothing is set on it: the folder '
+        'to start at may be on a share that answers nothing', () {
       for (final calls in [
         _Calls()..whileCreate = (calls) => calls.cancelled = true,
         _Calls()..whileCreate = (calls) => calls.window = false,
       ]) {
-        expect(runDialog(calls, _open(), 100), isA<DialogCancelled>());
+        expect(
+          runDialog(calls, const FolderAsk(r'\\gone\share'), 100),
+          isA<DialogCancelled>(),
+        );
+        expect(calls.folder, isNull);
         expect(calls.log, isNot(contains('show')));
+        expect(calls.options, 0);
         expect(calls.log, contains('release'));
       }
+    });
+
+    test('asked to close while it is set up, it is not shown', () {
+      final calls = _Calls()..whileSet = (calls) => calls.cancelled = true;
+      expect(
+        runDialog(calls, const FolderAsk(r'C:\a'), 100),
+        isA<DialogCancelled>(),
+      );
+      expect(calls.log, isNot(contains('show')));
     });
 
     test('while it is shown it closes when the app asks, or when its window '
@@ -693,6 +766,46 @@ void main() {
       host.windows = {View.of(context).viewId: 100};
     }
 
+    testWidgets('pickFolder: where it starts, and its three answers', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      await tester.runAsync(() async {
+        final picked = pickFolder(context, start: r'C:\a');
+        expect((host.dialogs.single.ask as FolderAsk).start, r'C:\a');
+        expect(host.dialogs.single.owner, 100);
+        host.dialogs.single.answer.complete(DialogChosen([work.path]));
+        expect((await picked as PickedFolder).path, work.path);
+        final cancelled = pickFolder(context);
+        expect((host.dialogs.last.ask as FolderAsk).start, isNull);
+        host.dialogs.last.answer.complete(const DialogCancelled());
+        expect(await cancelled, isA<FolderCancelled>());
+        final refused = pickFolder(context);
+        host.dialogs.last.answer.complete(const DialogRefused('no'));
+        expect(await refused, isA<FolderRefused>());
+      });
+    });
+
+    testWidgets('a window has one dialog at a time, of any of the three', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      await tester.runAsync(() async {
+        final files = pickFiles(context);
+        expect(await pickFolder(context), isA<FolderRefused>());
+        host.dialogs.single.answer.complete(const DialogCancelled());
+        await files;
+        final folder = pickFolder(context);
+        expect(await pickFiles(context), isA<PickRefused>());
+        expect(
+          await saveFile(context, name: 'a.txt', bytes: Uint8List(0)),
+          isA<SaveRefused>(),
+        );
+        host.dialogs.last.answer.complete(const DialogCancelled());
+        expect(await folder, isA<FolderCancelled>());
+      });
+    });
+
     testWidgets('pickFiles: the filter and how many, and the files chosen', (
       tester,
     ) async {
@@ -700,9 +813,9 @@ void main() {
       final file = File('${work.path}/Ñandú.txt')..writeAsStringSync('a note');
       await tester.runAsync(() async {
         final answer = pickFiles(context, accept: ['.PDF', 'text/plain']);
-        expect(host.dialogs.single.ask.multiple, isTrue);
-        expect(host.dialogs.single.ask.save, isFalse);
-        expect(host.dialogs.single.ask.extensions, ['pdf', 'txt']);
+        final ask = host.dialogs.single.ask as OpenAsk;
+        expect(ask.multiple, isTrue);
+        expect(ask.extensions, ['pdf', 'txt']);
         expect(host.dialogs.single.owner, 100);
         host.dialogs.single.answer.complete(DialogChosen([file.path]));
         final files = (await answer as PickedFiles).files;
@@ -718,7 +831,7 @@ void main() {
       await pumpContext(tester);
       await tester.runAsync(() async {
         final cancelled = pickFiles(context, multiple: false);
-        expect(host.dialogs.single.ask.multiple, isFalse);
+        expect((host.dialogs.single.ask as OpenAsk).multiple, isFalse);
         host.dialogs.single.answer.complete(const DialogCancelled());
         expect(await cancelled, isA<PickCancelled>());
         final refused = pickFiles(context);
@@ -739,8 +852,7 @@ void main() {
       );
       await tester.runAsync(() async {
         final saved = save();
-        expect(host.dialogs.single.ask.save, isTrue);
-        expect(host.dialogs.single.ask.name, 'report.txt');
+        expect((host.dialogs.single.ask as SaveAsk).name, 'report.txt');
         final target = '${work.path}/chosen.txt';
         host.dialogs.single.answer.complete(DialogChosen([target]));
         expect((await saved as Saved).path, target);

@@ -38,7 +38,7 @@
 ///
 /// A secret: [SecretText] shows and copies it, [copySecret] copies it for a while. See `secret.dart`.
 ///
-/// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
+/// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [pickFolder], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
 export 'command_line.dart';

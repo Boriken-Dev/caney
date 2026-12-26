@@ -258,6 +258,12 @@ Future<bool> openLinkWhenIn(BuildContext context, Future<Uri> address) async {
   }
 }
 
+// A browser gives no path of a folder.
+Future<FolderAnswer> pickFolderIn(
+  BuildContext context, {
+  required String? start,
+}) async => const FolderRefused();
+
 Future<SaveAnswer> saveFileIn(
   BuildContext context, {
   required String name,
