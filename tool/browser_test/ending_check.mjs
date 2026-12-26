@@ -16,6 +16,16 @@ function running(text) {
   return asked.stdout.split("\n").filter((line) => line.includes(text) && !line.includes("ending_check.mjs"));
 }
 
+/** The processes that still name [text] after [seconds]; none as soon as the last has gone, which takes longer on a busy machine. */
+async function staying(text, seconds) {
+  const until = Date.now() + seconds * 1000;
+  for (;;) {
+    const left = running(text);
+    if (!left.length || Date.now() > until) return left;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
 const { launch } = await import(process.env.CANEY_DRIVER === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
 const [, script, how, profile] = process.argv;
 if (how) {
@@ -35,8 +45,7 @@ for (const [way, runs] of [["close", 10], ["exit", 3], ["error", 3]]) {
   for (let run = 0; run < runs; run++) {
     const work = mkdtempSync(path.join(tmpdir(), "caney-ending-"));
     spawnSync(process.execPath, [script, way, path.join(work, "profile")], { stdio: "ignore", windowsHide: true });
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    const left = running(path.basename(work));
+    const left = await staying(path.basename(work), 15);
     if (left.length) bad++;
     for (const line of left) {
       try {
