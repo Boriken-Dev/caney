@@ -48,7 +48,8 @@ class ShellMenuItem {
   that has the focus; a screen reader has an action for it, `ShellWords.openMenu`. The list of a row's `ToolMenu` serves both. Put it around a `SideRow`, a tile or a card; a row of an
   `ItemTable` has `ItemTable.menu` instead. The child needs something that takes the focus, or the keys reach no menu. Presses, scrolling and drags of the child stay its own, and what in it
   answers the right button or a held finger itself keeps it: a `MenuArea` further in, a link, a tooltip, a `LongPressDraggable`, text that can be selected (in a browser with the browser's
-  menu). The browser's own menu stays away elsewhere in the area.
+  menu). The browser's own menu stays away elsewhere in the area. The action is on the child's own node for a screen reader, as with a `SideRow`; a child that is a node by itself, such as a
+  `TextButton`, leaves it on one more stop around it, which has no name: put a `Semantics(container: true, label: ...)` with the name inside the area, or use a `SideRow`.
 - The strip draws no line under itself: a panel's bar has one, and elsewhere it is the host's.
 - In a panel: `ShellPanel(header: (context, controls) => TabStrip(..., trailing: [controls]))`.
 
