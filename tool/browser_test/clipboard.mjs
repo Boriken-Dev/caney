@@ -5,8 +5,8 @@
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node clipboard.mjs
 //
 // `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`) instead of Chrome or Edge over the DevTools protocol (`cdp.mjs`).
-// It writes and reads the browser's clipboard. Run it on Linux with no display, where the browser has only its own: on another system a
-// browser may share the person's.
+// It writes and reads the browser's clipboard. Run it on Linux with no display, where a browser that turns out not to be headless has
+// nobody's to touch.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";

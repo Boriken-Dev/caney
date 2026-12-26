@@ -6,7 +6,7 @@
 # app's windows take typed text in two terminals, go full screen and back, asked by the app and by sway, hold sway's own keys and
 # the pointer, and are tiled and resized by sway. The person's displays, clipboard and session bus are never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|terminal|tiled|clipboard|notices|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|terminal|tiled|clipboard|hang|notices|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR] [--wm COMMAND]
 #
 # `--wm openbox` checks where windows open again under that X11 window manager too, which is not needed otherwise.
@@ -137,7 +137,10 @@ check() { # check NAME COMMAND...: PASS when the command succeeds within 3 secon
     [ -n "$app" ] && eu-stack -p "$app" >>"$appdir/failed-stacks.txt" 2>/dev/null
     {
       echo "== $name ($(date +%T), load $(cut -d' ' -f1 /proc/loadavg)${said:+, last answer: $said}${got:+, last paste: $got})"
+      echo "in use for sway: $(tree 2>/dev/null | jq -r '[recurse(.nodes[]?, .floating_nodes[]?) | select(.focused)][0].name' 2>/dev/null)"
       since 2>/dev/null | grep -v ' hover ' | tail -12
+      echo "-- with their times"
+      grep -v ' hover ' "$appdir/times.txt" 2>/dev/null | tail -12
       echo "-- source"
       source_said 2>/dev/null | tail -6
     } >>"$work/failures.txt"
@@ -289,7 +292,7 @@ start_app() { # start_app wayland|x11 [dart]: the app with its two windows; star
   local attempt
   for attempt in 1 2 3; do
     start_once "$@" && return 0
-    [ $attempt -lt 3 ] && engine_hang || return 1
+    engine_hang && [ $attempt -lt 3 ] || return 1
     say "$1 app: Flutter's engine hung as the app started, waiting for a buffer of Mesa's software drawing; started again"
     kill -9 "$app" 2>/dev/null
     wait "$app" 2>/dev/null
@@ -352,6 +355,7 @@ printf '%s\r\n' "file://elsewhere.example$files/one.txt" "https://example.com/on
 printf 'copy\n%s' "$(uri "$files/one.txt")" >"$files/copied"
 printf '%s' "$files/one.txt" >"$files/path.text"
 printf 'hello from elsewhere' >"$files/other.text"
+printf 'copied meanwhile' >"$files/meanwhile.text"
 printf 'just text' >"$files/alone.text"
 printf 'portal-key' >"$files/portal"
 # A 2x1 picture as PNG and as BMP.
@@ -655,9 +659,18 @@ clip() {
   return $ok
 }
 clip_said() { [ "$said" = "clip $1" ]; }
-use_app() { # clicks in the app, whose window then may take and read the clipboard on Wayland
+used=0
+use_app() { # clicks in the app and waits until it says that it may use the clipboard, which on Wayland it knows a while after sway
+  local since_click=$SECONDS
   click $(point "$m" outer 200 130)
   until_ok 3 focused "$main_title"
+  used=$((used + 1))
+  command "clip used $used"
+  until_ok 3 grep -qx "clip used $used" "$appdir/heard.txt" && return
+  # What every thread of the app does meanwhile, for whoever has to explain it.
+  { echo "== used $used ($(date +%T), load $(cut -d' ' -f1 /proc/loadavg))"; eu-stack -p "$app"; } >>"$appdir/slow-stacks.txt" 2>/dev/null
+  until_ok 15 grep -qx "clip used $used" "$appdir/heard.txt" && say "the app took $((SECONDS - since_click)) s to say that it is in use: slow-stacks.txt" ||
+    say "the app did not say in 18 s that it is in use: slow-stacks.txt"
 }
 # ask_paste TARGET: the source asks for TARGET as a program that pastes does; pasted SECONDS waits for what it got, in $got.
 got=
@@ -667,11 +680,14 @@ ask_paste() {
   source_at=$(wc -l <"$source_log")
   swaymsg "[title=\"^caney-source-$backend\$\"] focus" >/dev/null
   sleep 0.3
+  timed "asked for $1"
   echo "paste $1" >&"${source_fd[$backend]}"
 }
+timed() { echo "$(date +%T.%3N) -- $1" >>"$appdir/times.txt"; }
 pasted() {
   until_ok "$1" eval 'source_said | grep -qE "^(pasted|targets)"'
   got=$(source_said | grep -E '^(pasted|targets)' | tail -1)
+  timed "got ${got:-no answer yet}"
 }
 paste_of() { ask_paste "$1" && pasted "${2:-8}"; }
 got_text() { [ "$(cut -d' ' -f3,5 <<<"$got")" = "$(printf '%s' "$1" | wc -c) $(printf '%s' "$1" | sha1sum | cut -d' ' -f1)" ]; }
@@ -716,6 +732,75 @@ copies() {
   clip "copy caney fifth" copied
   paste_of UTF8_STRING
   check "$t copyText takes the place of contents for later" got_text fifth
+}
+
+# secrets NAME APP: a secret the app copies, which goes again, and what others copied after it, which stays.
+secrets() {
+  local t=$1
+  use_app
+  # Time for two pastes on a busy computer.
+  clip "secret hunter2 6000" secret
+  check "$t a secret is copied, to go again" clip_said "secret onTime"
+  paste_of TARGETS
+  check "$t ... it is marked as not to be kept" eval '[[ ",${got#targets }," = *,x-kde-passwordManagerHint,* ]]'
+  paste_of UTF8_STRING
+  check "$t ... another program pastes it" got_text hunter2
+  sleep 6.5
+  # Another target: GTK keeps on Wayland what it was given for the first.
+  paste_of text/plain
+  check "$t ... its time is up while that program is in use: nobody gets it any more" got_none
+  # So long that the app tries again seldom: it must do so as its window is in use.
+  sleep 8
+  use_app
+  sleep 1
+  paste_of TARGETS
+  check "$t ... and an empty copy has its place a second after the app is in use" eval '[[ "${got#targets }" = *x-caney-cleared* && "$got" != *UTF8_STRING* ]]'
+  say "$t a secret that is gone: $got"
+  use_app
+  clip "secret hunter2 2500" secret
+  paste_from "$2" UTF8_STRING="$files/other.text"
+  sleep 3
+  use_app
+  sleep 2
+  paste_of UTF8_STRING
+  check "$t what another program copied after a secret stays" got_text "hello from elsewhere"
+
+  # As one is fetched another window has the keyboard, which asks for a password: nothing is copied there, then something is.
+  use_app
+  clip "secret hunter2 20000 1500" "secret asked"
+  swaymsg "[title=\"^caney-source-$2\$\"] focus" >/dev/null
+  sleep 0.7
+  use_app
+  check "$t a secret that was asked for in another window is copied" wait_heard "clip secret onTime"
+  paste_of UTF8_STRING
+  check "$t ... another program pastes it" got_text hunter2
+  paste_from "$2" UTF8_STRING="$files/other.text"
+  use_app
+  clip "secret hunter2 2500 2500" "secret asked"
+  paste_from "$2" UTF8_STRING="$files/meanwhile.text"
+  use_app
+  check "$t a secret gives way to what was copied in that window" wait_heard "clip secret not copied"
+  paste_of UTF8_STRING
+  check "$t ... which stays" got_text "copied meanwhile"
+}
+
+# hangs NAME APP: a paste of contents for later while the app is stopped, in an app started for it, which stays (`--only hang`: that alone).
+hangs() {
+  local t=$1
+  start_app "$2" || { fail "$t both windows drawn again"; stop_app; return 1; }
+  know_views
+  use_app
+  clip "write text=ready html=later:500:x" wrote
+  check "$t contents for later are written" clip_said "wrote -"
+  # GTK tells the display server of the copy once the app's call has returned: by a later command's answer it has.
+  clip "used after" "used after"
+  kill -STOP "$app"
+  ask_paste text/html
+  sleep 3
+  check "$t the app hangs: a paste waits" eval '! source_said | grep -q "^pasted"'
+  kill -CONT "$app"
+  pasted 10
+  check "$t ... and gets them when the app goes on" got_text '<meta http-equiv="content-type" content="text/html; charset=utf-8">x'
 }
 
 # clipboards APP: the clipboard of every kind, between an app on APP and the source on the same display system.
@@ -771,6 +856,7 @@ print(hashlib.sha1(b"\x89PNG\r\n\x1a\n" + bytes(at % 251 for at in range(8, n)))
   check "$t ... and going back to the app tells of nobody else" eval '! since | grep -q "^clip news [^o]"'
 
   copies "$t"
+  secrets "$t" "$1"
   use_app
   clip "write text=ready picture=later:1500:$size" wrote
   check "$t the app copies a picture for later" clip_said "wrote -"
@@ -867,19 +953,7 @@ print(hashlib.sha1(b"\x89PNG\r\n\x1a\n" + bytes(at % 251 for at in range(8, n)))
   paste_of UTF8_STRING 35
   check "$t ... and its contents went with it" got_none
 
-  start_app "$1" || { fail "$t both windows drawn again"; stop_app; return; }
-  know_views
-  use_app
-  clip "write text=ready html=later:500:x" wrote
-  # GTK tells the display server of the copy once the app's call has returned.
-  sleep 0.5
-  kill -STOP "$app"
-  ask_paste text/html
-  sleep 3
-  check "$t the app hangs: a paste waits" eval '! source_said | grep -q "^pasted"'
-  kill -CONT "$app"
-  pasted 10
-  check "$t ... and gets them when the app goes on" got_text '<meta http-equiv="content-type" content="text/html; charset=utf-8">x'
+  hangs "$t" "$1" || return
   use_app
   clip "write html=later:6000:x" wrote
   ask_paste text/html
@@ -1099,7 +1173,7 @@ places_start() { # places_start BACKEND: the app, with the same store as before
     app=$!
     pids+=("$app")
     until_ok 30 eval '[ -n "$(places_rect main)" ] && [ -n "$(places_rect side)" ]' && sleep 1 && return 0
-    [ $attempt -lt 3 ] && engine_hang || return 1
+    engine_hang && [ $attempt -lt 3 ] || return 1
     say "places: Flutter's engine hung as the app started; started again"
     kill -9 "$app" 2>/dev/null
     wait "$app" 2>/dev/null
@@ -1709,6 +1783,10 @@ case_set tiled && tiled_parts
 
 for backend in $apps; do
   case_set clipboard && clipboards "$backend"
+  if [ "$only" = hang ]; then
+    hangs "$backend app, clipboard:" "$backend"
+    stop_app
+  fi
 done
 
 if case_set notices; then

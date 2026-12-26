@@ -36,8 +36,14 @@ int? get _secondView => _second == null
     : panels.keys.where((view) => view != _mainView).firstOrNull;
 
 // Not flushed to the disk: the driver reads what was written at once, and a busy disk would hold the app up.
-void _write(String line) =>
-    _heard.writeAsStringSync('$line\n', mode: FileMode.append);
+void _write(String line) {
+  _heard.writeAsStringSync('$line\n', mode: FileMode.append);
+  // The same with the time: for a failure under a check that takes a while.
+  File('${_heard.parent.path}/times.txt').writeAsStringSync(
+    '${DateTime.now().toString().substring(11, 23)} $line\n',
+    mode: FileMode.append,
+  );
+}
 
 void _say(List<WindowFile> files) {
   for (final file in files) {

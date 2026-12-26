@@ -9,6 +9,11 @@
 //                         "wrote KINDS-FETCHED-NOW", or "wrote refused", "wrote unavailable never=KINDS later=KINDS"
 //   copy engine|caney TEXT
 //                         text by Flutter's own `Clipboard.setData`, or by `copyText`: "copied true"
+//   secret TEXT MS [LATE]
+//                         by `copySecret`, to be cleared after MS: "secret onTime", or "secret not copied". With LATE it takes so long to
+//                         fetch, and "secret asked" is said first, once what was on the clipboard at the press has been read
+//   clear                 by `clearSecretCopy`: "cleared true"
+//   used N                "used N" as soon as the app may use the clipboard, on Wayland with a window in use; tried for 15 seconds
 //   hang MS               the app does nothing for so long, then "hung"
 //   quit [MS]             ends, after MS
 //
@@ -31,6 +36,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 BuildContext get _context => WidgetsBinding.instance.rootElement!;
+
+/// Whether the app may use the clipboard now. Of no kind: nothing is fetched for it.
+Future<bool> _mayUse() async =>
+    await readClipboard(_context, kinds: const {}) is! ClipboardRefused;
 
 String _names(Iterable<ClipKind> kinds) => kinds.isEmpty
     ? '-'
@@ -128,6 +137,30 @@ Future<void> clipboardCommand(
         say('copied true');
       } else {
         say('copied ${await copyText(_context, text)}');
+      }
+    case 'secret':
+      final answer = await copySecret(_context, () async {
+        if (words.length > 3) {
+          // Answered after what the copy itself asked before.
+          await readClipboard(_context, kinds: const {ClipKind.text});
+          say('secret asked');
+          await Future<void>.delayed(
+            Duration(milliseconds: int.parse(words[3])),
+          );
+        }
+        return Uri.decodeComponent(words[1]);
+      }, clearAfter: Duration(milliseconds: int.parse(words[2])));
+      say(
+        answer is SecretCopied
+            ? 'secret ${answer.clearing.name}'
+            : 'secret not copied',
+      );
+    case 'clear':
+      say('cleared ${await clearSecretCopy()}');
+    case 'used':
+      for (var tries = 0; tries < 300; tries++) {
+        if (await _mayUse()) return say('used ${words[1]}');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
       }
     case 'write':
       ClipValue<T>? of<T extends Object>(
