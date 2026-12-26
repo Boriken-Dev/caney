@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'id_rows.dart';
 import 'line_end.dart';
+import 'reach.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 import 'tool_button.dart';
@@ -465,9 +466,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       final shell = ShellLook.of(context);
       final selected = widget.selected?.contains(id) ?? false;
       final current = id == widget.current;
-      final ring =
-          focused &&
-          FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+      final ring = focused && marksFocus(context);
       final radius = BorderRadius.circular(cards ? look.controlRadius : 0);
       final below = widget.below?.call(context, row);
       final line = Border(bottom: BorderSide(color: look.border));
@@ -541,7 +540,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
             decoration: BoxDecoration(
               borderRadius: ring || cards ? radius : null,
               border: ring
-                  ? Border.all(color: look.accent, width: 2)
+                  ? Border.all(
+                      color: look.accent,
+                      width: ShellReach.of(context).ring,
+                    )
                   : cards
                   ? Border.all(color: look.border)
                   : below == null

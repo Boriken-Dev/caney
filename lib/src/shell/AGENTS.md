@@ -35,6 +35,28 @@ List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, n
 - A `ThemeExtension` must come from `package:material_ui/material_ui.dart`, as the `Theme` and `ColorScheme` do: one from
   `package:flutter/material.dart` is a different type that a `material_ui` theme does not hold, so `LookTokens.of` would not find it.
 
+## A screen across the room: `ShellReach`
+
+```dart
+enum Steering { pointer, arrows }     // arrows: a remote or a pad; four arrows, OK and Back, no pointer and no Tab
+class ShellReach {                    // equal by value
+  const ShellReach({Steering steering = Steering.pointer, EdgeInsets margin = EdgeInsets.zero, double text = 1, double ring = 2});
+  const ShellReach.television();      // arrows, margin 48 by 27, ring 4
+  static ShellReach of(BuildContext context);   // the default where nothing was said
+  ShellReach copyWith({Steering? steering, EdgeInsets? margin, double? text, double? ring});
+}
+class ShellReachScope extends StatelessWidget { const ShellReachScope({required ShellReach reach, required Widget child}); }
+```
+
+- The app says it once, above its `Navigator`, so that dialogs, sheets and menus have it too: `MaterialApp(builder: (context, child) => ShellReachScope(reach: ..., child: child!))`.
+  It decides that it is on a television (on Android the feature `android.software.leanback`); caney does not guess.
+  A window's own `builder` runs above that `MaterialApp`: a window needs a scope of its own.
+- With `Steering.arrows` the scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.
+  In a text field the arrows are the field's.
+- `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.
+  `text` multiplies the size the person chose in the system.
+- `ring` is the width of the ring around what has the focus, in every piece. With `Steering.arrows` it is drawn whatever was used last: a remote is all there is.
+
 ## Shell
 
 `package:caney/shell.dart` (also in `caney.dart`): the pieces a shell is built from, over data and callbacks. Each draws with `material_ui`, takes
@@ -98,7 +120,7 @@ class SectionRail extends StatefulWidget {
   it changes, by the least scroll that shows it whole; one in view does not move, and the first entry shows its heading too.
 - `badge` draws a count (`99+` above 99, nothing for 0) after the label, or on the icon's top end; the entry's semantics label adds `ShellWords.badge(count)`.
 - Keys: Up and Down move between entries, Home and End go to the first and last, Enter and Space choose. Tab stops only on the selected entry (the first
-  when none is). A focused entry has a 2 px ring in `LookTokens.accent` while the person uses a keyboard. Each entry is one semantics node: a button
+  when none is). A focused entry has a ring in `LookTokens.accent`, `ShellReach.ring` wide (2), while the person uses a keyboard. Each entry is one semantics node: a button
   with `selected`, its label (and the badge's words) read once, a tap, and focusable and focused as the keyboard's focus is, so a screen reader follows
   the arrow keys (in a browser the entry's element takes the page's focus). The phone bar's entries and the sign-in screen's method tabs are the same.
 - Right to left mirrors the rail: the icon is at the start, the badge at the end.

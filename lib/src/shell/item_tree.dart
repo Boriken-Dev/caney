@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'id_rows.dart';
+import 'reach.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 import 'side_pane.dart';
@@ -656,9 +657,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     required double most,
   }) {
     final selected = widget.selected == row.id;
-    final ring =
-        focused &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final ring = focused && marksFocus(context);
     final around = EdgeInsetsDirectional.only(
       // Deep items keep two thirds of the width for what they show.
       start: 4 + math.min((row.level - 1) * 16, most),
@@ -674,7 +673,10 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             border: ring
-                ? Border.all(color: LookTokens.of(context).accent, width: 2)
+                ? Border.all(
+                    color: LookTokens.of(context).accent,
+                    width: ShellReach.of(context).ring,
+                  )
                 : null,
           ),
           child: row.note == null

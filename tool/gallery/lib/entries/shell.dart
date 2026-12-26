@@ -60,6 +60,14 @@ const shellEntries = [
     size: Size(480, 200),
   ),
   GalleryEntry(
+    'reach',
+    'Across the room',
+    widgets: {'ShellReachScope'},
+    builder: reach,
+    size: Size(960, 540),
+    padded: false,
+  ),
+  GalleryEntry(
     'words',
     'Words of the app',
     widgets: {'ShellWordsScope'},
@@ -330,6 +338,13 @@ Widget keptAlive(BuildContext context) => Held(
       ),
     ],
   ),
+);
+//<
+
+//> reach
+Widget reach(BuildContext context) => const ShellReachScope(
+  reach: ShellReach.television(),
+  child: SafeArea(child: SampleRuns()),
 );
 //<
 

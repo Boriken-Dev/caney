@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'reach.dart';
 
-/// A 2 px ring in the accent colour around [child] while it, or anything in it, has the keyboard
-/// focus and the person is using a keyboard.
+/// A ring in the accent colour, [ShellReach.ring] wide, around [child] while it, or anything in it, has the
+/// keyboard focus and the person is using a keyboard or a remote.
 class FocusRing extends StatefulWidget {
   const FocusRing({super.key, required this.radius, required this.child});
 
@@ -19,9 +20,7 @@ class _FocusRingState extends State<FocusRing> {
 
   @override
   Widget build(BuildContext context) {
-    final ring =
-        _focused &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final ring = _focused && marksFocus(context);
     // It never takes the focus itself, so it says nothing of it to the semantics tree: the focusable
     // node inside reports its own.
     return Focus(
@@ -34,7 +33,10 @@ class _FocusRingState extends State<FocusRing> {
         decoration: BoxDecoration(
           borderRadius: widget.radius,
           border: ring
-              ? Border.all(color: LookTokens.of(context).accent, width: 2)
+              ? Border.all(
+                  color: LookTokens.of(context).accent,
+                  width: ShellReach.of(context).ring,
+                )
               : null,
         ),
         child: widget.child,

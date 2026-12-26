@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ShellReach` and `ShellReachScope`: an app says once that its screen is seen from across a room or steered with a remote, and the margin, the size of text and the ring around what has the focus follow it.
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
   looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. Two tabs of its page follow each other's settings. It writes over nothing.

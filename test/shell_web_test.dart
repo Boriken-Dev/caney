@@ -33,6 +33,7 @@ import 'shell/notices_test.dart' as notices;
 import 'shell/panel_held_test.dart' as panel_held;
 import 'shell/panels_test.dart' as panels;
 import 'shell/pointer_density_test.dart' as pointer_density;
+import 'shell/reach_test.dart' as reach;
 import 'shell/reserved_shortcuts_test.dart' as reserved_shortcuts;
 import 'shell/routes_test.dart' as routes;
 import 'shell/secret_text_test.dart' as secret_text;
@@ -76,6 +77,7 @@ void main() {
   group('panel_held', panel_held.main);
   group('panels', panels.main);
   group('pointer_density', pointer_density.main);
+  group('reach', reach.main);
   group('reserved_shortcuts', reserved_shortcuts.main);
   group('routes', routes.main);
   group('secret_text', secret_text.main);

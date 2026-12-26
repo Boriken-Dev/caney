@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../shell/focus_ring.dart';
+import '../shell/reach.dart';
 import 'plot_axis.dart';
 import 'plot_layout.dart';
 import 'plot_region.dart';
@@ -167,9 +168,7 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
 
   void _focusChanged(FocusNode node) => setState(() {
     if (!node.hasFocus || _drag != null) return;
-    if (FocusManager.instance.highlightMode != FocusHighlightMode.traditional) {
-      return;
-    }
+    if (!marksFocus(context)) return;
     if (!identical(node, _place)) {
       _show(_valueOf(_handleOf(node)));
     } else if (!_pointing) {
