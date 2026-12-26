@@ -73,7 +73,10 @@ void main() {
   }
 
   test('every widget of caney has a place in the gallery', () {
-    final all = widgetsOf(Directory.current.uri.resolve('lib/caney.dart'));
+    final all = {
+      for (final library in ['caney', 'terminal'])
+        ...widgetsOf(Directory.current.uri.resolve('lib/$library.dart')),
+    };
     // The search itself, so that a change of form does not leave it empty.
     expect(all, containsAll(['ShellFrame', 'ItemTable', 'AppWindowsScope']));
     expect(all.length, greaterThan(35));

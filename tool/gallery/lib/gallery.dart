@@ -8,6 +8,7 @@ import 'entries/messages.dart';
 import 'entries/plots.dart';
 import 'entries/shell.dart';
 import 'entries/sign_in.dart';
+import 'entries/terminal.dart';
 import 'entries/windows.dart';
 import 'entry.dart';
 
@@ -28,6 +29,12 @@ const List<GalleryGroup> galleryGroups = [
     entries: messageEntries,
   ),
   (id: 'plots', label: 'Plots', icon: Icons.show_chart, entries: plotEntries),
+  (
+    id: 'terminal',
+    label: 'Terminal',
+    icon: Icons.terminal,
+    entries: terminalEntries,
+  ),
   (
     id: 'sign_in',
     label: 'Sign in',
