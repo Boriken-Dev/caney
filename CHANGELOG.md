@@ -287,6 +287,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- caney names cabuya 75a62bcd: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.
 - For a pointer (`LookTokens.density`) `SidePane`, `SideRow`, the command palette and `ItemTable` are lower and their text is a step smaller: a pane's title is on a line as
   high as a panel's bar, a command is one line, a row of a table is 32 high. `ItemTable.minRowHeight` and `SidePane.titlePadding` are null for that, and a value given is kept.
 - For a pointer an entry of the rail is 35 high, a `SegmentedChoice(compact: true)` 28, and the title of a `ShellDialog` in `titleMedium`; for a finger they are as they were.
