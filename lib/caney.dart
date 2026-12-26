@@ -20,6 +20,8 @@
 /// Whether the person is there: [personHere] says how long nobody touched the computer and tells of a lock and a sleep, [WhenAway] calls the
 /// app as the person has left. See `person_here.dart`.
 ///
+/// An icon in the tray: [AppTray], for an app that lives on with no window. See `tray.dart`.
+///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
 /// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
@@ -64,5 +66,6 @@ export 'src/windows/view_backend.dart'
 export 'src/windows/window_fullscreen.dart';
 export 'src/windows/window_places.dart' show WindowPlaces;
 export 'src/windows/windows_host.dart';
+export 'tray.dart';
 export 'web.dart';
 export 'window_files.dart';

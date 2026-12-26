@@ -22,7 +22,7 @@ Future<void> Function()? appExitForTesting;
 /// How long a second Quit is taken for the first one pressed again, or a key held down, and not for a wish to end the app as it is.
 const lastWorkPatience = Duration(seconds: 5);
 
-/// What the parts of caney know of the app as one: its main window, and its end.
+/// What the parts of caney know of the app as one: its main window, its tray icon, and its end.
 final appLife = AppLife._();
 
 /// How near its end the app is.
@@ -59,6 +59,29 @@ final class AppLife with WidgetsBindingObserver {
   /// Keeps where the windows are.
   final placesKept = <Future<void> Function()>{};
 
+  /// Done last, once nothing else is left: the tray icon goes.
+  final leaving = <Future<void> Function()>{};
+
+  String? _token;
+  final _tokenAge = Stopwatch();
+
+  /// Keeps the activation token of a click outside the app's windows, for the window it is about to raise.
+  void clicked(String? token) {
+    _token = token;
+    _tokenAge
+      ..reset()
+      ..start();
+  }
+
+  /// The token of a click just made, once.
+  String? takeToken() {
+    final token = _tokenAge.elapsed < const Duration(seconds: 5)
+        ? _token
+        : null;
+    _token = null;
+    return token;
+  }
+
   /// What the app does last, once.
   Future<void> Function()? lastWork;
 
@@ -67,6 +90,9 @@ final class AppLife with WidgetsBindingObserver {
 
   // Ends the wait for a last work that has had its time.
   Completer<void>? _enough;
+
+  // Done with all but the exit.
+  late Completer<void> _ready;
   bool _worked = false;
 
   static final _round = Object();
@@ -111,29 +137,36 @@ final class AppLife with WidgetsBindingObserver {
   }
 
   /// The person signs out, or the computer goes off: nobody is asked any more, and nothing is waited for before the work begins.
-  void sessionEnds() {
+  /// Completes once all is done but the exit, for one that can hold the system up until then.
+  Future<void> sessionEnds() {
     switch (stage.value) {
       case LifeStage.on:
         _answer = Completer();
       case LifeStage.asking:
         break;
       case LifeStage.ending:
-        return unawaited(quit());
+        unawaited(quit());
+        return _ready.future;
     }
     appEnd.settleAtOnce();
     unawaited(_finish(atOnce: true));
+    return _ready.future;
   }
 
   Future<void> _finish({required bool atOnce}) async {
+    _ready = Completer();
     stage.value = LifeStage.ending;
     try {
       final work = _work();
       if (!atOnce) await work;
       await Future.wait([work, settle()]);
+      _ready.complete();
+      await leave();
       await exit();
       _answer.complete(true);
     } catch (error, stack) {
-      // The app goes on after all.
+      // The app goes on after all, and what may have taken its icon away does not bring it back.
+      if (reachable.value != null) reachable.value = false;
       stage.value = LifeStage.on;
       _answer.completeError(error, stack);
     }
@@ -216,6 +249,9 @@ final class AppLife with WidgetsBindingObserver {
     lastWork = null;
     _worked = false;
   }
+
+  /// The very last, for a second at most: the app ends after it.
+  Future<void> leave() => _all(leaving, const Duration(seconds: 1));
 
   /// What the app does at every end: 3 seconds at most.
   Future<void> settle() async {

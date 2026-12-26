@@ -80,10 +80,7 @@ final class MainKeeper implements MainWindowHandle {
       }
       _show.hide(view);
       _shown.value = false;
-    } else if (!_shown.value &&
-        (appLife.reachable.value == false || _patience == null)) {
-      _patience?.cancel();
-      _patience = null;
+    } else if (!_shown.value && _patience == null) {
       _showMinimized();
     }
   }
@@ -159,7 +156,7 @@ final class MainKeeper implements MainWindowHandle {
   Future<bool> raise({String? token}) async {
     if (_gone) return false;
     _taken();
-    final raised = _show.raise(view, token);
+    final raised = _show.raise(view, token ?? appLife.takeToken());
     _back();
     try {
       return await raised.timeout(

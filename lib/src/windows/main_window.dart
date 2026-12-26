@@ -7,8 +7,8 @@ enum MainClosing {
   /// The app ends, or [MainWindow.onClosed] runs.
   quits,
 
-  /// The window goes and the app lives on: only [quitApp] ends it, and the system itself (Cmd+Q, signing out). Where the person could not get
-  /// the app back without it the window is minimised, so that they find it again.
+  /// The window goes and the app lives on, with its tray icon: only [quitApp] ends it, and the system itself (Cmd+Q, signing out). Where there
+  /// is no tray icon the window is minimised, so that the person finds it again.
   hides,
 }
 
@@ -20,8 +20,8 @@ abstract interface class MainWindowHandle {
   /// Shows the window where it was, and as large.
   void show();
 
-  /// Takes the window away; nothing in it ends. Where the person could not get the app back
-  /// without it, it is minimised instead: everywhere, for now.
+  /// Takes the window away; nothing in it ends. Without a tray icon of the app's the window is
+  /// minimised instead.
   void hide();
 
   void minimize();
@@ -34,7 +34,7 @@ abstract interface class MainWindowHandle {
 
 /// Ends the app, as Cmd+Q does and the closing of a main window that [MainClosing.quits]: each `CloseGuard` is asked, a hidden window with one
 /// is raised for it, and each `AppLifecycleListener` after them; then [MainWindow.lastWork] is done, where the windows are is kept, the last work
-/// of caney's own is done and the app exits.
+/// of caney's own is done, the tray icon goes and the app exits.
 ///
 /// False when one of them refused, or a question is open already; the app goes on then. A second call meanwhile gets the answer of the first.
 /// On a page and on a phone it answers false and does nothing.

@@ -12,6 +12,7 @@ export 'src/files/test_files_io.dart'
     show TestDesktopFiles;
 export 'src/input/test_input.dart' show TestInput;
 export 'src/presence/test_person_here.dart' show TestPersonHere;
+export 'src/tray/test_tray.dart' show TestTray, TestTrayMenu;
 export 'src/windows/page_address.dart'
     show PageAddress, addressRouteInformationProvider;
 

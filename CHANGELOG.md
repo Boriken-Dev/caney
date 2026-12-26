@@ -25,8 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - With `Steering.arrows` the arrows go on past a plot and a terminal until OK takes hold of it; OK again, not Enter in a terminal, lets go.
 - With `Steering.arrows` a held OK opens the menu of a row of `ItemTable` and `ItemTree`; where a row has one, a short OK acts as the key comes up.
 - `create`: on Android the system draws no green frame of its own around the whole app when a key is pressed. In an app that is there already the line goes into its theme by hand (`lib/src/shell/ARROWS.md`).
+- An icon in the tray (`package:caney/tray.dart`): `AppTray` on Windows, Linux desktops with a tray and macOS, drawn by the app, with a menu that is made as it opens; `TestTray` for an app's tests. See
+  `lib/src/tray/AGENTS.md`.
 - An app that lives on with no window: `MainWindow.startShown` and `MainWindow.closing`, `AppWindows.main` with `hide`, `show` and `raise`, whose answer says whether the system let the window come to the
-  front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. The window is minimised for now, and not hidden: nothing brings the app back without it yet. See `lib/src/windows/LIFE.md`.
+  front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. Without an icon in the tray the window is minimised and never hidden. See `lib/src/windows/LIFE.md`.
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
   looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. Two tabs of its page follow each other's settings. It writes over nothing.

@@ -32,8 +32,8 @@ class MainWindow {
   /// Runs when the main window is closed; by default the app exits.
   final VoidCallback? onClosed;
 
-  /// False for a start that shows no window, not for a moment: as the person signs in, say. Where the person cannot get
-  /// the app back without it within 10 seconds (everywhere, for now) the window is minimised. [MainWindowHandle.show] and [MainWindowHandle.raise] show it.
+  /// False for a start that shows no window, not for a moment: as the person signs in, say. The app is in the tray
+  /// then (`AppTray`); where it has no icon there within 10 seconds the window is minimised. [MainWindowHandle.show] and [MainWindowHandle.raise] show it.
   final bool startShown;
 
   /// What the person's closing of the window does.

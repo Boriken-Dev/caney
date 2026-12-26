@@ -165,10 +165,16 @@ void main() {
       appLife.reachable.value = null;
       main = await start(tester, startShown: false);
       appLife.reachable.value = false;
-      expect(show.log, [
-        'hold',
-        'minimized',
-      ], reason: 'there is certainly none');
+      await tester.pump(const Duration(seconds: 7));
+      expect(show.log, ['hold'], reason: 'one may come yet');
+      expect(main.shown.value, isFalse);
+      appLife.reachable.value = true;
+      await tester.pump(reachPatience);
+      expect(show.log, ['hold']);
+      // From here on one that goes is one that went.
+      appLife.reachable.value = false;
+      expect(show.log, ['hold', 'minimized']);
+      expect(main.shown.value, isTrue);
     },
   );
 
@@ -726,6 +732,7 @@ void main() {
         ..whenShown(() => did.add('maximise'));
       minimized = true;
       appLife.reachable.value = false;
+      await tester.pump(reachPatience);
       main.changed();
       expect(did, isEmpty);
       minimized = false;
