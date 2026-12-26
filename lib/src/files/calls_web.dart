@@ -227,6 +227,10 @@ Future<bool> openLinkWhenIn(BuildContext context, Future<Uri> address) async {
     final uri = await address;
     if (windowGone || tab.closed) return false;
     checkLinkAddress(uri);
+    if (namesUser(uri)) {
+      tab.close();
+      return false;
+    }
     if (uri.scheme == 'mailto') {
       // A mail address is handed to the mail program, not shown in a tab.
       tab.close();

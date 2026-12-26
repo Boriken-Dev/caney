@@ -239,6 +239,16 @@ void main() {
     });
   });
 
+  testWidgets('an address with a user name in it is not opened', (
+    tester,
+  ) async {
+    await pumpContext(tester);
+    final address = Uri.parse('https://bank.example@elsewhere.test/');
+    expect(await openLink(context, address), isFalse);
+    expect(await openLinkWhen(context, Future.value(address)), isFalse);
+    expect(launcher.launched, isEmpty);
+  });
+
   group('openLinkWhen', () {
     testWidgets('opens the address once it comes', (tester) async {
       await pumpContext(tester);

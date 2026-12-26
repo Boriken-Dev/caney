@@ -171,7 +171,7 @@ Future<bool> openLinkWhenIn(BuildContext context, Future<Uri> address) async {
   // A desktop has no pop-up rule: the address is awaited and then opened.
   final uri = await address;
   checkLinkAddress(uri);
-  return _launch(uri);
+  return namesUser(uri) ? false : _launch(uri);
 }
 
 Future<SaveAnswer> saveFileIn(

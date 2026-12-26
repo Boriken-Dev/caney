@@ -14,6 +14,10 @@ void checkLinkAddress(Uri address) {
   }
 }
 
+/// Whether [address] has a user name or a password before its host: `https://bank.example@elsewhere.test` goes to `elsewhere.test`,
+/// and most people read the other.
+bool namesUser(Uri address) => address.userInfo.isNotEmpty;
+
 /// Throws an [ArgumentError] unless [name] is a file name and nothing that has a place in it: no folder, no drive, no stream.
 void checkFileName(String name) {
   final bad =

@@ -57,10 +57,12 @@ Future<bool> copyText(
 /// Opens [address] outside the app, in a new browser tab or the platform's handler, from the window [context] is drawn in.
 ///
 /// Returns true when it was asked for, and false when it was refused, so the caller shows the address: in a browser the click no
-/// longer counts. A browser answers the same whether or not a tab opened (it opens with `noopener`), so true does not say one was
-/// seen to open. Throws an [ArgumentError] for anything but an `http`, `https` or `mailto` address.
+/// longer counts; everywhere, [address] has a user name before its host, which hides where it goes (`https://bank.example@elsewhere.test`).
+/// A browser answers the same whether or not a tab opened (it opens with `noopener`), so true does not say one was seen to open.
+/// Throws an [ArgumentError] for anything but an `http`, `https` or `mailto` address.
 Future<bool> openLink(BuildContext context, Uri address) {
   checkLinkAddress(address);
+  if (namesUser(address)) return Future.value(false);
   return calls.openLinkIn(context, address);
 }
 
@@ -68,7 +70,7 @@ Future<bool> openLink(BuildContext context, Uri address) {
 ///
 /// In a browser an empty tab is opened in the click itself, with no way back to the app, and sent to the address when it comes. It
 /// is closed when [address] fails, whose error is thrown here, and when the person closed the window meanwhile. A tab the person
-/// closed gets nothing and the result is false. Without a click that counts, or where the browser refuses the tab, the result is false
+/// closed gets nothing and the result is false, and so it is for an address with a user name in it, as in [openLink]. Without a click that counts, or where the browser refuses the tab, the result is false
 /// at once and what [address] comes to is dropped, an error too. Throws an [ArgumentError] for an address that is not `http`, `https` or `mailto`.
 Future<bool> openLinkWhen(BuildContext context, Future<Uri> address) =>
     calls.openLinkWhenIn(context, address);

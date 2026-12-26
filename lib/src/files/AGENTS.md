@@ -84,7 +84,8 @@ final class TestDesktopFiles {
 - **`copyText`** answers whether the text is on the clipboard, where Flutter's `Clipboard.setData` awaited by nobody says nothing: on false,
   show the text to be selected. In a browser it is written through the clicked view's own window, and by that document's copy command where
   the clipboard is refused to a script (a page that is not on https).
-- **`openLink`** takes `http`, `https` and `mailto`; anything else is an `ArgumentError`, thrown by the call itself. In a browser it clicks, in the
+- **`openLink`** takes `http`, `https` and `mailto`; anything else is an `ArgumentError`, thrown by the call itself. An address with a user name before its host
+  (`https://bank.example@elsewhere.test`) is not opened, here and in `openLinkWhen`: `false`, so the person is shown where it goes. In a browser it clicks, in the
   view's document, a link with `target="_blank"` and `rel="noopener"` (a `mailto` link has no target). `true` means the click still counted and
   the tab was asked for; with `noopener` a browser answers the same whether it opened one or not, so nothing says it was seen to open.
 - **`openLinkWhen`** is for an address that comes after the click. In a browser it opens an empty tab in the click itself, cuts its `opener`, and

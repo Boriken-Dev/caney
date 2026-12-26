@@ -21,6 +21,33 @@ void main() {
       }
     });
 
+    test(
+      'a user name before the host is seen, and an @ after it is not one',
+      () {
+        for (final text in [
+          'https://bank.example@elsewhere.test/',
+          'https://bank.example:443@elsewhere.test/',
+          r'https://bank.example\@elsewhere.test/',
+          'https://bank.example%2F@elsewhere.test/',
+        ]) {
+          final address = Uri.parse(text);
+          // Either the name is seen, or the address goes to the host a person reads first.
+          expect(
+            namesUser(address) || address.host == 'bank.example',
+            isTrue,
+            reason: text,
+          );
+        }
+        for (final text in [
+          'https://example.test/@someone',
+          'https://example.test/?to=a@example.test',
+          'mailto:someone@example.test',
+        ]) {
+          expect(namesUser(Uri.parse(text)), isFalse, reason: text);
+        }
+      },
+    );
+
     test('nothing else, and no address without a scheme', () {
       for (final text in [
         'javascript:alert(1)',
