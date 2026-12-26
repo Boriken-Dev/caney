@@ -81,6 +81,82 @@ void main() {
     expect(find.byType(ShellDialog), findsNothing);
   });
 
+  testWidgets("a field's label at the top of the body is drawn whole", (
+    tester,
+  ) async {
+    setSize(tester, 1000, 800);
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        builder: (context) => _filters(
+          context,
+          body: const TextField(
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Name',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final label = tester.getRect(find.text('Name'));
+    final body = tester.getRect(
+      find
+          .ancestor(
+            of: find.byType(TextField),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first,
+    );
+    expect(label.top, greaterThanOrEqualTo(body.top));
+  });
+
+  testWidgets('a line shows where the body goes on', (tester) async {
+    setSize(tester, 1000, 600);
+    var rows = 2;
+    late StateSetter set;
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        builder: (context) => _filters(
+          context,
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              set = setState;
+              return Column(
+                children: [
+                  for (var i = 0; i < rows; i++)
+                    SizedBox(height: 50, child: Text('row $i')),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    ({bool above, bool below}) lines() => (
+      above: find.byKey(const ValueKey('more above')).evaluate().isNotEmpty,
+      below: find.byKey(const ValueKey('more below')).evaluate().isNotEmpty,
+    );
+    expect(lines(), (above: false, below: false));
+    set(() => rows = 30);
+    await tester.pumpAndSettle();
+    expect(lines(), (above: false, below: true));
+    await tester.drag(find.text('row 3'), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(lines(), (above: true, below: true));
+    await tester.drag(find.text('row 6'), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(lines(), (above: true, below: false));
+    set(() => rows = 1);
+    await tester.pumpAndSettle();
+    expect(lines(), (above: false, below: false));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('asks before it is dismissed, with the cause', (tester) async {
     setSize(tester, 400, 800);
     final causes = <ShellDismissal>[];

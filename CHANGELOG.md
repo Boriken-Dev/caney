@@ -310,6 +310,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the whole command finds it by `find.bySemanticsLabel`.
 - On a window so narrow that a panel has it whole, a `ShellFrame` no longer shows at start a panel remembered as open, nor keeps one that was beside the main view as the window narrows unless the person is in it:
   `ShellLayout.panelOpen` is false there, `togglePanel` opens it, and it is beside the main view again where there is room.
+- `ShellDialog` draws a line at the edge where its body goes on, and the label of a field at the top of the body is no longer cut.
 - The action of a notice is on the line of its text, and the actions of an `ItemTable`'s card at the end of its first line, where there is room; under it where there is not.
 - `ItemTable`: the ground of a selected row and the lines between rows reach the edges, as the header's does.
 - A `ToolButton` that is `selected` has a ground.

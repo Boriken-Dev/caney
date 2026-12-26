@@ -337,7 +337,13 @@ class ShellDialog extends StatelessWidget {
     final sheet = _Sheet.of(context);
     final look = LookTokens.of(context);
     final head = Padding(
-      padding: EdgeInsets.fromLTRB(20, sheet == null ? 20 : 4, 20, 12),
+      // A body that scrolls has the rest of the space above it in its own part, where a field's label reaches over its edge.
+      padding: EdgeInsets.fromLTRB(
+        20,
+        sheet == null ? 20 : 4,
+        20,
+        scrolls ? 4 : 12,
+      ),
       child: Row(
         children: [
           if (leading case final leading?) ...[
@@ -389,13 +395,16 @@ class ShellDialog extends StatelessWidget {
             ),
             Flexible(
               child: scrolls
-                  ? SingleChildScrollView(
-                      primary: false,
-                      padding: sides + const EdgeInsets.only(bottom: 16),
-                      child: DefaultTextStyle.merge(
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: look.text),
-                        child: body,
+                  ? _MoreLines(
+                      child: SingleChildScrollView(
+                        primary: false,
+                        padding:
+                            sides + const EdgeInsets.only(top: 8, bottom: 16),
+                        child: DefaultTextStyle.merge(
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: look.text),
+                          child: body,
+                        ),
                       ),
                     )
                   : body,
@@ -420,6 +429,59 @@ class ShellDialog extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// A line at the edge of what scrolls in [child] where it goes on past it.
+class _MoreLines extends StatefulWidget {
+  const _MoreLines({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_MoreLines> createState() => _MoreLinesState();
+}
+
+class _MoreLinesState extends State<_MoreLines> {
+  var _above = false, _below = false;
+
+  bool _see(ScrollMetrics now, int depth) {
+    if (depth != 0 || now.axis != Axis.vertical) return false;
+    final above = now.extentBefore > .5, below = now.extentAfter > .5;
+    if (above != _above || below != _below) {
+      setState(() {
+        _above = above;
+        _below = below;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = LookTokens.of(context).border;
+    Widget line(String key, {double? top, double? bottom}) => Positioned(
+      key: ValueKey(key),
+      left: 0,
+      right: 0,
+      top: top,
+      bottom: bottom,
+      height: 1,
+      child: IgnorePointer(child: ColoredBox(color: color)),
+    );
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (now) => _see(now.metrics, now.depth),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (now) => _see(now.metrics, now.depth),
+        child: Stack(
+          children: [
+            widget.child,
+            if (_above) line('more above', top: 0),
+            if (_below) line('more below', bottom: 0),
+          ],
+        ),
+      ),
     );
   }
 }
