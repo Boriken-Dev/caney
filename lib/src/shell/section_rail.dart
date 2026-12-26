@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'count_pill.dart';
 import 'focus_ring.dart';
+import 'reach.dart';
 import 'reveal.dart';
 import 'section.dart';
 import 'shell_look.dart';
@@ -159,6 +160,10 @@ class _SectionRailState extends State<SectionRail> {
         ? order.length - 1
         : null;
     if (to == null) return KeyEventResult.ignored;
+    // Past an end is the rail's foot, or a bar.
+    if (to == at && event is KeyDownEvent && byArrows(context)) {
+      return KeyEventResult.ignored;
+    }
     _nodes[order[to]]!.requestFocus();
     _show(order[to]);
     return KeyEventResult.handled;

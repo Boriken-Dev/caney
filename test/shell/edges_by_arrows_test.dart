@@ -66,7 +66,9 @@ Widget _app({
   Steering steering = Steering.arrows,
   String? chosen = 'run 30',
   Widget? head,
+  Widget? foot,
   TextDirection direction = TextDirection.ltr,
+  ShellLayout? layout,
 }) => MaterialApp(
   builder: (context, child) => Directionality(
     textDirection: direction,
@@ -76,9 +78,13 @@ Widget _app({
     ),
   ),
   home: ShellFrame(
-    layout: ShellLayout(),
+    layout: layout ?? ShellLayout(),
     topBar: SizedBox(height: 48, child: Row(children: [_button('search')])),
     railHead: head,
+    railFoot: foot,
+    statusBar: foot == null
+        ? null
+        : SizedBox(height: 40, child: Row(children: [_button('status')])),
     sections: [
       AppSection(
         id: 'runs',
@@ -150,6 +156,84 @@ void main() {
     expect(find.text('run 30').hitTestable(), findsOneWidget);
     await _press(tester, [_down, LogicalKeyboardKey.select]);
     expect(find.text('stop run 31'), findsOneWidget);
+  });
+
+  group('a rail of icons', () {
+    Future<void> television(WidgetTester tester, Widget app) async {
+      setSize(tester, 960, 540);
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+    }
+
+    Finder label(String name) => find.descendant(
+      of: find.byType(SectionRail),
+      matching: find.text(name),
+    );
+    double rail(WidgetTester tester) =>
+        tester.getSize(find.byType(SectionRail)).width;
+
+    for (final direction in TextDirection.values) {
+      testWidgets('says its names while the keys are in it, over the section: '
+          '${direction.name}', (tester) async {
+        final (toEnd, toStart) = direction == TextDirection.ltr
+            ? (_right, _left)
+            : (_left, _right);
+        await television(tester, _app(chosen: null, direction: direction));
+        final section = tester.getRect(find.byType(_Runs));
+        expect(label('Runs'), findsNothing);
+        await _press(tester, [toEnd, toStart]);
+        expect(_where(tester), 'rail runs');
+        expect(rail(tester), 226);
+        expect(label('About').hitTestable(), findsOneWidget);
+        expect(tester.getRect(find.byType(_Runs)), section);
+        await _press(tester, [_down, LogicalKeyboardKey.select]);
+        expect(_where(tester), 'rail about');
+        await _press(tester, [toEnd]);
+        expect(_where(tester), 'one');
+        expect((rail(tester), label('Runs').evaluate().length), (56, 0));
+      });
+    }
+
+    testWidgets('is left up and down by its own ends, not into the section '
+        'it lies over', (tester) async {
+      await television(tester, _app(chosen: 'run 3', foot: _button('foot')));
+      // Beside the table are the foot of the rail, and the bar under both, which only touches its corner.
+      await _press(tester, [_down, _left]);
+      expect((_where(tester), rail(tester)), ('foot', 226));
+      await _press(tester, [_down]);
+      expect(_where(tester), 'status');
+      await _press(tester, [_up]);
+      expect(_where(tester), 'foot');
+      await _press(tester, [_up]);
+      expect(_where(tester), 'rail runs');
+      await _press(tester, [_down]);
+      expect(_where(tester), 'rail about');
+      await _press(tester, [_down]);
+      expect(_where(tester), 'foot');
+      await _press(tester, [_up, _up, _up]);
+      expect(_where(tester), 'search');
+    });
+
+    testWidgets('that the person folded stays folded', (tester) async {
+      final layout = ShellLayout()..setRailLabelled(false);
+      await television(tester, _app(chosen: null, layout: layout));
+      await _press(tester, [_right, _left]);
+      expect((_where(tester), rail(tester)), ('rail runs', 56));
+    });
+
+    testWidgets('stays as it is with a pointer', (tester) async {
+      await television(tester, _app(steering: Steering.pointer));
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byType(SectionRail),
+            matching: find.byIcon(Icons.list),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pumpAndSettle();
+      expect((_where(tester), rail(tester)), ('rail runs', 56));
+    });
   });
 
   testWidgets('with nothing chosen the first arrow comes to the first thing of '
@@ -293,6 +377,43 @@ void main() {
     await tester.pumpAndSettle();
     await _press(tester, [_down]);
     expect(_where(tester), 'stop run 3');
+  });
+
+  testWidgets('with a pointer the frame builds nothing as the keys come into '
+      'the rail', (tester) async {
+    var builds = 0;
+    setSize(tester, 1200, 700);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShellFrame(
+          layout: ShellLayout(),
+          sections: [
+            for (final id in ['a', 'b'])
+              AppSection(
+                id: id,
+                label: id,
+                icon: Icons.list,
+                side: (_) {
+                  builds++;
+                  return const SizedBox();
+                },
+                main: (_) => _button('in $id'),
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final before = builds;
+    for (var i = 0; i < 5; i++) {
+      Focus.of(tester.element(find.text('in a'))).requestFocus();
+      await tester.pump();
+      FocusManager.instance.rootScope.descendants
+          .firstWhere((node) => node.debugLabel == 'section b')
+          .requestFocus();
+      await tester.pump();
+    }
+    expect(builds, before);
   });
 
   testWidgets('with a pointer an arrow at the end of a list goes nowhere', (

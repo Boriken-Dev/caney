@@ -56,6 +56,8 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
   of a keyboard, begins to type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is
   closed the field is as it was. A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed. In a browser the page's own field has
   the focus as soon as the app's has it, and whether a keyboard comes is the browser's.
+- With `Steering.arrows` the rail of icons alone opens to its labels while the keys are in it, over the section, whose width does not change. One the person folded (`railLabelled` false) stays
+  as it is, and so does one with names under its icons (`railNames`).
 - With `Steering.arrows` the parts of a `ShellFrame` are left at their edges. The first arrow, while nothing has the focus, comes to the section: to the row that is chosen (`ItemTable.current`,
   `ItemTree.selected`), else to the first thing in it. The arrow to a line's end goes from the rail into the section, where it was left, and in a `ListDetail` from the list to the detail beside it;
   the one to its start goes back to the row, then to what of the rail is beside it. Up from a section comes to what is over it. A held arrow stays within its part, and where nothing lies that way

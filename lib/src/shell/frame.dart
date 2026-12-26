@@ -20,6 +20,7 @@ import 'moved.dart';
 import 'notice_place.dart';
 import 'notices.dart';
 import 'panels.dart';
+import 'reach.dart';
 import 'section.dart';
 import 'section_rail.dart';
 import 'shell_look.dart';
@@ -392,6 +393,7 @@ class _ShellFrameState extends State<ShellFrame>
     _ownNotices?.dispose();
     _changes.dispose();
     _keys?.frames.remove(this);
+    _inRail.dispose();
     FocusManager.instance.removeListener(_focusMoved);
     _rootNode.dispose();
     super.dispose();
@@ -1007,9 +1009,31 @@ class _ShellFrameState extends State<ShellFrame>
     }
   }
 
-  /// Off the rail's end, unless more of the rail lies there.
+  /// Off the rail's end, unless more of the rail lies there. Up and down stay in the rail, then go to the bars: a rail that
+  /// opened lies over the section.
   bool _offRail(TraversalDirection direction) {
-    if (_covered || alongOf(context, direction) != 1) return false;
+    if (_covered) return false;
+    if (direction == TraversalDirection.up ||
+        direction == TraversalDirection.down) {
+      final from = FocusManager.instance.primaryFocus!;
+      final work = _under(_workKey).toSet();
+      final to =
+          nearestTo(
+            from.rect,
+            _under(_railKey).where((node) => node != from),
+            direction,
+          ) ??
+          nearestTo(
+            from.rect,
+            _rootNode.traversalDescendants.where(
+              (node) => node != from && !work.contains(node),
+            ),
+            direction,
+          );
+      to?.requestFocus();
+      return to != null;
+    }
+    if (alongOf(context, direction) != 1) return false;
     final from = FocusManager.instance.primaryFocus!.rect;
     final more = _under(_railKey).any((node) {
       final at = node.rect;
@@ -1020,6 +1044,17 @@ class _ShellFrameState extends State<ShellFrame>
     });
     return !more && _enter();
   }
+
+  /// The keys are in the rail.
+  final _inRail = ValueNotifier(false);
+
+  /// Whether the rail of icons says its names while the keys are in it, over the section, which stays as wide as it is. Not one
+  /// the person folded.
+  bool _railOpens(BuildContext context) =>
+      _form == ShellForm.iconRail &&
+      !widget.railNames &&
+      _layout.railLabelled == null &&
+      ShellReach.of(context).steering == Steering.arrows;
 
   bool _outOf(TraversalDirection direction) =>
       !_covered && _keys!.goOut(direction, within: _rootNode);
@@ -1473,26 +1508,40 @@ class _ShellFrameState extends State<ShellFrame>
     final tokens = LookTokens.of(context);
     final beside = form == ShellForm.iconRail || form == ShellForm.labelledRail;
     final railShown = _hasRail && beside;
+    final opens = railShown && _railOpens(context);
+    Widget rail({required bool labelled}) => _region(
+      2,
+      SafeArea(
+        left: false,
+        right: false,
+        child: ArrowEdge(
+          key: _railKey,
+          before: _offRail,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: (has) => _inRail.value = has,
+            child: _rail(labelled: labelled),
+          ),
+        ),
+      ),
+    );
+    final divider = VerticalDivider(
+      width: 1,
+      thickness: 1,
+      color: tokens.border,
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (railShown) ...[
-              _region(
-                2,
-                SafeArea(
-                  left: false,
-                  right: false,
-                  child: ArrowEdge(
-                    key: _railKey,
-                    before: _offRail,
-                    child: _rail(labelled: form == ShellForm.labelledRail),
-                  ),
-                ),
-              ),
-              VerticalDivider(width: 1, thickness: 1, color: tokens.border),
+            if (opens)
+              SizedBox(width: ShellLook.of(context).iconRailWidth + 1)
+            else if (railShown) ...[
+              rail(labelled: form == ShellForm.labelledRail),
+              divider,
             ],
             Expanded(
               child: SizeChangedLayoutNotifier(
@@ -1504,6 +1553,22 @@ class _ShellFrameState extends State<ShellFrame>
             ),
           ],
         ),
+        if (opens)
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ValueListenableBuilder(
+                  valueListenable: _inRail,
+                  builder: (_, inRail, _) => rail(labelled: inRail),
+                ),
+                divider,
+              ],
+            ),
+          ),
         if (!_bottomBeside) _noticeView(),
       ],
     );
