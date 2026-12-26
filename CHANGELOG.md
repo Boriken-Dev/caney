@@ -393,6 +393,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - With a menu open (`ToolMenu`, `MenuArea`, a tab's or a row's, `SegmentedChoice`'s list) the system's Back left the app or did what it does with none open; it now closes the menu. In an app started by `WindowsHost.run` none of the app's `PopScope`s is told of that Back. The app's own `Navigator.maybePop()` closes an open menu first as well; `pop()` always leaves.
 - A `TestPersonHere` made in a test's `setUp` told its events to nobody.
 - On Windows the closing of a main window made in Dart ended an app that goes on after it (`MainWindow.onClosed`) where that window was the only one of the process, which differs from computer to computer.
+- On Windows `pickFiles` and `saveFile` ended an app whose runner makes no window, and gave every dialog to the main window. They are caney's own dialogs now, over the window that asks, which alone is held back while
+  the app goes on; a window has one at a time, and a dialog is cancelled with its window and with the app.
 - On Windows an app on the stock runner that ended by a call (`exitApplication`, or the closing of a main window made in Dart) crashed as it ended, with one window or more: no `onClosed` of an open window ran, and a secret of
   `copySecret` could stay on the clipboard. The secret is cleared at such an end of an app with no window of the runner's too.
 - On Windows a click on a notice left the app's window behind the other programs' windows when Windows refused it the foreground: only its taskbar button flashed. The window is over them now, without the keyboard, unless the person

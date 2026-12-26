@@ -62,6 +62,37 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Not seen: pixels, a Mac with Metal, Apple silicon, a sandboxed app's security scope, Finder's own drag or copy, Safari's or
     another app's drag, the general pasteboard (the checks use their own), a person's hand on the mouse or the keyboard.
 
+## Open and save dialogs on Windows
+
+- **Measured on Windows** 11 (Arm64), a release build of `tool/desktop_test/app` on a desktop that is never shown, with
+  `tool/desktop_test/files.ps1 -Hidden`, which drives the dialogs by window messages: 39 cases with the runner's own window and 39 with a
+  main window made in Dart, all passed. One file and several with the filter asked for, the suggested name, the extension added, the
+  question before writing over a file (no and yes), cancel and the close button, names outside ASCII, paths of about 370 characters, a
+  network path (`\\localhost\C$`), a second dialog for one window refused, a dialog each for two windows answered out of order with both
+  windows drawing, the asking window closed by the app and by `WM_CLOSE` (with the question about writing over open too), and the app
+  ended with a dialog open (`exitApplication`, the main window closed with its own or another's dialog, `exit`): each ended with code 0.
+- **The plug-in's dialogs** (`file_selector_windows` 0.9.3+6), same app, before these: with no window of the runner's, `pickFiles` and
+  `saveFile` each ended the app with `0xC0000005`. With the runner's window a second window's dialog was owned by the main window, and
+  while any dialog was open no window drew and Dart answered nothing.
+- **A thread of its own.** A modal box shown by an FFI call on the app's thread (`MessageBoxW`) stopped every window's drawing and all
+  Dart until it closed, and a second one waited for the first.
+- **Closing from inside.** `IFileDialog::Close` called from a timer of the dialog's thread answers `S_OK` and the dialog stays; a
+  `WM_COMMAND` with `IDCANCEL` posted to its window closes it.
+- **Long paths.** For a path over 260 characters the shell answers an open dialog with short names (`CANEY-~1.TXT`) and a save dialog
+  with the `\\?\` mark.
+- **What is held.** From the 6th dialog to the 26th, threads, GDI and USER objects and handles other than to processes ended at most
+  10 above where they began.
+  Each showing leaves 7 to 9 handles to the program's own process; .NET's `OpenFileDialog` in a PowerShell of its own, on a hidden
+  desktop, leaves 7 too. Whether that is Windows' dialog or an add-on to the shell on this computer is not known.
+- **`flutter test integration_test -d windows` with a runner that makes no window** (a throwaway app, on a desktop that is never
+  shown) runs, clean-up included, and `FLUTTER_TEST` is not set in the app, so the dialogs are caney's. The engine still tells Dart of
+  an implicit view, 0 by 0 and with no window: `pumpWidget` as usual builds there and `find` finds, but a `tap` changes nothing, and
+  `pickFiles` answers `PickRefused`. A test that starts the app (its `main`, with `WindowsHost.run(mainWindow:)`) and then pumps taps
+  in the window it opens; `pumpWidget(View(view: thatView, child: …), wrapWithView: false)` draws in that window. Clean-up does not
+  close the window: each later call of `main` adds one.
+- **Not measured:** a dialog on a screen and a person's hand on it (`files.ps1` without `-Hidden` shows them there, and sends no input),
+  x86-64 Windows, Windows 10, a hot restart with a dialog open, a share that does not answer, a screen of another scale.
+
 ## The clipboard of every kind
 
 - **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build), `check_linux.sh --only clipboard`: 135 checks a run over Wayland and X11 (Xwayland), 2 runs, none failed. Another GTK program

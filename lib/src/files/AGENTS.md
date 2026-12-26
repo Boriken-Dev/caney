@@ -101,15 +101,34 @@ final class TestDesktopFiles {
 - **`saveFile`** takes a file name and nothing with a place in it: an empty name, `.`, `..`, a `/`, a `\`, a `:` or a control character is an
   `ArgumentError`, on every platform. In a browser the bytes are downloaded through a link with `download` in the view's document;
   `Saved.path` is null because a browser says neither where nor whether the person kept it (`SaveRefused` when the document has no body).
-- **Desktop.** `pickFiles` and `saveFile` are `file_selector` (1.0.0 and later), `openLink` and `openLinkWhen` are `url_launcher` (6.2.0 and
-  later; 6.3.3 with web 2.4.3, windows 3.1.6, macos 3.2.6, linux 3.2.3 and platform interface 2.3.2 is accepted). A `WindowFile` has its `path` and
+- **Desktop.** `pickFiles` and `saveFile` are `file_selector` (1.0.0 and later) on macOS and Linux and caney's own on Windows (below),
+  `openLink` and `openLinkWhen` are `url_launcher` (6.2.0 and later; 6.3.3 with web 2.4.3, windows 3.1.6, macos 3.2.6, linux 3.2.3 and
+  platform interface 2.3.2 is accepted). A `WindowFile` has its `path` and
   its `size` is read from the file system when the object is made; its `name` is the path's last part (a folder's too, never empty; a backslash separates on Windows only); `mimeType` is null. `accept` is one type group: `.pdf` an extension, a
   `type/subtype` or a wildcard (`image/*`, `audio/*`, `video/*`, `text/*`) itself with the extensions caney knows for it. Windows' dialog filters by
   extension alone, so there one media type caney knows no extension for means no filter: a file asked for is never hidden. Without `folder`, `saveFile` asks (`SaveCancelled` when the person closes the dialog, `SaveRefused` on a
   platform with no save dialog) and writes where the person chose. With `folder` it saves there without asking, makes the folder if it is not
   there, and never writes over a file that is there: the new one is `name (2).ext`, `name (3).ext`, taken with an exclusive create so that two
   saves at once do not meet; `Saved.path` is where it went. A failed write throws a `FileSystemException`. `openLinkWhen` awaits the address and
-  then opens it; a desktop has no pop-up rule. The dialog's owner window and the program that opens an address are the platform's choice.
+  then opens it; a desktop has no pop-up rule. The program that opens an address is the platform's choice, and off Windows so is the
+  dialog's owner window.
+- **Dialogs on Windows.** `IFileOpenDialog` and `IFileSaveDialog` over `dart:ffi`, no plug-in and no native code, so they work in an app
+  whose runner makes no window (`file_selector`'s Windows plug-in ends such an app).
+  - The dialog belongs to the window of the `context` that asked, and holds back that window alone. Each dialog runs on a thread of its
+    own, so Dart goes on, and the app's windows draw and answer while it is open.
+  - A window has one dialog at a time: a second ask is `PickRefused` or `SaveRefused` at once. Windows have one each, answered in any order.
+  - `PickCancelled` or `SaveCancelled`: the person closed it, or its window or the app went. The dialog is off the screen before its window
+    is destroyed. One that does not close in 3 seconds (a share that does not answer) is not waited for any longer.
+  - `PickRefused` or `SaveRefused` otherwise: no window to ask over (the `context` is no longer mounted, or its view has no window: in an app
+    whose runner makes none, the engine's implicit view), or Windows gave no dialog or no path; `debugPrint` says which
+    (`caney: no file dialog (…)`).
+  - Paths come whole: longer than 260 characters too (with no `\\?\` mark and no short `NAME~1` parts), with names outside ASCII, and
+    of a network share by its `\\host\share` address.
+  - An open dialog names files that are there; `accept` filters by extension as above. A save dialog asks before it writes over a file,
+    gives a name typed without an extension that of `name`, and offers that extension or all files; with a `name` that has no extension
+    there is no filter and none is added. The app's current directory is not changed.
+  - Under `flutter test` (`FLUTTER_TEST` set) the dialogs are `file_selector`'s, so a test's own `FileSelectorPlatform` answers. In an app
+    run by `flutter test integration_test` they are caney's.
 - **Drops on Windows.** Dart over `dart:ffi`, no plug-in and no native code: each window that has a `FileDropArea` gets one `IDropTarget`
   (`OleInitialize`, `RegisterDragDrop`) on its top-level window, whoever asks; OLE finds it from the view's `FLUTTERVIEW` under the pointer
   through its parent. It goes (`RevokeDragDrop`) with the last area of the window, and as the window is destroyed: a `WH_CALLWNDPROC` hook of
