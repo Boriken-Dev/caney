@@ -92,9 +92,8 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   - With `wrap`, Windows asks for the runner's window only when it is the last one open: an app that keeps others open beside it makes its main window with `run(mainWindow:)`.
   - Measured on Windows 11 (Arm64) with `tool/desktop_test/close.ps1`: WM_CLOSE posted to a second window and to the main one, the runner's and one made in Dart: 7 points each. On Linux only that a window nothing guards closes (`check_linux.sh --only places`). Not measured: a guard on Linux, macOS (Cmd+Q).
 - On macOS `wrap` offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the
-  runner made none before Dart ran, and throws otherwise. An app with windows there has Flutter's engine-only runner (a
-  `FlutterEngine` run from `applicationDidFinishLaunching`, no `MainFlutterWindow`, as `tool/desktop_test/app/macos/Runner` and
-  Flutter's own windowing example) and calls `run` with `mainWindow`. Such a runner should not end the app when its last window
+  runner made none before Dart ran, and throws otherwise. An app with windows there has a runner that starts the engine alone
+  (`dart run caney runner` makes it of Flutter's own, for Windows too: `tool/new_app/AGENTS.md`) and calls `run` with `mainWindow`. Such a runner should not end the app when its last window
   closes (`applicationShouldTerminateAfterLastWindowClosed`): a hot restart closes the windows Dart made, and the main window's
   closing ends the app itself.
 - On Linux the stock runner serves both: the engine starts when the runner's `FlView` is realized, and with `run(mainWindow:)` that

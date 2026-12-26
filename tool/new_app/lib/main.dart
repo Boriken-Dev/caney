@@ -21,10 +21,10 @@ Future<void> main() async {
   final open = stores is Future<OpenStore> ? await stores : stores;
   WindowsHost.run(
     App(open: open),
-    // The macOS runner makes no window, so that the app can open more than one.
-    mainWindow: defaultTargetPlatform == TargetPlatform.macOS
-        ? const MainWindow(size: Size(1280, 800), title: 'New app')
-        : null,
+    // The runners of Windows and macOS make no window: the app may open others, and may live with none.
+    mainWindow: defaultTargetPlatform == TargetPlatform.linux
+        ? null
+        : const MainWindow(size: Size(1280, 800), title: 'New app'),
   );
 }
 

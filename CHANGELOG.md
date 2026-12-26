@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
   looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. Two tabs of its page follow each other's settings. It writes over nothing.
+- `dart run caney runner`: the runners that `flutter create` made for Windows and macOS start the engine with no window, for an app that makes its main window in Dart. It can be run at every build, and
+  fails with nothing changed where a file is not as Flutter's template: one with something of yours in it is never deleted. It prints the `mainWindow:` the app needs then. `create` does the same, so a new app's main window is made in Dart on Windows too.
 - `create --forms`: the new app's settings drawn from a JSON Schema by guatiao, checked and kept. Building that app needs Rust, and it has no web.
 - `tool/gallery`: an app that shows every widget with the code that makes it, and the pictures of the README drawn by one command.
 - `tool/benchmark/shell.dart`: counts builds and times frames of a shell with a long list.

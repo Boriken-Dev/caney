@@ -14,6 +14,12 @@ class AppDelegate: FlutterAppDelegate {
     self.engine = engine
   }
 
+  /// A press on the icon in the Dock, which caney's plug-in shows a hidden main window for.
+  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    NotificationCenter.default.post(name: Notification.Name("CaneyReopen"), object: nil)
+    return true
+  }
+
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }
