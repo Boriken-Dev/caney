@@ -7,9 +7,10 @@
 // - pastes: the clipboard is filled here, and Ctrl+V or Shift+Insert is posted to the view's window as WM_KEYDOWN and WM_KEYUP, with
 //   the thread's keyboard state saying which modifier is down.
 //
-// The clipboard's four calls are a stand-in that holds the formats in memory, said by a NOTE line, so the person's clipboard is left
-// alone: the keys, the area and the field are the app's own all the same. With CANEY_DESKTOP_CLIPBOARD=system the pastes go through
-// the system's clipboard (`check.ps1 -Clipboard`).
+// The clipboard is a stand-in that holds the formats in memory, for the areas and for the field, whose own paste asks the engine: the
+// person's clipboard is neither read nor changed. The keys, the area and the field are the app's own all the same. With
+// CANEY_DESKTOP_PASTES=system the pastes go through the system's clipboard (`check.ps1 -Clipboard`). A line `MODE stand-in` or
+// `MODE system` says which it was. No line says what was pasted, only how much: it might be the person's.
 //
 // The focus is kept while the windows are behind others (FocusLifecyclePolicy.keepFocused). Each result is a line of
 // `results.txt`: `PASS name`, `FAIL name: why` or `NOTE text`; `DONE` ends it, and the app closes its main window.
@@ -28,6 +29,7 @@ import 'package:caney/src/files/listen_io.dart';
 import 'package:caney/src/files/win32_files.dart';
 import 'package:caney/src/notify/win32_toasts.dart';
 import 'package:caney/src/notify/windows_notifier.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'main.dart';
@@ -434,6 +436,8 @@ Future<void> _drops(int view, List<String> files, String tag) async {
 
   // The point decides: a drop on the inner area goes there alone, once, with every name.
   mark = heard.length;
+  // The pastes before left the text there that the system's clipboard holds.
+  panel.text.clear();
   _call(target, 3, data: data, at: inner);
   got = _call(target, 6, data: data, at: inner);
   await _frames();
@@ -507,10 +511,61 @@ final class _HeldClipboard implements ClipboardCalls {
 
 _HeldClipboard? _held;
 
-/// Chooses the clipboard before the app's areas ask for it: a stand-in, or the system's with CANEY_DESKTOP_CLIPBOARD=system.
+/// Answers the text field's own copy and paste, which ask the engine, from [_held].
+final class _HeldMessenger implements BinaryMessenger {
+  _HeldMessenger(this._engine);
+
+  final BinaryMessenger _engine;
+
+  @override
+  Future<ByteData?>? send(String channel, ByteData? message) {
+    const codec = JSONMethodCodec();
+    if (channel != SystemChannels.platform.name || message == null) {
+      return _engine.send(channel, message);
+    }
+    final call = codec.decodeMethodCall(message);
+    if (!call.method.startsWith('Clipboard.')) {
+      return _engine.send(channel, message);
+    }
+    final text = _held!.formats[13];
+    return Future.value(
+      codec.encodeSuccessEnvelope(switch (call.method) {
+        'Clipboard.getData' when text != null => {
+          'text': String.fromCharCodes(
+            text.buffer.asUint16List(0, text.length ~/ 2 - 1),
+          ),
+        },
+        'Clipboard.hasStrings' => {'value': text != null},
+        _ => null,
+      }),
+    );
+  }
+
+  @override
+  void setMessageHandler(String channel, MessageHandler? handler) =>
+      _engine.setMessageHandler(channel, handler);
+
+  @override
+  Future<void> handlePlatformMessage(
+    String channel,
+    ByteData? data,
+    ui.PlatformMessageResponseCallback? callback,
+  ) async => ui.channelBuffers.push(channel, data, callback ?? (_) {});
+}
+
+final class _HeldBinding extends WidgetsFlutterBinding {
+  @override
+  BinaryMessenger createBinaryMessenger() =>
+      _HeldMessenger(super.createBinaryMessenger());
+}
+
+void _lineOfMode() => _line('MODE ${_held == null ? 'system' : 'stand-in'}');
+
+/// Chooses the clipboard, before there is a binding and before the app's areas ask for it: a stand-in, or the system's with CANEY_DESKTOP_PASTES=system.
 void prepareChecks() {
-  if (Platform.environment['CANEY_DESKTOP_CLIPBOARD'] == 'system') return;
+  if (Platform.environment['CANEY_DESKTOP_PASTES'] == 'system') return;
   _held = _HeldClipboard();
+  _HeldBinding();
   // This app is the test of the package's drops and pastes.
   // ignore: invalid_use_of_visible_for_testing_member
   desktopFilesForTesting = DesktopFiles(
@@ -526,8 +581,9 @@ Future<void> _setClipboard(Map<int, Uint8List> formats) async {
     held.formats = formats;
     return;
   }
-  for (var attempt = 0; attempt < 50; attempt++) {
-    if (_openClipboard(nullptr) != 0) break;
+  for (var attempt = 0; _openClipboard(nullptr) == 0; attempt++) {
+    // Pasting now would paste what is the person's.
+    if (attempt == 50) throw StateError('another program holds the clipboard');
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
   _emptyClipboard();
@@ -629,9 +685,7 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
   final pngFormat = _registerFormat(_wide('PNG'));
   final png = await _png();
 
-  // What the areas were given, whether the key went on toward the field, and the field's text. The field reads the clipboard
-  // through the engine, so with the stand-in its text stays empty: the key going on is what is checked then.
-  final real = _held == null;
+  // What the areas were given, whether the key went on toward the field, and the field's text.
   Future<(List<String>, bool, String)> pasteOf(
     Map<int, Uint8List> formats, {
     bool shiftInsert = false,
@@ -648,6 +702,10 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
     );
   }
 
+  // Not what they are.
+  String said(List<String> lines, bool wentOn, String text) =>
+      '${lines.length} given to the area, the key ${wentOn ? 'went on' : 'did not go on'}, ${text.length} letters in the field';
+
   var (lines, wentOn, text) = await pasteOf({15: _hdrop(files)});
   final names = files
       .map((path) => path.split('\\').last)
@@ -659,21 +717,21 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
         lines.single == 'view $view pasted $names' &&
         !wentOn &&
         text.isEmpty,
-    '$lines $wentOn "$text"',
+    said(lines, wentOn, text),
   );
   final paths = pasted.last.map((file) => file.path).toList();
   _check(
     'view $view: the pasted files have their paths and sizes',
     paths.join('|') == files.join('|') &&
         pasted.last.every((file) => file.size != null),
-    '$paths',
+    '${paths.length} files',
   );
 
   (lines, wentOn, text) = await pasteOf({15: _hdrop(files)}, shiftInsert: true);
   _check(
     'view $view: Shift+Insert of files does the same',
     lines.length == 1 && !wentOn && text.isEmpty,
-    '$lines $wentOn "$text"',
+    said(lines, wentOn, text),
   );
 
   (lines, wentOn, text) = await pasteOf({pngFormat: png});
@@ -684,7 +742,7 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
         lines.single == 'view $view pasted image.png image/png false' &&
         !wentOn &&
         _same(pngBytes, png),
-    '$lines $wentOn',
+    said(lines, wentOn, text),
   );
 
   (lines, wentOn, text) = await pasteOf({8: _dib()});
@@ -704,21 +762,21 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
     lines.length == 1 &&
         !wentOn &&
         decoded == '2x2 [0, 0, 255, 255] [0, 255, 0, 255]',
-    '$lines $wentOn $decoded',
+    said(lines, wentOn, text),
   );
 
   (lines, wentOn, text) = await pasteOf({13: _text('plain words')});
   _check(
     'view $view: Ctrl+V of text alone goes on to the field, no area gets anything',
-    lines.isEmpty && wentOn && (!real || text == 'plain words'),
-    '$lines $wentOn "$text"',
+    lines.isEmpty && wentOn && text == 'plain words',
+    said(lines, wentOn, text),
   );
 
   (lines, wentOn, text) = await pasteOf({13: _text('cells'), 8: _dib()});
   _check(
     'view $view: Ctrl+V of text and a picture goes on to the field, gives no picture',
-    lines.isEmpty && wentOn && (!real || text == 'cells'),
-    '$lines $wentOn "$text"',
+    lines.isEmpty && wentOn && text == 'cells',
+    said(lines, wentOn, text),
   );
 
   // A paste button: clipboardFiles from the panel's click, with the focus outside every FilePasteArea.
@@ -734,7 +792,7 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
     'view $view: clipboardFiles with the focus on no area gives the files, with their paths',
     read.map((file) => file.path).join('|') == files.join('|') &&
         !panel.field.hasFocus,
-    '${read.map((file) => file.path)}',
+    '${read.length} files',
   );
   read = await button({pngFormat: png});
   _check(
@@ -742,13 +800,13 @@ Future<void> _pastes(int view, List<String> files, String folder) async {
     read.length == 1 &&
         read.single.name == 'image.png' &&
         _same(await read.single.readAsBytes(), png),
-    '${read.map((file) => file.name)}',
+    '${read.length} files',
   );
   read = await button({13: _text('plain words')});
   _check(
     'view $view: clipboardFiles of text alone gives nothing',
     read.isEmpty,
-    '${read.map((file) => file.name)}',
+    '${read.length} files',
   );
 }
 
@@ -854,7 +912,9 @@ Future<void> _fromAnotherProcess(
 
 // A folder dropped is given with its path and no size, and only its bytes cannot be read.
 Future<void> _folderDrop(int view, String parent) async {
-  final inside = Directory('$parent\\a folder')..createSync();
+  final made = Directory('$parent\\a folder')..createSync();
+  // The shell gives long names; TEMP may be in short ones (`LONGNA~1`).
+  final inside = Directory(made.resolveSymbolicLinksSync());
   final target = _targetOf(view);
   final data = _dataObjectOf([inside.path]);
   final at = _screenPoint(view, panels[view]!.inner);
@@ -921,11 +981,7 @@ Future<void> runChecks(String folderPath) async {
   _results = File('${folder.path}\\results.txt')..writeAsStringSync('');
   WidgetsBinding.instance.focusManager.lifecyclePolicy = .keepFocused;
   try {
-    if (_held != null) {
-      _line(
-        'NOTE the clipboard\'s four calls are a stand-in, and the field\'s own text paste is not seen',
-      );
-    }
+    _lineOfMode();
     await _until(() => panels.isNotEmpty);
     await _frames(5);
     final files = Directory('${folder.path}\\files')..createSync();
@@ -1053,7 +1109,7 @@ Future<void> runRestartCheck(String folderPath) async {
     }
     _results.writeAsStringSync('');
     _line('NOTE start $start, after $restarts restarts');
-    if (_held != null) _line('NOTE the clipboard\'s four calls are a stand-in');
+    _lineOfMode();
     _check('the second window opens again', handle != null);
     final dir = Directory('${folder.path}\\files')..createSync();
     final file = File('${dir.path}\\r.txt')..writeAsStringSync('caney');

@@ -25,7 +25,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   windowing alone survives the restarts. With the finalizer left out the first restart ends the app with `0xC000041D`; with the takeover
   left out a drop after the restarts calls the earlier isolate's target and ends it with `0xC0000005`.
   Not measured: a drag with the mouse (`DoDragDrop` from Explorer), the system clipboard (the process that ran the script could not open
-  it, a job object limiting it), a long path in the app (in `flutter test` only), a screen of another scale, and x64 Windows.
+  it, a job object limiting it), a long path in the app (in `flutter test` only), and a screen of another scale.
+- **Windows Server 2025, x86-64, a virtual machine**, a release build, with the runner's main window and with one made in Dart: `check.ps1` twice with the stand-in and twice with `-Clipboard`,
+  8 runs of 68 checks, none failed, each ending with exit code 0. The text field then still pasted from the system's clipboard in both; since it reads the stand-in without `-Clipboard`, one run of each with the
+  runner's main window (68 checks, none failed), the first with another text on the system's clipboard, which stayed.
+  Hot restart, a debug build: three, then drops and pastes in both windows and the notices of the starts before, 31 checks with each kind of main window, none failed, exit code 0. There is no Flutter on that computer, so `restart.ps1` itself
+  did not run there: the app was started with the variables it sets, and `R` was given to a `flutter attach --debug-url` on another computer.
 - **Tested on macOS** 15.7.7 (x86_64, a virtual machine whose display adapter has no Metal), Xcode 16.4: `flutter test` of the Dart side
   with stand-ins for the plug-in (`test/window_files_macos_test.dart`, 25 cases); `tool/desktop_test/macos_native` (44 checks), which
   compiles the plug-in's drop view and pasteboard reader without Flutter, puts the view over a plain view in an `NSWindow` in a logged-in
