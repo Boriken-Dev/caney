@@ -278,6 +278,44 @@ void main() {
     },
   );
 
+  testWidgets('a field that rests is typed into once there is more than '
+      'arrows', (tester) async {
+    final page = _page(text);
+    await tester.pumpWidget(_app(page));
+    await tester.pump();
+    await _press(tester, [_down]);
+    isAt(tester, 'field', keyboard: false);
+    await tester.pumpWidget(_app(page, steering: Steering.pointer));
+    await tester.pumpAndSettle();
+    isAt(tester, 'field', keyboard: true);
+    tester.testTextInput.enterText('typed');
+    await tester.pump();
+    expect(text.text, 'typed');
+  });
+
+  testWidgets(
+    'with a pointer a keyboard that was closed changes nothing for the '
+    'arrows after it',
+    (tester) async {
+      final page = _page(text);
+      await tester.pumpWidget(_app(page, steering: Steering.pointer));
+      await tester.pump();
+      await _press(tester, [_down]);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pump();
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pump();
+      await tester.pumpWidget(_app(page));
+      await tester.pump();
+      // Typed into, not resting: left is the caret's.
+      await _press(tester, [_left]);
+      expect(_where(tester), 'field');
+      expect(text.selection.extentOffset, 2);
+    },
+    skip: kIsWeb,
+  );
+
   testWidgets(
     'with a pointer an arrow that comes to a field opens the keyboard, '
     'as it did',

@@ -10,7 +10,7 @@ import 'reach.dart';
 /// What a remote's arrows do below it, an app's own widgets among them: they go from one thing to the next that lies that way,
 /// and at the edge of a part where its [ArrowEdge] says. A held arrow stays within the part.
 ///
-/// /// A text field that an arrow comes to is as a button is: no keyboard comes onto the screen, and every arrow goes on. OK, or a letter of
+/// A text field that an arrow comes to is as a button is: no keyboard comes onto the screen, and every arrow goes on. OK, or a letter of
 /// a keyboard, begins to type. From then on left and right are the caret's, and so are up and down in a text of several lines
 /// until its start or its end. Once the keyboard on the screen is closed the field is as it was before.
 class ArrowKeys extends StatefulWidget {
@@ -41,6 +41,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// What a person saw the focus at last.
   WeakReference<FocusNode>? _last;
 
+  bool get arrows => widget.arrows;
+
   @override
   void initState() {
     super.initState();
@@ -48,6 +50,17 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     FocusManager.instance
       ..addListener(_moved)
       ..addEarlyKeyEventHandler(_pastSlider);
+  }
+
+  @override
+  void didUpdateWidget(ArrowKeys oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.arrows || widget.arrows || _resting == null) return;
+    // Nothing else would open it: a field that has the focus is typed into where there is more than arrows.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final field = _fieldOf(_resting);
+      if (mounted && !widget.arrows && field != null) _type(field);
+    });
   }
 
   @override
@@ -72,7 +85,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final before = _keyboard;
     _keyboard = View.of(context).viewInsets.bottom;
     final focused = FocusManager.instance.primaryFocus;
-    if (before > 0 && _keyboard == 0 && _fieldOf(focused) != null) {
+    if (!widget.arrows || before == 0 || _keyboard > 0) return;
+    if (_fieldOf(focused) != null) {
       _resting = focused;
     }
   }

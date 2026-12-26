@@ -339,6 +339,10 @@ class _ShellFrameState extends State<ShellFrame>
       widget.layout.addListener(_layoutChanged);
       _noteOpen();
     }
+    if (old.sections != widget.sections) {
+      final ids = {for (final each in widget.sections) each.id};
+      _lastIn.removeWhere((id, _) => !ids.contains(id));
+    }
     if (old.notices != widget.notices && widget.notices != null) {
       _ownNotices?.dispose();
       _ownNotices = null;
@@ -925,6 +929,7 @@ class _ShellFrameState extends State<ShellFrame>
   }
 
   void _focusMoved() {
+    if (!(_keys?.arrows ?? false)) return;
     final node = FocusManager.instance.primaryFocus;
     final work = _workKey.currentContext;
     if (section case final shown? when node != null && work != null) {

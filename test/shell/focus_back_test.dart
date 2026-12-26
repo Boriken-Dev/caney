@@ -31,7 +31,7 @@ class _RunsState extends State<_Runs> {
   Widget build(BuildContext context) => ListDetail(
     listMin: 200,
     detailMin: 200,
-    size: 560,
+    size: 700,
     onClose: () => setState(() => chosen = null),
     list: Column(
       children: [
@@ -55,7 +55,7 @@ class _RunsState extends State<_Runs> {
               ItemColumn(
                 id: 'do',
                 label: 'Do',
-                width: 280,
+                width: 400,
                 actions: true,
                 cell: (_, run) => Row(
                   children: [
@@ -69,6 +69,17 @@ class _RunsState extends State<_Runs> {
                         other.requestFocus();
                       },
                       child: const Text('move'),
+                    ),
+                    TextButton(
+                      onPressed: () => showShellDialog<void>(
+                        context,
+                        builder: (_) => TextButton(
+                          autofocus: true,
+                          onPressed: () {},
+                          child: const Text('sure?'),
+                        ),
+                      ),
+                      child: Text('ask $run'),
                     ),
                   ],
                 ),
@@ -88,9 +99,20 @@ class _RunsState extends State<_Runs> {
 }
 
 void main() {
-  Future<_RunsState> start(WidgetTester tester) async {
+  Future<_RunsState> start(
+    WidgetTester tester, {
+    Steering steering = Steering.pointer,
+  }) async {
     setSize(tester, 1300, 700);
-    await tester.pumpWidget(const MaterialApp(home: Material(child: _Runs())));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => ShellReachScope(
+          reach: ShellReach(steering: steering),
+          child: child!,
+        ),
+        home: const Material(child: _Runs()),
+      ),
+    );
     return tester.state(find.byType(_Runs));
   }
 
@@ -136,6 +158,21 @@ void main() {
       expect(focused(), 'rows');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       expect(runs.opened, [next]);
+    });
+  }
+
+  for (final steering in Steering.values) {
+    testWidgets('a control in a row has it again once the dialog it opened is '
+        'closed with Back: ${steering.name}', (tester) async {
+      await start(tester, steering: steering);
+      final ask = find.text('ask run 2');
+      await pressAt(tester, ask);
+      expect(find.text('sure?'), findsOneWidget);
+      expect(Focus.of(tester.element(ask)).hasPrimaryFocus, isFalse);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('sure?'), findsNothing);
+      expect(Focus.of(tester.element(ask)).hasPrimaryFocus, isTrue);
     });
   }
 
