@@ -10,7 +10,11 @@ import 'linux_person.dart';
 const _patience = Duration(seconds: 3);
 
 /// [OpenPersonBus] over `package:dbus`.
-Future<PersonBus> openPersonBus({required bool system}) async {
+Future<PersonBus> openPersonBus({required bool system}) async =>
+    _Bus(await openBus(system: system));
+
+/// A connection of its own to the person's bus or the system's, once it answers.
+Future<DBusClient> openBus({required bool system}) async {
   final environment = Platform.environment;
   final runtime = environment['XDG_RUNTIME_DIR'];
   final address = system
@@ -24,13 +28,13 @@ Future<PersonBus> openPersonBus({required bool system}) async {
   try {
     await client.ping().timeout(_patience);
   } on Object {
-    unawaited(_closed(client));
+    unawaited(closeBus(client));
     rethrow;
   }
-  return _Bus(client);
+  return client;
 }
 
-Future<void> _closed(DBusClient client) async {
+Future<void> closeBus(DBusClient client) async {
   try {
     await client.close().timeout(_patience);
   } on Object {
@@ -98,7 +102,7 @@ final class _Bus implements PersonBus {
   Future<void> settled() => _client.ping().timeout(_patience);
 
   @override
-  Future<void> close() => _closed(_client);
+  Future<void> close() => closeBus(_client);
 }
 
 // `toNative` leaves the values of a dictionary of variants as they are on the bus.
