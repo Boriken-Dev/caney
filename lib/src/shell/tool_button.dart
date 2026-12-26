@@ -164,6 +164,7 @@ class ToolMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MenuAt(
+    ofButton: true,
     builder: (context, menu, node) => ToolButton(
       icon: icon,
       tooltip: tooltip,
@@ -252,7 +253,11 @@ class MenuPress extends StatelessWidget {
 
 /// A place a menu opens from: under what [builder] draws, or at a point of it.
 class MenuAt extends StatefulWidget {
-  const MenuAt({super.key, required this.builder});
+  const MenuAt({super.key, this.ofButton = false, required this.builder});
+
+  /// What is drawn here is a button that opens the menu, and a press on it is not one beside the menu: the button closes it.
+  /// Without it a press here closes the menu as one anywhere else does.
+  final bool ofButton;
 
   final Widget Function(BuildContext context, MenuAtState menu, FocusNode node)
   builder;
@@ -406,7 +411,21 @@ class MenuAtState extends State<MenuAt> {
   }
 
   @override
-  Widget build(BuildContext context) => MenuAnchor(
+  Widget build(BuildContext context) => widget.ofButton
+      ? _anchor(context, (context) => widget.builder(context, this, _node))
+      // Behind what is drawn and not around it: a [MenuAnchor] counts all it is around, menus in there too, as its menu's own.
+      : Stack(
+          clipBehavior: Clip.none,
+          fit: StackFit.passthrough,
+          children: [
+            Positioned.fill(
+              child: _anchor(context, (_) => const SizedBox.expand()),
+            ),
+            widget.builder(context, this, _node),
+          ],
+        );
+
+  Widget _anchor(BuildContext context, WidgetBuilder child) => MenuAnchor(
     controller: _menu,
     childFocusNode: _node,
     menuChildren: _children(context),
@@ -419,7 +438,7 @@ class MenuAtState extends State<MenuAt> {
       if (_node.hasPrimaryFocus) _return();
       _before = null;
     },
-    builder: (context, _, _) => widget.builder(context, this, _node),
+    builder: (context, _, _) => child(context),
   );
 }
 

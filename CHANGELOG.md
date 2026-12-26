@@ -340,6 +340,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A `ShellFrame` that goes while a dialog or a panel's window it opened is still drawn (a person signs out) no longer throws "Looking up a deactivated widget's ancestor".
 - In a window of a browser page, a key the app handled went on to the text field too: an Enter came twice.
+- A menu opened with the right button on a tab, a row or a `MenuArea` stayed open when the person pressed another one.
 - In a browser, on Windows, Linux and Android a `ShellDialog`'s title is the name of the dialog; a browser told it as a description and the dialog had no name.
 - An `AppLink`'s menu can be opened by a phone's screen reader.
 - The copy button of a `CommandLine` had its name on a group around it and none of its own.

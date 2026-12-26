@@ -643,6 +643,7 @@ class _TabStripState extends State<TabStrip> {
     final width = _moreWidth(room, at);
     final whole = width > 2 * at.pad + at.icon;
     return MenuAt(
+      ofButton: true,
       builder: (context, menu, node) {
         void press() => menu.toggle(
           () => [
