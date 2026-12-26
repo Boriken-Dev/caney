@@ -9,6 +9,7 @@ import 'settings.dart';
 import 'shell.dart';
 import 'sign_in.dart';
 import 'store.dart' if (dart.library.js_interop) 'store_web.dart';
+import 'tabs.dart' if (dart.library.js_interop) 'tabs_web.dart';
 
 /// `true`: people sign in first, through the backend in `sign_in.dart`.
 const signInFirst = false;
@@ -53,6 +54,12 @@ class _AppState extends State<App> {
             ),
     ),
   );
+
+  @override
+  void initState() {
+    super.initState();
+    followTabs(_settings);
+  }
 
   @override
   void dispose() {

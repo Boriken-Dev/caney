@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:new_app/look.dart';
 import 'package:new_app/main.dart';
+import 'package:new_app/settings.dart';
 
 /// What the app keeps, for one test.
 class _Store implements SyncLayoutStore {
@@ -71,6 +72,20 @@ void main() {
     await start(tester);
     final page = tester.element(find.text('Theme').first);
     expect(Theme.of(page).brightness, Brightness.dark);
+  });
+
+  test('a change keeps what another tab chose before it', () async {
+    final here = Settings(_Store(kept, 'settings'));
+    final there = Settings(_Store(kept, 'settings'));
+    var told = 0;
+    there.addListener(() => told++);
+    await here.change(() => here.theme = ThemeMode.dark);
+    there.take();
+    there.take();
+    expect((there.theme, told), (ThemeMode.dark, 1));
+    await there.change(() => there.names = true);
+    final next = Settings(_Store(kept, 'settings'));
+    expect((next.theme, next.names), (ThemeMode.dark, true));
   });
 
   testWidgets('finds a section from the keyboard', (tester) async {

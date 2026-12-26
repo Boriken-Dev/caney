@@ -16,6 +16,8 @@ dependencies:
   # In place of package:flutter/material.dart, which caney's widgets do not see.
   material_ui: ^1.11.1
   path_provider: ^2.1.5
+  # For tabs_web.dart alone.
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

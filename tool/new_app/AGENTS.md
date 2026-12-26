@@ -24,6 +24,10 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
   Ctrl+K; the section and the item in the address; the layout and the settings kept from one run to the next; light and dark looks; a
   notice; a sign-in over a `SignInBackend` to be filled in, shown when `signInFirst` in `lib/main.dart` is true. The one it comes with takes the password
   `demo` in a debug build and refuses everybody in a release. Its `README.md` says which file is for what.
+- **Two tabs of its page** have the same settings: a theme chosen in one is seen in the other at once, and neither writes over what the other kept.
+  `lib/tabs_web.dart` hears the browser's `storage` event, and looks again when a tab is back from the background or from the browser's history. Where the
+  browser refuses the page its storage, tabs do not follow each other. The app's `README.md` says how to take it out. What `ShellLayout` keeps (sizes, the
+  section shown last) is each tab's own, and the tab that changed it last is remembered.
 - **The page** has caney's bootstrap and splash (`tool/web/AGENTS.md`); its engine's files come from the build.
 - **Windows of the app's own** are on by `config: enable-windowing: true` in its `pubspec.yaml`: nothing to set on the computer or in the shell.
 - **The runners.** Windows and Linux keep Flutter's own, with the title in place of the package's name. The one of macOS starts the engine with no
@@ -34,4 +38,5 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
 
 This folder is an app itself: `flutter test` and `flutter analyze` in it. `test/create_app_test.dart` makes an app of it, analyzes and tests that
 one; plain `flutter test` skips it: `flutter test --run-skipped test/create_app_test.dart`. With `CANEY_NEW_APP=<folder>` the app stays there, to
-be built (`flutter build web --release`) and opened by `tool/browser_test/first_paint.mjs` with `CANEY_PAGE=<folder>/build/web`.
+be built (`flutter build web --release`) and opened by `tool/browser_test/first_paint.mjs`, and by `new_app_tabs.mjs` for two tabs, with
+`CANEY_PAGE=<folder>/build/web`.

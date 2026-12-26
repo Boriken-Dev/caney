@@ -17,6 +17,7 @@ flutter build web --release
 | `lib/settings.dart` | what the person may choose, and the page for it |
 | `lib/sign_in.dart` | the server that says who may use the app |
 | `lib/store.dart`, `lib/store_web.dart` | where it is kept from one run to the next |
+| `lib/tabs_web.dart`, `lib/tabs.dart` | the settings followed from one browser tab to another; without it, delete both, the two lines of `main.dart` that name them and `web` in `pubspec.yaml` |
 
 caney is a commit in `pubspec.yaml`. After changing it, `flutter pub get` and `dart run caney:web`, which copies its files for the page to
 `web/`. caney's `AGENTS.md` says what there is to use.
