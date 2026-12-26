@@ -977,7 +977,11 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
       ),
       panel: _panelOf(id)!,
       bodyKey: _bodyKey(id),
-      controls: LayoutControls(slot: slot, items: _panelOf(id)!.menu),
+      controls: LayoutControls(
+        slot: slot,
+        items: _panelOf(id)!.menu,
+        shortcuts: _panelOf(id)!.shortcuts,
+      ),
     );
   }
 

@@ -216,7 +216,8 @@ abstract interface class ShellFrameControl {
 enum PanelFocus { none, main, right, bottom }
 class ShellPanel {
   const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
-      double maxShare = 1, bool keep = true, bool atStart = false, bool underMain = false, Widget Function(BuildContext context, Widget controls)? header, ShellMenuItems? menu,
+      double maxShare = 1, bool keep = true, bool atStart = false, bool underMain = false, Widget? leading, TextStyle? titleStyle,
+      Widget Function(BuildContext context, Widget controls)? header, ShellMenuItems? menu, Map<LayoutButton, String> shortcuts = const {},
       bool windowed = true, String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
 }
 enum LayoutButton { menu, window, place, fill, close }   // menu: the app's entries, the window and the placements in one
@@ -255,6 +256,8 @@ class LayoutControls extends StatelessWidget {
   frame takes no focus; under a full-screen panel it is not drawn either. Each panel's header holds its `LayoutControls`: a menu (`ShellPanel.menu`'s
   entries of the app, read at the press; out to a window, where `AppWindows` has them; the placements, `ShellWords.panelPlacement`), take the work area and give it back (beside the main
   view or a sheet), and close. In a window the bar has the app's entries and the button that brings the panel back.
+  `leading` is a picture before the title, no higher than the bar (a screen reader hears `title` alone), `titleStyle` what is different in the title's text, and
+  `shortcuts` the keys the app bound, for the tooltips of the bar's buttons.
   `ShellPanel.header` draws the bar instead, given those buttons (in a window, the one that brings the panel back): the app's tabs, for one. A bar may draw
   its own `LayoutControls` with other `buttons` (`window` and `place` are the buttons of what is in the menu); `shortcuts` puts the keys the app bound in a button's tooltip
   (`ShellWords.withKeys`) or beside the menu's entry. `windowed: false` keeps a panel from going out to a window: no entry, and `openWindow` does nothing.

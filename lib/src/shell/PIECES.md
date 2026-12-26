@@ -230,6 +230,7 @@ class QrPicture extends StatefulWidget { const QrPicture(String data, {required 
   it, and a press anywhere on the row changes it.
 - `EmptyState` is in the middle of its room, scrolls where that is low, and leaves its picture out below a height of 200. `problem: true` is for what failed: said as it appears, its icon in
   `LookTokens.danger`. It has no retry of its own: give a button.
+  It measures its room, so it cannot say how high it would like to be: in slivers put it in a plain `SliverFillRemaining`, not in one with `hasScrollBody: false`, nor in an `IntrinsicHeight`.
 - `QrPicture` is black on white in every theme, in whole pixels of the screen, with an edge of 4 modules (error correction M). A screen reader hears `label` and never the data, which may be a
   secret. Above 2,331 bytes `tooLong` is shown.
 

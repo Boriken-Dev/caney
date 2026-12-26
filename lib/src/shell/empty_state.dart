@@ -5,6 +5,9 @@ import '../../look.dart';
 /// What a place says while it has nothing to show: why, and what to do first.
 ///
 /// It is in the middle of its room and scrolls where that is low; a room lower than [iconFrom] leaves the icon out.
+///
+/// It measures its room, so it has no intrinsic size: in slivers it goes in a plain `SliverFillRemaining`, not in one with
+/// `hasScrollBody: false`.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,

@@ -38,6 +38,68 @@ Rect _rectOf(WidgetTester tester, String name) => tester.getRect(
 );
 
 void main() {
+  testWidgets(
+    'a panel\'s bar with a picture, a title in its own typeface and the keys of its buttons',
+    (tester) async {
+      setSize(tester, 1700);
+      final layout = ShellLayout()..setPanelOpen(PanelSlot.right, true);
+      addTearDown(layout.dispose);
+      final semantics = tester.ensureSemantics();
+      double barHeight() => tester
+          .getSize(
+            find
+                .ancestor(of: find.text('Ada'), matching: find.byType(Row))
+                .first,
+          )
+          .height;
+      Widget app({Widget? leading, TextStyle? style}) => host(
+        ShellFrame(
+          layout: layout,
+          sections: threeSections(),
+          right: ShellPanel(
+            title: 'Ada',
+            leading: leading,
+            titleStyle: style,
+            shortcuts: const {
+              LayoutButton.close: 'Ctrl+J',
+              LayoutButton.fill: 'Ctrl+M',
+            },
+            body: (_) => const Text('body'),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final plain = barHeight();
+      await tester.pumpWidget(
+        app(
+          leading: const SizedBox.square(
+            dimension: 200,
+            child: Text('portrait'),
+          ),
+          style: const TextStyle(fontFamily: 'Display'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(barHeight(), plain);
+      expect(find.text('portrait').hitTestable(), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('portrait')), findsNothing);
+      final title = tester.widget<Text>(find.text('Ada')).style!;
+      expect(title.fontFamily, 'Display');
+      expect(title.color, isNotNull);
+      const words = ShellWords();
+      expect(
+        find.byTooltip(words.withKeys(words.panelClose, 'Ctrl+J')),
+        findsOneWidget,
+      );
+      expect(
+        find.byTooltip(words.withKeys(words.panelFocus, 'Ctrl+M')),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    },
+  );
+
   group('how long a notice stays', () {
     testWidgets('its own time wins over its kind', (tester) async {
       final notices = _notices();

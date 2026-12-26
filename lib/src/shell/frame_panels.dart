@@ -68,14 +68,27 @@ class PanelBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       panel.header?.call(context, controls) ??
-      PanelHeader(title: panel.title, trailing: controls);
+      PanelHeader(
+        title: panel.title,
+        titleStyle: panel.titleStyle,
+        leading: panel.leading,
+        trailing: controls,
+      );
 }
 
 /// A panel's title, a semantics header, with [trailing] controls at its end.
 class PanelHeader extends StatelessWidget {
-  const PanelHeader({super.key, required this.title, required this.trailing});
+  const PanelHeader({
+    super.key,
+    required this.title,
+    this.titleStyle,
+    this.leading,
+    required this.trailing,
+  });
 
   final String title;
+  final TextStyle? titleStyle;
+  final Widget? leading;
   final Widget trailing;
 
   @override
@@ -85,6 +98,16 @@ class PanelHeader extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 4, 0),
       child: Row(
         children: [
+          if (leading case final leading?)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: TabStrip.heightOf(context) - 8,
+                ),
+                child: ExcludeSemantics(child: leading),
+              ),
+            ),
           Expanded(
             child: Semantics(
               header: true,
@@ -93,7 +116,8 @@ class PanelHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: LookTokens.of(context).text),
+                    ?.copyWith(color: LookTokens.of(context).text)
+                    .merge(titleStyle),
               ),
             ),
           ),
@@ -347,6 +371,7 @@ class _PanelWindowState extends State<PanelWindow> {
                     ToolMenu(
                       icon: Icons.more_horiz,
                       tooltip: words.panelMenu,
+                      keys: panel.shortcuts[LayoutButton.menu],
                       items: items,
                     ),
                   ToolButton(

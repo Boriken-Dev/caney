@@ -40,8 +40,11 @@ class ShellPanel {
     this.keep = true,
     this.atStart = false,
     this.underMain = false,
+    this.leading,
+    this.titleStyle,
     this.header,
     this.menu,
+    this.shortcuts = const {},
     this.windowed = true,
     this.windowTitle,
     this.windowSize = const Size(480, 640),
@@ -64,13 +67,22 @@ class ShellPanel {
   /// shown. It is built when first shown; [KeptAlive.shownOf] tells it whether it is in front.
   final bool keep;
 
-  /// Draws the panel's bar in place of its title and buttons, given the buttons ([LayoutControls]; in
+  /// A picture before the title, no higher than the bar. [title] alone is read to a screen reader.
+  final Widget? leading;
+
+  /// What is different in the title's text: its typeface, its weight.
+  final TextStyle? titleStyle;
+
+  /// Draws the panel's bar in place of [leading], its title and buttons, given the buttons ([LayoutControls]; in
   /// a window, the one that brings the panel back) to put in it: the app's own tabs, for one.
   /// [title] stays what a screen reader calls the panel.
   final Widget Function(BuildContext context, Widget controls)? header;
 
   /// The app's own entries of the panel's menu, before its window and its placements; read at each press.
   final ShellMenuItems? menu;
+
+  /// The keys the app bound to what a button of the bar does, as in [LayoutControls.shortcuts].
+  final Map<LayoutButton, String> shortcuts;
 
   /// Whether a right panel lies at the start side instead, between the rail and the section, taking
   /// room from it as it does at the end; a bottom panel ignores it. Its body keeps its state when
