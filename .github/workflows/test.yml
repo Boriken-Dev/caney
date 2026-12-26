@@ -171,6 +171,12 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node item_table.mjs
+      - name: Open, choose and filter in a tree, and what it tells a screen reader
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node item_tree.mjs
       - name: Move, close and open tabs and links, with the menus of the app alone
         working-directory: tool/browser_test
         env:

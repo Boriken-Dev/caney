@@ -34,6 +34,16 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   and Firefox 162, headless: the thumb of the scroll bar pulled through 100,000 rows of several heights and back in 80 steps builds at most 46 rows a step and shows the rows of the pointer's place, a command's copy button has its name and "Copied" is announced, the right button and Shift+F10 open a row's menu and no menu of the browser's, the middle button opens the tab from the click, the keyboard's row is in view, and with semantics on `document.activeElement` is that row's element. Not measured:
   Safari, a touch screen, a person's screen reader.
 
+## A tree
+
+- Measured with `tool/browser_test/item_tree.mjs` (the test app opened with `?tree`; 11 cases) in Chrome 159, Edge 159 and Firefox 162, headless: a folder that is asked for, empty and failed, the keys, typing,
+  a double press, a row dragged out, the filter; with semantics on the computed role `list` with its name, `button` with "src/, level 1, 1 of 5, closed", `aria-expanded` of the arrows, `aria-current`
+  of the row chosen, no stop without a name, and `document.activeElement` is the keyboard's row. In a release build children without an end stop at 500 levels and the page goes on.
+- The longest frame's own time (`FrameTiming.buildDuration`), three rounds each, one busy Windows ARM64 computer, release build: an arrow key 2 to 4 ms with 200 rows and with 50,000. Opening or closing a folder
+  of two: Chrome 11 to 16 ms with 200 rows open, 18 to 37 with 50,000; Firefox 20 to 41 and 50 to 118. A letter of the filter: Chrome 3 to 21 ms with 200 items, 14 to 36 with 50,000;
+  Firefox 8 to 69 and 52 to 136. So over 50,000 items a letter takes more than a frame.
+- Not measured: Safari, a touch screen, a person's screen reader.
+
 ## Frame and panels
 
 - Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,

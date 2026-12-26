@@ -7,7 +7,7 @@
 // `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`), and with `window.caneyAddressMode` set
 // `address_page.dart` (a router over the page's address, driven by `address.mjs`), and with `?link` `link_page.dart` (a link to
 // another tab over a page channel, driven by `instance_link.mjs`), and with `?fullscreen` `fullscreen_page.dart` (driven by
-// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?places` `places_page.dart` (`places.mjs`), and with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`).
+// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?places` `places_page.dart` (`places.mjs`), with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`), and with `?tree` `tree_page.dart` (`item_tree.mjs`).
 //
 //   flutter build web --release --no-web-resources-cdn
 import 'dart:async';
@@ -35,6 +35,7 @@ import 'playback_page.dart';
 import 'shell_page.dart';
 import 'table_page.dart';
 import 'tabs_page.dart';
+import 'tree_page.dart';
 
 /// One view's widgets, kept by view id so `probeState()` reads them while they are alive.
 final class _Probe {
@@ -233,6 +234,8 @@ void main() {
         ? tabsPage()
         : tableMode
         ? tablePage()
+        : treeMode
+        ? treePage()
         : shellMode
         ? shellPage()
         : const _Panel(),

@@ -79,6 +79,7 @@ const NAMED = {
   Escape: { key: "Escape", code: "Escape", vk: 27 },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
   ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
   ContextMenu: { key: "ContextMenu", code: "ContextMenu", vk: 93 },
   End: { key: "End", code: "End", vk: 35 },
