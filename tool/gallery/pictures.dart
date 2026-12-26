@@ -18,16 +18,16 @@ Future<void> _loadFonts() async {
   final cache = '${Platform.environment['FLUTTER_ROOT']}/bin/cache';
   final fonts = '$cache/artifacts/material_fonts';
   final mono =
-      '$cache/dart-sdk/bin/resources/devtools/assets/fonts/Roboto_Mono';
+      '$cache/dart-sdk/bin/resources/devtools/assets/packages/devtools_app_shared/fonts/Roboto_Mono';
   for (final (family, files) in [
     (
       'Roboto',
       [
-        for (final weight in ['regular', 'medium', 'bold'])
-          '$fonts/roboto-$weight.ttf',
+        for (final weight in ['Regular', 'Medium', 'Bold'])
+          '$fonts/Roboto-$weight.ttf',
       ],
     ),
-    ('MaterialIcons', ['$fonts/materialicons-regular.otf']),
+    ('MaterialIcons', ['$fonts/MaterialIcons-Regular.otf']),
     ('monospace', ['$mono/RobotoMono-Regular.ttf']),
   ]) {
     final loader = FontLoader(family);
