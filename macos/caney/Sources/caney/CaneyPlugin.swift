@@ -2,13 +2,14 @@ import Cocoa
 import FlutterMacOS
 
 /// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`), notices (`caney/notices`),
-/// whether the person is there (`caney/presence`) and the main window (`caney/window`).
+/// whether the person is there (`caney/presence`), the main window (`caney/window`) and the icon in the menu bar (`caney/tray`).
 public final class CaneyPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     CaneyPasskeysPlugin.register(with: registrar)
     registerNotices(registrar.messenger)
     registerPresence(registrar.messenger)
     registerMainWindow(registrar.messenger)
+    registerTray(registrar.messenger)
     let channel = FlutterMethodChannel(name: "caney/files", binaryMessenger: registrar.messenger)
     channel.setMethodCallHandler { call, result in
       guard call.method == "functions" else {
@@ -109,6 +110,34 @@ func registerMainWindow(_ messenger: FlutterBinaryMessenger) {
       result(nil)
     case "raise":
       main.raise(window) { result($0) }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+/// The `caney/tray` channel over [CaneyTray]: `show` and `look` (`tooltip`, `pictures` of a `size` and RGBA `pixels` each; `opens`) and
+/// `remove`. The plug-in calls `opened`, `menu` and `chosen`.
+func registerTray(_ messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(name: "caney/tray", binaryMessenger: messenger)
+  let tray = CaneyTray(send: { method, arguments, answer in
+    channel.invokeMethod(method, arguments: arguments, result: answer)
+  })
+  channel.setMethodCallHandler { call, result in
+    var arguments = call.arguments as? [String: Any] ?? [:]
+    arguments["pictures"] = (arguments["pictures"] as? [[String: Any]])?.map { picture -> [String: Any] in
+      ["size": picture["size"] ?? 0, "pixels": (picture["pixels"] as? FlutterStandardTypedData)?.data ?? Data()]
+    }
+    switch call.method {
+    case "show":
+      tray.show(arguments)
+      result(nil)
+    case "look":
+      tray.look(arguments)
+      result(nil)
+    case "remove":
+      tray.remove()
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }

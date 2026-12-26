@@ -62,7 +62,7 @@ tray.update(look(waiting));
 | --- | --- |
 | Windows | `Shell_NotifyIcon`, on a thread of its own, so an open menu does not hold the app. Put back after Explorer starts again, and tried again while it is not up yet. Windows hides a new icon behind the arrow until the person drags it out; an app cannot change that. An app run as administrator has its icon too |
 | Linux | A StatusNotifierItem and its menu (`com.canonical.dbusmenu`) over the session bus: KDE, sway's bar, waybar, XFCE, Cinnamon. **GNOME has none without the AppIndicator extension**: `noTray`. swaybar draws no menu and no tooltip. A panel that is not up yet is waited for 5 seconds, and one that comes later, answers late or refuses the icon gets it all the same: it is offered again, after a minute at most. A Flatpak needs `--talk-name=org.kde.StatusNotifierWatcher` |
-| macOS | An `NSStatusItem`. Never compiled or run. A full menu bar, or a camera's notch, hides icons, and says nothing |
+| macOS | An `NSStatusItem`. The Dock's icon is there as well, also while the window is hidden. A full menu bar, or a camera's notch, hides icons, and says nothing |
 
 ## Tests
 
