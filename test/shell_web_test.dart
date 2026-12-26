@@ -14,6 +14,7 @@ import 'shell/carried_test.dart' as carried;
 import 'shell/command_palette_test.dart' as command_palette;
 import 'shell/dialog_test.dart' as dialog;
 import 'shell/edge_bar_test.dart' as edge_bar;
+import 'shell/dead_ends_test.dart' as dead_ends;
 import 'shell/edges_by_arrows_test.dart' as edges_by_arrows;
 import 'shell/fields_by_arrows_test.dart' as fields_by_arrows;
 import 'shell/focus_back_test.dart' as focus_back;
@@ -62,6 +63,7 @@ void main() {
   group('command_palette', command_palette.main);
   group('dialog', dialog.main);
   group('edge_bar', edge_bar.main);
+  group('dead_ends', dead_ends.main);
   group('edges_by_arrows', edges_by_arrows.main);
   group('fields_by_arrows', fields_by_arrows.main);
   group('focus_back', focus_back.main);
