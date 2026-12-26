@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -314,6 +315,31 @@ class IdRowsState extends State<IdRows> {
     return KeyEventResult.handled;
   }
 
+  /// When the row whose control has the focus is gone, the rows have the focus, at what has its place.
+  void _followGone(List<String> idsWere) {
+    if (!_focus.hasFocus || _focus.hasPrimaryFocus) return;
+    final row = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<_IdRowState>()
+        ?.context;
+    for (final MapEntry(key: id, value: built) in _built.entries) {
+      if (built != row || _places[id] != null) continue;
+      _cursor = id;
+      _at = math.max(0, idsWere.indexOf(id));
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        scheduleMicrotask(() {
+          final now = FocusManager.instance.primaryFocus;
+          // Lost, and not given to something else.
+          if (mounted &&
+              now is FocusScopeNode &&
+              _focus.ancestors.contains(now)) {
+            _focus.requestFocus();
+          }
+        });
+      });
+      return;
+    }
+  }
+
   /// The row [id] where it is laid out in the list. One kept alive after it scrolled away is built, and is
   /// nowhere: it has no place to scroll to.
   RenderBox? _boxOf(String id) {
@@ -438,6 +464,7 @@ class IdRowsState extends State<IdRows> {
     final (idsWere, heightsWere) = (_ids, _heights);
     _ids = ids;
     _places = _Places(ids);
+    _followGone(idsWere);
     if (heightsWere == null) {
       _heights = RowHeights(ids.length, widget.leastRow);
       return;

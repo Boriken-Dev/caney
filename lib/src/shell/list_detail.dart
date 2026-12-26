@@ -149,14 +149,16 @@ class _ListDetailState extends State<ListDetail> {
   }
 
   /// The focus follows what is in front: to the detail as it becomes a page, back to where it was in the
-  /// list as that ends. Beside each other it stays where the person has it.
+  /// list as that ends. Beside each other it stays where the person has it, and goes to the list from a detail
+  /// that is closed.
   void _focus({required bool beside, required bool page}) {
     final moved = _beside != null && _beside != beside;
     final opened = _beside != null && page && !_wasPage;
     final closed = _wasPage && !page && widget.detail == null;
+    final left = !_wasPage && widget.detail == null && _detailScope.hasFocus;
     _beside = beside;
     _wasPage = page;
-    if (!moved && !opened && !closed) return;
+    if (!moved && !opened && !closed && !left) return;
     if (!KeptAlive.shownOf(context)) return;
     final had = FocusManager.instance.primaryFocus;
     final inList = _listScope.hasFocus;
@@ -167,6 +169,8 @@ class _ListDetailState extends State<ListDetail> {
     } else if (closed) {
       next = _left;
       _left = null;
+    } else if (left) {
+      next = entryOf(_listScope.traversalDescendants, last: lastIn(_listScope));
     } else if (inList || _detailScope.hasFocus) {
       next = had;
     }
