@@ -1,9 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-
-/// The time of day a [WallTimer] goes by.
-@visibleForTesting
+/// The time of day a [WallTimer] and the like go by; a test's own in caney's tests.
 DateTime Function() timeOfDay = DateTime.now;
 
 /// A timer that counts the time the computer slept too, which a [Timer] does not on every system: it ends within two seconds of the
@@ -22,7 +19,12 @@ final class WallTimer implements Timer {
   Duration _left;
   Timer? _timer;
 
+  /// When it last ran, as it is called too: much longer ago than two seconds, nothing ran meanwhile.
+  DateTime get ran => _ran;
+  DateTime _ran = timeOfDay();
+
   void _wait() {
+    _ran = timeOfDay();
     final next = _left < _slice ? _left : _slice;
     _timer = Timer(next, () {
       _left -= next;

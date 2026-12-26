@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import '../presence/flutter_touches.dart'
+    if (dart.library.js_interop) '../presence/browser_touches.dart';
 import 'platform_io.dart' if (dart.library.js_interop) 'platform_web.dart';
 import 'way_out.dart';
 
@@ -87,6 +89,8 @@ class _PointerLockAreaState extends State<PointerLockArea>
       box.localToGlobal(Offset.zero) & box.size,
       onLocked: _changed,
       onMotion: (delta) {
+        // Where the system tells it past Flutter, nothing else says that the person is there.
+        appTouches.touched();
         if (_lock.value) widget.onMotion(delta);
       },
     );

@@ -2,7 +2,31 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+// The files of caney that [file] reaches on a computer.
+Set<String> _reached(String file, [Set<String>? seen]) {
+  final all = seen ?? {};
+  if (!all.add(file)) return all;
+  final here = Uri.parse(file);
+  for (final line in RegExp(
+    r"^(?:import|export)\s+'([^':]+)'",
+    multiLine: true,
+  ).allMatches(File(file).readAsStringSync())) {
+    _reached(here.resolve(line[1]!).path, all);
+  }
+  return all;
+}
+
 void main() {
+  test('input.dart brings the app\'s own touches, and no system\'s part', () {
+    expect(
+      _reached('lib/input.dart').where((it) => it.contains('/presence/')),
+      unorderedEquals([
+        'lib/src/presence/app_touches.dart',
+        'lib/src/presence/flutter_touches.dart',
+      ]),
+    );
+  });
+
   // A desktop or phone build reaches the shared files and the stub; a browser build reaches the shared files and the web one.
   test(
     'the files every platform reaches use neither dart:js_interop nor dart:io',

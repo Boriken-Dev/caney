@@ -11,6 +11,7 @@ export 'src/files/test_files_io.dart'
     if (dart.library.js_interop) 'src/files/test_files_web.dart'
     show TestDesktopFiles;
 export 'src/input/test_input.dart' show TestInput;
+export 'src/presence/test_person_here.dart' show TestPersonHere;
 export 'src/windows/page_address.dart'
     show PageAddress, addressRouteInformationProvider;
 

@@ -18,6 +18,13 @@ const messageEntries = [
     builder: notices,
     size: Size(560, 460),
   ),
+  GalleryEntry(
+    'away',
+    'When the person is away',
+    widgets: {'WhenAway'},
+    builder: away,
+    size: Size(560, 120),
+  ),
 ];
 
 //> dialog
@@ -74,4 +81,17 @@ Widget notices(BuildContext context) => ListView(
   ],
 );
 
+//<
+
+//> away
+Widget away(BuildContext context) => Held(
+  () => 'Leave the keys and the pointer alone for 5 seconds.',
+  // Around the whole app; five minutes is a usual time.
+  builder: (_, text, set) => WhenAway(
+    after: const Duration(seconds: 5),
+    onAway: (reason) => set('You were away: ${reason.name}.'),
+    onBack: () => set('You are back.'),
+    child: Center(child: Text(text)),
+  ),
+);
 //<

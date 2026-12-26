@@ -1,11 +1,13 @@
 import Cocoa
 import FlutterMacOS
 
-/// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`) and notices (`caney/notices`).
+/// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`), notices (`caney/notices`) and
+/// whether the person is there (`caney/presence`).
 public final class CaneyPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     CaneyPasskeysPlugin.register(with: registrar)
     registerNotices(registrar.messenger)
+    registerPresence(registrar.messenger)
     let channel = FlutterMethodChannel(name: "caney/files", binaryMessenger: registrar.messenger)
     channel.setMethodCallHandler { call, result in
       guard call.method == "functions" else {
@@ -50,6 +52,30 @@ func registerNotices(_ messenger: FlutterBinaryMessenger) {
         return result(FlutterError(code: "arguments", message: "No window.", details: nil))
       }
       CaneyNotices.bringForward(Unmanaged<NSWindow>.fromOpaque(pointer).takeUnretainedValue())
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+/// The `caney/presence` channel over [CaneyPresence]: `idle` (seconds), `listen` (a round's number; answers with
+/// the events that hold already) and `stop` (its number). The plug-in calls `told` (`round`, `event`).
+func registerPresence(_ messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(name: "caney/presence", binaryMessenger: messenger)
+  let presence = CaneyPresence(send: { channel.invokeMethod("told", arguments: ["event": $0, "round": $1]) })
+  channel.setMethodCallHandler { call, result in
+    switch call.method {
+    case "idle":
+      result(CaneyPresence.idle())
+    case "listen":
+      guard let round = call.arguments as? Int else {
+        return result(FlutterError(code: "arguments", message: "No round.", details: nil))
+      }
+      presence.listen(round: round)
+      result(CaneyPresence.now())
+    case "stop":
+      if let round = call.arguments as? Int { presence.stop(round: round) }
       result(nil)
     default:
       result(FlutterMethodNotImplemented)

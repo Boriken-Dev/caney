@@ -17,6 +17,9 @@
 /// Input: [SystemKeysArea], [PointerPictureArea] and [PointerLockArea] give a view of another computer the system's keys, a pointer of
 /// its own and the pointer's motion. See `input.dart`.
 ///
+/// Whether the person is there: [personHere] says how long nobody touched the computer and tells of a lock and a sleep, [WhenAway] calls the
+/// app as the person has left. See `person_here.dart`.
+///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
 /// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
@@ -40,6 +43,7 @@ export 'instance_link.dart';
 export 'links.dart';
 export 'look.dart';
 export 'notify.dart';
+export 'person_here.dart';
 export 'playback.dart';
 export 'plots.dart';
 export 'qr.dart';
