@@ -531,11 +531,29 @@ try {
       expect((await newPages(known)).length === 0, "a tab opened");
     });
     await check(label("openLink: a mailto address is asked for"), async () => {
+      // A headless browser too hands a mail address to the mail program of whoever sits there, so the page stops the link and keeps its
+      // address. That it does is shown with a link inside the page before the button is pressed.
+      const stops = await w.page.run(`(() => {
+        window.caneyMail = [];
+        window.addEventListener("click", (event) => {
+          const href = event.target.closest?.("a")?.href ?? "";
+          if (!href.startsWith("mailto:") && !href.endsWith("#caney-stopped")) return;
+          event.preventDefault();
+          window.caneyMail.push(href);
+        }, true);
+        const link = document.body.appendChild(document.createElement("a"));
+        link.href = location.href.split("#")[0] + "#caney-stopped";
+        link.click();
+        link.remove();
+        return window.caneyMail.splice(0).length === 1 && location.hash !== "#caney-stopped";
+      })()`);
+      expect(stops === true, "the page does not stop a link: the button is not pressed");
       const known = await pageIds();
       const call = await clickAndWait(w, "link_mail", "link_mail");
       expect(call.result === "true", JSON.stringify(call));
-      await sleep(500);
-      await closeAll(known);
+      const asked = await w.page.run("JSON.stringify(window.caneyMail)");
+      expect(asked === '["mailto:someone@example.test"]', asked);
+      expect((await newPages(known)).length === 0, "a tab opened");
     });
     await check(label("openLink called a little later, while the click counts, opens the tab"), async () => {
       const known = await pageIds();
