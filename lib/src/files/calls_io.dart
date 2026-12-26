@@ -10,10 +10,31 @@ import 'package:url_launcher/url_launcher.dart';
 import 'desktop_file.dart';
 import 'listen_io.dart';
 import 'rules.dart';
+import 'win32_dialog_thread.dart';
+import 'win32_dialogs.dart';
 import 'window_file.dart';
 
-// What a platform with `dart:io` does, over the Flutter team's own plug-ins. They have no notion of a window: the dialog's owner and
-// the handler that opens an address are the platform's choice, and the BuildContext is not needed.
+// What a platform with `dart:io` does: Windows' file dialogs are caney's own, over the window that asks; the rest is the Flutter
+// team's plug-ins, which have no notion of a window.
+
+// Windows has caney's own dialogs: the plug-in's ask the runner for its view, which an app whose main window is made in Dart has
+// none of. `flutter test` sets FLUTTER_TEST: a test opens no dialog on the machine of whoever runs it.
+final FileDialogs? _own =
+    Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST')
+    ? FileDialogs(Win32DialogHost())
+    : null;
+
+/// caney's own dialogs put in place for a test.
+FileDialogs? fileDialogsForTesting;
+
+FileDialogs? get _dialogs => fileDialogsForTesting ?? _own;
+
+// The view of the window that asks; null for a context in no window, or one that is gone.
+int? _viewOf(BuildContext context) =>
+    context.mounted ? View.maybeOf(context)?.viewId : null;
+
+void _say(DialogRefused refused) =>
+    debugPrint('caney: no file dialog (${refused.why}).');
 
 /// The extensions of the media types an app is likely to ask for, where a dialog filters by extension (Windows).
 /// A wildcard stands for all of its kind here.
@@ -122,6 +143,28 @@ Future<PickAnswer> pickFilesIn(
   required bool multiple,
   required List<String> accept,
 }) async {
+  if (_dialogs case final dialogs?) {
+    final outcome = await dialogs.show(_viewOf(context), (
+      save: false,
+      multiple: multiple,
+      extensions: [
+        for (final group in acceptGroups(accept, byExtension: true))
+          ...?group.extensions,
+      ],
+      name: null,
+    ));
+    switch (outcome) {
+      case DialogChosen(:final paths):
+        return PickedFiles([
+          for (final path in paths) DesktopFile(XFile(path)),
+        ]);
+      case DialogCancelled():
+        return const PickCancelled();
+      case DialogRefused():
+        _say(outcome);
+        return const PickRefused();
+    }
+  }
   final groups = acceptGroups(accept);
   final List<XFile> chosen;
   if (multiple) {
@@ -185,6 +228,24 @@ Future<SaveAnswer> saveFileIn(
 }) async {
   if (folder != null) {
     return Saved(path: await writeNew(folder, name, bytes));
+  }
+  if (_dialogs case final dialogs?) {
+    final outcome = await dialogs.show(_viewOf(context), (
+      save: true,
+      multiple: false,
+      extensions: const [],
+      name: name,
+    ));
+    switch (outcome) {
+      case DialogChosen(paths: [final path, ...]):
+        await File(path).writeAsBytes(bytes);
+        return Saved(path: path);
+      case DialogChosen() || DialogCancelled():
+        return const SaveCancelled();
+      case DialogRefused():
+        _say(outcome);
+        return const SaveRefused();
+    }
   }
   final FileSaveLocation? location;
   try {

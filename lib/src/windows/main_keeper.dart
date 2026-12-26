@@ -34,6 +34,7 @@ final class MainKeeper implements MainWindowHandle {
       ..main = this
       ..reachable.addListener(_settle);
     if (startShown) return;
+    _putAway = true;
     _show.holdBack(view);
     _shown.value = false;
     _away = true;
@@ -51,8 +52,12 @@ final class MainKeeper implements MainWindowHandle {
   final MainShow _show = mainShowForTesting ?? platform.createMainShow();
   final _shown = ValueNotifier(true);
   final _whenShown = <void Function()>[];
+  final _hiding = <void Function()>{};
   Timer? _patience;
   bool _away = false, _gone = false;
+
+  // Whether it was put off the screen and nobody has had it back.
+  bool _putAway = false;
 
   // Whether caney minimised it, and whether the system said so: Wayland does not.
   bool _minimized = false, _saysMinimized = false;
@@ -62,6 +67,15 @@ final class MainKeeper implements MainWindowHandle {
 
   /// Whether it is closed.
   bool get isGone => _gone;
+
+  /// Whether [hide] or a start that shows no window has it off the screen: hidden, or minimised where it cannot be hidden.
+  bool get isHidden => !_shown.value || _putAway && isMinimized();
+
+  /// Calls [hidden] each time [hide] puts it away, until the answer is called.
+  void Function() watchHide(void Function() hidden) {
+    _hiding.add(hidden);
+    return () => _hiding.remove(hidden);
+  }
 
   /// Runs [work] now, or once a window that started hidden is on the screen. One that is minimised is not.
   void whenShown(void Function() work) =>
@@ -86,6 +100,7 @@ final class MainKeeper implements MainWindowHandle {
   }
 
   void _back() {
+    _putAway = false;
     _shown.value = true;
     _minimized = _saysMinimized = false;
     for (final work in _whenShown.toList()) {
@@ -119,7 +134,7 @@ final class MainKeeper implements MainWindowHandle {
   }
 
   void _taken() {
-    _away = false;
+    _away = _putAway = false;
     _patience?.cancel();
     _patience = null;
   }
@@ -136,12 +151,15 @@ final class MainKeeper implements MainWindowHandle {
   @override
   void hide() {
     if (_gone || !_shown.value) return;
-    _away = true;
+    _away = _putAway = true;
     if (appLife.reachable.value == true) {
       _show.hide(view);
       _shown.value = false;
     } else {
       _minimize();
+    }
+    for (final hidden in _hiding.toList()) {
+      hidden();
     }
   }
 

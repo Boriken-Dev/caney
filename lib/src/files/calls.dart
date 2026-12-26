@@ -13,6 +13,8 @@ import 'window_file.dart';
 /// [PickRefused] at once once it does not, instead of waiting for a chooser that never opens.
 ///
 /// [multiple] allows more than one file; [accept] lists media types or extensions (`image/*`, `.pdf`), empty for any.
+///
+/// On Windows the chooser belongs to the window of [context], one a window at a time, and is cancelled with that window or the app.
 Future<PickAnswer> pickFiles(
   BuildContext context, {
   bool multiple = true,

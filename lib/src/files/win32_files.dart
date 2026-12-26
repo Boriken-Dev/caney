@@ -20,20 +20,21 @@ final _kernel32 = DynamicLibrary.open('kernel32.dll');
 
 typedef _Handle = Pointer<Void>;
 
-final _alloc = _ole32
+final comAlloc = _ole32
     .lookupFunction<_Handle Function(IntPtr), _Handle Function(int)>(
       'CoTaskMemAlloc',
     );
-final _free = _ole32
+final comFree = _ole32
     .lookupFunction<Void Function(_Handle), void Function(_Handle)>(
       'CoTaskMemFree',
     );
-final _oleInitialize = _ole32
+final oleInitialize = _ole32
     .lookupFunction<Int32 Function(_Handle), int Function(_Handle)>(
       'OleInitialize',
     );
-final _oleUninitialize = _ole32
-    .lookupFunction<Void Function(), void Function()>('OleUninitialize');
+final oleUninitialize = _ole32.lookupFunction<Void Function(), void Function()>(
+  'OleUninitialize',
+);
 final _registerDragDrop = _ole32
     .lookupFunction<
       Int32 Function(_Handle, _Handle),
@@ -49,7 +50,7 @@ final _releaseStgMedium = _ole32
       void Function(Pointer<_StgMedium>)
     >('ReleaseStgMedium');
 
-final _currentThread = _kernel32
+final currentThreadId = _kernel32
     .lookupFunction<Uint32 Function(), int Function()>('GetCurrentThreadId');
 final _globalLock = _kernel32
     .lookupFunction<
@@ -94,7 +95,7 @@ final _ancestor = _user32
       _Handle Function(_Handle, Uint32),
       _Handle Function(_Handle, int)
     >('GetAncestor');
-final _className = _user32
+final classNameOf = _user32
     .lookupFunction<
       Int32 Function(_Handle, Pointer<Uint16>, Int32),
       int Function(_Handle, Pointer<Uint16>, int)
@@ -134,7 +135,7 @@ final _openClipboard = _user32
     );
 
 /// Whether the thread of [window] takes a message (`WM_NULL`) within half a second.
-bool windowAnswers(int window) => _withMemory(
+bool windowAnswers(int window) => withMemory(
   8,
   (answer) =>
       _sendWithin(
@@ -301,19 +302,19 @@ final class _Object extends Struct {
   external int key;
 }
 
-T _withMemory<T>(int bytes, T Function(Pointer<Uint8> memory) use) {
-  final memory = _alloc(bytes).cast<Uint8>();
+T withMemory<T>(int bytes, T Function(Pointer<Uint8> memory) use) {
+  final memory = comAlloc(bytes).cast<Uint8>();
   if (memory == nullptr) throw StateError('Out of memory.');
   try {
     memory.asTypedList(bytes).fillRange(0, bytes, 0);
     return use(memory);
   } finally {
-    _free(memory.cast());
+    comFree(memory.cast());
   }
 }
 
-T _withWide<T>(String text, T Function(Pointer<Uint16> wide) use) =>
-    _withMemory((text.length + 1) * 2, (memory) {
+T withWide<T>(String text, T Function(Pointer<Uint16> wide) use) =>
+    withMemory((text.length + 1) * 2, (memory) {
       memory.cast<Uint16>().asTypedList(text.length).setAll(0, text.codeUnits);
       return use(memory.cast());
     });
@@ -332,9 +333,9 @@ Uint8List? _globalBytes(_Handle handle) {
 }
 
 // Narrow names of a CF_HDROP block, in the system's code page.
-String _narrow(Uint8List bytes) => _withMemory(bytes.length + 1, (input) {
+String _narrow(Uint8List bytes) => withMemory(bytes.length + 1, (input) {
   input.asTypedList(bytes.length).setAll(0, bytes);
-  return _withMemory((bytes.length + 1) * 2, (output) {
+  return withMemory((bytes.length + 1) * 2, (output) {
     final count = _multiByteToWide(
       0,
       0,
@@ -406,7 +407,7 @@ final class _ComData implements DropData {
   @override
   late final bool hasFiles =
       _object != nullptr &&
-      _withMemory(sizeOf<_FormatEtc>(), (memory) {
+      withMemory(sizeOf<_FormatEtc>(), (memory) {
         final format = memory.cast<_FormatEtc>();
         _format(format);
         final query = _call(
@@ -423,7 +424,7 @@ final class _ComData implements DropData {
   @override
   late final List<String> paths = !hasFiles
       ? const []
-      : _withMemory(sizeOf<_FormatEtc>() + sizeOf<_StgMedium>(), (memory) {
+      : withMemory(sizeOf<_FormatEtc>() + sizeOf<_StgMedium>(), (memory) {
           final format = memory.cast<_FormatEtc>();
           final medium = Pointer<_StgMedium>.fromAddress(
             memory.address + sizeOf<_FormatEtc>(),
@@ -651,16 +652,16 @@ abstract interface class OleCalls {
 /// [OleCalls] over `dart:ffi`.
 final class Win32OleCalls implements OleCalls, Finalizable {
   @override
-  Pointer<Void> allocate(int bytes) => _alloc(bytes);
+  Pointer<Void> allocate(int bytes) => comAlloc(bytes);
 
   @override
-  void free(Pointer<Void> memory) => _free(memory);
+  void free(Pointer<Void> memory) => comFree(memory);
 
   @override
-  int initialize() => _oleInitialize(nullptr);
+  int initialize() => oleInitialize(nullptr);
 
   @override
-  void uninitialize() => _oleUninitialize();
+  void uninitialize() => oleUninitialize();
 
   @override
   int register(int window, Pointer<Void> target) =>
@@ -671,21 +672,21 @@ final class Win32OleCalls implements OleCalls, Finalizable {
 
   @override
   Pointer<Void> property(int window, String name) =>
-      _withWide(name, (wide) => _getProp(Pointer.fromAddress(window), wide));
+      withWide(name, (wide) => _getProp(Pointer.fromAddress(window), wide));
 
   @override
-  void setProperty(int window, String name, Pointer<Void> value) => _withWide(
+  void setProperty(int window, String name, Pointer<Void> value) => withWide(
     name,
     (wide) => _setProp(Pointer.fromAddress(window), wide, value),
   );
 
   @override
   void removeProperty(int window, String name) =>
-      _withWide(name, (wide) => _removeProp(Pointer.fromAddress(window), wide));
+      withWide(name, (wide) => _removeProp(Pointer.fromAddress(window), wide));
 
   @override
   int viewWindow(int window) {
-    final child = _withWide(
+    final child = withWide(
       'FLUTTERVIEW',
       (name) =>
           _findWindowEx(Pointer.fromAddress(window), nullptr, name, nullptr),
@@ -695,7 +696,12 @@ final class Win32OleCalls implements OleCalls, Finalizable {
 
   @override
   Pointer<Void> hook(Pointer<NativeFunction<SentMessageHook>> procedure) {
-    final hook = _setHook(_whCallWndProc, procedure, nullptr, _currentThread());
+    final hook = _setHook(
+      _whCallWndProc,
+      procedure,
+      nullptr,
+      currentThreadId(),
+    );
     if (hook != nullptr) _unhookAtEnd.attach(this, hook, detach: this);
     return hook;
   }
@@ -753,7 +759,7 @@ final class Win32DropSystem implements DropSystem {
 
   @override
   bool onWindowThread(int window) =>
-      _windowThread(Pointer.fromAddress(window), nullptr) == _currentThread();
+      _windowThread(Pointer.fromAddress(window), nullptr) == currentThreadId();
 
   @override
   int register(int window, DropSink sink) {
@@ -831,7 +837,7 @@ final class Win32DropSystem implements DropSystem {
   @override
   Offset toView(int window, int x, int y) {
     final view = Pointer<Void>.fromAddress(ole.viewWindow(window));
-    return _withMemory(sizeOf<_PointL>(), (memory) {
+    return withMemory(sizeOf<_PointL>(), (memory) {
       final origin = memory.cast<_PointL>();
       _clientToScreen(view, origin);
       return viewPointOf(
@@ -852,7 +858,7 @@ final class WindowEnd implements Finalizable {
       _whCbt,
       _procedure.nativeFunction,
       nullptr,
-      _currentThread(),
+      currentThreadId(),
     );
     if (_hook != nullptr) _unhookAtEnd.attach(this, _hook, detach: this);
   }
@@ -890,13 +896,13 @@ final class WindowEnd implements Finalizable {
 /// that holds a view of Flutter is let be.
 void retireRunnerOf(int view) {
   final runner = _ancestor(Pointer.fromAddress(view), _gaRoot);
-  final name = _alloc(64).cast<Uint16>();
+  final name = comAlloc(64).cast<Uint16>();
   if (name == nullptr) return;
-  final length = _className(runner, name, 32);
+  final length = classNameOf(runner, name, 32);
   final stock =
       String.fromCharCodes(name.asTypedList(length)) ==
       'FLUTTER_RUNNER_WIN32_WINDOW';
-  _free(name.cast());
+  comFree(name.cast());
   if (stock) {
     _setProcedure(runner, _gwlpWndProc, _user32.lookup<Void>('DefWindowProcW'));
   }
@@ -907,7 +913,7 @@ final class Win32ClipboardCalls implements WholeClipboardCalls {
   final _names = <String, int>{};
 
   @override
-  int named(String name) => _names[name] ??= _withWide(name, _registerFormat);
+  int named(String name) => _names[name] ??= withWide(name, _registerFormat);
 
   @override
   int get pngFormat => named(pngFormatName);
@@ -935,7 +941,7 @@ final class Win32ClipboardCalls implements WholeClipboardCalls {
 
   static bool _isOfApp(_Handle window) =>
       window != nullptr &&
-      _withMemory(4, (memory) {
+      withMemory(4, (memory) {
         _windowThread(window, memory.cast());
         return memory.cast<Uint32>().value == _thisProcess();
       });

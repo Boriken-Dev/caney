@@ -10,6 +10,19 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('work added again without waiting for a sure end waits for it no '
+      'longer', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    var done = 0;
+    Future<void> work() async => done++;
+    appEnd
+      ..add(work, onceSure: true)
+      ..add(work);
+    addTearDown(() => appEnd.remove(work));
+    await appEnd.settle(mayBeRefused: true);
+    expect(done, 1);
+  });
+
   testWidgets('the app waits a second for it at most', (tester) async {
     var asked = 0;
     final never = Completer<void>();

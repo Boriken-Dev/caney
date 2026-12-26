@@ -1,0 +1,759 @@
+// The open and save dialogs of Windows through stand-ins for the system's calls: no dialog opens, and these run on every platform.
+@TestOn('vm')
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:caney/src/files/calls_io.dart' show fileDialogsForTesting;
+import 'package:caney/src/files/win32_dialogs.dart';
+import 'package:caney/src/windows/app_end.dart';
+import 'package:caney/src/windows/app_life.dart';
+import 'package:caney/src/windows/main_keeper.dart';
+import 'package:caney/src/windows/main_show.dart';
+import 'package:caney/window_files.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _failed = 0x80004005 - 0x100000000;
+
+/// The dialog and the calls of its thread: [log] is what was done, in order.
+final class _Calls implements DialogThreadCalls, ComDialog {
+  final log = <String>[];
+  int initialized = 0;
+  int created = 0;
+  int shown = 0;
+  List<String>? chosen = [r'C:\a\one.txt'];
+
+  /// Run inside `show`, with the thread's timer running.
+  void Function(_Calls calls)? whileShown;
+
+  /// Run inside `initialize` and `create`.
+  void Function(_Calls calls)? whileInitialize, whileCreate;
+  void Function()? _tick;
+  bool window = true;
+  @override
+  bool cancelled = false;
+
+  void tick() => _tick?.call();
+
+  @override
+  int initialize() {
+    log.add('initialize');
+    whileInitialize?.call(this);
+    return initialized;
+  }
+
+  @override
+  void uninitialize() => log.add('uninitialize');
+
+  @override
+  ({ComDialog? dialog, int result}) create({required bool save}) {
+    log.add('create ${save ? 'save' : 'open'}');
+    whileCreate?.call(this);
+    return (dialog: created < 0 ? null : this, result: created);
+  }
+
+  @override
+  void Function() every(void Function() tick) {
+    log.add('timer');
+    _tick = tick;
+    return () {
+      log.add('timer stopped');
+      _tick = null;
+    };
+  }
+
+  @override
+  bool isWindow(int handle) => window;
+
+  /// What Windows answers for a long path, by what it is asked.
+  Map<String, String> long = {};
+  final asked = <String>[];
+
+  @override
+  String? longPath(String path) {
+    asked.add(path);
+    return long[path];
+  }
+
+  int options = 0;
+
+  @override
+  void addOptions(int added) => options |= added;
+
+  List<String>? filters;
+  String? name;
+  String? extension;
+
+  @override
+  void setFilters(List<String> patterns) => filters = patterns;
+
+  @override
+  void setName(String value) => name = value;
+
+  @override
+  void setDefaultExtension(String value) => extension = value;
+
+  int? owner;
+
+  @override
+  int show(int handle) {
+    owner = handle;
+    log.add('show');
+    whileShown?.call(this);
+    return shown;
+  }
+
+  @override
+  List<String>? results() {
+    log.add('results');
+    return chosen;
+  }
+
+  @override
+  void close() => log.add('close');
+
+  @override
+  void release() => log.add('release');
+}
+
+DialogAsk _open({bool multiple = true, List<String> extensions = const []}) =>
+    (save: false, multiple: multiple, extensions: extensions, name: null);
+
+DialogAsk _save(String name) =>
+    (save: true, multiple: false, extensions: const [], name: name);
+
+final class _Running implements RunningDialog {
+  _Running(this.ask, this.owner, this.log);
+
+  final DialogAsk ask;
+  final int owner;
+  final List<String> log;
+  final answer = Completer<DialogOutcome>();
+
+  /// Whether `cancelNow` leaves the dialog's answer to the test.
+  bool silent = false;
+
+  /// One whose thread throws as it is asked to close.
+  bool failsAsItCloses = false;
+
+  @override
+  Future<DialogOutcome> get outcome => answer.future;
+
+  @override
+  void cancel() {
+    log.add('cancel $owner');
+    if (answer.isCompleted) return;
+    if (failsAsItCloses) {
+      answer.completeError(StateError('the thread failed'));
+    } else {
+      answer.complete(const DialogCancelled());
+    }
+  }
+
+  @override
+  void cancelNow() {
+    log.add('cancel now $owner');
+    if (!silent && !answer.isCompleted) {
+      answer.complete(const DialogCancelled());
+    }
+  }
+}
+
+final class _Host implements DialogHost {
+  final log = <String>[];
+  final dialogs = <_Running>[];
+  final ends = <int, void Function()>{};
+  Map<int, int> windows = {0: 100, 1: 101};
+  Object? fails;
+
+  @override
+  int windowOf(int viewId) => windows[viewId] ?? 0;
+
+  @override
+  void Function() watchEnd(int window, void Function() ending) {
+    ends[window] = ending;
+    return () {
+      log.add('unwatch $window');
+      ends.remove(window);
+    };
+  }
+
+  @override
+  RunningDialog start(DialogAsk ask, int owner) {
+    if (fails case final error?) throw error;
+    log.add('start $owner');
+    final dialog = _Running(ask, owner, log);
+    dialogs.add(dialog);
+    return dialog;
+  }
+}
+
+void main() {
+  group('a dialog on its thread', () {
+    test('a path the shell shortened comes back whole', () {
+      final calls = _Calls()
+        ..chosen = [r'C:\Temp\LONGFO~1\AFILE~1.TXT', r'\\host\s\LONGFO~1\b.txt']
+        ..long = {
+          r'\\?\C:\Temp\LONGFO~1\AFILE~1.TXT':
+              r'\\?\C:\Temp\long folder\a file.txt',
+          r'\\?\UNC\host\s\LONGFO~1\b.txt': r'\\?\UNC\host\s\long folder\b.txt',
+        };
+      expect((runDialog(calls, _open(), 100) as DialogChosen).paths, [
+        r'C:\Temp\long folder\a file.txt',
+        r'\\host\s\long folder\b.txt',
+      ]);
+    });
+
+    test('a file to be saved, not there yet, has its folders made whole', () {
+      final calls = _Calls()
+        ..chosen = [r'C:\Temp\LONGFO~1\new ~ file.txt']
+        ..long = {r'\\?\C:\Temp\LONGFO~1': r'\\?\C:\Temp\long folder'};
+      expect((runDialog(calls, _save('a.txt'), 100) as DialogChosen).paths, [
+        r'C:\Temp\long folder\new ~ file.txt',
+      ]);
+    });
+
+    test('a path comes without the mark of a long one', () {
+      final calls = _Calls()
+        ..chosen = [
+          r'\\?\C:\a\one.txt',
+          r'\\?\UNC\host\s\two.txt',
+          r'\\?\Volume{1}\three.txt',
+          r'C:\a\four.txt',
+        ];
+      expect((runDialog(calls, _open(), 100) as DialogChosen).paths, [
+        r'C:\a\one.txt',
+        r'\\host\s\two.txt',
+        r'\\?\Volume{1}\three.txt',
+        r'C:\a\four.txt',
+      ]);
+      // Nothing is asked of Windows about a path with no short name in it.
+      expect(calls.asked, isEmpty);
+    });
+
+    test('open for several files: its options, its filter and what was chosen, '
+        'and everything let go', () {
+      final calls = _Calls()..chosen = [r'C:\a\one.txt', r'\\host\s\two.pdf'];
+      final outcome = runDialog(calls, _open(extensions: ['txt', 'pdf']), 100);
+      expect((outcome as DialogChosen).paths, calls.chosen);
+      expect(
+        calls.options,
+        fosForceFileSystem |
+            fosNoChangeDir |
+            fosPathMustExist |
+            fosFileMustExist |
+            fosAllowMultiSelect,
+      );
+      expect(calls.filters, ['*.txt;*.pdf']);
+      expect(calls.name, isNull);
+      expect(calls.extension, isNull);
+      expect(calls.owner, 100);
+      expect(calls.log, [
+        'initialize',
+        'create open',
+        'timer',
+        'show',
+        'timer stopped',
+        'results',
+        'release',
+        'uninitialize',
+      ]);
+    });
+
+    test('open for one file of any kind has no filter', () {
+      final calls = _Calls();
+      runDialog(calls, _open(multiple: false), 100);
+      expect(calls.options & fosAllowMultiSelect, 0);
+      expect(calls.filters, isNull);
+    });
+
+    test('save asks before it writes over, suggests the name and gives it its '
+        'extension when the person leaves it out', () {
+      final calls = _Calls();
+      runDialog(calls, _save('Ñandú report.v2.csv'), 100);
+      expect(calls.log, contains('create save'));
+      expect(
+        calls.options,
+        fosForceFileSystem |
+            fosNoChangeDir |
+            fosPathMustExist |
+            fosOverwritePrompt,
+      );
+      expect(calls.name, 'Ñandú report.v2.csv');
+      expect(calls.extension, 'csv');
+      expect(calls.filters, ['*.csv', '*.*']);
+    });
+
+    test('a suggested name with no extension gets none', () {
+      for (final name in ['README', '.env', 'dot.']) {
+        final calls = _Calls();
+        runDialog(calls, _save(name), 100);
+        expect(calls.extension, isNull, reason: name);
+        expect(calls.filters, isNull, reason: name);
+      }
+    });
+
+    // `%NAME%` is a variable to the save dialog, and the others are in no file name.
+    test(
+      'a suggested name has nothing the dialog takes for something else',
+      () {
+        expect(suggestedName('x%OS%y.txt'), 'x_OS_y.txt');
+        expect(suggestedName('%USERPROFILE%.txt'), '_USERPROFILE_.txt');
+        expect(suggestedName('50%.txt'), '50_.txt');
+        expect(suggestedName('a<b>c"d|e?f*g.txt'), 'a_b_c_d_e_f_g.txt');
+        expect(
+          suggestedName("Ñandú (v2) #1 & 'x';.csv"),
+          "Ñandú (v2) #1 & 'x';.csv",
+        );
+      },
+    );
+
+    test(
+      'a suggested name longer than a file name can be is cut, its extension '
+      'kept',
+      () {
+        final longest = 'n' * 251;
+        expect(suggestedName('$longest.txt'), '$longest.txt');
+        expect(suggestedName('${longest}more.txt'), '$longest.txt');
+        expect(suggestedName('n' * 300), 'n' * 255);
+        expect(suggestedName('a.${'x' * 300}'), 'a.${'x' * 253}');
+        // Never between the halves of a character outside the basic plane.
+        final cut = suggestedName('${'n' * 250}\u{1F600}.txt');
+        expect(cut, '${'n' * 250}.txt');
+      },
+    );
+
+    test('an end longer than a dozen characters is no extension: the whole is '
+        'cut', () {
+      expect(
+        suggestedName('${'n' * 300}.${'e' * 12}'),
+        '${'n' * 242}.${'e' * 12}',
+      );
+      expect(
+        suggestedName('${'n' * 250}.${'e' * 13}'),
+        '${'n' * 250}.${'e' * 4}',
+      );
+    });
+
+    test('a name that was cut ends in no dot or space, and is never an '
+        'extension alone', () {
+      expect(suggestedName('${'n' * 249}. and more.txt'), '${'n' * 249}.txt');
+      expect(suggestedName('${'n' * 253} . and more'), 'n' * 253);
+      expect(suggestedName('${'n' * 254}.${'x' * 300}'), 'n' * 254);
+      expect(suggestedName('${' ' * 300}.txt'), '_.txt');
+      expect(suggestedName('.' * 300), '_');
+    });
+
+    test('the save dialog is given that name, and its extension', () {
+      final calls = _Calls();
+      runDialog(calls, _save('100%.c?v'), 100);
+      expect(calls.name, '100_.c_v');
+      expect(calls.extension, 'c_v');
+      expect(calls.filters, ['*.c_v', '*.*']);
+    });
+
+    test('closed by the person is cancelled', () {
+      final calls = _Calls()..shown = dialogCancelled;
+      expect(runDialog(calls, _open(), 100), isA<DialogCancelled>());
+      expect(calls.log, isNot(contains('results')));
+      expect(calls.log.sublist(calls.log.length - 2), [
+        'release',
+        'uninitialize',
+      ]);
+    });
+
+    test('a dialog that fails is refused, with its HRESULT', () {
+      final calls = _Calls()..shown = _failed;
+      final outcome = runDialog(calls, _open(), 100);
+      expect((outcome as DialogRefused).why, contains('0x80004005'));
+      expect(calls.log, contains('release'));
+    });
+
+    test('no COM, and no dialog object, are refused', () {
+      final apartment = _Calls()..initialized = _failed;
+      expect(runDialog(apartment, _open(), 100), isA<DialogRefused>());
+      expect(apartment.log, ['initialize']);
+      final dialog = _Calls()..created = _failed;
+      expect(runDialog(dialog, _open(), 100), isA<DialogRefused>());
+      expect(dialog.log, ['initialize', 'create open', 'uninitialize']);
+    });
+
+    test('a request that is cancelled already reaches neither OleInitialize '
+        'nor CoCreateInstance', () {
+      for (final calls in [
+        _Calls()..cancelled = true,
+        _Calls()..window = false,
+      ]) {
+        expect(runDialog(calls, _open(), 100), isA<DialogCancelled>());
+        expect(calls.log, isEmpty);
+      }
+      final between = _Calls()
+        ..whileInitialize = (calls) => calls.cancelled = true;
+      expect(runDialog(between, _open(), 100), isA<DialogCancelled>());
+      expect(between.log, ['initialize', 'uninitialize']);
+    });
+
+    test('a request cancelled meanwhile is cancelled, not refused, where COM '
+        'or the dialog cannot be had', () {
+      final apartment = _Calls()
+        ..initialized = _failed
+        ..whileInitialize = (calls) => calls.cancelled = true;
+      expect(runDialog(apartment, _open(), 100), isA<DialogCancelled>());
+      final dialog = _Calls()
+        ..created = _failed
+        ..whileCreate = (calls) => calls.cancelled = true;
+      expect(runDialog(dialog, _open(), 100), isA<DialogCancelled>());
+    });
+
+    test('asked to close as it is made, it is not shown', () {
+      for (final calls in [
+        _Calls()..whileCreate = (calls) => calls.cancelled = true,
+        _Calls()..whileCreate = (calls) => calls.window = false,
+      ]) {
+        expect(runDialog(calls, _open(), 100), isA<DialogCancelled>());
+        expect(calls.log, isNot(contains('show')));
+        expect(calls.log, contains('release'));
+      }
+    });
+
+    test('while it is shown it closes when the app asks, or when its window '
+        'is gone, and not before', () {
+      for (final ask in <void Function(_Calls)>[
+        (calls) => calls.cancelled = true,
+        (calls) => calls.window = false,
+      ]) {
+        final calls = _Calls()..shown = dialogCancelled;
+        calls.whileShown = (calls) {
+          calls.tick();
+          expect(calls.log, isNot(contains('close')));
+          ask(calls);
+          calls.tick();
+          expect(calls.log, contains('close'));
+        };
+        expect(runDialog(calls, _open(), 100), isA<DialogCancelled>());
+      }
+    });
+
+    test('a failure of a dialog that was asked to close is cancelled', () {
+      final calls = _Calls()
+        ..shown = _failed
+        ..whileShown = (calls) => calls.cancelled = true;
+      expect(runDialog(calls, _open(), 100), isA<DialogCancelled>());
+    });
+
+    test('a choice that cannot be read is refused', () {
+      final calls = _Calls()..chosen = null;
+      expect(runDialog(calls, _open(), 100), isA<DialogRefused>());
+    });
+
+    test('a call that throws leaves nothing held', () {
+      final calls = _Calls()..whileShown = (_) => throw StateError('show');
+      expect(() => runDialog(calls, _open(), 100), throwsStateError);
+      expect(calls.log.sublist(calls.log.length - 3), [
+        'timer stopped',
+        'release',
+        'uninitialize',
+      ]);
+    });
+  });
+
+  group("the app's dialogs", () {
+    late _Host host;
+    late FileDialogs dialogs;
+
+    setUp(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      host = _Host();
+      dialogs = FileDialogs(host);
+    });
+
+    // A test that fails leaves no dialog for the next one's end to wait for.
+    tearDown(() {
+      for (final dialog in host.dialogs) {
+        if (!dialog.answer.isCompleted) {
+          dialog.answer.complete(const DialogCancelled());
+        }
+      }
+    });
+
+    test('a dialog belongs to the window of the view that asked', () async {
+      final answer = dialogs.show(1, _open());
+      expect(host.log, ['start 101']);
+      host.dialogs.single.answer.complete(const DialogChosen(['x']));
+      expect(await answer, isA<DialogChosen>());
+      expect(host.log, ['start 101', 'unwatch 101']);
+    });
+
+    test('no window, no dialog: refused', () async {
+      expect(await dialogs.show(7, _open()), isA<DialogRefused>());
+      expect(await dialogs.show(null, _open()), isA<DialogRefused>());
+      expect(host.log, isEmpty);
+    });
+
+    test('a window has one dialog at a time', () async {
+      final first = dialogs.show(0, _open());
+      expect(await dialogs.show(0, _save('a.txt')), isA<DialogRefused>());
+      expect(host.dialogs, hasLength(1));
+      host.dialogs.single.answer.complete(const DialogCancelled());
+      await first;
+      unawaited(dialogs.show(0, _open()));
+      expect(host.dialogs, hasLength(2));
+      host.dialogs.last.answer.complete(const DialogCancelled());
+    });
+
+    test('two windows have a dialog each, answered in any order', () async {
+      final main = dialogs.show(0, _open());
+      final second = dialogs.show(1, _open());
+      host.dialogs.first.answer.complete(const DialogChosen(['main']));
+      expect((await main as DialogChosen).paths, ['main']);
+      host.dialogs.last.answer.complete(const DialogChosen(['second']));
+      expect((await second as DialogChosen).paths, ['second']);
+    });
+
+    // The main window made in Dart, of view 0.
+    MainKeeper mainWindow({bool startShown = true}) {
+      mainShowForTesting = const NoMainShow();
+      var isMinimized = false;
+      final keeper = MainKeeper(
+        view: 0,
+        isMinimized: () => isMinimized,
+        minimizeWindow: () => isMinimized = true,
+        startShown: startShown,
+      );
+      addTearDown(() {
+        keeper.dispose();
+        mainShowForTesting = null;
+        appLife.reachable.value = null;
+      });
+      return keeper;
+    }
+
+    for (final reachable in [false, true]) {
+      // Hidden where the person can get the window back without it, and minimised for that where they cannot.
+      test(
+        'hiding the main window cancels the dialog over it, and it asks for '
+        'none until it is back (${reachable ? 'hidden' : 'minimised'})',
+        () async {
+          final keeper = mainWindow();
+          appLife.reachable.value = reachable;
+          final main = dialogs.show(0, _open());
+          final second = dialogs.show(1, _open());
+          host.log.clear();
+          keeper.hide();
+          expect(host.log, ['cancel 100']);
+          expect(await main, isA<DialogCancelled>());
+          expect(await dialogs.show(0, _open()), isA<DialogRefused>());
+          expect(host.dialogs, hasLength(2));
+          host.dialogs.last.answer.complete(const DialogCancelled());
+          await second;
+
+          keeper.show();
+          unawaited(dialogs.show(0, _open()));
+          expect(host.dialogs, hasLength(3));
+          host.dialogs.last.answer.complete(const DialogCancelled());
+        },
+      );
+    }
+
+    test('minimising the main window leaves its dialog', () async {
+      final keeper = mainWindow();
+      final main = dialogs.show(0, _open());
+      host.log.clear();
+      keeper.minimize();
+      expect(host.log, isEmpty);
+      host.dialogs.single.answer.complete(const DialogCancelled());
+      await main;
+    });
+
+    test('a main window that has not been on the screen asks for no dialog, '
+        'and once the person has it back it does', () async {
+      final keeper = mainWindow(startShown: false);
+      expect(await dialogs.show(0, _open()), isA<DialogRefused>());
+      expect(host.dialogs, isEmpty);
+      unawaited(dialogs.show(1, _open()));
+      expect(host.dialogs, hasLength(1), reason: 'another window');
+      host.dialogs.single.answer.complete(const DialogCancelled());
+      keeper.show();
+      unawaited(dialogs.show(0, _open()));
+      expect(host.dialogs, hasLength(2));
+      host.dialogs.last.answer.complete(const DialogCancelled());
+    });
+
+    test('a window that goes takes its own dialog with it', () async {
+      final main = dialogs.show(0, _open());
+      final second = dialogs.show(1, _open());
+      host.ends[101]!();
+      expect(await second, isA<DialogCancelled>());
+      expect(host.log, isNot(contains('cancel now 100')));
+      host.dialogs.first.answer.complete(const DialogCancelled());
+      await main;
+      expect(host.ends, isEmpty);
+    });
+
+    test(
+      'an app ending at once closes every dialog before it goes on',
+      () async {
+        final main = dialogs.show(0, _open());
+        final second = dialogs.show(1, _open());
+        appEnd.settleAtOnce();
+        expect(host.log, containsAll(['cancel now 100', 'cancel now 101']));
+        await Future.wait([main, second]);
+        host.log.clear();
+        appEnd.settleAtOnce();
+        expect(host.log, isEmpty, reason: 'nothing is left to close');
+      },
+    );
+
+    test('an app ending in good order closes every dialog and waits', () async {
+      final main = dialogs.show(0, _open());
+      await appEnd.settle();
+      expect(host.log, contains('cancel 100'));
+      expect(await main, isA<DialogCancelled>());
+    });
+
+    test(
+      'a thread that does not start is refused, and the window is free',
+      () async {
+        host.fails = StateError('no thread');
+        expect(await dialogs.show(0, _open()), isA<DialogRefused>());
+        host.fails = null;
+        unawaited(dialogs.show(0, _open()));
+        expect(host.dialogs, hasLength(1));
+        host.dialogs.single.answer.complete(const DialogCancelled());
+      },
+    );
+
+    testWidgets('a refused exit leaves the dialogs', (tester) async {
+      final listener = AppLifecycleListener(
+        onExitRequested: () async => AppExitResponse.cancel,
+      );
+      addTearDown(listener.dispose);
+      final main = dialogs.show(0, _open());
+      host.log.clear();
+      AppExitResponse? answer;
+      unawaited(
+        tester.binding.handleRequestAppExit().then((it) => answer = it),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(answer, AppExitResponse.cancel);
+      expect(host.log, isEmpty);
+      host.dialogs.single.answer.complete(const DialogCancelled());
+      await main;
+    });
+
+    test(
+      'no dialog once the app is ending: its windows take no input',
+      () async {
+        appLife.stage.value = LifeStage.ending;
+        addTearDown(() => appLife.stage.value = LifeStage.on);
+        expect(await dialogs.show(0, _open()), isA<DialogRefused>());
+        expect(host.dialogs, isEmpty);
+      },
+    );
+
+    test(
+      'a dialog that fails as the app ends does not call the end off',
+      () async {
+        final main = dialogs.show(0, _open());
+        host.dialogs.single.failsAsItCloses = true;
+        await appEnd.settle();
+        expect(await main, isA<DialogRefused>());
+      },
+    );
+  });
+
+  group('pickFiles and saveFile over them', () {
+    late Directory work;
+    late _Host host;
+    late BuildContext context;
+
+    setUp(() {
+      work = Directory.systemTemp.createTempSync('caney-dialogs-');
+      host = _Host();
+      fileDialogsForTesting = FileDialogs(host);
+    });
+    tearDown(() {
+      fileDialogsForTesting = null;
+      work.deleteSync(recursive: true);
+    });
+
+    Future<void> pumpContext(WidgetTester tester) async {
+      await tester.pumpWidget(
+        Builder(
+          builder: (built) {
+            context = built;
+            return const SizedBox();
+          },
+        ),
+      );
+      host.windows = {View.of(context).viewId: 100};
+    }
+
+    testWidgets('pickFiles: the filter and how many, and the files chosen', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      final file = File('${work.path}/Ñandú.txt')..writeAsStringSync('a note');
+      await tester.runAsync(() async {
+        final answer = pickFiles(context, accept: ['.PDF', 'text/plain']);
+        expect(host.dialogs.single.ask.multiple, isTrue);
+        expect(host.dialogs.single.ask.save, isFalse);
+        expect(host.dialogs.single.ask.extensions, ['pdf', 'txt']);
+        expect(host.dialogs.single.owner, 100);
+        host.dialogs.single.answer.complete(DialogChosen([file.path]));
+        final files = (await answer as PickedFiles).files;
+        expect(files.single.name, 'Ñandú.txt');
+        expect(files.single.size, 6);
+        expect(files.single.path, file.path);
+      });
+    });
+
+    testWidgets('pickFiles: cancelled and refused are told apart', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      await tester.runAsync(() async {
+        final cancelled = pickFiles(context, multiple: false);
+        expect(host.dialogs.single.ask.multiple, isFalse);
+        host.dialogs.single.answer.complete(const DialogCancelled());
+        expect(await cancelled, isA<PickCancelled>());
+        final refused = pickFiles(context);
+        host.dialogs.last.answer.complete(const DialogRefused('0x80004005'));
+        expect(await refused, isA<PickRefused>());
+        host.windows = {};
+        expect(await pickFiles(context), isA<PickRefused>());
+      });
+    });
+
+    testWidgets('saveFile: writes where the person chose, and nothing when '
+        'there is no choice', (tester) async {
+      await pumpContext(tester);
+      Future<SaveAnswer> save() => saveFile(
+        context,
+        name: 'report.txt',
+        bytes: Uint8List.fromList('the report'.codeUnits),
+      );
+      await tester.runAsync(() async {
+        final saved = save();
+        expect(host.dialogs.single.ask.save, isTrue);
+        expect(host.dialogs.single.ask.name, 'report.txt');
+        final target = '${work.path}/chosen.txt';
+        host.dialogs.single.answer.complete(DialogChosen([target]));
+        expect((await saved as Saved).path, target);
+        expect(File(target).readAsStringSync(), 'the report');
+        File(target).deleteSync();
+        final cancelled = save();
+        host.dialogs.last.answer.complete(const DialogCancelled());
+        expect(await cancelled, isA<SaveCancelled>());
+        final refused = save();
+        host.dialogs.last.answer.complete(const DialogRefused('no'));
+        expect(await refused, isA<SaveRefused>());
+        expect(work.listSync(), isEmpty);
+      });
+    });
+  });
+}
