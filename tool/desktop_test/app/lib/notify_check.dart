@@ -17,6 +17,7 @@ import 'dart:ui' as ui;
 import 'package:caney/notify.dart';
 import 'package:caney/src/notify/win32_toasts.dart';
 import 'package:caney/src/notify/windows_notifier.dart';
+import 'package:caney/src/windows/win32_raise.dart';
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 import 'main.dart' show dartMainWindow;
@@ -35,6 +36,21 @@ final _foreground = _user32
     .lookupFunction<Pointer<Void> Function(), Pointer<Void> Function()>(
       'GetForegroundWindow',
     );
+// A POINT by value is one register: x below, y above.
+final _windowAt = _user32
+    .lookupFunction<Pointer<Void> Function(Int64), Pointer<Void> Function(int)>(
+      'WindowFromPoint',
+    );
+final _ancestor = _user32
+    .lookupFunction<
+      Pointer<Void> Function(Pointer<Void>, Uint32),
+      Pointer<Void> Function(Pointer<Void>, int)
+    >('GetAncestor');
+final _windowRect = _user32
+    .lookupFunction<
+      Int32 Function(Pointer<Void>, Pointer<Int32>),
+      int Function(Pointer<Void>, Pointer<Int32>)
+    >('GetWindowRect');
 final _kernel32 = DynamicLibrary.open('kernel32.dll');
 final _getVariable = _kernel32
     .lookupFunction<
@@ -53,6 +69,129 @@ int _countCall(int object, int slot) {
   return pointer.value[slot]
       .cast<NativeFunction<Uint32 Function(Pointer<Void>)>>()
       .asFunction<int Function(Pointer<Void>)>()(pointer.cast());
+}
+
+/// Whether the middle of [window] is what a person sees there, or that of [other], a window over it.
+bool _isSeen(Pointer<Void> window, [Pointer<Void>? other]) {
+  final rect = _wideBuffer(8).cast<Int32>();
+  try {
+    if (_isIconic(window) != 0 || _windowRect(window, rect) == 0) return false;
+    final x = (rect[0] + rect[2]) ~/ 2, y = (rect[1] + rect[3]) ~/ 2;
+    return _ancestor(_windowAt(y << 32 | x & 0xFFFFFFFF), 2) ==
+        (other ?? window);
+  } finally {
+    _free(rect.cast());
+  }
+}
+
+String _keyboard(Pointer<Void> window) =>
+    'the main window ${_foreground() == window ? 'has' : 'does not have'} the keyboard';
+
+/// Windows itself, and what a click asked of it and was answered.
+final class _HeardCalls implements RaiseCalls {
+  final _windows = const Win32RaiseCalls();
+  final said = <String>[];
+
+  @override
+  bool isVisible(int window) => _windows.isVisible(window);
+
+  @override
+  bool isMinimized(int window) => _windows.isMinimized(window);
+
+  @override
+  void restore(int window) {
+    said.add('restored');
+    _windows.restore(window);
+  }
+
+  @override
+  bool setForeground(int window) {
+    final given = _windows.setForeground(window);
+    said.add('SetForegroundWindow ${given ? 'done' : 'refused'}');
+    return given;
+  }
+
+  @override
+  String? frontClass() {
+    final name = _windows.frontClass();
+    said.add('in front: ${name ?? 'no window'}');
+    return name;
+  }
+
+  @override
+  bool isTopmost(int window) => _windows.isTopmost(window);
+
+  @override
+  bool ownsTopmost(int window) => _windows.ownsTopmost(window);
+
+  @override
+  bool place(int window, {required bool topmost}) {
+    final done = _windows.place(window, topmost: topmost);
+    said.add(
+      '${topmost ? 'over the topmost ones' : 'under them again'}${done ? '' : ': failed'}',
+    );
+    return done;
+  }
+}
+
+/// The clicks only a person can make, with another program's window that `notify.ps1` opens for each, named by `hand.txt`.
+Future<void> _byHand(
+  String folder,
+  AppNotifier notifier,
+  Pointer<Void> window,
+  List<String> opened,
+  List<String> said,
+) async {
+  final there = File('$folder\\there.txt');
+  for (final (kind, minimized, gone) in [
+    ('smaller', false, false),
+    ('maximized', false, false),
+    ('maximized', true, false),
+    ('smaller', false, true),
+  ]) {
+    final id = '$kind-$minimized-$gone';
+    final name = minimized
+        ? 'minimized behind a maximized program'
+        : 'behind a ${kind == 'maximized' ? 'maximized' : 'smaller'} program';
+    _showWindow(window, minimized ? 6 : 9);
+    final part = File('$folder\\hand.part')
+      ..writeAsStringSync(
+        '$kind|Click the toast${gone ? ', then at once the green window' : ''}: $name',
+      );
+    part.renameSync('$folder\\hand.txt');
+    Pointer<Void> cover = nullptr;
+    final hidden = await _until(() {
+      if (!there.existsSync()) return false;
+      cover = Pointer.fromAddress(int.parse(there.readAsStringSync()));
+      return _isSeen(cover) && (minimized || _isSeen(window, cover));
+    }, const Duration(seconds: 30));
+    _check('$name: the other program\'s window is what is seen', hidden);
+    said.clear();
+    final shown = await notifier.show(
+      AppNotice(id: id, title: 'caney test', body: 'click', silent: true),
+    );
+    // The click is heard only once the person is at the other window.
+    if (gone) sleep(const Duration(seconds: 15));
+    final came = await _until(
+      () => opened.contains(id),
+      const Duration(seconds: 50),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    _check('... the click comes', shown && came);
+    gone
+        ? _check(
+            '... and caney does not raise it over the window the person went on to',
+            // Windows may still give it the front and the keyboard, which the NOTE says.
+            !said.any((line) => line.startsWith('over')) &&
+                (said.contains('SetForegroundWindow done') ||
+                    _isSeen(cover) && _foreground() == cover),
+          )
+        : _check('... and brings it over the other program', _isSeen(window));
+    _line('NOTE ${said.join(', ')}; ${_keyboard(window)}');
+    there.deleteSync();
+    notifier.withdraw(id);
+  }
+  File('$folder\\hand-done.txt').writeAsStringSync('');
 }
 
 /// The process's environment variable as it is now (`Platform.environment` is read once, at the start).
@@ -259,6 +398,10 @@ Future<void> runNotifyChecks(
     _check('the main window is minimized', _isIconic(window) != 0);
     final opened = <String>[];
     final listening = notifier.opened.listen(opened.add);
+    final byHand = Platform.environment['CANEY_DESKTOP_NOTIFY_HAND'] != null;
+    final calls = _HeardCalls();
+    // ignore: invalid_use_of_visible_for_testing_member
+    raiseCalls = calls;
     _check(
       'show the toast to click',
       await notifier.show(
@@ -274,14 +417,18 @@ Future<void> runNotifyChecks(
     File('$folder\\click-ready.txt').writeAsStringSync('ready');
     final byPerson = await _until(
       () => opened.isNotEmpty || File('$folder\\click-done.txt').existsSync(),
-      const Duration(seconds: 30),
+      const Duration(seconds: 50),
     );
     final said = File('$folder\\click-done.txt').existsSync()
         ? File('$folder\\click-done.txt').readAsStringSync().trim()
         : 'no answer from notify.ps1';
     await _until(() => opened.isNotEmpty, const Duration(seconds: 5));
-    if (byPerson && opened.isNotEmpty) {
+    final clicked = byPerson && opened.isNotEmpty;
+    if (clicked) File('$folder\\clicked.txt').writeAsStringSync('');
+    if (clicked) {
       _line('NOTE the click came from Windows: $said');
+    } else if (byHand) {
+      _check('the click of a person comes', false);
     } else {
       _line(
         'NOTE Windows raised no click ($said): the click is made through the delegate\'s proxy from a thread of the MTA',
@@ -300,9 +447,9 @@ Future<void> runNotifyChecks(
       'the main window is restored before the id is given',
       _isIconic(window) == 0,
     );
-    _line(
-      'NOTE the main window ${_foreground() == window ? 'is' : 'is not'} the foreground window',
-    );
+    if (clicked) _check('... and a person sees it', _isSeen(window));
+    _line('NOTE ${calls.said.join(', ')}; ${_keyboard(window)}');
+    if (byHand) await _byHand(folder, notifier, window, opened, calls.said);
     await listening.cancel();
     notifier.withdraw('click');
 

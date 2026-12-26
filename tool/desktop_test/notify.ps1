@@ -9,6 +9,10 @@
 # locked, a screen saver runs or the person is busy (SHQueryUserNotificationState other than QUNS_ACCEPTS_NOTIFICATIONS): then
 # nothing is invoked, and the app makes the click as Windows does, through the delegate's proxy from a thread of the MTA.
 #
+# With -ByHand a person clicks the toasts, each within 40 seconds: only that shows what a real click does to the window, and a click that
+# does not come fails. After the first one four more come, with the app's window behind a green one of another program, and minimized behind it. Windows Server 2025 shows UI
+# Automation no banner, and needs it.
+#
 # Whatever happens, the script ends by taking away the id's toasts, its key under HKCU\Software\Classes\AppUserModelId and Windows'
 # record of it, and shows the registry query that proves both gone. The person's own settings and other apps' notices are not touched.
 # It passes when every line of the app's results passes, the app ends with exit code 0 and nothing of the id is left.
@@ -18,8 +22,10 @@
 #
 # The app runs twice: with the runner's own main window, then with CANEY_DESKTOP_MAIN=dart, where the runner makes no view and the
 # app makes its main window in Dart. Each run also starts the app again from itself with its environment (a child), which shows and
-# withdraws a notice, leaves one shown and ends.
+# withdraws a notice, leaves one shown and ends. -Main runner or -Main dart runs one of the two.
 param(
+    [switch]$ByHand,
+    [ValidateSet('runner', 'dart')][string[]]$Main = @('runner', 'dart'),
     [string]$Id = "caney.test.desktop-check-$PID",
     [string]$App
 )
@@ -35,8 +41,38 @@ public static class CaneyNotify {
 
 $keys = @("HKCU:\Software\Classes\AppUserModelId\$Id", "HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\$Id")
 $folder = Join-Path $env:TEMP "caney-desktop-notify-$PID"
+
+# Another program's window, over the others as it opens: it writes its handle to there.txt.
+function Start-Cover([string]$kind) {
+    $code = 'Add-Type -AssemblyName System.Windows.Forms; $f = [Windows.Forms.Form]@{ Text = "another program"; BackColor = "DarkGreen"; StartPosition = "Manual"; Width = 1000; Height = 700 };' +
+        "if ('$kind' -eq 'maximized') { `$f.WindowState = 'Maximized' };" +
+        "`$there = '$(Join-Path $folder 'there')';" +
+        '$f.Add_Shown({ $f.TopMost = $true; $f.TopMost = $false; [IO.File]::WriteAllText("$there.part", [string]$f.Handle); [IO.File]::Move("$there.part", "$there.txt") }); [void]$f.ShowDialog()'
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+    return Start-Process powershell "-NoProfile -WindowStyle Hidden -EncodedCommand $encoded" -PassThru
+}
+# The clicks after the first, as the app names them.
+function Watch-Hand($process) {
+    $cover = $null
+    $hand = Join-Path $folder 'hand.txt'
+    $deadline = (Get-Date).AddMinutes(6)
+    try {
+        while (-not $process.HasExited -and (Get-Date) -lt $deadline -and -not (Test-Path (Join-Path $folder 'hand-done.txt'))) {
+            if (Test-Path $hand) {
+                $kind, $say = (Get-Content -Raw $hand).Trim().Split('|')
+                Remove-Item $hand
+                if ($cover) { Stop-Process -Id $cover.Id -Force }
+                $cover = Start-Cover $kind
+                Write-Output ">> $say"
+            }
+            Start-Sleep -Milliseconds 100
+        }
+    } finally {
+        if ($cover) { Stop-Process -Id $cover.Id -Force -ErrorAction SilentlyContinue }
+    }
+}
 $ok = $true
-foreach ($mode in @('runner', 'dart')) {
+foreach ($mode in $Main) {
     Write-Output "--- the main window: $(if ($mode -eq 'dart') { 'made in Dart' } else { "the runner's" })"
     if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
     New-Item -ItemType Directory $folder | Out-Null
@@ -51,6 +87,7 @@ foreach ($mode in @('runner', 'dart')) {
         $env:CANEY_DESKTOP_NOTIFY = $folder
         $env:CANEY_DESKTOP_NOTIFY_ID = $Id
         $env:CANEY_DESKTOP_NOTIFY_ICON = $icon
+        $env:CANEY_DESKTOP_NOTIFY_HAND = $(if ($ByHand) { '1' } else { $null })
         $env:CANEY_DESKTOP_MAIN = $(if ($mode -eq 'dart') { 'dart' } else { $null })
         $process = Start-Process -FilePath $App -PassThru
         $ready = Join-Path $folder 'click-ready.txt'
@@ -63,7 +100,12 @@ foreach ($mode in @('runner', 'dart')) {
             Write-Output "IconUri read back: $(if ($null -eq $written) { 'none' } else { $written }) ($(if ($iconRead) { 'the icon given' } else { 'NOT the icon given' }))"
             $state = 0
             [CaneyNotify]::SHQueryUserNotificationState([ref]$state) | Out-Null
-            if ($state -ne 5) {
+            if ($ByHand) {
+                Write-Output '>> Click the toast "caney test: click" now'
+                $deadline = (Get-Date).AddSeconds(40)
+                while (-not $process.HasExited -and (Get-Date) -lt $deadline -and -not (Test-Path (Join-Path $folder 'clicked.txt'))) { Start-Sleep -Milliseconds 100 }
+                $said = 'left to a person'
+            } elseif ($state -ne 5) {
                 $said = "SHQueryUserNotificationState is $state, not 5 (QUNS_ACCEPTS_NOTIFICATIONS): Windows draws no banner to invoke"
             } else {
                 $said = 'no banner of the toast was found through UI Automation'
@@ -91,8 +133,11 @@ foreach ($mode in @('runner', 'dart')) {
                 }
             }
         }
-        Set-Content -Path (Join-Path $folder 'click-done.txt') -Value $said
+        # Under its name once it is whole: the app reads it as soon as it is there.
+        Set-Content -Path (Join-Path $folder 'click-done.part') -Value $said
+        Rename-Item -Path (Join-Path $folder 'click-done.part') -NewName 'click-done.txt'
         Write-Output "click: $said"
+        if ($ByHand) { Watch-Hand $process }
         if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force
             Write-Output 'the app did not end; stopped'
@@ -113,6 +158,7 @@ foreach ($mode in @('runner', 'dart')) {
         Remove-Item -Recurse -Force $folder
         $env:CANEY_DESKTOP_MAIN = $null
         $env:CANEY_DESKTOP_NOTIFY_ICON = $null
+        $env:CANEY_DESKTOP_NOTIFY_HAND = $null
     }
     if (-not $passed) { $ok = $false }
 }

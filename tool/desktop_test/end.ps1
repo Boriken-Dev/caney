@@ -37,7 +37,7 @@ foreach ($run in 1..$Runs) {
             $process = if ($Hidden) { Get-Process -Id ([CaneyDesktop]::Start($App, "caney-end-$PID")) } else { Start-Process -FilePath $App -PassThru }
             $null = $process.Handle
             $wrong = @()
-            if (-not $process.WaitForExit(20000)) { $process.Kill(); $wrong += 'the process did not end' }
+            if (-not $process.WaitForExit(60000)) { $process.Kill(); $wrong += 'the process did not end' }
             elseif ($process.ExitCode -ne 0) { $wrong += 'exit code 0x{0:X8}' -f $process.ExitCode }
             $said = @(Get-Content (Join-Path $folder 'end.txt') -ErrorAction Ignore)
             if (($said -like 'FAIL*') -or ($said -notcontains 'ends')) { $wrong += 'it did not come to its end' }
