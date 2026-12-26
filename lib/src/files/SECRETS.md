@@ -97,7 +97,7 @@ What belongs to the field and not to the secret (a label, "weak", when it was ch
 
 - "Closes" is the person closing the last window or the main one, or leaving the app by the system's menu; the app waits a second for it at most. A person who then answers a `CloseGuard` with staying finds it cleared early. An app that is killed, crashes
   or calls `exit()` clears nothing: on Windows and macOS the secret stays there, on Linux it goes with the app. An app whose `MainWindow.onClosed` is its own calls `clearSecretCopy()` before it ends.
-- On Windows the main window of the stock runner ends the app without asking it while another window is open: the secret is cleared as that window is destroyed. If another program holds the clipboard for that tenth of a second, it stays.
+- On Windows the main window of the stock runner ends the app without asking it while another window is open, and so does `exitApplication(AppExitType.required)` always: the secret is cleared as the window is destroyed. If another program holds the clipboard for that tenth of a second, it stays.
 - On Wayland a window that comes back from another program is told that the clipboard changed, whether it did or not. The contents are then compared with those there at the press; a change that cannot be ruled out (contents of another kind, or marked as private) refuses the copy.
   So it does when another window takes the keyboard in the first milliseconds after the press, before those contents are read.
 - Linux: a desktop that keeps the last copy to give it back when a program ends is told of the clearing by an empty copy, which Wayland takes only while a window of the app is in use: it is made within 2 seconds of one being so.

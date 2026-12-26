@@ -89,6 +89,21 @@ final _findWindowEx = _user32
       _Handle Function(_Handle, _Handle, Pointer<Uint16>, Pointer<Uint16>),
       _Handle Function(_Handle, _Handle, Pointer<Uint16>, Pointer<Uint16>)
     >('FindWindowExW');
+final _ancestor = _user32
+    .lookupFunction<
+      _Handle Function(_Handle, Uint32),
+      _Handle Function(_Handle, int)
+    >('GetAncestor');
+final _className = _user32
+    .lookupFunction<
+      Int32 Function(_Handle, Pointer<Uint16>, Int32),
+      int Function(_Handle, Pointer<Uint16>, int)
+    >('GetClassNameW');
+final _setProcedure = _user32
+    .lookupFunction<
+      _Handle Function(_Handle, Int32, _Handle),
+      _Handle Function(_Handle, int, _Handle)
+    >('SetWindowLongPtrW');
 final _getProp = _user32
     .lookupFunction<
       _Handle Function(_Handle, Pointer<Uint16>),
@@ -178,7 +193,7 @@ final _registerFormat = _user32
       int Function(Pointer<Uint16>)
     >('RegisterClipboardFormatW');
 
-/// A `WH_CALLWNDPROC` hook procedure: the code, whether the message was sent by this thread, and its `CWPSTRUCT`.
+/// A hook procedure. Of `WH_CALLWNDPROC`: the code, whether the message was sent by this thread, and its `CWPSTRUCT`.
 typedef SentMessageHook = IntPtr Function(Int32, UintPtr, Pointer<Void>);
 final _setHook = _user32
     .lookupFunction<
@@ -237,7 +252,8 @@ const _sOk = 0;
 const _eNoInterface = 0x80004002 - 0x100000000;
 const _eUnexpected = 0x8000FFFF - 0x100000000;
 const _wmDestroy = 0x0002;
-const _whCallWndProc = 4;
+const _whCallWndProc = 4, _whCbt = 5, _hcbtDestroy = 4;
+const _gaRoot = 2, _gwlpWndProc = -4;
 const _tymedHglobal = 1;
 const _dvaspectContent = 1;
 
@@ -829,11 +845,11 @@ final class Win32DropSystem implements DropSystem {
   }
 }
 
-/// Tells of the end of [window], one of this thread's, just before its procedure hears of it: the last moment for an app that ends with it.
+/// Calls [ending] just before [window], one of this thread's, is destroyed, whoever destroys it.
 final class WindowEnd implements Finalizable {
-  WindowEnd(this.window, this.destroyed) {
+  WindowEnd(this.window, this.ending) {
     _hook = _setHook(
-      _whCallWndProc,
+      _whCbt,
       _procedure.nativeFunction,
       nullptr,
       _currentThread(),
@@ -842,25 +858,22 @@ final class WindowEnd implements Finalizable {
   }
 
   final int window;
-  final void Function() destroyed;
+  final void Function() ending;
   _Handle _hook = nullptr;
   late final _procedure = NativeCallable<SentMessageHook>.isolateLocal(
-    _sent,
+    _heard,
     exceptionalReturn: 0,
   );
 
-  int _sent(int code, int wParam, Pointer<Void> message) {
-    final sent = message.cast<_CallMessage>().ref;
-    if (code >= 0 &&
-        sent.message == _wmDestroy &&
-        sent.window.address == window) {
+  int _heard(int code, int wParam, Pointer<Void> lParam) {
+    if (code == _hcbtDestroy && wParam == window) {
       try {
-        destroyed();
+        ending();
       } catch (error, stack) {
         _report(error, stack, 'while a window was destroyed');
       }
     }
-    return _nextHook(nullptr, code, wParam, message);
+    return _nextHook(nullptr, code, wParam, lParam);
   }
 
   void stop() {
@@ -870,6 +883,22 @@ final class WindowEnd implements Finalizable {
     _hook = nullptr;
     // Not under its own call.
     scheduleMicrotask(_procedure.close);
+  }
+}
+
+/// Has the window [view] is in answer as Windows does by itself from now on, where it is one a stock runner made; another program's own window
+/// that holds a view of Flutter is let be.
+void retireRunnerOf(int view) {
+  final runner = _ancestor(Pointer.fromAddress(view), _gaRoot);
+  final name = _alloc(64).cast<Uint16>();
+  if (name == nullptr) return;
+  final length = _className(runner, name, 32);
+  final stock =
+      String.fromCharCodes(name.asTypedList(length)) ==
+      'FLUTTER_RUNNER_WIN32_WINDOW';
+  _free(name.cast());
+  if (stock) {
+    _setProcedure(runner, _gwlpWndProc, _user32.lookup<Void>('DefWindowProcW'));
   }
 }
 

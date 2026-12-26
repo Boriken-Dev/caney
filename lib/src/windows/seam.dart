@@ -66,6 +66,11 @@ void closeAsPerson(BuildContext context) {
   _delegates[window]!.onWindowCloseRequested(window);
 }
 
+/// Destroys the window [context] is drawn in with nothing asked, as the engine does with each window that is left as it ends.
+@visibleForTesting
+void destroyAsEngine(BuildContext context) =>
+    (WindowScope.of(context) as WindowController).destroy();
+
 /// Gives the window [context] is drawn in another size, as a person dragging its edge does.
 @visibleForTesting
 void resizeAsPerson(BuildContext context, Size size) =>
@@ -386,6 +391,8 @@ final class _MainDelegate with WindowControllerDelegate {
     if (onClosed != null) {
       onClosed!();
     } else {
+      // Where nobody closed it, the engine is ending and takes it down: `exitApplication` asks nothing before that.
+      appEnd.settleAtOnce();
       ServicesBinding.instance.exitApplication(AppExitType.required);
     }
   }

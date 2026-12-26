@@ -45,6 +45,32 @@ void main() {
     expect(log, ['at once']);
   });
 
+  testWidgets('a main window made in Dart that goes with the engine leaves '
+      'time for nothing but what is done at once', (tester) async {
+    final log = <String>[];
+    Future<void> work() async => log.add('work');
+    appEnd.add(work, atOnce: () => log.add('at once'));
+    addTearDown(() => appEnd.remove(work));
+    late BuildContext inside;
+    await tester.pumpWidget(
+      managedWindowsRoot(
+        size: const Size(400, 300),
+        title: 'Main',
+        builder: (_, _) => Builder(
+          builder: (context) {
+            inside = context;
+            return const SizedBox();
+          },
+        ),
+      ),
+      wrapWithView: false,
+    );
+    // The test binding does not let an app end, and throws.
+    runZonedGuarded(() => destroyAsEngine(inside), (_, _) {});
+    expect(log, ['at once']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a main window made in Dart ends the app after it, and not at '
       'all when the app goes on', (tester) async {
     final log = <String>[];

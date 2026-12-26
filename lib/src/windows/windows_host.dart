@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'app_windows.dart';
+import 'main_end_io.dart' if (dart.library.js_interop) 'main_end_web.dart';
 import 'platform_io.dart'
     if (dart.library.js_interop) 'platform_web.dart'
     as platform;
@@ -44,6 +45,7 @@ abstract final class WindowsHost {
   static void run(Widget app, {MainWindow? mainWindow, WindowPlaces? places}) {
     WidgetsFlutterBinding.ensureInitialized();
     if (mainWindow != null && platform.nativeWindows) {
+      guardMainEnd();
       runWidget(
         managedWindowsRoot(
           size: mainWindow.size,
@@ -84,6 +86,7 @@ final class _WindowsHostState extends State<_WindowsHost> {
     super.initState();
     _make();
     _unguard = platform.guardDrops();
+    guardMainEnd();
   }
 
   void _make() {
