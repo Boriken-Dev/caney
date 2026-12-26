@@ -50,7 +50,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
+  // The check with a person at the lock has one text to show, and leaves the keyboard where it is.
+  const bool one_text =
+      ::GetEnvironmentVariableW(L"CANEY_DESKTOP_PERSON", nullptr, 0) > 0;
+  Win32Window::Size size(one_text ? 640 : 1280, one_text ? 320 : 720);
+  window.SetActivates(!one_text);
   if (!window.Create(L"caney_desktop_test", origin, size)) {
     return EXIT_FAILURE;
   }

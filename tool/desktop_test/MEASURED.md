@@ -143,6 +143,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   told a lock, a sleep, a wake and an unlock once each, from messages the test sent and posted to it, each twice. Started and stopped twenty times, no window was left.
   A registration that is refused was a stand-in's: it was asked for again, and `reach` said no until then. A test that ended while it
   listened ended.
+- **Not yet run on Windows: a real lock.** `person.ps1` asks a person for it, and for a sleep only with `-Sleep`. With `-Play` the release app's own messages stood for both, each posted twice: on a desktop
+  that is never shown, each was told once, `WhenAway` called away and back once, and no back came before the unlocking. A played lock in the way meant for a person fails, since Windows knew of none.
+- From a process on another desktop than the screen's, `readClipboard` on Windows is refused with or without a lock: the window that holds the clipboard cannot be asked from there (error 1400).
 - **Linux** (Fedora 44, Arm64, sway 1.11 headless), `check_linux.sh --only person`, the test app in one window on Wayland and on X11, with stand-ins for logind, the screen saver and GNOME's compositor on a
   private bus: 6 runs of 26 checks, none failed (starts that hung in the engine, as "Tiled windows on Linux" has it, were started again). An app started before the system's bus was there promised no sleep, and heard one once it was. A lock told by two services at once, an unlock, a sleep and a wake came once each; a screen locked before was told; no connection was left. The time is the app's own on
   Wayland and in Xwayland, which has no `MIT-SCREEN-SAVER`, and the computer's in an X server of its own (Xvfb 21.1), where a motion outside the app ended it. What logind and the desktop say within a

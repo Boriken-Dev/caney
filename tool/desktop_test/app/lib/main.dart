@@ -16,6 +16,8 @@
 // With CANEY_DESKTOP_PLACES set to a folder, its windows open again where they were (`places_check.dart`).
 // With CANEY_DESKTOP_CLIPBOARD set to a folder, it reads, writes and watches the clipboard as commands there say
 // (`clipboard_check.dart`, macOS and Windows).
+// With CANEY_DESKTOP_PERSON set to a folder, it writes down what it is told as the person locks the screen and comes back
+// (`person_check.dart`, Windows; `person.ps1`).
 // With CANEY_DESKTOP_INPUT set, its windows hold the system's keys and the pointer (`input_check.dart`; CANEY_DESKTOP_CHECK names its
 // folder).
 // With CANEY_DESKTOP_TERMINAL set, each of its windows has a terminal (`terminal_check.dart`; the same folder).
@@ -35,6 +37,7 @@ import 'close_check.dart';
 import 'fullscreen_check.dart';
 import 'input_check.dart';
 import 'notify_check.dart';
+import 'person_check.dart';
 import 'places_check.dart';
 import 'terminal_check.dart';
 
@@ -87,6 +90,8 @@ void main() {
   if (places != null) return runPlacesCheck(places);
   final clipboard = Platform.environment['CANEY_DESKTOP_CLIPBOARD'];
   if (clipboard != null) return runClipboardCheck(clipboard);
+  final person = Platform.environment['CANEY_DESKTOP_PERSON'];
+  if (person != null) return runPersonCheck(person);
   final notify = Platform.environment['CANEY_DESKTOP_NOTIFY'];
   if (notify != null && Platform.isMacOS) {
     WindowsHost.run(const _App(), mainWindow: _macMainWindow);

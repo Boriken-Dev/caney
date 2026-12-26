@@ -105,7 +105,7 @@ What was tried where: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEA
 ## Working on it
 
 - `flutter test test/away_orders_test.dart test/when_away_test.dart test/person_*_test.dart`. The Windows one posts its messages to its own hidden window: it locks
-  nothing, makes no input and never puts the computer to sleep. Linux with real buses: `tool/desktop_test/check_linux.sh --only person`. Browsers: `tool/browser_test/person_here.mjs`.
+  nothing, makes no input and never puts the computer to sleep. A real lock on Windows, by a person: `tool/desktop_test/person.ps1`. Linux with real buses: `tool/desktop_test/check_linux.sh --only person`. Browsers: `tool/browser_test/person_here.mjs`.
 - The tick count of Windows starts again every 49.7 days: `ticksSince` is the only place that subtracts two of them.
 - The rule is `AwayRule` (`away_rule.dart`), with no clock, timer or question of its own; `AwayWatch` brings it what is known and when; `WhenAway` only holds that.
   `test/away_orders_test.dart` plays every order of five events and touches, and long ones by chance, and judges each step by an account of its own, which
