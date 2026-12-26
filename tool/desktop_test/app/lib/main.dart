@@ -25,6 +25,8 @@
 // With CANEY_DESKTOP_INPUT set, its windows hold the system's keys and the pointer (`input_check.dart`; CANEY_DESKTOP_CHECK names its
 // folder).
 // With CANEY_DESKTOP_TERMINAL set, each of its windows has a terminal (`terminal_check.dart`; the same folder).
+// With CANEY_DESKTOP_FILES set to a folder, its windows open and save files as commands there say (`files_check.dart`, Windows;
+// `files.ps1`).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area. CANEY_DESKTOP_MAIN=dart makes the main window in Dart
 // (`WindowsHost.run(mainWindow:)`), as is always done on macOS; the runner then starts the engine with no view of its own.
 import 'dart:io';
@@ -39,6 +41,7 @@ import 'check_macos.dart';
 import 'clipboard_check.dart';
 import 'close_check.dart';
 import 'end_check.dart';
+import 'files_check.dart';
 import 'fullscreen_check.dart';
 import 'input_check.dart';
 import 'life_check.dart';
@@ -99,6 +102,8 @@ void main(List<String> args) {
     runLifeCheck(life, how);
     return;
   }
+  final files = Platform.environment['CANEY_DESKTOP_FILES'];
+  if (files != null) return runFilesCheck(files, dartMain: dartMainWindow);
   final fullscreen = Platform.environment['CANEY_DESKTOP_FULLSCREEN'];
   if (fullscreen != null) {
     WindowsHost.run(
