@@ -200,6 +200,12 @@ final class Shims {
             cancel.callAsFunction(copy);
             event.preventDefault();
           }).toJS;
+          // And its way ends there, as in the page: a text field would hear a handled Enter as its own too.
+          final stop = copy['stopPropagation'] as JSFunction;
+          copy['stopPropagation'] = (() {
+            stop.callAsFunction(copy);
+            event.stopPropagation();
+          }).toJS;
           web.window.dispatchEvent(copy);
           // The framework moves the focus on Tab itself, and the engine does not report that key handled: the browser's own
           // Tab, which would take the focus out of the view, is always refused here.
