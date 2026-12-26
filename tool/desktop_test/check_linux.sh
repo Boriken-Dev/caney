@@ -3,10 +3,10 @@
 # headless sway with Xwayland, in a user, mount and network namespace, on a private D-Bus session bus (`dbus-run-session`) with a
 # stand-in notification server (`notify_linux_serve.dart`). A virtual pointer and keyboard (`linux_native/input.c`) move, press
 # and type, and a GTK program (`linux_native/source.c`) offers files by drag and on the clipboard as another program does. The
-# app's windows also go full screen and back, asked by the app and by sway, hold sway's own keys and the pointer, and are tiled and
-# resized by sway. The person's displays, clipboard and session bus are never touched.
+# app's windows take typed text in two terminals, go full screen and back, asked by the app and by sway, hold sway's own keys and
+# the pointer, and are tiled and resized by sway. The person's displays, clipboard and session bus are never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|tiled|clipboard|notices|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|terminal|tiled|clipboard|notices|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR] [--wm COMMAND]
 #
 # `--wm openbox` checks where windows open again under that X11 window manager too, which is not needed otherwise.
@@ -1302,15 +1302,19 @@ other_pressed() { # clicks another program's window; whether it was pressed
   source_said | grep -q "^pressed"
 }
 
+# Now and then sway's rule for the size comes before the window's own first size, which then stays and covers the other window.
+uncover() {
+  swaymsg "[title=\"^$main_title\$\"] resize set 640 560, move position 0 0" >/dev/null
+  until_ok 5 eval '[ "$(window_rect "$main_title")" = "0 0 640 560" ]'
+  sleep 0.5
+}
+
 inputs() {
   local t="$1 app, input:" view x y
   app_env="CANEY_DESKTOP_INPUT=1"
   start_app "$1" || { fail "$t both windows drawn"; app_env=; stop_app; return; }
   app_env=
-  # Now and then sway's rule for the size comes before the window's own first size, which then stays and covers the other window.
-  swaymsg "[title=\"^$main_title\$\"] resize set 640 560, move position 0 0" >/dev/null
-  until_ok 5 eval '[ "$(window_rect "$main_title")" = "0 0 640 560" ]'
-  sleep 0.5
+  uncover
   know_views
   swaymsg 'bindsym Mod4+t exec touch '"$work/bound" >/dev/null
   swaymsg 'bindsym Mod1+Tab exec touch '"$work/bound" >/dev/null
@@ -1565,6 +1569,55 @@ inputs_restart() {
   detach
 }
 
+# terminals APP: letters typed in each of two terminals reach its program and not the other's, through the engine's text input.
+typed_is() { [ "$(last_of "view $1 typed")" = "view $1 typed $2" ]; }
+terminals() {
+  local t="$1 app, terminal:" view other order
+  app_env="CANEY_DESKTOP_TERMINAL=1"
+  start_app "$1" || { fail "$t both windows drawn"; app_env=; stop_app; return; }
+  app_env=
+  uncover
+  know_views
+  # The first, the second, and the first again, whose text input was closed meanwhile.
+  order="$m $v $m"
+  if [ "$1" = x11 ]; then
+    order=$m
+    say "$t typing in the second window is not driven: the X input focus stays with the first window typed in"
+  fi
+  for view in $order; do
+    [ "$view" = "$m" ] && other=$v || other=$m
+    ask fresh fresh
+    mark
+    box_click "$view" terminal
+    check "$t a click in view $view gives its terminal the keyboard" heard_since "view $view focused true"
+    pointer keys 38
+    pointer keys 31
+    pointer keys 42 4
+    pointer keys 28
+    check "$t \"ls#\" and Enter reach the program of view $view" typed_is "$view" '"ls#\r"'
+    check "$t and not that of view $other" not heard_since "view $other typed"
+    pointer keys 29 46
+    check "$t Ctrl+C interrupts in view $view" typed_is "$view" '"ls#\r\u0003"'
+  done
+  if [ "$1" = wayland ]; then
+    # Enter goes down here and comes up in another program's window, which this one is not told.
+    mark
+    ask fresh fresh
+    pointer down 28
+    check "$t Enter held reaches the program" eval 'last_of "view $m typed" | grep -q "typed \"\\\\r"'
+    swaymsg '[title="^caney-source-wayland$"] focus' >/dev/null
+    sleep 0.5
+    pointer up 28
+    swaymsg "[title=\"^$main_title\$\"] focus" >/dev/null
+    sleep 2
+    mark
+    ask fresh fresh
+    pointer keys 28
+    check "$t ... and back here the next Enter is one Enter" heard_since "view $m typed \"\\r\""
+  fi
+  stop_app
+}
+
 case_set() { [ -z "$only" ] || [ "$only" = "$1" ]; }
 
 for backend in $apps; do
@@ -1611,6 +1664,7 @@ done
 
 for backend in $apps; do
   case_set input && inputs "$backend"
+  case_set terminal && terminals "$backend"
 done
 
 case_set tiled && tiled_parts

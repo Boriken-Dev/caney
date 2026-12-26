@@ -18,6 +18,7 @@
 // (`clipboard_check.dart`, macOS and Windows).
 // With CANEY_DESKTOP_INPUT set, its windows hold the system's keys and the pointer (`input_check.dart`; CANEY_DESKTOP_CHECK names its
 // folder).
+// With CANEY_DESKTOP_TERMINAL set, each of its windows has a terminal (`terminal_check.dart`; the same folder).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area. CANEY_DESKTOP_MAIN=dart makes the main window in Dart
 // (`WindowsHost.run(mainWindow:)`), as is always done on macOS; the runner then starts the engine with no view of its own.
 import 'dart:io';
@@ -35,6 +36,7 @@ import 'fullscreen_check.dart';
 import 'input_check.dart';
 import 'notify_check.dart';
 import 'places_check.dart';
+import 'terminal_check.dart';
 
 /// Whether the panels draw their drop and paste areas.
 final drawAreas = Platform.environment['CANEY_DESKTOP_AREAS'] != 'none';
@@ -121,6 +123,12 @@ void main() {
     return;
   }
   final folder = Platform.environment['CANEY_DESKTOP_CHECK'];
+  if (folder != null &&
+      Platform.environment['CANEY_DESKTOP_TERMINAL'] != null) {
+    WindowsHost.run(terminalApp(), mainWindow: _mainWindow);
+    runTerminalCheck(folder);
+    return;
+  }
   if (folder != null && Platform.environment['CANEY_DESKTOP_INPUT'] != null) {
     WindowsHost.run(inputApp(), mainWindow: _mainWindow);
     runInputCheck(folder);

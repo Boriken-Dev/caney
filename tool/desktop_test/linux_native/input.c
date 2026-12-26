@@ -4,6 +4,7 @@
 //   by DX DY                the pointer moved by that much, as a mouse says it
 //   press | release         the left button
 //   keys CODE...            each evdev key code pressed in order, then released in reverse order ("keys 29 47" is Ctrl+V)
+//   down CODE | up CODE     one key that is no modifier, to hold it while something else happens
 //
 // Its events go through the seat as a mouse's and a keyboard's do: a drag begun with the pointer moves (sway's `seat - cursor`
 // sends no motion while a button is down), and the keyboard has the usual US keymap, which Xwayland reads as well (wtype gives
@@ -120,6 +121,10 @@ int main(void) {
     } else if (strncmp(line, "release", 7) == 0) {
       zwlr_virtual_pointer_v1_button(pointer, now(), BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
       zwlr_virtual_pointer_v1_frame(pointer);
+    } else if (sscanf(line, "down %d", &dx) == 1) {
+      zwp_virtual_keyboard_v1_key(keyboard, now(), dx, WL_KEYBOARD_KEY_STATE_PRESSED);
+    } else if (sscanf(line, "up %d", &dx) == 1) {
+      zwp_virtual_keyboard_v1_key(keyboard, now(), dx, WL_KEYBOARD_KEY_STATE_RELEASED);
     } else if (strncmp(line, "keys", 4) == 0) {
       unsigned codes[8];
       int count = 0, used = 0;
