@@ -23,6 +23,11 @@ typedef _PastePlace = ({
   void Function(List<WindowFile> files) onFiles,
 });
 
+typedef _TextPlace = ({
+  bool Function() focused,
+  void Function(String text) onText,
+});
+
 bool _same(JSAny? a, JSAny? b) => a.strictEquals(b).toDart;
 
 /// What answers for the drops and pastes of one window's document: one pair of drag listeners and one paste listener, whoever
@@ -40,10 +45,12 @@ final class _Hub {
   final web.Document document;
   final drops = <_DropPlace>[];
   final pastes = <_PastePlace>[];
+  final texts = <_TextPlace>[];
   int guards = 0;
   _DropPlace? _current;
 
-  bool get unused => drops.isEmpty && pastes.isEmpty && guards == 0;
+  bool get unused =>
+      drops.isEmpty && pastes.isEmpty && texts.isEmpty && guards == 0;
 
   late final JSFunction _over = ((web.Event event) {
     final drag = event as web.DragEvent;
@@ -78,14 +85,30 @@ final class _Hub {
   late final JSFunction _paste = ((web.Event event) {
     final clip = (event as web.ClipboardEvent).clipboardData;
     if (clip == null) return;
+    if (!_pasteFiles(event, clip)) _pasteText(event, clip);
+  }).toJS;
+
+  void _pasteText(web.Event event, web.DataTransfer clip) {
+    for (final place in texts.toList()) {
+      if (!place.focused()) continue;
+      // Or the browser types it into the engine's field a second time.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      place.onText(clip.getData('text/plain'));
+      return;
+    }
+  }
+
+  /// Whether an area took the files.
+  bool _pasteFiles(web.Event event, web.DataTransfer clip) {
     final files = browserFilesOf(clip.files);
-    if (files.isEmpty) return;
+    if (files.isEmpty) return false;
     _PastePlace? place;
     for (final candidate in pastes.toList()) {
       if (!candidate.focused()) continue;
       if (place == null || candidate.depth() > place.depth()) place = candidate;
     }
-    if (place == null) return;
+    if (place == null) return false;
     final verdict = pasteVerdict(
       hasFiles: true,
       hasText: clip.getData('text/plain').isNotEmpty,
@@ -96,7 +119,8 @@ final class _Hub {
       event.stopImmediatePropagation();
       place.onFiles(files);
     }
-  }).toJS;
+    return verdict.give;
+  }
 
   bool _carriesFiles(web.DragEvent event) {
     final types = event.dataTransfer?.types;
@@ -215,6 +239,24 @@ VoidCallback listenFilePastes(
   hub.pastes.add(place);
   return () {
     hub.pastes.remove(place);
+    hub.release();
+  };
+}
+
+/// Whether the paste keys are left to the browser, whose `paste` event then has the text and asks for no leave.
+const pastesByEvent = true;
+
+/// Hears each paste in the document of the window the view [viewId] is drawn in, while [focused]; the text is '' where the paste has none.
+VoidCallback listenTextPastes(
+  int? viewId, {
+  required bool Function() focused,
+  required void Function(String text) onText,
+}) {
+  final hub = _hubOf(_documentOf(viewId));
+  final place = (focused: focused, onText: onText);
+  hub.texts.add(place);
+  return () {
+    hub.texts.remove(place);
     hub.release();
   };
 }

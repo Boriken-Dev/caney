@@ -180,6 +180,75 @@ class ShellWords {
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';
 
+  // A terminal, for a screen reader and its menu.
+  String get terminal => 'Terminal';
+  String get terminalCopy => 'Copy';
+  String get terminalPaste => 'Paste';
+  String get terminalSelectAll => 'Select all';
+
+  /// The search in a terminal, its buttons, and what was found: the match [at] of [count], or of [more] than that.
+  String get terminalFind => 'Find';
+  String get terminalFindOlder => 'The match above';
+  String get terminalFindNewer => 'The match below';
+  String get terminalFindClose => 'Close the search';
+  String terminalMatches(int at, int count, {bool more = false}) =>
+      count == 0 ? 'Not found' : '$at of $count${more ? '+' : ''}';
+
+  /// A terminal to a screen reader: how the keyboard leaves it, what stands before a long text that was printed, and the arrows of the
+  /// phone's keys.
+  String get terminalLeave => 'Control, Alt, Shift and Escape leave it';
+  String terminalLinesBefore(int count) =>
+      count == 1 ? '1 line before this' : '$count lines before this';
+  String terminalArrow(AxisDirection to) => switch (to) {
+    AxisDirection.up => 'Up',
+    AxisDirection.down => 'Down',
+    AxisDirection.left => 'Left',
+    AxisDirection.right => 'Right',
+  };
+
+  /// In a terminal's menu: puts back the colours and modes a program that ended left on.
+  String get terminalReset => 'Reset the terminal';
+
+  /// The size of a terminal's text, in its menu.
+  String get terminalBigger => 'Bigger text';
+  String get terminalSmaller => 'Smaller text';
+  String get terminalNormalSize => 'Normal text size';
+
+  /// A link in a terminal, in its menu: the [host] it goes to, whatever its text says; and what opens it, beside its address.
+  String terminalOpenLink(String host) => 'Open the link to $host';
+  String get terminalCopyLink => 'Copy the address of the link';
+  String terminalLinkKeys({required bool apple}) =>
+      apple ? '⌘ and a click open it' : 'Ctrl and a click open it';
+  String get terminalLinkRefused =>
+      'The link was not opened. Its address can be copied from the menu.';
+
+  /// A program in a terminal wants [characters] characters on the clipboard, and the answers beside "copy".
+  String terminalCopyAsked(int characters, {int lines = 1}) =>
+      'A program here wants to copy '
+      '${characters == 1 ? '1 character' : '$characters characters'}'
+      '${lines > 1 ? ' in $lines lines' : ''}';
+  String get terminalAlways => 'Always in this terminal';
+  String get terminalDont => 'Don’t';
+
+  /// After the second "don't" to one program.
+  String get terminalCopiesOver =>
+      'You will not be asked again about what this program wants to copy.';
+
+  /// A paste of [lines] lines, where the program would run each; and pasting it without being asked from now on.
+  String terminalPasteAsked(int lines) =>
+      'This text has $lines lines, and each would run as it arrives';
+  String get terminalPasteUnasked => 'Paste, and do not ask again';
+
+  /// Why nothing was pasted or copied in a terminal.
+  String get terminalTakesNothing =>
+      'This terminal takes no input now. Nothing was pasted.';
+  String get terminalNothingToPaste => 'There is no text to paste.';
+  String get terminalPasteRefused =>
+      'The clipboard could not be read. In a browser, paste with the keyboard.';
+  String get terminalPasteLate =>
+      'The clipboard did not answer in time. Nothing was pasted.';
+  String get terminalCopyRefused => 'The text could not be copied.';
+
   /// The panel's menu: the app's entries, a window of its own and the placements.
   String get panelMenu => 'More';
 

@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `create --forms`: the new app's settings drawn from a JSON Schema by guatiao, checked and kept. Building that app needs Rust, and it has no web.
 - `tool/gallery`: an app that shows every widget with the code that makes it, and the pictures of the README drawn by one command.
 - `tool/benchmark/shell.dart`: counts builds and times frames of a shell with a long list.
+- `package:caney/terminal.dart`, not in `caney.dart`: `TerminalScreen` and `TerminalScreenView`, a terminal over the app's own bytes, with a search and links. Every key but the clipboard's is the program's, a paste
+  whose lines would run is asked about, and so is a program that wants to copy. What a program prints types nothing, and takes no more time or memory than a screen needs. Adds the
+  `xterm2` package, of which an app without a terminal builds nothing.
 - `ShellRoutes`: the section and the item of a shell in the address, over `MaterialApp.router`.
 - `fileLayoutStore`: a `SyncLayoutStore` over a file.
 - `WindowPlaces`, for `WindowsHost.run` and `wrap`: the main window made in Dart and the opened windows open again in the size they were left in, maximised, and where the system tells it

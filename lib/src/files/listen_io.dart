@@ -128,3 +128,12 @@ VoidCallback listenFilePastes(
       holdKey: holdKey,
     ) ??
     () {};
+
+/// Off the web a paste is a key, and the clipboard is read for it.
+const pastesByEvent = false;
+
+VoidCallback listenTextPastes(
+  int? viewId, {
+  required bool Function() focused,
+  required void Function(String text) onText,
+}) => () {};

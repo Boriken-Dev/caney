@@ -12,7 +12,7 @@ This file is the index. Each part has a file of its own with every signature, de
 
 ## The parts
 
-`package:caney/caney.dart` has everything but `testing.dart`; each library alone keeps the rest out of an app.
+`package:caney/caney.dart` has everything but `terminal.dart` and `testing.dart`; each library alone keeps the rest out of an app.
 
 | Import `package:caney/` | What it gives | Read |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `notify.dart` | `AppNotifier`, `NotifyWhenAway`, `AppNotice` | `lib/src/notify/AGENTS.md` |
 | `input.dart` | `SystemKeysArea`, `systemKeys`, `PointerPicture`, `PointerPictureArea`, `PointerLock`, `PointerLockArea`: for a view of another computer | `lib/src/input/AGENTS.md` |
 | `playback.dart` | `PictureHost`, `PictureSurface` | `lib/src/playback/AGENTS.md` |
+| `terminal.dart`, not in `caney.dart` | `TerminalScreen`, `TerminalScreenView`, `TerminalLook`: a terminal, its keys, its clipboard and what a program may not do | `lib/src/terminal/AGENTS.md` |
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
 | `testing.dart` | for an app's own tests: `TestDesktopFiles`, `addressRouteInformationProvider`, `checkContrast` | with the part each is for |
 
