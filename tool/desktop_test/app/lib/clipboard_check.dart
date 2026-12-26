@@ -18,7 +18,7 @@
 //   quit [MS]             ends, after MS
 //
 // Values are percent-encoded. A picture is given as its number of bytes, or `real:WIDTH:HEIGHT` for one that can be decoded, files as paths with commas between. `later:MS:VALUE` comes MS
-// milliseconds after it is asked for ("fetch KIND" is said then), `later:throw` throws and `later:none` gives nothing.
+// milliseconds after it is asked for ("fetch KIND" is said then, "gives KIND" as they are there), `later:throw` throws and `later:none` gives nothing.
 //
 // On macOS CANEY_DESKTOP_PASTEBOARD names the pasteboard, which must not be the general one: without a name the check does not start.
 // ignore_for_file: implementation_imports
@@ -48,12 +48,15 @@ String _names(Iterable<ClipKind> kinds) => kinds.isEmpty
 void Function()? _listening;
 
 /// A picture of [length] bytes, which is none but its first: nothing here looks into it.
-Uint8List checkPicture(int length) => Uint8List.fromList([
-  for (var at = 0; at < length; at++)
-    at < 8
-        ? const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A][at]
-        : at % 251,
-]);
+/// Written in place: made as a list of numbers first, 3 MB held the app up for seconds.
+Uint8List checkPicture(int length) {
+  final bytes = Uint8List(length)
+    ..setAll(0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  for (var at = 8; at < length; at++) {
+    bytes[at] = at % 251;
+  }
+  return bytes;
+}
 
 Uint8List _picture(String given) {
   final parts = given.split(':');
@@ -77,7 +80,9 @@ ClipValue<T> _value<T extends Object>(
     if (how == 'throw') throw StateError('the check throws');
     if (how == 'none') return null;
     await Future<void>.delayed(Duration(milliseconds: int.parse(how)));
-    return of(rest.join(':'));
+    final value = of(rest.join(':'));
+    say('gives $kind');
+    return value;
   });
 }
 

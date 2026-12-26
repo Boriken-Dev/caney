@@ -82,7 +82,39 @@ typedef struct {
   gint64 since;
 } Paste;
 
+#ifdef GDK_WINDOWING_X11
+// On X11 what is large comes in pieces: the owner writes each as a property of this program's window, once this program has deleted the
+// one before. The server stamps both, so its times say on whom each piece waited.
+static struct {
+  int count;
+  gint64 begun, last, owner, own, longest_owner, longest_own;
+} pieces;
+
+static GdkFilterReturn piece(GdkXEvent *native, GdkEvent *event, gpointer data) {
+  XPropertyEvent *it = native;
+  if (it->type != PropertyNotify || it->atom != gdk_x11_get_xatom_by_name("GDK_SELECTION")) return GDK_FILTER_CONTINUE;
+  gint64 waited = pieces.last == 0 ? 0 : (gint64)it->time - pieces.last;
+  if (it->state == PropertyNewValue) {
+    pieces.count++;
+    pieces.owner += waited;
+    pieces.longest_owner = MAX(pieces.longest_owner, waited);
+  } else {
+    pieces.own += waited;
+    pieces.longest_own = MAX(pieces.longest_own, waited);
+  }
+  if (pieces.begun == 0) pieces.begun = it->time;
+  pieces.last = it->time;
+  return GDK_FILTER_CONTINUE;
+}
+#endif
+
 static void received(GtkClipboard *clipboard, GtkSelectionData *selection, gpointer data) {
+#ifdef GDK_WINDOWING_X11
+  if (pieces.count > 2) {
+    printf("pieces %d in %ld ms, waited for the owner %ld (at most %ld), for this program %ld (at most %ld)\n", pieces.count,
+           (long)(pieces.last - pieces.begun), (long)pieces.owner, (long)pieces.longest_owner, (long)pieces.own, (long)pieces.longest_own);
+  }
+#endif
   Paste *paste = data;
   gint length = gtk_selection_data_get_length(selection);
   long took = (long)((g_get_monotonic_time() - paste->since) / 1000);
@@ -114,6 +146,9 @@ static void ask(const char *target) {
   Paste *paste = g_new0(Paste, 1);
   paste->target = g_strdup(target);
   paste->since = g_get_monotonic_time();
+#ifdef GDK_WINDOWING_X11
+  memset(&pieces, 0, sizeof pieces);
+#endif
   gtk_clipboard_request_contents(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), gdk_atom_intern(target, FALSE), received,
                                  paste);
 }
@@ -291,6 +326,9 @@ int main(int argc, char **argv) {
   g_signal_connect(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), "owner-change", G_CALLBACK(changed), NULL);
   GIOChannel *channel = g_io_channel_unix_new(0);
   g_io_add_watch(channel, G_IO_IN | G_IO_HUP | G_IO_ERR, input, NULL);
+#ifdef GDK_WINDOWING_X11
+  if (GDK_IS_X11_DISPLAY(gdk_display_get_default())) gdk_window_add_filter(NULL, piece, NULL);
+#endif
   gtk_main();
   return 0;
 }

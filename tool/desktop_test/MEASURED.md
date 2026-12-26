@@ -67,8 +67,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - **The app ends or is killed while a paste waits**: the paste gets nothing, at once on Wayland, after 31 s on X11, which is GTK's own patience in the program that pastes. Everything the app offered goes
     with it. The app stopped (`SIGSTOP`): the paste waits, and gets the contents as the app goes on.
   - On Wayland with no window of the app in use a read and a write are refused, and what was there stays.
-  - **One later run in nine had three failures**, on Wayland and about one write of a picture for later: its answer took more than 5 s, the paste of it 14.5 s in place of 1.6 to 1.9 s, though it arrived
-    whole, and the next paste failed too. Other heavy builds were running. The cause is not shown: that run's log was overwritten, which the check no longer does.
+  - **A picture that came late was the check's own doing, not caney's.** One run in nine had three failures around a picture for later, which took 14.5 s in place of 1.6, and a later one took 16.3 s, whole each time. In one that took 5.8 s
+    the app's main thread had computed for 3.2 s: the test app made its 3 MB as a list of numbers. It also wrote its log to a disk that other builds kept busy: the same small append took up to 5.1 s there (18 of 22,922 over 0.3 s) and
+    18 ms at most in memory. With the picture written in place and the run's folder in memory, 80 pastes beside six busy loops took 1.61 s at most, before 3.72 s; the 14 and 16 s themselves were not caught at it.
+  - **The pieces on X11**: 3 MB go in 14, all in 3 to 495 ms over 80 pastes, by the display server's own times; the check prints them, with what was waited for on each side.
+  - **A computer without free memory holds everything up.** With other builds of 2 GB each, every process stood still for some 70 s in all within 40 minutes, by the kernel's count (`/proc/pressure/memory`). In a run of that time the app stood still up to 8.9 s, and
+    was given up after 30 s, just as its windows came. The check now waits longer for an app that is slow and has not hung, and writes with a failure what the computer did. Two things seen before that fit it, and are not shown
+    to be it: an app on X11 that took more than 10 s to say that it may use the clipboard, and a paste that came after a secret's 2.5 s, asked for 0.35 s after the copy when nothing else runs.
+  - The engine's hang as an app starts on Wayland came three times in a row, and ended the run, in 4 of 80 runs of `--only hang`, 3 of them beside busy loops.
   - **A write is refused on Wayland as an app that is behind goes from one of its own windows to another.** GTK then has none of its windows in use for a moment, though sway says that one is. The app stopped, a click from its
     second window into its first, a write asked for, the app let go on: refused 22 times of 25, and taken a moment later each time. Coming from another program's window, or with the app not stopped: never in 75. It made one
     counted run fail on a busy computer, as an app just started has its second window in use; that part (`--only hang`) run 30 times more did not show it. The check now waits until the app itself says that it may use the

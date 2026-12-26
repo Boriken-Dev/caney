@@ -38,12 +38,17 @@ int? get _secondView => _second == null
 // Not flushed to the disk: the driver reads what was written at once, and a busy disk would hold the app up.
 void _write(String line) {
   _heard.writeAsStringSync('$line\n', mode: FileMode.append);
-  // The same with the time: for a failure under a check that takes a while.
-  File('${_heard.parent.path}/times.txt').writeAsStringSync(
-    '${DateTime.now().toString().substring(11, 23)} $line\n',
-    mode: FileMode.append,
-  );
+  _time(line);
 }
+
+// The same with the time: for a failure under a check that takes a while.
+void _time(String line) => File('${_heard.parent.path}/times.txt')
+    .writeAsStringSync(
+      '${DateTime.now().toString().substring(11, 23)} $line\n',
+      mode: FileMode.append,
+    );
+
+final _ticked = Stopwatch()..start();
 
 void _say(List<WindowFile> files) {
   for (final file in files) {
@@ -185,6 +190,10 @@ void _command(String line) {
 }
 
 void _tick() {
+  if (_ticked.elapsedMilliseconds > 1000) {
+    _time('stood still for ${_ticked.elapsedMilliseconds} ms');
+  }
+  _ticked.reset();
   while (_heardSent < heard.length) {
     _write(heard[_heardSent++]);
   }

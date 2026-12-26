@@ -102,8 +102,12 @@ if [ "$stage" = namespace ]; then
   mkdir -m 1777 /tmp/.X11-unix
   # The person's own ids again, in a namespace inside this one, as a program running under them expects.
   read -r uid gid <<<"$ids"
-  exec unshare -U --map-user="$uid" --map-group="$gid" -- \
+  # The run's folder is in memory until the run is over: the app writes its log as it goes, and a disk busy with a build held it up for seconds.
+  mkdir /tmp/kept && mount --bind "$work" /tmp/kept && mount -t tmpfs tmpfs "$work" || { echo "FAIL no folder in memory"; exit 1; }
+  unshare -U --map-user="$uid" --map-group="$gid" -- \
     dbus-run-session --config-file="$here/dbus_session.conf" -- bash "$0" --stage session "${args[@]}"
+  cp -a "$work/." /tmp/kept/ 2>/dev/null
+  exit
 fi
 
 # -------------------------------------------------------------------------------------------------------------- session
@@ -137,6 +141,7 @@ check() { # check NAME COMMAND...: PASS when the command succeeds within 3 secon
     [ -n "$app" ] && eu-stack -p "$app" >>"$appdir/failed-stacks.txt" 2>/dev/null
     {
       echo "== $name ($(date +%T), load $(cut -d' ' -f1 /proc/loadavg)${said:+, last answer: $said}${got:+, last paste: $got})"
+      echo "since the app began: $(strained "$begun_with")"
       echo "in use for sway: $(tree 2>/dev/null | jq -r '[recurse(.nodes[]?, .floating_nodes[]?) | select(.focused)][0].name' 2>/dev/null)"
       since 2>/dev/null | grep -v ' hover ' | tail -12
       echo "-- with their times"
@@ -246,6 +251,7 @@ settle() {
 
 # ----------------------------------------------------------------------------------------------------------------- app
 app=
+begun_with="0 0 0 0"
 appdir=
 backend=
 heard_at=0
@@ -300,6 +306,8 @@ start_app() { # start_app wayland|x11 [dart]: the app with its two windows; star
   done
 }
 
+drawn() { [ -s "$appdir/views.json" ] && both_windows; }
+
 start_once() {
   backend=$1
   appdir=$work/app-$backend${2:+-$2}
@@ -316,8 +324,15 @@ start_once() {
   env "${env[@]}" "$bundle/caney_desktop_test" >"$appdir/app.log" 2>&1 &
   app=$!
   pids+=("$app")
-  until_ok 30 test -s "$appdir/views.json" && until_ok 15 both_windows
+  begun_with=$(strain)
+  until_ok 30 drawn
   local ok=$?
+  # One that is slow and has not hung gets its time: a computer without free memory may need more than 30 seconds for a start.
+  if [ $ok -ne 0 ] && ! engine_hang; then
+    until_ok 90 drawn
+    ok=$?
+    say "$backend app: slow to start; $(strained "$begun_with")"
+  fi
   if [ "$backend" = x11 ]; then
     settle caney_desktop_test 0 0
     settle "caney files" 700 0
@@ -684,6 +699,16 @@ ask_paste() {
   echo "paste $1" >&"${source_fd[$backend]}"
 }
 timed() { echo "$(date +%T.%3N) -- $1" >>"$appdir/times.txt"; }
+# strain: in milliseconds so far, how long the app's main thread ran and waited for a processor, and how long every process at once
+# waited for memory and for the disk. strained BEFORE: what came since.
+strain() {
+  echo "$(awk '{print int($1 / 1e6), int($2 / 1e6)}' "/proc/$app/task/$app/schedstat" 2>/dev/null || echo 0 0)" \
+    $(awk -F'total=' '/^full/ {print int($2 / 1000)}' /proc/pressure/memory /proc/pressure/io)
+}
+strained() {
+  paste -d' ' <(echo "$1") <(strain) |
+    awk '{print "the app ran " $5 - $1 " ms and waited " $6 - $2 " for a processor; everything waited " $7 - $3 " for memory, " $8 - $4 " for the disk"}'
+}
 pasted() {
   until_ok "$1" eval 'source_said | grep -qE "^(pasted|targets)"'
   got=$(source_said | grep -E '^(pasted|targets)' | tail -1)
@@ -867,13 +892,20 @@ print(hashlib.sha1(b"\x89PNG\r\n\x1a\n" + bytes(at % 251 for at in range(8, n)))
   paste_of UTF8_STRING
   check "$t ... the text beside it is there at once" eval 'got_text ready && got_after 0 1000'
   check "$t ... and nobody has asked the app for the picture" eval '! since | grep -q "^clip fetch"'
+  how=$(strain)
   ask_paste image/png
   sleep 0.5
   ask report reported
   check "$t ... the app goes on while a paste waits" eval '[ -z "$(source_said | grep "^pasted")" ]'
-  pasted 15
+  pasted 4
+  if [ -z "$got" ]; then
+    { echo "== a picture is slow ($(date +%T.%3N))"; eu-stack -p "$app"; eu-stack -p "$(pgrep -f "caney-source caney-source-$1\$")"; } \
+      >>"$appdir/slow-stacks.txt" 2>&1
+    pasted 30
+  fi
+  how="$got; $(source_said | grep '^pieces'); $(strained "$how")"
   check "$t ... the paste gets all of it, once it is there" eval '[ "$(cut -d" " -f3,5 <<<"$got")" = "$size $sum" ] && got_after 1400 9000'
-  say "$t a picture of $size bytes that takes 1500 ms: $got"
+  say "$t a picture of $size bytes that takes 1500 ms: $how"
   paste_of image/png
   check "$t ... the next paste too, fetched once in all" eval \
     '[ "$(cut -d" " -f3,5 <<<"$got")" = "$size $sum" ] && got_after 0 1400 && [ "$(heard | grep -c "^clip fetch picture")" = 1 ]'
