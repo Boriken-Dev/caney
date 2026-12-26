@@ -7,7 +7,7 @@
 //   (`view 1 hover 12.0 40.0`), each file given (`file /path size 3 dir false`), a picture's first bytes, a field's text;
 // - `commands.txt`, read every 50 ms, a command a line: `open`, `close V`, `close-on-drop V`, `areas V on|off`, `text V`,
 //   `clear V`, `pictures`, `clipboard V` (what `clipboardFiles` gives in that view: a `file` line each, then `clipboard V N`),
-//   `report`, `quit`, and `notify ID` (shows a notice: `notice ID shown true`, then `opened ID` for each
+//   `clip COMMAND` (`clipboard_check.dart`; each answer begins with `clip`), `report`, `quit`, and `notify ID` (shows a notice: `notice ID shown true`, then `opened ID` for each
 //   time `AppNotifier.opened` gives it).
 import 'dart:async';
 import 'dart:convert';
@@ -18,6 +18,7 @@ import 'package:caney/notify.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'clipboard_check.dart';
 import 'main.dart';
 
 late final Directory _folder;
@@ -158,6 +159,10 @@ void _command(String line) {
       unawaited(_pictures());
     case 'clipboard':
       unawaited(_clipboard(view!));
+    case 'clip':
+      unawaited(
+        clipboardCommand(words.sublist(1), (line) => _write('clip $line')),
+      );
     case 'report':
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _report();

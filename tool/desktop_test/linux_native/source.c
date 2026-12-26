@@ -3,6 +3,9 @@
 //   drag [--actions copy|move|copy,move] TARGET=FILE...   a drag that begins when the pointer is pressed in the window and moved
 //   clipboard TARGET=FILE...                              the clipboard: on X11 at once, on Wayland at the next press in the
 //                                                         window (Wayland gives the clipboard only after an input event)
+//   paste TARGET                                          asks the clipboard for TARGET as a program that pastes does: "pasted
+//                                                         TARGET BYTES MS SHA1", or "pasted TARGET none MS"; TARGETS gives
+//                                                         "targets NAME,NAME..."
 //   token                                                 an activation token from the compositor for its last press, as a
 //                                                         notification server gets one: "token TOKEN", or "token none"
 //
@@ -14,7 +17,7 @@
 //
 // It prints, one a line: "shown" once its window is drawn, "offered" after each command, "pressed" for each press of a button in
 // it, and "get TARGET", "end", "failed N"
-// (drag) or "owned", "get TARGET", "cleared" (clipboard) as GTK tells them.
+// (drag) or "changed", "owned", "get TARGET", "cleared" (clipboard) as GTK tells them.
 #include <gtk/gtk.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -61,6 +64,8 @@ static void clipboard_get(GtkClipboard *clipboard, GtkSelectionData *selection, 
 
 static void clipboard_clear(GtkClipboard *clipboard, gpointer data) { say("cleared", NULL); }
 
+static void changed(GtkClipboard *clipboard, GdkEventOwnerChange *event, gpointer data) { say("changed", NULL); }
+
 static void own(void) {
   GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   if (gtk_clipboard_set_with_data(clipboard, entries, count, clipboard_get, clipboard_clear, NULL)) {
@@ -68,6 +73,47 @@ static void own(void) {
   } else {
     say("not owned", NULL);
   }
+}
+
+typedef struct {
+  char *target;
+  gint64 since;
+} Paste;
+
+static void received(GtkClipboard *clipboard, GtkSelectionData *selection, gpointer data) {
+  Paste *paste = data;
+  gint length = gtk_selection_data_get_length(selection);
+  long took = (long)((g_get_monotonic_time() - paste->since) / 1000);
+  GdkAtom *atoms = NULL;
+  gint found = 0;
+  if (strcmp(paste->target, "TARGETS") == 0 && gtk_selection_data_get_targets(selection, &atoms, &found)) {
+    GString *names = g_string_new(NULL);
+    for (int at = 0; at < found; at++) {
+      gchar *name = gdk_atom_name(atoms[at]);
+      g_string_append_printf(names, at == 0 ? "%s" : ",%s", name);
+      g_free(name);
+    }
+    say("targets", names->str);
+    g_string_free(names, TRUE);
+    g_free(atoms);
+  } else if (length < 0) {
+    printf("pasted %s none %ld\n", paste->target, took);
+  } else {
+    gchar *sum = g_compute_checksum_for_data(G_CHECKSUM_SHA1, gtk_selection_data_get_data(selection), length);
+    printf("pasted %s %d %ld %s\n", paste->target, length, took, sum);
+    g_free(sum);
+  }
+  fflush(stdout);
+  g_free(paste->target);
+  g_free(paste);
+}
+
+static void ask(const char *target) {
+  Paste *paste = g_new0(Paste, 1);
+  paste->target = g_strdup(target);
+  paste->since = g_get_monotonic_time();
+  gtk_clipboard_request_contents(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), gdk_atom_intern(target, FALSE), received,
+                                 paste);
 }
 
 static gboolean pressed(GtkWidget *widget, GdkEventButton *event, gpointer data) {
@@ -114,6 +160,11 @@ static gboolean command(gchar *line) {
     say("token", token != NULL && token[0] != '\0' ? token : "none");
     g_free(token);
     g_object_unref(context);
+    g_strfreev(words);
+    return TRUE;
+  }
+  if (strcmp(words[0], "paste") == 0 && length == 2) {
+    ask(words[1]);
     g_strfreev(words);
     return TRUE;
   }
@@ -189,6 +240,7 @@ int main(int argc, char **argv) {
   g_signal_connect(box, "button-press-event", G_CALLBACK(pressed), NULL);
   gtk_container_add(GTK_CONTAINER(window), box);
   gtk_widget_show_all(window);
+  g_signal_connect(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), "owner-change", G_CALLBACK(changed), NULL);
   GIOChannel *channel = g_io_channel_unix_new(0);
   g_io_add_watch(channel, G_IO_IN | G_IO_HUP | G_IO_ERR, input, NULL);
   gtk_main();

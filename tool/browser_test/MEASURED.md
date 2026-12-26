@@ -75,6 +75,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   gives) and the event the browser's own (`isTrusted`). The clipboard is the system's, filled by the script with an item for each file, its address and its name as
   text: Finder itself was not driven, since macOS asks the person first.
 
+## The clipboard of every kind
+
+- `tool/browser_test/clipboard.mjs`, on Linux (Fedora 44, Arm64) with no display, so that no person's clipboard is there: Chromium 156 (13 cases) and Firefox 162 (12 cases), 3 runs each, none failed, from the page and
+  from a window: text, HTML and a picture written and read back; files, and contents fetched at the paste, said to be unavailable; with `fetchNow` fetched once, as they are written; and in Chromium
+  a change made past caney, by a script of the page, told with its kinds, the app's own not told as another's.
+- Not run: Safari, Edge, and any browser on Windows or macOS, where a headless one may share the person's clipboard. Not seen: a change by another program, the question a browser asks a person, and Firefox's for what another site copied.
+
 ## Keys and pointer
 
 - Measured with `tool/browser_test/input.mjs` (the test app opened with `?input`), headless on Windows, in the page and in a window of the app: Chrome 159 and Edge 159, 26 cases

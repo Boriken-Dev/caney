@@ -6,7 +6,7 @@
 # app's windows also go full screen and back, asked by the app and by sway, hold sway's own keys and the pointer, and are tiled and
 # resized by sway. The person's displays, clipboard and session bus are never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|tiled|notices|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|tiled|clipboard|notices|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR] [--wm COMMAND]
 #
 # `--wm openbox` checks where windows open again under that X11 window manager too, which is not needed otherwise.
@@ -641,6 +641,204 @@ pastes() {
   paste_from "$s" x-special/gnome-copied-files="$files/copied"
   paste_key "$v" ctrl
   check "$t a paste in the second window gives the files there" eval 'given "$files/one.txt" && heard_since "view $v pasted"'
+}
+
+# clip COMMAND ANSWER [SECONDS]: gives the app a command for the clipboard and waits for the line that answers it, which is in $said.
+said=
+clip() {
+  mark
+  command "clip $1"
+  wait_heard "clip $2" "${3:-5}"
+  local ok=$?
+  said=$(since | grep "^clip $2" | tail -1)
+  return $ok
+}
+clip_said() { [ "$said" = "clip $1" ]; }
+use_app() { # clicks in the app, whose window then may take and read the clipboard on Wayland
+  click $(point "$m" outer 200 130)
+  until_ok 3 focused "$main_title"
+}
+# ask_paste TARGET: the source asks for TARGET as a program that pastes does; pasted SECONDS waits for what it got, in $got.
+got=
+ask_paste() {
+  source_on=$backend
+  source_log=$work/source-$backend.log
+  source_at=$(wc -l <"$source_log")
+  swaymsg "[title=\"^caney-source-$backend\$\"] focus" >/dev/null
+  sleep 0.3
+  echo "paste $1" >&"${source_fd[$backend]}"
+}
+pasted() {
+  until_ok "$1" eval 'source_said | grep -qE "^(pasted|targets)"'
+  got=$(source_said | grep -E '^(pasted|targets)' | tail -1)
+}
+paste_of() { ask_paste "$1" && pasted "${2:-8}"; }
+got_text() { [ "$(cut -d' ' -f3,5 <<<"$got")" = "$(printf '%s' "$1" | wc -c) $(printf '%s' "$1" | sha1sum | cut -d' ' -f1)" ]; }
+# On Wayland nothing is an end with no bytes.
+got_none() { [[ "$(cut -d' ' -f3 <<<"$got")" =~ ^(none|0)$ ]]; }
+got_after() { # got_after LEAST MOST, in milliseconds
+  local took
+  took=$(cut -d' ' -f4 <<<"$got")
+  [ "$took" -ge "$1" ] && [ "$took" -le "$2" ]
+}
+
+# clipboards APP: the clipboard of every kind, between an app on APP and the source on the same display system.
+clipboards() {
+  local t="$1 app, clipboard:" size=3000000 sum how
+  printf '<b>caf\xc3\xa9</b>' >"$files/part.html"
+  printf 'secret' >"$files/hint"
+  sum=$(python3 -c 'import hashlib, sys
+n = int(sys.argv[1])
+print(hashlib.sha1(b"\x89PNG\r\n\x1a\n" + bytes(at % 251 for at in range(8, n))).hexdigest())' $size)
+  start_app "$1" || { fail "$t both windows drawn"; stop_app; return; }
+  know_views
+  use_app
+  clip watch watching
+  check "$t it is watched" clip_said "watching true"
+
+  mark
+  paste_from "$1" UTF8_STRING="$files/other.text" text/html="$files/part.html"
+  use_app
+  check "$t another program copies: told, with its kinds" heard_since "clip news html,text"
+  clip read read
+  check "$t ... and read" clip_said "read text=hello%20from%20elsewhere html=%3Cb%3Ecaf%C3%A9%3C%2Fb%3E"
+  clip "read most=15" read
+  check "$t ... what is too large is left out and said" clip_said "read html=%3Cb%3Ecaf%C3%A9%3C%2Fb%3E large=text"
+  mark
+  paste_from "$1" image/png="$files/picture.png" text/uri-list="$files/one.uris"
+  use_app
+  check "$t a picture and files: told" heard_since "clip news files,picture"
+  clip read read
+  check "$t ... and read" clip_said "read picture=$(stat -c %s "$files/picture.png") files=$files/one.txt"
+  mark
+  paste_from "$1" UTF8_STRING="$files/other.text" x-kde-passwordManagerHint="$files/hint"
+  use_app
+  check "$t what a password manager copies is told as private" heard_since "clip news text private"
+  clip read read
+  check "$t ... and not read" clip_said "read private"
+  clip "read private" read
+  check "$t ... unless asked for" clip_said "read text=hello%20from%20elsewhere private"
+
+  use_app
+  clip "write text=caf%C3%A9 html=%3Ci%3Ex%3C%2Fi%3E files=$files/one.txt" wrote
+  check "$t the app copies" clip_said "wrote -"
+  check "$t ... which is told as its own" heard_since "clip news own"
+  paste_of UTF8_STRING
+  check "$t ... another program pastes its text" got_text "$(printf 'caf\xc3\xa9')"
+  paste_of text/html
+  check "$t ... its HTML, with a charset" got_text '<meta http-equiv="content-type" content="text/html; charset=utf-8"><i>x</i>'
+  paste_of text/uri-list
+  check "$t ... its files" eval '[ "$(cut -d" " -f3,5 <<<"$got")" = "$(stat -c %s "$files/one.uris") $(sha1sum <"$files/one.uris" | cut -d" " -f1)" ]'
+  mark
+  use_app
+  sleep 1
+  check "$t ... and going back to the app tells of nobody else" eval '! since | grep -q "^clip news [^o]"'
+
+  clip "write text=ready picture=later:1500:$size" wrote
+  check "$t the app copies a picture for later" clip_said "wrote -"
+  mark
+  paste_of TARGETS
+  check "$t ... it is offered, and marked as not to be kept" eval \
+    '[[ ",${got#targets }," = *,image/png,* && ",${got#targets }," = *,x-kde-passwordManagerHint,* ]]'
+  paste_of UTF8_STRING
+  check "$t ... the text beside it is there at once" eval 'got_text ready && got_after 0 1000'
+  check "$t ... and nobody has asked the app for the picture" eval '! since | grep -q "^clip fetch"'
+  ask_paste image/png
+  sleep 0.5
+  ask report reported
+  check "$t ... the app goes on while a paste waits" eval '[ -z "$(source_said | grep "^pasted")" ]'
+  pasted 15
+  check "$t ... the paste gets all of it, once it is there" eval '[ "$(cut -d" " -f3,5 <<<"$got")" = "$size $sum" ] && got_after 1400 9000'
+  say "$t a picture of $size bytes that takes 1500 ms: $got"
+  paste_of image/png
+  check "$t ... the next paste too, fetched once in all" eval \
+    '[ "$(cut -d" " -f3,5 <<<"$got")" = "$size $sum" ] && got_after 0 1400 && [ "$(heard | grep -c "^clip fetch picture")" = 1 ]'
+
+  for how in throw none; do
+    use_app
+    clip "write text=later:$how" wrote
+    paste_of UTF8_STRING
+    check "$t a source of contents that ${how/none/gives nothing}: the paste gets nothing, at once" eval 'got_none && got_after 0 2000'
+    check "$t ... and the app goes on" ask report reported
+  done
+
+  use_app
+  clip "write text=later:14000:late" wrote
+  paste_of UTF8_STRING 20
+  check "$t contents that take too long: the paste gets nothing after ten seconds" eval 'got_none && got_after 9000 12000'
+  sleep 5
+  # GTK keeps on Wayland what it was given for a target until the clipboard changes: this program is not to be asked twice there.
+  if [ "$1" = x11 ]; then
+    paste_of UTF8_STRING
+    check "$t ... and the next one gets them, once they are there" got_text late
+  fi
+
+  use_app
+  clip "write text=later:4000:own" wrote
+  paste_key "$m" ctrl
+  check "$t the app's own field pastes contents still to come: nothing, and no wait" eval '[ "$(field_text "$m")" = "\"\"" ]'
+  clip read read 10
+  check "$t ... the app's own read waits for them" clip_said "read text=own"
+
+  use_app
+  clip "write text=later:3000:first" wrote
+  ask_paste UTF8_STRING
+  sleep 0.5
+  # The source waits for its paste; the app copies something else meanwhile.
+  swaymsg "[title=\"^$main_title\$\"] focus" >/dev/null
+  use_app
+  clip "write text=second" wrote
+  check "$t something else is copied while a paste waits" clip_said "wrote -"
+  pasted 6
+  say "$t the paste that waited then: ${got:-no answer in 6 s}"
+  check "$t ... it gets nothing of the other contents" eval '! got_text second'
+  sleep 3
+  paste_of UTF8_STRING
+  check "$t ... and the next paste gets what is there" got_text second
+
+  if [ "$1" = wayland ]; then
+    paste_from wayland UTF8_STRING="$files/other.text"
+    clip read read
+    check "$t with no window of the app in use a read is refused" clip_said "read refused"
+    clip "write text=mine" wrote
+    check "$t with no window of the app in use a write is refused" clip_said "wrote refused"
+    paste_of UTF8_STRING
+    check "$t ... and what was there is there" got_text "hello from elsewhere"
+  fi
+
+  use_app
+  clip "write text=ready html=later:6000:x" wrote
+  ask_paste text/html
+  sleep 0.5
+  stop_app
+  check "$t the app ends while a paste waits: exit code 0" eval '[ "$app_status" = 0 ]'
+  pasted 35
+  say "$t the paste that waited: ${got:-no answer in 35 s}"
+  check "$t ... the paste gets nothing" got_none
+  paste_of UTF8_STRING 35
+  check "$t ... and its contents went with it" got_none
+
+  start_app "$1" || { fail "$t both windows drawn again"; stop_app; return; }
+  know_views
+  use_app
+  clip "write text=ready html=later:500:x" wrote
+  kill -STOP "$app"
+  ask_paste text/html
+  sleep 3
+  check "$t the app hangs: a paste waits" eval '! source_said | grep -q "^pasted"'
+  kill -CONT "$app"
+  pasted 10
+  check "$t ... and gets them when the app goes on" got_text '<meta http-equiv="content-type" content="text/html; charset=utf-8">x'
+  use_app
+  clip "write html=later:6000:x" wrote
+  ask_paste text/html
+  sleep 0.5
+  kill -9 "$app"
+  wait "$app" 2>/dev/null
+  app=
+  pasted 35
+  say "$t the app is killed while a paste waits: ${got:-no answer in 35 s}"
+  check "$t ... the paste gets nothing" got_none
 }
 
 # hover VIEW BOX DX DY: the pointer moved to a point of the view lands there in the view's logical pixels.
@@ -1403,6 +1601,10 @@ for backend in $apps; do
 done
 
 case_set tiled && tiled_parts
+
+for backend in $apps; do
+  case_set clipboard && clipboards "$backend"
+done
 
 if case_set notices; then
   start_server || { fail "the notification server owns its name"; echo END; exit 1; }

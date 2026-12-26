@@ -14,6 +14,8 @@
 // With CANEY_DESKTOP_FULLSCREEN set to a folder, its windows go full screen and back (`fullscreen_check.dart`).
 // With CANEY_DESKTOP_CLOSE set to a folder, its windows ask before they close (`close_check.dart`, Windows).
 // With CANEY_DESKTOP_PLACES set to a folder, its windows open again where they were (`places_check.dart`).
+// With CANEY_DESKTOP_CLIPBOARD set to a folder, it reads, writes and watches the clipboard as commands there say
+// (`clipboard_check.dart`, macOS and Windows).
 // With CANEY_DESKTOP_INPUT set, its windows hold the system's keys and the pointer (`input_check.dart`; CANEY_DESKTOP_CHECK names its
 // folder).
 // CANEY_DESKTOP_AREAS=none draws no drop or paste area. CANEY_DESKTOP_MAIN=dart makes the main window in Dart
@@ -27,6 +29,7 @@ import 'package:flutter/widgets.dart';
 import 'check.dart';
 import 'check_linux.dart';
 import 'check_macos.dart';
+import 'clipboard_check.dart';
 import 'close_check.dart';
 import 'fullscreen_check.dart';
 import 'input_check.dart';
@@ -80,6 +83,8 @@ void main() {
   }
   final places = Platform.environment['CANEY_DESKTOP_PLACES'];
   if (places != null) return runPlacesCheck(places);
+  final clipboard = Platform.environment['CANEY_DESKTOP_CLIPBOARD'];
+  if (clipboard != null) return runClipboardCheck(clipboard);
   final notify = Platform.environment['CANEY_DESKTOP_NOTIFY'];
   if (notify != null && Platform.isMacOS) {
     WindowsHost.run(const _App(), mainWindow: _macMainWindow);

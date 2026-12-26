@@ -1,10 +1,11 @@
 // Checks caney's macOS drop view and pasteboard reader (macos/caney/Sources/caney/CaneyFiles.swift) in a real AppKit window, with
 // no Flutter: the view is put over a plain view in an NSWindow, called as AppKit calls a drag destination with a stand-in
 // NSDraggingInfo over a pasteboard of its own, and the pastes read pasteboards of their own. The general pasteboard is not touched.
-// A C function in this file stands in for Dart. Then caney's notices over a stand-in centre (Notices.swift).
+// A C function in this file stands in for Dart. Then the clipboard of every kind (Clipboard.swift) and caney's notices over a stand-in
+// centre (Notices.swift).
 //
-//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/CaneyFiles.swift macos/caney/Sources/caney/CaneyNotices.swift \
-//     tool/desktop_test/macos_native/{DraggingStandIn,CentreStandIn,Notices,main}.swift
+//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/Caney{Files,Clipboard,Notices}.swift \
+//     tool/desktop_test/macos_native/{DraggingStandIn,Clipboard,CentreStandIn,Notices,main}.swift
 //   ./caney_native_check      (in a logged-in session: it opens a window; prints PASS/FAIL lines, DONE, and exits 1 on a failure)
 import AppKit
 
@@ -361,14 +362,17 @@ func pastes() {
 
   let table = CaneyFilesTable.functions(attach: { _, _, _ in 0 }, detach: { _, _ in })
   check(
-    "the table names seven functions, each an address",
-    Set(table.keys) == ["start", "stop", "mainThread", "attach", "detach", "read", "png"]
+    "the table names ten functions, each an address",
+    Set(table.keys) == [
+      "start", "stop", "mainThread", "attach", "detach", "read", "png", "clipState", "clipRead", "clipWrite",
+    ]
       && table.values.allSatisfy { $0 != 0 })
   let mainThread = unsafeBitCast(table["mainThread"]!, to: (@convention(c) () -> Int32).self)
   check("its main-thread call answers on the main thread", mainThread() == 1)
 }
 
 run()
+clipboardChecks(fileA, fileB)
 for pasteboard in pasteboards { pasteboard.releaseGlobally() }
 noticeChecks()
 try? FileManager.default.removeItem(at: folder)

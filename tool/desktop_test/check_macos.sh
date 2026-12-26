@@ -4,7 +4,7 @@
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
 #   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
-#       [--centre | --ask | --only fullscreen | --only places | --only lock [--no-motion | --rehearse]]
+#       [--centre | --ask | --only fullscreen | --only places | --only clipboard | --only lock [--no-motion | --rehearse]]
 #
 # `--only fullscreen` checks full screen alone (app/lib/fullscreen_check.dart): each of the app's two windows goes in and out by the
 # app's call, by the View menu's item and by the window's green button. The screen is covered while it runs: some 24
@@ -12,6 +12,9 @@
 #
 # `--only places` checks that windows open again in the size they were left in, and zoomed when they were (app/lib/places_check.dart):
 # nine starts of the app, which sizes, zooms and closes its own windows through its runner, so nothing asks for a permission.
+#
+# `--only clipboard` checks the clipboard of every kind (app/lib/clipboard_check.dart) between the app and macos_native/board.swift as the
+# other program, on a pasteboard of this check's own name: the app does not start without one, and the plug-in takes no name for no pasteboard.
 #
 # `--only lock` checks what a lock of the pointer would stand on, without the app and without a permission (macos_lock/main.swift): the
 # mouse parted from the pointer, what its events tell then, and what becomes of both as the program hangs, loses the front or is
@@ -56,8 +59,8 @@ while [ $# -gt 0 ]; do
     --only)
       only=$2
       case "$only" in
-        fullscreen | places | lock) ;;
-        *) echo "--only takes fullscreen, places or lock, not $only"; exit 2 ;;
+        fullscreen | places | clipboard | lock) ;;
+        *) echo "--only takes fullscreen, places, clipboard or lock, not $only"; exit 2 ;;
       esac
       native=0
       shift 2
@@ -80,8 +83,8 @@ native_passed=0
 native_failed=0
 if [ "$native" = 1 ]; then
   sources="$root/macos/caney/Sources/caney"
-  if ! xcrun swiftc -O -o "$work/native" "$sources/CaneyFiles.swift" "$sources/CaneyNotices.swift" \
-    "$here/macos_native/DraggingStandIn.swift" "$here/macos_native/CentreStandIn.swift" \
+  if ! xcrun swiftc -O -o "$work/native" "$sources/CaneyFiles.swift" "$sources/CaneyClipboard.swift" "$sources/CaneyNotices.swift" \
+    "$here/macos_native/DraggingStandIn.swift" "$here/macos_native/Clipboard.swift" "$here/macos_native/CentreStandIn.swift" \
     "$here/macos_native/Notices.swift" "$here/macos_native/main.swift"; then
     echo "the native check did not compile"
     exit 2
@@ -218,6 +221,113 @@ if [ "$only" = places ]; then
   done
   echo "DONE $runs run(s), places $places_passed passed $places_failed failed"
   [ "$places_failed" = 0 ]
+  exit
+fi
+
+if [ "$only" = clipboard ]; then
+  xcrun swiftc -O -o "$work/board" "$here/macos_native/board.swift" || { echo "the other program did not compile"; exit 2; }
+  board="caney.check.$$"
+  other() { "$work/board" "$board" "$@"; }
+  clip_passed=0
+  clip_failed=0
+  is() { # is WHAT FOUND WANTED
+    if [ "$2" = "$3" ]; then
+      clip_passed=$((clip_passed + 1))
+      echo "  PASS $1"
+    else
+      clip_failed=$((clip_failed + 1))
+      echo "  FAIL $1: $2, not $3"
+    fi
+  }
+  heard() { # heard BEGINNING [TENTHS]: sets `said` to the last line since `before` that begins so, waiting for it 6 seconds at most
+    waited=0
+    while [ "$waited" -lt "${2:-60}" ]; do
+      said=$(tail -n +"$((before + 1))" "$folder/heard.txt" | grep "^$1" | tail -1)
+      [ -n "$said" ] && return
+      sleep 0.1
+      waited=$((waited + 1))
+    done
+  }
+  # clip COMMAND ANSWER: gives the app a command; sets `said` to the line of its answer.
+  clip() {
+    before=$(wc -l < "$folder/heard.txt")
+    echo "$1" >> "$folder/commands.txt"
+    heard "$2"
+  }
+  copied() { # copied ARGUMENTS OF THE OTHER PROGRAM: sets `said` to the news of it
+    before=$(wc -l < "$folder/heard.txt")
+    other copy "$@"
+    heard news
+  }
+  clip_start() { # clip_start PASTEBOARD: the app; sets `pid`
+    folder="$work/clip-$run-$1"
+    mkdir -p "$folder"
+    : > "$folder/commands.txt"
+    : > "$folder/heard.txt"
+    if [ -n "$insert" ]; then
+      CANEY_DESKTOP_CLIPBOARD="$folder" CANEY_DESKTOP_PASTEBOARD="$1" DYLD_INSERT_LIBRARIES="$insert" "$binary" > "$folder/app.log" 2>&1 &
+    else
+      CANEY_DESKTOP_CLIPBOARD="$folder" CANEY_DESKTOP_PASTEBOARD="$1" "$binary" > "$folder/app.log" 2>&1 &
+    fi
+    pid=$!
+    before=0
+  }
+  printf 'one' > "$work/one.txt"
+  # As a file address reads back: no /private, no doubled slash.
+  one=$(echo "$work/one.txt" | sed 's|^/private||; s|//|/|g')
+  run=1
+  while [ "$run" -le "$runs" ]; do
+    for name in "" general; do
+      clip_start "$name"
+      wait "$pid"
+      is "the app does not start with the pasteboard '$name'" "$? $(cat "$folder/heard.txt")" "3 no pasteboard of its own"
+    done
+    clip_start "$board"
+    heard ready 300
+    is "the app starts" "$said" ready
+    clip watch watching
+    is "the pasteboard is watched" "$said" "watching true"
+    sleep 1
+    copied text=hello 'html=<b>x</b>'
+    is "another program copies: told, with its kinds" "$said" "news html,text"
+    clip read read
+    is "... and read" "$said" "read text=hello html=%3Cb%3Ex%3C%2Fb%3E"
+    clip "read most=6" read
+    is "... what is too large is left out and said" "$said" "read text=hello large=html"
+    copied "file=$work/one.txt" tiff
+    is "a file and a TIFF: told" "$said" "news files,picture"
+    clip read read
+    is "... and read, the TIFF as a PNG" "$(echo "$said" | sed 's/picture=[1-9][0-9]*/picture=some/; s|files=/private|files=|; s|//|/|g')" \
+      "read picture=some files=$one"
+    for mark in ConcealedType TransientType; do
+      copied text=secret "mark=org.nspasteboard.$mark"
+      is "$mark is told as private" "$said" "news text private"
+      clip read read
+      is "... and not read" "$said" "read private"
+    done
+    clip "read private" read
+    is "... unless asked for" "$said" "read text=secret private"
+    clip "write text=caf%C3%A9 html=%3Ci%3Ey%3C%2Fi%3E picture=3000 files=$work/one.txt" wrote
+    is "the app copies" "$said" "wrote -"
+    heard news
+    is "... which is told as its own" "$said" "news own"
+    is "... another program pastes it" "$(other paste | sed 's|file=/private|file=|; s|//|/|g')" \
+      "text=café html=<i>y</i> png=3000 file=$one"
+    clip "write text=later:0:x" wrote
+    is "contents for later are said to be unavailable" "$said" "wrote unavailable never=- later=text"
+    is "... and what was there is there" "$(other paste | cut -d' ' -f1)" "text=café"
+    clip "write text=later:300:fetched private now" wrote
+    is "... unless they are to be fetched at once" "$said" "wrote text"
+    is "... with the mark" "$(other paste)" "text=fetched private"
+    echo quit >> "$folder/commands.txt"
+    wait "$pid"
+    is "the app ends with exit code 0" "$?" 0
+    is "... and what it copied stays" "$(other paste)" "text=fetched private"
+    run=$((run + 1))
+  done
+  other release
+  echo "DONE $runs run(s), clipboard $clip_passed passed $clip_failed failed"
+  [ "$clip_failed" = 0 ]
   exit
 fi
 
