@@ -16,6 +16,7 @@ import 'shell/dialog_test.dart' as dialog;
 import 'shell/edge_bar_test.dart' as edge_bar;
 import 'shell/focus_semantics_test.dart' as focus_semantics;
 import 'shell/frame_builds_test.dart' as frame_builds;
+import 'shell/frame_leaves_test.dart' as frame_leaves;
 import 'shell/frame_test.dart' as frame;
 import 'shell/frame_turned_test.dart' as frame_turned;
 import 'shell/item_table_far_test.dart' as item_table_far;
@@ -54,6 +55,7 @@ void main() {
   group('dialog', dialog.main);
   group('edge_bar', edge_bar.main);
   group('focus_semantics', focus_semantics.main);
+  group('frame_leaves', frame_leaves.main);
   group('frame', frame.main);
   group('frame_builds', frame_builds.main);
   group('frame_turned', frame_turned.main);

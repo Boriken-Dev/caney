@@ -206,7 +206,7 @@ class _Closing extends StatelessWidget {
 /// A panel in a window of its own: the app's theme, words and direction, its own notices, and a
 /// button that brings it back. Its body comes with its state, by [bodyKey].
 ///
-/// [app] is the frame's context, null once the frame is gone; [changes] tells when the frame was
+/// [app] is the frame's context, null once the frame is out of the tree; [panel] is null once it is gone; [changes] tells when the frame was
 /// built again (a new panel, theme or direction).
 class PanelWindow extends StatefulWidget {
   const PanelWindow({
@@ -253,6 +253,7 @@ class _PanelWindowState extends State<PanelWindow> {
   }();
 
   final _routes = FocusingRoutes(() {});
+  Widget _drawn = const SizedBox.shrink();
 
   @override
   void initState() {
@@ -284,7 +285,9 @@ class _PanelWindowState extends State<PanelWindow> {
   Widget build(BuildContext context) {
     final panel = widget.panel();
     final app = widget.app();
-    if (app == null || panel == null) return const SizedBox.shrink();
+    if (panel == null) return const SizedBox.shrink();
+    // The frame is on its way out, or to another place: what was drawn stays until it is known which.
+    if (app == null) return _drawn;
     final words = ShellWords.of(app);
     final body = Builder(
       builder: (context) => _windowContent(context, panel, words),
@@ -308,7 +311,7 @@ class _PanelWindowState extends State<PanelWindow> {
     );
     // The window's view is not under the app's MaterialApp: its theme, localizations, words and
     // direction come from the frame, and the text editing keys and a navigator are its own.
-    return Localizations.override(
+    return _drawn = Localizations.override(
       context: app,
       child: InheritedTheme.captureAll(
         app,

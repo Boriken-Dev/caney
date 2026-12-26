@@ -354,6 +354,22 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     return FrameDrawer(width: drawerWidth(_width));
   }
 
+  /// Whether [context] may be asked for what is above it. A frame leaving the tree is still [mounted] for the rest of that turn, while
+  /// what it carries elsewhere (a dialog, a panel's window) may be built again.
+  bool _placed = true;
+
+  @override
+  void deactivate() {
+    _placed = false;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _placed = true;
+  }
+
   @override
   void dispose() {
     if (widget.controller?._frame == this) widget.controller?._frame = null;
@@ -374,7 +390,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   Widget _carry(Widget child) => ListenableBuilder(
     listenable: _changes,
     builder: (_, child) {
-      if (mounted) _carried = _said;
+      if (_placed) _carried = _said;
       return _FrameScope(state: this, said: _carried, child: child!);
     },
     child: child,
@@ -640,7 +656,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   PanelPlacement? pinned(PanelSlot slot) => _layout.panelPlacement(slot);
 
   @override
-  bool get canOpenWindows => AppWindows.maybeOf(context)?.available ?? false;
+  bool get canOpenWindows =>
+      _placed && (AppWindows.maybeOf(context)?.available ?? false);
 
   @override
   bool canOpenWindow(PanelSlot slot) =>
@@ -648,6 +665,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
 
   @override
   void openWindow(PanelSlot slot) {
+    if (!_placed) return;
     final id = _idOf(slot);
     final panel = _panelOf(id);
     final windows = AppWindows.maybeOf(context);
@@ -662,7 +680,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
         size: panel.windowSize,
         builder: (_) => PanelWindow(
           panel: () => mounted ? _panelOf(id) : null,
-          app: () => mounted ? context : null,
+          app: () => _placed ? context : null,
           changes: _changes,
           wrap: () => widget.wrapWindow,
           carry: _carry,
