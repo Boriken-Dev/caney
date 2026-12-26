@@ -76,6 +76,14 @@ Future<PickAnswer> pickFilesIn(
 Future<List<WindowFile>> clipboardFilesIn(
   BuildContext context, {
   required bool alsoWithText,
+}) => _clipboardFiles(
+  context,
+  alsoWithText: alsoWithText,
+).timeout(clipboardPatience, onTimeout: () => const []);
+
+Future<List<WindowFile>> _clipboardFiles(
+  BuildContext context, {
+  required bool alsoWithText,
 }) async {
   final window = _windowOf(_documentOf(context));
   if (window == null) return const [];

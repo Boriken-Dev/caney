@@ -23,6 +23,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
 const root = path.resolve(pageDir);
 const server = http.createServer((request, response) => {
+  if (request.url === "/another-site") {
+    response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>another site</title>");
+    return;
+  }
   const name = decodeURIComponent(new URL(request.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
   const file = path.join(root, name);
   if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
@@ -41,7 +45,7 @@ let exitCode = 1;
 const watchdog = setTimeout(() => {
   console.log("FAILED: the run took too long");
   process.exit(1);
-}, 180_000);
+}, 300_000);
 
 const outcomes = [];
 async function check(name, run) {
@@ -187,6 +191,65 @@ try {
       const read = await click(page, main, "read", "read");
       expect(read === "read refused", read);
     });
+  }
+  // What another site copied: Firefox asks the person, with a menu at the pointer. Chromium asks for a leave for the whole site; headless
+  // it refuses where it would ask.
+  const site = await chrome.newPage(`http://localhost:${server.address().port}/another-site`, { window: true });
+  await waitFor("another site", () => site.run("document.title === 'another site'"));
+  for (const [where, target, view] of [["the page", page, main], ["a window", popup, second]]) {
+    for (const [box, given, refused, unanswered] of [["text", "text ", "text, refused", "text, unanswered"], ["read", "read text ", "read refused", "read unanswered"]]) {
+      if (chromium) {
+        await check(`${where}, ${box}: with the question still to be asked it is answered`, async () => {
+          await chrome.setClipboardRead(origin, "prompt");
+          const read = await click(target, view, box, box);
+          expect(read === refused, read);
+        });
+        continue;
+      }
+      let words;
+      const ask = async (name) => {
+        words = `${name} in ${where} by ${box}`;
+        await site.front();
+        await site.run(`navigator.clipboard.writeText(${JSON.stringify(words)})`, { gesture: true });
+        const from = (await probe()).heard.length;
+        await click(target, view, box);
+        const heard = async () => (await probe()).heard.slice(from);
+        await waitFor("the browser's question", () => target.pasteQuestion()).catch(async (error) => {
+          throw new Error(`${error.message}; the app heard: ${(await heard()).join(", ") || "nothing"}; the menu: ${await target.pasteQuestion("state")}`);
+        });
+        return heard;
+      };
+      const isGiven = (lines) => lines.length === 1 && lines[0].startsWith(given + words);
+      await check(`${where}, ${box}: the browser's question closed is a refusal at once, and the next press asks again`, async () => {
+        const first = await ask("closed");
+        await target.pasteQuestion("close");
+        await waitFor("the refusal", async () => (await first()).length === 1, 2000);
+        expect((await first())[0] === refused, (await first()).join(", "));
+        const second = await ask("again");
+        await target.pasteQuestion("press");
+        await waitFor("the text", async () => (await second()).length > 0, 3000);
+        expect(isGiven(await second()), (await second()).join(", "));
+      });
+      await check(`${where}, ${box}: who takes eight seconds over the question is given it`, async () => {
+        const heard = await ask("slowly");
+        await sleep(8000);
+        expect((await heard()).length === 0, `answered already: ${await heard()}`);
+        await target.pasteQuestion("press");
+        await waitFor("the text", async () => (await heard()).length > 0, 3000);
+        expect(isGiven(await heard()), (await heard()).join(", "));
+      });
+      await check(`${where}, ${box}: left alone it ends, nothing comes late, and the next press works`, async () => {
+        const heard = await ask("left alone");
+        await waitFor("the end", async () => (await heard()).length > 0, 35_000);
+        expect(await target.pasteQuestion("press"), "the question had gone");
+        await sleep(1000);
+        expect((await heard()).join() === unanswered, (await heard()).join(", "));
+        const next = await ask("after it");
+        await target.pasteQuestion("press");
+        await waitFor("the text", async () => (await next()).length > 0, 3000);
+        expect(isGiven(await next()), (await next()).join(", "));
+      });
+    }
   }
   await check("nothing was said on the console", async () => {
     const said = page.logs.filter((line) => !line.startsWith("debug:") && !line.includes("CPU-only rendering"));

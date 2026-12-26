@@ -24,7 +24,7 @@ class FilePasteArea extends StatefulWidget {
 }
 
 Future<List<WindowFile>> clipboardFiles(BuildContext context, {bool alsoWithText = false});   // what a paste would give now; empty for none
-Future<PasteAnswer> clipboardText(BuildContext context, {Duration timeout = const Duration(seconds: 5)});
+Future<PasteAnswer> clipboardText(BuildContext context, {Duration? timeout});   // null: 5 seconds, and 30 in a browser
 Future<bool> copyText(BuildContext context, String text, {Duration timeout = const Duration(seconds: 5)});   // true: it is there
 Future<PickAnswer> pickFiles(BuildContext context, {bool multiple = true, List<String> accept = const []});
 Future<bool> openLink(BuildContext context, Uri address);            // true: asked for; false: refused, so show the address
@@ -61,7 +61,7 @@ final class TestDesktopFiles {
   drag is cancelled and its drop effect is `none` (the browser shows that it cannot be dropped), the drop is cancelled and given to no one. A
   drag with no files in it (text dragged inside a field) is the browser's own. The listeners go with the window.
 - **A paste goes to the innermost `FilePasteArea` that has the focus**, and to none when nobody has. Only the `paste` event is read, never the
-  clipboard by itself (a browser may ask the person first, and that question was seen to hang in an undocked Firefox window): a paste button
+  clipboard by itself (a browser may ask the person first): a paste button
   calls `clipboardFiles`. A paste of files alone is given and cancelled, so nothing goes into the field. A paste that carries text (a non-empty
   `text/plain`) as well is the field's: the text goes in, and the files are given only with `alsoWithText` (cells copied from a spreadsheet carry
   a picture of themselves nobody asked for; a message box may want the picture beside the text). A paste of text alone is left alone.
@@ -76,14 +76,14 @@ final class TestDesktopFiles {
   fails is reported to `FlutterError.reportError` and gives none. In a browser it calls the view's window's `navigator.clipboard.read()`
   before anything is awaited, so call it in the click; an `image/*` item is a `WindowFile` named `image.<subtype>` (`image.png`) with
   its type and size and no path, a non-empty `text/plain` is text, and files copied in a file manager are not offered by the browser's
-  clipboard at all. No `navigator.clipboard` (a page that is not secure), a refusal (`NotAllowedError`) or a failed read gives none; it
-  never throws.
+  clipboard at all. No `navigator.clipboard` (a page that is not secure), a refusal (`NotAllowedError`), a failed read or a
+  browser's question left alone for 30 seconds gives none; it never throws.
   Checked in Chrome, Edge and Firefox, in the page and in a window it opened, from a click: a picture is given as `image.png`, text alone
   gives none, and a picture beside text is given only with `alsoWithText`. A refusal set in the browser gives none in Chrome and Edge (not
   checked in Firefox, whose driver cannot set it). The content there is the page's own; what a browser asks the person before it reads
   another program's, and Safari, are not checked.
 - **`clipboardText`** is for a Paste button and a paste key the app handles itself, and always answers: a browser may ask the person
-  first and say nothing while they do not answer, so after `timeout` it is `PasteUnanswered` and what comes later is dropped. Outside a
+  first and say nothing while they do not answer, so after `timeout` (30 seconds there, if none is given) it is `PasteUnanswered` and what comes later is dropped. Outside a
   secure context, and for any refusal, `PasteRefused`: say that the keyboard's paste still works. A paste key into a text field is the
   platform's and needs none of this.
 - **`copyText`** answers whether the text is on the clipboard, where Flutter's `Clipboard.setData` awaited by nobody says nothing: on false,

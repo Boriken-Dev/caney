@@ -7,10 +7,14 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import 'package:caney/src/files/calls.dart';
+import 'package:caney/src/files/clipboard_calls.dart' show readClipboard;
 import 'package:caney/src/files/clipboard_platform_web.dart';
 import 'package:caney/src/files/clipboard_types.dart';
 import 'package:caney/src/files/secret_clearing.dart';
+import 'package:caney/src/files/window_file.dart';
 import 'package:caney/src/windows/attention_web.dart' show pageAttention;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web/web.dart' as web;
 
@@ -89,7 +93,101 @@ ClipValue<T> _after<T extends Object>(int milliseconds, T? value) =>
       () => Future.delayed(Duration(milliseconds: milliseconds), () => value),
     );
 
+// Puts a clipboard in the page's place whose reads the person is asked about: they are answered as the completer is.
+Completer<String> _asks() {
+  final answer = Completer<String>();
+  answer.future.ignore();
+  JSPromise<T> read<T extends JSAny?>(T Function(String text) of) =>
+      answer.future.then(of).toJS;
+  final clipboard = JSObject()
+    ..['readText'] = (() => read((text) => text.toJS)).toJS
+    ..['read'] = (() => read(
+      (text) => [
+        web.ClipboardItem(
+          JSObject()
+            ..['image/png'] = web.Blob(
+              [text.toJS].toJS,
+              web.BlobPropertyBag(type: 'image/png'),
+            ),
+        ),
+      ].toJS,
+    )).toJS;
+  final object = globalContext['Object'] as JSObject;
+  object.callMethod<JSAny?>(
+    'defineProperty'.toJS,
+    web.window.navigator as JSObject,
+    'clipboard'.toJS,
+    JSObject()
+      ..['value'] = clipboard
+      ..['configurable'] = true.toJS,
+  );
+  addTearDown(
+    () => (web.window.navigator as JSObject).delete('clipboard'.toJS),
+  );
+  return answer;
+}
+
 void main() {
+  group('a browser asks the person before it reads', () {
+    for (final (name, ask, given, none)
+        in <(String, Future<Object> Function(BuildContext), Object, Object)>[
+          (
+            'clipboardText',
+            clipboardText,
+            isA<PastedText>(),
+            isA<PasteUnanswered>(),
+          ),
+          (
+            'readClipboard',
+            readClipboard,
+            isA<ClipboardRead>(),
+            isA<ClipboardUnanswered>(),
+          ),
+          ('clipboardFiles', clipboardFiles, hasLength(1), isEmpty),
+        ]) {
+      Future<List<Object>> asked(WidgetTester tester) async {
+        await tester.pumpWidget(const SizedBox());
+        final heard = <Object>[];
+        unawaited(ask(tester.element(find.byType(SizedBox))).then(heard.add));
+        return heard;
+      }
+
+      // The browser's promises are answered in real time.
+      Future<void> settle(WidgetTester tester) async {
+        for (var turn = 0; turn < 5; turn++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+      }
+
+      testWidgets('$name: who reads the question first is given it', (
+        tester,
+      ) async {
+        final answer = _asks();
+        final heard = await asked(tester);
+        await tester.pump(const Duration(seconds: 25));
+        expect(heard, isEmpty);
+        answer.complete('a');
+        await settle(tester);
+        expect(heard.single, given);
+      });
+
+      testWidgets('$name: left alone it ends, and nothing comes late', (
+        tester,
+      ) async {
+        final answer = _asks();
+        final heard = await asked(tester);
+        await tester.pump(const Duration(seconds: 31));
+        expect(heard.single, none);
+        answer.complete('a');
+        await settle(tester);
+        expect(heard, hasLength(1));
+      });
+    }
+  });
+
   test(
     'a write refused before its contents are there leaves no error of nobody',
     () async {

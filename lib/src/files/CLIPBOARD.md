@@ -14,7 +14,7 @@ abstract interface class ClipboardWatch implements ValueListenable<ClipboardNews
 ClipboardNews({Set<ClipKind>? kinds, bool? isPrivate});  // each null where the system does not tell
 
 Future<ClipboardAnswer> readClipboard(BuildContext context, {Set<ClipKind> kinds = <all four>, int maxBytes = 64 * 1024 * 1024,
-    bool alsoPrivate = false, Duration timeout = const Duration(seconds: 5)});       // never throws
+    bool alsoPrivate = false, Duration? timeout});       // null: 5 seconds, and 30 in a browser; never throws
 sealed class ClipboardAnswer
   ClipboardRead(ClipboardContents contents, {Set<ClipKind> tooLarge = const {}})     // contents may hold none of the kinds
   ClipboardIsPrivate()                                   // private contents, not read
@@ -98,7 +98,8 @@ A phone has none of it: not watched, reads refused, writes unavailable.
   at once. While the keyboard goes from one window of the app to another they wait for it, half a second at most; a write is refused too when the app stood still and finds the keyboard only later. A write that waited gives way to what the app copied meanwhile, by caney or in a text field
   (the same text copied again in a field is not noticed), and what another program copied meanwhile is written over. Pastes with something to fetch are answered one after the other there.
   A GTK program keeps on Wayland the empty answer it got until the clipboard changes; on X11 it waits up to 30 seconds of its own for an app that ended.
-- **Browsers.** `clipboardchange` is Chromium's alone. The app's own change is known by its time: from when the contents are there until half a second after the write. The clipboard is there only on https and localhost. HTML comes as the browser cleaned it.
+- **Browsers.** A browser may ask the person before a read: Firefox with a "Paste" of its own for what another site copied, Chromium for a leave that holds for the whole site. A question that is closed is a refusal at once, and the next press asks again. One left
+  alone ends the read after 30 seconds (`timeout`; `clipboardFiles` is empty then), and a press on it after that pastes nothing. `clipboardchange` is Chromium's alone. The app's own change is known by its time: from when the contents are there until half a second after the write. The clipboard is there only on https and localhost. HTML comes as the browser cleaned it.
 
 ## Tests
 
