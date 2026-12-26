@@ -1,11 +1,11 @@
 # Ends the test app (app/lib/end_check.dart) in each way an app ends, with one window and with two, for each kind of main window. Each time the
-# process has to end by itself with exit code 0; a second window's `onClosed` has to have run, its size has to be kept, and the secret the app
+# process has to end by itself with exit code 0; a second window's `onClosed` has to have run, its size and that of a main window made in Dart have to be kept, and the secret the app
 # copied has to be off the clipboard.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
 #   powershell -ExecutionPolicy Bypass -File tool/desktop_test/end.ps1 [-Runs 1] [-Only 'runner*'] [-App PATH]
 #
-# It opens windows on the screen and empties the clipboard of the person who starts it: for a computer nobody works at. Two minutes a run.
+# It opens windows on the screen and empties the clipboard of the person who starts it: for a computer nobody works at. Three minutes a run.
 #
 #   -Hidden      for one somebody works at: the app runs on a desktop that is never shown, and copies no secret
 param(
@@ -25,9 +25,11 @@ if ($Hidden) {
 $passed = 0; $failed = 0
 foreach ($run in 1..$Runs) {
     foreach ($main in 'runner', 'dart', 'stock') {
-        foreach ($how in 'close', 'close alone', 'quit', 'quit alone', 'quit hidden', 'ask', 'ask alone', 'ask hidden') {
+        foreach ($how in 'close', 'close alone', 'quit', 'quit alone', 'quit hidden', 'ask', 'ask alone', 'ask hidden', 'quitApp', 'quitApp alone', 'quitApp hidden', 'pressed', 'pressed alone', 'stuck alone', 'session', 'session alone') {
             $name = "$main, $how"
             if ($name -notlike $Only) { continue }
+            # The stock runner's window has no last work.
+            if ($main -eq 'runner' -and $how -match '^(pressed|stuck|session)') { continue }
             $folder = Join-Path $env:TEMP "caney-end-$PID-$run-$main-$($how -replace ' ', '-')"
             $null = New-Item -ItemType Directory $folder
             $env:CANEY_DESKTOP_END = $folder
@@ -41,13 +43,22 @@ foreach ($run in 1..$Runs) {
             elseif ($process.ExitCode -ne 0) { $wrong += 'exit code 0x{0:X8}' -f $process.ExitCode }
             $said = @(Get-Content (Join-Path $folder 'end.txt') -ErrorAction Ignore)
             if (($said -like 'FAIL*') -or ($said -notcontains 'ends')) { $wrong += 'it did not come to its end' }
+            # `exitApplication(AppExitType.required)` asks nobody.
+            $begun = if ($main -eq 'runner' -or $how -like 'quit' -or $how -like 'quit *') { 0 } else { 1 }
+            $done = if ($how -like 'stuck*') { 0 } else { $begun }
+            if (@($said -eq 'last work begins').Count -ne $begun -or @($said -eq 'last work').Count -ne $done) { $wrong += 'its last work was not done as it has to be' }
+            # A string where there is no file too: PowerShell compares nothing with nothing, and finds no difference.
+            $kept = [string](Get-Content (Join-Path $folder 'places.json') -Raw -ErrorAction Ignore)
+            # A size of the last half second: a required exit, and the stock runner's own closing with another window open, wait for no store.
+            $lost = @()
+            if ($main -ne 'runner' -and ($kept -notlike '*"main":{"size":*' -or $kept -match '"main":\{"size":\[500')) { $lost += "the main window's size was not kept" }
             if ($how -notlike '*alone*') {
                 if ($said -notcontains 'the second window closed') { $wrong += 'onClosed did not run' }
-                $kept = Get-Content (Join-Path $folder 'places.json') -Raw -ErrorAction Ignore
-                if ($kept -notlike '*"second"*440*') { $wrong += "the second window's size was not kept" }
+                if ($kept -notlike '*"second"*440*') { $lost += "the second window's size was not kept" }
             }
+            if (-not ($how -match '^quit( |$)' -or "$main, $how" -eq 'runner, close')) { $wrong += $lost; $lost = @() }
             if (-not $Hidden -and [System.Windows.Forms.Clipboard]::ContainsText()) { $wrong += 'the secret is on the clipboard' }
-            if ($wrong) { $failed++; "FAIL ${name}: $($wrong -join '; ') [$($said -join ' | ')]" } else { $passed++; "ok   ${name} [$($said -join ' | ')]" }
+            if ($wrong) { $failed++; "FAIL ${name}: $($wrong -join '; ') [$($said -join ' | ')]" } else { $passed++; "ok   ${name} [$($said -join ' | ')]$(if ($lost) { " NOTE: $($lost -join '; ')" })" }
             if (-not $Hidden) { [System.Windows.Forms.Clipboard]::Clear() }
             Remove-Item -Recurse -Force -LiteralPath $folder
         }

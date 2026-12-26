@@ -1,5 +1,7 @@
 import 'dart:ui' show PlatformDispatcher;
 
+import 'windows/app_life.dart';
+
 /// The view of the main window the app made in Dart (`WindowsHost.run(mainWindow:)`) while it is open; null for an app whose
 /// runner made its main window.
 int? dartMainView;
@@ -11,7 +13,7 @@ bool mainIsGoing = false;
 int mainEndsAsked = 0;
 
 /// Whether nobody gets the main window back now. No other window stands in for it then.
-bool get isMainLost => mainIsGoing || mainEndsAsked > 0;
+bool get isMainLost => mainIsGoing || mainEndsAsked > 0 || appLife.isEnding;
 
 /// [windowOf] the main window for a person who asks for the app; null when there is none any more, or none that is the app's own.
 T? mainWindowToShow<T extends Object>(

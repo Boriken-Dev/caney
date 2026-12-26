@@ -23,7 +23,8 @@ abstract interface class AppWindows implements Listenable {
   static AppWindows of(BuildContext context);        // asserts there is one
   static AppWindows? maybeOf(BuildContext context);
   bool get available;                                // can this platform open a window of its own
-  List<AppWindowHandle> get windows;                 // oldest first
+  List<AppWindowHandle> get windows;                 // oldest first, without the main one
+  MainWindowHandle? get main;                        // the main window made in Dart; null for a stock runner's, on a page and a phone: LIFE.md
   WindowRefusal? get lastRefusal;                    // why the last open returned null; null after one that opened
   WebWindowFallback? get webFallback;                // why a browser page's windows are not views; null where they are, and off the web
   ValueListenable<bool> get attended;                // whether any window of the app has the keyboard focus
@@ -46,7 +47,9 @@ abstract final class WindowsHost {
   static Widget wrap(Widget app, {AppWindows? windows, WindowPlaces? places});   // places: not beside windows of the app's own
   static void run(Widget app, {MainWindow? mainWindow, WindowPlaces? places});
 }
-class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed}); }
+class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed,
+    bool startShown = true, MainClosing closing = MainClosing.quits, Future<void> Function()? lastWork}); }   // the last three: LIFE.md
+Future<bool> quitApp();   // ends the app in good order: LIFE.md
 
 final class WindowPlaces {                          // remembers the windows' size and place; see "Size and place"
   WindowPlaces(LayoutStore store, {void Function(Object error, StackTrace stack)? onError});
@@ -134,6 +137,8 @@ void main() => WindowsHost.run(
 );
 ```
 
+- A place is written half a second after the last change, and at the end what is not written yet, which the app waits for. **`exitApplication(AppExitType.required)`, and on Windows a person's closing of the stock
+  runner's window with another open, wait for nothing**: a change of the last half second is lost there. `quitApp` and a main window made in Dart keep it.
 - Nothing is remembered without a `WindowPlaces`, and it writes to its store alone. Give it a store of its own, not `ShellLayout`'s: each keeps one text.
   `LayoutStore`, `SyncLayoutStore`, `MemoryLayoutStore` and `fileLayoutStore` are in `windows.dart` too.
 - The main window made in Dart has a place of its own, and opened windows have one for each `WindowRequest.kind`: windows to be told apart (one a computer, say) need kinds of their own.

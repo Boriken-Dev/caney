@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 
 import '../main_view.dart';
+import '../windows/app_life.dart';
 import '../windows/win32_raise.dart';
 import 'toast_state.dart';
 import 'windows_notifier.dart';
@@ -932,7 +933,11 @@ final class Win32Toasts implements ToastSystem {
   int Function() clickedWindow = _windowToShow;
 
   @override
-  void bringToFront() => raiseAfterClick(clickedWindow());
+  void bringToFront() {
+    // One that is hidden, or was minimised for it, comes back by its keeper, which has to know.
+    if (!isMainLost) appLife.main?.show();
+    raiseAfterClick(clickedWindow());
+  }
 }
 
 final class _Win32Toast implements ShownToast {

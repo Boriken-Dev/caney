@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 
+import 'app_life.dart';
 import 'close_guard_io.dart'
     if (dart.library.js_interop) 'close_guard_web.dart'
     as platform;
@@ -67,7 +68,8 @@ class _CloseGuardState extends State<CloseGuard> {
 
   // An error lets the window close: one that cannot be closed at all is worse.
   Future<bool> _ask() async {
-    activateWindowOf(context);
+    if (activateWindowOf(context) case final hidden?) await hidden;
+    if (!mounted || appLife.isEnding) return true;
     try {
       return await widget.ask(context);
     } catch (error, stack) {
@@ -121,8 +123,10 @@ final class CloseGuards with WidgetsBindingObserver {
       : [...?_views[view]];
 
   /// Asks the guards of [view], or of every window for null, one after another, until one refuses. A window asked to close again
-  /// meanwhile waits for the same answer; the whole app does not close while a window's question is open.
+  /// meanwhile waits for the same answer; the whole app does not close while a window's question is open. Once the app ends nobody is asked any
+  /// more, and no window closes before it.
   Future<bool> mayClose(int? view) {
+    if (appLife.isEnding) return Future.value(false);
     final going = _asking[view] ?? _asking[null];
     if (going != null) return going;
     if (view == null && _asking.isNotEmpty) return Future.value(false);
@@ -135,7 +139,7 @@ final class CloseGuards with WidgetsBindingObserver {
   Future<bool> _ask(List<_CloseGuardState> guards) async {
     for (final guard in guards) {
       if (!guard.mounted || !guard._holds) continue;
-      if (!await guard._ask()) return false;
+      if (!await guard._ask() || appLife.isEnding) return false;
     }
     return true;
   }
@@ -145,7 +149,10 @@ final class CloseGuards with WidgetsBindingObserver {
 
   @override
   Future<AppExitResponse> didRequestAppExit() async =>
-      await mayClose(null) ? AppExitResponse.exit : AppExitResponse.cancel;
+      // Asked before, where the app quits by caney.
+      appLife.isOwnRound || await mayClose(null)
+      ? AppExitResponse.exit
+      : AppExitResponse.cancel;
 
   @visibleForTesting
   bool get isEmpty => _views.isEmpty;

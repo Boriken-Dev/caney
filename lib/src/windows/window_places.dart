@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart'
     show WidgetsBinding, WidgetsBindingObserver;
 
 import '../shell/layout.dart' show LayoutStore, SyncLayoutStore;
+import 'app_life.dart';
 import 'place_fit.dart';
 import 'place_system.dart';
 import 'place_system_io.dart'
@@ -46,6 +47,9 @@ abstract interface class PlacedWindow implements Listenable {
   /// The size of its drawable area.
   Size get size;
   bool get isMaximized;
+
+  /// Runs [work] now, or as a window that started hidden is shown.
+  void whenShown(VoidCallback work);
   bool get isMinimized;
   bool get isFullscreen;
   void maximize();
@@ -107,7 +111,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
   // By kind, the one used last at the end; null is the main window.
   final _kept = <String?, _Kept>{};
   final _open = <KeptWindow>[];
-  bool _read = false, _dirty = false;
+  bool _read = false, _dirty = false, _watching = false;
   Future<void>? _loading, _writing;
 
   Future<void> load() => _read
@@ -149,7 +153,11 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   /// Puts [window], just made in the size of [sizeFor], where it was, and keeps where it goes.
   KeptWindow add(String? kind, PlacedWindow window) {
-    if (_open.isEmpty) WidgetsBinding.instance.addObserver(this);
+    if (!_watching) {
+      _watching = true;
+      WidgetsBinding.instance.addObserver(this);
+      appLife.placesKept.add(settle);
+    }
     final kept = _kept[kind];
     final first = !_open.any((it) => it.kind == kind);
     final added = KeptWindow._(this, kind, window, kept, first: first);
@@ -171,8 +179,15 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   void _removed(KeptWindow window) {
     _open.remove(window);
-    if (_open.isEmpty) WidgetsBinding.instance.removeObserver(this);
-    unawaited(_write());
+    // An end of the app that comes before this is written has to wait for it, with no window left as well.
+    unawaited(
+      _write().whenComplete(() {
+        if (_open.isNotEmpty || !_watching) return;
+        _watching = false;
+        WidgetsBinding.instance.removeObserver(this);
+        appLife.placesKept.remove(settle);
+      }),
+    );
   }
 
   /// Keeps every window as it is now, and completes when that is written or the store failed.
@@ -205,7 +220,9 @@ final class PlaceKeeper with WidgetsBindingObserver {
   // The app is told to end (Cmd+Q, the last window of a runner's): its windows go with it and say nothing.
   @override
   Future<AppExitResponse> didRequestAppExit() async {
-    await settle().timeout(const Duration(seconds: 2), onTimeout: () {});
+    if (!appLife.isOwnRound) {
+      await settle().timeout(const Duration(seconds: 2), onTimeout: () {});
+    }
     return AppExitResponse.exit;
   }
 }
@@ -233,6 +250,9 @@ final class KeptWindow {
   Offset? _firstCorner;
   Timer? _timer, _maximizing;
   bool _ended = false;
+
+  // Whether it is still to be maximised as it was kept: one that starts hidden is so only once it is shown.
+  bool _owed = false;
 
   PlaceSystem? get _system => _keeper._system;
 
@@ -264,7 +284,16 @@ final class KeptWindow {
         if (fitted != now.area) system.place(view, fitted);
       }
     }
-    if (!_first || !kept.maximized) return;
+    if (_first && kept.maximized) {
+      _owed = true;
+      _window.whenShown(_maximize);
+    }
+  }
+
+  void _maximize() {
+    if (_ended || _window.isGone) return;
+    final system = _system;
+    final view = _window.view;
     if (system == null || !system.showsPlain) return _window.maximize();
     _maximizing = Timer.periodic(const Duration(milliseconds: 16), (timer) {
       final shown = !_window.isGone && system.shown(view);
@@ -300,6 +329,7 @@ final class KeptWindow {
     // One that is told only once the window is shown is the system's own choice.
     _firstCorner ??= corner;
     if (_window.isMaximized) {
+      _owed = false;
       _keeper._keep(kind, (
         size: before?.size ?? _firstSize,
         at: _onSameDisplay(before?.at ?? _firstCorner, frame),
@@ -312,7 +342,8 @@ final class KeptWindow {
         (size.width - _firstSize.width).abs() < 1 &&
         (size.height - _firstSize.height).abs() < 1;
     final samePlace = corner == _firstCorner;
-    if (sameSize && samePlace && (before == null || !_first)) return;
+    if (sameSize && samePlace && (before == null || !_first || _owed)) return;
+    _owed = false;
     _keeper._keep(kind, (
       size: sameSize ? _opened?.size ?? size : size,
       at: samePlace ? _opened?.at ?? corner : corner,

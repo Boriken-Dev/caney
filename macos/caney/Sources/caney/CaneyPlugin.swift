@@ -1,13 +1,14 @@
 import Cocoa
 import FlutterMacOS
 
-/// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`), notices (`caney/notices`) and
-/// whether the person is there (`caney/presence`).
+/// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`), notices (`caney/notices`),
+/// whether the person is there (`caney/presence`) and the main window (`caney/window`).
 public final class CaneyPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     CaneyPasskeysPlugin.register(with: registrar)
     registerNotices(registrar.messenger)
     registerPresence(registrar.messenger)
+    registerMainWindow(registrar.messenger)
     let channel = FlutterMethodChannel(name: "caney/files", binaryMessenger: registrar.messenger)
     channel.setMethodCallHandler { call, result in
       guard call.method == "functions" else {
@@ -77,6 +78,37 @@ func registerPresence(_ messenger: FlutterBinaryMessenger) {
     case "stop":
       if let round = call.arguments as? Int { presence.stop(round: round) }
       result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+/// The `caney/window` channel over [CaneyMainWindow]: `holdBack`, `show`, `minimize`, `hide` and `raise` (which answers whether the window has the
+/// keyboard), each with the address of an NSWindow. The plug-in calls `wanted`.
+func registerMainWindow(_ messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(name: "caney/window", binaryMessenger: messenger)
+  let main = CaneyMainWindow(wanted: { channel.invokeMethod("wanted", arguments: nil) })
+  channel.setMethodCallHandler { call, result in
+    guard let address = call.arguments as? Int, let pointer = UnsafeMutableRawPointer(bitPattern: address) else {
+      return result(FlutterError(code: "arguments", message: "No window.", details: nil))
+    }
+    let window = Unmanaged<NSWindow>.fromOpaque(pointer).takeUnretainedValue()
+    switch call.method {
+    case "holdBack":
+      main.holdBack(window)
+      result(nil)
+    case "show":
+      main.show(window)
+      result(nil)
+    case "minimize":
+      main.minimize(window)
+      result(nil)
+    case "hide":
+      main.hide(window)
+      result(nil)
+    case "raise":
+      main.raise(window) { result($0) }
     default:
       result(FlutterMethodNotImplemented)
     }

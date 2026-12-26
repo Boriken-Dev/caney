@@ -177,7 +177,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 - **Windows Server 2025, x86-64, a virtual machine**, with `end.ps1` (a release build): 24 ways to end. The main window is the stock runner's, one made in Dart on a runner that makes none, or one made in Dart beside the runner's own, which is never
   shown; a person closes it, or the app calls `exitApplication` (`required` or `cancelable`), with a second window open, with none, and with the main one hidden.
-  - As it is: 24 of 24, and the 8 of the stock runner twice more, 16 of 16. Each ended with exit code 0, `onClosed` of the second window ran, the size it was given just before the end was kept, and the copied secret was off the clipboard.
+  - As it is: 24 of 24, and the 8 of the stock runner twice more, 16 of 16. Each ended with exit code 0, `onClosed` of the second window ran, and the copied secret was off the clipboard.
   - Without `guardMainEnd` and the work done at once as the main window goes: 7 of 24. **Every end by a call on the stock runner, and every end of a Dart-made main window beside the runner's own, was a crash (0xC000041D), with one window as with two.** `onClosed` did not
     run there. After `required` the secret stayed on the clipboard, on a runner with no window too. A person's closing of the stock runner's window was right before as well.
   - The dump says why: the runner ends its message loop, destroys its `FlutterViewController` and only then its window. The engine's `FlutterWindowsViewController::Destroy` lets go of the view, whose window is a child of the runner's; Windows tells the
@@ -185,6 +185,29 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - `close.ps1` there: passed with both kinds of main window.
   - A runner whose window's class has another name: with a call 0 of its 3 ends without the line of `lib/src/windows/AGENTS.md`, and with it all 8, and all 8 of a main window made in Dart beside it.
 - **Windows 11** (Arm64), `end.ps1 -Hidden` (a release build, on a desktop that is never shown, one run): 24 of 24; without `guardMainEnd` and the work done at once 10 of 24, by the same crash. Not seen there: a person's click on the X, and the clearing of the secret.
+
+- **Windows 11, Arm64**, `end.ps1 -Hidden` (a release build, on a desktop that is never shown, no secret copied): 43 of 43. The same 24, `quitApp` in 9 more, and with a main window made in Dart, which has a `lastWork`, 10 more: a person
+  closes it twice and the app is asked to end twice while a work of 2 seconds runs; a work that never ends and a closing after 6 seconds of it; `WM_ENDSESSION`. The work was done once at every end but by `exitApplication(required)`, which
+  does not run it, and the one that never ends did not keep the app. The sizes given just before the end were kept
+  by a store that takes 0.4 seconds to write, the main window's alone and with a second one: at every closing of a main window made in Dart, every request, `quitApp` and `WM_ENDSESSION`. **They were lost at every
+  `exitApplication(required)`, and where a person closed the stock runner's window with another open**: nothing is waited for there. Not tried: a real signing out.
+
+## An app that lives on with no window
+
+- **Windows 11, Arm64**, `life.ps1` (a release build, on a desktop that is never shown), six starts, every point held and exit code 0. The app is told that the person can get a hidden window back, or cannot.
+  - With its window, with none, and with one that is hidden before its first frame: closed as a person closes it the window is hidden and the app goes on, `attended` is false, a hidden window still draws, hidden and shown three times, minimised
+    and not hidden while it is out of reach, `quitApp` waits for its last work once. The starts without a window showed none, looked at from outside every 10 ms. `raise` said false after half a second, which is true: that desktop has no
+    keyboard to give.
+  - Out of reach: with none, and a place kept as maximised, the window is minimised after 10 seconds, and maximised only as it is restored; one hidden before its first frame is minimised and was at no time on the screen.
+  - Asked for its end by `exitApplication(cancelable)` and refused by an `AppLifecycleListener` it goes on, its last work not done and the listener asked once; asked again the same; then `quitApp` ends it.
+  - **Not seen: a window that comes to the front on a screen a person looks at.**
+- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build): the first three starts over Wayland and X11 (Xwayland), all points held. `raise` was right, true with the focus after some 20 ms. sway has no minimised windows: that part was not seen.
+  - The refused end, as on Windows: the second `exitApplication(cancelable)` fails there with "Request already in progress", as every one after a refused one does in this Flutter, and `quitApp` ended the app with exit code 0 all the same.
+  - SIGTERM, 5 times on each: the last work was done and the app ended after it, with exit code 0 on Wayland each time; over X11 the process stayed twice, once seen in the hang below. Not tried: a real signing out.
+  - Over X11 with Flutter's software renderer, one process of three hung after the app had ended, in the clean-up of Mesa's software drawing (`cleanupLLVM`, `llvm_shutdown`), and 4 of 26 before. Nothing of the app or of Flutter was on that stack.
+    Not seen on Wayland, and not tried with a real graphics card.
+- **macOS 15.7.7** (x86_64, a virtual machine with no Metal device), an earlier state of this, by hand (`life_check.dart` knows the windows of Windows and GTK alone): the plug-in compiled with no warning, a start with no window showed none, the red button hid the window and the app went on, the window came back in front,
+  Cmd+Q ended the app with exit code 0. **Since then changed and not compiled**: the Dock's press by `applicationShouldHandleReopen`, a hide or a minimise before the first frame, `lastWork` at Cmd+Q and the Dock's Quit. Not seen: the Dock's Quit, a log out.
 
 ## Size and place
 

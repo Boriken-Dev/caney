@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'attention_io.dart'
     if (dart.library.js_interop) 'attention_web.dart'
     as attention;
+import 'main_window.dart';
 
 /// Where a window opens.
 enum WindowPlacement {
@@ -152,8 +153,12 @@ abstract interface class AppWindows implements Listenable {
   /// Whether this platform can open a window of its own.
   bool get available;
 
-  /// The windows open now, oldest first.
+  /// The windows open now, oldest first, without the main one.
   List<AppWindowHandle> get windows;
+
+  /// The main window, where the app makes it in Dart (`WindowsHost.run(mainWindow:)`); null for the one of a stock runner, on a page and on a
+  /// phone.
+  MainWindowHandle? get main;
 
   /// Why the last [open] returned null; null after one that opened a window.
   WindowRefusal? get lastRefusal;
@@ -201,6 +206,9 @@ abstract class AppWindowList extends ChangeNotifier implements AppWindows {
 
   @override
   List<AppWindowHandle> get windows => List.unmodifiable(_windows);
+
+  @override
+  MainWindowHandle? get main => null;
 
   @override
   WindowRefusal? get lastRefusal => _refusal;

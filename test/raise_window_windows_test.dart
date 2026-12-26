@@ -5,6 +5,9 @@ library;
 import 'dart:ffi';
 
 import 'package:caney/src/notify/win32_toasts.dart';
+import 'package:caney/src/windows/app_life.dart';
+import 'package:caney/src/windows/main_keeper.dart';
+import 'package:caney/src/windows/main_show.dart';
 import 'package:caney/src/windows/win32_raise.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -118,6 +121,31 @@ void main() {
       main = 0;
       click();
       expect(windows.done, isEmpty);
+    });
+
+    test('a main window that is away comes back by its keeper before it is '
+        'raised, and not once the app ends', () {
+      mainShowForTesting = _Show(windows.done);
+      final keeper = MainKeeper(
+        view: 7,
+        isMinimized: () => false,
+        minimizeWindow: () {},
+        startShown: false,
+      );
+      addTearDown(() {
+        keeper.dispose();
+        mainShowForTesting = null;
+        appLife.stage.value = LifeStage.on;
+      });
+      appLife.stage.value = LifeStage.ending;
+      main = 0;
+      click();
+      expect(windows.done, isEmpty);
+      appLife.stage.value = LifeStage.on;
+      main = 7;
+      click();
+      expect(windows.done, ['show', ...raised]);
+      expect(keeper.shown.value, isTrue);
     });
 
     test('a window that did not go under the topmost ones again is put there '
@@ -256,4 +284,16 @@ int _window({bool topmost = false, int owner = 0}) {
       );
   expect(made, isNot(0));
   return made;
+}
+
+final class _Show implements MainShow {
+  _Show(this.log);
+
+  final List<String> log;
+
+  @override
+  void show(int view, {required bool minimized}) => log.add('show');
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => null;
 }

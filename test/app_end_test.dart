@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:caney/src/main_view.dart';
 import 'package:caney/src/windows/app_end.dart';
+import 'package:caney/src/windows/app_life.dart';
 import 'package:caney/src/windows/seam.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,7 +110,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(log, expected);
-      expect(mainIsGoing, isTrue);
+      // An app that could not end goes on, with its window.
+      expect(mainIsGoing, onClosed != null);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -131,5 +133,8 @@ void main() {
     done.complete();
     await Future.wait(asked);
     expect(isMainLost, isFalse);
+    appLife.stage.value = LifeStage.ending;
+    addTearDown(() => appLife.stage.value = LifeStage.on);
+    expect(isMainLost, isTrue);
   });
 }

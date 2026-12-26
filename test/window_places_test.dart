@@ -106,6 +106,10 @@ final class _Window extends ChangeNotifier implements PlacedWindow {
   bool shown = false, gone = false;
 
   @override
+  void whenShown(VoidCallback work) => hidden ? waits.add(work) : work();
+  bool hidden = false;
+  final waits = <VoidCallback>[];
+  @override
   final int view;
   @override
   bool get isGone => gone;
@@ -129,6 +133,22 @@ const WorkArea _left = (area: Rect.fromLTRB(0, 0, 1920, 1040), scale: 1);
 const WorkArea _right = (area: Rect.fromLTRB(1920, 0, 5760, 2100), scale: 2);
 
 String _text(Map<String, Object?> main) => jsonEncode({'main': main});
+
+final class _SlowStore implements SyncLayoutStore {
+  _SlowStore(this.log);
+
+  final List<String> log;
+
+  @override
+  String? readNow() => null;
+  @override
+  Future<String?> read() async => null;
+  @override
+  Future<void> write(String text) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    log.add('written');
+  }
+}
 
 void main() {
   group('a frame fits the displays there are', () {
@@ -189,13 +209,15 @@ void main() {
       _Desktop? on,
       bool noPlaces = false,
       Offset? opensAt,
+      bool hidden = false,
     }) {
       final keeper = PlaceKeeper(
         store,
         system: noPlaces ? null : on ?? desktop,
         largest: () => null,
       );
-      final window = _Window(on ?? desktop, size: keeper.sizeFor(kind, asked));
+      final window = _Window(on ?? desktop, size: keeper.sizeFor(kind, asked))
+        ..hidden = hidden;
       if (opensAt != null) window.frame = opensAt & window.frame.size;
       return (keeper, window, keeper.add(kind, window));
     }
@@ -478,6 +500,43 @@ void main() {
       expect(store.kept, before, reason: 'the second says nothing');
     });
 
+    testWidgets('that starts hidden stays kept as maximised until it was, or '
+        'the person changed it', (tester) async {
+      Future<void> settle(PlaceKeeper keeper, bool maximized) async {
+        await keeper.settle();
+        expect(store.main!['maximized'], maximized ? isTrue : isNull);
+      }
+
+      final kept = _text({
+        'size': [900, 700],
+        'at': [50, 50],
+        'maximized': true,
+      });
+      store.kept = kept;
+      var (keeper, window, open) = run(hidden: true);
+      window.change();
+      await tester.pump(placesQuiet);
+      await settle(keeper, true);
+      open.end();
+      await settle(keeper, true);
+
+      // Applied, and undone by the person: that is what is kept.
+      (keeper, window, open) = run(hidden: true);
+      window.waits.single();
+      expect(window.isMaximized, isTrue);
+      await settle(keeper, true);
+      window.change(maximized: false);
+      await settle(keeper, false);
+      open.end();
+
+      store.kept = kept;
+      (keeper, window, open) = run(hidden: true);
+      window.change(to: const Rect.fromLTWH(10, 10, 700, 530));
+      await settle(keeper, false);
+      expect(store.main!['size'], [700, 500]);
+      open.end();
+    });
+
     testWidgets('is kept as the system ends the app', (tester) async {
       final (keeper, window, kept) = run();
       window.frame = const Rect.fromLTWH(10, 10, 700, 530);
@@ -678,6 +737,38 @@ void main() {
         'size': [1000, 700],
       });
     });
+
+    testWidgets(
+      'a main window alone is written before the app ends, by a store '
+      'that takes its time',
+      (tester) async {
+        final log = <String>[];
+        late BuildContext inside;
+        await tester.pumpWidget(
+          managedWindowsRoot(
+            size: const Size(800, 600),
+            title: 'Main',
+            places: WindowPlaces(_SlowStore(log)),
+            builder: (context, _) => Builder(
+              builder: (context) {
+                inside = context;
+                return const SizedBox();
+              },
+            ),
+          ),
+          wrapWithView: false,
+        );
+        resizeAsPerson(inside, const Size(1000, 700));
+        // The test binding does not let an app end, and throws.
+        runZonedGuarded(
+          () => closeAsPerson(inside),
+          (error, _) => log.add('$error'.contains('exit') ? 'exit' : '$error'),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(log, ['written', 'exit']);
+      },
+    );
 
     testWidgets('without places nothing is remembered', (tester) async {
       final windows = FlutterWindows();

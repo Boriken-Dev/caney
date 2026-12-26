@@ -5,9 +5,8 @@
 // ([WebWindowingOwner], which the web file feeds with a [ViewWindowFactory]). It names no browser type and no `dart:io` one.
 // ignore_for_file: invalid_use_of_internal_member
 import 'dart:async';
-import 'dart:ui' show AppExitType, Display, FlutterView;
+import 'dart:ui' show Display, FlutterView;
 
-import 'package:flutter/services.dart' show ServicesBinding;
 // The windowing API is not exported; `implementation_imports` is the price of using it before it is stable.
 // ignore: implementation_imports
 import 'package:flutter/src/foundation/_features.dart' show isWindowingEnabled;
@@ -17,8 +16,13 @@ import 'package:flutter/widgets.dart';
 
 import '../main_view.dart';
 import 'app_end.dart';
+import 'app_life.dart';
 import 'app_windows.dart';
 import 'close_guard.dart' show closeGuards;
+import 'ending_area.dart';
+import 'main_end_io.dart' if (dart.library.js_interop) 'main_end_web.dart';
+import 'main_keeper.dart';
+import 'main_window.dart';
 import 'view_backend.dart';
 import 'window_fullscreen.dart';
 import 'window_places.dart';
@@ -52,10 +56,12 @@ void _askThen(WindowController controller, int? view, VoidCallback close) {
       if (may && !controller.isDestroyed) close();
     }),
   );
-  // GTK calls this outside the engine's tasks, and what a future does next runs only after one: a timer makes one, where an app with
-  // nothing to do would leave its window open.
-  Zone.root.createTimer(Duration.zero, () {});
+  _wakeGtk();
 }
+
+// GTK calls this outside the engine's tasks, and what a future does next runs only after one: a timer makes one, where an app with
+// nothing to do would leave its window open.
+void _wakeGtk() => Zone.root.createTimer(Duration.zero, () {});
 
 final _delegates = Expando<WindowControllerDelegate>();
 
@@ -76,17 +82,28 @@ void destroyAsEngine(BuildContext context) =>
 void resizeAsPerson(BuildContext context, Size size) =>
     (WindowScope.of(context) as WindowController).setSize(size);
 
-/// Brings the window [context] is drawn in to the front, where a controller made it.
-void activateWindowOf(BuildContext context) {
+/// Brings the window [context] is drawn in to the front, where a controller made it. The main window is waited for where it was hidden: it is
+/// on the screen then, in front or not.
+Future<void>? activateWindowOf(BuildContext context) {
   if (WindowScope.maybeOf(context) case final WindowController window
       when !window.isDestroyed) {
+    final main = appLife.main;
+    if (main != null &&
+        !main.shown.value &&
+        window.rootView.viewId == main.view) {
+      return main.raise();
+    }
     window.activate();
   }
+  return null;
 }
 
 /// A controller's window, for its place to be kept.
 final class _Placed implements PlacedWindow {
-  _Placed(this._window);
+  _Placed(this._window, [this._main]);
+
+  // Of the main window alone.
+  final MainKeeper? _main;
 
   final WindowController _window;
 
@@ -107,6 +124,9 @@ final class _Placed implements PlacedWindow {
   bool get isFullscreen => _window.isFullscreen;
   @override
   void maximize() => _window.setMaximized(true);
+  @override
+  void whenShown(VoidCallback work) =>
+      _main == null ? work() : _main.whenShown(work);
   @override
   void addListener(VoidCallback listener) => _window.addListener(listener);
   @override
@@ -131,7 +151,11 @@ final class _FlutterWindow implements AppWindowHandle {
     );
     _delegates[controller] = delegate;
     _kept = places?.add(request.kind, _Placed(controller));
-    entry = WindowEntry(controller: controller, builder: request.builder);
+    entry = WindowEntry(
+      controller: controller,
+      builder: (context) =>
+          EndingArea(child: Builder(builder: request.builder)),
+    );
   }
 
   @override
@@ -231,10 +255,17 @@ final class FlutterWindows extends AppWindowList {
   FlutterWindows([WindowPlaces? places])
     : _registry = WindowRegistry(),
       _places = places == null ? null : keeperOf(places),
+      _main = null,
       _ownsViews = true;
 
   /// Windows registered in [registry], which a [WindowManager] above them draws.
-  FlutterWindows._managed(this._registry, this._places) : _ownsViews = false;
+  FlutterWindows._managed(this._registry, this._places, this._main)
+    : _ownsViews = false;
+
+  final MainKeeper? _main;
+
+  @override
+  MainWindowHandle? get main => _main?.isGone ?? true ? null : _main;
 
   final WindowRegistry _registry;
   final PlaceKeeper? _places;
@@ -339,9 +370,15 @@ Widget managedWindowsRoot({
   required Widget Function(BuildContext context, AppWindows windows) builder,
   VoidCallback? onMainClosed,
   WindowPlaces? places,
+  bool startShown = true,
+  MainClosing closing = MainClosing.quits,
+  Future<void> Function()? lastWork,
 }) => _ManagedRoot(
+  lastWork: lastWork,
   size: size,
   title: title,
+  startShown: startShown,
+  closing: closing,
   builder: builder,
   onMainClosed: onMainClosed,
   places: places == null ? null : keeperOf(places),
@@ -354,8 +391,14 @@ final class _ManagedRoot extends StatefulWidget {
     required this.builder,
     required this.onMainClosed,
     required this.places,
+    required this.startShown,
+    required this.closing,
+    required this.lastWork,
   });
 
+  final Future<void> Function()? lastWork;
+  final bool startShown;
+  final MainClosing closing;
   final Size size;
   final String title;
   final Widget Function(BuildContext context, AppWindows windows) builder;
@@ -367,41 +410,51 @@ final class _ManagedRoot extends StatefulWidget {
 }
 
 final class _MainDelegate with WindowControllerDelegate {
-  _MainDelegate(this.onClosed, this.settle);
+  _MainDelegate(this.onClosed, this.settle, this.hide, this.gone);
 
   final VoidCallback? onClosed;
+  final VoidCallback gone;
 
   /// Keeps where the windows are, before the app may end.
   final Future<void> Function() settle;
 
+  /// Where the app lives on with no window: nothing is asked, since nothing ends.
+  final VoidCallback? hide;
+
   // The app goes with its main window, unless it said otherwise, and every other window with the app.
   @override
-  void onWindowCloseRequested(WindowController controller) => _askThen(
-    controller,
-    onClosed == null ? null : controller.rootView.viewId,
-    () async {
+  void onWindowCloseRequested(WindowController controller) {
+    if (hide != null && !appLife.isEnding) return hide!();
+    if (onClosed == null || appLife.isEnding) {
+      unawaited(appLife.quit());
+      _wakeGtk();
+      return;
+    }
+    _askThen(controller, controller.rootView.viewId, () async {
       mainIsGoing = true;
       await settle();
       if (!controller.isDestroyed) controller.destroy();
-    },
-  );
+    });
+  }
 
   @override
   void onWindowDestroyed() {
     super.onWindowDestroyed();
     mainIsGoing = true;
+    gone();
     if (onClosed != null) {
       onClosed!();
     } else {
       // Where nobody closed it, the engine is ending and takes it down: `exitApplication` asks nothing before that.
       appEnd.settleAtOnce();
-      ServicesBinding.instance.exitApplication(AppExitType.required);
+      unawaited(appLife.exit());
     }
   }
 }
 
 final class _ManagedRootState extends State<_ManagedRoot> {
   late final WindowController _main;
+  late final MainKeeper _keeper;
   late final KeptWindow? _kept;
 
   Future<void> _settle() async {
@@ -410,13 +463,17 @@ final class _ManagedRootState extends State<_ManagedRoot> {
       const Duration(seconds: 2),
       onTimeout: () {},
     );
-    if (widget.onMainClosed == null) await appEnd.settle();
   }
 
   @override
   void initState() {
     super.initState();
-    final delegate = _MainDelegate(widget.onMainClosed, _settle);
+    final delegate = _MainDelegate(
+      widget.onMainClosed,
+      _settle,
+      widget.closing == MainClosing.hides ? () => _keeper.hide() : null,
+      () => _keeper.gone(),
+    );
     _main = WindowController(
       size: widget.places?.sizeFor(null, widget.size) ?? widget.size,
       title: widget.title,
@@ -425,15 +482,45 @@ final class _ManagedRootState extends State<_ManagedRoot> {
     _delegates[_main] = delegate;
     dartMainView = _mainView = _main.rootView.viewId;
     mainIsGoing = false;
-    _kept = widget.places?.add(null, _Placed(_main));
+    _keeper = MainKeeper(
+      view: _mainView!,
+      isMinimized: () => !_main.isDestroyed && _main.isMinimized,
+      minimizeWindow: () {
+        if (!_main.isDestroyed) _main.setMinimized(true);
+      },
+      startShown: widget.startShown,
+    );
+    _main.addListener(_keeper.changed);
+    _kept = widget.places?.add(null, _Placed(_main, _keeper));
+    appLife.hearSystem();
+    _describeEnd();
   }
 
   int? _mainView;
+  void Function()? _unwatchEnd;
+
+  void _describeEnd() {
+    appLife.lastWork = widget.lastWork;
+    // The system's own end of an app that has no last work is let be.
+    if (widget.lastWork != null) {
+      _unwatchEnd ??= watchSessionEnd(_mainView!, appLife.sessionEnds);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ManagedRoot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _describeEnd();
+  }
 
   @override
   void dispose() {
+    _unwatchEnd?.call();
+    appLife.forget();
     if (dartMainView == _mainView) dartMainView = null;
     _kept?.end();
+    _main.removeListener(_keeper.changed);
+    _keeper.dispose();
     _main.dispose();
     super.dispose();
   }
@@ -443,16 +530,24 @@ final class _ManagedRootState extends State<_ManagedRoot> {
     initialWindows: [
       WindowEntry(
         controller: _main,
-        builder: (context) =>
-            _ManagedScope(builder: widget.builder, places: widget.places),
+        builder: (context) => _ManagedScope(
+          builder: widget.builder,
+          places: widget.places,
+          keeper: _keeper,
+        ),
       ),
     ],
   );
 }
 
 final class _ManagedScope extends StatefulWidget {
-  const _ManagedScope({required this.builder, required this.places});
+  const _ManagedScope({
+    required this.builder,
+    required this.places,
+    required this.keeper,
+  });
 
+  final MainKeeper keeper;
   final PlaceKeeper? places;
   final Widget Function(BuildContext context, AppWindows windows) builder;
 
@@ -466,15 +561,26 @@ final class _ManagedScopeState extends State<_ManagedScope> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _windows ??= FlutterWindows._managed(
+    if (_windows != null) return;
+    _windows = FlutterWindows._managed(
       WindowRegistry.of(context),
       widget.places,
-    );
+      widget.keeper,
+    )..addListener(_count);
+    widget.keeper.shown.addListener(_count);
+    _count();
   }
+
+  void _count() => appLife.unseen.value =
+      !widget.keeper.shown.value && _windows!.windows.isEmpty;
 
   @override
   void dispose() {
-    _windows?.dispose();
+    widget.keeper.shown.removeListener(_count);
+    _windows
+      ?..removeListener(_count)
+      ..dispose();
+    appLife.unseen.value = false;
     super.dispose();
   }
 
@@ -483,7 +589,9 @@ final class _ManagedScopeState extends State<_ManagedScope> {
     final windows = _windows!;
     return AppWindowsScope(
       windows: windows,
-      child: Builder(builder: (context) => widget.builder(context, windows)),
+      child: EndingArea(
+        child: Builder(builder: (context) => widget.builder(context, windows)),
+      ),
     );
   }
 }

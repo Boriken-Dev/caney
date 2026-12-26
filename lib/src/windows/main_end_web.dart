@@ -2,3 +2,7 @@
 void Function()? watchMainEnd(void Function() ending) => null;
 
 bool guardMainEnd() => false;
+
+bool get appsEnd => false;
+
+void Function()? watchSessionEnd(int view, void Function() ending) => null;
