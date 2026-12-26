@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its
+  State and native view. A surface that leaves the tree with none built in its place takes it along, and it is built anew.
+- `tool/android_test`: what `WidgetPicture` and caney's parts did on Android, and the scripts that make and drive the app it was tried in.
 - `ShellReach` and `ShellReachScope`: an app says once that its screen is seen from across a room or steered with a remote, and the margin, the size of text and the ring around what has the focus follow it.
 - With `Steering.arrows` the rows of `ItemTable` and `ItemTree` are used with four arrows and OK alone: along a row to its controls and back, and out of the rows at their edges, where a held arrow stops.
 - `ItemTable` and `ItemTree`: a remote's OK (`select`) and a pad's A press a row, as Enter does.
