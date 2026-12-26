@@ -76,6 +76,8 @@ const NAMED = {
   Backspace: { key: "Backspace", code: "Backspace", vk: 8 },
   Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
   Tab: { key: "Tab", code: "Tab", vk: 9 },
+  "=": { key: "=", code: "Equal", vk: 187, text: "=" },
+  0: { key: "0", code: "Digit0", vk: 48, text: "0" },
   Escape: { key: "Escape", code: "Escape", vk: 27 },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
   ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
@@ -167,8 +169,8 @@ class Page {
     return nodes.length;
   }
 
-  /** Presses and releases [key] (a name from `NAMED`, or one character) with the modifiers held. */
-  async press(key, { ctrl = false, alt = false, shift = false, meta = false } = {}) {
+  /** Presses and releases [key] (a name from `NAMED`, or one character) with the modifiers held; held down, it comes [repeats] times more. */
+  async press(key, { ctrl = false, alt = false, shift = false, meta = false, repeats = 0 } = {}) {
     const modifiers = (ctrl ? CTRL : 0) | (alt ? ALT : 0) | (shift ? SHIFT : 0) | (meta ? META : 0);
     const held = [
       [CTRL, "Control", "ControlLeft", 17], [ALT, "Alt", "AltLeft", 18], [META, "Meta", "MetaLeft", 91], [SHIFT, "Shift", "ShiftLeft", 16],
@@ -184,7 +186,12 @@ class Page {
     const command = { c: "copy", v: "paste", x: "cut", a: "selectAll" }[key];
     const commands = meta && command ? { commands: [command] } : {};
     const base = { key: named.key, code: named.code, windowsVirtualKeyCode: named.vk, nativeVirtualKeyCode: named.vk, modifiers };
-    await this.call("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, ...commands, ...(text ? { text, unmodifiedText: text } : {}) });
+    const pressed = { type: text ? "keyDown" : "rawKeyDown", ...base, ...commands, ...(text ? { text, unmodifiedText: text } : {}) };
+    await this.call("Input.dispatchKeyEvent", pressed);
+    for (let i = 0; i < repeats; i++) {
+      await new Promise((resolve) => setTimeout(resolve, i === 0 ? 400 : 40));
+      await this.call("Input.dispatchKeyEvent", { ...pressed, autoRepeat: true });
+    }
     await this.call("Input.dispatchKeyEvent", { type: "keyUp", ...base });
     for (const [flag, name, code, vk] of held.reverse()) {
       down &= ~flag;

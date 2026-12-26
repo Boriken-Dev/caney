@@ -7,7 +7,9 @@
 // `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`), and with `window.caneyAddressMode` set
 // `address_page.dart` (a router over the page's address, driven by `address.mjs`), and with `?link` `link_page.dart` (a link to
 // another tab over a page channel, driven by `instance_link.mjs`), and with `?fullscreen` `fullscreen_page.dart` (driven by
-// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?clipboard` `clipboard_page.dart` (`clipboard.mjs`), with `?places` `places_page.dart` (`places.mjs`), with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`), and with `?tree` `tree_page.dart` (`item_tree.mjs`).
+// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?clipboard` `clipboard_page.dart` (`clipboard.mjs`), with `?places` `places_page.dart` (`places.mjs`), with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`), with `?tree` `tree_page.dart`
+// (`item_tree.mjs`), and with `?terminal` `terminal_page.dart` (`terminal.mjs`), a library of its own so that the rest of the page has
+// none of a terminal.
 //
 //   flutter build web --release --no-web-resources-cdn
 import 'dart:async';
@@ -36,6 +38,7 @@ import 'playback_page.dart';
 import 'shell_page.dart';
 import 'table_page.dart';
 import 'tabs_page.dart';
+import 'terminal_page.dart' deferred as terminal;
 import 'tree_page.dart';
 
 /// One view's widgets, kept by view id so `probeState()` reads them while they are alive.
@@ -246,10 +249,31 @@ void main() {
         ? tablePage()
         : treeMode
         ? treePage()
+        : Uri.base.queryParameters.containsKey('terminal')
+        ? const _Late()
         : shellMode
         ? shellPage()
         : const _Panel(),
     places: placesMode ? pagePlaces : null,
+  );
+}
+
+class _Late extends StatefulWidget {
+  const _Late();
+
+  @override
+  State<_Late> createState() => _LateState();
+}
+
+class _LateState extends State<_Late> {
+  final _loaded = terminal.loadLibrary();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _loaded,
+    builder: (_, loaded) => loaded.connectionState == ConnectionState.done
+        ? terminal.terminalPage()
+        : const SizedBox(),
   );
 }
 

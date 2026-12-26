@@ -163,18 +163,19 @@ class Page {
     return nodes.length;
   }
 
-  /** Presses and releases [key] (a name from `KEYS`, or one character) with the modifiers held. */
-  async press(key, { ctrl = false, alt = false, shift = false, meta = false } = {}) {
+  /** Presses and releases [key] (a name from `KEYS`, or one character) with the modifiers held; held down, it comes [repeats] times more. */
+  async press(key, { ctrl = false, alt = false, shift = false, meta = false, repeats = 0 } = {}) {
     const code = KEYS[key] ?? key;
     const down = [];
     const up = [];
+    const again = Array.from({ length: repeats }, (_, i) => [{ type: "pause", duration: i === 0 ? 400 : 40 }, { type: "keyDown", value: code }]).flat();
     if (ctrl) { down.push({ type: "keyDown", value: KEYS.Control }); up.unshift({ type: "keyUp", value: KEYS.Control }); }
     if (alt) { down.push({ type: "keyDown", value: KEYS.Alt }); up.unshift({ type: "keyUp", value: KEYS.Alt }); }
     if (shift) { down.push({ type: "keyDown", value: KEYS.Shift }); up.unshift({ type: "keyUp", value: KEYS.Shift }); }
     if (meta) { down.push({ type: "keyDown", value: KEYS.Meta }); up.unshift({ type: "keyUp", value: KEYS.Meta }); }
     await this.send("input.performActions", {
       context: this.id,
-      actions: [{ type: "key", id: "keyboard", actions: [...down, { type: "keyDown", value: code }, { type: "keyUp", value: code }, ...up] }],
+      actions: [{ type: "key", id: "keyboard", actions: [...down, { type: "keyDown", value: code }, ...again, { type: "keyUp", value: code }, ...up] }],
     });
   }
 
