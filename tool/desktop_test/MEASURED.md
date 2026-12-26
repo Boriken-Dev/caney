@@ -69,6 +69,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - On Wayland with no window of the app in use a read and a write are refused, and what was there stays.
   - **One later run in nine had three failures**, on Wayland and about one write of a picture for later: its answer took more than 5 s, the paste of it 14.5 s in place of 1.6 to 1.9 s, though it arrived
     whole, and the next paste failed too. Other heavy builds were running. The cause is not shown: that run's log was overwritten, which the check no longer does.
+  - **A write is refused on Wayland as an app that is behind goes from one of its own windows to another.** GTK then has none of its windows in use for a moment, though sway says that one is. The app stopped, a click from its
+    second window into its first, a write asked for, the app let go on: refused 22 times of 25, and taken a moment later each time. Coming from another program's window, or with the app not stopped: never in 75. It made one
+    counted run fail on a busy computer, as an app just started has its second window in use; that part (`--only hang`) run 30 times more did not show it. The check now waits until the app itself says that it may use the
+    clipboard: 25 of 25 taken in the same case.
+  - **A secret that goes again** (`copySecret`), 10 checks for each of Wayland and X11, 2 runs of 129 checks in all, none failed: marked as not to be kept, pasted by another program, given to nobody once its time was up with that
+    program in use, an empty copy in its place once the app was in use again, and what the other program copied after it still there. Not tried: a desktop that keeps the last copy (GNOME, KDE), the app closed or killed before the time.
   - Not tried: GNOME, KDE and its clipboard manager, a real X server, a password manager itself (its mark is set by the check's program).
 - **macOS** 15.7.7 (x86_64, a virtual machine), `check_macos.sh --only clipboard`: 25 checks a run, 10 runs, none failed, between the app and a program without Flutter, on a pasteboard of its own name; with
   no name, or the name of the person's, the app does not start. Changes told with their kinds, `ConcealedType` and `TransientType` told as private and not read, a TIFF read as a PNG, files, text and HTML

@@ -1,7 +1,7 @@
 # The clipboard of every kind
 
 `package:caney/window_files.dart` (also in `caney.dart`). For an app that watches the clipboard, copies more than text, or links two clipboards. A Paste button that wants the files or the text alone is
-served by `clipboardFiles`, `clipboardText` and `copyText` ([AGENTS.md](AGENTS.md)).
+served by `clipboardFiles`, `clipboardText` and `copyText` ([AGENTS.md](AGENTS.md)); a password or a key is copied by `copySecret`, which clears it again ([SECRETS.md](SECRETS.md)).
 
 ```dart
 enum ClipKind { text, html, picture, files }
@@ -88,6 +88,7 @@ A phone has none of it: not watched, reads refused, writes unavailable.
 - **Windows.** A thread of its own owns what the app copies, so a paste in another program does not wait for the app's isolate longer than the 10 seconds; it runs while the clipboard is watched or holds the app's contents. Private:
   `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, or `CanIncludeInClipboardHistory` / `CanUploadToCloudClipboard` with 0; written as the first, and the last two with 0. A bitmap (`CF_DIBV5`, `CF_DIB`) is given
   as a PNG up to 64 million pixels; a picture is written as `PNG` and as `CF_DIBV5`. A hot restart leaves the clipboard's window behind for some seconds.
+  While the screen is locked the system refuses the clipboard to every program: a read is `ClipboardRefused`, a write `ClipboardWriteRefused`, and both work again at the unlock. caney does not try them again by itself, but for the clearing of a secret.
   While the app hangs a paste waits its 10 seconds once; the next ones get nothing at once until the app goes on. A read is refused when the program that copied does not answer within half a second. One that answers and is then slow to give
   what it promised holds the read, and the end of the app with it: `timeout` ends the wait alone. When another program fetches such contents while the app writes, that counts as a copy and the write is refused.
 - **macOS.** Private: `org.nspasteboard.ConcealedType` and `TransientType`; written as the first. AppKit wants contents for later before its call returns, on the thread Dart would fetch them on, so there are none. A read happens in the system's call, on the app's

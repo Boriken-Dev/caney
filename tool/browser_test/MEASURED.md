@@ -92,7 +92,17 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   from a window: text, HTML and a picture written and read back; files, and contents fetched at the paste, said to be unavailable; with `fetchNow` fetched once, as they are written, one that gives nothing left out and the others there; and in Chromium
   a change made past caney, by a script of the page, told with its kinds, the app's own not told as another's.
   A write that waits for its contents gives way to a later one: Firefox refuses the older by itself, Chromium let it take the later one's place until caney refused it.
-- Not run: Safari, Edge, and any browser on Windows or macOS, where a headless one may share the person's clipboard. Not seen: a change by another program, the question a browser asks a person, and Firefox's for what another site copied.
+- Not run: Safari, Edge, and any browser on Windows or macOS. A headless Chrome or Edge, and a headless Firefox on Windows, keep a clipboard of their own (read in their sources: `HeadlessClipboard`); of Firefox on macOS it was not looked up. Not seen: a change by another program, the question a browser asks a person, and Firefox's for what another site copied.
+
+## A secret shown and copied
+
+- `tool/browser_test/secret.mjs` (the test app opened with `?secret`), on Linux (Fedora 44, Arm64) with no display and the browser's own clipboard, from the page and from a window: Chromium 156 (18 cases, 1 run) and
+  Firefox 162 (19 cases, 1 run), none failed. Chromium clears in time; Firefox clears by the button alone. Another page copied and the first was in front again at once, 60 times in Chromium: what it copied was there each time. On Windows 11 (Arm64) with a
+  stand-in for the clipboard, so that nobody's is touched: Chrome 159, Edge 159 and Firefox 162, 10 cases, 1 run each, none failed.
+- Why a window that was left clears nothing: with an earlier rule, by which `clipboardchange` told of others' copies, Chromium 156 was silent about one three times in some fifteen returns made at once, and it was cleared. Without caney, in a page of nothing else,
+  it told of 248 of 248. Why is not known.
+- What a page may write: in Chromium one in front at any time, pressed or not, and one behind never (`NotAllowedError`); in Firefox only just after a press, one behind too. An empty text empties both.
+- Not measured: Safari, the clipboard of Windows or macOS in a browser, a clipboard manager, a browser's own history of copies.
 
 ## Keys and pointer
 
