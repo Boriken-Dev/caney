@@ -5,16 +5,17 @@ import 'package:flutter/widgets.dart';
 import 'host.dart';
 import 'picture.dart';
 import 'stage.dart';
+import 'widget_stage.dart';
 
 /// Shows a [PictureHost]'s picture here, in whichever window this is drawn, filling the box it is given.
 ///
 /// A texture shows in every surface at once, in the [fit], turned by its quarter turns, and the [placeholder] while there is no frame.
-/// An element shows in the newest surface of its host that is in the tree with its tickers on (a `KeptAlive` that hides a surface
-/// turns them off); the others show the [placeholder]. Off the web an element shows the placeholder, and so does a null or disposed
-/// host. A placeholder of null is an empty box.
+/// A widget and an element show in the newest surface of their host that is in the tree with its tickers on (a `KeptAlive` that
+/// hides a surface turns them off); the others show the [placeholder]. Off the web an element shows the placeholder, and so does a
+/// null or disposed host. A placeholder of null is an empty box.
 ///
 /// [takesPointer] false (the default): widgets drawn over the picture and a gesture detector around it get every pointer, and the
-/// element gets none. True gives the element the pointer as well (its own controls, for one).
+/// widget or element gets none; a widget takes no focus either. True gives it the pointer as well (its own controls, for one).
 class PictureSurface extends StatefulWidget {
   /// A surface of [host].
   const PictureSurface({
@@ -31,7 +32,8 @@ class PictureSurface extends StatefulWidget {
   /// How the picture fills the surface's box; what lies past the box is cut.
   final BoxFit fit;
 
-  /// Whether the element gets the pointer; Flutter's widgets get it either way.
+  /// Whether the widget or element gets the pointer, and a widget the focus. Flutter's widgets over and around it get the
+  /// pointer either way; a detector around the surface needs `HitTestBehavior.opaque` to get it in the bars beside the picture.
   final bool takesPointer;
 
   /// What shows while there is no picture here.
@@ -110,7 +112,9 @@ class _PictureSurfaceState extends State<PictureSurface> {
     final seats = state.seats;
     if (seats == null || seats.disposed) return;
     _seats = seats;
-    _seat = seats.take()..shown.addListener(_changed);
+    _seat = seats.take()
+      ..shown.addListener(_changed)
+      ..changed.addListener(_changed);
   }
 
   void _detach() {
@@ -119,8 +123,9 @@ class _PictureSurfaceState extends State<PictureSurface> {
     final seat = _seat;
     if (seat != null) {
       seat.shown.removeListener(_changed);
+      seat.changed.removeListener(_changed);
       _seats?.leave(seat);
-      seat.shown.dispose();
+      seat.dispose();
     }
     _host = null;
     _seats = null;
@@ -130,6 +135,7 @@ class _PictureSurfaceState extends State<PictureSurface> {
   void _sync() {
     final seat = _seat;
     if (seat == null) return;
+    seat.inTree = _inTree;
     _seats!.setActive(seat, _inTree && (_ticker?.value.enabled ?? true));
   }
 
@@ -176,11 +182,23 @@ class _PictureSurfaceState extends State<PictureSurface> {
       case ElementPicture():
         final seat = _seat;
         if (seat == null || !seat.shown.value) return placeholder;
-        return _seats!.stage.build(
+        return (_seats!.stage as ElementStage).build(
           context,
           seat,
           fit: widget.fit,
           takesPointer: widget.takesPointer,
+        );
+      case WidgetPicture():
+        final seat = _seat;
+        final stage = _seats?.stage as WidgetStage?;
+        if (seat == null || stage == null || !stage.holds(seat)) {
+          return placeholder;
+        }
+        return stage.build(
+          seat,
+          fit: widget.fit,
+          takesPointer: widget.takesPointer,
+          placeholder: placeholder,
         );
     }
   }
