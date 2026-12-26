@@ -61,6 +61,7 @@ void _checks({required bool forms}) {
       if (forms) '--forms',
     ], inApp: false);
     expect(said, contains('README.md there says what each file is for.'));
+    expect(File('${app.path}/.caney_create').existsSync(), isFalse);
     expect(said, isNot(contains('is not as this version of caney knows it')));
   });
 

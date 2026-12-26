@@ -142,6 +142,9 @@ const _written = [
   'ios',
 ];
 
+/// In the app's folder while it is made: one that is still there tells of a run that was cut off.
+File _making(Directory folder) => File('${folder.path}/.caney_create');
+
 /// The first of what a new app writes that is in [folder] already.
 String? inTheWay(Directory folder) => _written
     .where(
@@ -336,6 +339,12 @@ Future<int> runCreate(List<String> arguments) async {
     return 2;
   }
   final app = Directory(asked.folder).absolute;
+  if (_making(app).existsSync()) {
+    stderr.writeln(
+      '${app.path} is half made: the run that made it was cut off, or did not get its packages. Delete it and try again.',
+    );
+    return 1;
+  }
   if (inTheWay(app) case final there?) {
     stderr.writeln(
       '${app.path} has $there already, and nothing is written over. Choose another folder.',
@@ -366,6 +375,7 @@ Future<int> runCreate(List<String> arguments) async {
   final readme = !File('${app.path}/README.md').existsSync();
   final flutter = _flutter();
   stdout.writeln('Making ${app.path} ...');
+  _making(app).createSync(recursive: true);
   // Its last words are about an app that is replaced below, so they are shown only where it failed.
   final made = await Process.run(flutter, [
     'create',
@@ -415,6 +425,7 @@ Future<int> runCreate(List<String> arguments) async {
     );
     return 1;
   }
+  _making(app).deleteSync();
   for (final each in problems) {
     stderr.writeln('$each: compare it with caney\'s own documentation.');
   }

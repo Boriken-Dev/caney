@@ -19,6 +19,8 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
 
 - **Nothing is written over.** A folder that has a `pubspec.yaml`, `analysis_options.yaml`, `lib`, `test`, `web`, `windows`, `macos`, `linux`,
   `android` or `ios` is refused before anything is made (exit code 1). A `README.md`, a licence and a `.git` that are there stay as they are.
+- **A run that is cut off,** or cannot fetch its packages, leaves the folder half made, with a file `.caney_create` in it. The next run there says so and
+  makes nothing (exit code 1): delete the folder and run it again.
 - It runs `flutter create --empty`, then writes what this folder holds, with the app's name in place of `new_app` and its title (`my_app`: "My
   app") in place of "New app", and runs `flutter pub get`. A wrong option is exit code 2.
 - **What the app has:** a frame with a list and its detail, an empty section and the settings (theme, a switch, the shortcuts); the palette on

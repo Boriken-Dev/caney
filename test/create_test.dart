@@ -82,6 +82,23 @@ void main() {
     expect(commitIn('/home/a/devel/caney/'), isNull);
   });
 
+  test('one that a run left half made is said to be that', () async {
+    final folder = Directory.systemTemp.createTempSync('caney_create_test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/.caney_create').createSync();
+    File('${folder.path}/pubspec.yaml').writeAsStringSync('half');
+    final said = _Said();
+    expect(
+      await IOOverrides.runZoned(
+        () => runCreate([folder.path, '--caney', '.']),
+        stderr: () => said,
+      ),
+      1,
+    );
+    expect('${said.text}', contains('is half made'));
+    expect(folder.listSync(), hasLength(2));
+  });
+
   test('a folder with anything a new app has is left alone', () async {
     final folder = Directory.systemTemp.createTempSync('caney_create_');
     addTearDown(() => folder.deleteSync(recursive: true));
@@ -96,4 +113,14 @@ void main() {
     expect(folder.listSync(), hasLength(3));
     expect(File('${folder.path}/pubspec.yaml').readAsStringSync(), 'mine');
   });
+}
+
+class _Said implements Stdout {
+  final text = StringBuffer();
+
+  @override
+  void writeln([Object? object = '']) => text.writeln(object);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
