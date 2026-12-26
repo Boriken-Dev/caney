@@ -80,6 +80,16 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   and Ctrl+C in the middle were tried over stand-ins for the clipboard, in a console that is not shown: what was there came back each time, unless given up. In a pipe PowerShell killed it at Ctrl+C before that, so it does not start in one. A window station of its own, which would leave the person's alone, was tried: `OpenClipboard`
   is refused there with error 5 although the process has every right to the station (build 28000).
 
+## A terminal
+
+- **Measured on Linux** (Fedora 44, arm64, sway 1.11 headless, release build) with `check_linux.sh --only terminal`: 10 runs of 18 checks, none failed.
+  A virtual keyboard types letters, a shifted sign, Enter and Ctrl+C into a terminal in each of two windows, through the engine's text input. On Wayland each window's program gets them, once and
+  alone, the first window again after the second. On X11 (Xwayland) the first window's does, with the second open; the second window's was **not driven**, since the X input focus does not
+  move between two windows of one program in this sway. On Wayland an Enter that is held here and let go in another program's window is followed by one Enter, once, at the next press.
+- **What output may ask for**: `tool/terminal_sweep.dart` with xterm2 5.6.0 and at most 600 MB: 185,303 control sequences and strings without an end, none took more than its second, threw or changed
+  the size. The longest that one part of any output took at 400 by 100 cells was 47 ms.
+- **Not yet run on Windows**: `terminal_keys.ps1` needs a person at the keyboard. Not run on macOS, and no input method was used on a desktop.
+
 ## Keys and pointer
 
 - **Measured on Linux** (Fedora 44, arm64, sway 1.11 headless, release build) with `check_linux.sh --only input`: 5 runs of 69 checks, none failed, and one thing noted in each.

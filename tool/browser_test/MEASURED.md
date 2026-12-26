@@ -28,6 +28,17 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   is let go: the right button on a tab, a link and a row in a `MenuArea`, Shift+F10 there (the menu key in Chrome and Edge alone), a window from a tab's menu, a tab dragged and one closed by the middle button, a link in a new tab at its route. Not measured: macOS and Linux, where it
   is asked for as the button goes down.
 
+## A terminal
+
+- Measured with `tool/browser_test/terminal.mjs` (the test app opened with `?terminal`; 13 cases in the page, in a pop-up beside it and in the page again, without and with semantics: 78) in Chrome 159,
+  Edge 159 and Firefox 162, headless on Windows 11 (Arm64): letters, Enter, an input method's text once it is chosen, pastes with the clipboard's read permission denied, the question about lines, copies
+  by key and by a program, a key held (also on a button that gives the keyboard back), an app's key, the menu, the search, the text's size by keys the browser zooms with, a link opened in a tab from the menu, and a terminal that takes no input. The other
+  terminal got nothing of it each time. Keys and clicks are the browser's own input, the clipboard is the headless browser's own, and a composition is the driver's.
+- With semantics on Flutter types only into a field of the semantics tree, and its engine hears no composition there: without the terminal's own field and `composing_web.dart` an input method's text
+  was lost, or typed before it was chosen. A node of text over that field takes the click and with it the keyboard: the lines a screen reader reads let clicks through.
+- The compiled page has nothing of `xterm2` outside the late library's part file (345 KB uncompressed, 3.1 MB for the rest).
+- Not measured: Safari, a phone, a person's keyboard, input method or screen reader.
+
 ## A table of rows
 
 - Measured with `tool/browser_test/item_table.mjs` (the test app opened with `?table`; 9 cases, a `SegmentedChoice` and a `CommandLine` in the same page) in Chrome 159, Edge 159
