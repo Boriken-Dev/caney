@@ -8,13 +8,15 @@
 // - `commands.txt`, read every 50 ms, a command a line: `open`, `close V`, `close-on-drop V`, `areas V on|off`, `text V`,
 //   `clear V`, `pictures`, `clipboard V` (what `clipboardFiles` gives in that view: a `file` line each, then `clipboard V N`),
 //   `clip COMMAND` (`clipboard_check.dart`; each answer begins with `clip`), `report`, `quit`, and `notify ID` (shows a notice: `notice ID shown true`, then `opened ID` for each
-//   time `AppNotifier.opened` gives it).
+//   time `AppNotifier.opened` gives it), `person ask` (`person IDLE LOCK SLEEP MILLISECONDS`: what `personHere` can tell, and how long
+//   nobody touched it), `person listen` (then `person told EVENT` for each) and `person stop`.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:caney/caney.dart' show AppWindowHandle, WindowFile;
 import 'package:caney/notify.dart';
+import 'package:caney/person_here.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -30,6 +32,7 @@ var _commandsRead = 0;
 AppWindowHandle? _second;
 int? _mainView;
 AppNotifier? _notifier;
+StreamSubscription<PersonEvent>? _personEvents;
 
 int? get _secondView => _second == null
     ? null
@@ -134,6 +137,25 @@ Future<void> _notify(String id) async {
   _write('notice $id shown $shown${shown ? '' : ' ${notifier.lastProblem}'}');
 }
 
+Future<void> _person(String what) async {
+  switch (what) {
+    case 'ask':
+      final reach = await personHere.reach();
+      final untouched = await personHere.untouchedFor();
+      _write(
+        'person ${reach.idle.name} ${reach.lock} ${reach.sleep} ${untouched?.inMilliseconds}',
+      );
+    case 'listen':
+      _personEvents = personHere.events.listen(
+        (event) => _write('person told ${event.name}'),
+      );
+      _write('person listens');
+    case 'stop':
+      await _personEvents?.cancel();
+      _write('person stopped');
+  }
+}
+
 void _command(String line) {
   final words = line.split(' ');
   final view = words.length > 1 ? int.tryParse(words[1]) : null;
@@ -182,6 +204,8 @@ void _command(String line) {
       WidgetsBinding.instance.scheduleFrame();
     case 'notify':
       unawaited(_notify(words[1]));
+    case 'person':
+      unawaited(_person(words[1]));
     case 'quit':
       _write('quitting');
       _notifier?.dispose();

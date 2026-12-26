@@ -8,7 +8,7 @@
 // `address_page.dart` (a router over the page's address, driven by `address.mjs`), and with `?link` `link_page.dart` (a link to
 // another tab over a page channel, driven by `instance_link.mjs`), and with `?fullscreen` `fullscreen_page.dart` (driven by
 // `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?clipboard` `clipboard_page.dart` (`clipboard.mjs`), with `?places` `places_page.dart` (`places.mjs`), with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`), with `?tree` `tree_page.dart`
-// (`item_tree.mjs`), with `?secret` `secret_page.dart` (`secret.mjs`), and with `?terminal` `terminal_page.dart` (`terminal.mjs`), a library of its own so that the rest of the page has
+// (`item_tree.mjs`), with `?secret` `secret_page.dart` (`secret.mjs`), with `?person` `person_page.dart` (`person_here.mjs`), and with `?terminal` `terminal_page.dart` (`terminal.mjs`), a library of its own so that the rest of the page has
 // none of a terminal.
 //
 //   flutter build web --release --no-web-resources-cdn
@@ -33,6 +33,7 @@ import 'guard_page.dart';
 import 'input_page.dart';
 import 'link_page.dart';
 import 'notify_page.dart';
+import 'person_page.dart';
 import 'places_page.dart';
 import 'playback_page.dart';
 import 'secret_page.dart';
@@ -248,6 +249,8 @@ void main() {
         ? tabsPage()
         : secretMode
         ? secretPage()
+        : personMode
+        ? personPage()
         : tableMode
         ? tablePage()
         : treeMode

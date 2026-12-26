@@ -3,15 +3,16 @@
 # headless sway with Xwayland, in a user, mount and network namespace, on a private D-Bus session bus (`dbus-run-session`) with a
 # stand-in notification server (`notify_linux_serve.dart`). A virtual pointer and keyboard (`linux_native/input.c`) move, press
 # and type, and a GTK program (`linux_native/source.c`) offers files by drag and on the clipboard as another program does. The
+# app is told of locks, sleeps and idle time by stand-ins for the services that know (`person_linux_serve.dart`). The
 # app's windows take typed text in two terminals, go full screen and back, asked by the app and by sway, hold sway's own keys and
 # the pointer, and are tiled and resized by sway. The person's displays, clipboard and session bus are never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|terminal|tiled|clipboard|hang|notices|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|terminal|tiled|clipboard|hang|notices|person|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR] [--wm COMMAND]
 #
 # `--wm openbox` checks where windows open again under that X11 window manager too, which is not needed otherwise.
 #
-# Needs sway, Xwayland, grim, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
+# Needs sway, Xwayland, Xvfb for one check, grim, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
 # (the pinned one) is taken from `--flutter DIR` or PATH, for the notification server. Prints one line a check, then
 # `DONE runs R passed P failed F`, and exits 0 only when nothing failed. The logs of a run are in `run-N` of `--work`, those of runs
 # before it in `kept-DATE-TIME-run-N`, until somebody deletes them.
@@ -1762,6 +1763,160 @@ terminals() {
   stop_app
 }
 
+# ------------------------------------------------------------------------------------------------- is the person there
+person_in=
+person_log=$work/person.log
+start_person_server() {
+  mkfifo "$work/person.in"
+  (cd "$root" && exec "$flutter/bin/dart" run tool/desktop_test/person_linux_serve.dart) <"$work/person.in" >"$person_log" \
+    2>"$work/person.err" &
+  pids+=($!)
+  exec {person_in}>"$work/person.in"
+  until_ok 60 grep -q '^ready' "$person_log"
+}
+tell_person() { # tell_person COMMAND: and waits until the stand-in has done it
+  local before
+  before=$(wc -l <"$person_log")
+  echo "$1" >&"$person_in"
+  until_ok 5 eval '[ "$(wc -l <"$person_log")" -gt "$before" ]'
+}
+bus_count() { tell_person count && tail -1 "$person_log" | cut -d' ' -f2; }
+person_says() { # person_says: what the app answers now, "IDLE LOCK SLEEP MILLISECONDS"
+  mark
+  command "person ask"
+  until_ok 10 eval 'since | grep -qE "^person (computer|app|none) "'
+  since | grep -E '^person (computer|app|none) ' | tail -1 | cut -d' ' -f2-
+}
+told_person() { since | grep '^person told ' | cut -d' ' -f3 | paste -sd' '; }
+
+# start_listening APP [NAME]: an app that listens; $before is how many connections the bus had until then. The engine's hang may come right
+# after the start too, so an app that does not answer its first question is started again for that, and for nothing else.
+start_listening() {
+  local attempt
+  for attempt in 1 2 3; do
+    start_app "$@" || return 1
+    before=$(bus_count)
+    ask "person listen" "person listens" && return 0
+    engine_hang || return 1
+    say "$1 app: Flutter's engine hung right after the start, waiting for a buffer of Mesa's software drawing; started again"
+    kill -9 "$app" 2>/dev/null
+    wait "$app" 2>/dev/null
+    app=
+  done
+  return 1
+}
+
+# persons APP: what an app is told of the person, on a desktop that says it by logind and a screen saver.
+persons() {
+  local t="$1 app:" before says first then
+  local one_window=yes app_env="DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS CANEY_DESKTOP_WINDOWS=one"
+  start_listening "$1" || { fail "$t it is drawn and listens"; stop_app; return; }
+  check "$t it listens on a connection to each bus" eval '[ "$(bus_count)" = "$((before + 2))" ]'
+  sleep 0.5
+  mark
+  for each in "saver on" "hint on" "saver on" "hint off" "saver off" "sleep on" "sleep on" "sleep off" "hint on" "hint off"; do
+    tell_person "$each"
+    # The app hears the two buses on two connections, and what comes on both within a millisecond in either order.
+    sleep 0.1
+  done
+  sleep 0.5
+  says=$(told_person)
+  check "$t a lock, an unlock, a sleep and a wake are told once each ($says)" \
+    test "$says" = "locked unlocked sleeping woke locked unlocked"
+  mark
+  ask "person stop" "person stopped"
+  tell_person "sleep on"
+  tell_person "sleep off"
+  sleep 0.3
+  check "$t stopped, it is told nothing" eval '[ -z "$(told_person)" ]'
+  check "$t ... and no connection is left" eval '[ "$(bus_count)" = "$before" ]'
+  tell_person "hint on"
+  mark
+  ask "person listen" "person listens"
+  check "$t a screen that is locked already is told" heard_since "person told locked"
+  tell_person "hint off"
+  ask "person stop" "person stopped"
+
+  move_to 200 200
+  move_to 210 210
+  first=$(person_says)
+  check "$t it can tell a lock, a sleep and its own idle time ($first)" eval '[ "${first% *}" = "app true true" ]'
+  sleep 2
+  then=$(person_says)
+  check "$t the time without a touch grows (${first##* } to ${then##* } ms)" \
+    eval '[ "${first##* }" -lt 1500 ] && [ "${then##* }" -ge "$((${first##* } + 1900))" ]'
+  move_to 220 220
+  # Unheard, it would be more than before, however slow the question is.
+  first=$then
+  then=$(person_says)
+  check "$t a motion ends it (${then##* } ms)" eval '[ "${then##* }" -lt "${first##* }" ]'
+  tell_person "idle 90000"
+  then=$(person_says)
+  check "$t GNOME's compositor is asked where it is there ($then)" test "$then" = "computer true true 90000"
+  tell_person "idle none"
+  check "$t no connection is left by the questions" eval '[ "$(bus_count)" = "$before" ]'
+  ask "person listen" "person listens"
+  stop_app
+  check "$t it ends with exit code 0 while it listens" eval '[ "$app_status" = 0 ]'
+}
+
+# An app that starts before the system's bus is there: it says so, and hears logind once it is.
+persons_early() {
+  local t="an early app:" says before bus=$work/late-bus
+  rm -f "$work/late-bus"
+  local one_window=yes app_env="DBUS_SYSTEM_BUS_ADDRESS=unix:path=$bus CANEY_DESKTOP_WINDOWS=one"
+  start_listening wayland early || { fail "$t it is drawn and listens"; stop_app; return; }
+  says=$(person_says)
+  check "$t it promises no sleep while there is no bus ($says)" eval '[ "${says% *}" = "app true false" ]'
+  ln -s "$(sed 's/^unix:path=//; s/,.*//' <<<"$DBUS_SESSION_BUS_ADDRESS")" "$bus"
+  # It waits a second before the first new try, and twice as long before each next one.
+  until_ok 20 eval '[[ "$(person_says)" = "app true true "* ]]'
+  mark
+  tell_person "sleep on"
+  tell_person "sleep off"
+  check "$t it hears a sleep once the bus is there" eval '[ "$(told_person)" = "sleeping woke" ]'
+  stop_app
+}
+
+# An X11 session: an X server of its own that counts, which Xwayland does not. No window manager, and nothing but the app in it.
+persons_x_server() {
+  local t="an X server's app:" first then
+  if [ -z "$(type -P Xvfb)" ]; then
+    say "$t no Xvfb in PATH, so an X server's own count is not checked"
+    return
+  fi
+  Xvfb :97 -screen 0 1600x1000x24 -nolisten tcp >"$log/xvfb.log" 2>&1 &
+  pids+=($!)
+  until_ok 10 test -S /tmp/.X11-unix/X97 || { fail "$t Xvfb started"; return; }
+  x_motion() { # the pointer moves to $1 $2
+    DISPLAY=:97 python3 -c '
+import ctypes, sys
+x, t = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+d = ctypes.c_void_p(x.XOpenDisplay(None))
+t.XTestFakeMotionEvent(d, -1, int(sys.argv[1]), int(sys.argv[2]), 0)
+x.XSync(d, 0)' "$1" "$2"
+  }
+  appdir=$work/app-x-server
+  mkdir -p "$appdir"
+  : >"$appdir/commands.txt"
+  heard_at=0
+  env -u WAYLAND_DISPLAY CANEY_DESKTOP_CHECK="$appdir" CANEY_DESKTOP_WINDOWS=one DISPLAY=:97 GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 \
+    LIBGL_ALWAYS_SOFTWARE=1 FLUTTER_LINUX_RENDERER=software DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    "$bundle/caney_desktop_test" >"$appdir/app.log" 2>&1 &
+  app=$!
+  pids+=("$app")
+  until_ok 30 test -s "$appdir/views.json" || { fail "$t it is drawn"; stop_app; return; }
+  sleep 4
+  first=$(person_says)
+  check "$t the server's count is the computer's ($first)" \
+    eval '[ "${first% *}" = "computer true true" ] && [ "${first##* }" -ge 3900 ]'
+  x_motion 1590 990
+  then=$(person_says)
+  check "$t a motion outside the app ends it (${then##* } ms)" eval '[ "${then##* }" -lt "${first##* }" ]'
+  stop_app
+}
+
 case_set() { [ -z "$only" ] || [ "$only" = "$1" ]; }
 
 for backend in $apps; do
@@ -1830,6 +1985,13 @@ for backend in $apps; do
     notices "$backend" dart
   fi
 done
+
+if case_set person; then
+  start_person_server || { fail "the stand-ins own their names"; echo END; exit 1; }
+  for backend in $apps; do persons "$backend"; done
+  [[ $apps = *wayland* ]] && persons_early
+  [[ $apps = *x11* ]] && persons_x_server
+fi
 
 # The hot restarts are asked for alone (`--only restart`): they need the debug app (`flutter build linux --debug`) and Flutter's tool.
 if [ "$only" = restart ]; then

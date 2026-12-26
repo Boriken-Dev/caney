@@ -179,6 +179,12 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node secret.mjs
+      - name: Tell how long nobody touched the page, and that the person is away
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node person_here.mjs
       - name: Lay out the shell's frame, send a panel out to a window and back
         working-directory: tool/browser_test
         env:
