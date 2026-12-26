@@ -15,7 +15,8 @@
 // With CANEY_DESKTOP_CLOSE set to a folder, its windows ask before they close (`close_check.dart`, Windows).
 // With CANEY_DESKTOP_END set to a folder, it ends as CANEY_DESKTOP_END_HOW says (`end_check.dart`, Windows; `end.ps1`).
 // With CANEY_DESKTOP_LIFE set to a folder, it lives on with no window, started as CANEY_DESKTOP_LIFE_START says (`life_check.dart`, Windows and
-// Linux; `life.ps1`).
+// Linux; `life.ps1`, `tray_linux.py`).
+// With CANEY_DESKTOP_TRAY set to a folder, it is an app in the tray that runs once (`tray_check.dart`; `tray.ps1`, `one_app.ps1`, `tray_linux.py`).
 // With CANEY_DESKTOP_PLACES set to a folder, its windows open again where they were (`places_check.dart`).
 // With CANEY_DESKTOP_CLIPBOARD set to a folder, it reads, writes and watches the clipboard as commands there say
 // (`clipboard_check.dart`, macOS and Windows).
@@ -45,6 +46,7 @@ import 'notify_check.dart';
 import 'person_check.dart';
 import 'places_check.dart';
 import 'terminal_check.dart';
+import 'tray_check.dart';
 
 /// Whether the panels draw their drop and paste areas.
 final drawAreas = Platform.environment['CANEY_DESKTOP_AREAS'] != 'none';
@@ -63,7 +65,7 @@ final _mainWindow = dartMainWindow
 
 void _run() => WindowsHost.run(const _App(), mainWindow: _mainWindow);
 
-void main() {
+void main(List<String> args) {
   final close = Platform.environment['CANEY_DESKTOP_CLOSE'];
   if (close != null) {
     WindowsHost.run(
@@ -83,6 +85,11 @@ void main() {
   if (end != null) {
     final main = Platform.environment['CANEY_DESKTOP_MAIN'];
     return runEndCheck(end, dartMain: main == 'dart' || main == 'stock');
+  }
+  final tray = Platform.environment['CANEY_DESKTOP_TRAY'];
+  if (tray != null) {
+    runTrayCheck(tray, args);
+    return;
   }
   final life = Platform.environment['CANEY_DESKTOP_LIFE'];
   if (life != null) {
