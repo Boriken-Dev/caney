@@ -375,8 +375,9 @@ class Browser {
     return this.pages.get(id);
   }
 
-  async newPage(url = "about:blank") {
-    const made = await this.connection.send("browsingContext.create", { type: "tab" });
+  /** A tab, or with [window] a window of its own: a tab behind another draws nothing. */
+  async newPage(url = "about:blank", { window = false } = {}) {
+    const made = await this.connection.send("browsingContext.create", { type: window ? "window" : "tab" });
     const page = new Page(this, made.context);
     this.pages.set(made.context, page);
     if (url !== "about:blank") await page.navigate(url);

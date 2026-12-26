@@ -141,6 +141,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   page (`chrome.sidePanel.open`), its popup page (`chrome.action.openPopup`) and that page opened as a tab. In headless the panel and the popup
   are targets of type `page`; whether they are drawn as a side panel and a popup was not seen.
 
+## Two tabs of a new app
+
+- Measured with `tool/browser_test/new_app_tabs.mjs` (the page of an app `caney create` made; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless on Windows: a theme and a switch chosen in
+  one tab are chosen in the other 102 to 314 ms after the click, in windows of their own, and what is kept has both; a third tab, and one that comes back from another address (in Chrome and Edge from the
+  back/forward cache, in Firefox loaded again), have what was chosen meanwhile. With the `storage`, `pageshow` and `visibilitychange` events kept from the page in Chrome, the four about tabs fail.
+  A tab behind another draws nothing until it is looked at. Not measured: Safari, a tab the browser froze, a browser that refuses storage.
+
 ## The web
 
 - Measured with `tool/browser_test` (Chromium and Firefox headless, Safari headed):

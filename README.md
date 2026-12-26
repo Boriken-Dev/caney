@@ -360,6 +360,7 @@ CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_calls.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_files.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node notify.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node address.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=<a new app>/build/web node new_app_tabs.mjs   # the page of an app that create made
 CANEY_DRIVER=bidi CANEY_BROWSER=path/to/firefox CANEY_PAGE=app/build/web node popup_view.mjs
 CANEY_DRIVER=webdriver CANEY_BROWSER=http://127.0.0.1:4467 CANEY_PAGE=app/build/web node popup_view.mjs
 CANEY_BROWSER=http://127.0.0.1:4467 CANEY_DEVICE=udid CANEY_PAGE=app/build/web node ios_views.mjs   # a booted iPhone or iPad simulator

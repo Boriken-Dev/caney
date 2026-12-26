@@ -312,9 +312,11 @@ class Browser {
     return this.attachTarget((await this.targets()).find((each) => each.id === id));
   }
 
-  async newPage(url = "about:blank") {
-    const made = await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json();
-    const page = await this.attachTarget(made);
+  /** A tab, or with [window] a window of its own: a tab behind another draws nothing. */
+  async newPage(url = "about:blank", { window = false } = {}) {
+    const page = window
+      ? await this.attach((await this.root.call("Target.createTarget", { url: "about:blank", newWindow: true })).targetId)
+      : await this.attachTarget(await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json());
     if (url !== "about:blank") await page.navigate(url);
     return page;
   }
