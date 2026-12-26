@@ -88,11 +88,16 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   comes 80 ms later, gives nothing of it; without the second look it gave the text in 5 of 5 runs. AppKit puts the kinds of one copy
   there one after another with the same change count: in 1 of 5 runs a look twice a second fell between two of them, so a change is told when a look 0.1 s later finds the same. In `macos_native` a copy, or a
   mark, that comes between two kinds of one read has it read again. The person's own pasteboard was not used, so nothing was seen of what a newer macOS asks before an app reads it.
-- **Windows 11** (Arm64): the rules, the formats and the thread's order over stand-ins for the calls (`test/clipboard_windows_test.dart`). **Not run: the clipboard itself.** `clipboard.ps1` does that on the
+- **Windows 11** (Arm64): the rules, the formats and the thread's order over stand-ins for the calls (`test/clipboard_windows_test.dart`). **Not run there: the clipboard itself.** `clipboard.ps1` does that on the
   clipboard of the person who starts it, contents fetched at the paste, a hang and an end of the app, and text the app copies by Flutter's own
   `Clipboard.setData` and by `copyText` included. Its questions, a copy made while the first one waits, a clipboard that is held at the end
   and Ctrl+C in the middle were tried over stand-ins for the clipboard, in a console that is not shown: what was there came back each time, unless given up. In a pipe PowerShell killed it at Ctrl+C before that, so it does not start in one. A window station of its own, which would leave the person's alone, was tried: `OpenClipboard`
   is refused there with error 5 although the process has every right to the station (build 28000).
+- **Windows Server 2025, x86-64, a virtual machine**, a release build, `clipboard.ps1` on the system's own clipboard: 45 passed, none failed. Whether a private text stays out of the clipboard's history was **not seen**: that Windows kept none, also with the
+  setting on (`IsHistoryEnabled` was false). The check that an ordinary text is in the history first came after that run.
+  - **A program that answers and is slow to give the one text it promised**, 20 s, as seen in these runs: `readClipboard` was `ClipboardUnanswered` as its `timeout` ended, a read meanwhile `ClipboardRefused`, one after it had the text. The app's window closed by a
+    person meanwhile was gone within 0.1 s, but its process ended only as the program gave the text (15 s, both kinds of main window), and with one that takes 60 s after 30 s. Exit code 0 each time. Not tried: several kinds promised, whose waits may add up.
+  - **A copied secret whose time ran out behind a locked screen**: in the one run of it, the clipboard could be opened again as the password was asked for, and the secret was gone 1.7 s after that, 13 s before the session was open. With no lock it was gone after 12.0 s of 12.
 
 ## A terminal
 
@@ -102,7 +107,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   move between two windows of one program in this sway. On Wayland an Enter that is held here and let go in another program's window is followed by one Enter, once, at the next press.
 - **What output may ask for**: `tool/terminal_sweep.dart` with xterm2 5.6.0 and at most 600 MB: 185,303 control sequences and strings without an end, none took more than its second, threw or changed
   the size. The longest that one part of any output took at 400 by 100 cells was 47 ms.
-- **Not yet run on Windows**: `terminal_keys.ps1` needs a person at the keyboard. Not run on macOS, and no input method was used on a desktop.
+- **Windows Server 2025, x86-64, a virtual machine**: `terminal_keys.ps1` passed (one run, 5 steps), with the keys of the machine's own keyboard. Not run on Windows for Arm64 nor on macOS, and no input method was used on a desktop.
 
 ## Keys and pointer
 
@@ -118,7 +123,11 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Windows 11** (Arm64): the hook, the pointer's lock and their ends are tested over stand-ins for the calls (`test/input_keys_test.dart`, `test/input_pointer_test.dart`). Cursors are made and freed for
   real (`test/input_windows_test.dart`): colours and transparency are kept, and 500 leave no handle behind. The engine's `deleteCustomCursor/windows` calls `DeleteObject`, which freed
   none of 200 cursors; `DestroyCursor` freed all.
-- **Not seen on Windows: a hook that was set, a pointer that was moved or a picture on the screen.** `remote_keys.ps1` asks a person for each, a hang included. It has not been run.
+- **Windows Server 2025, x86-64, a virtual machine**, `remote_keys.ps1` with the machine's own keyboard and mouse, one run: 18 steps passed, and the 6 questions were answered from pictures of the screen.
+  - While the keys are held the Windows key, Alt+Tab, Alt+F4, Ctrl+Escape and Windows+D come to the app and nothing of Windows was seen to open. After the way out the Windows key opens Start, and the app has the keys again as its window comes back from it.
+  - With the app hung Start opened within about a second, and the keys were held again after it. An app that was ended while it held them left Windows its keys.
+  - The locked pointer went, a motion was told, and it was back where it was clicked. How far the motions add up was not checked. The pictures as pointers were sharp, a red and then a blue square.
+- Not run on Windows for Arm64: `remote_keys.ps1`.
 - Not run: macOS, where the keys and the lock are not available (below) and the picture is drawn in the widget. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
 
 ### The pointer's lock on macOS: what is known without a mouse that moves
@@ -143,7 +152,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   told a lock, a sleep, a wake and an unlock once each, from messages the test sent and posted to it, each twice. Started and stopped twenty times, no window was left.
   A registration that is refused was a stand-in's: it was asked for again, and `reach` said no until then. A test that ended while it
   listened ended.
-- **Not yet run on Windows: a real lock.** `person.ps1` asks a person for it, and for a sleep only with `-Sleep`. With `-Play` the release app's own messages stood for both, each posted twice: on a desktop
+- **Windows Server 2025, x86-64, a virtual machine**, `person.ps1`: 9 passed, none failed. The session was locked with Windows+L for 40 s and opened with the password: the lock and the unlocking were told once each and in order, `WhenAway` called away and back once,
+  `untouchedFor` started anew, and `readClipboard` was refused while the session was locked and answered after it.
+- **Not yet run on Windows for Arm64: a real lock.** `person.ps1` asks a person for it, and for a sleep only with `-Sleep`. With `-Play` the release app's own messages stood for both, each posted twice: on a desktop
   that is never shown, each was told once, `WhenAway` called away and back once, and no back came before the unlocking. A played lock in the way meant for a person fails, since Windows knew of none.
 - From a process on another desktop than the screen's, `readClipboard` on Windows is refused with or without a lock: the window that holds the clipboard cannot be asked from there (error 1400).
 - **Linux** (Fedora 44, Arm64, sway 1.11 headless), `check_linux.sh --only person`, the test app in one window on Wayland and on X11, with stand-ins for logind, the screen saver and GNOME's compositor on a
@@ -152,7 +163,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   millisecond may come in either order, as they are two connections.
   A bus that goes while it is listened to is a stand-in's (`test/person_linux_test.dart`).
 - **Not run: macOS, not at all**, neither compiled nor tried. Only what Dart makes of the plug-in's messages is tested (`test/person_macos_test.dart`).
-- Not seen on any system: a real lock, a real sleep, a remote desktop session, another person's sign-in, a registration that Windows refused, a system's count over a sleep. Not tried: GNOME, KDE, a real logind. The wrap of Windows' tick count is tested in numbers alone.
+- Not seen on any system: a real sleep, a remote desktop session, another person's sign-in, a registration that Windows refused, a system's count over a sleep. Not tried: GNOME, KDE, a real logind. The wrap of Windows' tick count is tested in numbers alone.
 
 ## How an app ends
 
@@ -164,6 +175,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - The dump says why: the runner ends its message loop, destroys its `FlutterViewController` and only then its window. The engine's `FlutterWindowsViewController::Destroy` lets go of the view, whose window is a child of the runner's; Windows tells the
     parent (`WM_PARENTNOTIFY`; with that one kept back, `WM_ERASEBKGND`), the runner passes it to `FlutterDesktopViewControllerHandleTopLevelWindowProc`, and that asks the view that is gone for its engine.
   - `close.ps1` there: passed with both kinds of main window.
+  - A runner whose window's class has another name: with a call 0 of its 3 ends without the line of `lib/src/windows/AGENTS.md`, and with it all 8, and all 8 of a main window made in Dart beside it.
+- **Windows 11** (Arm64), `end.ps1 -Hidden` (a release build, on a desktop that is never shown, one run): 24 of 24; without `guardMainEnd` and the work done at once 10 of 24, by the same crash. Not seen there: a person's click on the X, and the clearing of the secret.
 
 ## Size and place
 
@@ -177,6 +190,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Windows Server 2025** (x86-64, a virtual machine, one display of 1280 by 800), `places.ps1` (9 checks, one run): the main window made in Dart and an opened one, moved and sized by their handles, open three times in the same place and size,
   to the pixel, with nothing written over; a maximised one opens maximised and keeps the size and place it goes back to; windows left on a display that is gone come whole into sight. The rules over stand-ins: `test/window_places_test.dart`.
   Not run: a second display of another scale, which the script takes the windows to where there is one, and Arm64.
+- **The icon** on Windows Server 2025 (x86-64, a virtual machine), with an icon 101 whose every size had a colour of its own: a main window made in Dart and the stock runner's show the app's own, alike. At 100 % the title bar has the 16 px
+  picture as it is, the taskbar and Alt+Tab the 32 px one made smaller (to 24 and 16); at 150 % the title bar has the 24 px one as it is, the taskbar and Alt+Tab the 48 px one made smaller (to 36 and 24).
+  When the scale changes to 125 % under an open window its title bar has the 16 px one made larger (to 20), until the app starts again.
 - Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays.
 
 ## Full screen on macOS
@@ -229,8 +245,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   isolates' toasts after them (25 checks, exit code 0; with the takeover left out those clicks answer no `S_OK`). The click was made as
   Windows makes it, through the delegate's proxy from a helper isolate in the MTA with the real toast as sender: the session was locked
   (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
-  drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
-  whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
+  drawn.
+- **Windows Server 2025, x86-64, a virtual machine**, `notify.ps1 -ByHand` (release, one run): 88 checks, none failed, with ten clicks of the machine's own mouse, five for each kind of main window. With the window minimized, behind
+  a smaller window of another program, behind a maximised one, and minimized behind that, the click gave the id and brought the window over the other program. The window did not have the keyboard after any of
+  them. Run again with the main window made in Dart and what each click asked written down (44 checks, none failed): `SetForegroundWindow` was refused, and the window in front was that of Windows' notices (class `Windows.UI.Core.CoreWindow`) before and after.
+  - **The person gone on to the other program while the app was busy for 15 s**, 14 runs with the main window made in Dart: in 9 that program stayed in front and the app's window behind it. In 4 Windows granted `SetForegroundWindow`, so the app had the front
+    and the keyboard; in each of these the notice had been clicked some 5 s after it came. In 1 Windows said that its own notice was in front, and caney raised the window; what the person's second click had done then was not recorded, and it did not come again.
+  - A COM activator (`CustomActivator`, tried in a small program of its own) is refused the foreground as well, 4 of 4 clicks. An old notice of an app that has ended opens nothing, with the value alone.
+  - UI Automation finds no banner there although one is drawn; the click of `notify.ps1` without `-ByHand` is then made through the proxy, and passes.
 - Tested on macOS 15.7.7 (x86_64, a virtual machine with no Metal), Xcode 16.4. `test/notify_macos_test.dart` (28 cases, on any
   platform): the rules over a stand-in centre, and the channel. `tool/desktop_test/macos_native` (32 checks of `CaneyNotices.swift`
   beside the drop view's, no Flutter): over a stand-in centre (`CentreStandIn.swift`) that answers from a thread of its own and calls

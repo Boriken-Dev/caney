@@ -119,6 +119,8 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   for an app of several windows.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see `lib/src/files/AGENTS.md`.
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
+- On Windows every window, one made in Dart too, shows the app's icon number 101 (`IDI_APP_ICON` in `windows/runner/Runner.rc`) in its title bar, the taskbar and Alt+Tab. Give the `.ico` a 24 px picture beside 16, 32, 48 and 256: the title bar
+  takes it at 150 %, and the one of Flutter's template has none.
 - **An app that ends itself on Windows** (`ServicesBinding.instance.exitApplication`) closes its other windows as the engine ends, and each `onClosed` runs then, with no time left for what it would await. With Flutter's stock runner that end is a crash
   (0xC000041D) without caney: the runner destroys its view first and goes on handing its window's messages to it. `run` and `wrap` have the runner's window answer nothing from then on; it is known by its class, `FLUTTER_RUNNER_WIN32_WINDOW`,
   so a runner whose `kWindowClassName` was changed keeps the fault. There one line in `windows/runner/flutter_window.cpp` mends it, whatever the class is called: `FlutterWindow::~FlutterWindow() { flutter_controller_ = nullptr; }`. `exit()` of `dart:io` closes nothing and calls nothing.

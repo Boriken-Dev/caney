@@ -69,7 +69,7 @@ The pointer stays free until the next `request`.
 
 | System | The keys | How, and what stays the system's |
 | --- | --- | --- |
-| Windows | `held`; **not yet run with a person** | A low-level keyboard hook, only while held. Taken: the Windows keys, Alt+Tab, Alt+Esc, Alt+F4, Alt+Space, Ctrl+Esc (F11, Escape and the rest come to an app anyway). Ctrl+Alt+Del stays Windows'. Windows+L: not tried |
+| Windows | `held` | A low-level keyboard hook, only while held. Taken: the Windows keys, Alt+Tab, Alt+Esc, Alt+F4, Alt+Space, Ctrl+Esc (F11, Escape and the rest come to an app anyway). Ctrl+Alt+Del stays Windows'. Windows+L: not tried |
 | Linux, Wayland | `held` where the compositor has `keyboard-shortcuts-inhibit` and grants it | The compositor decides, may ask the person, and may end it: the value follows it |
 | Linux, X11 | `unavailable` | Only a grab of the whole keyboard would do, which a program that hangs would keep |
 | macOS | `unavailable` | Needs the Accessibility permission, which caney never asks for |
@@ -102,7 +102,7 @@ second isolate lets go of the keys and the pointer once the app's has not run fo
 
 | System | The lock |
 | --- | --- |
-| Windows (**not yet run with a person**), Linux on X11 | The pointer is put back in the middle of the area at each motion. Nothing is confined, so a program that hangs leaves it free |
+| Windows, Linux on X11 | The pointer is put back in the middle of the area at each motion. Nothing is confined, so a program that hangs leaves it free |
 | Linux, Wayland | `pointer-constraints` and `relative-pointer`; `available` is false for a compositor without them |
 | macOS | `available` is false until it is seen with a mouse that moves (below) |
 | Browsers | Pointer Lock on the view's own element and document. A browser may refuse a new one for about a second after Escape |
