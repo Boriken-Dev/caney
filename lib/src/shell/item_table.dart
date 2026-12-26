@@ -75,6 +75,7 @@ class ItemTable<T> extends StatefulWidget {
     this.onOpen,
     this.onOpenAside,
     this.menu,
+    this.current,
     this.selected,
     this.onSelected,
     this.below,
@@ -110,6 +111,9 @@ class ItemTable<T> extends StatefulWidget {
 
   /// The menu of a row: by the right button, a held finger, and the menu key and Shift+F10 for the row the keyboard is at.
   final FutureOr<List<ShellMenuItem>> Function(T row)? menu;
+
+  /// The id of the row that is shown elsewhere, as in a detail beside the table: marked, and not part of [selected].
+  final String? current;
 
   /// The ids selected; with [onSelected], rows have a checkbox.
   final Set<String>? selected;
@@ -460,6 +464,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       final look = LookTokens.of(context);
       final shell = ShellLook.of(context);
       final selected = widget.selected?.contains(id) ?? false;
+      final current = id == widget.current;
       final ring =
           focused &&
           FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
@@ -472,6 +477,21 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               padding: _sides,
               child: _cells(context, row, id, selected, columns),
             );
+      if (current) {
+        content = Stack(
+          children: [
+            content,
+            PositionedDirectional(
+              key: const ValueKey('current row'),
+              start: 0,
+              top: cards ? look.controlRadius : 0,
+              bottom: cards ? look.controlRadius : 0,
+              width: 3,
+              child: ColoredBox(color: look.accent),
+            ),
+          ],
+        );
+      }
       if (_acts || widget.onOpenAside != null) {
         content = InkWell(
           onTap: () => _pressed(row),
@@ -498,7 +518,11 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         container: true,
         explicitChildNodes: true,
         label: widget.rowName?.call(row),
-        selected: _selects ? selected : null,
+        selected: _selects
+            ? selected
+            : widget.current == null
+            ? null
+            : current,
         focusable: _walks ? true : null,
         focused: _walks ? focused : null,
         onTap: _acts ? () => _pressed(row) : null,
@@ -506,7 +530,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
             ? null
             : menuAction(context, () => _rows.currentState!.openMenu(id)),
         child: Material(
-          color: selected
+          color: selected || current
               ? shell.selected
               : cards
               ? look.raised

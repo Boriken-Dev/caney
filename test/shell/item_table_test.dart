@@ -42,6 +42,7 @@ class _Page extends StatefulWidget {
 class _PageState extends State<_Page> {
   late List<Run> rows = runs(widget.count);
   Set<String> selected = {};
+  String? current;
   ItemSort? sort;
   final opened = <String>[], aside = <String>[], asked = <String>[];
   final pressed = <String>[];
@@ -60,6 +61,7 @@ class _PageState extends State<_Page> {
       onSort: asked.add,
       onOpen: widget.opens ? (row) => opened.add(row.id) : null,
       onOpenAside: widget.opens ? (row) => aside.add(row.id) : null,
+      current: current,
       selected: widget.selects ? selected : null,
       onSelected: widget.selects
           ? (now) => setState(() => selected = now)
@@ -166,6 +168,68 @@ void main() {
     expect(_page(tester).opened, ['r3']);
     expect(_page(tester).pressed, ['r4']);
     expect(find.text('Run 80'), findsNothing, reason: 'built as they scroll');
+  });
+
+  for (final (cards, width) in [(false, 900.0), (true, 400.0)]) {
+    testWidgets(
+      'the row shown beside the table is marked, ${cards ? 'cards' : 'columns'}',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        setSize(tester, width);
+        await tester.pumpWidget(host(const _Page()));
+        Color ground(String name) => tester
+            .widget<Material>(
+              find
+                  .ancestor(
+                    of: find.text(name),
+                    matching: find.byType(Material),
+                  )
+                  .first,
+            )
+            .color!;
+        final plain = ground('Run 1');
+        expect(ground('Run 2'), plain);
+        expect(find.byKey(const ValueKey('current row')), findsNothing);
+        _page(tester).change(() => _page(tester).current = 'r1');
+        await tester.pumpAndSettle();
+        final look = ShellLook.of(tester.element(find.text('Run 1')));
+        expect(ground('Run 1'), look.selected);
+        expect(ground('Run 2'), plain);
+        // Not by the ground alone: a bar at the row's start too.
+        final bar = tester.getRect(find.byKey(const ValueKey('current row')));
+        expect(bar.width, 3);
+        expect(bar.left, lessThan(tester.getRect(find.text('Run 1')).left));
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Run 1').first),
+          isSemantics(hasSelectedState: true, isSelected: true),
+        );
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Run 2').first),
+          isSemantics(hasSelectedState: true, isSelected: false),
+        );
+        semantics.dispose();
+      },
+    );
+  }
+
+  testWidgets('a row checked and the one shown beside are told apart', (
+    tester,
+  ) async {
+    setSize(tester, 900);
+    await tester.pumpWidget(host(const _Page(selects: true)));
+    _page(tester).change(() {
+      _page(tester)
+        ..selected = {'r1'}
+        ..current = 'r2';
+    });
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(find.byKey(const ValueKey('current row')));
+    expect(bar.top, lessThan(tester.getCenter(find.text('Run 2')).dy));
+    expect(bar.bottom, greaterThan(tester.getCenter(find.text('Run 2')).dy));
+    final checked = tester
+        .widgetList<Checkbox>(find.byType(Checkbox))
+        .where((box) => box.value ?? false);
+    expect(checked, hasLength(1));
   });
 
   testWidgets('the middle button and Ctrl open aside', (tester) async {

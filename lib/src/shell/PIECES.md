@@ -176,7 +176,7 @@ class ItemColumn<T> {
 }
 class ItemTable<T> extends StatefulWidget {
   const ItemTable({required List<T> rows, required String Function(T row) rowId, required List<ItemColumn<T>> columns, String Function(T row)? rowName,
-      ItemSort? sort, ValueChanged<String>? onSort, ValueChanged<T>? onOpen, onOpenAside, FutureOr<List<ShellMenuItem>> Function(T row)? menu, Set<String>? selected, ValueChanged<Set<String>>? onSelected,
+      ItemSort? sort, ValueChanged<String>? onSort, ValueChanged<T>? onOpen, onOpenAside, FutureOr<List<ShellMenuItem>> Function(T row)? menu, String? current, Set<String>? selected, ValueChanged<Set<String>>? onSelected,
       Widget? Function(BuildContext context, T row)? below, Widget Function(BuildContext context, T row)? card, Widget? empty,
       double cardsBelow = 600, double? minRowHeight, EdgeInsets padding = symmetric(horizontal: 12), bool scrolls = true});
 }
@@ -201,6 +201,8 @@ class ItemTable<T> extends StatefulWidget {
   and has no link's menu. With none of `onOpen`, `selected` and `menu` the rows take no focus.
 - **A row's menu.** `menu` gives the entries of a row's menu, as for `MenuArea`: the right button and a held finger on the row, the menu key and Shift+F10 for the row the keyboard is at, which is brought into view
   first, or under the control in it that has the focus. The keyboard goes to the row the menu was of. With `menu` alone the rows take the focus too. What is `below` a row is outside of it.
+- **The row shown beside the table.** `current` is the id of the one whose detail is open: it has the ground of a selected entry and a bar at its start, and a screen reader hears it as selected. With checkboxes too, selected
+  is said of the checkbox alone.
 - **Selecting.** `selected` with `onSelected` puts a checkbox before each row and one for all shown, in three states. That one adds or takes away the rows given; ids that are not among them stay.
 - `below` is unfolded under its row, outside of what is pressed. `scrolls: false` builds all rows in the height they need, for a short table in a page that scrolls; otherwise the table
   needs a bounded height and builds what is in view.

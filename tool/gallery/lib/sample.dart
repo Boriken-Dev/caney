@@ -120,6 +120,7 @@ class SampleRuns extends StatelessWidget {
       ('M 45', 'Waiting', '90 s', ''),
     ],
     rowId: (row) => row.$1,
+    current: 'NGC 7000',
     cardsBelow: 0,
     onOpen: (_) {},
     columns: [
