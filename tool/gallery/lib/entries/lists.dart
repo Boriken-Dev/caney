@@ -23,6 +23,14 @@ const listEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'tree_files',
+    'Tree that is asked for',
+    widgets: {'ItemTree'},
+    builder: treeFiles,
+    size: Size(360, 360),
+    padded: false,
+  ),
+  GalleryEntry(
     'tree_viewer',
     'Tree of a document',
     widgets: {'ItemTree'},
@@ -129,10 +137,19 @@ const hosts = <Host>[
 //<
 
 //> tree
-Widget tree(BuildContext context) => Held<String?>(
-  () => 'Atlas',
-  builder: (context, chosen, choose) => SidePane(
+Widget tree(BuildContext context) => Held(
+  () => (chosen: 'Atlas', filter: ''),
+  builder: (context, state, set) => SidePane(
     title: 'Hosts',
+    aboveDivider: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: TextField(
+          decoration: const InputDecoration(isDense: true, hintText: 'Find'),
+          onChanged: (text) => set((chosen: state.chosen, filter: text)),
+        ),
+      ),
+    ],
     body: ItemTree<Place>(
       label: 'Hosts',
       roots: places,
@@ -140,8 +157,10 @@ Widget tree(BuildContext context) => Held<String?>(
       itemId: (place) => place.name,
       name: (place) => place.name,
       startsOpen: (place) => place.isFolder,
-      selected: chosen,
-      onSelect: (place) => choose(place.name),
+      filter: state.filter,
+      searched: (place) => '${place.name} ${place.about ?? ''}',
+      selected: state.chosen,
+      onSelect: (place) => set((chosen: place.name, filter: state.filter)),
       menu: placeMenu,
       row: (context, place) => TreeRow(
         leading: Icon(place.icon),
@@ -198,6 +217,44 @@ const places = [
   ),
   Place('Draco', Icons.dns_outlined, about: '10.0.2.9'),
 ];
+//<
+
+//> tree_files
+Widget treeFiles(BuildContext context) => ItemTree<String>(
+  label: 'Files',
+  roots: const ['/home', '/media', '/root'],
+  children: (path) => path.contains('.') ? const [] : null,
+  load: listFolder,
+  itemId: (path) => path,
+  name: (path) => path.split('/').last,
+  startsOpen: (path) => path.lastIndexOf('/') == 0,
+  drag: (path) => path.contains('.') ? path : null,
+  row: (context, path) => TreeRow(
+    leading: Icon(
+      path.contains('.') ? Icons.description_outlined : Icons.folder_outlined,
+    ),
+  ),
+);
+
+/// What a host answers after a while.
+Future<List<String>> listFolder(String path) async {
+  await Future<void>.delayed(const Duration(milliseconds: 600));
+  return switch (path) {
+    '/home' => ['/home/plans', '/home/notes.md', '/home/sky.png'],
+    '/home/plans' => ['/home/plans/night.yaml'],
+    '/media' => const [],
+    _ => throw const FileRefused('permission denied'),
+  };
+}
+
+class FileRefused implements Exception {
+  const FileRefused(this.why);
+
+  final String why;
+
+  @override
+  String toString() => why;
+}
 //<
 
 //> tree_viewer

@@ -142,7 +142,7 @@ class ShellWords {
   String tabMove({required bool right}) => right ? 'Move right' : 'Move left';
   String get tabName => 'Name';
 
-  /// A menu whose entries are on their way, did not come, or are none.
+  /// A menu whose entries are on their way, did not come, or are none; the first and the last for a tree's row too.
   String get menuLoading => 'Loading…';
   String get menuFailed => 'This could not be loaded';
   String get menuEmpty => 'Nothing here';
@@ -165,6 +165,17 @@ class ShellWords {
   /// The arrow of a tree's row.
   String treeArrow(String name, {required bool open}) =>
       open ? 'Close $name' : 'Open $name';
+
+  /// What a screen reader says of opening the item of a tree's row, as a double press does.
+  String get treeOpen => 'Open it';
+
+  /// Why what is in a tree's row did not come, and the button that asks again.
+  String treeFailed(Object reason) => 'This could not be read: $reason';
+  String get treeAgain => 'Try again';
+
+  /// A tree whose filter nothing matches, and one of which not all was looked in.
+  String get treeNoMatch => 'Nothing matches';
+  String get treePartly => 'Only what was opened before is searched';
 
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';

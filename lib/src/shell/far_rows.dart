@@ -9,15 +9,15 @@ class RowHeights {
     : _known = Float64List(count)..fillRange(0, count, double.nan),
       _total = count * _guess;
 
-  /// Those of [count] rows in another order or number: the row that is at an index now was at [was] of it.
+  /// Those of [count] rows in another order or number: [now] is the place now of a row that was [measured].
   factory RowHeights.moved(
     RowHeights from,
     int count,
-    int? Function(int index) was,
+    int? Function(int index) now,
   ) {
     final to = RowHeights(count, from._guess).._guessed = from._guessed;
-    for (var i = 0; i < count; i++) {
-      if (was(i) case final before?) to._known[i] = from._known[before];
+    for (final was in from.measured) {
+      if (now(was) case final index?) to._known[index] = from._known[was];
     }
     return to.._sum();
   }
@@ -33,6 +33,12 @@ class RowHeights {
   double _top = 0;
 
   int get length => _known.length;
+
+  /// The rows that were laid out.
+  List<int> get measured => [
+    for (var i = 0; i < length; i++)
+      if (!_known[i].isNaN) i,
+  ];
 
   double operator [](int index) => _known[index].isNaN ? _guess : _known[index];
 

@@ -1,5 +1,7 @@
 // ItemTree: its keys, what stays with an item when the data is read again, what is built of many rows, and what a screen reader
 // is told.
+import 'dart:async';
+
 import 'package:caney/shell.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -39,6 +41,7 @@ ItemTree<_Item> _tree({
   Object? Function(_Item)? drag,
   bool selectableText = false,
   bool scrolls = true,
+  String filter = '',
 }) => ItemTree<_Item>(
   roots: roots,
   children: (item) => item.inside,
@@ -61,6 +64,7 @@ ItemTree<_Item> _tree({
   drag: drag,
   selectableText: selectableText,
   scrolls: scrolls,
+  filter: filter,
 );
 
 Widget _host(Widget tree, {TextDirection direction = TextDirection.ltr}) =>
@@ -659,5 +663,460 @@ void main() {
       find.semantics.byLabel('Places').evaluate().single.childrenCount,
       12,
     );
+  });
+
+  group('what is asked for as it opens', () {
+    late List<(String, Completer<List<_Item>>)> asked;
+    setUp(() => asked = []);
+
+    /// Folders end in "/"; what is in them comes when the test answers.
+    ItemTree<_Item> later({
+      TreeController? controller,
+      String filter = '',
+      List<_Item> roots = const [_Item('a/'), _Item('b/'), _Item('note')],
+    }) => ItemTree<_Item>(
+      roots: roots,
+      children: (item) => item.id.endsWith('/') ? null : const [],
+      load: (item) {
+        final answer = Completer<List<_Item>>();
+        asked.add((item.id, answer));
+        return answer.future;
+      },
+      itemId: (item) => item.id,
+      name: (item) => item.id,
+      controller: controller,
+      filter: filter,
+      onSelect: (item) => _did.add(item.id),
+      menu: (item) => [ShellMenuItem(label: 'Of ${item.id}', onPressed: () {})],
+    );
+
+    Future<void> open(WidgetTester tester, int at) async {
+      await tester.tap(find.byIcon(Icons.chevron_right).at(at));
+      await tester.pump();
+    }
+
+    testWidgets('it says that it is on its way, and then shows it; it is asked '
+        'for once', (tester) async {
+      await tester.pumpWidget(_host(later()));
+      expect(asked, isEmpty, reason: 'nothing is open');
+      expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
+      await open(tester, 0);
+      expect(_shown(tester), ['a/', 'Loading…', 'b/', 'note']);
+      expect(
+        find.semantics.byLabel('Loading…'),
+        isSemantics(isLiveRegion: true),
+      );
+      expect(asked.single.$1, 'a/');
+      asked.single.$2.complete(const [_Item('a/1'), _Item('a/2/')]);
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['a/', 'a/1', 'a/2/', 'b/', 'note']);
+      expect(_node('a/1'), findsOne);
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pump();
+      await open(tester, 0);
+      expect(_shown(tester), contains('a/1'));
+      expect(asked, hasLength(1));
+    });
+
+    testWidgets('it failed, with the reason, and Enter or the button asks '
+        'again', (tester) async {
+      await tester.pumpWidget(_host(later()));
+      await _press(tester, LogicalKeyboardKey.tab);
+      await _press(tester, _right);
+      await _press(tester, _down);
+      asked.single.$2.completeError('the host does not answer');
+      await tester.pumpAndSettle();
+      const why = 'This could not be read: the host does not answer';
+      expect(_shown(tester), ['a/', why, 'b/', 'note']);
+      expect(_at(tester), why, reason: 'the keyboard is still there');
+      expect(asked, hasLength(1), reason: 'it does not try by itself');
+      await _press(tester, LogicalKeyboardKey.contextMenu);
+      expect(find.textContaining('Of '), findsNothing);
+      await _press(tester, LogicalKeyboardKey.enter);
+      expect(asked, hasLength(2));
+      expect(_shown(tester), contains('Loading…'));
+      asked.last.$2.completeError('no');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Try again'));
+      await tester.pumpAndSettle();
+      expect(asked, hasLength(3));
+      asked.last.$2.complete(const [_Item('a/1')]);
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['a/', 'a/1', 'b/', 'note']);
+      expect(_at(tester), 'a/1', reason: 'what took its place');
+      expect(_did, isEmpty);
+    });
+
+    testWidgets('it is empty', (tester) async {
+      await tester.pumpWidget(_host(later()));
+      await open(tester, 1);
+      asked.single.$2.complete(const []);
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['a/', 'b/', 'Nothing here', 'note']);
+    });
+
+    testWidgets('an answer for what is closed or gone is dropped', (
+      tester,
+    ) async {
+      final controller = TreeController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_host(later(controller: controller)));
+      await open(tester, 0);
+      controller.close('a/');
+      await tester.pump();
+      asked.single.$2.complete(const [_Item('late')]);
+      await tester.pumpAndSettle();
+      controller.open('a/');
+      await tester.pumpAndSettle();
+      expect(asked, hasLength(2));
+      expect(_shown(tester), ['a/', 'Loading…', 'b/', 'note']);
+      await tester.pumpWidget(
+        _host(later(controller: controller, roots: const [_Item('b/')])),
+      );
+      asked.last.$2.completeError('late');
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['b/']);
+      await tester.pumpWidget(_host(later(controller: controller)));
+      await tester.pumpAndSettle();
+      expect(asked, hasLength(3));
+      await tester.pumpWidget(const SizedBox());
+      asked.last.$2.complete(const []);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('reload asks again for what is open, and shows what was there '
+        'till then', (tester) async {
+      final controller = TreeController({'a/': true, 'b/': true});
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_host(later(controller: controller)));
+      asked[0].$2.complete(const [_Item('a/1')]);
+      asked[1].$2.complete(const [_Item('b/1')]);
+      await tester.pumpAndSettle();
+      controller.close('b/');
+      await tester.pump();
+      controller.reload();
+      await tester.pump();
+      expect(asked.map((each) => each.$1), ['a/', 'b/', 'a/']);
+      expect(_shown(tester), ['a/', 'a/1', 'b/', 'note']);
+      asked.last.$2.complete(const [_Item('a/2')]);
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['a/', 'a/2', 'b/', 'note']);
+      controller.open('b/');
+      await tester.pump();
+      expect(asked.last.$1, 'b/');
+      expect(_shown(tester), contains('b/1'));
+    });
+
+    testWidgets(
+      'a row that asks for more: the scroll stays, and the keyboard is '
+      'at the first new row',
+      (tester) async {
+        setSize(tester, 400, 600);
+        final controller = TreeController({'big/': true});
+        addTearDown(controller.dispose);
+        var most = 50;
+        String? selected;
+        final asked = <int>[];
+        await tester.pumpWidget(
+          _host(
+            StatefulBuilder(
+              builder: (context, set) => ItemTree<_Item>(
+                roots: const [_Item('big/'), _Item('note')],
+                children: (item) => item.id.endsWith('/') ? null : const [],
+                load: (item) async {
+                  asked.add(most);
+                  await Future<void>.delayed(const Duration(milliseconds: 100));
+                  return [
+                    for (var i = 0; i < most; i++) _Item('file $i'),
+                    _Item('more $most'),
+                  ];
+                },
+                itemId: (item) => item.id,
+                name: (item) => item.id,
+                controller: controller,
+                selected: selected,
+                onSelect: (item) {
+                  if (!item.id.startsWith('more')) {
+                    return set(() => selected = item.id);
+                  }
+                  most += 50;
+                  controller.reload('big/');
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        await _press(tester, LogicalKeyboardKey.tab);
+        await _press(tester, LogicalKeyboardKey.end);
+        await _press(tester, _up);
+        expect(_at(tester), 'more 50');
+        final top = tester.getTopLeft(find.text('file 45')).dy;
+        await _press(tester, LogicalKeyboardKey.enter);
+        expect(_shown(tester), contains('more 50'), reason: 'until the answer');
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        expect(asked, [50, 100]);
+        expect(tester.getTopLeft(find.text('file 45')).dy, closeTo(top, .5));
+        expect(_at(tester), 'file 50');
+        expect(selected, isNull);
+        // By a press, with the row in the middle.
+        await _press(tester, LogicalKeyboardKey.end);
+        await tester.tap(find.text('more 100'));
+        final before = tester.getTopLeft(find.text('file 95')).dy;
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(find.text('file 95')).dy, closeTo(before, .5));
+        expect(_at(tester), 'file 100');
+        await _press(tester, _down);
+        expect(_at(tester), 'file 101');
+      },
+    );
+
+    testWidgets('an item far in is shown once all on the way has come, unless '
+        'the person goes elsewhere', (tester) async {
+      final controller = TreeController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_host(later(controller: controller)));
+      controller.show('a/b/file', within: ['a/', 'a/b/']);
+      await tester.pumpAndSettle();
+      asked[0].$2.complete(const [_Item('a/b/')]);
+      await tester.pumpAndSettle();
+      expect(asked.last.$1, 'a/b/');
+      asked.last.$2.complete(const [_Item('a/b/file')]);
+      await tester.pumpAndSettle();
+      await _press(tester, LogicalKeyboardKey.tab);
+      expect(_at(tester), 'a/b/file');
+      controller.show('b/file', within: ['b/']);
+      await tester.pumpAndSettle();
+      await _press(tester, _up);
+      asked.last.$2.complete(const [_Item('b/file')]);
+      await tester.pumpAndSettle();
+      expect(_at(tester), 'a/b/');
+    });
+
+    testWidgets('a filter says that not all is searched', (tester) async {
+      await tester.pumpWidget(_host(later(filter: 'x')));
+      const partly = 'Only what was opened before is searched';
+      expect(_shown(tester), ['Nothing matches', partly]);
+      await tester.pumpWidget(_host(later(filter: 'b')));
+      expect(_shown(tester), ['b/', partly]);
+      expect(asked, isEmpty);
+      await open(tester, 0);
+      asked.single.$2.complete(const [_Item('in it')]);
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['b/', 'in it', partly]);
+      await tester.pumpWidget(_host(later()));
+      await tester.pumpAndSettle();
+      expect(_shown(tester), ['a/', 'b/', 'note']);
+    });
+  });
+
+  testWidgets('a filter shows what matches with what it is in, and gives back '
+      'what was open', (tester) async {
+    final open = TreeController({'garden': true});
+    addTearDown(open.dispose);
+    Widget tree(String filter) =>
+        _host(_tree(controller: open, filter: filter));
+    await tester.pumpWidget(tree(''));
+    final before = _shown(tester);
+    await tester.pumpWidget(tree('WINE'));
+    expect(_shown(tester), ['home', 'cellar', 'wine']);
+    expect(
+      _node('cellar').evaluate().single.label,
+      'cellar, level 2, 1 of 1, open',
+    );
+    await tester.pumpWidget(tree('tree pe'));
+    expect(_shown(tester), ['garden', 'pear tree'], reason: 'all the words');
+    await tester.pumpWidget(tree('attic'));
+    expect(_shown(tester), ['home', 'attic', 'lamp', 'box']);
+    await tester.tap(find.byIcon(Icons.expand_more).last);
+    await tester.pump();
+    expect(_shown(tester), ['home', 'attic'], reason: 'closed by the person');
+    await tester.pumpWidget(tree('nothing like it'));
+    expect(_shown(tester), ['Nothing matches']);
+    expect(open.turned, {'garden': true});
+    await tester.pumpWidget(tree(' '));
+    expect(_shown(tester), before);
+  });
+
+  testWidgets('a filter may look in more than the name', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        ItemTree<_Item>(
+          roots: _some,
+          children: (item) => item.inside,
+          itemId: (item) => item.id,
+          name: (item) => item.id,
+          searched: (item) => '${item.id} number ${item.id.length}',
+          filter: 'number 9',
+        ),
+      ),
+    );
+    expect(_shown(tester), ['garden', 'pear tree']);
+  });
+
+  testWidgets('a second press on a row opens it, and the first chose it at '
+      'once; so does Enter on the row that is chosen', (tester) async {
+    var chosen = '';
+    await tester.pumpWidget(
+      _host(
+        StatefulBuilder(
+          builder: (context, set) => ItemTree<_Item>(
+            roots: _some,
+            children: (item) => item.inside,
+            itemId: (item) => item.id,
+            name: (item) => item.id,
+            selected: chosen,
+            onSelect: (item) {
+              _did.add(item.id);
+              set(() => chosen = item.id);
+            },
+            onOpen: (item) => _did.add('open ${item.id}'),
+            row: (context, item) => TreeRow(
+              trailing: [
+                ToolButton(
+                  icon: Icons.stop,
+                  tooltip: 'Stop ${item.id}',
+                  onPressed: () => _did.add('stop'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final road = find.text('road');
+    await tester.tap(road, kind: PointerDeviceKind.mouse);
+    expect(_did, ['road'], reason: 'at once');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(road, kind: PointerDeviceKind.mouse);
+    expect(_did, ['road', 'open road']);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(road, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(road, kind: PointerDeviceKind.mouse);
+    expect(_did.skip(2), ['road', 'road'], reason: 'too slow');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('garden'), kind: PointerDeviceKind.mouse);
+    expect(_did.last, 'garden', reason: 'another row');
+    await tester.pump(const Duration(seconds: 1));
+
+    _did.clear();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byIcon(Icons.chevron_right).last);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byIcon(Icons.expand_more).last);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byTooltip('Stop garden'));
+    }
+    expect(_did, ['stop', 'stop']);
+    await tester.pump(const Duration(seconds: 1));
+
+    _did.clear();
+    await _press(tester, LogicalKeyboardKey.enter);
+    await _press(tester, _down);
+    await _press(tester, LogicalKeyboardKey.enter);
+    await _press(tester, LogicalKeyboardKey.enter);
+    await _press(tester, LogicalKeyboardKey.space);
+    expect(_did, ['open garden', 'road', 'open road', 'road']);
+    tester.semantics.customAction(
+      _node('home'),
+      CustomSemanticsAction(label: const ShellWords().treeOpen),
+    );
+    expect(_did.last, 'open home');
+  });
+
+  testWidgets('what a key, an opened row and a letter of the filter ask for of '
+      '50,000 rows', (tester) async {
+    setSize(tester, 400, 600);
+    final open = TreeController();
+    addTearDown(open.dispose);
+    final asked = <String, int>{};
+    void ask(String what) => asked[what] = (asked[what] ?? 0) + 1;
+    final roots = _many(5000);
+    Widget tree(String filter) => _host(
+      ItemTree<_Item>(
+        roots: roots,
+        children: (item) {
+          ask('children');
+          return item.inside;
+        },
+        itemId: (item) {
+          ask('itemId');
+          return item.id;
+        },
+        name: (item) {
+          ask('name');
+          return item.id;
+        },
+        searched: (item) {
+          ask('searched');
+          return item.id;
+        },
+        row: (context, item) {
+          ask('row');
+          return const TreeRow();
+        },
+        controller: open,
+        startsOpen: (_) => true,
+        filter: filter,
+      ),
+    );
+    await tester.pumpWidget(tree(''));
+    await _press(tester, LogicalKeyboardKey.tab);
+    asked.clear();
+    await _press(tester, _down);
+    expect(asked, {'name': 2, 'row': 2});
+
+    asked.clear();
+    open.close('f9');
+    await tester.pumpAndSettle();
+    expect(asked['children'], 45010);
+    expect(asked['itemId'], 45010);
+    expect(asked['row'], lessThan(40));
+    expect(asked['name'], asked['row']);
+
+    asked.clear();
+    await tester.pumpWidget(tree('9'));
+    expect(asked['children'], 50010);
+    // f9 with all in it, the other nine, and those of them that have a 9.
+    expect(asked['itemId'], 5010 + 9 * 1355);
+    // What is in f9 shows with it, and is not looked in.
+    expect(asked['searched'], 45010);
+    expect(asked['row'], lessThan(40));
+  });
+
+  testWidgets('two items with one id fail with words', (tester) async {
+    await tester.pumpWidget(
+      _host(_tree(roots: const [_Item('one'), _Item('two'), _Item('one')])),
+    );
+    expect(
+      '${tester.takeException()}',
+      allOf(contains('Two items of an ItemTree have the id'), contains('one')),
+    );
+  });
+
+  testWidgets('children without an end fail with words, open or looked in by '
+      'the filter', (tester) async {
+    Widget endless({required bool open, String filter = ''}) => _host(
+      ItemTree<String>(
+        key: UniqueKey(),
+        roots: const ['a'],
+        children: (item) => ['${item}a', '${item}b'],
+        itemId: (item) => item,
+        name: (item) => item,
+        startsOpen: (_) => open,
+        filter: filter,
+      ),
+    );
+    await tester.pumpWidget(endless(open: false));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(endless(open: true));
+    expect('${tester.takeException()}', contains('more than 500 levels'));
+    await tester.pumpWidget(endless(open: false, filter: 'x'));
+    expect('${tester.takeException()}', contains('more than 500 levels'));
   });
 }

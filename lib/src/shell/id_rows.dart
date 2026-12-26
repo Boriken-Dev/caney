@@ -20,6 +20,7 @@ class IdRows extends StatefulWidget {
     required this.leastRow,
     this.walks = true,
     this.onKey,
+    this.onStep,
     this.menu,
     this.instead,
     this.padding = EdgeInsets.zero,
@@ -47,8 +48,11 @@ class IdRows extends StatefulWidget {
   /// A key for the row at [index] that is none of the keys which go through the rows.
   final KeyEventResult Function(KeyEvent event, int index)? onKey;
 
+  /// A key went through the rows.
+  final VoidCallback? onStep;
+
   /// What the menu of a row is asked with.
-  final ShellMenuItems Function(int index)? menu;
+  final ShellMenuItems? Function(int index)? menu;
 
   /// The row the keyboard goes to when the one it is at, [gone], is there no more; null for the one that has its place.
   final String? Function(String gone)? instead;
@@ -83,7 +87,7 @@ class IdRowsState extends State<IdRows> {
 
   /// The rows' ids and each one's place, as last built, and the heights the list counts with.
   List<String> _ids = const [];
-  Map<String, int> _places = const {};
+  _Places _places = _Places(const []);
   RowHeights? _heights;
 
   final _menu = GlobalKey<MenuAtState>();
@@ -153,12 +157,14 @@ class IdRowsState extends State<IdRows> {
       final at = _cursorIndex();
       if (at < 0) return KeyEventResult.ignored;
       if (event is KeyDownEvent) {
-        node.hasPrimaryFocus
-            ? openMenu(_ids[at])
-            : _menu.currentState!.openUnder(
-                widget.menu!(at),
-                FocusManager.instance.primaryFocus?.rect,
-              );
+        if (node.hasPrimaryFocus) {
+          openMenu(_ids[at]);
+        } else if (widget.menu!(at) case final items?) {
+          _menu.currentState!.openUnder(
+            items,
+            FocusManager.instance.primaryFocus?.rect,
+          );
+        }
       }
       return KeyEventResult.handled;
     }
@@ -182,6 +188,7 @@ class IdRowsState extends State<IdRows> {
       _ => null,
     };
     if (to != null) {
+      widget.onStep?.call();
       goTo(_ids[to.clamp(0, last)]);
       return KeyEventResult.handled;
     }
@@ -309,19 +316,26 @@ class IdRowsState extends State<IdRows> {
   void _noteRows() {
     final ids = widget.ids;
     if (_heights != null && listEquals(ids, _ids)) return;
-    final places = {for (final (index, id) in ids.indexed) id: index};
-    assert(places.length == ids.length, 'two rows have one id');
-    final (idsWere, placesWere, heightsWere) = (_ids, _places, _heights);
+    assert({...ids}.length == ids.length, 'two rows have one id');
+    final (idsWere, heightsWere) = (_ids, _heights);
     _ids = ids;
-    _places = places;
+    _places = _Places(ids);
     if (heightsWere == null) {
       _heights = RowHeights(ids.length, widget.leastRow);
       return;
     }
+    // Only rows that were laid out are looked for: a map of all would take longer to make than the rest of an opened folder.
+    final measured = {for (final at in heightsWere.measured) idsWere[at]};
+    for (final (index, id) in ids.indexed) {
+      if (measured.remove(id)) _places.note(id, index);
+    }
+    for (final gone in measured) {
+      _places.note(gone, -1);
+    }
     final heights = _heights = RowHeights.moved(
       heightsWere,
       ids.length,
-      (index) => placesWere[ids[index]],
+      (was) => _places[idsWere[was]],
     );
     if (!_scroll.hasClients || !_scroll.position.hasPixels) return;
     final position = _scroll.position;
@@ -338,8 +352,8 @@ class IdRowsState extends State<IdRows> {
     // The rows in view that the next one still follows.
     final kept = [
       for (var at = first; at < last; at++)
-        if (places[idsWere[at]] case final now?
-            when places[idsWere[at + 1]] == now + 1)
+        if (_places[idsWere[at]] case final now?
+            when _places[idsWere[at + 1]] == now + 1)
           (at, now),
     ];
     if (kept.isEmpty || kept.length * 2 < last - first) return;
@@ -418,6 +432,7 @@ class IdRowsState extends State<IdRows> {
 
   Widget _keyed(int index) {
     final id = _ids[index];
+    _places.note(id, index);
     return _IdRow(
       key: ValueKey(id),
       marks: _marks,
@@ -444,6 +459,24 @@ class IdRowsState extends State<IdRows> {
         );
       },
     );
+  }
+}
+
+/// Where the rows of [_ids] are.
+class _Places {
+  _Places(this._ids);
+
+  final List<String> _ids;
+
+  /// Those that were asked for; -1 for one that is not there.
+  final _known = <String, int>{};
+
+  void note(String id, int index) => _known[id] = index;
+
+  int? operator [](String? id) {
+    if (id == null) return null;
+    final index = _known[id] ??= _ids.indexOf(id);
+    return index < 0 ? null : index;
   }
 }
 

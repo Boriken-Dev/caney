@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/rendering.dart'
+    show CustomSemanticsAction, SelectedContent;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,9 @@ class TreeController extends ChangeNotifier {
   final Map<String, bool> _turned;
   (String, Set<String>)? _shown;
 
+  /// What is to be asked for again; null for all that was.
+  final _again = <String?>[];
+
   /// What was opened (true) and what was closed (false); any other item is as [ItemTree.startsOpen] says. To be kept and
   /// given back to the constructor.
   Map<String, bool> get turned => Map.unmodifiable(_turned);
@@ -28,17 +32,25 @@ class TreeController extends ChangeNotifier {
   void open(String id) => _turn([id], true);
   void close(String id) => _turn([id], false);
 
-  void _turn(Iterable<String> ids, bool open) {
+  bool _turn(Iterable<String> ids, bool open) {
     var changed = false;
     for (final id in ids) {
       changed = _turned[id] != open || changed;
       _turned[id] = open;
     }
     if (changed) notifyListeners();
+    return changed;
+  }
+
+  /// Asks [ItemTree.load] again for what is in the item [id], or in all that were asked; what shows stays until the answer.
+  void reload([String? id]) {
+    _again.add(id);
+    notifyListeners();
   }
 
   /// Opens what the item [id] is in, scrolls it into view and puts the keyboard's place there, without the focus. [within]:
-  /// the ids of what it is in, which spares the tree from looking for it.
+  /// the ids of what it is in, needed where some of it is still to be asked for: the item is shown once it came, unless
+  /// the person goes elsewhere before.
   void show(String id, {Iterable<String> within = const []}) {
     _shown = (id, {...within});
     notifyListeners();
@@ -79,8 +91,12 @@ class ItemTree<T> extends StatefulWidget {
     this.label,
     this.selected,
     this.onSelect,
+    this.onOpen,
     this.controller,
     this.startsOpen,
+    this.load,
+    this.filter = '',
+    this.searched,
     this.menu,
     this.drag,
     this.selectableText = false,
@@ -93,9 +109,13 @@ class ItemTree<T> extends StatefulWidget {
 
   final List<T> roots;
 
-  /// What is in an item; with nothing in it the item has no arrow. Asked for each row that shows, whenever the tree is
-  /// built, so keep the lists.
-  final List<T> Function(T item) children;
+  /// What is in an item; with nothing in it the item has no arrow, and with null it is not known yet: [load] is asked as
+  /// it opens. Called for each row that shows, whenever the tree is built, so keep the lists.
+  final List<T>? Function(T item) children;
+
+  /// Brings what is in an item whose [children] are null. The tree keeps the answer, and shows that it is on its way, that
+  /// it is empty, or why it failed with a way to try again. An answer for an item closed meanwhile is dropped.
+  final Future<List<T>> Function(T item)? load;
 
   /// What an item is known by when the data is read again; no two in the tree have the same.
   final String Function(T item) itemId;
@@ -114,11 +134,22 @@ class ItemTree<T> extends StatefulWidget {
   /// An item was pressed, or Enter or Space on it. With none, a press opens and closes.
   final ValueChanged<T>? onSelect;
 
+  /// An item was pressed twice, or Enter pressed on the one that is [selected]. The first press chooses it at once. Only
+  /// together with [onSelect].
+  final ValueChanged<T>? onOpen;
+
   /// To open, close and show items from outside; the tree has one of its own without.
   final TreeController? controller;
 
   /// Whether an item is open until the person or [controller] turns it.
   final bool Function(T item)? startsOpen;
+
+  /// Words of which an item has all, or something in it has; those show with what they are in, open. An item that has them
+  /// shows all that is in it. What the person had open is back when this is empty again.
+  final String filter;
+
+  /// What [filter] looks in; the [name] without.
+  final String Function(T item)? searched;
 
   /// The menu of an item: by the right button, a held finger, and the menu key and Shift+F10 at its row.
   final FutureOr<List<ShellMenuItem>> Function(T item)? menu;
@@ -139,27 +170,69 @@ class ItemTree<T> extends StatefulWidget {
   State<ItemTree<T>> createState() => _ItemTreeState<T>();
 }
 
+/// A row that is no item: what became of an answer, or of the filter.
+enum _Note { loading, failed, empty, noMatch, partly }
+
 /// A row that shows.
 class _Shown<T> {
-  const _Shown(
-    this.item,
-    this.id, {
+  _Shown(this.item, this.id, {required this.parent, required this.level})
+    : note = null,
+      reason = null;
+
+  /// A row that says [note] of [item], in whose place it stands.
+  _Shown.note(
+    _Note this.note,
+    this.item, {
+    required String of,
     required this.parent,
     required this.level,
-    required this.place,
-    required this.count,
-    required this.open,
-  });
+    this.reason,
+  }) : id = '$of\u0000';
 
-  final T item;
+  /// Null for a note on the whole tree.
+  final T? item;
   final String id;
+  final _Note? note;
+
+  /// Why it failed.
+  final Object? reason;
 
   /// The index of the row it is in.
   final int? parent;
-  final int level, place, count;
+  final int level;
+  int place = 1, count = 1;
 
   /// Null where nothing is in it.
-  final bool? open;
+  bool? open;
+}
+
+/// What keeps a walk through the items from going on for ever.
+class _Walk {
+  static const _most = 500;
+
+  /// Of a debug build alone: a set of all ids takes longer to fill than the rest of a walk.
+  final _ids = <String>{};
+  bool _over = false;
+
+  /// Notes the id of an item that is reached.
+  void at(String id) {
+    assert(
+      _ids.add(id),
+      'Two items of an ItemTree have the id "$id". Each needs one of its own; an item that is in itself, as a link to what '
+      'holds it, is to have no children.',
+    );
+  }
+
+  bool goesInto(String id, int level) {
+    if (_over) return false;
+    if (level < _most) return true;
+    assert(
+      false,
+      'An ItemTree goes on for more than $_most levels, at "$id". Do the children lead back to what they are in, as a link does?',
+    );
+    _over = true;
+    return false;
+  }
 }
 
 class _ItemTreeState<T> extends State<ItemTree<T>> {
@@ -174,6 +247,28 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
 
   /// The rows whose text can be selected, for a copy of several to have a line for each.
   final _lines = <_LineText>{};
+
+  /// What [ItemTree.load] gave, what it is asked for now and why it failed, by the ids of the items.
+  final _given = <String, List<T>>{};
+  final _asked = <String, Object>{};
+  final _failed = <String, Object>{};
+
+  /// Those of [_given] that are to be asked for again.
+  final _stale = <String>{};
+
+  /// The items to ask for after this frame.
+  final _wanted = <String, T>{};
+
+  /// Whether a filter is there, and what the person turned meanwhile.
+  bool _filters = false;
+  final _turnedMeanwhile = <String, bool>{};
+
+  /// The item [TreeController.show] named, until it has a row.
+  String? _seeking;
+
+  /// The row pressed a moment ago: another press on it opens.
+  String? _pressed;
+  Timer? _pressing;
 
   String _typed = '';
   Timer? _typing;
@@ -193,6 +288,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
   @override
   void didUpdateWidget(ItemTree<T> old) {
     super.didUpdateWidget(old);
+    if (widget.filter != old.filter) _turnedMeanwhile.clear();
     if (widget.controller == old.controller) return;
     _open.removeListener(_turned);
     if (widget.controller != null) {
@@ -209,115 +305,272 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     _own?.dispose();
     _region.dispose();
     _typing?.cancel();
+    _pressing?.cancel();
     super.dispose();
   }
 
-  void _turned() => setState(() {});
-
-  bool _isOpen(T item, String id) =>
-      _open._turned[id] ?? widget.startsOpen?.call(item) ?? false;
-
-  List<_Shown<T>> _read() {
-    final rows = <_Shown<T>>[];
-    void add(List<T> items, int? parent, int level) {
-      for (final (index, item) in items.indexed) {
-        final id = widget.itemId(item);
-        final inside = widget.children(item);
-        final open = inside.isEmpty ? null : _isOpen(item, id);
-        final at = rows.length;
-        rows.add(
-          _Shown(
-            item,
-            id,
-            parent: parent,
-            level: level,
-            place: index + 1,
-            count: items.length,
-            open: open,
-          ),
-        );
-        if (open ?? false) add(inside, at, level + 1);
+  void _turned() {
+    for (final each in _open._again) {
+      for (final id
+          in each == null ? {..._given.keys, ..._failed.keys} : {each}) {
+        _failed.remove(id);
+        _asked.remove(id);
+        _stale.add(id);
       }
     }
+    _open._again.clear();
+    setState(() {});
+  }
 
-    add(widget.roots, null, 1);
+  /// What is known to be in an item; null while nothing is.
+  List<T>? _inside(T item, String id) => widget.children(item) ?? _given[id];
+
+  /// The rows that show. Each item that is looked at gives its children and the text for the filter once, and its id once if
+  /// it shows.
+  List<_Shown<T>> _read() {
+    final words = widget.filter.toLowerCase().split(RegExp(r'\s+'))
+      ..removeWhere((word) => word.isEmpty);
+    final filters = _filters = words.isNotEmpty;
+    final searched = widget.searched ?? widget.name;
+    final rows = <_Shown<T>>[];
+    final asked = <String>{};
+    final walk = _Walk();
+    var partly = false;
+
+    /// Adds those of [items] that the filter lets show, [all] of them in an item that matches; whether there are any.
+    bool add(List<T> items, int? parent, int level, {required bool all}) {
+      final beside = <_Shown<T>>[];
+      for (final item in items) {
+        final own = widget.children(item);
+        final leaf = own != null && own.isEmpty;
+        final text = all ? '' : searched(item).toLowerCase();
+        final found = all || words.every(text.contains);
+        if (leaf && !found) continue;
+        final id = widget.itemId(item);
+        walk.at(id);
+        final inside = own ?? _given[id];
+        final at = rows.length;
+        final row = _Shown(item, id, parent: parent, level: level);
+        rows.add(row);
+        final goesOn = inside != null && inside.isNotEmpty;
+        if (filters) {
+          partly = partly || inside == null;
+          final under =
+              goesOn &&
+              walk.goesInto(id, level) &&
+              add(inside, at, level + 1, all: found);
+          if (!found && !under) {
+            rows.length = at;
+            continue;
+          }
+        }
+        beside.add(row);
+        if (leaf) continue;
+        final open = row.open = filters
+            ? _turnedMeanwhile[id] ?? goesOn
+            : _open._turned[id] ?? widget.startsOpen?.call(item) ?? false;
+        if (!open) {
+          rows.length = at + 1;
+          continue;
+        }
+        if (own == null) {
+          asked.add(id);
+          if (!_asked.containsKey(id) &&
+              !_failed.containsKey(id) &&
+              (inside == null || _stale.contains(id))) {
+            _wanted[id] = item;
+          }
+        }
+        final note = _failed.containsKey(id)
+            ? _Note.failed
+            : inside == null
+            ? _Note.loading
+            : inside.isEmpty
+            ? _Note.empty
+            : null;
+        if (note != null) {
+          rows.add(
+            _Shown.note(
+              note,
+              item,
+              of: id,
+              parent: at,
+              level: level + 1,
+              reason: _failed[id],
+            ),
+          );
+        } else if (!filters && walk.goesInto(id, level)) {
+          add(inside!, at, level + 1, all: true);
+        }
+      }
+      for (final (index, row) in beside.indexed) {
+        row
+          ..place = index + 1
+          ..count = beside.length;
+      }
+      return beside.isNotEmpty;
+    }
+
+    final any = add(widget.roots, null, 1, all: !filters);
+    // An answer to what is closed or gone is not waited for, and what failed is asked again as it opens.
+    _asked.removeWhere((id, _) => !asked.contains(id));
+    _failed.removeWhere((id, _) => !asked.contains(id));
+    void say(_Note note) => rows.add(
+      _Shown.note(note, null, of: note.name, parent: null, level: 1),
+    );
+    if (filters && !any && widget.roots.isNotEmpty) say(_Note.noMatch);
+    if (partly) say(_Note.partly);
     return rows;
   }
 
+  Future<void> _ask(String id, T item) async {
+    assert(widget.load != null, 'children gave null, and there is no load');
+    final asked = _asked[id] = Object();
+    List<T>? inside;
+    Object? failed;
+    try {
+      inside = await widget.load!(item);
+    } catch (error) {
+      failed = error;
+    }
+    if (!mounted || _asked[id] != asked) return;
+    setState(() {
+      _asked.remove(id);
+      _stale.remove(id);
+      if (inside != null) {
+        _given[id] = inside;
+      } else {
+        _given.remove(id);
+        _failed[id] = failed!;
+      }
+    });
+  }
+
+  void _askAgain(String id) => setState(() => _failed.remove(id));
+
   /// The ids of what the item [id] is in; null where it is not in the tree.
   Set<String>? _within(String id) {
-    bool look(List<T> items, List<String> within) {
+    final walk = _Walk();
+    final within = <String>[];
+    bool look(List<T> items) {
       for (final item in items) {
         final each = widget.itemId(item);
         if (each == id) return true;
+        walk.at(each);
+        if (!walk.goesInto(each, within.length + 1)) continue;
         within.add(each);
-        if (look(widget.children(item), within)) return true;
+        if (look(_inside(item, each) ?? const [])) return true;
         within.removeLast();
       }
       return false;
     }
 
-    final within = <String>[];
-    return look(widget.roots, within) ? within.toSet() : null;
+    return look(widget.roots) ? within.toSet() : null;
   }
 
-  /// Goes to what [TreeController.show] named: after a frame, for what it opens is told to the controller's listeners.
-  void _goToShown(Duration _) {
-    final wanted = _open._shown;
-    if (!mounted || wanted == null) return;
-    _open._shown = null;
-    final (id, given) = wanted;
-    final within = given.isEmpty ? _within(id) : given;
-    if (within == null) return;
-    _open._turn(within, true);
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        if (mounted && _shown.any((row) => row.id == id)) {
-          _rows.currentState?.goTo(id);
-        }
-      })
-      ..ensureVisualUpdate();
+  /// Asks for what opened, and goes to what [TreeController.show] named: after the frame, for both tell the app something.
+  void _afterFrame(Duration _) {
+    if (!mounted) return;
+    final wanted = {..._wanted};
+    _wanted.clear();
+    wanted.forEach((id, item) => unawaited(_ask(id, item)));
+    if (_open._shown case (final id, final given)) {
+      _open._shown = null;
+      final within = given.isEmpty ? _within(id) : given;
+      _seeking = within == null ? null : id;
+      if (within != null && _open._turn(within, true)) return;
+    }
+    final id = _seeking;
+    if (id == null) return;
+    if (_shown.any((row) => row.id == id)) {
+      _seeking = null;
+      _rows.currentState?.goTo(id);
+    } else if (_asked.isEmpty) {
+      _seeking = null;
+    }
   }
 
-  /// The row the keyboard goes to when the one of [gone] is there no more: the nearest that it was in.
+  /// The row the keyboard goes to when the one of [gone] is there no more: the one that has its place beside the others, or
+  /// what it was in when nothing shows there.
   String? _instead(String gone) {
-    final now = {for (final row in _shown) row.id};
-    int? at = _before.indexWhere((row) => row.id == gone);
-    while (at != null && at >= 0) {
-      if (now.contains(_before[at].id)) return _before[at].id;
-      at = _before[at].parent;
+    var row = _before.where((row) => row.id == gone).firstOrNull;
+    while (row != null) {
+      final up = row.parent == null ? null : _before[row.parent!];
+      final at = up == null
+          ? null
+          : _shown.indexWhere((row) => row.id == up.id);
+      if (at == null || at >= 0) {
+        final beside = _shown.where((each) => each.parent == at).toList();
+        return beside.isEmpty
+            ? up?.id
+            : beside[math.min(row.place, beside.length) - 1].id;
+      }
+      row = up;
     }
     return null;
   }
 
-  void _turn(_Shown<T> row) {
-    if (row.open case final open?) _open._turn([row.id], !open);
+  void _turn(Iterable<String> ids, {required bool open}) {
+    _seeking = null;
+    if (_filters) {
+      setState(() => _turnedMeanwhile.addAll({for (final id in ids) id: open}));
+    } else {
+      _open._turn(ids, open);
+    }
   }
+
+  void _turnRow(_Shown<T> row) {
+    if (row.open case final open?) _turn([row.id], open: !open);
+  }
+
+  bool _opens(_Shown<T> row) =>
+      widget.onOpen != null && widget.onSelect != null && row.note == null;
 
   void _press(_Shown<T> row) {
     _rows.currentState!.takeKeyboard(row.id);
+    final again = _pressed == row.id;
+    _pressing?.cancel();
+    _pressed = null;
+    if (again && _opens(row)) return widget.onOpen!(row.item as T);
+    if (_opens(row)) {
+      _pressed = row.id;
+      _pressing = Timer(kDoubleTapTimeout, () => _pressed = null);
+    }
     _choose(row);
   }
 
-  void _choose(_Shown<T> row) =>
-      widget.onSelect == null ? _turn(row) : widget.onSelect!(row.item);
+  void _choose(_Shown<T> row) {
+    _seeking = null;
+    if (row.note != null) {
+      if (row.note == _Note.failed) _askAgain(_shown[row.parent!].id);
+    } else if (widget.onSelect case final select?) {
+      select(row.item as T);
+    } else {
+      _turnRow(row);
+    }
+  }
 
   KeyEventResult _key(KeyEvent event, int at) {
     final row = _shown[at];
+    _seeking = null;
     void goTo(int index) => _rows.currentState!.goTo(_shown[index].id);
     final ltr = Directionality.of(context) == TextDirection.ltr;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
         if ((event.logicalKey == LogicalKeyboardKey.arrowRight) == ltr) {
-          if (row.open case final open?) open ? goTo(at + 1) : _turn(row);
+          if (row.open case final open?) open ? goTo(at + 1) : _turnRow(row);
         } else if (row.open ?? false) {
-          _turn(row);
+          _turnRow(row);
         } else if (row.parent case final parent?) {
           goTo(parent);
         }
         return KeyEventResult.handled;
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is KeyDownEvent) _choose(row);
+        if (event is KeyDownEvent) {
+          _opens(row) && widget.selected == row.id
+              ? widget.onOpen!(row.item as T)
+              : _choose(row);
+        }
         return KeyEventResult.handled;
       case LogicalKeyboardKey.space when _typed.isEmpty:
         if (event is KeyDownEvent) _choose(row);
@@ -328,10 +581,10 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
       return KeyEventResult.ignored;
     }
     if (character == '*') {
-      _open._turn([
+      _turn([
         for (final each in _shown)
           if (each.parent == row.parent && each.open == false) each.id,
-      ], true);
+      ], open: true);
     } else {
       _type(character.toLowerCase(), at);
     }
@@ -347,7 +600,8 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     final sought = same ? character : _typed;
     for (var step = same ? 1 : 0; step <= _shown.length; step++) {
       final row = _shown[(at + step) % _shown.length];
-      if (widget.name(row.item).toLowerCase().startsWith(sought)) {
+      if (row.note != null) continue;
+      if (widget.name(row.item as T).toLowerCase().startsWith(sought)) {
         return _rows.currentState!.goTo(row.id);
       }
     }
@@ -355,11 +609,11 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
 
   @override
   Widget build(BuildContext context) {
-    if (_open._shown != null) {
-      WidgetsBinding.instance.addPostFrameCallback(_goToShown);
-    }
     _before = _shown;
     _shown = _read();
+    if (_wanted.isNotEmpty || _open._shown != null || _seeking != null) {
+      WidgetsBinding.instance.addPostFrameCallback(_afterFrame);
+    }
     if (_shown.isEmpty) return const SizedBox();
     final dense = compactnessOf(context) > .5;
     final rows = LayoutBuilder(
@@ -373,13 +627,15 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
         label: widget.label,
         instead: _instead,
         onKey: _key,
+        onStep: () => _seeking = null,
         menu: widget.menu == null
             ? null
             : (index) {
-                final item = _shown[index].item;
-                return () => widget.menu!(item);
+                final row = _shown[index];
+                if (row.note != null) return null;
+                return () => widget.menu!(row.item as T);
               },
-        row: (context, index, {required focused}) => _item(
+        row: (context, index, {required focused}) => _row(
           context,
           _shown[index],
           focused: focused,
@@ -392,21 +648,111 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     return SelectionArea(focusNode: _region, child: rows);
   }
 
-  Widget _item(
+  Widget _row(
     BuildContext context,
     _Shown<T> row, {
     required bool focused,
     required bool dense,
     required double most,
   }) {
-    final look = LookTokens.of(context);
-    final item = row.item;
-    final name = widget.name(item);
-    final given = widget.row?.call(context, item) ?? const TreeRow();
     final selected = widget.selected == row.id;
     final ring =
         focused &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final around = EdgeInsetsDirectional.only(
+      // Deep items keep two thirds of the width for what they show.
+      start: 4 + math.min((row.level - 1) * 16, most),
+      end: dense ? 8 : 12,
+    );
+    return Semantics(
+      role: SemanticsRole.listItem,
+      container: true,
+      explicitChildNodes: true,
+      child: Material(
+        color: selected ? ShellLook.of(context).selected : Colors.transparent,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: ring
+                ? Border.all(color: LookTokens.of(context).accent, width: 2)
+                : null,
+          ),
+          child: row.note == null
+              ? _item(context, row, around, focused: focused, dense: dense)
+              : _says(context, row, around, focused: focused, dense: dense),
+        ),
+      ),
+    );
+  }
+
+  Widget _says(
+    BuildContext context,
+    _Shown<T> row,
+    EdgeInsetsGeometry around, {
+    required bool focused,
+    required bool dense,
+  }) {
+    final look = LookTokens.of(context);
+    final words = ShellWords.of(context);
+    final said = switch (row.note!) {
+      _Note.loading => words.menuLoading,
+      _Note.empty => words.menuEmpty,
+      _Note.failed => words.treeFailed(row.reason!),
+      _Note.noMatch => words.treeNoMatch,
+      _Note.partly => words.treePartly,
+    };
+    final failed = row.note == _Note.failed;
+    return GestureDetector(
+      onTap: () => _press(row),
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      child: Padding(
+        padding: around,
+        child: Row(
+          children: [
+            SizedBox(width: _arrowSide(dense)),
+            Expanded(
+              child: Semantics(
+                container: true,
+                excludeSemantics: true,
+                liveRegion: true,
+                label: said,
+                focusable: true,
+                focused: focused,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: dense ? 5 : 10),
+                  child: Text(
+                    said,
+                    style: TextStyle(color: failed ? look.danger : look.muted),
+                  ),
+                ),
+              ),
+            ),
+            if (failed)
+              ToolButton(
+                icon: Icons.refresh,
+                tooltip: words.treeAgain,
+                onPressed: () => _press(row),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static double _arrowSide(bool dense) => dense ? 24 : 44;
+
+  Widget _item(
+    BuildContext context,
+    _Shown<T> row,
+    EdgeInsetsGeometry around, {
+    required bool focused,
+    required bool dense,
+  }) {
+    final item = row.item as T;
+    final name = widget.name(item);
+    final given = widget.row?.call(context, item) ?? const TreeRow();
+    final selected = widget.selected == row.id;
     final line = SideLine(
       leading: given.leading,
       title: given.title ?? Text(name),
@@ -418,11 +764,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
       canRequestFocus: false,
       excludeFromSemantics: true,
       child: Padding(
-        padding: EdgeInsetsDirectional.only(
-          // Deep items keep two thirds of the width for what they show.
-          start: 4 + math.min((row.level - 1) * 16, most),
-          end: dense ? 8 : 12,
-        ),
+        padding: around,
         child: Row(
           children: [
             _arrow(context, row, name, dense: dense),
@@ -442,12 +784,18 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
                 focusable: true,
                 focused: focused,
                 onTap: () => _press(row),
-                customSemanticsActions: widget.menu == null
-                    ? null
-                    : menuAction(
-                        context,
-                        () => _rows.currentState!.openMenu(row.id),
-                      ),
+                customSemanticsActions: {
+                  if (_opens(row))
+                    CustomSemanticsAction(
+                      label: ShellWords.of(context).treeOpen,
+                    ): () =>
+                        widget.onOpen!(item),
+                  if (widget.menu != null)
+                    ...menuAction(
+                      context,
+                      () => _rows.currentState!.openMenu(row.id),
+                    ),
+                },
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: dense ? 5 : 10),
                   child: widget.selectableText
@@ -474,21 +822,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
         child: content,
       );
     }
-    return Semantics(
-      role: SemanticsRole.listItem,
-      container: true,
-      explicitChildNodes: true,
-      child: Material(
-        color: selected ? ShellLook.of(context).selected : Colors.transparent,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            border: ring ? Border.all(color: look.accent, width: 2) : null,
-          ),
-          child: content,
-        ),
-      ),
-    );
+    return content;
   }
 
   Widget _arrow(
@@ -497,12 +831,12 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     String name, {
     required bool dense,
   }) {
-    final size = dense ? 24.0 : 44.0;
+    final size = _arrowSide(dense);
     final open = row.open;
     if (open == null) return SizedBox(width: size);
     void turn() {
       _rows.currentState!.takeKeyboard(row.id);
-      _turn(row);
+      _turnRow(row);
     }
 
     return Semantics(
