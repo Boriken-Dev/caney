@@ -1,6 +1,11 @@
 // Golden scenes of the frame with every slot filled, at 390, 700, 1000 and 1400 wide, light and dark. Text is drawn in the test font
 // (Ahem), so the pictures show layout and colour, not letterforms. Regenerate with
 // `flutter test test/shell/frame_golden_test.dart --update-goldens`.
+//
+// On Windows, where the pictures were drawn: Linux and macOS round the edges of the test font's letters otherwise.
+@TestOn('windows')
+library;
+
 import 'package:caney/caney.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -10,6 +10,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:caney/caney.dart';
 import 'package:caney/src/windows/place_fit.dart';
 import 'package:caney/src/windows/place_system.dart';
+import 'package:caney/src/windows/platform_io.dart' show opensBesideStockView;
 import 'package:caney/src/windows/seam.dart';
 import 'package:caney/src/windows/win32_places.dart';
 import 'package:caney/src/windows/window_places.dart';
@@ -608,43 +609,48 @@ void main() {
           builder: (_) => const SizedBox(),
         );
 
-    testWidgets('a window opened again has the size it was left in, each kind '
-        'its own', (tester) async {
-      final store = _Store();
-      Future<AppWindows> start() async {
-        late AppWindows windows;
-        await tester.pumpWidget(
-          KeyedSubtree(
-            key: UniqueKey(),
-            child: WindowsHost.wrap(
-              Builder(
-                builder: (context) {
-                  windows = AppWindows.of(context);
-                  return const SizedBox();
-                },
+    testWidgets(
+      'a window opened again has the size it was left in, each kind '
+      'its own',
+      (tester) async {
+        final store = _Store();
+        Future<AppWindows> start() async {
+          late AppWindows windows;
+          await tester.pumpWidget(
+            KeyedSubtree(
+              key: UniqueKey(),
+              child: WindowsHost.wrap(
+                Builder(
+                  builder: (context) {
+                    windows = AppWindows.of(context);
+                    return const SizedBox();
+                  },
+                ),
+                places: WindowPlaces(store),
               ),
-              places: WindowPlaces(store),
             ),
-          ),
-        );
-        return windows;
-      }
+          );
+          return windows;
+        }
 
-      final windows = FlutterWindows(WindowPlaces(store));
-      await tester.pumpWidget(windows.host(const SizedBox()));
-      final window = windows.open(request('run'))!;
-      window.setSize(const Size(640, 480));
-      windows.open(request('chat'))!.close();
-      window.close();
-      await tester.pump();
-      expect(store.of('run')!['size'], [640, 480]);
-      expect(store.of('chat'), isNull);
-      windows.dispose();
+        final windows = FlutterWindows(WindowPlaces(store));
+        await tester.pumpWidget(windows.host(const SizedBox()));
+        final window = windows.open(request('run'))!;
+        window.setSize(const Size(640, 480));
+        windows.open(request('chat'))!.close();
+        window.close();
+        await tester.pump();
+        expect(store.of('run')!['size'], [640, 480]);
+        expect(store.of('chat'), isNull);
+        windows.dispose();
 
-      final again = await start();
-      expect(again.open(request('run'))!.size, const Size(640, 480));
-      expect(again.open(request('chat'))!.size, const Size(400, 300));
-    });
+        final again = await start();
+        expect(again.open(request('run'))!.size, const Size(640, 480));
+        expect(again.open(request('chat'))!.size, const Size(400, 300));
+      },
+      // No window opens beside a stock view there.
+      skip: !opensBesideStockView(Platform.operatingSystem),
+    );
 
     testWidgets('a main window made in Dart is kept before its closing ends '
         'the app', (tester) async {

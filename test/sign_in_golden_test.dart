@@ -1,4 +1,9 @@
 // Golden scenes of the sign-in screen. Text is drawn in the test font (Ahem), so the pictures show layout, colour and contrast, not letterforms.
+//
+// On Windows, where the pictures were drawn: Linux and macOS round the edges of the test font's letters otherwise.
+@TestOn('windows')
+library;
+
 import 'package:caney/caney.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

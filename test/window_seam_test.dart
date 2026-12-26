@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:caney/caney.dart';
+import 'package:caney/src/windows/platform_io.dart' show opensBesideStockView;
 import 'package:caney/src/windows/seam.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -205,6 +206,8 @@ void main() {
           reason: 'the host closed the windows it made',
         );
       },
+      // No window opens beside a stock view there.
+      skip: !opensBesideStockView(Platform.operatingSystem),
     );
 
     testWidgets('a windows object the app gives is left to the app', (

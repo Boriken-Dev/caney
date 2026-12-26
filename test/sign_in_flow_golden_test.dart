@@ -1,4 +1,9 @@
 // Golden scenes of the flow's panels. Text is drawn in the test font (Ahem), so the pictures show layout and colour.
+//
+// On Windows, where the pictures were drawn: Linux and macOS round the edges of the test font's letters otherwise.
+@TestOn('windows')
+library;
+
 import 'dart:async';
 
 import 'package:caney/caney.dart';
