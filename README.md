@@ -58,6 +58,7 @@ dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app
 
 With the `dart` of a Flutter as new as the one below, and nothing else installed. The app has a list with its detail, settings, a command palette,
 addresses, light and dark looks, a sign-in to fill in and a passing test, in a few short files to change and delete from.
+With `--forms` its settings are drawn from a schema by [guatiao](https://github.com/Boriken-Dev/guatiao); that app is built with Rust and has no web.
 `tool/new_app/AGENTS.md` has the options. An app that is there already adds caney as below.
 
 ## Installation

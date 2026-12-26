@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
   looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. Two tabs of its page follow each other's settings. It writes over nothing.
+- `create --forms`: the new app's settings drawn from a JSON Schema by guatiao, checked and kept. Building that app needs Rust, and it has no web.
 - `tool/gallery`: an app that shows every widget with the code that makes it, and the pictures of the README drawn by one command.
 - `tool/benchmark/shell.dart`: counts builds and times frames of a shell with a long list.
 - `ShellRoutes`: the section and the item of a shell in the address, over `MaterialApp.router`.
