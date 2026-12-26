@@ -53,6 +53,19 @@ void main() {
   // It sleeps: its timers stand still.
   void sleep(Duration time) => clock = clock.add(time);
 
+  group('a TestPersonHere made in setUp', () {
+    late TestPersonHere person;
+    setUp(() => person = playPerson());
+
+    testWidgets('tells the test of a lock', (tester) async {
+      await tester.pumpWidget(watched());
+      await tester.pump();
+      person.tell(PersonEvent.locked);
+      await tester.pump();
+      expect(said, ['locked']);
+    });
+  });
+
   testWidgets(
     'away after the time without a touch, once, and back at a touch',
     (tester) async {

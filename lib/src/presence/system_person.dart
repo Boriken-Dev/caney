@@ -46,8 +46,9 @@ final class SystemPersonHere implements PersonHere {
   final PersonSystem system;
 
   final _listeners = <MultiStreamController<PersonEvent>>{};
-  // One after another: a stop waits for the start before it.
-  Future<void> _work = Future.value();
+  // One after another: a stop waits for the start before it. Made as it is first used: a widget test never runs what follows a future that
+  // was made in its `setUp`.
+  late Future<void> _work = Future.value();
   bool _listening = false;
   // What a stopped round still says is dropped.
   int _round = 0;
