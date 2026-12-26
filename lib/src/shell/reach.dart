@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What a person steers a screen with.
@@ -125,8 +126,19 @@ const _remote = <ShortcutActivator, Intent>{
 /// Whether what has the focus is to be marked: always where arrows are all there is, and otherwise while the
 /// person uses a keyboard.
 bool marksFocus(BuildContext context) =>
-    ShellReach.of(context).steering == Steering.arrows ||
+    byArrows(context) ||
     FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
+/// Whether arrows are all a person has here.
+bool byArrows(BuildContext context) =>
+    ShellReach.of(context).steering == Steering.arrows;
+
+/// Whether [key] presses what has the focus: Enter, or a remote's or a pad's own.
+bool isOk(LogicalKeyboardKey key) =>
+    key == LogicalKeyboardKey.enter ||
+    key == LogicalKeyboardKey.numpadEnter ||
+    key == LogicalKeyboardKey.select ||
+    key == LogicalKeyboardKey.gameButtonA;
 
 class _Reach extends InheritedWidget {
   const _Reach({required this.reach, required super.child});

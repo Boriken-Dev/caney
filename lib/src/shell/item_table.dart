@@ -174,11 +174,16 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       _toggle(widget.rowId(row));
       return KeyEventResult.handled;
     }
-    if ((event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter) &&
-        widget.onOpen != null) {
-      widget.onOpen!(row);
-      return KeyEventResult.handled;
+    if (isOk(event.logicalKey)) {
+      if (widget.onOpen case final open?) {
+        open(row);
+        return KeyEventResult.handled;
+      }
+      // A remote has no Space.
+      if (_selects && byArrows(context)) {
+        _toggle(widget.rowId(row));
+        return KeyEventResult.handled;
+      }
     }
     return KeyEventResult.ignored;
   }
@@ -571,9 +576,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     },
   );
 
-  // No Tab stop: Space on the row does the same.
+  // No Tab stop: Space on the row does the same. With arrows alone it is one of the row's controls.
   Widget _check(BuildContext context, T row, String id, bool selected) =>
       ExcludeFocusTraversal(
+        excluding: !byArrows(context),
         child: _checkbox(
           value: selected,
           semanticLabel: ShellWords.of(context)

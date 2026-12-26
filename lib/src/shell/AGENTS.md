@@ -56,6 +56,10 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
 - `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.
   `text` multiplies the size the person chose in the system.
 - `ring` is the width of the ring around what has the focus, in every piece. With `Steering.arrows` it is drawn whatever was used last: a remote is all there is.
+- With `Steering.arrows` the rows of `ItemTable` and `ItemTree` reach everything in them without Tab. The arrow to the row's end goes to its controls (a table's checkbox first) and along
+  them, in a tree after it opened the item; the one to its start comes back, in a tree then closes and goes to the parent. Up and down on a control go to the next row. OK (Enter, a remote's
+  `select`, a pad's A) opens or chooses, and selects where a table's rows only select. An arrow the rows have no use for (at the first and last row, at a row's start and end) is left
+  unhandled for what is around them; a held one is not, so it stops at the edge.
 
 ## Shell
 

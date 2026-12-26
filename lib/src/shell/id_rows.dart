@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../web/browser_menu.dart' show holdBrowserMenu;
 import 'far_rows.dart';
+import 'reach.dart';
 import 'tool_button.dart';
 
 /// The rows of a table or a tree, known by their ids: one Tab stop whose place, like the scroll's, stays with a row when the
@@ -168,13 +169,15 @@ class IdRowsState extends State<IdRows> {
       }
       return KeyEventResult.handled;
     }
-    // Any other key for a button or a field in a row is that one's.
-    if (event is KeyUpEvent || !node.hasPrimaryFocus || _ids.isEmpty) {
-      return KeyEventResult.ignored;
-    }
+    if (event is KeyUpEvent || _ids.isEmpty) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
     if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
       return KeyEventResult.ignored;
+    }
+    final arrows = widget.walks && byArrows(context);
+    if (!node.hasPrimaryFocus) {
+      // Any other key for a button or a field in a row is that one's.
+      return arrows ? _keyInside(event) : KeyEventResult.ignored;
     }
     final last = _ids.length - 1;
     final now = _cursorIndex();
@@ -188,12 +191,115 @@ class IdRowsState extends State<IdRows> {
       _ => null,
     };
     if (to != null) {
+      if (arrows && to != to.clamp(0, last) && _isArrow(event)) {
+        return _leave(event);
+      }
       widget.onStep?.call();
       goTo(_ids[to.clamp(0, last)]);
       return KeyEventResult.handled;
     }
     if (now < 0) return KeyEventResult.ignored;
-    return widget.onKey?.call(event, now) ?? KeyEventResult.ignored;
+    final done = widget.onKey?.call(event, now) ?? KeyEventResult.ignored;
+    if (!arrows || done != KeyEventResult.ignored) return done;
+    return switch (_along(event)) {
+      1 => switch (_controls()) {
+        final controls? => _toControl(event, controls.firstOrNull),
+        null => KeyEventResult.handled,
+      },
+      -1 => _leave(event),
+      _ => done,
+    };
+  }
+
+  /// What the rows have no use for comes up unhandled, for what is around them; a held arrow stops at the edge.
+  KeyEventResult _leave(KeyEvent event) =>
+      event is KeyRepeatEvent ? KeyEventResult.handled : KeyEventResult.ignored;
+
+  static bool _isArrow(KeyEvent event) =>
+      event.logicalKey == LogicalKeyboardKey.arrowDown ||
+      event.logicalKey == LogicalKeyboardKey.arrowUp;
+
+  /// 1 for the arrow to a row's end, -1 for the one to its start, 0 for another key.
+  int _along(KeyEvent event) {
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    return switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowRight => ltr ? 1 : -1,
+      LogicalKeyboardKey.arrowLeft => ltr ? -1 : 1,
+      _ => 0,
+    };
+  }
+
+  /// The controls in the keyboard's row, in the order they are read: line by line, and along each. One is in a line that is
+  /// beside the line's first. Null for a row that is not built yet.
+  List<FocusNode>? _controls() {
+    final row = _built[_cursor];
+    if (row == null) return null;
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    final found = [
+      for (final node in _focus.traversalDescendants)
+        if (node.context?.findAncestorStateOfType<_IdRowState>()?.context ==
+            row)
+          (node, node.rect),
+    ]..sort((a, b) => a.$2.top.compareTo(b.$2.top));
+    final lines = <List<(FocusNode, Rect)>>[];
+    for (final control in found) {
+      if (lines.isNotEmpty && control.$2.top < lines.last.first.$2.bottom) {
+        lines.last.add(control);
+      } else {
+        lines.add([control]);
+      }
+    }
+    return [
+      for (final line in lines)
+        for (final (node, _)
+            in line..sort((a, b) {
+              final along = a.$2.center.dx.compareTo(b.$2.center.dx);
+              return ltr ? along : -along;
+            }))
+          node,
+    ];
+  }
+
+  KeyEventResult _toControl(KeyEvent event, FocusNode? control) {
+    if (control == null) return _leave(event);
+    control.requestFocus();
+    control.context?.findRenderObject()?.showOnScreen();
+    return KeyEventResult.handled;
+  }
+
+  /// An arrow while a control in a row has the focus: along the controls and back to the row, or on to the next row. In a
+  /// field the arrows are the field's.
+  KeyEventResult _keyInside(KeyEvent event) {
+    final focused = FocusManager.instance.primaryFocus;
+    if (focused?.context?.findAncestorWidgetOfExactType<EditableText>() !=
+        null) {
+      return KeyEventResult.ignored;
+    }
+    final controls = _controls() ?? const [];
+    final at = controls.indexWhere((node) => node == focused);
+    // What a control opened, or rows within a row: not this one's.
+    if (at < 0) return KeyEventResult.ignored;
+    switch (_along(event)) {
+      case 1:
+        return _toControl(
+          event,
+          at + 1 < controls.length ? controls[at + 1] : null,
+        );
+      case -1 when at > 0:
+        return _toControl(event, controls[at - 1]);
+      case -1:
+        _focus.requestFocus();
+        return KeyEventResult.handled;
+    }
+    if (!_isArrow(event)) return KeyEventResult.ignored;
+    final to =
+        _cursorIndex() +
+        (event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1);
+    if (to < 0 || to >= _ids.length) return _leave(event);
+    widget.onStep?.call();
+    _focus.requestFocus();
+    goTo(_ids[to]);
+    return KeyEventResult.handled;
   }
 
   /// The row [id] where it is laid out in the list. One kept alive after it scrolled away is built, and is

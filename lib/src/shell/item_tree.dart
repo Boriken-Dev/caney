@@ -556,17 +556,22 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     _seeking = null;
     void goTo(int index) => _rows.currentState!.goTo(_shown[index].id);
     final ltr = Directionality.of(context) == TextDirection.ltr;
+    final arrows = byArrows(context);
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
         if ((event.logicalKey == LogicalKeyboardKey.arrowRight) == ltr) {
+          // Down goes into an open item: with arrows alone this one is for the row's buttons.
+          if (arrows && row.open != false) return KeyEventResult.ignored;
           if (row.open case final open?) open ? goTo(at + 1) : _turnRow(row);
         } else if (row.open ?? false) {
           _turnRow(row);
         } else if (row.parent case final parent?) {
           goTo(parent);
+        } else if (arrows) {
+          return KeyEventResult.ignored;
         }
         return KeyEventResult.handled;
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case final key when isOk(key):
         if (event is KeyDownEvent) {
           _opens(row) && widget.selected == row.id
               ? widget.onOpen!(row.item as T)
