@@ -18,7 +18,7 @@
 //    made to do ends as a SKIP with its reason, never as a pass.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
-import { networkInterfaces, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_DRIVER: driver = "cdp" } = process.env;
@@ -41,17 +41,13 @@ const handler = (request, response) => {
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
   response.end(body);
 };
-const servers = [];
-async function serve(host) {
-  const server = http.createServer(handler);
-  await new Promise((resolve) => server.listen(0, host, resolve));
-  servers.push(server);
-  return `http://${host}:${server.address().port}`;
-}
-const origin = await serve("127.0.0.1");
-// An address that is not loopback, so that the browser does not count the page as a secure context; only its own interface is served.
-const outside = Object.values(networkInterfaces()).flat().find((each) => each.family === "IPv4" && !each.internal)?.address;
-const insecureOrigin = outside ? await serve(outside) : null;
+const server = http.createServer(handler);
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+// The same server by a name that is not the computer's own to the browser, so that it does not count the page as a secure context. The browser
+// alone is told where the name leads: a server on another address would have Windows' firewall ask the person at the computer.
+const insecureName = "caney-page.test";
+const insecureOrigin = `http://${insecureName}:${server.address().port}`;
 
 const work = mkdtempSync(path.join(tmpdir(), "caney-notify-"));
 let chrome;
@@ -121,7 +117,8 @@ const SPY = `(() => {
 })();`;
 
 try {
-  chrome = await launch({ path: browser, profile: path.join(work, "profile") });
+  const name = driver === "bidi" ? { prefs: { "network.dns.localDomains": insecureName } } : { flags: [`--host-resolver-rules=MAP ${insecureName} 127.0.0.1`] };
+  chrome = await launch({ path: browser, profile: path.join(work, "profile"), ...name });
   const probe = await chrome.newPage();
   await probe.navigate(`${origin}/index.html`);
   const agent = await probe.run("navigator.userAgent");
@@ -401,10 +398,7 @@ try {
   });
 
   await check("a page that is not on https or localhost is unavailable, with its reason", async () => {
-    if (!insecureOrigin) throw new Skip("this machine has no address that is not loopback to serve the page from");
-    const page = await open({ at: insecureOrigin }).catch((error) => {
-      throw new Skip(`the browser would not load the page from ${insecureOrigin}: ${error.message.slice(0, 80)}`);
-    });
+    const page = await open({ at: insecureOrigin });
     expect(await page.run("window.isSecureContext") === false, "the page counts as a secure context");
     expect((await state(page)).leave === "unavailable", `leave ${(await state(page)).leave}`);
     await call(page, "show");
@@ -442,7 +436,7 @@ try {
 } finally {
   clearTimeout(watchdog);
   await chrome?.kill();
-  for (const server of servers) server.close();
+  server.close();
   await sleep(500);
   try {
     rmSync(work, { recursive: true, force: true });

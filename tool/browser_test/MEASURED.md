@@ -134,7 +134,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
   `silent`; shown only while the page is behind another tab and withdrawn when it is in front; an undocked window in front counts; the
   click; replacing and withdrawing; dispose; the permission changed in the settings while the page is open; a frame, a page that is not
-  secure (served on the machine's own address), no `Notification` and a throwing constructor. The click on a notice is an event the test
+  secure (served by a made-up name that only the test's browser knows), no `Notification` and a throwing constructor. The click on a notice is an event the test
   makes on the real object (a click on a toast needs the operating system), and so is the `close` of a replaced one; every other call
   is the page's own. A headless browser keeps a window it opened focused behind another tab, so that case ends the window by closing it.
   Not measured: what is drawn on a desktop (headless shows nothing), Safari, a browser on a phone, a real person's prompt.
