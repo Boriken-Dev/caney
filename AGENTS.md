@@ -19,6 +19,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `windows.dart` | `WindowsHost`, `AppWindows`, `WindowRequest`, `AppWindowHandle`, `MainWindow`, `WindowPlaces`, `WindowFullscreen`, `CloseGuard`, `pageRouteInformationProvider` | `lib/src/windows/AGENTS.md` |
 | `windows.dart` | `MainWindowHandle`, `MainClosing`, `quitApp`: an app that lives on with no window | `lib/src/windows/LIFE.md` |
 | `tray.dart` | `AppTray`, `TrayLook`, `TrayItem`: an icon in the tray with its menu | `lib/src/tray/AGENTS.md` |
+| `one_app.dart` | `OneApp`, `SecondStart`: one running app, and a second start's words handed over to it | `lib/src/one_app/AGENTS.md` |
 | `web.dart` | `servedBase`, `viewDocument`, `pageLink`, `browserLayoutStore`; how a browser page starts with windows (`caneyStart`) | `lib/src/windows/AGENTS.md`, "The web" |
 | (files copied to the app's `web/`) | the first paint, the splash, the engine's files, the content security policy: `dart run caney:web` | `tool/web/AGENTS.md` |
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
@@ -38,7 +39,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `playback.dart` | `PictureHost`, `PictureSurface`; `TexturePicture`, `ElementPicture`, `WidgetPicture` | `lib/src/playback/AGENTS.md` |
 | `terminal.dart`, not in `caney.dart` | `TerminalScreen`, `TerminalScreenView`, `TerminalLook`: a terminal, its keys, its clipboard and what a program may not do | `lib/src/terminal/AGENTS.md` |
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
-| `testing.dart` | for an app's own tests: `TestDesktopFiles`, `TestTray`, `addressRouteInformationProvider`, `checkContrast` | with the part each is for |
+| `testing.dart` | for an app's own tests: `TestDesktopFiles`, `TestTray`, `TestOneApp`, `addressRouteInformationProvider`, `checkContrast` | with the part each is for |
 
 Every widget with the code that makes it, and pictures of them: `tool/gallery/AGENTS.md`.
 

@@ -39,7 +39,8 @@ final class InstanceLink {
 sealed class HandOverResult {}                    // HandOverTaken(), HandOverRefused(why), HandOverWithdrawn(), HandOverUnknown()
 enum HandOverFate { taken, notTaken, forgotten }
 final class HandOverOffer { final String id, kind; final Uint8List what; final InstanceInfo from;
-  Future<bool> take(Future<void> Function() start); void refuse([String why = 'Not taken.']); }
+  Future<bool> take(Future<void> Function() start); void refuse([String why = 'Not taken.']);
+  Future<bool> get outcome; }                     // true as soon as it was taken for good; false: refused, withdrawn, or the link ended
 
 // each over one stream of an InstanceLink
 abstract final class CallStream { static Future<R> call<Q, R>(InstanceLink link, String protocol, Q request, {...}); static Future<void> serve<Q, R>(MuxStream stream, {...}); }

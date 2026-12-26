@@ -52,7 +52,7 @@ void main(List<String> args) => WindowsHost.run(
 - **A window kept as maximised** that starts with `startShown: false` is maximised once it is really on the screen, not while it is minimised.
 - **`lastWork` is done once, however the app is quit**: `quitApp()`, Cmd+Q, the Dock's Quit, the menu's, the closing of a main window that ends the app, `exitApplication(AppExitType.cancelable)`.
   Whichever comes first begins it, and the others join. In order: every `CloseGuard` is asked (a hidden window with a question is raised first, and is shown for it even where it cannot be
-  raised), then every `AppLifecycleListener.onExitRequested`; `lastWork` runs for as long as it needs; window places are written (2 seconds at most); a copied secret is cleared (1 second); the tray icon goes; the app exits.
+  raised), then every `AppLifecycleListener.onExitRequested`; `lastWork` runs for as long as it needs; window places are written (2 seconds at most); a copied secret is cleared (1 second); the tray icon goes, and a later start that is just being taken is told so (3 seconds at most); the app exits.
   - **One Quit asks each once, and a refusal by any of them holds**: nothing was done, the app goes on, and `quitApp` answers false. So it does where a question is open already. A call while one
     is under way gets its answer. An `onExitRequested` answers, and does not call `quitApp` itself: that is the same Quit, and its refusal would keep the app.
   - **What the person sees**: the windows stay as they are and take no input (the pointer, the keys, a screen reader's actions), so that nobody uses an app that is half ended, and go

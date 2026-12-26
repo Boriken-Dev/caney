@@ -22,6 +22,8 @@
 ///
 /// An icon in the tray: [AppTray], for an app that lives on with no window. See `tray.dart`.
 ///
+/// One running app: [OneApp] says whether this start is the first, and hands a second one over to it. See `one_app.dart`.
+///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
 /// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
@@ -45,6 +47,7 @@ export 'instance_link.dart';
 export 'links.dart';
 export 'look.dart';
 export 'notify.dart';
+export 'one_app.dart';
 export 'person_here.dart';
 export 'playback.dart';
 export 'plots.dart';

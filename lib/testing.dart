@@ -11,6 +11,7 @@ export 'src/files/test_files_io.dart'
     if (dart.library.js_interop) 'src/files/test_files_web.dart'
     show TestDesktopFiles;
 export 'src/input/test_input.dart' show TestInput;
+export 'src/one_app/test_one_app.dart' show TestOneApp;
 export 'src/presence/test_person_here.dart' show TestPersonHere;
 export 'src/tray/test_tray.dart' show TestTray, TestTrayMenu;
 export 'src/windows/page_address.dart'

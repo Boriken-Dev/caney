@@ -250,8 +250,8 @@ final class AppLife with WidgetsBindingObserver {
     _worked = false;
   }
 
-  /// The very last, for a second at most: the app ends after it.
-  Future<void> leave() => _all(leaving, const Duration(seconds: 1));
+  /// The very last, for 3 seconds at most: the app ends after it.
+  Future<void> leave() => _all(leaving, const Duration(seconds: 3));
 
   /// What the app does at every end: 3 seconds at most.
   Future<void> settle() async {

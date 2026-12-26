@@ -134,6 +134,9 @@ final class HandOverOffer {
   /// What the sender says of itself.
   final InstanceInfo from;
 
+  /// What it comes to: true as soon as it was taken for good, false once it was refused or withdrawn, or the link ended before.
+  Future<bool> get outcome => _outcome.future;
+
   /// Takes it, once the app is ready to: says so, waits for the sender's go, runs [start], and tells the sender it has it.
   ///
   /// Answers true once [start] has completed. False, and [start] not run, when the offer was withdrawn, refused, or the link

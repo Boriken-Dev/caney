@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `create`: on Android the system draws no green frame of its own around the whole app when a key is pressed. In an app that is there already the line goes into its theme by hand (`lib/src/shell/ARROWS.md`).
 - An icon in the tray (`package:caney/tray.dart`): `AppTray` on Windows, Linux desktops with a tray and macOS, drawn by the app, with a menu that is made as it opens; `TestTray` for an app's tests. See
   `lib/src/tray/AGENTS.md`.
+- One running app (`package:caney/one_app.dart`): `OneApp.claim` says whether this start is the first and hands a later start's words over to it; `TestOneApp` for an app's tests. See
+  `lib/src/one_app/AGENTS.md`.
+- `HandOverOffer.outcome`: what a hand-over came to, true as soon as it was taken for good.
 - An app that lives on with no window: `MainWindow.startShown` and `MainWindow.closing`, `AppWindows.main` with `hide`, `show` and `raise`, whose answer says whether the system let the window come to the
   front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. Without an icon in the tray the window is minimised and never hidden. See `lib/src/windows/LIFE.md`.
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
