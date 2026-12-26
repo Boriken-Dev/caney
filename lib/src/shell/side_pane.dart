@@ -113,6 +113,58 @@ class SideRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dense = compactnessOf(context) > .5;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: FocusRing(
+        radius: BorderRadius.zero,
+        child: Material(
+          color: selected ? ShellLook.of(context).selected : Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: dense
+                  ? const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 5)
+                  : const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SideLine(
+                      leading: leading,
+                      title: titleWidget ?? Text(title!),
+                      subtitle: subtitle,
+                      selected: selected,
+                    ),
+                  ),
+                  ...trailing,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What a [SideRow] and a tree's row show: an icon, a title and a line under it, in the look of a row that is [selected].
+class SideLine extends StatelessWidget {
+  const SideLine({
+    super.key,
+    this.leading,
+    required this.title,
+    this.subtitle,
+    required this.selected,
+  });
+
+  final Widget? leading;
+  final Widget title;
+  final String? subtitle;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
     final look = ShellLook.of(context);
     final tokens = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
@@ -132,65 +184,46 @@ class SideRow extends StatelessWidget {
           : plain;
     }
 
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: FocusRing(
-        radius: BorderRadius.zero,
-        child: Material(
-          color: selected ? look.selected : Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: dense
-                  ? const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 5)
-                  : const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 10),
-              child: Row(
-                children: [
-                  if (leading != null) ...[
-                    IconTheme.merge(
-                      data: IconThemeData(color: quiet, size: dense ? 18 : 20),
-                      child: leading!,
-                    ),
-                    SizedBox(width: dense ? 10 : 12),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DefaultTextStyle.merge(
-                          style: style(
-                            dense ? text.bodyMedium : text.bodyLarge,
-                            tokens.text,
-                            look.sideTitle,
-                            look.sideTitleSelected,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          child: titleWidget ?? Text(title!),
-                        ),
-                        if (subtitle != null)
-                          Text(
-                            subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: style(
-                              text.bodySmall,
-                              tokens.muted,
-                              look.sideSubtitle,
-                              look.sideSubtitleSelected,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  ...trailing,
-                ],
+    return Row(
+      children: [
+        if (leading != null) ...[
+          IconTheme.merge(
+            data: IconThemeData(color: quiet, size: dense ? 18 : 20),
+            child: leading!,
+          ),
+          SizedBox(width: dense ? 10 : 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DefaultTextStyle.merge(
+                style: style(
+                  dense ? text.bodyMedium : text.bodyLarge,
+                  tokens.text,
+                  look.sideTitle,
+                  look.sideTitleSelected,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: title,
               ),
-            ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style(
+                    text.bodySmall,
+                    tokens.muted,
+                    look.sideSubtitle,
+                    look.sideSubtitleSelected,
+                  ),
+                ),
+            ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

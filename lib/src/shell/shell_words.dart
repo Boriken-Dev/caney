@@ -147,6 +147,25 @@ class ShellWords {
   String get menuFailed => 'This could not be loaded';
   String get menuEmpty => 'Nothing here';
 
+  /// A tree's row for a screen reader, which no system can be told of in another way: its [name], how deep it is, which of
+  /// [count] beside each other, and whether what is in it shows; null where nothing is.
+  String treeRow(
+    String name, {
+    required int level,
+    required int place,
+    required int count,
+    required bool? open,
+  }) => [
+    name,
+    'level $level',
+    '$place of $count',
+    if (open != null) open ? 'open' : 'closed',
+  ].join(', ');
+
+  /// The arrow of a tree's row.
+  String treeArrow(String name, {required bool open}) =>
+      open ? 'Close $name' : 'Open $name';
+
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';
 

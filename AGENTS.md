@@ -23,6 +23,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `CommandPalette`, `ShortcutTable`, `ShortcutSettings`, `EdgeBar`, `ShellNotices` | `lib/src/shell/PIECES.md` |
+| `shell.dart` | `ItemTree`, `TreeRow`, `TreeController` | `lib/src/shell/TREE.md` |
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |

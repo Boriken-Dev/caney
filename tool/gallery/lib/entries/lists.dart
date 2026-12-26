@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,22 @@ const listEntries = [
     widgets: {'ItemTable'},
     builder: table,
     size: Size(900, 260),
+    padded: false,
+  ),
+  GalleryEntry(
+    'tree',
+    'Tree',
+    widgets: {'ItemTree', 'SidePane'},
+    builder: tree,
+    size: Size(300, 420),
+    padded: false,
+  ),
+  GalleryEntry(
+    'tree_viewer',
+    'Tree of a document',
+    widgets: {'ItemTree'},
+    builder: treeViewer,
+    size: Size(720, 420),
     padded: false,
   ),
   GalleryEntry(
@@ -108,6 +126,164 @@ const hosts = <Host>[
   (name: 'Cygnus', system: 'macOS', memory: 16, note: ''),
   (name: 'Draco', system: 'Linux', memory: 128, note: 'Storage'),
 ];
+//<
+
+//> tree
+Widget tree(BuildContext context) => Held<String?>(
+  () => 'Atlas',
+  builder: (context, chosen, choose) => SidePane(
+    title: 'Hosts',
+    body: ItemTree<Place>(
+      label: 'Hosts',
+      roots: places,
+      children: (place) => place.inside,
+      itemId: (place) => place.name,
+      name: (place) => place.name,
+      startsOpen: (place) => place.isFolder,
+      selected: chosen,
+      onSelect: (place) => choose(place.name),
+      menu: placeMenu,
+      row: (context, place) => TreeRow(
+        leading: Icon(place.icon),
+        subtitle: place.about,
+        trailing: [
+          if (place.about != null)
+            ToolButton(
+              icon: Icons.play_arrow,
+              tooltip: 'Open ${place.name}',
+              onPressed: () {},
+            ),
+        ],
+      ),
+    ),
+  ),
+);
+
+List<ShellMenuItem> placeMenu(Place place) => [
+  ShellMenuItem(label: 'Rename ${place.name}', onPressed: () {}),
+  ShellMenuItem(label: 'Move to a folder', onPressed: () {}),
+];
+
+class Place {
+  const Place(this.name, this.icon, {this.about, this.inside = const []});
+
+  final String name;
+  final IconData icon;
+  final String? about;
+  final List<Place> inside;
+
+  bool get isFolder => icon == Icons.folder_outlined;
+}
+
+const places = [
+  Place(
+    'Observatory',
+    Icons.folder_outlined,
+    inside: [
+      Place(
+        'Atlas',
+        Icons.dns_outlined,
+        inside: [
+          Place('Desktop', Icons.monitor, about: 'RDP'),
+          Place('Shell', Icons.terminal, about: 'SSH'),
+        ],
+      ),
+      Place('Borealis', Icons.dns_outlined, about: '10.0.0.12'),
+    ],
+  ),
+  Place(
+    'Workshop',
+    Icons.folder_outlined,
+    inside: [Place('Cygnus', Icons.dns_outlined, about: '10.0.1.4')],
+  ),
+  Place('Draco', Icons.dns_outlined, about: '10.0.2.9'),
+];
+//<
+
+//> tree_viewer
+Widget treeViewer(BuildContext context) => Held(
+  () => Json('', '', jsonDecode(document())).inside,
+  builder: (context, roots, _) {
+    final look = LookTokens.of(context);
+    return ItemTree<Json>(
+      label: 'stars.json',
+      roots: roots,
+      children: (node) => node.inside,
+      itemId: (node) => node.path,
+      name: (node) => '${node.key}: ${node.text}',
+      startsOpen: (_) => true,
+      selectableText: true,
+      row: (context, node) => TreeRow(
+        title: Text.rich(
+          TextSpan(
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            children: [
+              TextSpan(
+                text: '${node.key}: ',
+                style: TextStyle(color: look.accent),
+              ),
+              TextSpan(
+                text: node.text,
+                style: TextStyle(
+                  color: switch (node.value) {
+                    String() => look.success,
+                    num() => look.warning,
+                    bool() => look.danger,
+                    _ => look.muted,
+                  },
+                ),
+              ),
+            ],
+          ),
+          maxLines: 6,
+        ),
+      ),
+    );
+  },
+);
+
+/// A value of a JSON document, and where it is.
+class Json {
+  Json(this.path, this.key, this.value);
+
+  final String path, key;
+  final Object? value;
+
+  late final List<Json> inside = switch (value) {
+    final Map<String, Object?> map => [
+      for (final MapEntry(:key, :value) in map.entries)
+        Json('$path/$key', key, value),
+    ],
+    final List<Object?> list => [
+      for (final (at, value) in list.indexed) Json('$path/$at', '$at', value),
+    ],
+    _ => const [],
+  };
+
+  String get text => switch (value) {
+    final Map<String, Object?> map => '{${map.length}}',
+    final List<Object?> list => '[${list.length}]',
+    final value => jsonEncode(value),
+  };
+}
+
+/// A document of 50,000 rows.
+String document() => jsonEncode({
+  'epoch': 'J2000',
+  'stars': [
+    for (var i = 1; i <= 10000; i++)
+      {
+        'name': 'HD $i',
+        'magnitude': i % 90 / 10,
+        'variable': i % 7 == 0,
+        'note': i % 3 == 1
+            ? 'Measured on four nights through a hydrogen alpha filter, with '
+                  'the dome half open and wind from the north; the third of '
+                  'them is left out of the mean, for the guiding was lost.'
+            : null,
+      },
+  ],
+});
 //<
 
 //> list_detail

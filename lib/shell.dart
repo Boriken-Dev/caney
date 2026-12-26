@@ -13,6 +13,7 @@ export 'src/shell/file_layout_store_io.dart'
     show fileLayoutStore;
 export 'src/shell/frame.dart';
 export 'src/shell/item_table.dart';
+export 'src/shell/item_tree.dart';
 export 'src/shell/kept_alive.dart' show KeptAlive;
 export 'src/shell/layout.dart' hide PanelsHeldBack;
 export 'src/shell/list_detail.dart';
@@ -27,7 +28,7 @@ export 'src/shell/shell_look.dart';
 export 'src/shell/shell_words.dart';
 export 'src/shell/shortcut_settings.dart';
 export 'src/shell/shortcuts.dart';
-export 'src/shell/side_pane.dart';
+export 'src/shell/side_pane.dart' show SidePane, SideRow;
 export 'src/shell/split.dart';
 export 'src/shell/tab_strip.dart';
 export 'src/shell/tool_button.dart'
