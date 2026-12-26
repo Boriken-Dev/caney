@@ -13,6 +13,8 @@ import 'reach.dart';
 /// A text field that an arrow comes to is as a button is: no keyboard comes onto the screen, and every arrow goes on. OK, or a letter of
 /// a keyboard, begins to type. From then on left and right are the caret's, and so are up and down in a text of several lines
 /// until its start or its end. Once the keyboard on the screen is closed the field is as it was before.
+///
+/// What arrows move something within (a plot, a terminal) rests the same way until OK, and OK lets go of it: [keyAt].
 class ArrowKeys extends StatefulWidget {
   const ArrowKeys({super.key, required this.arrows, required this.child});
 
@@ -28,7 +30,7 @@ class ArrowKeys extends StatefulWidget {
 }
 
 class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
-  /// The field that has the focus and is not typed into.
+  /// What has the focus and leaves the arrows alone: a field that is not typed into, a plot nobody took hold of.
   FocusNode? _resting;
   double _keyboard = 0;
 
@@ -117,6 +119,34 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       _ => true,
     };
   }
+
+  /// Whether the arrows go on past [node], which has the focus.
+  bool restsAt(FocusNode node) => widget.arrows && node == _resting;
+
+  /// Lets the arrows go on past [node], which has the focus, until OK.
+  void letGo(FocusNode node) {
+    if (widget.arrows) _resting = node;
+  }
+
+  /// A key for [node], within which arrows move something. OK takes hold of it, and lets go. Null for a key that is the thing's own;
+  /// [KeyEventResult.ignored] for an arrow that goes on past it. With [enterIsIts], Enter does not let go.
+  KeyEventResult? keyAt(
+    FocusNode node,
+    KeyEvent event, {
+    bool enterIsIts = false,
+  }) {
+    if (!widget.arrows || event is KeyUpEvent) return null;
+    final key = event.logicalKey;
+    final rests = restsAt(node);
+    if (isOk(key) && (rests || !enterIsIts || !_isEnter(key))) {
+      if (event is KeyDownEvent) _resting = rests ? null : node;
+      return KeyEventResult.handled;
+    }
+    return rests && _directionOf(key) != null ? KeyEventResult.ignored : null;
+  }
+
+  static bool _isEnter(LogicalKeyboardKey key) =>
+      key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
 
   /// Gives [node] the focus as an arrow does.
   void rest(FocusNode node) {
@@ -438,17 +468,17 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   void _arrived() {
     if (!widget.arrows) return;
     final node = _next();
+    // Without its token, and with a caret already, what is typed into asks for no keyboard as it gets the focus.
+    node.consumeKeyboardToken();
+    _resting = node;
     final field = _fieldOf(node);
     if (field == null) return;
-    // Without its token, and with a caret already, the field asks for no keyboard as it gets the focus.
-    node.consumeKeyboardToken();
     final value = field.textEditingValue;
     if (!value.selection.isValid) {
       field.widget.controller.selection = TextSelection.collapsed(
         offset: value.text.length,
       );
     }
-    _resting = node;
   }
 
   /// A [Slider] takes all four arrows, and left and right are enough for it. `NavigationMode.directional` would say so too, and make
@@ -496,10 +526,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       if (event is KeyDownEvent) pressed();
       return KeyEventResult.handled;
     }
-    final enter =
-        key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter;
-    if (isOk(key) && (resting || !enter)) {
+    if (isOk(key) && (resting || !_isEnter(key))) {
       if (event is KeyDownEvent) _type(field);
       return KeyEventResult.handled;
     }

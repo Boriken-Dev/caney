@@ -21,6 +21,9 @@ import '../files/listen_io.dart'
     if (dart.library.js_interop) '../files/listen_web.dart'
     show listenTextPastes, pastesByEvent;
 import '../input/way_out.dart';
+import '../shell/arrow_keys.dart';
+import '../shell/focus_ring.dart';
+import '../shell/reach.dart';
 import '../shell/shell_words.dart';
 import '../shell/tool_button.dart';
 import '../web/browser_menu.dart' show NoBrowserMenu;
@@ -428,6 +431,7 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
       }
     }
     if (widget.leaves?.call(event) ?? false) return _toApp(event);
+    if (_byArrows(event) case final result?) return result;
     if (_ours(event) case final result?) {
       if (result == KeyEventResult.handled) {
         _taken[event.physicalKey] = _Taker.terminal;
@@ -437,6 +441,22 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
     if (!_model.takesInput) return _toApp(event);
     _taken[event.physicalKey] = _Taker.program;
     return KeyEventResult.ignored;
+  }
+
+  /// Where arrows are all there is, the program has them, and any other key, once OK took hold of the terminal.
+  KeyEventResult? _byArrows(KeyEvent event) {
+    final keys = ArrowKeys.of(context);
+    if (keys == null || !_model.takesInput) return null;
+    switch (keys.keyAt(_node, event, enterIsIts: true)) {
+      case null:
+        return null;
+      case KeyEventResult.handled:
+        _taken[event.physicalKey] = _Taker.terminal;
+        if (!keys.restsAt(_node)) _xterm.currentState?.requestKeyboard();
+        return KeyEventResult.handled;
+      default:
+        return _toApp(event);
+    }
   }
 
   KeyEventResult _toApp(KeyEvent event) {
@@ -856,7 +876,7 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
                   onPointerDown: _pointerDown,
                   onPointerUp: _fingerUp,
                   onPointerCancel: (_) => _beforeFinger = _none,
-                  child: _xtermView(size, fixed == null),
+                  child: _ringed(_xtermView(size, fixed == null)),
                 ),
               ),
             ),
@@ -907,7 +927,9 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
   void didChangeMetrics() {
     if (!mounted) return;
     final up = View.of(context).viewInsets.bottom > 0;
-    if (up != _keyboard) setState(() => _keyboard = up);
+    if (up == _keyboard) return;
+    setState(() => _keyboard = up);
+    if (!up && _node.hasPrimaryFocus) ArrowKeys.of(context)?.letGo(_node);
   }
 
   /// Whether a keyboard on the screen is up for this terminal.
@@ -934,6 +956,11 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
       );
     },
   );
+
+  /// Nothing else says that a terminal has the focus while it rests.
+  Widget _ringed(Widget terminal) => byArrows(context)
+      ? FocusRing(radius: BorderRadius.zero, child: terminal)
+      : terminal;
 
   Widget _xtermView(double size, bool sizes) => TerminalView(
     _model.terminal,

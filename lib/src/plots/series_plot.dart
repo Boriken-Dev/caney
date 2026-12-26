@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../shell/arrow_keys.dart';
 import '../shell/focus_ring.dart';
 import '../shell/reach.dart';
 import 'plot_axis.dart';
@@ -168,6 +169,7 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
 
   void _focusChanged(FocusNode node) => setState(() {
     if (!node.hasFocus || _drag != null) return;
+    ArrowKeys.of(context)?.letGo(node);
     if (!marksFocus(context)) return;
     if (!identical(node, _place)) {
       _show(_valueOf(_handleOf(node)));
@@ -427,6 +429,10 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || _count == 0) return KeyEventResult.ignored;
+    if (ArrowKeys.of(context)?.keyAt(node, event) case final result?) {
+      setState(() {});
+      return result;
+    }
     final keys = HardwareKeyboard.instance;
     if (keys.isAltPressed || keys.isControlPressed || keys.isMetaPressed) {
       return KeyEventResult.ignored;
@@ -558,7 +564,9 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
               (Offset.zero & _plot).contains(pointer)
           ? _valueAt(pointer.dx)
           : null;
-      final read = hovered ?? (_place.hasFocus && _count > 0 ? _at : null);
+      final rests = ArrowKeys.of(context)?.restsAt(_place) ?? false;
+      final read =
+          hovered ?? (_place.hasFocus && !rests && _count > 0 ? _at : null);
       final said = read != null
           ? _said(read, words)
           : range != null

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../shell/arrow_keys.dart';
 import '../shell/focus_ring.dart';
 import 'grid_raster.dart';
 import 'plot_axis.dart';
@@ -133,7 +134,9 @@ class _IntensityGridState extends State<IntensityGrid> implements PlotPointers {
 
   void _focusChanged() {
     setState(() {
-      if (_focus.hasFocus && !_pointing) _cursor ??= _firstInView;
+      if (!_focus.hasFocus) return;
+      if (!_pointing) _cursor ??= _firstInView;
+      ArrowKeys.of(context)?.letGo(_focus);
     });
   }
 
@@ -352,6 +355,10 @@ class _IntensityGridState extends State<IntensityGrid> implements PlotPointers {
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || _rows == 0) return KeyEventResult.ignored;
+    if (ArrowKeys.of(context)?.keyAt(node, event) case final result?) {
+      setState(() {});
+      return result;
+    }
     final keys = HardwareKeyboard.instance;
     if (keys.isAltPressed) return KeyEventResult.ignored;
     final all = keys.isControlPressed || keys.isMetaPressed;
@@ -411,7 +418,8 @@ class _IntensityGridState extends State<IntensityGrid> implements PlotPointers {
 
       final hovered = _pointing ? _cellAt(_pointer) : null;
       final cursor = _cursor;
-      final shown = hovered ?? (_focus.hasFocus ? cursor : null);
+      final rests = ArrowKeys.of(context)?.restsAt(_focus) ?? false;
+      final shown = hovered ?? (_focus.hasFocus && !rests ? cursor : null);
       final said = shown == null ? '' : _said(shown, rows, columns, words);
       final readout = PlotReadout(said, live: hovered != null);
       final raster = _raster;

@@ -56,6 +56,11 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
   of a keyboard, begins to type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is
   closed the field is as it was. A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed. In a browser the page's own field has
   the focus as soon as the app's has it, and whether a keyboard comes is the browser's.
+- With `Steering.arrows` a plot, a grid and a terminal rest when the focus comes to them: every arrow goes on, a grid and a position show no readout, and a terminal opens no keyboard on the screen. OK
+  takes hold, and the arrows are its own; OK again lets go, and so does leaving it. In a terminal Enter is the program's, so a remote's `select` or a pad's A lets go, and so does closing the keyboard.
+  A terminal with `autofocus` is held from the start.
+- `walkWithArrows` (`package:caney/testing.dart`) is a test that every control of a screen is reached and left with four arrows:
+  `final walk = await walkWithArrows((key) async { await tester.sendKeyEvent(key); await tester.pumpAndSettle(); });` then `walk.missed` and `walk.traps` are empty. It never presses OK.
 - With `Steering.arrows` the rail of icons alone opens to its labels while the keys are in it, over the section, whose width does not change. One the person folded (`railLabelled` false) stays
   as it is, and so does one with names under its icons (`railNames`).
 - With `Steering.arrows` the parts of a `ShellFrame` are left at their edges. The first arrow, while nothing has the focus, comes to the section: to the row that is chosen (`ItemTable.current`,
