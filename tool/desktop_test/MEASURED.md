@@ -154,6 +154,17 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Not run: macOS, not at all**, neither compiled nor tried. Only what Dart makes of the plug-in's messages is tested (`test/person_macos_test.dart`).
 - Not seen on any system: a real lock, a real sleep, a remote desktop session, another person's sign-in, a registration that Windows refused, a system's count over a sleep. Not tried: GNOME, KDE, a real logind. The wrap of Windows' tick count is tested in numbers alone.
 
+## How an app ends
+
+- **Windows Server 2025, x86-64, a virtual machine**, with `end.ps1` (a release build): 24 ways to end. The main window is the stock runner's, one made in Dart on a runner that makes none, or one made in Dart beside the runner's own, which is never
+  shown; a person closes it, or the app calls `exitApplication` (`required` or `cancelable`), with a second window open, with none, and with the main one hidden.
+  - As it is: 24 of 24, and the 8 of the stock runner twice more, 16 of 16. Each ended with exit code 0, `onClosed` of the second window ran, the size it was given just before the end was kept, and the copied secret was off the clipboard.
+  - Without `guardMainEnd` and the work done at once as the main window goes: 7 of 24. **Every end by a call on the stock runner, and every end of a Dart-made main window beside the runner's own, was a crash (0xC000041D), with one window as with two.** `onClosed` did not
+    run there. After `required` the secret stayed on the clipboard, on a runner with no window too. A person's closing of the stock runner's window was right before as well.
+  - The dump says why: the runner ends its message loop, destroys its `FlutterViewController` and only then its window. The engine's `FlutterWindowsViewController::Destroy` lets go of the view, whose window is a child of the runner's; Windows tells the
+    parent (`WM_PARENTNOTIFY`; with that one kept back, `WM_ERASEBKGND`), the runner passes it to `FlutterDesktopViewControllerHandleTopLevelWindowProc`, and that asks the view that is gone for its engine.
+  - `close.ps1` there: passed with both kinds of main window.
+
 ## Size and place
 
 - **Linux**, `check_linux.sh --only places` (the test app with `CANEY_DESKTOP_PLACES`; 37 checks a run with `--wm`, 5 runs), on Fedora 44 (Arm64): the main window made in Dart and an opened one. In a headless sway 1.11 on
@@ -163,8 +174,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **macOS** 15.7.7 (x86_64, a virtual machine with no Metal, one display of 1920 by 1200), `check_macos.sh --only places` (19 checks a run of nine starts, 5 runs): the
   same two windows, sized, zoomed and closed by the app's own runner through AppKit (`setContentSize`, `performZoom`, `performClose`), open again in their sizes, and the zoomed one zoomed; zoomed
   back it has the size from before. No place is in the store. Not seen: a person's hand on the window, tiling (macOS 15's halves of the screen), two displays, Cmd+Q, a Mac with Metal.
-- **Windows**: the rules over stand-ins for the windows and the displays (`test/window_places_test.dart`), and the displays read from the system. The app itself was not run: `places.ps1` does that on
-  the screen, with a second display of another scale if there is one.
+- **Windows Server 2025** (x86-64, a virtual machine, one display of 1280 by 800), `places.ps1` (9 checks, one run): the main window made in Dart and an opened one, moved and sized by their handles, open three times in the same place and size,
+  to the pixel, with nothing written over; a maximised one opens maximised and keeps the size and place it goes back to; windows left on a display that is gone come whole into sight. The rules over stand-ins: `test/window_places_test.dart`.
+  Not run: a second display of another scale, which the script takes the windows to where there is one, and Arm64.
 - Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays.
 
 ## Full screen on macOS
