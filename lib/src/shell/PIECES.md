@@ -145,6 +145,7 @@ class ShellDialog extends StatelessWidget {
   each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
 - To follow something that changes while it is open, put a `ListenableBuilder` around the `ShellDialog` in `builder`; a field in the body keeps its text.
 - A screen reader hears it as a dialog named by its title (`label` for content of the app's own); in a browser the title is an `<h2>` in it as well; the ground and the handle are `ShellWords.closeDialog`.
+- **A form with selectable text above it** (a page or a dialog): `SelectableText` and `SelectionArea` take the focus, so `FocusScope.of(context).nextFocus()` gives the keyboard to the text and what is typed goes nowhere. Give the first field a `FocusNode` and ask it for the focus.
 
 ### A choice out of a few, and a command to copy
 
