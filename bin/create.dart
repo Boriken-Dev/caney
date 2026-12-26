@@ -244,6 +244,17 @@ List<String> fillApp(
       'gtk_window_set_title(window, "$title")',
     ),
   );
+  for (final folder in ['values', 'values-night']) {
+    // Android frames the whole view when a key gives it the focus; the app marks what has it inside.
+    change(
+      'android/app/src/main/res/$folder/styles.xml',
+      (text) => text.replaceFirstMapped(
+        RegExp(r'( *)<item name="android:windowBackground">\?android.*\n'),
+        (line) =>
+            '${line[0]}${line[1]}<item name="android:defaultFocusHighlightEnabled">false</item>\n',
+      ),
+    );
+  }
   if (Directory('${app.path}/macos').existsSync()) {
     // In a macos/ of its own the template would get Flutter's generated files.
     copy('AppDelegate.swift', 'macos/Runner/AppDelegate.swift');

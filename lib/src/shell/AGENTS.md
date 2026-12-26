@@ -53,6 +53,8 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
   A window's own `builder` runs above that `MaterialApp`: a window needs a scope of its own.
 - With `Steering.arrows` the scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.
   In a text field the arrows are the field's.
+- On Android the system draws a frame of its own around the whole Flutter view at the first key. `<item name="android:defaultFocusHighlightEnabled">false</item>` in `NormalTheme`
+  (`values/styles.xml` and `values-night/styles.xml`) takes it away; `caney create` writes it.
 - `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.
   `text` multiplies the size the person chose in the system.
 - `ring` is the width of the ring around what has the focus, in every piece. With `Steering.arrows` it is drawn whatever was used last: a remote is all there is.

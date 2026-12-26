@@ -82,6 +82,44 @@ void main() {
     expect(commitIn('/home/a/devel/caney/'), isNull);
   });
 
+  test('on Android the system draws no focus of its own around the app', () {
+    final app = Directory.systemTemp.createTempSync('caney_create_android');
+    addTearDown(() => app.deleteSync(recursive: true));
+    final files = [
+      for (final folder in ['values', 'values-night'])
+        File('${app.path}/android/app/src/main/res/$folder/styles.xml')
+          ..createSync(recursive: true)
+          // As flutter create writes it, without the comments.
+          ..writeAsStringSync('''
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>
+'''),
+    ];
+    List<String> fill() => fillApp(
+      app,
+      Directory.current,
+      name: 'my_app',
+      dependency: '    path: caney',
+    );
+    expect(fill(), isEmpty);
+    for (final file in files) {
+      final [launch, normal] = file.readAsStringSync().split('</style>')
+        ..removeLast();
+      const line =
+          '\n        <item name="android:defaultFocusHighlightEnabled">false</item>\n';
+      expect(launch, isNot(contains(line)));
+      expect(normal, contains(line));
+      file.writeAsStringSync('<resources/>');
+    }
+    expect(fill(), hasLength(2));
+  });
+
   test('one that a run left half made is said to be that', () async {
     final folder = Directory.systemTemp.createTempSync('caney_create_test');
     addTearDown(() => folder.deleteSync(recursive: true));

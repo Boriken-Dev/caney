@@ -273,3 +273,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   program: on X11 (`tool/desktop_test/check_gnome.sh`) a click on the banner gave the id and brought the main window forward with the
   focus. On Wayland it gave the id, but this GNOME sends no `ActivationToken`, so the window stayed behind and GNOME said it "is ready".
   On both, files dragged and copied from GNOME's file manager reached both windows. Not seen: KDE, a newer GNOME, a person's click.
+
+## Android
+
+- **Measured on Waydroid** (Android 13, arm64, a container on Fedora 44) with an app of `caney create --platforms android`, Flutter c0205700, windowing on, a release build for arm and arm64, and keys
+  sent with `adb shell input keyevent`. It starts in 1.3 to 2.7 s, Impeller on Vulkan, with nothing in the log from Flutter or the app as an error; 233 MB (PSS). Back at the first screen goes to the
+  launcher, and the process is the same when the app is opened again. At 1920 by 1080 with a density of 2 (960 wide, a television's size) it has the narrow rail and the list beside its detail.
+- **Android's own focus frame**: with the first arrow a green line around the whole view, which stays. With `android:defaultFocusHighlightEnabled` false in the theme the same keys draw none.
+- **32-bit ARM was built and not run**: the APK has `libflutter.so` and `libapp.so` for `armeabi-v7a` and `arm64-v8a`, and there is no 32-bit device here.
+- Not tried: a television, a finger, the clipboard, dialogs, the keyboard on the screen, text at 200 %, TalkBack.

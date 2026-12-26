@@ -39,7 +39,8 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
 - **The page** has caney's bootstrap and splash (`tool/web/AGENTS.md`); its engine's files come from the build.
 - **Windows of the app's own** are on by `config: enable-windowing: true` in its `pubspec.yaml`: nothing to set on the computer or in the shell.
 - **The runners.** Windows and Linux keep Flutter's own, with the title in place of the package's name. The one of macOS starts the engine with no
-  window (`AppDelegate.swift`; no `MainFlutterWindow`), and `main` makes the main window, since a second window needs that there. A file of
+  window (`AppDelegate.swift`; no `MainFlutterWindow`), and `main` makes the main window, since a second window needs that there. Android's
+  theme says that the system draws no focus of its own around the whole app (`defaultFocusHighlightEnabled`). A file of
   Flutter's that is not as this caney knows it is named at the end of the run.
 
 ## Working on it
