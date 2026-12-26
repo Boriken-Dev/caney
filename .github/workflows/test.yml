@@ -129,6 +129,14 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node instance_link.mjs
+      - name: Follow a new app's settings from tab to tab
+        env:
+          CANEY_PAGE: ${{ runner.temp }}/field_notes/build/web
+          CANEY_BROWSER: google-chrome
+        run: |
+          dart run caney create "$RUNNER_TEMP/field_notes" --caney . --platforms web
+          (cd "$RUNNER_TEMP/field_notes" && flutter build web --release)
+          node tool/browser_test/new_app_tabs.mjs
       - name: Keep the page's address and the router's state
         working-directory: tool/browser_test
         env:
