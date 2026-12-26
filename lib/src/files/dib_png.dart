@@ -120,6 +120,12 @@ Uint8List? _innerPng(Uint8List dib) {
 bool dibReadable(Uint8List dib) =>
     _innerPng(dib) != null || _layout(dib) != null;
 
+/// How many pixels the picture of [pngOfDib] is worked out in: 0 for a DIB that holds a PNG, which is given as it is.
+int dibPixels(Uint8List dib) => switch (_innerPng(dib) ?? _layout(dib)) {
+  final _Dib layout => layout.width * layout.height,
+  _ => 0,
+};
+
 int _shift(int mask) {
   var shift = 0;
   while (mask != 0 && mask & 1 == 0) {

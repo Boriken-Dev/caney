@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'desktop_hub.dart';
+import 'macos_clipboard.dart';
 import 'macos_files.dart';
 
 // caney's macOS plug-in (`macos/caney/Sources/caney/CaneyFiles.swift`) gives the addresses of its C functions over the
@@ -28,6 +29,29 @@ typedef _AttachN = Int32 Function(Pointer<Void>, Int64, Int64);
 typedef _DetachN = Void Function(Pointer<Void>, Int64);
 typedef _ReadN = Pointer<Uint8> Function(Pointer<Uint8>, Int32, Pointer<Int64>);
 typedef _ReadD = Pointer<Uint8> Function(Pointer<Uint8>, int, Pointer<Int64>);
+typedef _ClipStateN = Int32 Function(Pointer<Uint8>, Int64, Pointer<Int64>);
+typedef _ClipStateD = int Function(Pointer<Uint8>, int, Pointer<Int64>);
+typedef _ClipReadN = Pointer<Uint8> Function(
+  Pointer<Uint8>,
+  Int32,
+  Int64,
+  Int32,
+  Pointer<Int64>,
+);
+typedef _ClipReadD = Pointer<Uint8> Function(
+  Pointer<Uint8>,
+  int,
+  int,
+  int,
+  Pointer<Int64>,
+);
+typedef _ClipWriteN = Int64 Function(
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Int64,
+  Int32,
+);
+typedef _ClipWriteD = int Function(Pointer<Uint8>, Pointer<Uint8>, int, int);
 typedef _PngN = Pointer<Uint8> Function(Pointer<Uint8>, Int64, Pointer<Int64>);
 typedef _PngD = Pointer<Uint8> Function(Pointer<Uint8>, int, Pointer<Int64>);
 
@@ -104,11 +128,14 @@ int _onDrag(
 }
 
 /// The plug-in's calls over `dart:ffi`.
-final class MacPluginCalls implements MacFilesCalls, Finalizable {
-  MacPluginCalls({this.pasteboard});
+final class MacPluginCalls
+    implements MacFilesCalls, MacClipboardCalls, Finalizable {
+  MacPluginCalls({this.pasteboard = 'general'}) {
+    if (pasteboard.isEmpty) throw ArgumentError.value(pasteboard, 'pasteboard');
+  }
 
-  /// The pasteboard read by a paste: its name, or null for the general pasteboard.
-  final String? pasteboard;
+  /// The pasteboard read and written: `general` for the session's, else its own name. The plug-in takes no name for no pasteboard.
+  final String pasteboard;
 
   /// Whether this process is a Flutter macOS app (the engine's export is there), where the plug-in is asked for.
   static bool get inApp => _windowOfView != null;
@@ -120,9 +147,12 @@ final class MacPluginCalls implements MacFilesCalls, Finalizable {
   late void Function(Pointer<Void>, int) _detach;
   late _ReadD _read;
   late int _png;
+  late _ClipStateD _clipState;
+  late _ClipReadD _clipRead;
+  late _ClipWriteD _clipWrite;
   Future<bool>? _loading;
 
-  /// Asks the plug-in for its functions; false when the app was built without it.
+  @override
   Future<bool> load() => _loading ??= _load();
 
   Future<bool> _load() async {
@@ -151,6 +181,15 @@ final class MacPluginCalls implements MacFilesCalls, Finalizable {
     _read = Pointer<NativeFunction<_ReadN>>.fromAddress(table['read']!)
         .asFunction();
     _png = table['png']!;
+    _clipState = Pointer<NativeFunction<_ClipStateN>>.fromAddress(
+      table['clipState']!,
+    ).asFunction();
+    _clipRead = Pointer<NativeFunction<_ClipReadN>>.fromAddress(
+      table['clipRead']!,
+    ).asFunction();
+    _clipWrite = Pointer<NativeFunction<_ClipWriteN>>.fromAddress(
+      table['clipWrite']!,
+    ).asFunction();
     if (_mainThread() != 0) {
       final callable = NativeCallable<_DragCallN>.isolateLocal(
         _onDrag,
@@ -188,35 +227,69 @@ final class MacPluginCalls implements MacFilesCalls, Finalizable {
   void detach(int window, int viewId) =>
       _detach(Pointer.fromAddress(window), viewId);
 
-  @override
-  MacPasteboardContents read({required bool withText}) {
-    final name = pasteboard;
-    final nameBytes = name == null ? null : utf8.encode(name);
-    final namePointer = nameBytes == null
-        ? nullptr
-        : (_malloc(nameBytes.length + 1)
-            ..asTypedList(nameBytes.length + 1).setAll(0, [...nameBytes, 0]));
-    final length = _malloc(8).cast<Int64>();
+  // Calls [call] with the pasteboard's name and a place for a number.
+  T _named<T>(T Function(Pointer<Uint8> name, Pointer<Int64> number) call) {
+    final bytes = utf8.encode(pasteboard);
+    final name = _malloc(bytes.length + 1)
+      ..asTypedList(bytes.length + 1).setAll(0, [...bytes, 0]);
+    final number = _malloc(8).cast<Int64>();
     try {
-      final buffer = _read(namePointer, withText ? 1 : 0, length);
-      if (buffer == nullptr) {
-        return (
-          kind: macPasteNothing,
-          hasText: false,
-          text: '',
-          payload: Uint8List(0),
-        );
-      }
-      try {
-        return macContentsOf(buffer.asTypedList(length.value));
-      } finally {
-        _free(buffer);
-      }
+      return call(name, number);
     } finally {
-      _free(length.cast());
-      if (namePointer != nullptr) _free(namePointer);
+      _free(number.cast());
+      _free(name);
     }
   }
+
+  static Uint8List? _taken(Pointer<Uint8> buffer, Pointer<Int64> length) {
+    if (buffer == nullptr) return null;
+    final bytes = Uint8List.fromList(buffer.asTypedList(length.value));
+    _free(buffer);
+    return bytes;
+  }
+
+  @override
+  MacPasteboardContents read({required bool withText}) => switch (_named(
+    (name, length) => _taken(_read(name, withText ? 1 : 0, length), length),
+  )) {
+    final bytes? => macContentsOf(bytes),
+    null => (
+      kind: macPasteNothing,
+      hasText: false,
+      text: '',
+      payload: Uint8List(0),
+    ),
+  };
+
+  @override
+  ({int count, int? kinds}) state(int last) => _named((name, count) {
+    final kinds = _clipState(name, last, count);
+    return (count: count.value, kinds: kinds < 0 ? null : kinds);
+  });
+
+  @override
+  Uint8List? readParts({
+    required int kinds,
+    required int maxBytes,
+    required bool alsoPrivate,
+  }) => _named(
+    (name, length) => _taken(
+      _clipRead(name, kinds, maxBytes, alsoPrivate ? 1 : 0, length),
+      length,
+    ),
+  );
+
+  @override
+  int writeParts(Uint8List parts, {required bool isPrivate}) =>
+      _named((name, _) {
+        final bytes = _malloc(parts.isEmpty ? 1 : parts.length)
+          ..asTypedList(parts.length).setAll(0, parts);
+        try {
+          return _clipWrite(name, bytes, parts.length, isPrivate ? 1 : 0);
+        } finally {
+          _free(bytes);
+        }
+      });
 
   @override
   Uint8List? Function(Uint8List tiff) get pngOfTiff {

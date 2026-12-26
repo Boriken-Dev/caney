@@ -3,6 +3,8 @@ import 'dart:ui' show Offset, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 
+import 'clipboard_system.dart';
+import 'clipboard_types.dart';
 import 'desktop_hub.dart';
 import 'listen_io.dart';
 import 'pasted_picture.dart';
@@ -18,6 +20,10 @@ import 'window_file.dart';
 /// after them for an area's `builder` to be drawn again. A paste: [copy] what the clipboard holds, then press the platform's paste
 /// key with the `WidgetTester` (Ctrl+V or Shift+Insert, Cmd+V where `defaultTargetPlatform` was macOS as this was made);
 /// `clipboardFiles` reads the same clipboard.
+///
+/// The clipboard of every kind is the same one: [copy] is another program's, which `clipboardWatch` tells and `readClipboard` reads, and
+/// [written] is what `writeClipboard` put there. Without a [TestDesktopFiles] `flutter test` has no clipboard: it is not watched, reads
+/// are refused and writes unavailable.
 final class TestDesktopFiles {
   /// Puts the stand-ins in place. [filesOf] makes the files of the paths dropped and pasted; by default each is the file at its
   /// path, its size read from the disk when there is one.
@@ -42,6 +48,7 @@ final class TestDesktopFiles {
       filesOf: _filesOf,
     );
     desktopFilesForTesting = _files;
+    wholeClipboardForTesting = WholeClipboard(_whole, filesOf: _filesOf);
   }
 
   static TestDesktopFiles? _current;
@@ -52,6 +59,7 @@ final class TestDesktopFiles {
   final List<WindowFile> Function(List<String> paths) _filesOf;
   late final DesktopFiles _files;
   late final _drops = _Drops();
+  late final _whole = _WholeClipboard(this);
   late final _clipboard = answersLate ? _LateClipboard(this) : _Clipboard(this);
 
   /// What caney said for the developer (a drop target another plug-in holds, say), in order.
@@ -115,17 +123,29 @@ final class TestDesktopFiles {
     return effect == dropEffectCopy;
   }
 
-  /// Puts on the clipboard files by their [paths], else a PNG [picture], and [text] beside either or alone; an empty call
-  /// empties it.
-  void copy({List<String> paths = const [], Uint8List? picture, String? text}) {
+  /// Puts on the clipboard, as another program does, files by their [paths], else a PNG [picture], and [text] and [html] beside either or
+  /// alone; an empty call empties it. [isPrivate] marks them as a password manager does.
+  void copy({
+    List<String> paths = const [],
+    Uint8List? picture,
+    String? text,
+    String? html,
+    bool isPrivate = false,
+  }) {
     _clipboard
       ..paths = paths
       ..picture = paths.isEmpty ? picture : null
       ..text = text ?? ''
       ..held = false;
+    _whole.copied(html: html, isPrivate: isPrivate);
   }
 
-  /// Whether another program holds the clipboard open: a paste then gives no files and the key goes on to the field.
+  /// What `writeClipboard` put on the clipboard, until something else is copied. Contents that come later are fetched by its `fetch`, as a
+  /// program that pastes does.
+  ClipboardOffer? get written => _whole.held;
+
+  /// Whether another program holds the clipboard open: a paste then gives no files and the key goes on to the field, and reads and writes
+  /// are refused.
   set clipboardHeld(bool held) => _clipboard.held = held;
 
   /// Answers every read that waits, with what the clipboard held as it was asked; pump after it. An area's `onFiles` runs then,
@@ -148,6 +168,7 @@ final class TestDesktopFiles {
     if (identical(desktopFilesForTesting, _files)) {
       desktopFilesForTesting = null;
     }
+    wholeClipboardForTesting = null;
   }
 }
 
@@ -190,6 +211,82 @@ final class _Drops implements DropSystem {
 
   @override
   Offset toView(int window, int x, int y) => at;
+}
+
+final class _WholeClipboard implements ClipboardSystem {
+  _WholeClipboard(this.owner);
+
+  final TestDesktopFiles owner;
+  void Function(ClipboardNews? news)? _told;
+  String? _html;
+  bool _isPrivate = false;
+
+  @override
+  ClipboardOffer? held;
+
+  @override
+  bool get tells => true;
+
+  @override
+  Set<ClipKind> get neverTaken => const {};
+
+  @override
+  LaterContents get later => LaterContents.pasted;
+
+  @override
+  set onChange(void Function(ClipboardNews? news)? told) => _told = told;
+
+  ClipboardContents get _contents => ClipboardContents(
+    text: someText(owner._clipboard.text),
+    html: _html,
+    picture: owner._clipboard.picture,
+    files: owner._filesOf(owner._clipboard.paths),
+    isPrivate: _isPrivate,
+  );
+
+  void copied({required String? html, required bool isPrivate}) {
+    held = null;
+    _html = html;
+    _isPrivate = isPrivate;
+    _told?.call(ClipboardNews(kinds: _contents.kinds, isPrivate: isPrivate));
+  }
+
+  @override
+  Future<ClipboardAnswer> read(ClipboardQuery query) async {
+    if (owner._clipboard.held) return const ClipboardRefused();
+    if (_isPrivate && !query.alsoPrivate) return const ClipboardIsPrivate();
+    final all = _contents;
+    final tooLarge = <ClipKind>{};
+    T? of<T>(ClipKind kind, T? value, int size) {
+      if (value == null || !query.kinds.contains(kind)) return null;
+      if (size <= query.maxBytes) return value;
+      tooLarge.add(kind);
+      return null;
+    }
+
+    return ClipboardRead(
+      ClipboardContents(
+        text: of(ClipKind.text, all.text, (all.text?.length ?? 0) * 2),
+        html: of(ClipKind.html, all.html, (all.html?.length ?? 0) * 2),
+        picture: of(ClipKind.picture, all.picture, all.picture?.length ?? 0),
+        files: of(ClipKind.files, all.files, 0) ?? const [],
+        isPrivate: _isPrivate,
+      ),
+      tooLarge: tooLarge,
+    );
+  }
+
+  @override
+  Future<bool> write(ClipboardOffer offer) async {
+    if (owner._clipboard.held) return false;
+    held = offer;
+    owner._clipboard
+      ..paths = offer.files?.value ?? const []
+      ..picture = offer.files?.value == null ? offer.picture?.value : null
+      ..text = offer.text?.value ?? '';
+    _told?.call(null);
+    return true;
+  }
 }
 
 base class _Clipboard implements ClipboardReader {

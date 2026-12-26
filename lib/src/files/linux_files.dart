@@ -19,8 +19,9 @@ const gdkActionCopy = 2, gdkActionMove = 4, gdkActionLink = 8;
 /// What [LinuxGtk.listen] answers: the view listens, or another made it a drag destination already (it is left alone).
 const linuxListening = 0, linuxTaken = 1;
 
-const _uriList = 'text/uri-list';
-const _copiedFiles = 'x-special/gnome-copied-files';
+/// The targets of files: their addresses, and what a file manager puts beside them.
+const linuxUriList = 'text/uri-list';
+const linuxCopiedFiles = 'x-special/gnome-copied-files';
 const _portalTypes = {
   'application/vnd.portal.filetransfer',
   'application/vnd.portal.files',
@@ -62,8 +63,53 @@ abstract interface class LinuxDragEvents {
   void destroyed();
 }
 
+/// What GTK asks of the app while the clipboard holds what it put there.
+abstract interface class LinuxOwner {
+  /// A program asks for [target]: true holds its [request] until [LinuxSelection.resume] or [LinuxSelection.forget].
+  bool holds(String target, int request);
+
+  /// The bytes of [target], null for none.
+  Uint8List? dataOf(String target);
+
+  /// The clipboard holds something else now.
+  void lost();
+}
+
+/// The GTK calls that read the clipboard.
+abstract interface class LinuxClipboardReads {
+  /// Calls [changed] each time the clipboard changes owner; each call adds a listener.
+  void watchClipboard(void Function() changed);
+
+  /// Reads the clipboard's targets; null when nothing answered.
+  void readClipboardTargets(void Function(List<String>? targets) answer);
+
+  /// Reads the clipboard's [target]; null when nothing answered.
+  void readClipboard(String target, void Function(Uint8List? data) answer);
+
+  /// Makes a PNG of a picture GDK's loaders read, or null; it runs in another isolate, so it holds nothing of this one.
+  Uint8List? Function(Uint8List picture) get pngOf;
+}
+
+/// The GTK calls of a clipboard that is written too.
+abstract interface class LinuxSelection implements LinuxClipboardReads {
+  /// Whether the clipboard holds what this process put there.
+  bool get ownsClipboard;
+
+  /// Whether the system takes a program's clipboard now: on Wayland only while a window of the app has the keyboard.
+  bool get mayUseClipboard;
+
+  /// Puts [targets] on the clipboard, whose contents [owner] gives; false when the clipboard is not to be had.
+  bool own(List<String> targets, LinuxOwner owner);
+
+  /// Gives GTK a [request] again that was held.
+  void resume(int request);
+
+  /// Lets go of a [request] that was held, of contents that are gone.
+  void forget(int request);
+}
+
 /// The GTK calls the drops and pastes make: over `dart:ffi` in an app, stand-ins in tests.
-abstract interface class LinuxGtk {
+abstract interface class LinuxGtk implements LinuxClipboardReads {
   /// Whether this isolate runs on the thread of GTK's main loop.
   bool get onMainThread;
 
@@ -90,18 +136,6 @@ abstract interface class LinuxGtk {
 
   /// Ends a drop, taken or not.
   void finish(int context, bool success, int time);
-
-  /// Calls [changed] each time the clipboard changes owner.
-  void watchClipboard(void Function() changed);
-
-  /// Reads the clipboard's targets; null when nothing answered.
-  void readClipboardTargets(void Function(List<String>? targets) answer);
-
-  /// Reads the clipboard's [target]; null when nothing answered.
-  void readClipboard(String target, void Function(Uint8List? data) answer);
-
-  /// Makes a PNG of a picture GDK's loaders read, or null; it runs in another isolate, so it holds nothing of this one.
-  Uint8List? Function(Uint8List picture) get pngOf;
 }
 
 /// The paths of the files of this machine in a `text/uri-list` (RFC 2483): `file` addresses with no host, `localhost` or
@@ -275,7 +309,7 @@ final class _ViewDrags implements LinuxDragEvents {
     _left = false;
     _dropping = null;
     final targets = _gtk.targets(context);
-    if (targets.contains(_uriList)) {
+    if (targets.contains(linuxUriList)) {
       _due[context] = (_due[context] ?? 0) + 1;
       _gtk.askDragData(view, context, time);
       return;
@@ -388,8 +422,8 @@ final class LinuxClipboard implements LaterClipboardReader {
   }
 
   static bool _mayGive(List<String> targets) =>
-      targets.contains(_copiedFiles) ||
-      targets.contains(_uriList) ||
+      targets.contains(linuxCopiedFiles) ||
+      targets.contains(linuxUriList) ||
       targets.any(linuxPictureTargets.contains);
 
   @override
@@ -428,13 +462,13 @@ final class LinuxClipboard implements LaterClipboardReader {
       );
     }
     var paths = const <String>[];
-    if (targets.contains(_copiedFiles)) {
-      final data = await _readTarget(_copiedFiles);
+    if (targets.contains(linuxCopiedFiles)) {
+      final data = await _readTarget(linuxCopiedFiles);
       if (data != null) {
         paths = linuxPathsOfCopiedFiles(data, hostName: hostName);
       }
-    } else if (targets.contains(_uriList)) {
-      final data = await _readTarget(_uriList);
+    } else if (targets.contains(linuxUriList)) {
+      final data = await _readTarget(linuxUriList);
       if (data != null) paths = linuxPathsOfUriList(data, hostName: hostName);
     }
     final textTarget = linuxTextTargets.where(targets.contains).firstOrNull;

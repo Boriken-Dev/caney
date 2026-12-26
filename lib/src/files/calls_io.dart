@@ -151,6 +151,7 @@ Future<PasteAnswer> clipboardTextIn(BuildContext context) async {
 Future<bool> copyTextIn(BuildContext context, String text) async {
   try {
     await Clipboard.setData(ClipboardData(text: text));
+    copiedByEngine();
     return true;
   } on PlatformException {
     return false;

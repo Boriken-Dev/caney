@@ -4,35 +4,71 @@ import 'dart:ui' show Offset, VoidCallback;
 import 'package:flutter/services.dart' show KeyEvent;
 
 import 'clipboard.dart';
+import 'clipboard_system.dart';
 import 'desktop_hub.dart';
+import 'linux_clipboard.dart';
 import 'linux_files.dart';
 import 'linux_gtk.dart';
+import 'macos_clipboard.dart';
 import 'macos_files.dart';
 import 'macos_plugin.dart';
+import 'win32_clipboard.dart';
 import 'win32_files.dart';
 import 'window_file.dart';
 
 // Windows takes drops and pastes through OLE and the clipboard, macOS through caney's plug-in, Linux through GTK; the phones hear
 // nothing here.
 
+// `flutter test` sets it: a test takes nothing from the machine of whoever runs it.
+final _inTest = Platform.environment.containsKey('FLUTTER_TEST');
+
 DesktopFiles? _files;
 bool _chosen = false;
+final _gtk = LinuxGtkCalls();
+final _mac = MacPluginCalls();
+final _macClipboard = MacClipboard(_mac);
+
+WholeClipboard _chooseClipboard() => WholeClipboard(
+  _inTest
+      ? const NoClipboard()
+      : Platform.isWindows
+      ? Win32Clipboard(Win32ClipboardCalls())
+      : Platform.isLinux && LinuxGtkCalls.inApp
+      ? LinuxWholeClipboard(_gtk)
+      : Platform.isMacOS && MacPluginCalls.inApp
+      ? _macClipboard
+      : const NoClipboard(),
+  filesOf: desktopFilesOf,
+);
+final _clipboard = _chooseClipboard();
+
+/// The clipboard put in place for a test, by `TestDesktopFiles`.
+WholeClipboard? wholeClipboardForTesting;
+
+/// The clipboard of every kind.
+WholeClipboard get wholeClipboard => wholeClipboardForTesting ?? _clipboard;
+
+/// The engine has just copied text for this app. macOS names no owner of the pasteboard, so the watch is told.
+void copiedByEngine() {
+  if (!_inTest && Platform.isMacOS) _macClipboard.tookAnotherWay();
+}
 
 DesktopFiles? get _windows {
   if (!_chosen) {
     _chosen = true;
-    if (Platform.isWindows) {
+    if (_inTest) {
+      _files = null;
+    } else if (Platform.isWindows) {
       _files = DesktopFiles(
         drops: Win32DropSystem(),
         clipboard: ClipboardFormats(Win32ClipboardCalls()),
       );
     } else if (Platform.isMacOS && MacPluginCalls.inApp) {
-      _files = macDesktopFiles(MacPluginCalls());
+      _files = macDesktopFiles(_mac);
     } else if (Platform.isLinux && LinuxGtkCalls.inApp) {
-      final gtk = LinuxGtkCalls();
       _files = DesktopFiles(
-        drops: LinuxDropSystem(gtk),
-        clipboard: LinuxClipboard(gtk),
+        drops: LinuxDropSystem(_gtk),
+        clipboard: LinuxClipboard(_gtk),
       );
     }
   }

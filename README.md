@@ -123,6 +123,7 @@ void openRun(BuildContext context, String id) {
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
 | `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser, Windows, macOS and Linux) |
 | `clipboardFiles` | The files or the picture a paste would give, for a Paste button (in a browser, pictures) |
+| `clipboardWatch`, `readClipboard`, `writeClipboard` | The clipboard as a whole: told when it changes, text, HTML, a picture and files read and written at once, contents fetched only when pasted, a password manager's left alone |
 | `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | Ask for files, open a link (also one that comes later), save a file, from the window of a click |
 | `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web, Windows, macOS, and Linux over `dbus`; `unavailable` elsewhere) |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
@@ -359,6 +360,7 @@ CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node views_reason.mjs
 CANEY_BROWSER=path/to/chromium node ending_check.mjs      # a run leaves no process of its browser
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_calls.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node window_files.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node clipboard.mjs          # on Linux with no display
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node notify.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node address.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=<a new app>/build/web node new_app_tabs.mjs   # the page of an app that create made
@@ -399,6 +401,8 @@ screen, moves, sizes and maximises them and starts the app again to see where th
 (`tool/desktop_test/macos_native`) and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts
 the debug app and checks it again; the general pasteboard is left alone, and notices go through a stand-in centre that asks nobody.
 `check_macos.sh --only fullscreen` takes both windows into full screen and back by the app's call, the menu and the green button.
+`check_macos.sh --only clipboard` copies and pastes between the app and another program, on a pasteboard of its own; `check_linux.sh --only clipboard` does so in its
+headless desktop, and `clipboard.ps1` on Windows with the clipboard of the person who starts it, which it asks for and puts back.
 `check_macos.sh --only lock` asks for motions of the mouse and says what macOS does with one parted from its pointer (`--no-motion`: what needs none).
 `check_macos.sh --centre` only reads the real centre's settings. Where the Mac has no Metal device the app runs over a stand-in that draws nothing
 (`tool/desktop_test/macos_no_metal`), loaded into the test app alone.

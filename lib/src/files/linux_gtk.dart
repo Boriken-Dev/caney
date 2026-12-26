@@ -25,6 +25,21 @@ final class _GList extends Struct {
   external Pointer<_GList> prev;
 }
 
+// GdkEventSelection.
+final class _SelectionEvent extends Struct {
+  @Int32()
+  external int type;
+  external _Ptr window;
+  @Int8()
+  external int sendEvent;
+  external _Ptr selection;
+  external _Ptr target;
+  external _Ptr property;
+  @Uint32()
+  external int time;
+  external _Ptr requestor;
+}
+
 final class _TargetEntry extends Struct {
   external Pointer<Uint8> target;
   @Uint32()
@@ -192,6 +207,69 @@ final _selectionConvert = _process
       int Function(_Ptr, _Ptr, _Ptr, int)
     >('gtk_selection_convert');
 
+final _setWithOwner = _process
+    .lookupFunction<
+      Int32 Function(_Ptr, Pointer<_TargetEntry>, Uint32, _Ptr, _Ptr, _Ptr),
+      int Function(_Ptr, Pointer<_TargetEntry>, int, _Ptr, _Ptr, _Ptr)
+    >('gtk_clipboard_set_with_owner');
+final _selectionSet = _process
+    .lookupFunction<
+      Void Function(_Ptr, _Ptr, Int32, Pointer<Uint8>, Int32),
+      void Function(_Ptr, _Ptr, int, Pointer<Uint8>, int)
+    >('gtk_selection_data_set');
+final _selectionTarget = _process
+    .lookupFunction<_Ptr Function(_Ptr), _Ptr Function(_Ptr)>(
+      'gtk_selection_data_get_target',
+    );
+final _selectionOwner = _process
+    .lookupFunction<_Ptr Function(_Ptr), _Ptr Function(_Ptr)>(
+      'gdk_selection_owner_get',
+    );
+final _windowWidget = _process
+    .lookupFunction<
+      Void Function(_Ptr, Pointer<_Ptr>),
+      void Function(_Ptr, Pointer<_Ptr>)
+    >('gdk_window_get_user_data');
+final _windowIsActive = _process
+    .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
+      'gtk_window_is_active',
+    );
+final _eventCopy = _process
+    .lookupFunction<
+      Pointer<_SelectionEvent> Function(Pointer<_SelectionEvent>),
+      Pointer<_SelectionEvent> Function(Pointer<_SelectionEvent>)
+    >('gdk_event_copy');
+final _eventFree = _process
+    .lookupFunction<
+      Void Function(Pointer<_SelectionEvent>),
+      void Function(Pointer<_SelectionEvent>)
+    >('gdk_event_free');
+final _widgetEvent = _process
+    .lookupFunction<
+      Int32 Function(_Ptr, Pointer<_SelectionEvent>),
+      int Function(_Ptr, Pointer<_SelectionEvent>)
+    >('gtk_widget_event');
+final _sendNotify = _process
+    .lookupFunction<
+      Void Function(_Ptr, _Ptr, _Ptr, _Ptr, _Ptr, Uint32),
+      void Function(_Ptr, _Ptr, _Ptr, _Ptr, _Ptr, int)
+    >('gdk_selection_send_notify_for_display');
+
+/// Whether GDK draws on Wayland, not on X11.
+final bool _onWayland = () {
+  try {
+    return _isA(
+          _displayDefault(),
+          _process.lookupFunction<IntPtr Function(), int Function()>(
+            'gdk_wayland_display_get_type',
+          )(),
+        ) !=
+        0;
+  } on ArgumentError {
+    return false;
+  }
+}();
+
 /// A string of g_malloc's memory, which the caller frees.
 Pointer<Uint8> _cString(String text) {
   final bytes = utf8.encode(text);
@@ -263,6 +341,9 @@ typedef _ReceivedN = Void Function(
 typedef _DestroyN = Void Function(_Ptr, _Ptr);
 typedef _SelectionN = Void Function(_Ptr, _Ptr, Uint32, _Ptr);
 typedef _OwnerChangeN = Void Function(_Ptr, _Ptr, _Ptr);
+typedef _AskedN = Int32 Function(_Ptr, Pointer<_SelectionEvent>, _Ptr);
+typedef _GetN = Void Function(_Ptr, _Ptr, Uint32, _Ptr);
+typedef _ClearN = Void Function(_Ptr, _Ptr);
 
 typedef _Request = ({String target, void Function(_Ptr? selection) answer});
 
@@ -322,7 +403,7 @@ int gtkViewOf(int viewId) {
 }
 
 /// GTK's calls over `dart:ffi`, in this isolate.
-final class LinuxGtkCalls implements LinuxGtk {
+final class LinuxGtkCalls implements LinuxGtk, LinuxSelection {
   LinuxGtkCalls() : _anchor = _invisibleNew() {
     releaseEarlier();
     _own = _anchor.address;
@@ -381,7 +462,21 @@ final class LinuxGtkCalls implements LinuxGtk {
   late final _ownerChange = NativeCallable<_OwnerChangeN>.isolateLocal(
     _onOwnerChange,
   );
-  void Function()? _clipboardChanged;
+  final _clipboardChanged = <void Function()>[];
+
+  late final _askedFor = NativeCallable<_AskedN>.isolateLocal(
+    _onAskedFor,
+    exceptionalReturn: 0,
+  );
+  late final _get = NativeCallable<_GetN>.isolateLocal(_onGet);
+  late final _clear = NativeCallable<_ClearN>.isolateLocal((_Ptr _, _Ptr _) {
+    final owner = _owner;
+    _owner = null;
+    owner?.lost();
+  });
+  LinuxOwner? _owner;
+  final _heldEvents = <int, _Ptr>{};
+  bool _asking = false;
 
   int _connect(_Ptr instance, String signal, _Ptr handler) => _withString(
     signal,
@@ -512,7 +607,8 @@ final class LinuxGtkCalls implements LinuxGtk {
 
   @override
   void watchClipboard(void Function() changed) {
-    _clipboardChanged = changed;
+    _clipboardChanged.add(changed);
+    if (_clipboardChanged.length > 1) return;
     _connect(
       _clipboardGet(_clipboardSelection),
       'owner-change',
@@ -521,7 +617,137 @@ final class LinuxGtkCalls implements LinuxGtk {
   }
 
   void _onOwnerChange(_Ptr clipboard, _Ptr event, _Ptr _) =>
-      _clipboardChanged?.call();
+      _clipboardChanged.toList().forEach((changed) => changed());
+
+  @override
+  bool get ownsClipboard => _ownerWidget != nullptr;
+
+  // The widget of this process that has the clipboard, or null. On X11 GDK may know another program's window too, which has no widget.
+  _Ptr get _ownerWidget {
+    final window = _selectionOwner(_clipboardSelection);
+    if (window == nullptr) return nullptr;
+    final widget = _gMalloc(sizeOf<_Ptr>()).cast<_Ptr>()..value = nullptr;
+    _windowWidget(window, widget);
+    final found = widget.value;
+    _gFree(widget.cast());
+    return found;
+  }
+
+  @override
+  bool get mayUseClipboard {
+    if (!_onWayland) return true;
+    final windows = _listToplevels();
+    try {
+      for (var item = windows; item != nullptr; item = item.ref.next) {
+        if (_windowIsActive(item.ref.data) != 0) return true;
+      }
+      return false;
+    } finally {
+      _listFree(windows);
+    }
+  }
+
+  // The contents belong to the anchor: as an isolate goes and the next one destroys the anchor, GTK empties the clipboard and calls
+  // nothing of the isolate that is gone.
+  @override
+  bool own(List<String> targets, LinuxOwner owner) {
+    final entries = _gMalloc(sizeOf<_TargetEntry>() * targets.length)
+        .cast<_TargetEntry>();
+    final names = [for (final target in targets) _cString(target)];
+    for (final (at, name) in names.indexed) {
+      entries[at]
+        ..target = name
+        ..flags = 0
+        ..info = at;
+    }
+    final before = _owner;
+    final bool taken;
+    try {
+      taken =
+          _setWithOwner(
+            _clipboardGet(_clipboardSelection),
+            entries,
+            targets.length,
+            _get.nativeFunction.cast(),
+            _clear.nativeFunction.cast(),
+            _anchor,
+          ) !=
+          0;
+    } finally {
+      for (final name in names) {
+        _gFree(name.cast());
+      }
+      _gFree(entries.cast());
+    }
+    if (!taken) return false;
+    // GTK does not call the clear function where the same object owned what was there.
+    before?.lost();
+    _owner = owner;
+    _holdRequests();
+    return true;
+  }
+
+  // GTK's own widget answers for the clipboard; this handler runs before its.
+  void _holdRequests() {
+    if (_asking) return;
+    final widget = _ownerWidget;
+    if (widget == nullptr) return;
+    _asking = true;
+    _connect(
+      widget,
+      'selection-request-event',
+      _askedFor.nativeFunction.cast(),
+    );
+  }
+
+  int _onAskedFor(_Ptr widget, Pointer<_SelectionEvent> event, _Ptr _) {
+    final owner = _owner;
+    if (owner == null || event.ref.selection != _clipboardSelection) return 0;
+    final copy = _eventCopy(event);
+    if (!owner.holds(_nameOf(event.ref.target), copy.address)) {
+      _eventFree(copy);
+      return 0;
+    }
+    _heldEvents[copy.address] = widget;
+    return 1;
+  }
+
+  @override
+  void resume(int request) {
+    final widget = _heldEvents.remove(request);
+    if (widget == null) return;
+    final event = Pointer<_SelectionEvent>.fromAddress(request);
+    _widgetEvent(widget, event);
+    _eventFree(event);
+  }
+
+  // GDK's Wayland side forgot the request with the contents, and would take an answer for that of another request.
+  @override
+  void forget(int request) {
+    if (_heldEvents.remove(request) == null) return;
+    final event = Pointer<_SelectionEvent>.fromAddress(request);
+    if (!_onWayland) {
+      _sendNotify(
+        _displayDefault(),
+        event.ref.requestor,
+        event.ref.selection,
+        event.ref.target,
+        nullptr,
+        event.ref.time,
+      );
+    }
+    _eventFree(event);
+  }
+
+  void _onGet(_Ptr clipboard, _Ptr selection, int info, _Ptr _) {
+    final target = _selectionTarget(selection);
+    final data = _owner?.dataOf(_nameOf(target));
+    if (data == null) return;
+    final memory = _gMalloc(data.isEmpty ? 1 : data.length)
+      ..asTypedList(data.length).setAll(0, data);
+    _selectionSet(selection, target, 8, memory, data.length);
+    _gFree(memory.cast());
+  }
 
   @override
   void readClipboardTargets(void Function(List<String>? targets) answer) =>

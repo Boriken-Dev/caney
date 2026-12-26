@@ -2,7 +2,8 @@
 ///
 /// Each works from the window of the widget it is given, which is the browser window the person's click was in, so it also works in
 /// the windows `AppWindows.open` makes. See [FileDropArea], [FilePasteArea], [clipboardFiles], [clipboardText], [copyText], [pickFiles], [openLink],
-/// [openLinkWhen] and [saveFile].
+/// [openLinkWhen] and [saveFile]. The clipboard as a whole, with its kinds and its changes: [clipboardWatch], [readClipboard] and
+/// [writeClipboard].
 library;
 
 export 'src/files/calls.dart'
@@ -14,5 +15,7 @@ export 'src/files/calls.dart'
         openLinkWhen,
         pickFiles,
         saveFile;
+export 'src/files/clipboard_calls.dart';
+export 'src/files/clipboard_types.dart';
 export 'src/files/drop_area.dart' show FileDropArea, FilePasteArea;
 export 'src/files/window_file.dart';

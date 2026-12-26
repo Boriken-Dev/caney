@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'clipboard.dart';
 import 'desktop_hub.dart';
 import 'hdrop.dart';
+import 'win32_clipboard.dart' show WholeClipboardCalls;
+import 'win32_formats.dart' show pngFormatName;
 
 // Drops and pastes on Windows through dart:ffi, with no plug-in. OLE calls a drop target on the thread that registered it, from the
 // window's message loop; where Flutter runs Dart on that thread (its default on Windows), the target's functions are Dart callables
@@ -124,6 +126,14 @@ final _formatAvailable = _user32
     .lookupFunction<Int32 Function(Uint32), int Function(int)>(
       'IsClipboardFormatAvailable',
     );
+final _clipboardOwner = _user32
+    .lookupFunction<_Handle Function(), _Handle Function()>(
+      'GetClipboardOwner',
+    );
+final _activeWindow = _user32
+    .lookupFunction<_Handle Function(), _Handle Function()>('GetActiveWindow');
+final _thisProcess = _kernel32
+    .lookupFunction<Uint32 Function(), int Function()>('GetCurrentProcessId');
 final _registerFormat = _user32
     .lookupFunction<
       Uint32 Function(Pointer<Uint16>),
@@ -782,12 +792,39 @@ final class Win32DropSystem implements DropSystem {
 }
 
 /// The clipboard's own calls.
-final class Win32ClipboardCalls implements ClipboardCalls {
-  @override
-  late final int pngFormat = _withWide('PNG', _registerFormat);
+final class Win32ClipboardCalls implements WholeClipboardCalls {
+  final _names = <String, int>{};
 
   @override
-  bool open() => _openClipboard(nullptr) != 0;
+  int named(String name) => _names[name] ??= _withWide(name, _registerFormat);
+
+  @override
+  int get pngFormat => named(pngFormatName);
+
+  // Opened for this thread's window, so that the clipboard's own thread sees that the app itself is pasting and does not wait for this
+  // thread to fetch what was promised (`ClipboardOwner.render`). With no such window the app's own contents are not opened here.
+  @override
+  bool open() {
+    final window = _activeWindow();
+    if (window == nullptr && _isOfApp(_clipboardOwner())) return false;
+    return _openClipboard(window) != 0;
+  }
+
+  static bool _isOfApp(_Handle window) =>
+      window != nullptr &&
+      _withMemory(4, (memory) {
+        _windowThread(window, memory.cast());
+        return memory.cast<Uint32>().value == _thisProcess();
+      });
+
+  @override
+  int get owner => _clipboardOwner().address;
+
+  @override
+  int size(int format) {
+    final block = _clipboardData(format);
+    return block == nullptr ? 0 : _globalSize(block);
+  }
 
   @override
   void close() => _closeClipboard();

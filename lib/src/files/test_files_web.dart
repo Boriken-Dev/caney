@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
+import 'clipboard_types.dart';
 import 'window_file.dart';
 
 /// Drops and pastes on a desktop for an app's widget tests; a browser delivers them through its document, so in a browser this
@@ -35,7 +36,10 @@ final class TestDesktopFiles {
     List<String> paths = const [],
     Uint8List? picture,
     String? text,
+    String? html,
+    bool isPrivate = false,
   }) {}
+  ClipboardOffer? get written => null;
   set clipboardHeld(bool held) {}
   void answer() {}
   int get clipboardReads => 0;

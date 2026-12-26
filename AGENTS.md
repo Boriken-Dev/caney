@@ -27,6 +27,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |
+| `window_files.dart` | `clipboardWatch`, `readClipboard`, `writeClipboard`: every kind at once, changes, contents fetched at the paste, private marks | `lib/src/files/CLIPBOARD.md` |
 | `notify.dart` | `AppNotifier`, `NotifyWhenAway`, `AppNotice` | `lib/src/notify/AGENTS.md` |
 | `input.dart` | `SystemKeysArea`, `systemKeys`, `PointerPicture`, `PointerPictureArea`, `PointerLock`, `PointerLockArea`: for a view of another computer | `lib/src/input/AGENTS.md` |
 | `playback.dart` | `PictureHost`, `PictureSurface` | `lib/src/playback/AGENTS.md` |

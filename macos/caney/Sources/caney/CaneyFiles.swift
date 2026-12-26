@@ -285,6 +285,12 @@ public enum CaneyPasteboard {
 
 // The C functions Dart calls. Their addresses go to Dart over the plug-in's channel (`CaneyFilesTable.functions`).
 
+/// The pasteboard Dart names: `general` for the one of the whole session. No name is no pasteboard, never the general one.
+func caneyPasteboard(_ name: UnsafePointer<CChar>?) -> NSPasteboard? {
+  guard let name = name.map({ String(cString: $0) }), !name.isEmpty else { return nil }
+  return name == "general" ? NSPasteboard.general : NSPasteboard(name: NSPasteboard.Name(name))
+}
+
 /// Copies [data] into memory of `malloc`, which Dart frees.
 func caneyCopyOut(_ data: Data, _ length: UnsafeMutablePointer<Int64>?) -> UnsafeMutablePointer<UInt8>? {
   let memory = malloc(max(data.count, 1))!.assumingMemoryBound(to: UInt8.self)
@@ -303,8 +309,7 @@ let caneyRead:
   @convention(c) (UnsafePointer<CChar>?, Int32, UnsafeMutablePointer<Int64>?) -> UnsafeMutablePointer<
     UInt8
   >? = { name, withText, length in
-    let pasteboard =
-      name.map { NSPasteboard(name: NSPasteboard.Name(String(cString: $0))) } ?? NSPasteboard.general
+    guard let pasteboard = caneyPasteboard(name) else { return nil }
     return caneyCopyOut(CaneyPasteboard.read(pasteboard, withText: withText != 0), length)
   }
 let caneyPng:
@@ -331,6 +336,9 @@ public enum CaneyFilesTable {
       "detach": unsafeBitCast(detach, to: Int.self),
       "read": unsafeBitCast(caneyRead, to: Int.self),
       "png": unsafeBitCast(caneyPng, to: Int.self),
+      "clipState": unsafeBitCast(caneyClipState, to: Int.self),
+      "clipRead": unsafeBitCast(caneyClipRead, to: Int.self),
+      "clipWrite": unsafeBitCast(caneyClipWrite, to: Int.self),
     ]
   }
 }

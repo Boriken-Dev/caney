@@ -36,6 +36,15 @@ abstract interface class ClipboardCalls {
   String narrow(Uint8List bytes);
 }
 
+/// Opens the clipboard, tried again for a moment while another program holds it (a clipboard manager reading it).
+bool openClipboard(ClipboardCalls calls) {
+  for (var attempt = 0; attempt < ClipboardFormats.attempts; attempt++) {
+    if (attempt > 0) calls.wait();
+    if (calls.open()) return true;
+  }
+  return false;
+}
+
 /// What a paste finds on the clipboard: files (`CF_HDROP`), else a picture (`PNG`, else `CF_DIBV5`, else `CF_DIB`), and whether
 /// there is text. The clipboard is opened only when there are files or a picture, for the least time, and always closed.
 final class ClipboardFormats implements ClipboardReader {
@@ -44,16 +53,8 @@ final class ClipboardFormats implements ClipboardReader {
   final ClipboardCalls calls;
   final List<WindowFile> Function(List<String> paths) filesOf;
 
-  /// How many times the clipboard is tried while another program holds it (a clipboard manager reading it).
+  /// How many times the clipboard is tried while another program holds it.
   static const attempts = 10;
-
-  bool _open() {
-    for (var attempt = 0; attempt < attempts; attempt++) {
-      if (attempt > 0) calls.wait();
-      if (calls.open()) return true;
-    }
-    return false;
-  }
 
   @override
   ClipContents? read({required bool withText}) {
@@ -68,7 +69,7 @@ final class ClipboardFormats implements ClipboardReader {
     if (!hasFiles && !hasPicture) {
       return (hasText: mayText, hasFiles: false, files: const []);
     }
-    if (!_open()) return null;
+    if (!openClipboard(calls)) return null;
     try {
       final hasText = mayText && calls.textNotEmpty();
       if (hasText && !withText) {

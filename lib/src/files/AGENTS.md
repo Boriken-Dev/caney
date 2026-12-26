@@ -6,6 +6,8 @@
 and from every window of the app. Each works through the window of the widget it is given, which in a browser is the window the person's click
 was in: a browser opens a tab or a chooser only for the window that has the click, and `url_launcher` and the usual file pickers use the page's.
 
+The clipboard as a whole (its changes, every kind read and written at once, contents fetched at the paste, private contents) is in [CLIPBOARD.md](CLIPBOARD.md).
+
 ```dart
 abstract interface class WindowFile {                    // a file the person gave; read when asked, never before
   String get name;  String? get mimeType;  int? get size;
@@ -40,7 +42,8 @@ final class TestDesktopFiles {
   bool over(List<String> paths, Offset where, {int? viewId, bool copyAllowed = true});   // true: an area there would take them
   void leave({int? viewId});
   bool drop(List<String> paths, Offset where, {int? viewId, bool copyAllowed = true});   // true: an area took them
-  void copy({List<String> paths = const [], Uint8List? picture, String? text});          // the clipboard a paste key reads
+  void copy({List<String> paths = const [], Uint8List? picture, String? text, String? html, bool isPrivate = false});   // the clipboard a paste key reads
+  ClipboardOffer? get written;                                                 // what writeClipboard put there
   set clipboardHeld(bool held);   int get clipboardReads;   List<String> get said;   void dispose();
 }
 ```
