@@ -16,6 +16,34 @@ void main() {
     expect(titleOf('field_notes'), 'Field notes');
   });
 
+  test('an app with forms has every platform but the web', () {
+    expect(parseCreate(['x']).forms, isFalse);
+    final asked = parseCreate(['--forms', 'x']);
+    expect((asked.forms, asked.folder), (true, 'x'));
+    expect(parseCreate(['x']).platforms, 'web,${asked.platforms}');
+  });
+
+  test(
+    'without Rust an app with forms is refused, with nothing made',
+    () async {
+      final home = Directory.systemTemp.createTempSync('caney_create_');
+      addTearDown(() => home.deleteSync(recursive: true));
+      final bare = {'PATH': '', 'HOME': home.path, 'USERPROFILE': home.path};
+      expect(hasCargo(bare), isFalse);
+      final run = await Process.run(
+        '${Platform.environment['FLUTTER_ROOT']}/bin/cache/dart-sdk/bin/dart',
+        ['bin/create.dart', '${home.path}/app', '--forms', '--caney', '.'],
+        environment: bare,
+      );
+      expect(run.exitCode, 1, reason: '${run.stderr}');
+      expect(run.stderr, contains('https://rustup.rs'));
+      expect(Directory('${home.path}/app').existsSync(), isFalse);
+      File('${home.path}/.cargo/bin/cargo${Platform.isWindows ? '.exe' : ''}')
+          .createSync(recursive: true);
+      expect(hasCargo(bare), isTrue);
+    },
+  );
+
   test('what cannot be made is said, with nothing done', () {
     for (final (arguments, words) in [
       (<String>[], 'Name a folder'),
@@ -24,6 +52,7 @@ void main() {
       (['a', '--name'], 'needs a value'),
       (['2048'], 'name of a package'),
       (['a', '--name', 'My App'], 'name of a package'),
+      (['a', '--forms', '--platforms', 'web,windows'], '--forms has no web'),
     ]) {
       expect(
         () => parseCreate(arguments),

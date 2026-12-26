@@ -5,24 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:new_app/look.dart';
 import 'package:new_app/main.dart';
-import 'package:new_app/settings.dart';
 
-/// What the app keeps, for one test.
-class _Store implements SyncLayoutStore {
-  _Store(this._kept, this._name);
-
-  final Map<String, String> _kept;
-  final String _name;
-
-  @override
-  String? readNow() => _kept[_name];
-
-  @override
-  Future<String?> read() async => readNow();
-
-  @override
-  Future<void> write(String text) async => _kept[_name] = text;
-}
+import 'memory_store.dart';
 
 void main() {
   late Map<String, String> kept;
@@ -40,7 +24,7 @@ void main() {
       WindowsHost.wrap(
         App(
           key: UniqueKey(),
-          open: (name) => _Store(kept, name),
+          open: (name) => MemoryStore(kept, name),
           signIn: signIn,
         ),
       ),
@@ -72,20 +56,6 @@ void main() {
     await start(tester);
     final page = tester.element(find.text('Theme').first);
     expect(Theme.of(page).brightness, Brightness.dark);
-  });
-
-  test('a change keeps what another tab chose before it', () async {
-    final here = Settings(_Store(kept, 'settings'));
-    final there = Settings(_Store(kept, 'settings'));
-    var told = 0;
-    there.addListener(() => told++);
-    await here.change(() => here.theme = ThemeMode.dark);
-    there.take();
-    there.take();
-    expect((there.theme, told), (ThemeMode.dark, 1));
-    await there.change(() => there.names = true);
-    final next = Settings(_Store(kept, 'settings'));
-    expect((next.theme, next.names), (ThemeMode.dark, true));
   });
 
   testWidgets('finds a section from the keyboard', (tester) async {

@@ -10,12 +10,25 @@ import 'web.dart' show copyWebFiles;
 
 const _git = 'https://github.com/Boriken-Dev/caney.git';
 
+// The commit of guatiao an app made with --forms depends on.
+const _guatiao = '52082f4f48a6c673d8d7f893a5e51380383d5086';
+
+String _guatiaoPackage(String name) =>
+    '''
+  $name:
+    git:
+      url: https://github.com/Boriken-Dev/guatiao.git
+      path: bindings/dart/$name
+      ref: $_guatiao
+''';
+
 const _usage = '''
 Usage: create <folder> [options]
 
   --name NAME        the package, in lower_case (default: the folder's name)
   --org ORG          the organisation in the app's identifiers (default: com.example)
   --platforms LIST   default: web,windows,macos,linux (android and ios are the others)
+  --forms            the settings drawn from a schema, by guatiao: building the app needs Rust, and it has no web
   --ref COMMIT       the commit of caney (default: the one this command is of)
   --caney FOLDER     caney from a folder on this computer in place of its repository''';
 
@@ -25,6 +38,7 @@ typedef CreateRequest = ({
   String name,
   String org,
   String platforms,
+  bool forms,
   String? ref,
   String? caney,
 });
@@ -33,8 +47,13 @@ typedef CreateRequest = ({
 CreateRequest parseCreate(List<String> arguments) {
   final options = <String, String>{};
   String? folder;
+  var forms = false;
   for (var i = 0; i < arguments.length; i++) {
     final each = arguments[i];
+    if (each == '--forms') {
+      forms = true;
+      continue;
+    }
     if (!each.startsWith('-')) {
       if (folder != null) throw FormatException('One folder, not also $each.');
       folder = each;
@@ -70,11 +89,20 @@ CreateRequest parseCreate(List<String> arguments) {
       '"$name" cannot be the name of a package: letters, digits and _, a letter first. Give one with --name.',
     );
   }
+  final platforms =
+      options['--platforms'] ??
+      (forms ? 'windows,macos,linux' : 'web,windows,macos,linux');
+  if (forms && platforms.split(',').contains('web')) {
+    throw const FormatException(
+      '--forms has no web: a page needs a WebAssembly module of guatiao, which an app has to build itself.',
+    );
+  }
   return (
     folder: folder,
     name: name,
     org: options['--org'] ?? 'com.example',
-    platforms: options['--platforms'] ?? 'web,windows,macos,linux',
+    platforms: platforms,
+    forms: forms,
     ref: options['--ref'],
     caney: options['--caney'],
   );
@@ -89,6 +117,16 @@ String titleOf(String name) {
 /// The commit in the path of a build of a git package: pub's cache has it after the name, `dart run` and `dart install` as a folder.
 String? commitIn(String path) =>
     RegExp(r'[/\\-]([0-9a-f]{40})(?=[/\\])').firstMatch(path)?.group(1);
+
+/// Whether cargo is where guatiao's build looks for it: on the PATH, or where rustup puts it.
+bool hasCargo(Map<String, String> environment) {
+  final home = environment['HOME'] ?? environment['USERPROFILE'];
+  final name = Platform.isWindows ? 'cargo.exe' : 'cargo';
+  return [
+    ...?environment['PATH']?.split(Platform.isWindows ? ';' : ':'),
+    if (home != null) '$home/.cargo/bin',
+  ].any((folder) => folder != '' && File('$folder/$name').existsSync());
+}
 
 /// What a new app has of its own, so that nothing of the person's is written over.
 const _written = [
@@ -121,6 +159,7 @@ List<String> fillApp(
   required String name,
   required String dependency,
   bool readme = true,
+  bool forms = false,
 }) {
   final title = titleOf(name);
   final template = Directory('${caney.path}/tool/new_app');
@@ -135,6 +174,13 @@ List<String> fillApp(
     file.writeAsStringSync(
       words(File('${template.path}/$path').readAsStringSync()),
     );
+  }
+
+  void copyAll(String folder, [String from = '']) {
+    for (final file in Directory('${template.path}/$from$folder').listSync()) {
+      final name = file.uri.pathSegments.last;
+      copy('$from$folder/$name', '$folder/$name');
+    }
   }
 
   void change(String path, String Function(String text) edit) {
@@ -153,11 +199,25 @@ List<String> fillApp(
     'pubspec.yaml',
     (text) => text.replaceFirst('    path: ../..', dependency),
   );
-  if (readme) copy('README.md');
-  for (final file in Directory('${template.path}/lib').listSync()) {
-    copy('lib/${file.uri.pathSegments.last}');
+  if (readme) copy(forms ? 'forms/README.md' : 'README.md', 'README.md');
+  copyAll('lib');
+  copyAll('test');
+  if (forms) {
+    copyAll('lib', 'forms/');
+    copyAll('test', 'forms/');
+    change(
+      'pubspec.yaml',
+      (text) => text.replaceFirst(
+        '\ndev_dependencies:',
+        '  # The settings\' form. Its libraries are built by the app\'s own build, with Rust.\n'
+            '${_guatiaoPackage('guatiao_flutter')}\n'
+            '# guatiao_flutter names these two as released packages: all three are of one commit.\n'
+            'dependency_overrides:\n'
+            '${_guatiaoPackage('guatiao')}${_guatiaoPackage('guatiao_intake')}\n'
+            'dev_dependencies:',
+      ),
+    );
   }
-  copy('test/app_test.dart');
 
   if (Directory('${app.path}/web').existsSync()) {
     copy('web/index.html');
@@ -282,6 +342,13 @@ Future<int> runCreate(List<String> arguments) async {
     );
     return 1;
   }
+  if (asked.forms && !hasCargo(Platform.environment)) {
+    stderr.writeln(
+      'An app with --forms is built with Rust, and there is no cargo on the PATH or in ~/.cargo/bin. '
+      'Install it from https://rustup.rs, or leave --forms out. Nothing was made.',
+    );
+    return 1;
+  }
   final String dependency;
   if (asked.caney case final folder?) {
     final path = Directory(folder).absolute.uri.normalizePath().toFilePath();
@@ -337,6 +404,7 @@ Future<int> runCreate(List<String> arguments) async {
       name: asked.name,
       dependency: dependency,
       readme: readme,
+      forms: asked.forms,
     );
     fetched = await get();
   }
