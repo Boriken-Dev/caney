@@ -210,8 +210,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build): the first three starts over Wayland and X11 (Xwayland), all points held. `raise` was right, true with the focus after some 20 ms. sway has no minimised windows: that part was not seen.
   - The refused end, as on Windows: the second `exitApplication(cancelable)` fails there with "Request already in progress", as every one after a refused one does in this Flutter, and `quitApp` ended the app with exit code 0 all the same.
   - SIGTERM, 5 times on each: the last work was done and the app ended after it, with exit code 0 on Wayland each time; over X11 the process stayed twice, once seen in the hang below. Not tried: a real signing out.
-  - Over X11 with Flutter's software renderer, one process of three hung after the app had ended, in the clean-up of Mesa's software drawing (`cleanupLLVM`, `llvm_shutdown`), and 4 of 26 before. Nothing of the app or of Flutter was on that stack.
-    Not seen on Wayland, and not tried with a real graphics card.
+  - Over X11 with Flutter's software renderer, one process of three hung after the app had ended, and 4 of 26 before: `main` had returned, and the clean-up of the graphics driver that WSL lends from Windows
+    (`qcgpuarm64compilercore.so`, `cleanupLLVM`) waited for a lock for good. Nothing of the app or of Flutter was on that stack. With `LIBGL_ALWAYS_SOFTWARE=1`, as `tray_linux.py` has it for X11 too, no such driver is loaded, and 5 of 5 ended. Not seen on Wayland, and not tried with a real graphics card.
 - **macOS 15.7.7** (x86_64, a virtual machine with no Metal device, over a stand-in for it, so nothing is said of pixels), by hand in an app of another project with real clicks and keys; `check_macos.sh` beside it: 98 native points and 86 of the app.
   - The start with no window: with the way back there it is never visible (looked every 10 ms; for some 80 ms it is on the system's list with alpha 0); without, it is minimised after 10 seconds. The red button hides the window with the way back and
     minimises it without. The Dock brings it back from each, with the mouse and the keyboard.
@@ -219,6 +219,40 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - A `CloseGuard`, an `onExitRequested` and both, refusing and then not, at Cmd+Q and at a closing that ends the app: each asked once a Quit, a refusal holds, the next Quit asks again. A hidden window is shown for its guard's question.
   - A log out went through at the first asking, the last work done in full. A SIGTERM ends the app with code 0, nothing asked and no last work.
   - The size, and zoomed, are there again after a new start; the place is not kept. Not tried: a sleep of the computer, two displays, a Mac with a graphics device.
+
+## The tray
+
+- **Linux** (Fedora 44, Arm64, sway 1.11 headless with swaybar, release build), `tray_linux.py --only tray`, over Wayland and X11, none failed: the icon is registered once and drawn in its colour, as looked for on a picture of the screen; a click of a virtual
+  pointer raises the window with the focus; the menu's lines, those beside it too, as a program on the bus reads them; a line does what it says, after a new menu came as well; `update` changes the icon; with the bar gone the app says `noTray` within 4 seconds and its window
+  is there, and a new bar gets the icon; Quit takes it away. As a session bus of its own ended, the app did its last work and ended with exit code 0 (`--only bus`). swaybar draws no menu, so **none was seen drawn**. That build looked for a panel that comes or goes on the same watcher every 10 seconds only; that it hears of one at once is seen in `test/tray_linux_test.dart` alone. Not tried: KDE, GNOME with its extension, waybar, XFCE, Cinnamon.
+- **Windows Server 2025, x86-64, a virtual machine**, `tray.ps1` (a release build, the real tray, the pointer moved by the script): 6 runs of 23 checks, none failed (in 3 of 5 before, the script's click met nothing just as what is behind the arrow closed, and the app was not asked). Started with no window; the icon behind the arrow, by its name; a click brings the window up with the
+  keyboard, and Windows names it as the one in front; closing hides it; the other button opens the menu, its words as written and of now each time, and a line does what it says; Escape closes it; a second start is handed over, and its window
+  shown but not in front, as `raised` says, since a script in the background may not give the front; Explorer made to leave for good, and a hidden window was there minimised after 3 or 4 seconds; Explorer started, and the icon was there again and the window hidden; at Quit the last work of 10 seconds runs with the icon there, every line of its menu off
+  but Quit; exit code 0, and the icon is gone.
+  - By the machine's own mouse, another program in front, once each: started with no window, behind that program, and minimised, a click brought the window to the front. So no more than `raise` is needed there.
+  - A real signing out (`shutdown /l`), once each: a last work of 3 seconds was done in full before the session went; one of 10 seconds began, and was cut off some 5 seconds after.
+  - .NET's UI Automation gives the open menu with no lines; MSAA has all of them, with their names and what is off. No screen reader was run. Not tried: a taskbar at another side, a second display, another scale, dark, an app run as administrator.
+- **Windows 11, Arm64: the real tray was never asked.** `test/tray_windows_test.dart` runs all but `Shell_NotifyIcon`, with real windows, messages and threads of the process's own.
+- **macOS 15.7.7** (x86_64, a virtual machine with no Metal device), an earlier state of this, by hand: the plug-in compiled with no warning. A start with `--background` showed no window and took its place in the menu bar; the Dock's icon was
+  there too, also while the window was hidden. A click brought the window up, in front; the other button opened the menu, its divider and the arrow of the menu beside it there, and a line did what it says. After Cmd+Q the icon was gone.
+  **Not seen: the icon's picture**, a place of 38 points that looked empty, where that machine draws nothing through Metal. Not tried: the Quit of the menu and of the Dock, the lines of the menu beside it, a light and a dark bar, a menu open
+  while `update` comes, VoiceOver. Not run together with the main window as it is now, above.
+
+## One running app
+
+- **Windows 11, Arm64**, `one_app.ps1` (a release build, on a desktop that is never shown, nothing in the tray), 5 rounds, none failed: of 10 starts at once one is first and 9 are handed over with their words whole; a start made while the first does its last work (3
+  seconds) is the next first, once that is done; after a kill the next start is first; one that is halted is said to hang, and answers again as it goes on. A program of low integrity that has the pipe's name first is not spoken to: the start says `otherRights`, and 0 bytes came. Such a program opens the first's pipe for nothing, neither to read nor to write, and a start is handed over beside it (3 rounds of the script as it is now). Whether the first then comes in front cannot be seen there.
+- **Windows Server 2025, x86-64, a virtual machine**: the same script in an earlier state, 3 rounds, none failed. A first with administrator's rights and a start of the same person without, and the other way round, once each: `otherRights`, and a start of the first's own rights still reached it. So it was with a pipe of that name that another person made and opened to all: nothing was sent. A second start typed into Windows' own Run box, a terminal in front: the first's window came to the front with the keyboard, once.
+- **Linux** (as above), `tray_linux.py --only one`, 5 rounds over Wayland and 5 over X11 with 8 starts at once: the same. The token a launcher gives a start reaches the first, and its window has the focus.
+  - On a computer that did too much, 1 or 2 of the 8 starts were told `hung` wrongly in three runs. The times that `times-PID.txt` gives now showed two ways. The first had the place and then
+    answered nothing for 9 seconds, busy with its first window; so a start gives one that is only starting until it is 30 seconds old. And the whole computer stood still for some 18 seconds, the asking start as well; so the patience is counted in tries, and the wait for the first's own word in short waits. In that
+    run a start made while the first quit was not first within 20 seconds, once, in what may have been the same stillness: that was not shown.
+    Since both: 2 runs with nothing beside them, 2 with 3 busy loops, and one where all of it had a fifth of one processor (`--quota 20`), 10 rounds each, none failed.
+  - A lock file there that the starts may read and not write, as root leaves one: 8 starts at once, 150 times, over the place alone in a program of its own. One was first and 7 found it each time. Not tried with a real root.
+  - In the first of those runs, 2026-12-26, sway's socket went away later, and every start after that ended with "cannot open display". Not explained, and not seen again.
+- Not tried: a computer under full load since then, two sessions of one person at once, a sandbox (Flatpak, Snap), a home on a network.
+- **macOS 15.7.7** (as above): a second start with `one "two words"` ended with exit code 7, its words arrived whole and the first's window came back in front. Started through `sudo` without `TMPDIR` it was `OneAppUnguarded` ("The folder for
+  running programs is not there, or others may open it."), with it right. Not tried: an app's sandbox, starts at once, one that hangs.
 
 ## Size and place
 
