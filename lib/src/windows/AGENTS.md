@@ -121,7 +121,7 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 - **An app that ends itself on Windows** (`ServicesBinding.instance.exitApplication`) closes its other windows as the engine ends, and each `onClosed` runs then, with no time left for what it would await. With Flutter's stock runner that end is a crash
   (0xC000041D) without caney: the runner destroys its view first and goes on handing its window's messages to it. `run` and `wrap` have the runner's window answer nothing from then on; it is known by its class, `FLUTTER_RUNNER_WIN32_WINDOW`,
-  so a runner that renamed it keeps the fault, unless its `~FlutterWindow` sets `flutter_controller_` to null. `exit()` of `dart:io` closes nothing and calls nothing.
+  so a runner whose `kWindowClassName` was changed keeps the fault. There one line in `windows/runner/flutter_window.cpp` mends it, whatever the class is called: `FlutterWindow::~FlutterWindow() { flutter_controller_ = nullptr; }`. `exit()` of `dart:io` closes nothing and calls nothing.
 
 ### Size and place
 
