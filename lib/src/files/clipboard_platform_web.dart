@@ -31,13 +31,21 @@ WholeClipboard clipboardOf(BuildContext context) {
       : WholeClipboard(BrowserClipboard(window));
 }
 
-// What this app wrote, in any of its windows: how many writes are under way, and until when a change is taken for one of them.
+// What this app writes, in any of its windows: how many writes have their contents and are under way, and until when a change is taken for
+// one that is done.
 int _writing = 0;
+
+// The copies of this app in all its windows, the last one's number.
+int _copies = 0;
+
+/// The app copies in another way: a write that still waits for its contents gives way to it.
+void copiesElsewhere() => _copies++;
+
 final _since = Stopwatch()..start();
 Duration _ownUntil = Duration.zero;
 
 /// The clipboard as a script of [window] has it: no files, no private marks, and contents that come later are fetched as they are written.
-final class BrowserClipboard implements ClipboardSystem {
+final class BrowserClipboard extends ClipboardSystem {
   BrowserClipboard(this.window);
 
   final web.Window window;
@@ -138,17 +146,61 @@ final class BrowserClipboard implements ClipboardSystem {
   @override
   Future<bool> write(ClipboardOffer offer) async {
     if (!(_clipboard?.has('write') ?? false)) return false;
+    final number = ++_copies;
+    final blobs = {
+      for (final MapEntry(key: kind, value: type) in _types.entries)
+        if (offer[kind] case final value?) type: _blobOf(value, type),
+    };
     // One promise each, so that the click still counts while contents are fetched.
     final item = JSObject();
-    for (final MapEntry(key: kind, value: type) in _types.entries) {
-      final value = offer[kind];
-      if (value == null) continue;
-      final blob = _blobOf(value, type).toJS;
+    var oneIsEmpty = false;
+    for (final MapEntry(key: type, value: blob) in blobs.entries) {
+      final promise = blob.then<web.Blob>((it) {
+        if (number != _copies) throw StateError('something newer was copied');
+        if (it != null) return it;
+        oneIsEmpty = true;
+        throw StateError('nothing to put on the clipboard');
+      }).toJS;
       // A browser that refuses the write listens to it no more, and would tell the page of an error nobody caught.
-      blob.toDart.ignore();
-      item[type] = blob;
+      promise.toDart.ignore();
+      item[type] = promise;
     }
-    _writing++;
+    final all = Future.wait(blobs.values);
+    var ours = false, done = false;
+    // The browser writes no sooner: a change before that is another's.
+    unawaited(
+      all.then((_) {
+        if (done || number != _copies) return;
+        ours = true;
+        _writing++;
+      }),
+    );
+    var written = false;
+    try {
+      written = await _put(item);
+      if (!written && oneIsEmpty) {
+        // The kind that gave nothing refused the others with it: they are written without it.
+        final got = Map.fromIterables(blobs.keys, await all);
+        final rest = JSObject();
+        got.forEach((type, blob) {
+          if (blob != null) rest[type] = blob;
+        });
+        if (number == _copies && got.values.any((blob) => blob != null)) {
+          written = await _put(rest);
+        }
+      }
+      return written;
+    } finally {
+      done = true;
+      if (ours) _writing--;
+      // The browser tells of the change a moment after the write.
+      if (written) {
+        _ownUntil = _since.elapsed + const Duration(milliseconds: 500);
+      }
+    }
+  }
+
+  Future<bool> _put(JSObject item) async {
     try {
       await window.navigator.clipboard
           .write([web.ClipboardItem(item)].toJS)
@@ -156,19 +208,16 @@ final class BrowserClipboard implements ClipboardSystem {
       return true;
     } on Object {
       return false;
-    } finally {
-      _writing--;
-      // The browser tells of the change a moment after the write.
-      _ownUntil = _since.elapsed + const Duration(milliseconds: 500);
     }
   }
 
-  static Future<web.Blob> _blobOf(ClipValue<Object> value, String type) async {
+  static Future<web.Blob?> _blobOf(ClipValue<Object> value, String type) async {
     final got = value.value ?? await value.fetch!();
-    if (got == null) throw StateError('nothing to put on the clipboard');
-    return web.Blob(
-      <JSAny>[got is Uint8List ? got.toJS : (got as String).toJS].toJS,
-      web.BlobPropertyBag(type: type),
-    );
+    return got == null
+        ? null
+        : web.Blob(
+            <JSAny>[got is Uint8List ? got.toJS : (got as String).toJS].toJS,
+            web.BlobPropertyBag(type: type),
+          );
   }
 }

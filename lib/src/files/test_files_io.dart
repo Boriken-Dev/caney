@@ -8,6 +8,7 @@ import 'clipboard_types.dart';
 import 'desktop_hub.dart';
 import 'listen_io.dart';
 import 'pasted_picture.dart';
+import 'test_clipboard.dart';
 import 'window_file.dart';
 
 /// Drops and pastes on a desktop for an app's widget tests, in place of the system's until [dispose].
@@ -33,6 +34,7 @@ final class TestDesktopFiles {
   TestDesktopFiles({
     List<WindowFile> Function(List<String> paths)? filesOf,
     this.answersLate = false,
+    this.clipboardLike = TestClipboard.windowsOrLinux,
   }) : _filesOf = filesOf ?? desktopFilesOf {
     if (_current != null) {
       throw StateError('another TestDesktopFiles is in place: dispose it');
@@ -55,6 +57,9 @@ final class TestDesktopFiles {
 
   /// Whether the clipboard answers only at [answer].
   final bool answersLate;
+
+  /// Whose clipboard `readClipboard`, `writeClipboard` and `clipboardWatch` meet, and so which answers they give.
+  final TestClipboard clipboardLike;
 
   final List<WindowFile> Function(List<String> paths) _filesOf;
   late final DesktopFiles _files;
@@ -141,8 +146,8 @@ final class TestDesktopFiles {
   }
 
   /// What `writeClipboard` put on the clipboard, until something else is copied. Contents that come later are fetched by its `fetch`, as a
-  /// program that pastes does.
-  ClipboardOffer? get written => _whole.held;
+  /// program that pastes does; where [clipboardLike] has none of those they are fetched already.
+  ClipboardOffer? get written => _whole.put;
 
   /// Whether another program holds the clipboard open: a paste then gives no files and the key goes on to the field, and reads and writes
   /// are refused.
@@ -213,7 +218,7 @@ final class _Drops implements DropSystem {
   Offset toView(int window, int x, int y) => at;
 }
 
-final class _WholeClipboard implements ClipboardSystem {
+final class _WholeClipboard extends ClipboardSystem {
   _WholeClipboard(this.owner);
 
   final TestDesktopFiles owner;
@@ -221,17 +226,26 @@ final class _WholeClipboard implements ClipboardSystem {
   String? _html;
   bool _isPrivate = false;
 
+  ClipboardOffer? put;
+
+  // A page's script does not know whether what is there is still its own.
   @override
-  ClipboardOffer? held;
+  ClipboardOffer? get held => _browser ? null : put;
 
   @override
   bool get tells => true;
 
-  @override
-  Set<ClipKind> get neverTaken => const {};
+  bool get _browser => owner.clipboardLike == TestClipboard.browser;
 
   @override
-  LaterContents get later => LaterContents.pasted;
+  Set<ClipKind> get neverTaken => _browser ? const {ClipKind.files} : const {};
+
+  @override
+  LaterContents get later => switch (owner.clipboardLike) {
+    TestClipboard.windowsOrLinux => LaterContents.pasted,
+    TestClipboard.macOS => LaterContents.never,
+    TestClipboard.browser => LaterContents.written,
+  };
 
   @override
   set onChange(void Function(ClipboardNews? news)? told) => _told = told;
@@ -240,22 +254,25 @@ final class _WholeClipboard implements ClipboardSystem {
     text: someText(owner._clipboard.text),
     html: _html,
     picture: owner._clipboard.picture,
-    files: owner._filesOf(owner._clipboard.paths),
-    isPrivate: _isPrivate,
+    files: _browser ? const [] : owner._filesOf(owner._clipboard.paths),
+    isPrivate: _browser ? null : _isPrivate,
   );
 
   void copied({required String? html, required bool isPrivate}) {
-    held = null;
+    put = null;
     _html = html;
     _isPrivate = isPrivate;
-    _told?.call(ClipboardNews(kinds: _contents.kinds, isPrivate: isPrivate));
+    final all = _contents;
+    _told?.call(ClipboardNews(kinds: all.kinds, isPrivate: all.isPrivate));
   }
 
   @override
   Future<ClipboardAnswer> read(ClipboardQuery query) async {
     if (owner._clipboard.held) return const ClipboardRefused();
-    if (_isPrivate && !query.alsoPrivate) return const ClipboardIsPrivate();
     final all = _contents;
+    if (all.isPrivate == true && !query.alsoPrivate) {
+      return const ClipboardIsPrivate();
+    }
     final tooLarge = <ClipKind>{};
     T? of<T>(ClipKind kind, T? value, int size) {
       if (value == null || !query.kinds.contains(kind)) return null;
@@ -270,7 +287,7 @@ final class _WholeClipboard implements ClipboardSystem {
         html: of(ClipKind.html, all.html, (all.html?.length ?? 0) * 2),
         picture: of(ClipKind.picture, all.picture, all.picture?.length ?? 0),
         files: of(ClipKind.files, all.files, 0) ?? const [],
-        isPrivate: _isPrivate,
+        isPrivate: all.isPrivate,
       ),
       tooLarge: tooLarge,
     );
@@ -279,7 +296,23 @@ final class _WholeClipboard implements ClipboardSystem {
   @override
   Future<bool> write(ClipboardOffer offer) async {
     if (owner._clipboard.held) return false;
-    held = offer;
+    if (later == LaterContents.written) {
+      Future<ClipValue<T>?> now<T extends Object>(ClipValue<T>? of) async =>
+          switch (of?.value ?? await of?.fetch?.call()) {
+            final it? => ClipValue(it),
+            null => null,
+          };
+      offer = ClipboardOffer(
+        text: await now(offer.text),
+        html: await now(offer.html),
+        picture: await now(offer.picture),
+        isPrivate: offer.isPrivate,
+      );
+      if (offer.kinds.isEmpty) return false;
+    }
+    put = offer;
+    _html = offer.html?.value;
+    _isPrivate = offer.isPrivate;
     owner._clipboard
       ..paths = offer.files?.value ?? const []
       ..picture = offer.files?.value == null ? offer.picture?.value : null

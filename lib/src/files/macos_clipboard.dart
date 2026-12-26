@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'clipboard_system.dart';
@@ -23,7 +22,7 @@ abstract interface class MacClipboardCalls {
   ({int count, int? kinds}) state(int last);
 
   /// 1 for private contents, then the parts that are there.
-  /// Null when there is no pasteboard to read.
+  /// Null when there is no pasteboard to read, or it is changed again and again meanwhile.
   Uint8List? readParts({
     required int kinds,
     required int maxBytes,
@@ -80,7 +79,7 @@ Set<ClipKind> _kindsOf(int bits) => {
 /// The general pasteboard.
 ///
 /// Contents are never fetched as they are pasted: AppKit wants them before its call returns, on the thread Dart would fetch them on.
-final class MacClipboard implements ClipboardSystem {
+final class MacClipboard extends ClipboardSystem {
   MacClipboard(this.calls, {this.every = const Duration(milliseconds: 500)});
 
   final MacClipboardCalls calls;
@@ -89,7 +88,12 @@ final class MacClipboard implements ClipboardSystem {
   final Duration every;
 
   int _seen = -1, _own = -1;
-  Timer? _timer;
+
+  // The count of the copy whose kinds are all there.
+  int _settled = -1;
+  bool _loaded = false;
+  Timer? _timer, _settling;
+  ({int count, int? kinds})? _coming;
   void Function(ClipboardNews?)? _told;
 
   @override
@@ -104,24 +108,49 @@ final class MacClipboard implements ClipboardSystem {
   @override
   ClipboardOffer? get held => null;
 
+  /// How long a copy stays as it is before all its kinds are taken to be there.
+  static const _settles = Duration(milliseconds: 100);
+
+  @override
+  Future<bool Function()> noteChanges() async {
+    if (!await _load()) return super.noteChanges();
+    final before = calls.state(-1).count;
+    return () {
+      final now = calls.state(-1).count;
+      return now != before && now != _own;
+    };
+  }
+
+  Future<bool> _load() async => _loaded = await calls.load();
+
   @override
   set onChange(void Function(ClipboardNews? news)? told) {
     _told = told;
     _timer?.cancel();
-    _timer = null;
+    _settling?.cancel();
+    _timer = _coming = null;
     if (told != null) unawaited(_watch());
   }
 
   Future<void> _watch() async {
-    if (!await calls.load() || _told == null || _timer != null) return;
+    if (!await _load() || _told == null || _timer != null) return;
     _seen = calls.state(-1).count;
     _timer = Timer.periodic(every, (_) => _look());
   }
 
   void _look() {
-    final (:count, :kinds) = calls.state(_seen);
+    if (_settling?.isActive ?? false) return;
+    final now = calls.state(_seen);
+    final (:count, :kinds) = now;
     if (kinds == null) return;
-    _seen = count;
+    // The kinds of one copy come one after another with the same count, the mark of private contents maybe last.
+    if (now != _coming) {
+      _coming = now;
+      _settling = Timer(_settles, _look);
+      return;
+    }
+    _coming = null;
+    _seen = _settled = count;
     _told?.call(
       count == _own
           ? null
@@ -129,14 +158,14 @@ final class MacClipboard implements ClipboardSystem {
     );
   }
 
-  /// What is there now was put there by this app, by another way than [write].
-  void tookAnotherWay() {
-    if (_timer != null) _own = calls.state(-1).count;
+  @override
+  void copiedByEngine() {
+    if (_loaded) _own = _settled = calls.state(-1).count;
   }
 
   @override
   Future<bool> write(ClipboardOffer offer) async {
-    if (!await calls.load()) return false;
+    if (!await _load()) return false;
     Uint8List? text(ClipValue<String>? of) =>
         of == null ? null : utf8.encode(of.value!);
     final count = calls.writeParts(
@@ -145,34 +174,50 @@ final class MacClipboard implements ClipboardSystem {
         MacPart.html: ?text(offer.html),
         MacPart.png: ?offer.picture?.value,
         MacPart.paths: ?switch (offer.files?.value) {
-          final paths? => utf8.encode(paths.map((it) => '$it\u0000').join()),
-          null => null,
+          final paths? when paths.any((it) => it.isNotEmpty) => utf8.encode(
+            paths.where((it) => it.isNotEmpty).map((it) => '$it\u0000').join(),
+          ),
+          _ => null,
         },
       }),
       isPrivate: offer.isPrivate,
     );
     if (count < 0) return false;
-    _own = count;
+    _own = _settled = count;
     return true;
   }
 
   @override
   Future<ClipboardAnswer> read(ClipboardQuery query) async {
-    if (!await calls.load()) return const ClipboardRefused();
-    final bytes = calls.readParts(
-      kinds: query.kinds.fold(0, (bits, kind) => bits | 1 << kind.index),
-      maxBytes: query.maxBytes,
-      alsoPrivate: query.alsoPrivate,
-    );
-    if (bytes == null) return const ClipboardRefused();
-    final isPrivate = bytes.first != 0;
-    if (isPrivate && !query.alsoPrivate) return const ClipboardIsPrivate();
+    if (!await _load()) return const ClipboardRefused();
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final before = calls.state(-1);
+      final bytes = calls.readParts(
+        kinds: query.kinds.fold(0, (bits, kind) => bits | 1 << kind.index),
+        maxBytes: query.maxBytes,
+        alsoPrivate: query.alsoPrivate,
+      );
+      if (bytes == null) break;
+      if (bytes.first != 0 && !query.alsoPrivate) {
+        return const ClipboardIsPrivate();
+      }
+      // The mark of private contents may come a moment after them.
+      if (before.count != _settled) {
+        await Future<void>.delayed(_settles);
+        if (calls.state(-1) != before) continue;
+        _settled = before.count;
+      }
+      return _answerOf(bytes);
+    }
+    return const ClipboardRefused();
+  }
+
+  Future<ClipboardAnswer> _answerOf(Uint8List bytes) async {
     final parts = macPartsOf(Uint8List.sublistView(bytes, 1));
     String? text(MacPart part) => switch (parts[part]) {
       final it? => someText(utf8.decode(it, allowMalformed: true)),
       null => null,
     };
-    final convert = calls.pngOfTiff;
     final tiff = parts[MacPart.tiff], paths = parts[MacPart.paths];
     return ClipboardRead(
       ClipboardContents(
@@ -180,9 +225,9 @@ final class MacClipboard implements ClipboardSystem {
         html: text(MacPart.html),
         picture: tiff == null
             ? parts[MacPart.png]
-            : await Isolate.run(() => convert(tiff)),
+            : await convertAway(calls.pngOfTiff, tiff),
         files: paths == null ? const [] : desktopFilesOf(macPathsOf(paths)),
-        isPrivate: isPrivate,
+        isPrivate: bytes.first != 0,
       ),
       tooLarge: {
         for (final MapEntry(key: part, value: bytes) in parts.entries)

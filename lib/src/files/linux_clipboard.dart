@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
@@ -71,7 +70,7 @@ final class LinuxOffer implements LinuxOwner {
 
   final _there = <ClipKind, Object?>{};
   final _waiting = <int>{};
-  bool _lost = false;
+  bool _lost = false, _resuming = false;
 
   List<String> get targets => [
     for (final kind in const [
@@ -86,24 +85,32 @@ final class LinuxOffer implements LinuxOwner {
 
   @override
   bool holds(String target, int request) {
-    final kind = _kindOf(target);
-    final fetch = kind == null ? null : offer[kind]?.fetch;
-    if (fetch == null || _there.containsKey(kind)) return false;
+    if (_resuming) return false;
+    // `MULTIPLE` asks for several targets at once, which GTK then takes one by one: every kind is fetched for it.
+    final waited = {
+      for (final kind in offer.later)
+        if (!_there.containsKey(kind) &&
+            (target == 'MULTIPLE' || kind == _kindOf(target)))
+          kind,
+    };
+    if (waited.isEmpty) return false;
     _waiting.add(request);
     // GTK calls this outside the engine's tasks, and what a future does next runs only after one: a timer makes one.
     Zone.root.createTimer(Duration.zero, () async {
-      Object? value;
-      var came = true;
-      try {
-        value = await fetch().timeout(patience);
-      } on TimeoutException {
-        came = false;
-      }
+      await Future.wait([
+        for (final kind in waited)
+          offer[kind]!.fetch!()
+              .then((value) => _there[kind] = value)
+              // Asked again by the next paste, which may find it there.
+              .timeout(patience, onTimeout: () => null),
+      ]);
       if (!_waiting.remove(request)) return;
-      _there[kind!] = value;
-      gtk.resume(request);
-      // Asked again by the next paste, which may find it there.
-      if (!came) _there.remove(kind);
+      _resuming = true;
+      try {
+        gtk.resume(request);
+      } finally {
+        _resuming = false;
+      }
     });
     return true;
   }
@@ -130,7 +137,9 @@ final class LinuxOffer implements LinuxOwner {
   }
 
   static String _addresses(List<String> paths, String target) {
-    final uris = paths.map((path) => Uri.file(path, windows: false));
+    final uris = paths
+        .where((path) => path.isNotEmpty)
+        .map((path) => Uri.file(path, windows: false));
     return target == linuxCopiedFiles
         ? 'copy\n${uris.join('\n')}'
         : uris.map((uri) => '$uri\r\n').join();
@@ -150,13 +159,13 @@ final class LinuxOffer implements LinuxOwner {
 /// The clipboard of a Linux app.
 ///
 /// On Wayland a program hears of the clipboard, reads it and writes it only while a window of its own has the keyboard; on X11 at any time.
-final class LinuxWholeClipboard implements ClipboardSystem {
+final class LinuxWholeClipboard extends ClipboardSystem {
   LinuxWholeClipboard(this.gtk);
 
   final LinuxSelection gtk;
   void Function(ClipboardNews?)? _told;
   bool _listening = false;
-  int _asked = 0;
+  int _asked = 0, _changes = 0;
   LinuxOffer? _held;
 
   @override
@@ -174,12 +183,17 @@ final class LinuxWholeClipboard implements ClipboardSystem {
   @override
   set onChange(void Function(ClipboardNews? news)? told) {
     _told = told;
-    if (told == null || _listening) return;
+    if (told != null) _listen();
+  }
+
+  void _listen() {
+    if (_listening) return;
     _listening = true;
     gtk.watchClipboard(_changed);
   }
 
   void _changed() {
+    _changes++;
     if (_told == null) return;
     final asked = ++_asked;
     // Whose it is is asked once the targets are there: a compositor may say that the app's own are gone after it tells of the others'.
@@ -221,13 +235,35 @@ final class LinuxWholeClipboard implements ClipboardSystem {
 
   @override
   Future<ClipboardAnswer> read(ClipboardQuery query) async {
+    _listen();
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final before = _changes;
+      final (answer, targets) = await _readOnce(query);
+      if (targets == null) return answer;
+      // Each kind is asked for by itself: with another copy in between, the contents of one would be given with the mark of the other.
+      final now = await _ask<List<String>>(gtk.readClipboardTargets);
+      if (_changes == before && setEquals(now?.toSet(), targets.toSet())) {
+        return answer;
+      }
+    }
+    return const ClipboardRefused();
+  }
+
+  // The answer, and the targets it is of; null for an answer that gives nothing away.
+  Future<(ClipboardAnswer, List<String>?)> _readOnce(
+    ClipboardQuery query,
+  ) async {
     // What GTK has then may be of before: the compositor tells only the program in use of a change.
-    if (!gtk.mayUseClipboard) return const ClipboardRefused();
+    if (!gtk.mayUseClipboard) return (const ClipboardRefused(), null);
     final targets = await _ask<List<String>>(gtk.readClipboardTargets);
     // GTK says the same of an empty clipboard and of a program that does not answer.
-    if (targets == null) return const ClipboardRead(ClipboardContents());
+    if (targets == null) {
+      return (const ClipboardRead(ClipboardContents()), null);
+    }
     final isPrivate = targets.contains(linuxPrivateTarget);
-    if (isPrivate && !query.alsoPrivate) return const ClipboardIsPrivate();
+    if (isPrivate && !query.alsoPrivate) {
+      return (const ClipboardIsPrivate(), null);
+    }
     final tooLarge = <ClipKind>{};
     Future<(String, Uint8List)?> of(ClipKind kind, List<String> wanted) async {
       if (!query.kinds.contains(kind)) return null;
@@ -250,8 +286,7 @@ final class LinuxWholeClipboard implements ClipboardSystem {
       linuxCopiedFiles,
       linuxUriList,
     ]);
-    final convert = gtk.pngOf;
-    return ClipboardRead(
+    final answer = ClipboardRead(
       ClipboardContents(
         text: text == null
             ? null
@@ -260,7 +295,7 @@ final class LinuxWholeClipboard implements ClipboardSystem {
         picture: switch (picture) {
           null => null,
           (_png, final data) => data,
-          (_, final data) => await Isolate.run(() => convert(data)),
+          (_, final data) => await convertAway(gtk.pngOf, data),
         },
         files: switch (files) {
           null => const [],
@@ -273,5 +308,6 @@ final class LinuxWholeClipboard implements ClipboardSystem {
       ),
       tooLarge: tooLarge,
     );
+    return (answer, targets);
   }
 }

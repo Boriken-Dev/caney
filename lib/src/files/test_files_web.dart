@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
 import 'clipboard_types.dart';
+import 'test_clipboard.dart';
 import 'window_file.dart';
 
 /// Drops and pastes on a desktop for an app's widget tests; a browser delivers them through its document, so in a browser this
@@ -10,6 +11,7 @@ final class TestDesktopFiles {
   TestDesktopFiles({
     List<WindowFile> Function(List<String> paths)? filesOf,
     this.answersLate = false,
+    this.clipboardLike = TestClipboard.windowsOrLinux,
   }) {
     throw UnsupportedError(
       'TestDesktopFiles is for tests off the web: a browser gives drops and pastes through its document',
@@ -17,6 +19,7 @@ final class TestDesktopFiles {
   }
 
   final bool answersLate;
+  final TestClipboard clipboardLike;
   List<String> get said => const [];
   bool listening({int? viewId}) => false;
   bool over(

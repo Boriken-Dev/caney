@@ -4,11 +4,14 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
+import 'package:caney/src/files/clipboard_system.dart';
 import 'package:caney/src/files/clipboard_types.dart';
 import 'package:caney/src/files/linux_clipboard.dart';
 import 'package:caney/src/files/linux_files.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Uint8List _bytes(String text) => Uint8List.fromList(utf8.encode(text));
@@ -20,6 +23,9 @@ final class _Gtk implements LinuxSelection {
   final reads = <String>[];
   void Function()? _held;
   bool holdTargets = false;
+
+  /// Runs as [target] is read, before its answer: another program copies.
+  void Function(String target)? onRead;
 
   @override
   bool ownsClipboard = false;
@@ -61,6 +67,7 @@ final class _Gtk implements LinuxSelection {
   @override
   void readClipboard(String target, void Function(Uint8List? data) answer) {
     reads.add(target);
+    onRead?.call(target);
     answer(data[target]);
   }
 
@@ -92,6 +99,38 @@ final class _Gtk implements LinuxSelection {
 }
 
 Uint8List? _png(Uint8List picture) => _bytes('png of ${utf8.decode(picture)}');
+
+// A widget whose state hears of the clipboard: it cannot be sent to another isolate, nor what holds it.
+class _Listens extends StatefulWidget {
+  const _Listens(this.watch);
+
+  final ClipboardWatch watch;
+
+  @override
+  State<_Listens> createState() => _ListensState();
+}
+
+class _ListensState extends State<_Listens> {
+  final _port = ReceivePort();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.watch.addListener(_heard);
+  }
+
+  void _heard() => setState(() {});
+
+  @override
+  void dispose() {
+    widget.watch.removeListener(_heard);
+    _port.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
 
 Future<void> _soon([int milliseconds = 20]) =>
     Future.delayed(Duration(milliseconds: milliseconds));
@@ -252,6 +291,26 @@ void main() {
       expect(fetched, 1);
     });
 
+    test('several targets at once wait for every kind', () async {
+      final come = Completer<String?>();
+      await clipboard.write(
+        ClipboardOffer(
+          text: const ClipValue('t'),
+          html: ClipValue.later(() => come.future),
+          picture: ClipValue.later(() async => _bytes('png')),
+        ),
+      );
+      final several = gtk.paste('MULTIPLE');
+      await _soon();
+      expect(gtk.answers.containsKey(several), isFalse);
+      come.complete('<b>');
+      await _soon();
+      expect(gtk.answers.containsKey(several), isTrue);
+      // GTK then takes each target itself.
+      expect(gtk.owner!.dataOf('image/png'), _bytes('png'));
+      expect(gtk.owner!.dataOf('text/html'), isNotNull);
+    });
+
     test('nothing fetched answers the paste with nothing', () async {
       await clipboard.write(
         ClipboardOffer(text: ClipValue.later(() async => null)),
@@ -344,6 +403,60 @@ void main() {
         expect(gtk.reads, isNot(contains('text/html')));
       },
     );
+
+    group('while a password manager copies', () {
+      setUp(() {
+        gtk
+          ..targets = ['UTF8_STRING', 'text/html']
+          ..data['UTF8_STRING'] = _bytes('a')
+          ..data['text/html'] = _bytes('<b>');
+      });
+      void secret() {
+        gtk
+          ..targets = ['UTF8_STRING', 'text/html', linuxPrivateTarget]
+          ..data['text/html'] = _bytes('secret')
+          ..changed!();
+      }
+
+      test('gives nothing of it: it is told as private', () async {
+        gtk.onRead = (target) {
+          if (target == 'text/html') secret();
+        };
+        expect(await clipboard.read(_all), isA<ClipboardIsPrivate>());
+      });
+
+      test('by the change alone, where the targets say the same', () async {
+        var copies = 0;
+        gtk.onRead = (target) {
+          if (target != 'text/html' || copies++ > 0) return;
+          gtk
+            ..data['UTF8_STRING'] = _bytes('b')
+            ..data['text/html'] = _bytes('<i>')
+            ..changed!();
+        };
+        final answer = await clipboard.read(_all) as ClipboardRead;
+        expect([answer.contents.text, answer.contents.html], ['b', '<i>']);
+      });
+
+      test('again and again is a refusal', () async {
+        gtk.onRead = (_) => gtk.changed!();
+        expect(await clipboard.read(_all), isA<ClipboardRefused>());
+      });
+    });
+
+    testWidgets('a picture is made into a PNG while a widget listens', (
+      tester,
+    ) async {
+      final whole = WholeClipboard(clipboard);
+      await tester.pumpWidget(_Listens(whole.watch));
+      gtk
+        ..targets = ['UTF8_STRING', 'image/bmp']
+        ..data['UTF8_STRING'] = _bytes('beside')
+        ..data['image/bmp'] = _bytes('bmp');
+      final answer = await tester.runAsync(() => whole.read(_all));
+      expect((answer! as ClipboardRead).contents.picture, _bytes('png of bmp'));
+      expect((answer as ClipboardRead).contents.text, 'beside');
+    });
 
     test('nothing there is no contents', () async {
       gtk.targets = null;

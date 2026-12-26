@@ -2,6 +2,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:caney/src/files/clipboard_system.dart';
@@ -80,11 +81,11 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(news, isEmpty, reason: 'what was there before is no change');
     calls.copied(1 | 8);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(news.single!.kinds, {ClipKind.text, ClipKind.files});
     expect(news.single!.isPrivate, isFalse);
     calls.copied(1 | 16);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(news.last!.isPrivate, isTrue);
     clipboard.onChange = null;
     final asked = calls.asked;
@@ -92,17 +93,43 @@ void main() {
     expect(calls.asked, asked);
   });
 
+  testWidgets('a change is told once all its kinds are there', (tester) async {
+    final news = <ClipboardNews?>[];
+    clipboard.onChange = news.add;
+    await tester.pump(const Duration(milliseconds: 460));
+    calls.copied(1);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(news, isEmpty);
+    // The same copy, and the same count.
+    calls.bits = 1 | 16;
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(news, isEmpty);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      [news.single!.kinds, news.single!.isPrivate],
+      [
+        {ClipKind.text},
+        true,
+      ],
+    );
+    calls.copied(1);
+    await tester.pump(const Duration(milliseconds: 330));
+    clipboard.onChange = null;
+    await tester.pump(const Duration(seconds: 1));
+    expect(news, hasLength(1));
+  });
+
   testWidgets('the app\'s own contents are told as nobody\'s', (tester) async {
     final news = <ClipboardNews?>[];
     clipboard.onChange = news.add;
     await tester.pump();
     await clipboard.write(const ClipboardOffer(text: ClipValue('a')));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(news, [null]);
     // Text the engine copied for the app.
     calls.copied(1);
-    clipboard.tookAnotherWay();
-    await tester.pump(const Duration(milliseconds: 500));
+    clipboard.copiedByEngine();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(news, [null, null]);
     clipboard.onChange = null;
   });
@@ -127,6 +154,8 @@ void main() {
       MacPart.paths: _bytes('/a b\u0000/c\u0000'),
     });
     expect(calls.wrotePrivate, isTrue);
+    await clipboard.write(const ClipboardOffer(files: ClipValue(['', '/a'])));
+    expect(calls.wrote, {MacPart.paths: _bytes('/a\u0000')});
     calls.takes = false;
     expect(
       await clipboard.write(const ClipboardOffer(text: ClipValue('b'))),
@@ -179,6 +208,109 @@ void main() {
       await clipboard.write(const ClipboardOffer(text: ClipValue('b'))),
       isFalse,
     );
+  });
+
+  test(
+    'what another program copies while contents are fetched stays',
+    () async {
+      final whole = WholeClipboard(clipboard);
+      await whole.read(_all);
+      final wrote = await whole.write(
+        ClipboardOffer(
+          text: ClipValue.later(() async {
+            calls.copied(1);
+            return 'older';
+          }),
+        ),
+        fetchNow: true,
+      );
+      expect(wrote, isA<ClipboardWriteRefused>());
+      expect(calls.wrote, isNull);
+    },
+  );
+
+  test('a write of the app\'s own that comes first does not count', () async {
+    final whole = WholeClipboard(clipboard);
+    final come = Completer<String?>();
+    final first = whole.write(
+      const ClipboardOffer(text: ClipValue('first')),
+      fetchNow: false,
+    );
+    final last = whole.write(
+      ClipboardOffer(text: ClipValue.later(() => come.future)),
+      fetchNow: true,
+    );
+    expect(await first, isA<ClipboardWritten>());
+    come.complete('last');
+    expect(await last, isA<ClipboardWritten>());
+    expect(calls.wrote, {MacPart.text: _bytes('last')});
+  });
+
+  test('nor what the engine copied for it before', () async {
+    final whole = WholeClipboard(clipboard);
+    await whole.read(_all);
+    final copied = whole.copyByEngine(() async => calls.copied(1));
+    final wrote = whole.write(
+      ClipboardOffer(text: ClipValue.later(() async => 'last')),
+      fetchNow: true,
+    );
+    await copied;
+    expect(await wrote, isA<ClipboardWritten>());
+  });
+
+  group('a read a moment after a copy', () {
+    setUp(() {
+      calls
+        ..copied(1)
+        ..parts = Uint8List.fromList([
+          0,
+          ...macBytesOf({MacPart.text: _bytes('secret')}),
+        ]);
+    });
+    void mark() {
+      calls
+        ..bits = 1 | 16
+        ..parts = Uint8List.fromList([1]);
+    }
+
+    test('gives nothing of one whose mark comes later', () async {
+      final read = clipboard.read(_all);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      mark();
+      expect(await read, isA<ClipboardIsPrivate>());
+    });
+
+    test('waits once for a copy, and not after the watch has', () async {
+      Future<int> took() async {
+        final since = Stopwatch()..start();
+        final answer = await clipboard.read(_all);
+        expect((answer as ClipboardRead).contents.text, 'secret');
+        return since.elapsedMilliseconds;
+      }
+
+      expect(await took(), greaterThanOrEqualTo(95));
+      final asked = calls.asked;
+      await took();
+      expect(calls.asked, asked + 1, reason: 'it is not looked at again');
+      final told = Completer<void>();
+      clipboard.onChange = (_) => told.complete();
+      await pumpEventQueue();
+      calls.copied(1);
+      await told.future;
+      clipboard.onChange = null;
+      final before = calls.asked;
+      await took();
+      expect(calls.asked, before + 1);
+    });
+
+    test('is refused when it changes again and again', () async {
+      final busy = Timer.periodic(
+        const Duration(milliseconds: 40),
+        (_) => calls.copied(1),
+      );
+      addTearDown(busy.cancel);
+      expect(await clipboard.read(_all), isA<ClipboardRefused>());
+    });
   });
 
   test('parts that are not whole are left out', () {

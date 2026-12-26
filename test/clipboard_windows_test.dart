@@ -6,8 +6,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
-import 'dart:io' show Platform;
-import 'dart:typed_data';
+import 'dart:io' show Platform, sleep;
+import 'dart:isolate';
 
 import 'package:caney/src/files/clipboard.dart';
 import 'package:caney/src/files/clipboard_types.dart';
@@ -16,7 +16,9 @@ import 'package:caney/src/files/hdrop.dart';
 import 'package:caney/src/files/win32_clipboard.dart';
 import 'package:caney/src/files/win32_clipboard_owner.dart';
 import 'package:caney/src/files/win32_clipboard_thread.dart';
+import 'package:caney/src/files/win32_files.dart' show windowAnswers;
 import 'package:caney/src/files/win32_formats.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _names = [
@@ -42,11 +44,26 @@ final class _Reads implements WholeClipboardCalls {
   int owner = 0;
 
   @override
+  int sequence = 1;
+
+  @override
+  bool ownerAnswers = true;
+
+  /// Whether [owner] is a window of this process, as after Flutter's own copy.
+  bool ownerIsApp = false;
+
+  @override
+  bool openAway() => _open();
+
+  @override
   int named(String name) => _named(name);
   @override
   int get pngFormat => _named(pngFormatName);
+  // The thread of a read has no active window, and the app's own contents are not opened without one on the app's thread.
   @override
-  bool open() {
+  bool open() => !ownerIsApp && _open();
+
+  bool _open() {
     if (busy-- > 0) return false;
     opened++;
     return true;
@@ -80,6 +97,12 @@ final class _Owner implements ClipboardOwnerCalls {
   final words = <int, int>{};
   int busy = 0;
   bool empties = true, takes = true;
+
+  /// The clipboard's number as somebody else changed it last.
+  int sequence = 0;
+
+  /// Runs when the clipboard is tried and held: another program copies.
+  void Function()? onBusy;
   final log = <String>[];
   void Function()? onEmpty;
 
@@ -94,8 +117,12 @@ final class _Owner implements ClipboardOwnerCalls {
   bool open() {
     final open = busy-- <= 0;
     log.add(open ? 'open' : 'busy');
+    if (!open) onBusy?.call();
     return open;
   }
+
+  @override
+  bool changedSince(int sequence) => this.sequence != sequence;
 
   @override
   bool empty() {
@@ -139,6 +166,7 @@ final class _Thread implements ClipboardThread {
 
   final Future<Uint8List?> Function(int generation, int format) start;
   final wrote = <(int, List<(int, Uint8List?)>)>[];
+  final since = <int>[];
   final watched = <bool>[];
   bool takes = true, ended = false;
   Completer<void>? hold;
@@ -148,8 +176,13 @@ final class _Thread implements ClipboardThread {
   @override
   void watch(bool on) => watched.add(on);
   @override
-  Future<bool> write(int generation, List<(int, Uint8List?)> formats) async {
+  Future<bool> write(
+    int generation,
+    List<(int, Uint8List?)> formats, {
+    required int since,
+  }) async {
     await hold?.future;
+    this.since.add(since);
     wrote.add((generation, formats));
     return takes;
   }
@@ -214,6 +247,25 @@ void main() {
       expect(htmlOfBlock(Uint8List(0)), isNull);
     });
 
+    test('HTML with the marks the wrong way round is a piece like others', () {
+      const html = 'a<!--EndFragment-->b<!--StartFragment-->c';
+      final block = htmlBlockOf(html);
+      final header = latin1.decode(block.sublist(0, 110));
+      int number(String name) =>
+          int.parse(RegExp('$name:(\\d+)').firstMatch(header)!.group(1)!);
+      expect(number('EndFragment'), greaterThan(number('StartFragment')));
+      expect(
+        utf8.decode(
+          block.sublist(number('StartFragment'), number('EndFragment')),
+        ),
+        html,
+      );
+    });
+
+    test('the lines of a text end with CR-LF, once', () {
+      expect(textOfWide(textBlockOf('a\nb\r\nc\n')), 'a\r\nb\r\nc\r\n');
+    });
+
     test('files are a list a program reads', () {
       expect(dropFilesOf(hdropOf([r'C:\a b\ñ.txt', r'\\s\x'])), [
         r'C:\a b\ñ.txt',
@@ -244,6 +296,19 @@ void main() {
       expect(found.blocks.keys, _query.kinds);
       expect(found.isPrivate, isFalse);
       expect([calls.opened, calls.closed], [1, 1]);
+    });
+
+    test('text the app copied through Flutter is read', () {
+      final calls = _Reads({cfUnicodeText: wideText('mine')})
+        ..ownerIsApp = true;
+      expect(readBlocks(calls, _query)!.blocks.keys, [ClipKind.text]);
+    });
+
+    test('a clipboard of a program that hangs is not opened', () {
+      final calls = _Reads({cfUnicodeText: wideText('a')})
+        ..ownerAnswers = false;
+      expect(readBlocks(calls, _query), isNull);
+      expect(calls.opened, 0);
     });
 
     test('a clipboard another program holds gives null', () {
@@ -310,22 +375,30 @@ void main() {
   group('the window that owns the contents', () {
     test('puts blocks and promises there, in order', () {
       final calls = _Owner();
-      expect(_ownerOf(calls).write(1, [(13, 500), (15, 0)]), isTrue);
+      expect(_ownerOf(calls).write(1, [(13, 500), (15, 0)], since: 0), isTrue);
       expect(calls.log, ['open', 'empty', 'put 13 500', 'put 15 0', 'close']);
     });
 
     test('a clipboard that is held is tried again, then left as it was', () {
       final calls = _Owner()..busy = 3;
-      expect(_ownerOf(calls).write(1, [(13, 500)]), isTrue);
+      expect(_ownerOf(calls).write(1, [(13, 500)], since: 0), isTrue);
       final held = _Owner()..busy = 100;
-      expect(_ownerOf(held).write(1, [(13, 500), (15, 0)]), isFalse);
+      expect(_ownerOf(held).write(1, [(13, 500), (15, 0)], since: 0), isFalse);
       expect(held.log, isNot(contains('empty')));
       expect(held.log.last, 'free 500');
     });
 
+    test('what is copied while the clipboard is held stays', () {
+      final calls = _Owner()..busy = 3;
+      calls.onBusy = () => calls.sequence = 1;
+      expect(_ownerOf(calls).write(1, [(13, 500)], since: 0), isFalse);
+      expect(calls.log, isNot(contains('empty')));
+      expect(calls.log.sublist(3), ['open', 'close', 'free 500']);
+    });
+
     test('a block the clipboard does not take is freed', () {
       final calls = _Owner()..takes = false;
-      expect(_ownerOf(calls).write(1, [(13, 500)]), isFalse);
+      expect(_ownerOf(calls).write(1, [(13, 500)], since: 0), isFalse);
       expect(calls.log.last, 'free 500');
     });
 
@@ -338,7 +411,7 @@ void main() {
           asked.add((generation, format));
           return 900;
         },
-      )..write(7, [(13, 0)]);
+      )..write(7, [(13, 0)], since: 0);
       calls.log.clear();
       owner.render(13);
       expect(asked, [(7, 13)]);
@@ -347,7 +420,7 @@ void main() {
 
     test('nothing fetched puts nothing', () {
       final calls = _Owner();
-      final owner = _ownerOf(calls)..write(1, [(13, 0)]);
+      final owner = _ownerOf(calls)..write(1, [(13, 0)], since: 0);
       calls.log.clear();
       owner.render(13);
       expect(calls.log, isEmpty);
@@ -356,7 +429,7 @@ void main() {
     test('a paste by the app itself does not wait for the app', () {
       final calls = _Owner()..openedByApp = true;
       _ownerOf(calls, fetch: (_, _) => fail('the app waits for this call'))
-        ..write(1, [(13, 0)])
+        ..write(1, [(13, 0)], since: 0)
         ..render(13);
     });
 
@@ -366,8 +439,8 @@ void main() {
       final owner = _ownerOf(calls, lost: lost);
       calls.onEmpty = owner.emptied;
       owner
-        ..write(1, [(13, 0)])
-        ..write(2, [(13, 0)]);
+        ..write(1, [(13, 0)], since: 0)
+        ..write(2, [(13, 0)], since: 0);
       expect(lost, isEmpty);
       calls.onEmpty = null;
       owner
@@ -380,9 +453,9 @@ void main() {
     test('a clipboard emptied and not filled has lost what was there', () {
       final calls = _Owner();
       final lost = <int>[];
-      final owner = _ownerOf(calls, lost: lost)..write(1, [(13, 0)]);
+      final owner = _ownerOf(calls, lost: lost)..write(1, [(13, 0)], since: 0);
       calls.takes = false;
-      expect(owner.write(2, [(13, 5)]), isFalse);
+      expect(owner.write(2, [(13, 5)], since: 0), isFalse);
       expect(lost, [1]);
     });
 
@@ -410,11 +483,54 @@ void main() {
       owner.changed();
       calls.words[_named(mayBeInHistory)] = 0;
       owner.changed();
-      // One that does not open is taken for private.
-      calls.busy = 1;
+      // Who has just copied may hold it a moment longer; one that never opens is taken for private.
       calls.words[_named(mayBeInHistory)] = 1;
+      calls.busy = 3;
       owner.changed();
-      expect([for (final it in news) it!.isPrivate], [false, true, true]);
+      calls.busy = 1000;
+      owner.changed();
+      expect(
+        [for (final it in news) it!.isPrivate],
+        [false, true, false, true],
+      );
+    });
+  });
+
+  group('the wait of a paste', () {
+    late Duration now;
+    late PastePatience patience;
+    setUp(() {
+      now = Duration.zero;
+      patience = PastePatience(const Duration(seconds: 10), now: () => now);
+    });
+    int left([int generation = 1]) => patience.left(generation).inSeconds;
+
+    test('is one for all it asks for', () {
+      expect(left(), 10);
+      now += const Duration(seconds: 7);
+      patience.ended(1, answered: true);
+      expect(left(), 3);
+    });
+
+    test('begins again with a later paste', () {
+      left();
+      now += const Duration(seconds: 7);
+      patience.ended(1, answered: true);
+      now += const Duration(seconds: 2);
+      expect(left(), 10);
+    });
+
+    test('is none while the app owes an answer', () {
+      left();
+      now += const Duration(seconds: 10);
+      patience.ended(1, answered: false);
+      now += const Duration(minutes: 1);
+      expect(left(), 0);
+      expect(left(2), 10, reason: 'the app has written: it runs');
+      patience.ended(2, answered: false);
+      patience.answered(2);
+      now += const Duration(minutes: 1);
+      expect(left(2), 10);
     });
   });
 
@@ -423,20 +539,31 @@ void main() {
     late _Thread thread;
     late void Function(int) lost;
     late void Function(ClipboardNews?) tell;
+    late void Function() gone;
     late Win32Clipboard clipboard;
     var starts = 0;
+    Completer<void>? starting;
 
     setUp(() {
       starts = 0;
+      starting = null;
       reads = _Reads({});
       clipboard = Win32Clipboard(
         reads,
-        start: ({required onNews, required onRender, required onLost}) async {
-          starts++;
-          lost = onLost;
-          tell = onNews;
-          return thread = _Thread(onRender);
-        },
+        start:
+            ({
+              required onNews,
+              required onRender,
+              required onLost,
+              required onGone,
+            }) async {
+              starts++;
+              lost = onLost;
+              tell = onNews;
+              gone = onGone;
+              await starting?.future;
+              return thread = _Thread(onRender);
+            },
         readAway: (calls, query) async => readBlocks(calls, query),
       );
     });
@@ -460,6 +587,112 @@ void main() {
       expect(thread.ended, isFalse, reason: 'it owns what is there');
       lost(1);
       expect(thread.ended, isTrue);
+    });
+
+    test('a listener that comes and goes as it starts leaves one', () async {
+      starting = Completer();
+      void hear(ClipboardNews? _) {}
+      clipboard
+        ..onChange = hear
+        ..onChange = null
+        ..onChange = hear;
+      starting!.complete();
+      await pumpEventQueue();
+      expect([starts, thread.ended, thread.watched.last], [1, false, true]);
+    });
+
+    test('one nobody wants any more ends once it has started', () async {
+      starting = Completer();
+      clipboard
+        ..onChange = (_) {}
+        ..onChange = null;
+      starting!.complete();
+      await pumpEventQueue();
+      expect(thread.ended, isTrue);
+      clipboard.onChange = (_) {};
+      await pumpEventQueue();
+      expect([starts, thread.ended], [2, false]);
+    });
+
+    test('a thread that ended by itself is started again', () async {
+      await clipboard.write(const ClipboardOffer(text: ClipValue('a')));
+      gone();
+      expect(
+        await clipboard.write(const ClipboardOffer(text: ClipValue('b'))),
+        isTrue,
+      );
+      expect(starts, 2);
+      clipboard.onChange = (_) {};
+      tell(null);
+      gone();
+      await pumpEventQueue();
+      expect(
+        [starts, thread.watched],
+        [
+          3,
+          [true],
+        ],
+      );
+      gone();
+      await pumpEventQueue();
+      expect(starts, 3, reason: 'one that never told anything');
+    });
+
+    group('a picture that is still converted', () {
+      late Future<bool> older;
+      setUp(() {
+        final large = encodePng(1500, 1500, Uint8List(1500 * 1500 * 4));
+        older = clipboard.write(ClipboardOffer(picture: ClipValue(large)));
+      });
+      List<List<int>> wrote() => [
+        for (final (_, formats) in thread.wrote)
+          [for (final (format, _) in formats) format],
+      ];
+
+      test('does not take the place of what the app copies then', () async {
+        await clipboard.write(const ClipboardOffer(text: ClipValue('newer')));
+        expect(await older, isFalse);
+        expect(wrote(), [
+          [cfUnicodeText],
+        ]);
+      });
+
+      test('nor of what another program copies then', () async {
+        reads
+          ..sequence += 1
+          ..owner = 5;
+        expect(await older, isFalse);
+        expect(starts, 0);
+      });
+
+      test('its thread knows the number the clipboard had before', () async {
+        expect(await older, isTrue);
+        reads.sequence = 5;
+        await clipboard.write(const ClipboardOffer(text: ClipValue('next')));
+        expect(thread.since, [1, 5]);
+      });
+
+      test('but goes on after a write of the app\'s own before it', () async {
+        reads.owner = 77;
+        await clipboard.write(const ClipboardOffer(text: ClipValue('first')));
+        final second = clipboard.write(
+          ClipboardOffer(picture: ClipValue(_png)),
+        );
+        reads.sequence += 1;
+        expect(await second, isTrue);
+        await older;
+      });
+    });
+
+    test('an empty path is left out of the files', () async {
+      await clipboard.write(
+        const ClipboardOffer(files: ClipValue(['', r'C:\x', ''])),
+      );
+      expect(dropFilesOf(thread.wrote.single.$2.single.$2!), [r'C:\x']);
+      expect(
+        await clipboard.write(const ClipboardOffer(files: ClipValue(['']))),
+        isFalse,
+      );
     });
 
     test('a write has each format, promises with no bytes', () async {
@@ -560,17 +793,21 @@ void main() {
         onNews: (_) {},
         onRender: (_, _) async => null,
         onLost: lost.add,
+        onGone: () => fail('it was told to end'),
         calls: _Quiet.new,
         listens: false,
       );
       expect(thread, isNotNull);
-      expect(await thread!.write(1, [(13, wideText('a')), (15, null)]), isTrue);
+      expect(
+        await thread!.write(1, [(13, wideText('a')), (15, null)], since: 0),
+        isTrue,
+      );
       const destroyed = 0x0307;
       send(Pointer.fromAddress(thread.window), destroyed, 0, 0);
       await pumpEventQueue(times: 50);
       expect(lost, [1]);
       thread.end();
-      expect(await thread.write(2, [(13, wideText('a'))]), isFalse);
+      expect(await thread.write(2, [(13, wideText('a'))], since: 0), isFalse);
     });
 
     test('a paste gives up on an app that does not answer', () async {
@@ -579,22 +816,189 @@ void main() {
         // This isolate waits in the call below, as an app that hangs.
         onRender: (_, _) async => wideText('never'),
         onLost: (_) {},
-        patience: const Duration(milliseconds: 400),
+        onGone: () {},
+        patience: const Duration(milliseconds: 1000),
         calls: _Quiet.new,
         listens: false,
       );
-      await thread!.write(1, [(13, null)]);
+      await thread!.write(1, [(13, null), (17, null), (8, null)], since: 0);
       final since = Stopwatch()..start();
       const render = 0x0305;
       send(Pointer.fromAddress(thread.window), render, 13, 0);
-      expect(since.elapsedMilliseconds, inInclusiveRange(350, 5000));
+      expect(since.elapsedMilliseconds, inInclusiveRange(900, 5000));
+      // The other formats of the same paste, and the next paste.
+      since.reset();
+      send(Pointer.fromAddress(thread.window), render, 17, 0);
+      send(Pointer.fromAddress(thread.window), render, 8, 0);
+      expect(since.elapsedMilliseconds, lessThan(500));
+      // The app answers what it owes, and is asked again.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      since.reset();
+      send(Pointer.fromAddress(thread.window), render, 13, 0);
+      expect(since.elapsedMilliseconds, inInclusiveRange(900, 5000));
       thread.end();
+    });
+
+    test('a window answers, one whose thread is busy does not', () async {
+      final thread = await startClipboardThread(
+        onNews: (_) {},
+        onRender: (_, _) async => null,
+        onLost: (_) {},
+        onGone: () {},
+        calls: _Quiet.new,
+        listens: false,
+      );
+      expect((await _answersAway(thread!.window)).answers, isTrue);
+      thread.end();
+      // Of this thread, which then takes no message.
+      final asked = _answersAway(_messageWindow());
+      sleep(const Duration(seconds: 3));
+      final (:answers, :ms) = await asked;
+      expect(answers, isFalse);
+      expect(ms, inInclusiveRange(400, 1500));
+    });
+
+    test('a paste inside the wait of another leaves it its answer', () async {
+      final asked = <int, Completer<Uint8List?>>{};
+      final both = Completer<void>();
+      final thread = await startClipboardThread(
+        onNews: (_) {},
+        onRender: (_, format) {
+          asked[format] = Completer();
+          if (asked.length == 2) both.complete();
+          return asked[format]!.future;
+        },
+        onLost: (_) {},
+        onGone: () {},
+        patience: const Duration(seconds: 8),
+        calls: _Quiet.new,
+        listens: false,
+      );
+      await thread!.write(1, [(13, null), (17, null)], since: 0);
+      final since = Stopwatch()..start();
+      final window = thread.window;
+      final outer = _pasteAway(window, 13);
+      await pumpEventQueue(times: 200);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final inner = _pasteAway(window, 17);
+      await both.future.timeout(const Duration(seconds: 5));
+      // The outer one is answered first, into the inner one's wait.
+      asked[13]!.complete(wideText('a'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      asked[17]!.complete(wideText('b'));
+      await inner;
+      await outer;
+      expect(since.elapsed, lessThan(const Duration(seconds: 6)));
+      thread.end();
+    });
+
+    test('contents that throw answer the paste at once', () async {
+      final reported = <Object>[];
+      final before = FlutterError.onError;
+      FlutterError.onError = (details) => reported.add(details.exception);
+      addTearDown(() => FlutterError.onError = before);
+      final thread = await startClipboardThread(
+        onNews: (_) {},
+        onRender: (_, format) async => format == 13
+            ? throw const FormatException('broken')
+            : wideText('a'),
+        onLost: (_) {},
+        onGone: () {},
+        calls: _Quiet.new,
+        listens: false,
+      );
+      await thread!.write(1, [(13, null)], since: 0);
+      final window = thread.window;
+      final since = Stopwatch()..start();
+      await _pasteAway(window, 13);
+      expect(since.elapsed, lessThan(const Duration(seconds: 5)));
+      expect(reported.single, isFormatException);
+      await _pasteAway(window, 17);
+      expect(reported, hasLength(1));
+      thread.end();
+    });
+
+    test('one that ends by itself is told', () async {
+      final gone = Completer<void>();
+      final thread = await startClipboardThread(
+        onNews: (_) {},
+        onRender: (_, _) async => null,
+        onLost: (_) {},
+        onGone: gone.complete,
+        calls: _Breaks.new,
+        listens: false,
+      );
+      expect(await thread!.write(1, [(13, wideText('a'))], since: 0), isFalse);
+      await gone.future.timeout(const Duration(seconds: 5));
     });
   });
 }
 
+// A program's paste of [format], which the window [window] owns: it returns once that has answered.
+void _paste(int window, int format) =>
+    DynamicLibrary.open('user32.dll').lookupFunction<
+      IntPtr Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
+      int Function(Pointer<Void>, int, int, int)
+    >('SendMessageW')(Pointer.fromAddress(window), 0x0305, format, 0);
+
+Future<void> _pasteAway(int window, int format) =>
+    Isolate.run(() => _paste(window, format));
+
+Future<({bool answers, int ms})> _answersAway(int window) => Isolate.run(() {
+  final since = Stopwatch()..start();
+  return (answers: windowAnswers(window), ms: since.elapsedMilliseconds);
+});
+
+// A window nobody sees (HWND_MESSAGE, -3), of the class of a label.
+int _messageWindow() {
+  final name = DynamicLibrary.open('kernel32.dll')
+      .lookupFunction<
+        Pointer<Uint16> Function(Uint32, UintPtr),
+        Pointer<Uint16> Function(int, int)
+      >('GlobalAlloc')(0x40, 14);
+  name.asTypedList(6).setAll(0, 'STATIC'.codeUnits);
+  return DynamicLibrary.open('user32.dll').lookupFunction<
+    IntPtr Function(
+      Uint32,
+      Pointer<Uint16>,
+      Pointer<Uint16>,
+      Uint32,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+      IntPtr,
+      IntPtr,
+      IntPtr,
+      IntPtr,
+    ),
+    int Function(
+      int,
+      Pointer<Uint16>,
+      Pointer<Uint16>,
+      int,
+      int,
+      int,
+      int,
+      int,
+      int,
+      int,
+      int,
+      int,
+    )
+  >('CreateWindowExW')(0, name, nullptr, 0, 0, 0, 0, 0, -3, 0, 0, 0);
+}
+
+// Ends its thread at the first write.
+final class _Breaks extends _Quiet {
+  _Breaks(super.window);
+
+  @override
+  bool open() => throw StateError('broken');
+}
+
 // Takes everything and touches no clipboard; made in the thread's own isolate.
-final class _Quiet implements ClipboardOwnerCalls {
+base class _Quiet implements ClipboardOwnerCalls {
   _Quiet(int window);
 
   @override
@@ -615,6 +1019,8 @@ final class _Quiet implements ClipboardOwnerCalls {
   bool available(int format) => false;
   @override
   int? firstWord(int format) => null;
+  @override
+  bool changedSince(int sequence) => sequence != 0;
   @override
   bool get isOwn => true;
   @override

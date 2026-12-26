@@ -116,6 +116,41 @@ final _openClipboard = _user32
     .lookupFunction<Int32 Function(_Handle), int Function(_Handle)>(
       'OpenClipboard',
     );
+
+/// Whether the thread of [window] takes a message (`WM_NULL`) within half a second.
+bool windowAnswers(int window) => _withMemory(
+  8,
+  (answer) =>
+      _sendWithin(
+        _Handle.fromAddress(window),
+        0,
+        0,
+        0,
+        2,
+        500,
+        answer.cast(),
+      ) !=
+      0,
+);
+
+// 2, SMTO_ABORTIFHUNG: at once for one Windows takes for hung already.
+final _sendWithin = _user32
+    .lookupFunction<
+      IntPtr Function(
+        _Handle,
+        Uint32,
+        UintPtr,
+        IntPtr,
+        Uint32,
+        Uint32,
+        Pointer<UintPtr>,
+      ),
+      int Function(_Handle, int, int, int, int, int, Pointer<UintPtr>)
+    >('SendMessageTimeoutW');
+final _clipboardSequence = _user32
+    .lookupFunction<Uint32 Function(), int Function()>(
+      'GetClipboardSequenceNumber',
+    );
 final _closeClipboard = _user32
     .lookupFunction<Int32 Function(), int Function()>('CloseClipboard');
 final _clipboardData = _user32
@@ -809,6 +844,18 @@ final class Win32ClipboardCalls implements WholeClipboardCalls {
     if (window == nullptr && _isOfApp(_clipboardOwner())) return false;
     return _openClipboard(window) != 0;
   }
+
+  @override
+  bool openAway() => _openClipboard(nullptr) != 0;
+
+  @override
+  bool get ownerAnswers {
+    final owner = _clipboardOwner();
+    return owner == nullptr || _isOfApp(owner) || windowAnswers(owner.address);
+  }
+
+  @override
+  int get sequence => _clipboardSequence();
 
   static bool _isOfApp(_Handle window) =>
       window != nullptr &&

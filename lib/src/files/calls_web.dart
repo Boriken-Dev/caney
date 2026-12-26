@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 
 import '../web/view_document_web.dart';
 import 'browser_file.dart';
+import 'clipboard_platform_web.dart' show copiesElsewhere;
 import 'rules.dart';
 import 'window_file.dart';
 
@@ -144,6 +145,7 @@ Future<bool> copyTextIn(BuildContext context, String text) async {
   final document = _documentOf(context);
   final window = _windowOf(document);
   if (window == null) return false;
+  copiesElsewhere();
   if (window.isSecureContext) {
     try {
       await window.navigator.clipboard.writeText(text).toDart;

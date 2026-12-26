@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'clipboard_system.dart' show reportClipboardError;
 import 'clipboard_types.dart';
 import 'win32_clipboard_owner.dart';
 
@@ -13,8 +14,13 @@ abstract interface class ClipboardThread {
 
   void watch(bool on);
 
-  /// Puts [formats] on the clipboard, those with no bytes as promises; false when another program holds it.
-  Future<bool> write(int generation, List<(int format, Uint8List?)> formats);
+  /// Puts [formats] on the clipboard, those with no bytes as promises; false when another program holds it, or has changed it since its
+  /// number was [since].
+  Future<bool> write(
+    int generation,
+    List<(int format, Uint8List?)> formats, {
+    required int since,
+  });
 
   /// Ends the thread. What it promised goes; what was there already stays.
   void end();
@@ -25,6 +31,7 @@ typedef StartClipboardThread = Future<ClipboardThread?> Function({
   required void Function(ClipboardNews? news) onNews,
   required Future<Uint8List?> Function(int generation, int format) onRender,
   required void Function(int generation) onLost,
+  required void Function() onGone,
 });
 
 final _user32 = DynamicLibrary.open('user32.dll');
@@ -205,6 +212,9 @@ final _registerFormat = _user32
 final _owner = _user32.lookupFunction<_Handle Function(), _Handle Function()>(
   'GetClipboardOwner',
 );
+final _sequence = _user32.lookupFunction<Uint32 Function(), int Function()>(
+  'GetClipboardSequenceNumber',
+);
 final _opener = _user32.lookupFunction<_Handle Function(), _Handle Function()>(
   'GetOpenClipboardWindow',
 );
@@ -313,6 +323,10 @@ final class Win32OwnerCalls implements ClipboardOwnerCalls {
       });
 
   @override
+  bool changedSince(int sequence) =>
+      _sequence() != sequence && _owner().address != window;
+
+  @override
   bool get isOwn => _isOfApp(_owner());
 
   @override
@@ -332,12 +346,14 @@ typedef _Render = ({int generation, int format, int id});
 typedef _Lost = ({int lost});
 typedef _Wrote = ({int generation, bool written});
 
-/// Starts the clipboard's thread. [patience] is how long a program that pastes waits for what was promised. [calls] makes the clipboard's
-/// calls in the new isolate, and [listens] false hears no change of the system's clipboard: a test's.
+/// Starts the clipboard's thread. [patience] is how long a program that pastes waits for what was promised, for all it asks in one paste.
+/// [onGone] tells that the thread ended although nobody asked it to. [calls] makes the clipboard's calls in the new isolate, and
+/// [listens] false hears no change of the system's clipboard: a test's.
 Future<ClipboardThread?> startClipboardThread({
   required void Function(ClipboardNews? news) onNews,
   required Future<Uint8List?> Function(int generation, int format) onRender,
   required void Function(int generation) onLost,
+  required void Function() onGone,
   Duration patience = const Duration(seconds: 10),
   ClipboardOwnerCalls Function(int window) calls = Win32OwnerCalls.new,
   bool listens = true,
@@ -359,12 +375,20 @@ Future<ClipboardThread?> startClipboardThread({
       case final _Wrote it:
         thread!._writes.remove(it.generation)?.complete(it.written);
       case final _Render it:
-        final bytes = await onRender(it.generation, it.format);
+        Uint8List? bytes;
+        try {
+          // Always answered in time by an app that runs: an answer owed is an app that hangs.
+          bytes = await onRender(it.generation, it.format)
+              .then<Uint8List?>((bytes) => bytes)
+              .timeout(patience, onTimeout: () => null);
+        } catch (error, stack) {
+          reportClipboardError(error, stack, 'while giving pasted contents');
+        }
         thread!._post(_rendered, it.id, bytes == null ? 0 : _blockOf(bytes));
       // The isolate ended.
       case null:
         answers.close();
-        thread?._gone();
+        if (thread?._gone() ?? false) onGone();
         if (!ready.isCompleted) ready.complete(null);
     }
   });
@@ -401,36 +425,44 @@ final class _Thread implements ClipboardThread {
   void watch(bool on) => _post(_askWatch, on ? 1 : 0, 0);
 
   @override
-  Future<bool> write(int generation, List<(int, Uint8List?)> formats) {
-    // The count, then a format and its block each.
-    final list = _globalAlloc(0x40, 8 * (1 + 2 * formats.length));
+  Future<bool> write(
+    int generation,
+    List<(int, Uint8List?)> formats, {
+    required int since,
+  }) {
+    // The count, the clipboard's number, then a format and its block each.
+    final list = _globalAlloc(0x40, 8 * (2 + 2 * formats.length));
     if (list == nullptr) return Future.value(false);
     final numbers = list.cast<Int64>();
     numbers.value = formats.length;
+    numbers[1] = since;
     var enough = true;
     for (final (at, (format, bytes)) in formats.indexed) {
       final block = bytes == null ? 0 : _blockOf(bytes);
       if (bytes != null && block == 0) enough = false;
-      numbers[1 + 2 * at] = format;
-      numbers[2 + 2 * at] = block;
+      numbers[2 + 2 * at] = format;
+      numbers[3 + 2 * at] = block;
     }
     final done = _writes[generation] = Completer();
     if (enough && _post(_askWrite, generation, list.address)) {
       return done.future;
     }
-    for (final (_, block) in _takeList(list.address)) {
+    for (final (_, block) in _takeList(list.address).formats) {
       if (block != 0) _freeBlock(block);
     }
     _writes.remove(generation);
     return Future.value(false);
   }
 
-  void _gone() {
+  // Whether it was to go on.
+  bool _gone() {
+    final early = !_ended;
     _ended = true;
     for (final write in _writes.values) {
       write.complete(false);
     }
     _writes.clear();
+    return early;
   }
 
   @override
@@ -443,14 +475,15 @@ final class _Thread implements ClipboardThread {
 bool _postTo(int window, int message, int first, int second) =>
     _post(Pointer.fromAddress(window), message, first, second) != 0;
 
-List<(int, int)> _takeList(int address) {
+({int since, List<(int, int)> formats}) _takeList(int address) {
   final list = Pointer<Int64>.fromAddress(address);
   final formats = [
     for (var at = 0; at < list.value; at++)
-      (list[1 + 2 * at], list[2 + 2 * at]),
+      (list[2 + 2 * at], list[3 + 2 * at]),
   ];
+  final since = list[1];
   _globalFree(list.cast());
-  return formats;
+  return (since: since, formats: formats);
 }
 
 final class _Hook implements Finalizable {}
@@ -484,20 +517,39 @@ void _run(_Start start) {
 void _pump(_Start start, _Handle window, Pointer<_Message> message) {
   final send = start.answers.send;
   var ask = 0;
+  final patience = PastePatience(start.patience);
+  // A wait takes messages from the window, and Windows may then ask for another format inside it: each answer is kept for its own wait.
+  final waiting = <int>{}, came = <int, int>{};
+
+  void answered(int id, int block) {
+    patience.answered(id);
+    if (waiting.contains(id)) {
+      came[id] = block;
+    } else if (block != 0) {
+      _freeBlock(block);
+    }
+  }
 
   int fetch(int generation, int format) {
+    final left = patience.left(generation);
+    if (left == Duration.zero) return 0;
     final id = ++ask;
+    waiting.add(id);
     send((generation: generation, format: format, id: id));
     final since = Stopwatch()..start();
-    while (since.elapsed < start.patience) {
+    int? block;
+    while (true) {
       while (_peek(message, window, _rendered, _rendered, _pmRemove) != 0) {
-        final block = message.ref.lParam;
-        if (message.ref.wParam == id) return block;
-        if (block != 0) _freeBlock(block);
+        answered(message.ref.wParam, message.ref.lParam);
       }
-      _waitForMessage(0, nullptr, _slice, _qsPosted, 0);
+      block = came.remove(id);
+      final more = (left - since.elapsed).inMilliseconds;
+      if (block != null || more <= 0) break;
+      _waitForMessage(0, nullptr, more < _slice ? more : _slice, _qsPosted, 0);
     }
-    return 0;
+    waiting.remove(id);
+    patience.ended(id, answered: block != null);
+    return block ?? 0;
   }
 
   final owner = ClipboardOwner(
@@ -559,10 +611,11 @@ void _pump(_Start start, _Handle window, Pointer<_Message> message) {
         case _askWatch:
           listen(first != 0);
         case _askWrite:
-          final written = owner.write(first, _takeList(second));
+          final (:since, :formats) = _takeList(second);
+          final written = owner.write(first, formats, since: since);
           send((generation: first, written: written));
         case _rendered:
-          if (second != 0) _freeBlock(second);
+          answered(first, second);
         case _askEnd:
           ended = true;
         default:

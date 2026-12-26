@@ -24,8 +24,19 @@ public enum CaneyClipboard {
   }
 
   /// The kinds of [mask] that are there, each of [maxBytes] at most: 1 for private, then the parts. Private contents have none unless
-  /// [alsoPrivate].
-  public static func read(_ pasteboard: NSPasteboard, mask: Int32, maxBytes: Int64, alsoPrivate: Bool) -> Data {
+  /// [alsoPrivate]. Nil when the pasteboard is changed again and again meanwhile: the mark and each kind are asked for one by
+  /// one, and the program that copies may still add to them, with no other change count.
+  public static func read(_ pasteboard: NSPasteboard, mask: Int32, maxBytes: Int64, alsoPrivate: Bool) -> Data? {
+    for _ in 0..<3 {
+      let before = pasteboard.changeCount
+      let types = pasteboard.types
+      let found = readOnce(pasteboard, mask: mask, maxBytes: maxBytes, alsoPrivate: alsoPrivate)
+      if pasteboard.changeCount == before && pasteboard.types == types { return found }
+    }
+    return nil
+  }
+
+  private static func readOnce(_ pasteboard: NSPasteboard, mask: Int32, maxBytes: Int64, alsoPrivate: Bool) -> Data {
     let types = pasteboard.types ?? []
     let isPrivate = Self.isPrivate(types)
     var out = Data([isPrivate ? 1 : 0])
@@ -58,8 +69,8 @@ public enum CaneyClipboard {
     return out
   }
 
-  /// Puts [parts] there in place of what was, marked when [isPrivate]: the pasteboard's change count after it, or -1 when it took none or
-  /// [parts] are not whole, and then what was there is as it was.
+  /// Puts [parts] there in place of what was, marked when [isPrivate]: the change count of these contents, or -1. What was there is as it
+  /// was when [parts] are not whole, and gone when the pasteboard took none.
   public static func write(_ pasteboard: NSPasteboard, _ parts: Data, isPrivate: Bool) -> Int64 {
     let bytes = [UInt8](parts)
     let first = NSPasteboardItem()
@@ -89,8 +100,8 @@ public enum CaneyClipboard {
     }
     guard !first.types.isEmpty else { return -1 }
     if isPrivate { first.setData(Data(), forType: privateTypes[0]) }
-    pasteboard.clearContents()
-    return pasteboard.writeObjects(items) ? Int64(pasteboard.changeCount) : -1
+    let count = pasteboard.clearContents()
+    return pasteboard.writeObjects(items) ? Int64(count) : -1
   }
 }
 
@@ -109,8 +120,8 @@ let caneyClipRead:
   @convention(c) (UnsafePointer<CChar>?, Int32, Int64, Int32, UnsafeMutablePointer<Int64>?)
     -> UnsafeMutablePointer<UInt8>? = { name, mask, maxBytes, alsoPrivate, length in
       guard let pasteboard = caneyPasteboard(name) else { return nil }
-      return caneyCopyOut(
-        CaneyClipboard.read(pasteboard, mask: mask, maxBytes: maxBytes, alsoPrivate: alsoPrivate != 0), length)
+      return CaneyClipboard.read(pasteboard, mask: mask, maxBytes: maxBytes, alsoPrivate: alsoPrivate != 0)
+        .flatMap { caneyCopyOut($0, length) }
     }
 let caneyClipWrite:
   @convention(c) (UnsafePointer<CChar>?, UnsafePointer<UInt8>?, Int64, Int32) -> Int64 = { name, parts, count, isPrivate in

@@ -29,6 +29,9 @@ abstract interface class ClipboardOwnerCalls {
   /// The first 32 bits of the open clipboard's [format].
   int? firstWord(int format);
 
+  /// Whether another window than this thread's has changed the clipboard since its number was [sequence].
+  bool changedSince(int sequence);
+
   /// Whether what is on the clipboard was put there by this app.
   bool get isOwn;
 
@@ -70,6 +73,53 @@ bool privateOnWindows({
   }
 }
 
+/// How long the program that pastes may still wait for the app. It asks for one format after another, with its window frozen, so the
+/// requests that follow each other at once share one limit.
+final class PastePatience {
+  PastePatience(this.whole, {Duration Function()? now})
+    : _now = now ?? _clock();
+
+  static Duration Function() _clock() {
+    final since = Stopwatch()..start();
+    return () => since.elapsed;
+  }
+
+  /// The most one paste waits.
+  final Duration whole;
+  final Duration Function() _now;
+
+  Duration _began = Duration.zero;
+  Duration? _ended;
+  int? _generation;
+
+  // The requests that ended with no answer from the app.
+  final _missed = <int>{};
+
+  /// How long a request for contents of the write [generation] may wait: not at all while the app owes the answer to one that waited its
+  /// time.
+  Duration left(int generation) {
+    if (generation != _generation) {
+      _generation = generation;
+      _missed.clear();
+      _ended = null;
+    }
+    if (_missed.isNotEmpty) return Duration.zero;
+    final now = _now(), ended = _ended;
+    if (ended == null || now - ended > const Duration(seconds: 1)) _began = now;
+    final left = whole - (now - _began);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// The request [id] is over, [answered] by the app or not.
+  void ended(int id, {required bool answered}) {
+    _ended = _now();
+    if (!answered) _missed.add(id);
+  }
+
+  /// The app has answered the request [id].
+  void answered(int id) => _missed.remove(id);
+}
+
 /// What the window that owns the app's contents does with the clipboard.
 final class ClipboardOwner {
   ClipboardOwner(
@@ -95,12 +145,26 @@ final class ClipboardOwner {
   int? _held;
   bool _writing = false;
 
-  /// Puts [formats] on the clipboard in place of what is there; false, with the blocks freed, when it does not open.
-  bool write(int generation, List<(int format, int block)> formats) {
-    var open = false;
-    for (var attempt = 0; attempt < _attempts && !open; attempt++) {
+  bool _open() {
+    for (var attempt = 0; attempt < _attempts; attempt++) {
       if (attempt > 0) calls.wait();
-      open = calls.open();
+      if (calls.open()) return true;
+    }
+    return false;
+  }
+
+  /// Puts [formats] on the clipboard in place of what is there; false, with the blocks freed, when it does not open, or somebody has copied
+  /// since its number was [since].
+  bool write(
+    int generation,
+    List<(int format, int block)> formats, {
+    required int since,
+  }) {
+    var open = _open();
+    // Nobody else changes it while it is open.
+    if (open && calls.changedSince(since)) {
+      calls.close();
+      open = false;
     }
     final left = {
       for (final (format, block) in formats)
@@ -146,7 +210,8 @@ final class ClipboardOwner {
           named: calls.named,
           available: calls.available,
           firstWord: calls.firstWord,
-          open: calls.open,
+          // Who has just put it there may hold it a moment longer.
+          open: _open,
           close: calls.close,
         ),
       ),

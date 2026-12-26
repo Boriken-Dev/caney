@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the keys and the lock in a widget test: `flutter test` takes neither from the machine.
 - `clipboardWatch`, `readClipboard` and `writeClipboard` (`package:caney/window_files.dart`): the clipboard tells when somebody else changed it and what kinds are there, text, HTML, a picture and
   files are read and written at once, and contents may be fetched only when somebody pastes (Windows and Linux; elsewhere the answer says there is no such thing). What a password manager marks as private is
-  told so and not read. `TestDesktopFiles` plays it in a test, and `flutter test` touches no clipboard without it.
+  told so and not read. `TestDesktopFiles` plays it in a test, with the answers of macOS or of a browser where `clipboardLike` says so, and `flutter test` touches no clipboard without it.
 - `package:caney/plots.dart` (also in `caney.dart`): `IntensityGrid`, a dense grid of numbers drawn through a colour ramp of the theme (`PlotRamp`, sequential or diverging) with zoom, pan and a readout, and
   `SeriesPlot`, a line or an area of up to millions of points with a position and a range that is brushed and adjusted by pointer, finger, keyboard and screen reader.
 - `ShortcutSettings`: the person changes a shortcut by pressing the keys, and is told when another has them.

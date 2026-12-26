@@ -15,6 +15,11 @@ const excludeFromMonitors = 'ExcludeClipboardContentFromMonitorProcessing',
 const mayBeInHistory = 'CanIncludeInClipboardHistory',
     mayBeUploaded = 'CanUploadToCloudClipboard';
 
+/// A `CF_UNICODETEXT` block of [text]: its lines end with CR-LF there.
+Uint8List textBlockOf(String text) =>
+    wideText(text.replaceAll(RegExp(r'(?<!\r)\n'), '\r\n'));
+
+/// [text] in UTF-16 with a zero at the end.
 Uint8List wideText(String text) {
   final out = Uint8List((text.length + 1) * 2);
   final data = ByteData.sublistView(out);
@@ -37,7 +42,7 @@ String textOfWide(Uint8List block) {
   return String.fromCharCodes(units, 0, length);
 }
 
-/// A `CF_HDROP` block of [paths].
+/// A `CF_HDROP` block of [paths], none of them empty: an empty one ends the list.
 Uint8List hdropOf(List<String> paths) {
   final names = wideText(paths.map((path) => '$path\u0000').join());
   return Uint8List(20 + names.length)
@@ -52,7 +57,8 @@ const _start = '<!--StartFragment-->', _end = '<!--EndFragment-->';
 /// A `HTML Format` block of [html]: the header, whose numbers count bytes, then a page with the piece to paste between two marks. HTML
 /// that has the marks is put there as it is.
 Uint8List htmlBlockOf(String html) {
-  final marked = html.contains(_start) && html.contains(_end);
+  final start = html.indexOf(_start);
+  final marked = start >= 0 && html.lastIndexOf(_end) > start;
   final page = marked ? html : '<html><body>$_start$html$_end</body></html>';
   final before = page.indexOf(_start) + _start.length;
   final after = page.lastIndexOf(_end);

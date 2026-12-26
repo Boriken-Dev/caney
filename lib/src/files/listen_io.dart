@@ -26,7 +26,6 @@ DesktopFiles? _files;
 bool _chosen = false;
 final _gtk = LinuxGtkCalls();
 final _mac = MacPluginCalls();
-final _macClipboard = MacClipboard(_mac);
 
 WholeClipboard _chooseClipboard() => WholeClipboard(
   _inTest
@@ -36,7 +35,7 @@ WholeClipboard _chooseClipboard() => WholeClipboard(
       : Platform.isLinux && LinuxGtkCalls.inApp
       ? LinuxWholeClipboard(_gtk)
       : Platform.isMacOS && MacPluginCalls.inApp
-      ? _macClipboard
+      ? MacClipboard(_mac)
       : const NoClipboard(),
   filesOf: desktopFilesOf,
 );
@@ -47,11 +46,6 @@ WholeClipboard? wholeClipboardForTesting;
 
 /// The clipboard of every kind.
 WholeClipboard get wholeClipboard => wholeClipboardForTesting ?? _clipboard;
-
-/// The engine has just copied text for this app. macOS names no owner of the pasteboard, so the watch is told.
-void copiedByEngine() {
-  if (!_inTest && Platform.isMacOS) _macClipboard.tookAnotherWay();
-}
 
 DesktopFiles? get _windows {
   if (!_chosen) {

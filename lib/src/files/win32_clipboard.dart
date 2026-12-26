@@ -14,6 +14,16 @@ import 'win32_formats.dart';
 
 /// The calls a read of every kind makes beside those of a paste.
 abstract interface class WholeClipboardCalls implements ClipboardCalls {
+  /// `OpenClipboard` for no window, on another thread than the app's: that one is then free to fetch what the app itself promised.
+  bool openAway();
+
+  /// Whether the program whose contents are there answers within half a second: one that hangs would hold `GetClipboardData` up, and the
+  /// end of the app with it.
+  bool get ownerAnswers;
+
+  /// `GetClipboardSequenceNumber`: another one after each change.
+  int get sequence;
+
   /// The number of the registered format [name].
   int named(String name);
 
@@ -24,16 +34,16 @@ abstract interface class WholeClipboardCalls implements ClipboardCalls {
   int get owner;
 }
 
-/// What was read of the clipboard, a picture as a PNG; null when another program held it open.
+/// What was read of the clipboard, a picture as a PNG; null when another program held it open, or the one that copied hangs.
 typedef ReadBlocks = ({
   bool isPrivate,
   Map<ClipKind, Uint8List> blocks,
   Set<ClipKind> tooLarge,
 });
 
-/// Reads the clipboard with [calls]. A program that is slow to give what it promised holds this call up.
+/// Reads the clipboard with [calls], away from the app's thread. A program that is slow to give what it promised holds this call up.
 ReadBlocks? readBlocks(WholeClipboardCalls calls, ClipboardQuery query) {
-  if (!openClipboard(calls)) return null;
+  if (!calls.ownerAnswers || !openClipboard(calls, calls.openAway)) return null;
   final tooLarge = <ClipKind>{};
   final blocks = <ClipKind, Uint8List>{};
   final bool isPrivate;
@@ -97,7 +107,7 @@ Future<ReadBlocks?> readBlocksAway(
 ///
 /// What the app puts there belongs to a window of a second thread, the clipboard's: it answers a program that pastes contents still to be
 /// fetched while the app fetches them, and still answers when the app hangs.
-final class Win32Clipboard implements ClipboardSystem {
+final class Win32Clipboard extends ClipboardSystem {
   Win32Clipboard(
     this.calls, {
     this.start = startClipboardThread,
@@ -119,6 +129,9 @@ final class Win32Clipboard implements ClipboardSystem {
   // The offers on the clipboard or on their way there, by the number of their write: a paste may still ask for the one that goes.
   final _offers = <int, ClipboardOffer>{};
   int _generation = 0;
+
+  // Whether the thread has told of a change: one that ends without that is not started again by itself.
+  bool _worked = false;
 
   @override
   bool get tells => true;
@@ -145,38 +158,81 @@ final class Win32Clipboard implements ClipboardSystem {
       _rest();
       return;
     }
-    unawaited(_started().then((thread) => thread?.watch(_told != null)));
+    if (_thread case final thread?) {
+      thread.watch(true);
+    } else {
+      unawaited(_started());
+    }
   }
 
-  Future<ClipboardThread?> _started() => _starting ??=
-      start(
-        onNews: (news) => _told?.call(news),
+  Future<ClipboardThread?> _started() => _starting ??= _start();
+
+  Future<ClipboardThread?> _start() async {
+    ClipboardThread? thread;
+    try {
+      thread = await start(
+        onNews: (news) {
+          _worked = true;
+          _told?.call(news);
+        },
         onRender: (generation, format) async => switch (_offers[generation]) {
           final offer? => _bytes(offer, format),
           null => null,
         },
         onLost: _drop,
-      ).then((thread) {
-        _thread = thread;
-        if (thread == null) _starting = null;
-        return thread;
-      });
+        onGone: _gone,
+      );
+    } catch (error, stack) {
+      reportClipboardError(
+        error,
+        stack,
+        'while starting the clipboard\'s thread',
+      );
+    }
+    _thread = thread;
+    if (thread == null) {
+      _starting = null;
+    } else if (_told != null) {
+      thread.watch(true);
+    } else {
+      // Nobody may want it any more.
+      _rest();
+    }
+    return thread;
+  }
+
+  // The thread ended by itself, and what it promised with it.
+  void _gone() {
+    _thread = null;
+    _starting = null;
+    _offers.clear();
+    if (_told == null || !_worked) return;
+    _worked = false;
+    unawaited(_started());
+  }
 
   void _drop(int generation) {
     _offers.remove(generation);
     _rest();
   }
 
-  // The thread goes when nothing is watched and nothing on the clipboard is the app's.
+  // The thread goes when nothing is watched and nothing on the clipboard is the app's; one that still starts, once it is there.
   void _rest() {
-    if (_told != null || _offers.isNotEmpty) return;
-    _thread?.end();
+    final thread = _thread;
+    if (thread == null || _told != null || _offers.isNotEmpty) return;
+    thread.end();
     _thread = null;
     _starting = null;
   }
 
   @override
   Future<bool> write(ClipboardOffer offer) async {
+    // Both are taken before anything is awaited: what is copied while a picture is converted is newer, and stays.
+    final generation = ++_generation;
+    final before = calls.sequence;
+    bool passed() =>
+        generation != _generation ||
+        (calls.sequence != before && calls.owner != _thread?.window);
     final formats = <(int, Uint8List?)>[];
     // HTML before text: a program that looks for the first it knows takes the richer one.
     for (final kind in const [
@@ -208,10 +264,12 @@ final class Win32Clipboard implements ClipboardSystem {
         ..add((calls.named(mayBeInHistory), no))
         ..add((calls.named(mayBeUploaded), no));
     }
-    final generation = ++_generation;
+    if (passed()) return false;
     _offers[generation] = offer;
     final thread = await _started();
-    if (thread != null && await thread.write(generation, formats)) {
+    if (thread != null &&
+        !passed() &&
+        await thread.write(generation, formats, since: before)) {
       _offers.removeWhere((earlier, _) => earlier < generation);
       return true;
     }
@@ -226,11 +284,11 @@ final class Win32Clipboard implements ClipboardSystem {
   Future<Uint8List?> _bytes(ClipboardOffer offer, int format) async {
     if (format == cfUnicodeText) {
       final text = await _value(offer.text);
-      return text == null ? null : wideText(text);
+      return text == null ? null : textBlockOf(text);
     }
     if (format == cfHdrop) {
-      final paths = await _value(offer.files);
-      return paths == null || paths.isEmpty ? null : hdropOf(paths);
+      final paths = (await _value(offer.files))?.where((it) => it.isNotEmpty);
+      return paths == null || paths.isEmpty ? null : hdropOf([...paths]);
     }
     if (format == calls.named(htmlFormat)) {
       final html = await _value(offer.html);

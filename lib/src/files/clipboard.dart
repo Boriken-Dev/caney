@@ -36,11 +36,12 @@ abstract interface class ClipboardCalls {
   String narrow(Uint8List bytes);
 }
 
-/// Opens the clipboard, tried again for a moment while another program holds it (a clipboard manager reading it).
-bool openClipboard(ClipboardCalls calls) {
+/// Opens the clipboard, by [open] where it is not [ClipboardCalls.open], tried again for a moment while another program holds it (a
+/// clipboard manager reading it).
+bool openClipboard(ClipboardCalls calls, [bool Function()? open]) {
   for (var attempt = 0; attempt < ClipboardFormats.attempts; attempt++) {
     if (attempt > 0) calls.wait();
-    if (calls.open()) return true;
+    if ((open ?? calls.open)()) return true;
   }
   return false;
 }

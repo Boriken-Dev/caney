@@ -177,8 +177,11 @@ final class ClipboardWritten extends ClipboardWriteAnswer {
   final Set<ClipKind> fetchedNow;
 }
 
-/// The system did not take them, and what was on the clipboard is as it was: another program holds it, the click or the focus the
-/// system asks for is not there, or nothing came of the contents to be fetched.
+/// The system did not take them: another program holds the clipboard, the click or the focus the system asks for is not there, nothing
+/// came of the contents to be fetched, or something else was copied while they were fetched or made ready.
+///
+/// What was on the clipboard is as it was. On Windows and macOS it is gone when the system empties the clipboard and then takes nothing (no
+/// memory left).
 final class ClipboardWriteRefused extends ClipboardWriteAnswer {
   const ClipboardWriteRefused();
 }

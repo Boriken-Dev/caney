@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
@@ -16,7 +17,9 @@ typedef ClipboardQuery = ({
 enum LaterContents { pasted, written, never }
 
 /// One system's clipboard, for contents of every kind. The rules that are the same everywhere are in [WholeClipboard].
-abstract interface class ClipboardSystem {
+abstract base class ClipboardSystem {
+  const ClipboardSystem();
+
   /// Whether it tells of changes.
   bool get tells;
 
@@ -33,12 +36,20 @@ abstract interface class ClipboardSystem {
 
   LaterContents get later;
 
+  /// Notes what is there now. The answer says later whether somebody else has changed it since; it says no where the system does not tell,
+  /// or [write] looks after it itself.
+  Future<bool Function()> noteChanges() async =>
+      () => false;
+
+  /// The engine has just put text there for the app.
+  void copiedByEngine() {}
+
   /// Puts [offer] there, which has only what the two above allow; false leaves the clipboard as it was.
   Future<bool> write(ClipboardOffer offer);
 }
 
 /// A system whose clipboard is not reached: a phone, and an app under `flutter test` with no stand-in.
-final class NoClipboard implements ClipboardSystem {
+final class NoClipboard extends ClipboardSystem {
   const NoClipboard();
 
   @override
@@ -111,6 +122,13 @@ Future<ClipValue<T>?> _now<T extends Object>(ClipValue<T>? value) async {
   return got == null ? null : ClipValue(got);
 }
 
+/// [convert] of [data] in another isolate. The closure has these two alone: one made where a listener of the app's is in sight takes that
+/// along, and an object that cannot be sent refuses the whole read.
+Future<Uint8List?> convertAway(
+  Uint8List? Function(Uint8List data) convert,
+  Uint8List data,
+) => Isolate.run(() => convert(data));
+
 /// The clipboard with the rules every system shares.
 final class WholeClipboard {
   WholeClipboard(this.system, {this.filesOf = _noFiles}) {
@@ -122,6 +140,8 @@ final class WholeClipboard {
   /// The files at the paths of the app's own offer.
   final List<WindowFile> Function(List<String> paths) filesOf;
   late final ClipboardWatch watch;
+  int _writes = 0;
+  Future<void>? _copying;
 
   static List<WindowFile> _noFiles(List<String> paths) => const [];
 
@@ -134,6 +154,18 @@ final class WholeClipboard {
       reportClipboardError(error, stack, 'while reading the clipboard');
       return const ClipboardRefused();
     }
+  }
+
+  /// Runs [copy], by which the engine puts text there: a write of the app's like the others, so an older one gives way to it and a later
+  /// one waits for it.
+  Future<void> copyByEngine(Future<void> Function() copy) {
+    _writes++;
+    final copied = copy().then((_) => system.copiedByEngine());
+    late final Future<void> ended;
+    ended = _copying = copied.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_copying, ended)) _copying = null;
+    });
+    return copied;
   }
 
   Future<ClipboardWriteAnswer> write(
@@ -150,8 +182,14 @@ final class WholeClipboard {
     if (never.isNotEmpty || (later.isNotEmpty && !fetchNow)) {
       return ClipboardWriteUnavailable(kinds: never, later: later);
     }
+    final number = ++_writes;
+    if (_copying case final copying?) {
+      await copying;
+      if (number != _writes) return const ClipboardWriteRefused();
+    }
     var given = offer;
     if (later.isNotEmpty && system.later == LaterContents.never) {
+      final changedByOthers = await system.noteChanges();
       final (text, html, picture, files) = await (
         _now(offer.text),
         _now(offer.html),
@@ -166,11 +204,22 @@ final class WholeClipboard {
         isPrivate: offer.isPrivate,
       );
       if (given.kinds.isEmpty) return const ClipboardWriteRefused();
+      // What was copied while these were fetched is newer, and stays.
+      if (number != _writes || changedByOthers()) {
+        return const ClipboardWriteRefused();
+      }
     }
     try {
-      return await system.write(heldOffer(given))
-          ? ClipboardWritten(fetchedNow: later.intersection(given.kinds))
-          : const ClipboardWriteRefused();
+      final held = heldOffer(given);
+      if (!await system.write(held)) return const ClipboardWriteRefused();
+      return ClipboardWritten(
+        fetchedNow: {
+          for (final kind in later)
+            if (held[kind] case final value?
+                when value.value != null || await value.fetch!() != null)
+              kind,
+        },
+      );
     } catch (error, stack) {
       reportClipboardError(error, stack, 'while writing the clipboard');
       return const ClipboardWriteRefused();

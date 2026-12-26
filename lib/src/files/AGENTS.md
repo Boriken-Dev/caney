@@ -35,8 +35,10 @@ sealed class PasteAnswer {}  // PastedText(text), '' for none; PasteRefused(), P
 sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
 // package:caney/testing.dart, not in caney.dart: drops and pastes in an app's widget test, off the web
+enum TestClipboard { windowsOrLinux, macOS, browser }                            // whose answers readClipboard and writeClipboard give
 final class TestDesktopFiles {
-  TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf, bool answersLate = false});   // in place until dispose; one at a time
+  TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf, bool answersLate = false,
+      TestClipboard clipboardLike = TestClipboard.windowsOrLinux});              // in place until dispose; one at a time
   void answer();                                    // answersLate: answers the reads that wait; StateError when none does
   bool listening({int? viewId});                                               // an area of the view takes drops
   bool over(List<String> paths, Offset where, {int? viewId, bool copyAllowed = true});   // true: an area there would take them

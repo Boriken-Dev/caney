@@ -9,13 +9,15 @@ import 'clipboard_types.dart';
 /// never told as somebody else's, so two clipboards linked by an app do not answer each other for ever.
 ///
 /// Nothing is watched until the first listener is there, and nothing after the last has gone. The contents are not read for it. Each
-/// change is told, although its `value` may say the same as the last one's.
+/// change by others is told, although its `value` may say the same as the last one's; one of the app's own is told only when it takes the
+/// place of others' contents.
 ClipboardWatch get clipboardWatch => platform.clipboardWatch;
 
 /// Reads the clipboard: all of [kinds] that are there, in one go.
 ///
 /// Call it from the click or key, with the [context] of what it was in, and await nothing before it: a browser reads its clipboard only
-/// then, and may ask the person. It never throws, and answers [ClipboardUnanswered] after [timeout].
+/// then, and may ask the person. It never throws, and answers [ClipboardUnanswered] after [timeout]; on macOS the app waits in the
+/// system's call while another program gives what it promised, and [timeout] does not end that.
 ///
 /// Private contents ([ClipboardNews.isPrivate]) are not read and give [ClipboardIsPrivate]; with [alsoPrivate] they are, for a person who
 /// asked for this very paste. A kind of more than [maxBytes] is left out and told in [ClipboardRead.tooLarge].
@@ -35,7 +37,9 @@ Future<ClipboardAnswer> readClipboard(
     .read((kinds: kinds, maxBytes: maxBytes, alsoPrivate: alsoPrivate))
     .timeout(timeout, onTimeout: () => const ClipboardUnanswered());
 
-/// Puts [offer] on the clipboard in place of what is there, all its kinds at once, or answers why not and leaves the clipboard as it was.
+/// Puts [offer] on the clipboard in place of what is there, all its kinds at once, or answers why not.
+///
+/// The last copy stays: when something else is copied, here or in another program, while [offer] is fetched or made ready, it is refused.
 ///
 /// Call it from the click or key, with the [context] of what it was in, and await nothing before it. It throws only an [ArgumentError], for
 /// an offer that holds nothing.

@@ -11,7 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final class _System implements ClipboardSystem {
+final class _System extends ClipboardSystem {
   _System({
     this.tells = true,
     this.neverTaken = const {},
@@ -32,6 +32,18 @@ final class _System implements ClipboardSystem {
 
   @override
   ClipboardOffer? held;
+
+  bool changed = false;
+  int engine = 0;
+
+  @override
+  Future<bool Function()> noteChanges() async {
+    changed = false;
+    return () => changed;
+  }
+
+  @override
+  void copiedByEngine() => engine++;
 
   @override
   set onChange(void Function(ClipboardNews? news)? told) => this.told = told;
@@ -145,11 +157,12 @@ void main() {
         if (when == LaterContents.never) {
           expect(wrote.picture!.value, hasLength(3));
         } else {
-          // A browser fetches it itself, with the click still counting.
+          // A browser fetches it itself, with the click still counting; once in all.
+          await wrote.picture!.fetch!();
           expect(
             [fetched, wrote.later],
             [
-              0,
+              1,
               {ClipKind.picture},
             ],
           );
@@ -165,6 +178,91 @@ void main() {
       );
       expect(answer, isA<ClipboardWriteRefused>());
       expect(system.wrote, isEmpty);
+    });
+
+    for (final (who, copy) in [
+      (
+        'the app',
+        (_System system, WholeClipboard clipboard) => clipboard.write(
+          const ClipboardOffer(text: ClipValue('newer')),
+          fetchNow: false,
+        ),
+      ),
+      (
+        'copyText',
+        (_System system, WholeClipboard clipboard) =>
+            clipboard.copyByEngine(() async {}),
+      ),
+      (
+        'another program',
+        (_System system, WholeClipboard clipboard) async =>
+            system.changed = true,
+      ),
+    ]) {
+      test('what $who copies while contents are fetched stays', () async {
+        final system = _System(later: LaterContents.never);
+        final clipboard = WholeClipboard(system);
+        final come = Completer<String?>();
+        final slow = clipboard.write(
+          ClipboardOffer(text: ClipValue.later(() => come.future)),
+          fetchNow: true,
+        );
+        await pumpEventQueue();
+        await copy(system, clipboard);
+        come.complete('older');
+        expect(await slow, isA<ClipboardWriteRefused>());
+        expect([
+          for (final offer in system.wrote) offer.text!.value,
+        ], isNot(contains('older')));
+      });
+    }
+
+    test('a copyText not awaited comes before the write after it', () async {
+      final system = _System(later: LaterContents.never);
+      final clipboard = WholeClipboard(system);
+      final engine = Completer<void>();
+      final copied = clipboard.copyByEngine(() {
+        // Somebody else's as far as the system tells, until the engine has answered.
+        system.changed = true;
+        return engine.future;
+      });
+      final wrote = clipboard.write(
+        ClipboardOffer(text: ClipValue.later(() async => 'last')),
+        fetchNow: true,
+      );
+      await pumpEventQueue();
+      expect(system.wrote, isEmpty);
+      engine.complete();
+      expect(await wrote, isA<ClipboardWritten>());
+      await copied;
+      expect(system.engine, 1);
+    });
+
+    test('a copyText that fails holds up nothing', () async {
+      final system = _System();
+      final clipboard = WholeClipboard(system);
+      final copied = clipboard.copyByEngine(
+        () async => throw PlatformException(code: 'held'),
+      );
+      final wrote = clipboard.write(
+        const ClipboardOffer(text: ClipValue('a')),
+        fetchNow: false,
+      );
+      await expectLater(copied, throwsA(isA<PlatformException>()));
+      expect(await wrote, isA<ClipboardWritten>());
+      expect(system.engine, 0);
+    });
+
+    test('a kind a browser got nothing for is not told as fetched', () async {
+      final clipboard = WholeClipboard(_System(later: LaterContents.written));
+      final wrote = await clipboard.write(
+        ClipboardOffer(
+          text: ClipValue.later(() async => 'a'),
+          html: ClipValue.later(() async => null),
+        ),
+        fetchNow: true,
+      );
+      expect((wrote as ClipboardWritten).fetchedNow, {ClipKind.text});
     });
 
     test(
@@ -323,6 +421,68 @@ void main() {
       expect(await files.written!.picture!.fetch!(), hasLength(2));
       files.copy();
       expect(files.written, isNull);
+    });
+
+    testWidgets('the answers of macOS', (tester) async {
+      final files = TestDesktopFiles(clipboardLike: TestClipboard.macOS);
+      addTearDown(files.dispose);
+      final context = await _context(tester);
+      final offer = ClipboardOffer(
+        text: ClipValue.later(() async => 'late'),
+        files: const ClipValue(['/a']),
+      );
+      final refused = await writeClipboard(context, offer);
+      expect((refused as ClipboardWriteUnavailable).later, {ClipKind.text});
+      expect([refused.kinds, files.written], [isEmpty, isNull]);
+      final now = await writeClipboard(context, offer, fetchNow: true);
+      expect((now as ClipboardWritten).fetchedNow, {ClipKind.text});
+      expect(files.written!.text!.value, 'late');
+      expect(files.written!.files!.value, ['/a']);
+    });
+
+    testWidgets('the answers of a browser', (tester) async {
+      final files = TestDesktopFiles(clipboardLike: TestClipboard.browser);
+      addTearDown(files.dispose);
+      final context = await _context(tester);
+      final news = <ClipboardNews?>[];
+      void hear() => news.add(clipboardWatch.value);
+      clipboardWatch.addListener(hear);
+      addTearDown(() => clipboardWatch.removeListener(hear));
+      files.copy(text: 'a', paths: ['/a'], isPrivate: true);
+      expect(
+        [news.single!.kinds, news.single!.isPrivate],
+        [
+          {ClipKind.text},
+          null,
+        ],
+      );
+      final read = await readClipboard(context) as ClipboardRead;
+      expect(
+        [read.contents.kinds, read.contents.isPrivate],
+        [
+          {ClipKind.text},
+          null,
+        ],
+      );
+      final never = await writeClipboard(
+        context,
+        const ClipboardOffer(files: ClipValue(['/a'])),
+        fetchNow: true,
+      );
+      expect((never as ClipboardWriteUnavailable).kinds, {ClipKind.files});
+      final now = await writeClipboard(
+        context,
+        ClipboardOffer(
+          text: ClipValue.later(() async => 'late'),
+          html: ClipValue.later(() async => null),
+          isPrivate: true,
+        ),
+        fetchNow: true,
+      );
+      expect((now as ClipboardWritten).fetchedNow, {ClipKind.text});
+      expect(files.written!.kinds, {ClipKind.text});
+      final own = await readClipboard(context) as ClipboardRead;
+      expect([own.contents.text, own.contents.isPrivate], ['late', null]);
     });
 
     testWidgets('a read that nothing answers ends', (tester) async {
