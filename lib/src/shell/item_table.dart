@@ -1,15 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import '../web/browser_menu.dart' show holdBrowserMenu;
-import 'far_rows.dart';
+import 'id_rows.dart';
 import 'line_end.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
@@ -147,26 +143,7 @@ class ItemTable<T> extends StatefulWidget {
 class _ItemTableState<T> extends State<ItemTable<T>> {
   static const double _gap = 12, _box = 48;
 
-  final _focus = FocusNode(debugLabel: 'table rows');
-  final _scroll = ScrollController();
-
-  /// Where each row that is built is.
-  final _built = <String, BuildContext>{};
-
-  /// The row the keyboard is at, and the place it had, for when it is gone.
-  String? _cursor;
-  int _at = 0;
-
-  /// Tells the rows that the keyboard's place or the focus changed: those two rows it changes are built, and no other.
-  final _marks = _Marks();
-
-  /// The focus comes from a press on a row, which is where the person sees it.
-  bool _byPress = false;
-
-  /// The rows' ids and each one's place, as last built, and the heights the list counts with.
-  List<String> _ids = const [];
-  Map<String, int> _places = const {};
-  RowHeights? _heights;
+  final _rows = GlobalKey<IdRowsState>();
 
   bool get _selects => widget.selected != null;
   bool get _acts => widget.onOpen != null || _selects;
@@ -174,108 +151,20 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   /// Whether the keyboard goes through the rows.
   bool get _walks => _acts || widget.menu != null;
 
-  final _menu = GlobalKey<MenuAtState>();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(_focusChanged);
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    _scroll.dispose();
-    _marks.dispose();
-    super.dispose();
-  }
-
-  void _focusChanged() {
-    final pressed = _byPress;
-    _byPress = false;
-    final came = _focus.hasPrimaryFocus && !pressed && widget.rows.isNotEmpty;
-    if (came) {
-      _cursor ??= _firstInView() ?? widget.rowId(widget.rows.first);
-      _cursorIndex();
-    }
-    _marks.tell();
-    if (came) _bringIn();
-  }
-
-  /// The first row that is whole in view, or with none the one that covers it; null where none is laid out.
-  String? _firstInView() {
-    if (!_scroll.hasClients) return null;
-    final top = _scroll.position.pixels - 0.5;
-    ({String id, double at})? whole, part;
-    for (final id in _built.keys) {
-      final box = _boxOf(id);
-      if (box == null) continue;
-      final at = RenderAbstractViewport.of(box)
-          .getOffsetToReveal(box, 0)
-          .offset;
-      if (at >= top) {
-        if (whole == null || at < whole.at) whole = (id: id, at: at);
-      } else if (part == null || at > part.at) {
-        part = (id: id, at: at);
-      }
-    }
-    final bottom = top + _scroll.position.viewportDimension;
-    if (whole != null && (whole.at < bottom || part == null)) return whole.id;
-    return part?.id;
-  }
-
-  /// The place of the row the keyboard is at; when that row is gone, of the one that has its place now.
-  int _cursorIndex() {
-    final rows = widget.rows;
-    if (_cursor == null || rows.isEmpty) return -1;
-    var index = rows.indexWhere((row) => widget.rowId(row) == _cursor);
-    if (index < 0) {
-      index = math.min(_at, rows.length - 1);
-      _cursor = widget.rowId(rows[index]);
-    }
-    return _at = index;
-  }
-
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (asksForMenu(event) && widget.menu != null) {
-      final at = _cursorIndex();
-      if (at < 0) return KeyEventResult.ignored;
-      if (event is KeyDownEvent) {
-        final row = widget.rows[at];
-        node.hasPrimaryFocus
-            ? _openMenu(row)
-            : _menu.currentState!.openUnder(
-                () => widget.menu!(row),
-                FocusManager.instance.primaryFocus?.rect,
-              );
-      }
-      return KeyEventResult.handled;
-    }
-    // Any other key for a button or a field in a cell is that one's.
-    if (event is KeyUpEvent || !node.hasPrimaryFocus || widget.rows.isEmpty) {
-      return KeyEventResult.ignored;
-    }
-    final keys = HardwareKeyboard.instance;
-    if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
-      return KeyEventResult.ignored;
-    }
-    final last = widget.rows.length - 1;
-    final now = _cursorIndex();
-    final to = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.keyJ => now + 1,
-      LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.keyK => now - 1,
-      LogicalKeyboardKey.pageDown => now + _page,
-      LogicalKeyboardKey.pageUp => now - _page,
-      LogicalKeyboardKey.home => 0,
-      LogicalKeyboardKey.end => last,
-      _ => null,
+  /// The keys which go through the rows are [IdRows]'s.
+  KeyEventResult _key(KeyEvent event, int at) {
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.keyJ => 1,
+      LogicalKeyboardKey.keyK => -1,
+      _ => 0,
     };
-    if (to != null) {
-      _goTo(to.clamp(0, last));
+    if (step != 0) {
+      final to = (at + step).clamp(0, widget.rows.length - 1);
+      _rows.currentState!.goTo(widget.rowId(widget.rows[to]));
       return KeyEventResult.handled;
     }
-    if (now < 0 || event is KeyRepeatEvent) return KeyEventResult.ignored;
-    final row = widget.rows[now];
+    if (event is KeyRepeatEvent) return KeyEventResult.ignored;
+    final row = widget.rows[at];
     if (event.logicalKey == LogicalKeyboardKey.space && _selects) {
       _toggle(widget.rowId(row));
       return KeyEventResult.handled;
@@ -287,80 +176,6 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
-  }
-
-  /// The row [id] where it is laid out in the list. One kept alive after it scrolled away is built, and is
-  /// nowhere: it has no place to scroll to.
-  RenderBox? _boxOf(String id) {
-    final context = _built[id];
-    if (context == null || !context.mounted) return null;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    for (RenderObject? at = box; at != null; at = at.parent) {
-      if (at.parentData case final SliverMultiBoxAdaptorParentData place) {
-        return place.keptAlive ? null : box;
-      }
-    }
-    return box;
-  }
-
-  /// The rows a page holds, by the height of those built.
-  int get _page {
-    if (!_scroll.hasClients) return 10;
-    final heights = [for (final id in _built.keys) ?_boxOf(id)?.size.height];
-    if (heights.isEmpty) return 1;
-    final each = heights.reduce((a, b) => a + b) / heights.length;
-    return math.max(1, (_scroll.position.viewportDimension / each).floor() - 1);
-  }
-
-  void _goTo(int index) {
-    _at = index;
-    _moveTo(widget.rowId(widget.rows[index]));
-    _bringIn();
-  }
-
-  void _moveTo(String id) {
-    _cursor = id;
-    _at = _places[id] ?? _at;
-    _marks.tell();
-  }
-
-  /// Scrolls as little as shows the keyboard's row whole.
-  void _bringIn() {
-    final id = _cursor;
-    if (id == null) return;
-    if (_boxOf(id) case final box?) {
-      box.showOnScreen();
-      return;
-    }
-    if (!_scroll.hasClients) return;
-    final up = _built.keys.any(
-      (each) => _boxOf(each) != null && (_places[each] ?? -1) > _at,
-    );
-    _bringNear(id, up: up, tries: 50);
-  }
-
-  /// Goes to where the row [id] should be and shows it when it is built, or tries again: what was built on the way has made
-  /// that place surer.
-  void _bringNear(String id, {required bool up, required int tries}) {
-    final position = _scroll.position;
-    final top = widget.padding.top + _heights!.topOf(_at);
-    final to = up
-        ? top
-        : top +
-              _heights![_at] +
-              widget.padding.bottom -
-              position.viewportDimension;
-    _scroll.jumpTo(
-      _at == 0 ? 0 : to.clamp(0, math.max(0, position.maxScrollExtent)),
-    );
-    SchedulerBinding.instance
-      ..addPostFrameCallback((_) {
-        if (!mounted || _cursor != id || !_scroll.hasClients) return;
-        if (_boxOf(id) case final box?) return box.showOnScreen();
-        if (tries > 0) _bringNear(id, up: up, tries: tries - 1);
-      })
-      ..scheduleFrame();
   }
 
   void _toggle(String id) {
@@ -379,7 +194,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   }
 
   void _aside(T row) {
-    _moveTo(widget.rowId(row));
+    _rows.currentState!.moveTo(widget.rowId(row));
     widget.onOpenAside!(row);
   }
 
@@ -390,36 +205,13 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       return _aside(row);
     }
     if (!_acts) return;
-    _takeKeyboard(row);
+    _rows.currentState!.takeKeyboard(widget.rowId(row));
     final open = widget.onOpen;
     if (open != null) {
       open(row);
     } else {
       _toggle(widget.rowId(row));
     }
-  }
-
-  void _takeKeyboard(T row) {
-    _moveTo(widget.rowId(row));
-    _byPress = !_focus.hasPrimaryFocus;
-    _focus.requestFocus();
-  }
-
-  /// Opens the menu of [row] under it, once it is in view.
-  void _openMenu(T row) {
-    _goTo(_places[widget.rowId(row)]!);
-    holdBrowserMenu(context);
-    SchedulerBinding.instance
-      ..addPostFrameCallback((_) {
-        if (!mounted || widget.menu == null) return;
-        if (_boxOf(widget.rowId(row)) case final box?) {
-          _menu.currentState?.openUnder(
-            () => widget.menu!(row),
-            box.localToGlobal(Offset.zero) & box.size,
-          );
-        }
-      })
-      ..scheduleFrame();
   }
 
   /// The columns there is room for in [room], each with its width.
@@ -473,55 +265,9 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     return [for (final each in shown) (each, widths[each]!)];
   }
 
-  /// Notes other rows, or another order. Rows in view stay where they are when others came or went above them. Where most of
-  /// them no longer follow each other, as after a sort, the place in the table is what stays.
-  void _noteRows() {
-    final ids = [for (final row in widget.rows) widget.rowId(row)];
-    if (_heights != null && listEquals(ids, _ids)) return;
-    final places = {for (final (index, id) in ids.indexed) id: index};
-    assert(places.length == ids.length, 'two rows have one id');
-    final (idsWere, placesWere, heightsWere) = (_ids, _places, _heights);
-    _ids = ids;
-    _places = places;
-    if (heightsWere == null) {
-      _heights = RowHeights(ids.length, _leastRow);
-      return;
-    }
-    final heights = _heights = RowHeights.moved(
-      heightsWere,
-      ids.length,
-      (index) => placesWere[ids[index]],
-    );
-    if (!_scroll.hasClients || !_scroll.position.hasPixels) return;
-    final position = _scroll.position;
-    final offset = position.pixels - widget.padding.top;
-    if (offset <= 0 || idsWere.isEmpty) return;
-    final first = heightsWere.rowAt(offset);
-    final last = math.min(
-      idsWere.length - 1,
-      math.max(
-        first + 1,
-        heightsWere.rowAt(offset + position.viewportDimension),
-      ),
-    );
-    // The rows in view that the next one still follows.
-    final kept = [
-      for (var at = first; at < last; at++)
-        if (places[idsWere[at]] case final now?
-            when places[idsWere[at + 1]] == now + 1)
-          (at, now),
-    ];
-    if (kept.isEmpty || kept.length * 2 < last - first) return;
-    final (at, now) = kept.first;
-    final moved = heights.topOf(now) - heightsWere.topOf(at);
-    if (moved != 0) position.correctBy(moved);
-  }
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      _built.removeWhere((_, each) => !each.mounted);
-      _cursorIndex();
       final cards = box.maxWidth < widget.cardsBelow;
       final columns = cards
           ? <(ItemColumn<T>, double)>[]
@@ -533,33 +279,27 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
                     (_selects ? _box : 0),
               ),
             );
-      _noteRows();
-      final Widget rows = widget.rows.isEmpty
+      final body = widget.rows.isEmpty
           ? widget.empty ?? const SizedBox()
-          : Focus(
-              focusNode: _focus,
-              canRequestFocus: _walks,
-              skipTraversal: !_walks,
-              // The row the keyboard is at says it has the focus.
-              includeSemantics: false,
-              onKeyEvent: _key,
-              child: widget.scrolls
-                  ? _list(columns, cards)
-                  : Padding(
-                      padding: _around(cards),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < widget.rows.length; i++)
-                            _keyed(i, columns, cards),
-                        ],
-                      ),
-                    ),
+          : IdRows(
+              key: _rows,
+              ids: [for (final row in widget.rows) widget.rowId(row)],
+              leastRow: _leastRow,
+              walks: _walks,
+              scrolls: widget.scrolls,
+              padding: _around(cards),
+              onKey: _key,
+              menu: widget.menu == null
+                  ? null
+                  : (index) {
+                      final row = widget.rows[index];
+                      return () => widget.menu!(row);
+                    },
+              row: (context, index, {required focused}) {
+                final row = widget.rows[index];
+                return _item(row, widget.rowId(row), columns, cards, focused);
+              },
             );
-      // One place for the menus of all rows, which opens without building them.
-      final body = widget.menu == null
-          ? rows
-          : MenuAt(key: _menu, builder: (_, _, _) => rows);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: widget.scrolls ? MainAxisSize.max : MainAxisSize.min,
@@ -573,59 +313,6 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       );
     },
   );
-
-  Widget _keyed(int index, List<(ItemColumn<T>, double)> columns, bool cards) {
-    final row = widget.rows[index];
-    final id = widget.rowId(row);
-    return _TableRow(
-      key: ValueKey(id),
-      marks: _marks,
-      mark: () => _cursor != id
-          ? _Mark.none
-          : _focus.hasPrimaryFocus
-          ? _Mark.focused
-          : _Mark.at,
-      gone: (context) {
-        if (identical(_built[id], context)) _built.remove(id);
-      },
-      builder: (context, mark) {
-        _built[id] = context;
-        // Tab goes from the rows to the controls of the one the keyboard is at, and then out of the table.
-        return Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          includeSemantics: false,
-          descendantsAreTraversable: !_walks || mark != _Mark.none,
-          onFocusChange: (has) {
-            if (has && _walks && _cursor != id) _moveTo(id);
-          },
-          child: _item(row, id, columns, cards, mark == _Mark.focused),
-        );
-      },
-    );
-  }
-
-  Widget _list(List<(ItemColumn<T>, double)> columns, bool cards) {
-    final places = _places;
-    return CustomScrollView(
-      controller: _scroll,
-      primary: false,
-      slivers: [
-        SliverPadding(
-          padding: _around(cards),
-          sliver: SliverFarRows(
-            heights: _heights!,
-            delegate: SliverChildBuilderDelegate(
-              childCount: widget.rows.length,
-              findChildIndexCallback: (key) =>
-                  places[(key as ValueKey<String>).value],
-              (_, index) => _keyed(index, columns, cards),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 
   double get _leastRow =>
       widget.minRowHeight ?? 44 - 12 * compactnessOf(context);
@@ -803,11 +490,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       }
       if (widget.menu != null) {
         content = MenuPress(
-          onMenu: (at) {
-            _takeKeyboard(row);
-            FocusManager.instance.applyFocusChangesIfNeeded();
-            _menu.currentState!.openAt(() => widget.menu!(row), at);
-          },
+          onMenu: (at) => _rows.currentState!.openMenuAt(id, at),
           child: content,
         );
       }
@@ -821,7 +504,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         onTap: _acts ? () => _pressed(row) : null,
         customSemanticsActions: widget.menu == null
             ? null
-            : menuAction(context, () => _openMenu(row)),
+            : menuAction(context, () => _rows.currentState!.openMenu(id)),
         child: Material(
           color: selected
               ? shell.selected
@@ -1001,55 +684,4 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       ),
     );
   }
-}
-
-/// Whether the keyboard's place is at a row, and has the focus.
-enum _Mark { none, at, focused }
-
-class _Marks extends ChangeNotifier {
-  void tell() => notifyListeners();
-}
-
-/// A row, built with its table and when its own [mark] changes.
-class _TableRow extends StatefulWidget {
-  const _TableRow({
-    super.key,
-    required this.marks,
-    required this.mark,
-    required this.gone,
-    required this.builder,
-  });
-
-  final Listenable marks;
-  final _Mark Function() mark;
-  final void Function(BuildContext context) gone;
-  final Widget Function(BuildContext context, _Mark mark) builder;
-
-  @override
-  State<_TableRow> createState() => _TableRowState();
-}
-
-class _TableRowState extends State<_TableRow> {
-  var _mark = _Mark.none;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.marks.addListener(_marked);
-  }
-
-  @override
-  void dispose() {
-    widget.marks.removeListener(_marked);
-    widget.gone(context);
-    super.dispose();
-  }
-
-  void _marked() {
-    if (widget.mark() != _mark) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      widget.builder(context, _mark = widget.mark());
 }
