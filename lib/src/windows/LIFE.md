@@ -75,6 +75,6 @@ void main(List<String> args) => WindowsHost.run(
 | --- | --- |
 | Windows | Run on a desktop that is never shown. Whether the window comes in front of others was not seen |
 | Linux | Run in sway, over Wayland and X11. sway has no minimised windows: the window just stays there. A window of X11 comes back where it was, one of Wayland where the compositor puts it |
-| macOS | Run on macOS 15.7 before the Dock's press, a minimise before the first frame and `lastWork` were as they are now: those are not compiled yet. A press on the Dock's icon shows a hidden window: the app's delegate says so (`applicationShouldHandleReopen` in `tool/new_app/AppDelegate.swift`, which `caney runner` puts there); a delegate of your own needs the same method |
+| macOS | Run on macOS 15.7, everything here but a second display and a Mac that sleeps. A window that starts hidden was at no time to be seen. A SIGTERM ends the app at once, with nothing asked and no `lastWork`: a log out does not send it. A press on the Dock's icon shows a hidden window: the app's delegate says so (`applicationShouldHandleReopen` in `tool/new_app/AppDelegate.swift`, which `caney runner` puts there); a delegate of your own needs the same method |
 
 What was run where: `tool/desktop_test/MEASURED.md`, "An app that lives on with no window".

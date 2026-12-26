@@ -206,8 +206,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - SIGTERM, 5 times on each: the last work was done and the app ended after it, with exit code 0 on Wayland each time; over X11 the process stayed twice, once seen in the hang below. Not tried: a real signing out.
   - Over X11 with Flutter's software renderer, one process of three hung after the app had ended, in the clean-up of Mesa's software drawing (`cleanupLLVM`, `llvm_shutdown`), and 4 of 26 before. Nothing of the app or of Flutter was on that stack.
     Not seen on Wayland, and not tried with a real graphics card.
-- **macOS 15.7.7** (x86_64, a virtual machine with no Metal device), an earlier state of this, by hand (`life_check.dart` knows the windows of Windows and GTK alone): the plug-in compiled with no warning, a start with no window showed none, the red button hid the window and the app went on, the window came back in front,
-  Cmd+Q ended the app with exit code 0. **Since then changed and not compiled**: the Dock's press by `applicationShouldHandleReopen`, a hide or a minimise before the first frame, `lastWork` at Cmd+Q and the Dock's Quit. Not seen: the Dock's Quit, a log out.
+- **macOS 15.7.7** (x86_64, a virtual machine with no Metal device, over a stand-in for it, so nothing is said of pixels), by hand in an app of another project with real clicks and keys; `check_macos.sh` beside it: 98 native points and 86 of the app.
+  - The start with no window: with the way back there it is never visible (looked every 10 ms; for some 80 ms it is on the system's list with alpha 0); without, it is minimised after 10 seconds. The red button hides the window with the way back and
+    minimises it without. The Dock brings it back from each, with the mouse and the keyboard.
+  - Cmd+Q, pressed three times quickly too, and the Dock's Quit: the last work of 2 seconds done once and in full, exit code 0. A click during it did not reach the app; a listener of `HardwareKeyboard` still hears the keys.
+  - A `CloseGuard`, an `onExitRequested` and both, refusing and then not, at Cmd+Q and at a closing that ends the app: each asked once a Quit, a refusal holds, the next Quit asks again. A hidden window is shown for its guard's question.
+  - A log out went through at the first asking, the last work done in full. A SIGTERM ends the app with code 0, nothing asked and no last work.
+  - The size, and zoomed, are there again after a new start; the place is not kept. Not tried: a sleep of the computer, two displays, a Mac with a graphics device.
 
 ## Size and place
 
