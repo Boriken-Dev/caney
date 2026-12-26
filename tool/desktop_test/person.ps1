@@ -16,7 +16,7 @@
 #
 # Prints a line a check, then `DONE passed P failed F`; exit code 1 when anything failed, 2 when it could not run or was not wanted.
 param(
-    [string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe",
+    [string]$App,
     [switch]$Sleep,
     [switch]$Play,
     [string]$Log
@@ -114,27 +114,13 @@ if ($Log) {
     exit 0
 }
 
+. "$PSScriptRoot\own_desktop.ps1"
 Add-Type -TypeDefinition @'
 using System;
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 public static class CaneyPerson {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    struct Startup {
-        public int size; public string reserved, desktop, title;
-        public int x, y, width, height, columns, rows, fill, flags;
-        public short show, more; public IntPtr moreBytes, input, output, error;
-    }
-    [StructLayout(LayoutKind.Sequential)]
-    struct Started { public IntPtr process, thread; public int processId, threadId; }
     delegate bool Each(IntPtr window, IntPtr data);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern bool CreateProcessW(string app, string line, IntPtr process, IntPtr thread, bool inherit, int flags, IntPtr environment, string folder, ref Startup startup, out Started started);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern IntPtr CreateDesktopW(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
-    [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr desktop);
     [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(int thread);
     [DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
     [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop, Each each, IntPtr data);
@@ -144,24 +130,6 @@ public static class CaneyPerson {
     [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int what, out IntPtr answer, out int length);
     [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
 
-    /// A desktop beside the one on the screen, which nothing here ever switches to.
-    public static IntPtr NewDesktop(string name) {
-        // GENERIC_ALL.
-        IntPtr desktop = CreateDesktopW(name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
-        if (desktop == IntPtr.Zero) throw new Win32Exception();
-        return desktop;
-    }
-    /// Starts app with this process's environment, on the desktop of that name; null for the one of this script.
-    public static int Start(string app, string desktop) {
-        Startup startup = new Startup();
-        startup.size = Marshal.SizeOf(typeof(Startup));
-        startup.desktop = desktop;
-        Started started;
-        if (!CreateProcessW(app, null, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref startup, out started)) throw new Win32Exception();
-        CloseHandle(started.process);
-        CloseHandle(started.thread);
-        return started.processId;
-    }
     /// How many windows of the process can be seen on a desktop; zero is the one of this script, on the screen.
     public static int Seen(IntPtr desktop, int process) {
         int seen = 0;
@@ -189,7 +157,7 @@ public static class CaneyPerson {
 }
 '@
 
-if (-not (Test-Path -LiteralPath $App)) { "no app at ${App}: build it first (see the top of this script)"; exit 2 }
+. "$PSScriptRoot\built_app.ps1"
 if ([CaneyPerson]::Locked()) { 'skipped, the screen is locked'; exit 2 }
 if (-not $Play) {
     Say 'A small window will say what to do: lock the screen with Windows+L, wait ten seconds, unlock it.'
@@ -243,9 +211,9 @@ try {
     if ($Play) {
         $env:CANEY_DESKTOP_PERSON_PLAY = if ($Sleep) { 'sleep' } else { 'lock' }
         $name = "caney-person-$PID"
-        $desktop = [CaneyPerson]::NewDesktop($name)
+        $desktop = [CaneyDesktop]::NewDesktop($name)
     }
-    $process = Get-Process -Id ([CaneyPerson]::Start($App, $name))
+    $process = Get-Process -Id ([CaneyDesktop]::Start($App, $name))
     $null = $process.Handle
     Wait-Line '^ready$' 30
     if (-not $Play) { Say "`n>> Press Windows+L, wait ten seconds, unlock, and move the mouse" }
@@ -275,7 +243,7 @@ try {
         }
     } catch { Say 'The test app did not end: close its window yourself.' }
     foreach ($each in $names) { Remove-Item "env:$each" -ErrorAction SilentlyContinue }
-    if ($desktop -ne [IntPtr]::Zero) { $null = [CaneyPerson]::CloseDesktop($desktop) }
+    if ($desktop -ne [IntPtr]::Zero) { $null = [CaneyDesktop]::CloseDesktop($desktop) }
     $lines = Read-Lines $heard
     Say "`nWhat the app wrote:"
     foreach ($line in $lines) { Say "  $($line.At.ToString('yyyy-MM-ddTHH:mm:ss.fff')) $($line.Text)" }

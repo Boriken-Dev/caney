@@ -13,6 +13,7 @@
 // with CANEY_DESKTOP_NOTIFY_ASK too, asks a person at the screen for leave and for clicks (`runMacNoticeAsk`; `--ask`).
 // With CANEY_DESKTOP_FULLSCREEN set to a folder, its windows go full screen and back (`fullscreen_check.dart`).
 // With CANEY_DESKTOP_CLOSE set to a folder, its windows ask before they close (`close_check.dart`, Windows).
+// With CANEY_DESKTOP_END set to a folder, it ends as CANEY_DESKTOP_END_HOW says (`end_check.dart`, Windows; `end.ps1`).
 // With CANEY_DESKTOP_PLACES set to a folder, its windows open again where they were (`places_check.dart`).
 // With CANEY_DESKTOP_CLIPBOARD set to a folder, it reads, writes and watches the clipboard as commands there say
 // (`clipboard_check.dart`, macOS and Windows).
@@ -34,6 +35,7 @@ import 'check_linux.dart';
 import 'check_macos.dart';
 import 'clipboard_check.dart';
 import 'close_check.dart';
+import 'end_check.dart';
 import 'fullscreen_check.dart';
 import 'input_check.dart';
 import 'notify_check.dart';
@@ -73,6 +75,11 @@ void main() {
       dartMain: dartMainWindow,
     );
     return;
+  }
+  final end = Platform.environment['CANEY_DESKTOP_END'];
+  if (end != null) {
+    final main = Platform.environment['CANEY_DESKTOP_MAIN'];
+    return runEndCheck(end, dartMain: main == 'dart' || main == 'stock');
   }
   final fullscreen = Platform.environment['CANEY_DESKTOP_FULLSCREEN'];
   if (fullscreen != null) {

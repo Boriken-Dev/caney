@@ -4,11 +4,12 @@
 # for the half minute it takes.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   pwsh -File tool/desktop_test/places.ps1
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/places.ps1
 #
 # With a second display of another scale the windows are taken there as well; with one display that is said, and not checked.
-param([string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe")
+param([string]$App)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\built_app.ps1"
 Add-Type @'
 using System;
 using System.Collections.Generic;

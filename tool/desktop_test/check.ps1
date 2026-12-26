@@ -16,9 +16,10 @@
 param(
     [int]$Runs = 1,
     [switch]$Clipboard,
-    [string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe"
+    [string]$App
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\built_app.ps1"
 
 Add-Type -TypeDefinition @'
 using System;

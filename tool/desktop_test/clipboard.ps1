@@ -13,10 +13,10 @@
 # Prints a line a check, with nothing of what was read, then `DONE passed P failed F`; exit code 1 when anything failed, 2 when it could
 # not run.
 param(
-    [string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe"
+    [string]$App
 )
 $ErrorActionPreference = 'Stop'
-if (-not (Test-Path -LiteralPath $App)) { "no app at ${App}: build it first (see the top of this script)"; exit 2 }
+. "$PSScriptRoot\built_app.ps1"
 # PowerShell kills a program in a pipe at Ctrl+C, before it could put anything back.
 if ([Console]::IsOutputRedirected) { 'start this in a console, with its output in no pipe or file: Ctrl+C would lose what is on your clipboard'; exit 2 }
 

@@ -8,10 +8,11 @@
 # Ctrl+Alt+Shift+Escape, a click on any other window, or Ctrl+Alt+Del. However it ends (-Seconds have passed, Ctrl+C here, a step
 # that failed) the app is ended, which gives the keys back, and the pointer is put where it was.
 param(
-    [string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe",
+    [string]$App,
     [int]$Seconds = 300
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\built_app.ps1"
 Add-Type -AssemblyName System.Windows.Forms
 $pointer = [System.Windows.Forms.Cursor]::Position
 $folder = Join-Path $env:TEMP "caney-remote-keys-$PID"

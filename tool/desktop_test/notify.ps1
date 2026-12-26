@@ -21,9 +21,10 @@
 # withdraws a notice, leaves one shown and ends.
 param(
     [string]$Id = "caney.test.desktop-check-$PID",
-    [string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe"
+    [string]$App
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\built_app.ps1"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type -TypeDefinition @'
 using System.Runtime.InteropServices;

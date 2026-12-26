@@ -3,8 +3,9 @@
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
 #   powershell -ExecutionPolicy Bypass -File tool/desktop_test/close.ps1
-param([string]$App = "$PSScriptRoot\app\build\windows\arm64\runner\Release\caney_desktop_test.exe")
+param([string]$App)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\built_app.ps1"
 $folder = Join-Path $env:TEMP "caney-desktop-close-$PID"
 New-Item -ItemType Directory $folder | Out-Null
 $ok = $true
