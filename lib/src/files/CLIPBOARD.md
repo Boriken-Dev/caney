@@ -94,7 +94,9 @@ A phone has none of it: not watched, reads refused, writes unavailable.
 - **macOS.** Private: `org.nspasteboard.ConcealedType` and `TransientType`; written as the first. AppKit wants contents for later before its call returns, on the thread Dart would fetch them on, so there are none. A read happens in the system's call, on the app's
   isolate, and takes 0.1 s more for a copy that has just come, whose mark may follow it. A mark that comes later than that is not told, and copies less than 0.1 s apart are told once they pause. While another program gives what it promised the app waits, and `timeout` does not end that. A newer macOS may ask the
   person before an app reads the pasteboard.
-- **Linux.** Private: the target `x-kde-passwordManagerHint`. On Wayland the compositor gives and takes the clipboard only for the program in use: `readClipboard` and `writeClipboard` are refused otherwise. Pastes with something to fetch are answered one after the other there.
+- **Linux.** Private: the target `x-kde-passwordManagerHint`. On Wayland the compositor gives and takes the clipboard only for the program in use: `readClipboard` and `writeClipboard` are refused otherwise,
+  at once. While the keyboard goes from one window of the app to another they wait for it, half a second at most; a write is refused too when the app stood still and finds the keyboard only later. A write that waited gives way to what the app copied meanwhile, by caney or in a text field
+  (the same text copied again in a field is not noticed), and what another program copied meanwhile is written over. Pastes with something to fetch are answered one after the other there.
   A GTK program keeps on Wayland the empty answer it got until the clipboard changes; on X11 it waits up to 30 seconds of its own for an app that ended.
 - **Browsers.** `clipboardchange` is Chromium's alone. The app's own change is known by its time: from when the contents are there until half a second after the write. The clipboard is there only on https and localhost. HTML comes as the browser cleaned it.
 

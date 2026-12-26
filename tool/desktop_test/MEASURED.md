@@ -64,7 +64,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## The clipboard of every kind
 
-- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build), `check_linux.sh --only clipboard`: 81 checks a run over Wayland and X11 (Xwayland), 5 runs, none failed. Another GTK program
+- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build), `check_linux.sh --only clipboard`: 135 checks a run over Wayland and X11 (Xwayland), 2 runs, none failed. Another GTK program
   copies and pastes: changes told with their kinds, a password manager's as private and not read, the app's own not told as another's; text, HTML, a picture and files both ways; what is too large left out.
   - **Contents fetched at the paste**: a picture of 3,000,000 bytes that takes 1500 ms arrives whole 1.6 to 1.9 s after it was asked for, on both. A source that throws, or gives nothing, gives the paste
     nothing at once, and the app goes on; one that takes more than ten seconds gives nothing then. On X11 two kinds asked for in one request
@@ -80,10 +80,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     was given up after 30 s, just as its windows came. The check now waits longer for an app that is slow and has not hung, and writes with a failure what the computer did. Two things seen before that fit it, and are not shown
     to be it: an app on X11 that took more than 10 s to say that it may use the clipboard, and a paste that came after a secret's 2.5 s, asked for 0.35 s after the copy when nothing else runs.
   - The engine's hang as an app starts on Wayland came three times in a row, and ended the run, in 4 of 80 runs of `--only hang`, 3 of them beside busy loops.
-  - **A write is refused on Wayland as an app that is behind goes from one of its own windows to another.** GTK then has none of its windows in use for a moment, though sway says that one is. The app stopped, a click from its
-    second window into its first, a write asked for, the app let go on: refused 22 times of 25, and taken a moment later each time. Coming from another program's window, or with the app not stopped: never in 75. It made one
-    counted run fail on a busy computer, as an app just started has its second window in use; that part (`--only hang`) run 30 times more did not show it. The check now waits until the app itself says that it may use the
-    clipboard: 25 of 25 taken in the same case.
+  - **The keyboard goes from one window of the app to another on Wayland, and the app is behind.** GTK then has none of its windows in use for a moment, though the compositor's word that one is has come. A read or a write
+    asked for just then waits for it, half a second at most. Shown with the app stopped, a click from its second window into its first, and the app let go on; without the wait at least one read of 60 in a row was refused
+    in 15 rounds of 15, and one write in 11 of 15. With it, in 25 rounds (5 runs, 3 of `--only hang --apps wayland` and 2 of `--only clipboard`), none failed: 60 reads and 60 writes in a row, none refused; a write over
+    a text field's own earlier copy taken. A real Ctrl+C in a text field, pressed while the app stood and handled after the write was asked for, stayed and had the write refused, with another program's copy, caney's
+    or the field's earlier one there before: 25 of each. As the keyboard went to another program that copied while the app stood, the write was refused and that copy stayed, 25 times.
+  - **GTK tells the app's own contents again as the keyboard passes between its windows**, in an event whose `type`, `send_event`, `owner` and `reason` are those of a Ctrl+C: so a text field's copy is
+    known by its contents, not by the changes told. A command sent to a stopped app was mostly read before GTK had heard of either window, so for a single write the check has the app look for the moment at each turn.
   - **A secret that goes again** (`copySecret`), 10 checks for each of Wayland and X11, 2 runs of 129 checks in all, none failed: marked as not to be kept, pasted by another program, given to nobody once its time was up with that
     program in use, an empty copy in its place once the app was in use again, and what the other program copied after it still there. Not tried: a desktop that keeps the last copy (GNOME, KDE), the app closed or killed before the time.
   - Not tried: GNOME, KDE and its clipboard manager, a real X server, a password manager itself (its mark is set by the check's program).

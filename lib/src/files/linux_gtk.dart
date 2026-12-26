@@ -234,6 +234,14 @@ final _windowIsActive = _process
     .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
       'gtk_window_is_active',
     );
+final _windowOf = _process
+    .lookupFunction<_Ptr Function(_Ptr), _Ptr Function(_Ptr)>(
+      'gtk_widget_get_window',
+    );
+final _windowState = _process
+    .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
+      'gdk_window_get_state',
+    );
 final _eventCopy = _process
     .lookupFunction<
       Pointer<_SelectionEvent> Function(Pointer<_SelectionEvent>),
@@ -637,12 +645,23 @@ final class LinuxGtkCalls implements LinuxGtk, LinuxSelection {
   bool get tellsWithKeyboard => _onWayland;
 
   @override
-  bool get mayUseClipboard {
-    if (!_onWayland) return true;
+  bool get mayUseClipboard =>
+      !_onWayland || _anyToplevel((it) => _windowIsActive(it) != 0);
+
+  // GTK gives the windows one event at a time, the loss of the keyboard before its arrival, and other work of the app runs in between. What
+  // the compositor says of a window is there as soon as it is read.
+  @override
+  bool get keyboardComes => _anyToplevel((it) {
+    const focused = 1 << 7;
+    final window = _windowOf(it);
+    return window != nullptr && _windowState(window) & focused != 0;
+  });
+
+  static bool _anyToplevel(bool Function(_Ptr window) test) {
     final windows = _listToplevels();
     try {
       for (var item = windows; item != nullptr; item = item.ref.next) {
-        if (_windowIsActive(item.ref.data) != 0) return true;
+        if (test(item.ref.data)) return true;
       }
       return false;
     } finally {

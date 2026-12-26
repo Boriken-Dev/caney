@@ -676,10 +676,10 @@ clip() {
 }
 clip_said() { [ "$said" = "clip $1" ]; }
 used=0
-use_app() { # clicks in the app and waits until it says that it may use the clipboard, which on Wayland it knows a while after sway
+use_app() { # use_app [VIEW TITLE]: clicks in the app, in its first window if none is named, and waits until it says that it may use the clipboard, which on Wayland it knows a while after sway
   local since_click=$SECONDS
-  click $(point "$m" outer 200 130)
-  until_ok 3 focused "$main_title"
+  click $(point "${1:-$m}" outer 200 130)
+  until_ok 3 focused "${2:-$main_title}"
   used=$((used + 1))
   command "clip used $used"
   until_ok 3 grep -qx "clip used $used" "$appdir/heard.txt" && return
@@ -827,6 +827,118 @@ hangs() {
   kill -CONT "$app"
   pasted 10
   check "$t ... and gets them when the app goes on" got_text '<meta http-equiv="content-type" content="text/html; charset=utf-8">x'
+  [ "$2" = wayland ] && between_windows "$t"
+}
+
+# between_windows NAME: the app is behind as the keyboard goes from its second window to its first, so that GTK has neither in use for a moment.
+# What is asked for then is done all the same, and nothing is taken from a text field of the app, or from another program, that copies meanwhile.
+between_windows() {
+  local t=$1 each first_window field read=0 written=0 over=0 kept=0 again=0
+  local -A stayed=([theirs]=0 [caney]=0 [field]=0) refused=([theirs]=0 [caney]=0 [field]=0)
+  first_window=$(point "$m" outer 200 130)
+  field=$(point "$m" field 20 12)
+  # behind "X Y" COMMAND ANSWER [MEANWHILE...]: the app stands still while the pointer is pressed there, MEANWHILE is run and the command
+  # comes. A `gap` command comes before, and waits in the app for the moment with no window in use.
+  behind() {
+    local at=$1 command=$2 answer=$3
+    shift 3
+    use_app "$v" "$second_title"
+    mark
+    if [[ $command == gap\ * ]]; then ask "clip $command" "clip gap waiting"; fi
+    kill -STOP "$app"
+    click $at
+    [ $# -gt 0 ] && "$@"
+    [[ $command == gap\ * ]] || command "clip $command"
+    kill -CONT "$app"
+    wait_heard "clip $answer" 15
+    said=$(since | grep "^clip $answer" | tail -1)
+  }
+  # in_gap CASE: runs it again while its write was made with a window in use: GTK may hear of both windows with no turn of the app's between.
+  in_gap() {
+    local attempt
+    for attempt in 1 2 3 4 5; do
+      "$1"
+      heard_since "clip gap true" && return
+      again=$((again + 1))
+    done
+    return 1
+  }
+  copy_field() { pointer keys 29 30 && pointer keys 29 46; } # Ctrl+A and Ctrl+C
+  into_field() { # into_field KEYS...: typed in the first window's field, in place of all that is there
+    use_app
+    click $field
+    sleep 0.3
+    pointer keys 29 30
+    local key
+    for key in "$@"; do pointer keys "$key"; done
+  }
+  # The app's own from before, by its text field, is no reason to refuse.
+  over_field() {
+    into_field 33 33 33
+    copy_field
+    paste_of UTF8_STRING
+    got_text fff || say "$t the text field did not copy: $got"
+    behind "$first_window" "gap write text=over$each" wrote
+  }
+  # The field copies after the write was asked for, with another program's copy, caney's, or its own earlier one on the clipboard.
+  newer_theirs() {
+    into_field 33 33 33
+    paste_from wayland UTF8_STRING="$files/other.text"
+    behind "$field" "gap write text=older$each" wrote copy_field
+  }
+  newer_caney() {
+    into_field 33 33 33
+    clip "write text=caneys$each" wrote
+    behind "$field" "gap write text=older$each" wrote copy_field
+  }
+  newer_field() {
+    into_field 33 33 33
+    copy_field
+    pointer keys 106 # Right, then G: the field holds "fffg".
+    pointer keys 34
+    behind "$field" "gap write text=older$each" wrote copy_field
+  }
+  to_another() {
+    paste_from wayland UTF8_STRING="$files/other.text"
+    behind "$((source_x[wayland] + 30)) $((source_y[wayland] + 30))" "gap write text=older$each" wrote \
+      paste_from wayland UTF8_STRING="$files/meanwhile.text"
+  }
+  newer() { # newer NAME TEXT: after newer_NAME, whether the field's TEXT is what stayed
+    in_gap "newer_$1" || return
+    [ "$said" = "clip wrote refused" ] && refused[$1]=$((refused[$1] + 1))
+    sleep 1
+    paste_of UTF8_STRING
+    got_text "$2" && stayed[$1]=$((stayed[$1] + 1))
+  }
+  ask "clear $m" "cleared $m"
+  for each in 1 2 3 4 5; do
+    paste_from wayland UTF8_STRING="$files/other.text"
+    behind "$first_window" "often 60 read" often
+    clip_said "often 0 refused of 60" && read=$((read + 1))
+    paste_from wayland UTF8_STRING="$files/other.text"
+    behind "$first_window" "often 60 write text=mine$each" often
+    clip_said "often 0 refused of 60" && paste_of UTF8_STRING && got_text "mine$each" && written=$((written + 1))
+
+    in_gap over_field && clip_said "wrote -" && paste_of UTF8_STRING && got_text "over$each" && over=$((over + 1))
+    newer theirs fff
+    newer caney fff
+    newer field fffg
+    if in_gap to_another; then
+      local answer=$said
+      sleep 1
+      paste_of UTF8_STRING
+      [ "$answer" = "clip wrote refused" ] && got_text "copied meanwhile" && kept=$((kept + 1))
+    fi
+  done
+  say "$t behind as the keyboard went from one window to the other: 60 reads in a row none refused $read times of 5, 60 writes $written times; a write over a text field's copy from before taken $over times; a text field's Ctrl+C after the write was asked for stayed, over another program's copy ${stayed[theirs]} times (the write refused in ${refused[theirs]}), over caney's ${stayed[caney]} (${refused[caney]}), over the field's earlier one ${stayed[field]} (${refused[field]}); another program's copy meanwhile, the write refused and the copy there, $kept times; $again single writes came with a window in use and were made again"
+  check "$t behind as the keyboard goes from one of its windows to the other, it reads" [ "$read" = 5 ]
+  check "$t ... and writes" [ "$written" = 5 ]
+  check "$t ... over what a text field of its own had copied before too" [ "$over" = 5 ]
+  local had
+  for had in theirs caney field; do
+    check "$t ... but not over what one copies meanwhile ($had there before)" eval "[ ${stayed[$had]} = 5 ] && [ ${refused[$had]} -ge 1 ]"
+  done
+  check "$t ... and as it goes to another program, the write is refused and what was copied there stays" [ "$kept" = 5 ]
 }
 
 # clipboards APP: the clipboard of every kind, between an app on APP and the source on the same display system.

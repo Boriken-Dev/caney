@@ -33,6 +33,10 @@ final class _System extends ClipboardSystem {
   @override
   ClipboardOffer? held;
 
+  /// What the app copies while a read waits for the system, and what the system says then.
+  ClipboardOffer? copiedMeanwhile;
+  ClipboardAnswer says = const ClipboardRead(ClipboardContents(text: 'theirs'));
+
   bool changed = false;
   int engine = 0;
 
@@ -55,7 +59,8 @@ final class _System extends ClipboardSystem {
   Future<ClipboardAnswer> read(ClipboardQuery query) async {
     reads++;
     if (fails) throw StateError('broken');
-    return const ClipboardRead(ClipboardContents(text: 'theirs'));
+    held = copiedMeanwhile;
+    return says;
   }
 
   @override
@@ -207,6 +212,32 @@ void main() {
         }
       });
     }
+
+    test('what was read stays, whatever the app copied meanwhile', () async {
+      for (final isPrivate in [false, true]) {
+        final system = _System()
+          ..copiedMeanwhile = ClipboardOffer(
+            text: const ClipValue('newer'),
+            isPrivate: isPrivate,
+          );
+        final answer = await WholeClipboard(system)
+            .read((kinds: _all.kinds, maxBytes: 1000, alsoPrivate: true));
+        expect((answer as ClipboardRead).contents.text, 'theirs');
+      }
+    });
+
+    test('the app\'s own that landed as it was read is no refusal', () async {
+      for (final says in [
+        const ClipboardIsPrivate(),
+        const ClipboardRefused(),
+      ]) {
+        final system = _System()
+          ..says = says
+          ..copiedMeanwhile = const ClipboardOffer(text: ClipValue('own'));
+        final answer = await WholeClipboard(system).read(_all);
+        expect((answer as ClipboardRead).contents.text, 'own');
+      }
+    });
 
     test('nothing fetched is a refusal, and the clipboard is left', () async {
       final system = _System(later: LaterContents.never);

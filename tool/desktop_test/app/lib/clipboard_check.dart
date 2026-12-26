@@ -13,6 +13,10 @@
 //                         by `copySecret`, to be cleared after MS: "secret onTime", or "secret not copied". With LATE it takes so long to
 //                         fetch, and "secret asked" is said first, once what was on the clipboard at the press has been read
 //   clear                 by `clearSecretCopy`: "cleared true"
+//   often N COMMAND...    the command N times with GTK's events in between, a write only once the one before it is over, as it would give way
+//                         to it: "often R refused of N"
+//   gap COMMAND...        Linux: "gap waiting", and then the command once GTK has no window of the app in use, "gap true", looked for at each
+//                         turn; after 10 seconds all the same, "gap false". Given before the app is stopped, it is asked for in that moment
 //   used N                "used N" as soon as the app may use the clipboard, on Wayland with a window in use; tried for 15 seconds
 //   hang MS               the app does nothing for so long, then "hung"
 //   quit [MS]             ends, after MS
@@ -29,7 +33,9 @@ import 'package:caney/caney.dart';
 import 'package:caney/src/files/clipboard_system.dart';
 import 'package:caney/src/files/desktop_hub.dart' show desktopFilesOf;
 import 'package:caney/src/files/dib_png.dart' show encodePng;
-import 'package:caney/src/files/listen_io.dart' show wholeClipboardForTesting;
+import 'package:caney/src/files/linux_clipboard.dart';
+import 'package:caney/src/files/listen_io.dart'
+    show wholeClipboard, wholeClipboardForTesting;
 import 'package:caney/src/files/macos_clipboard.dart';
 import 'package:caney/src/files/macos_plugin.dart';
 import 'package:flutter/services.dart';
@@ -162,6 +168,29 @@ Future<void> clipboardCommand(
       );
     case 'clear':
       say('cleared ${await clearSecretCopy()}');
+    case 'often':
+      final times = int.parse(words[1]);
+      final all = <Future<void>>[];
+      var refused = 0;
+      for (var at = 0; at < times; at++) {
+        final done = clipboardCommand(words.sublist(2), (line) {
+          if (line.endsWith(' refused')) refused++;
+        });
+        all.add(done);
+        if (words[2] == 'write') await done;
+        await Future<void>.delayed(Duration.zero);
+      }
+      await Future.wait(all);
+      say('often $refused refused of $times');
+    case 'gap':
+      final gtk = (wholeClipboard.system as LinuxWholeClipboard).gtk;
+      say('gap waiting');
+      final since = Stopwatch()..start();
+      while (gtk.mayUseClipboard && since.elapsed.inSeconds < 10) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      say('gap ${!gtk.mayUseClipboard}');
+      await clipboardCommand(words.sublist(1), say);
     case 'used':
       for (var tries = 0; tries < 300; tries++) {
         if (await _mayUse()) return say('used ${words[1]}');

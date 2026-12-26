@@ -56,6 +56,9 @@ abstract base class ClipboardSystem {
   /// The engine has just put text there for the app.
   void copiedByEngine() {}
 
+  /// What a [write] has to wait for a moment now, or null; it answers whether the write may be made then.
+  Future<bool>? get ready => null;
+
   /// Puts [offer] there, which has only what the two above allow; false leaves the clipboard as it was.
   Future<bool> write(ClipboardOffer offer);
 
@@ -180,7 +183,12 @@ final class WholeClipboard {
     try {
       // The app's own contents are read from the app: a system may ask this thread for them while the thread waits.
       if (system.held case final held?) return await _readOwn(held, query);
-      return await system.read(query);
+      final answer = await system.read(query);
+      // Contents are those of the moment they were read at, whatever the app copied since.
+      if (answer is ClipboardRead) return answer;
+      // A write of the app's own may have landed while the read waited: what the system then says of it, as that it is private, is not so.
+      if (system.held case final held?) return await _readOwn(held, query);
+      return answer;
     } catch (error, stack) {
       reportClipboardError(error, stack, 'while reading the clipboard');
       return const ClipboardRefused();
@@ -255,6 +263,11 @@ final class WholeClipboard {
       }
     }
     try {
+      if (system.ready case final ready?) {
+        if (!await ready || number != _writes || !wanted()) {
+          return const ClipboardWriteRefused();
+        }
+      }
       final held = heldOffer(given);
       if (!await system.write(held)) return const ClipboardWriteRefused();
       onThere?.call(held);

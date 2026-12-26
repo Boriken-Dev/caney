@@ -173,7 +173,9 @@ final class LinuxOffer implements LinuxOwner {
 }
 
 final class _Cleared implements LinuxOwner {
-  const _Cleared();
+  _Cleared(this._gone);
+
+  final void Function() _gone;
 
   @override
   bool holds(String target, int request) => false;
@@ -182,20 +184,33 @@ final class _Cleared implements LinuxOwner {
   Uint8List? dataOf(String target) => null;
 
   @override
-  void lost() {}
+  void lost() => _gone();
 }
 
 /// The clipboard of a Linux app.
 ///
 /// On Wayland a program hears of the clipboard, reads it and writes it only while a window of its own has the keyboard; on X11 at any time.
 final class LinuxWholeClipboard extends ClipboardSystem {
-  LinuxWholeClipboard(this.gtk);
+  LinuxWholeClipboard(this.gtk, {Duration Function()? now})
+    : _now = now ?? _running();
 
   final LinuxSelection gtk;
+
+  /// The time that has gone by, by which the waits for the keyboard are measured.
+  final Duration Function() _now;
+
+  static Duration Function() _running() {
+    final watch = Stopwatch()..start();
+    return () => watch.elapsed;
+  }
+
   void Function(ClipboardNews?)? _told;
   bool _listening = false;
   int _asked = 0, _changes = 0;
   LinuxOffer? _held;
+
+  // Whether the clipboard holds the nothing that was put where a secret was.
+  bool _emptied = false;
 
   @override
   bool get tells => true;
@@ -265,7 +280,7 @@ final class LinuxWholeClipboard extends ClipboardSystem {
     // Not waited for: what is fetched may ask the person for a password meanwhile.
     final there = gtk.tellsWithKeyboard ? _known() : null;
     return ClipboardNote(() async {
-      if (!await _isInUse()) return true;
+      if (!await _isInUse(_returns)) return true;
       // The window has the keyboard a moment before it is told of the clipboard.
       if (gtk.tellsWithKeyboard) await Future<void>.delayed(_step);
       if (_changes == before || gtk.ownsClipboard) return false;
@@ -276,14 +291,60 @@ final class LinuxWholeClipboard extends ClipboardSystem {
     });
   }
 
+  // What another program has there is written over unasked: asking would have the write wait for that program. A copy it made before the
+  // keyboard came is the older one, and within [_arrives] that is taken to be so.
+  @override
+  Future<bool>? get ready {
+    if (gtk.mayUseClipboard || !gtk.keyboardComes) return null;
+    final copiedSince = _noteOwn();
+    // Not a keyboard found late: it may have left meanwhile, and the person copied elsewhere.
+    return _isInUse(
+      _arrives,
+      soon: true,
+      late: false,
+    ).then((inUse) async => inUse && !await copiedSince());
+  }
+
+  // Notes what of the app's own the clipboard holds. What it gives says whether the app has copied there since, past this class too, as a
+  // text field does by the engine. No other program is asked anything: GTK answers for the app's own itself.
+  Future<bool> Function() _noteOwn() {
+    final held = _held;
+    // A field's copy is known by its contents: GTK tells a change of the app's own as the keyboard passes between the app's windows. The
+    // same contents copied again are so not told from the earlier ones.
+    final was = held == null && gtk.ownsClipboard ? _contents() : null;
+    Future<bool> changed() async {
+      final before = await was;
+      return before == null || !_same(before, await _contents());
+    }
+
+    return () async {
+      if (!gtk.ownsClipboard || _emptied) return false;
+      if (held != null) return !identical(_held, held);
+      // GTK is asked one thing at a time: a read that waits for a slow program comes first. What is not known by then is taken for a copy.
+      return changed().timeout(_arrives, onTimeout: () => true);
+    };
+  }
+
   /// How long a write that was fetched waits for the keyboard to come back from the program that asked the person something.
   static const _returns = Duration(seconds: 3);
+
+  /// How long anything waits for a keyboard that is on its way: a compositor may call a window active that does not get it.
+  static const _arrives = Duration(milliseconds: 500);
   static const _step = Duration(milliseconds: 50);
 
-  Future<bool> _isInUse() async {
-    for (var left = _returns; !gtk.mayUseClipboard; left -= _step) {
-      if (left <= Duration.zero) return false;
+  // Whether the app may use the clipboard, waiting [within] for that. [soon]: only while the keyboard is on its way. Without [late] a
+  // keyboard first seen after [within] does not count.
+  Future<bool> _isInUse(
+    Duration within, {
+    bool soon = false,
+    bool late = true,
+  }) async {
+    final since = _now();
+    bool over() => _now() - since >= within;
+    while (!gtk.mayUseClipboard) {
+      if (over() || (soon && !gtk.keyboardComes)) return false;
       await Future<void>.delayed(_step);
+      if (!late && over()) return false;
     }
     return true;
   }
@@ -345,7 +406,9 @@ final class LinuxWholeClipboard extends ClipboardSystem {
     if (held == null || !identical(held.offer, written)) return true;
     held.withdrawn = true;
     if (!gtk.mayUseClipboard) return false;
-    if (!gtk.own(const [linuxClearedTarget], const _Cleared())) return false;
+    final empty = _Cleared(() => _emptied = false);
+    if (!gtk.own(const [linuxClearedTarget], empty)) return false;
+    _emptied = true;
     _held = null;
     return true;
   }
@@ -377,8 +440,11 @@ final class LinuxWholeClipboard extends ClipboardSystem {
   Future<(ClipboardAnswer, List<String>?)> _readOnce(
     ClipboardQuery query,
   ) async {
-    // What GTK has then may be of before: the compositor tells only the program in use of a change.
-    if (!gtk.mayUseClipboard) return (const ClipboardRefused(), null);
+    // What GTK has then may be of before: the compositor tells only the program in use of a change. A keyboard that is late does here:
+    // unlike a write, a read takes nothing away.
+    if (!await _isInUse(_arrives, soon: true)) {
+      return (const ClipboardRefused(), null);
+    }
     final targets = await _ask<List<String>>(gtk.readClipboardTargets);
     // GTK says the same of an empty clipboard and of a program that does not answer.
     if (targets == null) {

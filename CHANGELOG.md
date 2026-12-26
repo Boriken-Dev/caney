@@ -361,6 +361,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `copySecret` could stay on the clipboard. The secret is cleared at such an end of an app with no window of the runner's too.
 - On Windows a click on a notice left the app's window behind the other programs' windows when Windows refused it the foreground: only its taskbar button flashed. The window is over them now, without the keyboard, unless the person
   has gone on to another window or the app has a topmost one. A click no longer touches another window of the app while the main one is closing.
+- On Wayland `writeClipboard` and `readClipboard` were refused when they came just as the keyboard went from one window of the app to another, as from a timer: they wait half a second at most for it, and a write that waited gives way to what the app copied meanwhile.
 - A `ShellFrame` that goes while a dialog or a panel's window it opened is still drawn (a person signs out) no longer throws "Looking up a deactivated widget's ancestor".
 - In a window of a browser page, a key the app handled went on to the text field too: an Enter came twice.
 - A menu opened with the right button on a tab, a row or a `MenuArea` stayed open when the person pressed another one.
