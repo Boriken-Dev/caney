@@ -53,7 +53,9 @@ Widget _table({
   Set<String>? selected,
   List<String> rows = const ['one', 'two', 'three'],
   Widget? below,
+  bool menu = false,
 }) => ItemTable<String>(
+  menu: menu ? _menu : null,
   rows: rows,
   below: below == null ? null : (_, _) => below,
   rowId: (row) => row,
@@ -78,7 +80,13 @@ Widget _table({
   ],
 );
 
-Widget _tree() => ItemTree<String>(
+List<ShellMenuItem> _menu(String item) => [
+  for (final each in const ['rename', 'copy'])
+    ShellMenuItem(label: each, onPressed: () => _did.add('$each $item')),
+];
+
+Widget _tree({bool menu = false}) => ItemTree<String>(
+  menu: menu ? _menu : null,
   roots: const ['house', 'road'],
   children: (item) => item == 'house' ? const ['hall'] : const [],
   itemId: (item) => item,
@@ -125,6 +133,54 @@ Future<void> _at(WidgetTester tester, String name) async {
 
 void main() {
   setUp(_did.clear);
+
+  for (final (name, rows, did) in [
+    ('a table', _table(menu: true), 'open one'),
+    ('a tree', _tree(menu: true), 'choose house'),
+  ]) {
+    testWidgets('$name: a held OK opens the menu of a row and presses nothing '
+        'in it, and a short one is the row\'s', (tester) async {
+      setSize(tester, 900, 500);
+      await tester.pumpWidget(_app(rows));
+      await _at(tester, 'above');
+      await _press(tester, [_down]);
+      expect(await _here(tester), did);
+      _did.clear();
+      await _hold(tester, _ok, 5);
+      expect(find.text('rename'), findsOneWidget);
+      expect(_did, isEmpty);
+      await _press(tester, [_down, _ok]);
+      expect(_did, ['copy ${did.split(' ').last}']);
+      expect(find.text('rename'), findsNothing);
+      // The focus is on the row again, and OK as before.
+      expect(await _here(tester), did);
+    });
+  }
+
+  testWidgets('a row with no menu is pressed as OK goes down', (tester) async {
+    setSize(tester, 900, 500);
+    await tester.pumpWidget(_app(_table()));
+    await _at(tester, 'above');
+    await _press(tester, [_down]);
+    await tester.sendKeyDownEvent(_ok);
+    expect(_did, ['open one']);
+    await tester.sendKeyUpEvent(_ok);
+    expect(_did, ['open one']);
+  });
+
+  testWidgets('with a keyboard Enter is a row\'s as it goes down, a menu or '
+      'not', (tester) async {
+    setSize(tester, 900, 500);
+    await tester.pumpWidget(
+      _app(_table(menu: true), steering: Steering.pointer),
+    );
+    await tester.tap(find.text('two'));
+    await tester.pumpAndSettle();
+    _did.clear();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    expect(_did, ['open two']);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+  });
 
   testWidgets('a table: in from above, along a row and back, and out again', (
     tester,

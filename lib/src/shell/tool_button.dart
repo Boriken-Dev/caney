@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import '../web/browser_menu.dart' show NoBrowserMenu, holdBrowserMenu;
 import 'focus_ring.dart';
+import 'reach.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 
@@ -286,6 +287,9 @@ class MenuAtState extends State<MenuAt> {
 
   bool _hears = false;
 
+  /// The first entry takes the focus: with arrows alone nothing else brings it into the menu.
+  bool _enters = false;
+
   /// Where the keyboard was as the menu opened: it goes back there, and not to the button a pointer pressed.
   FocusNode? _before;
 
@@ -334,6 +338,7 @@ class MenuAtState extends State<MenuAt> {
         ? under.left + 8
         : math.max(under.left, under.right - 8 - _leastWidth);
     openAt(items, Offset(x, under.bottom));
+    _enters = byArrows(context);
   }
 
   void toggle(ShellMenuItems items) =>
@@ -375,6 +380,7 @@ class MenuAtState extends State<MenuAt> {
     // The menu key brings the browser's own menu as the right button does.
     holdBrowserMenu(context);
     _before = FocusManager.instance.primaryFocus;
+    _enters = false;
     _menu.open(position: position);
   }
 
@@ -390,8 +396,15 @@ class MenuAtState extends State<MenuAt> {
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodyMedium),
     );
-    Widget row(ShellMenuItem item) =>
-        MenuRow(item: item, style: style, close: _chosen);
+    final first = _enters
+        ? _items?.where((item) => item.onPressed != null).firstOrNull
+        : null;
+    Widget row(ShellMenuItem item) => MenuRow(
+      item: item,
+      style: style,
+      close: _chosen,
+      enters: identical(item, first),
+    );
     Widget says(String text) => MenuItemButton(
       style: style,
       onPressed: null,
@@ -450,10 +463,14 @@ class MenuRow extends StatefulWidget {
     required this.item,
     required this.style,
     required this.close,
+    this.enters = false,
   });
 
   final ShellMenuItem item;
   final ButtonStyle style;
+
+  /// Takes the focus once it is there.
+  final bool enters;
 
   /// Closes the menu and gives the keyboard back, before the entry runs and may take it elsewhere.
   final VoidCallback close;
@@ -464,6 +481,15 @@ class MenuRow extends StatefulWidget {
 
 class _MenuRowState extends State<MenuRow> {
   final _node = FocusNode(debugLabel: 'menu entry');
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.enters) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _node.requestFocus();
+    });
+  }
 
   @override
   void dispose() {

@@ -169,7 +169,38 @@ class IdRowsState extends State<IdRows> {
     return _at = index;
   }
 
+  /// OK as it went down on a row that has a menu, until it is known whether it is held.
+  KeyEvent? _pressed;
+
+  /// With arrows alone a held OK opens the row's menu, so a short one is for the row as it comes up. Null for another key.
+  KeyEventResult? _okHeld(FocusNode node, KeyEvent event) {
+    if (!isOk(event.logicalKey) ||
+        !node.hasPrimaryFocus ||
+        widget.menu == null ||
+        !byArrows(context)) {
+      return null;
+    }
+    final at = _cursorIndex();
+    if (at < 0) return null;
+    final pressed = _pressed;
+    switch (event) {
+      case KeyDownEvent():
+        _pressed = event;
+      case KeyRepeatEvent():
+        _pressed = null;
+        if (pressed != null) {
+          ArrowKeys.of(context)?.spend(event);
+          openMenu(_ids[at]);
+        }
+      default:
+        _pressed = null;
+        if (pressed != null) widget.onKey?.call(pressed, at);
+    }
+    return KeyEventResult.handled;
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (_okHeld(node, event) case final result?) return result;
     if (asksForMenu(event) && widget.menu != null) {
       final at = _cursorIndex();
       if (at < 0) return KeyEventResult.ignored;

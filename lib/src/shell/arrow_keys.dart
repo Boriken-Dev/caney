@@ -37,6 +37,9 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// The last key was one that is held.
   bool _held = false;
 
+  /// A key that did all it is to do, until it comes up.
+  PhysicalKeyboardKey? _spent;
+
   /// The frames below, which know where the keys begin in them.
   final frames = <ArrowFrame>{};
 
@@ -119,6 +122,9 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       _ => true,
     };
   }
+
+  /// The rest of a held key does nothing to what has the focus now.
+  void spend(KeyEvent held) => _spent = held.physicalKey;
 
   /// Whether the arrows go on past [node], which has the focus.
   bool restsAt(FocusNode node) => widget.arrows && node == _resting;
@@ -502,6 +508,10 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     _held = event is KeyRepeatEvent;
+    if (event.physicalKey == _spent) {
+      if (_held) return KeyEventResult.handled;
+      _spent = null;
+    }
     if (!widget.arrows || event is KeyUpEvent) return KeyEventResult.ignored;
     final focused = FocusManager.instance.primaryFocus;
     final field = _fieldOf(focused);

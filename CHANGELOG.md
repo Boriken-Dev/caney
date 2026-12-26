@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - With `Steering.arrows` text with nothing in it to press is scrolled by the arrows, and a `Slider` can be left with up and down.
 - With `Steering.arrows` a rail of icons shows its labels while the keys are in it, over the section.
 - With `Steering.arrows` the arrows go on past a plot and a terminal until OK takes hold of it; OK again, not Enter in a terminal, lets go.
+- With `Steering.arrows` a held OK opens the menu of a row of `ItemTable` and `ItemTree`; where a row has one, a short OK acts as the key comes up.
 - `package:caney/testing.dart`: `walkWithArrows` walks a screen as a remote does and tells what no arrow comes to and what keeps them.
 - `create`: on Android the system draws no green frame of its own around the whole app when a key is pressed. In an app that is there already the line goes into its theme by hand (`lib/src/shell/AGENTS.md`).
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.

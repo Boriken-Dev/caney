@@ -152,7 +152,8 @@ class ItemTree<T> extends StatefulWidget {
   /// What [filter] looks in; the [name] without.
   final String Function(T item)? searched;
 
-  /// The menu of an item: by the right button, a held finger, and the menu key and Shift+F10 at its row.
+  /// The menu of an item: by the right button, a held finger, and the menu key and Shift+F10 at its row. With `Steering.arrows` by
+  /// a held OK too.
   final FutureOr<List<ShellMenuItem>> Function(T item)? menu;
 
   /// What a `DragTarget` gets of a row dragged there with a mouse or a pen; null for a row that cannot be. A finger scrolls:

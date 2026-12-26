@@ -110,7 +110,8 @@ class ItemTable<T> extends StatefulWidget {
   /// which a browser allows inside this call.
   final ValueChanged<T>? onOpenAside;
 
-  /// The menu of a row: by the right button, a held finger, and the menu key and Shift+F10 for the row the keyboard is at.
+  /// The menu of a row: by the right button, a held finger, and the menu key and Shift+F10 for the row the keyboard is at. With
+  /// `Steering.arrows` by a held OK too.
   final FutureOr<List<ShellMenuItem>> Function(T row)? menu;
 
   /// The id of the row that is shown elsewhere, as in a detail beside the table: marked, and not part of [selected].
