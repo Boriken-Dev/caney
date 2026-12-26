@@ -766,11 +766,16 @@ void main() {
       host.windows = {View.of(context).viewId: 100};
     }
 
+    // With the system's real time, which a dialog's answer needs. A wait nobody answers ends here: left to the test's own ten
+    // minutes, `runAsync` stays unfinished and every test after it waits ten more.
+    Future<void> real(WidgetTester tester, Future<void> Function() body) =>
+        tester.runAsync(() => body().timeout(const Duration(seconds: 10)));
+
     testWidgets('pickFolder: where it starts, and its three answers', (
       tester,
     ) async {
       await pumpContext(tester);
-      await tester.runAsync(() async {
+      await real(tester, () async {
         final picked = pickFolder(context, start: r'C:\a');
         expect((host.dialogs.single.ask as FolderAsk).start, r'C:\a');
         expect(host.dialogs.single.owner, 100);
@@ -790,7 +795,7 @@ void main() {
       tester,
     ) async {
       await pumpContext(tester);
-      await tester.runAsync(() async {
+      await real(tester, () async {
         final files = pickFiles(context);
         expect(await pickFolder(context), isA<FolderRefused>());
         host.dialogs.single.answer.complete(const DialogCancelled());
@@ -811,7 +816,7 @@ void main() {
     ) async {
       await pumpContext(tester);
       final file = File('${work.path}/Ñandú.txt')..writeAsStringSync('a note');
-      await tester.runAsync(() async {
+      await real(tester, () async {
         final answer = pickFiles(context, accept: ['.PDF', 'text/plain']);
         final ask = host.dialogs.single.ask as OpenAsk;
         expect(ask.multiple, isTrue);
@@ -829,7 +834,7 @@ void main() {
       tester,
     ) async {
       await pumpContext(tester);
-      await tester.runAsync(() async {
+      await real(tester, () async {
         final cancelled = pickFiles(context, multiple: false);
         expect((host.dialogs.single.ask as OpenAsk).multiple, isFalse);
         host.dialogs.single.answer.complete(const DialogCancelled());
@@ -850,7 +855,7 @@ void main() {
         name: 'report.txt',
         bytes: Uint8List.fromList('the report'.codeUnits),
       );
-      await tester.runAsync(() async {
+      await real(tester, () async {
         final saved = save();
         expect((host.dialogs.single.ask as SaveAsk).name, 'report.txt');
         final target = '${work.path}/chosen.txt';
