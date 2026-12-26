@@ -8,7 +8,7 @@ import 'package:web/web.dart' as web;
 
 import '../web/view_document_web.dart';
 import 'browser_file.dart';
-import 'clipboard_platform_web.dart' show copiesElsewhere;
+import 'clipboard_platform_web.dart' show copyElsewhere;
 import 'rules.dart';
 import 'window_file.dart';
 
@@ -145,16 +145,17 @@ Future<bool> copyTextIn(BuildContext context, String text) async {
   final document = _documentOf(context);
   final window = _windowOf(document);
   if (window == null) return false;
-  copiesElsewhere();
-  if (window.isSecureContext) {
-    try {
-      await window.navigator.clipboard.writeText(text).toDart;
-      return true;
-    } on Object {
-      // The copy command may still have the click.
+  return copyElsewhere(() async {
+    if (window.isSecureContext) {
+      try {
+        await window.navigator.clipboard.writeText(text).toDart;
+        return true;
+      } on Object {
+        // The copy command may still have the click.
+      }
     }
-  }
-  return _copyCommand(document, text);
+    return _copyCommand(document, text);
+  });
 }
 
 bool _copyCommand(web.Document document, String text) {

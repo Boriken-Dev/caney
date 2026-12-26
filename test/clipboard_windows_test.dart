@@ -13,10 +13,11 @@ import 'package:caney/src/files/clipboard.dart';
 import 'package:caney/src/files/clipboard_types.dart';
 import 'package:caney/src/files/dib_png.dart';
 import 'package:caney/src/files/hdrop.dart';
+import 'package:caney/src/files/secret_clearing.dart';
 import 'package:caney/src/files/win32_clipboard.dart';
 import 'package:caney/src/files/win32_clipboard_owner.dart';
 import 'package:caney/src/files/win32_clipboard_thread.dart';
-import 'package:caney/src/files/win32_files.dart' show windowAnswers;
+import 'package:caney/src/files/win32_files.dart' show WindowEnd, windowAnswers;
 import 'package:caney/src/files/win32_formats.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,14 @@ final class _Reads implements WholeClipboardCalls {
 
   @override
   int sequence = 1;
+
+  int emptied = 0;
+
+  @override
+  bool empty() {
+    emptied++;
+    return true;
+  }
 
   @override
   bool ownerAnswers = true;
@@ -99,6 +108,7 @@ final class _Owner implements ClipboardOwnerCalls {
   bool empties = true, takes = true;
 
   /// The clipboard's number as somebody else changed it last.
+  @override
   int sequence = 0;
 
   /// Runs when the clipboard is tried and held: another program copies.
@@ -108,6 +118,8 @@ final class _Owner implements ClipboardOwnerCalls {
 
   @override
   bool isOwn = false;
+  @override
+  bool owns = true;
   @override
   bool openedByApp = false;
 
@@ -174,6 +186,8 @@ final class _Thread implements ClipboardThread {
   @override
   int get window => 77;
   @override
+  int? number = 9;
+  @override
   void watch(bool on) => watched.add(on);
   @override
   Future<bool> write(
@@ -184,6 +198,14 @@ final class _Thread implements ClipboardThread {
     await hold?.future;
     this.since.add(since);
     wrote.add((generation, formats));
+    return takes;
+  }
+
+  final cleared = <int>[];
+
+  @override
+  Future<bool> clear(int generation) async {
+    cleared.add(generation);
     return takes;
   }
 
@@ -450,6 +472,41 @@ void main() {
       owner.render(13);
     });
 
+    test('a write is cleared while it is there, and nothing else is', () {
+      final lost = <int>[];
+      final calls = _Owner();
+      final owner = _ownerOf(calls, lost: lost)..write(1, [(13, 7)], since: 0);
+      calls
+        ..log.clear()
+        ..busy = 1000;
+      expect(owner.clear(1), isFalse, reason: 'another program holds it');
+      calls
+        ..log.clear()
+        ..busy = 0;
+      expect(owner.clear(1), isTrue);
+      expect(calls.log, ['open', 'empty', 'close']);
+      expect(lost, [1]);
+
+      owner.write(2, [(13, 8)], since: 0);
+      calls.log.clear();
+      expect(owner.clear(1), isTrue);
+      expect(calls.log, isEmpty, reason: 'the app copied since');
+      // Another program's copy, whose word has not come yet.
+      calls.owns = false;
+      expect(owner.clear(2), isTrue);
+      expect(calls.log, ['open', 'close']);
+    });
+
+    test('the clipboard\'s number is known where the write is still there', () {
+      final calls = _Owner()..sequence = 4;
+      final owner = _ownerOf(calls)..write(1, [(13, 7)], since: 4);
+      expect(owner.number, 4);
+      // Another program was quick.
+      calls.owns = false;
+      owner.write(2, [(13, 7)], since: 4);
+      expect(owner.number, isNull);
+    });
+
     test('a clipboard emptied and not filled has lost what was there', () {
       final calls = _Owner();
       final lost = <int>[];
@@ -684,6 +741,96 @@ void main() {
       });
     });
 
+    test('a secret is taken back by the number of its write', () async {
+      const offer = ClipboardOffer(text: ClipValue('s'), isPrivate: true);
+      await clipboard.write(offer);
+      expect(await clipboard.takeBack(offer), isTrue);
+      thread.takes = false;
+      expect(await clipboard.takeBack(offer), isFalse);
+      final number = thread.wrote.single.$1;
+      expect(thread.cleared, [number, number]);
+      lost(number);
+      expect(await clipboard.takeBack(offer), isTrue);
+      expect(thread.cleared, hasLength(2), reason: 'gone already');
+    });
+
+    group('a secret whose thread ended by itself', () {
+      const offer = ClipboardOffer(text: ClipValue('s'), isPrivate: true);
+      late List<SecretPlace> places;
+      Future<void> write({int? number = 9}) async {
+        places = [];
+        final written = clipboard.follow(places.add);
+        // Its thread is there by then.
+        clipboard.onChange = (_) {};
+        await pumpEventQueue();
+        thread.number = number;
+        await clipboard.write(offer);
+        written(written: true);
+        clipboard.onChange = null;
+      }
+
+      test('is still there, and taken off by its number', () async {
+        await write();
+        gone();
+        reads
+          ..sequence = 9
+          ..busy = 1000;
+        expect(await clipboard.takeBack(offer), isFalse);
+        reads.busy = 0;
+        expect(await clipboard.takeBack(offer), isTrue);
+        expect([reads.emptied, reads.opened, reads.closed], [1, 1, 1]);
+        expect(places, isEmpty);
+      });
+
+      test('is gone when the number is another', () async {
+        await write();
+        gone();
+        reads.sequence = 10;
+        expect(await clipboard.takeBack(offer), isTrue);
+        expect([reads.emptied, reads.closed], [0, 1]);
+      });
+
+      test('stays, and is said to, where the number is not known', () async {
+        await write(number: null);
+        gone();
+        expect(places, [SecretPlace.stays]);
+        expect(await clipboard.takeBack(offer), isFalse);
+        expect(await clipboard.takeBack(null), isFalse);
+        expect(reads.emptied, 0);
+      });
+    });
+
+    test('a secret is taken back at once by its number', () async {
+      const offer = ClipboardOffer(text: ClipValue('s'), isPrivate: true);
+      await clipboard.write(offer);
+      reads.sequence = 10;
+      clipboard.takeBackAtOnce(offer);
+      expect(reads.emptied, 0, reason: 'another program copied');
+      await clipboard.write(offer);
+      reads.sequence = 9;
+      clipboard.takeBackAtOnce(offer);
+      expect([reads.emptied, reads.opened, reads.closed], [1, 2, 2]);
+    });
+
+    test('the clearing of one secret is no change under the next', () async {
+      const first = ClipboardOffer(text: ClipValue('a'), isPrivate: true);
+      await clipboard.write(first);
+      final note = await clipboard.noteChanges();
+      // Its time is up: the thread empties the clipboard, which is its window's then.
+      await clipboard.takeBack(first);
+      reads
+        ..sequence += 1
+        ..owner = thread.window;
+      lost(1);
+      expect(thread.ended, isFalse, reason: 'the clipboard would be nobody\'s');
+      expect(await note.changed(), isFalse);
+      reads.owner = 5;
+      expect(await note.changed(), isTrue);
+      note.end();
+      await pumpEventQueue();
+      expect(thread.ended, isTrue);
+    });
+
     test('an empty path is left out of the files', () async {
       await clipboard.write(
         const ClipboardOffer(files: ClipValue(['', r'C:\x', ''])),
@@ -810,6 +957,26 @@ void main() {
       expect(await thread.write(2, [(13, wideText('a'))], since: 0), isFalse);
     });
 
+    test('clears what it wrote, and says so', () async {
+      final lost = Completer<int>();
+      final thread = await startClipboardThread(
+        onNews: (_) {},
+        onRender: (_, _) async => null,
+        onLost: lost.complete,
+        onGone: () {},
+        calls: _Quiet.new,
+        listens: false,
+      );
+      await thread!.write(4, [(13, wideText('a'))], since: 0);
+      expect(await Future.wait([thread.clear(4), thread.clear(4)]), [
+        true,
+        true,
+      ]);
+      expect(await lost.future, 4);
+      thread.end();
+      expect(await thread.clear(4), isFalse);
+    });
+
     test('a paste gives up on an app that does not answer', () async {
       final thread = await startClipboardThread(
         onNews: (_) {},
@@ -929,10 +1096,38 @@ void main() {
         listens: false,
       );
       expect(await thread!.write(1, [(13, wideText('a'))], since: 0), isFalse);
+      expect(thread.number, isNull);
       await gone.future.timeout(const Duration(seconds: 5));
+    });
+
+    test('the end of a window is told before it, of that one alone', () {
+      final (window, other) = (_messageWindow(), _messageWindow());
+      final told = <bool>[];
+      final end = WindowEnd(window, () => told.add(_isWindow(window)));
+      _destroy(other);
+      expect(told, isEmpty);
+      _destroy(window);
+      expect(told, [true]);
+      end.stop();
+      final third = _messageWindow();
+      WindowEnd(third, () => told.add(false)).stop();
+      _destroy(third);
+      expect(told, hasLength(1));
     });
   });
 }
+
+void _destroy(int window) => DynamicLibrary.open('user32.dll')
+    .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
+      'DestroyWindow',
+    )(window);
+
+bool _isWindow(int window) =>
+    DynamicLibrary.open('user32.dll')
+        .lookupFunction<Int32 Function(IntPtr), int Function(int)>('IsWindow')(
+      window,
+    ) !=
+    0;
 
 // A program's paste of [format], which the window [window] owns: it returns once that has answered.
 void _paste(int window, int format) =>
@@ -1023,6 +1218,10 @@ base class _Quiet implements ClipboardOwnerCalls {
   bool changedSince(int sequence) => sequence != 0;
   @override
   bool get isOwn => true;
+  @override
+  bool get owns => true;
+  @override
+  int get sequence => 9;
   @override
   bool get openedByApp => false;
 }

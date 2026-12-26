@@ -313,6 +313,24 @@ void main() {
     });
   });
 
+  test('a secret is taken back only while the count is its own', () async {
+    const offer = ClipboardOffer(text: ClipValue('s'), isPrivate: true);
+    await clipboard.write(offer);
+    calls.takes = false;
+    expect(await clipboard.takeBack(offer), isFalse);
+    calls.takes = true;
+    expect(await clipboard.takeBack(offer), isTrue);
+    expect(calls.wrote, {MacPart.text: isEmpty});
+    expect(calls.wrotePrivate, isFalse);
+
+    await clipboard.write(offer);
+    calls
+      ..copied(1)
+      ..wrote = null;
+    expect(await clipboard.takeBack(offer), isTrue);
+    expect(calls.wrote, isNull);
+  });
+
   test('parts that are not whole are left out', () {
     final whole = macBytesOf({MacPart.text: _bytes('abc')});
     expect(macPartsOf(whole), {MacPart.text: _bytes('abc')});

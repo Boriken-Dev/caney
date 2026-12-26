@@ -37,10 +37,13 @@ final class _System extends ClipboardSystem {
   int engine = 0;
 
   @override
-  Future<bool Function()> noteChanges() async {
+  Future<ClipboardNote> noteChanges() async {
     changed = false;
-    return () => changed;
+    noted++;
+    return ClipboardNote(() async => changed, end: () => noted--);
   }
+
+  int noted = 0;
 
   @override
   void copiedByEngine() => engine++;
@@ -112,6 +115,41 @@ void main() {
       expect(system.told, isNull);
     });
   });
+
+  test(
+    'what is fetched first is there before a paste, or not at all',
+    () async {
+      final system = _System();
+      final clipboard = WholeClipboard(system);
+      ClipboardOffer? there;
+      var wanted = true;
+      Future<ClipboardWriteAnswer> write(Future<String?> Function() fetch) =>
+          clipboard.write(
+            ClipboardOffer(text: ClipValue.later(fetch)),
+            fetchNow: true,
+            fetchFirst: true,
+            wanted: () => wanted,
+            onThere: (offer) => there = offer,
+          );
+      await write(() async => 'a');
+      expect(there, same(system.wrote.single));
+      expect(there!.text!.value, 'a');
+      there = null;
+      final refused = await write(() async {
+        system.changed = true;
+        return 'b';
+      });
+      expect(refused, isA<ClipboardWriteRefused>());
+      expect([there, system.wrote.length], [null, 1]);
+      await write(() async => null);
+      final late = await write(() async {
+        wanted = false;
+        return 'c';
+      });
+      expect(late, isA<ClipboardWriteRefused>());
+      expect([there, system.wrote.length, system.noted], [null, 1, 0]);
+    },
+  );
 
   group('a write', () {
     Future<Uint8List?> later() async => Uint8List(3);

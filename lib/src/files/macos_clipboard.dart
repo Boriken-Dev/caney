@@ -6,6 +6,7 @@ import 'clipboard_system.dart';
 import 'clipboard_types.dart';
 import 'desktop_hub.dart' show desktopFilesOf;
 import 'macos_files.dart' show macPathsOf;
+import 'secret_clearing.dart';
 
 // The clipboard of every kind on macOS, through caney's plug-in (`CaneyClipboard.swift`). macOS tells nobody of a change: the pasteboard's
 // count is asked for, twice a second while somebody watches.
@@ -89,6 +90,9 @@ final class MacClipboard extends ClipboardSystem {
 
   int _seen = -1, _own = -1;
 
+  // The count each write made; what it wrote is not held for it.
+  final _counts = Expando<int>();
+
   // The count of the copy whose kinds are all there.
   int _settled = -1;
   bool _loaded = false;
@@ -112,13 +116,13 @@ final class MacClipboard extends ClipboardSystem {
   static const _settles = Duration(milliseconds: 100);
 
   @override
-  Future<bool Function()> noteChanges() async {
+  Future<ClipboardNote> noteChanges() async {
     if (!await _load()) return super.noteChanges();
     final before = calls.state(-1).count;
-    return () {
+    return ClipboardNote(() async {
       final now = calls.state(-1).count;
       return now != before && now != _own;
-    };
+    });
   }
 
   Future<bool> _load() async => _loaded = await calls.load();
@@ -181,6 +185,28 @@ final class MacClipboard extends ClipboardSystem {
         },
       }),
       isPrivate: offer.isPrivate,
+    );
+    if (count < 0) return false;
+    _own = _settled = count;
+    _counts[offer] = count;
+    return true;
+  }
+
+  @override
+  SecretClearing Function({required bool written}) follow(
+    void Function(SecretPlace place) onPlace,
+  ) =>
+      ({required written}) => SecretClearing.onTime;
+
+  @override
+  Future<bool> takeBack(ClipboardOffer? written, {bool asked = false}) async {
+    // macOS has no lock to hold between this and the write, which follow each other at once.
+    if (written == null || calls.state(-1).count != _counts[written]) {
+      return true;
+    }
+    final count = calls.writeParts(
+      macBytesOf({MacPart.text: Uint8List(0)}),
+      isPrivate: false,
     );
     if (count < 0) return false;
     _own = _settled = count;

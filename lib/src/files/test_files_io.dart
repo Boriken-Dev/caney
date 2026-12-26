@@ -2,12 +2,16 @@ import 'dart:async';
 import 'dart:ui' show Offset, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
 import 'clipboard_system.dart';
 import 'clipboard_types.dart';
 import 'desktop_hub.dart';
 import 'listen_io.dart';
 import 'pasted_picture.dart';
+import 'secret_clearing.dart';
+import 'secret_copy.dart' show forgetSecretCopy;
 import 'test_clipboard.dart';
 import 'window_file.dart';
 
@@ -145,8 +149,8 @@ final class TestDesktopFiles {
     _whole.copied(html: html, isPrivate: isPrivate);
   }
 
-  /// What `writeClipboard` put on the clipboard, until something else is copied. Contents that come later are fetched by its `fetch`, as a
-  /// program that pastes does; where [clipboardLike] has none of those they are fetched already.
+  /// What `writeClipboard` or `copySecret` put on the clipboard, until something else is copied or a secret's time is up. Contents that
+  /// come later are fetched by its `fetch`, as a program that pastes does; where [clipboardLike] has none of those they are fetched already.
   ClipboardOffer? get written => _whole.put;
 
   /// Whether another program holds the clipboard open: a paste then gives no files and the key goes on to the field, and reads and writes
@@ -174,6 +178,8 @@ final class TestDesktopFiles {
       desktopFilesForTesting = null;
     }
     wholeClipboardForTesting = null;
+    _whole.unfollow();
+    forgetSecretCopy();
   }
 }
 
@@ -227,6 +233,9 @@ final class _WholeClipboard extends ClipboardSystem {
   bool _isPrivate = false;
 
   ClipboardOffer? put;
+
+  // As the app gave it.
+  ClipboardOffer? _given;
 
   // A page's script does not know whether what is there is still its own.
   @override
@@ -296,6 +305,7 @@ final class _WholeClipboard extends ClipboardSystem {
   @override
   Future<bool> write(ClipboardOffer offer) async {
     if (owner._clipboard.held) return false;
+    final given = offer;
     if (later == LaterContents.written) {
       Future<ClipValue<T>?> now<T extends Object>(ClipValue<T>? of) async =>
           switch (of?.value ?? await of?.fetch?.call()) {
@@ -310,13 +320,65 @@ final class _WholeClipboard extends ClipboardSystem {
       );
       if (offer.kinds.isEmpty) return false;
     }
+    unfollow();
+    if (_coming case final onPlace?) _follow(onPlace);
+    _coming = null;
     put = offer;
+    _given = given;
     _html = offer.html?.value;
     _isPrivate = offer.isPrivate;
     owner._clipboard
       ..paths = offer.files?.value ?? const []
       ..picture = offer.files?.value == null ? offer.picture?.value : null
       ..text = offer.text?.value ?? '';
+    _told?.call(null);
+    return true;
+  }
+
+  @override
+  SecretClearing Function({required bool written}) follow(
+    void Function(SecretPlace place) onPlace,
+  ) {
+    _coming = _browser ? onPlace : null;
+    return ({required written}) => !_browser
+        ? SecretClearing.onTime
+        : _focus == null
+        ? SecretClearing.never
+        : SecretClearing.ifFocused;
+  }
+
+  // Told where the secret of the write that comes is.
+  void Function(SecretPlace place)? _coming;
+
+  // While a browser's window has had the focus since a secret was written.
+  AppLifecycleListener? _focus;
+
+  void unfollow() {
+    _focus?.dispose();
+    _focus = null;
+  }
+
+  void _follow(void Function(SecretPlace place) onPlace) {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    _focus = AppLifecycleListener(
+      onInactive: () {
+        unfollow();
+        onPlace(SecretPlace.stays);
+      },
+    );
+  }
+
+  @override
+  Future<bool> takeBack(ClipboardOffer? written, {bool asked = false}) async {
+    if (owner._clipboard.held) return false;
+    if (_browser && !asked && _focus == null) return false;
+    if (!asked || !_browser) {
+      if (put == null || !identical(_given, written)) return true;
+    }
+    put = _given = _html = null;
+    _isPrivate = false;
+    owner._clipboard.text = '';
     _told?.call(null);
     return true;
   }

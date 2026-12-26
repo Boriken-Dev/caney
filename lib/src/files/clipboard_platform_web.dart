@@ -7,8 +7,10 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../web/view_document_web.dart';
+import '../windows/attention_web.dart' show pageAttention;
 import 'clipboard_system.dart';
 import 'clipboard_types.dart';
+import 'secret_clearing.dart';
 
 // A browser gives its clipboard to the window that has the focus and the person's click, so each window of the app has one of its own;
 // the page's tells of changes for all.
@@ -38,8 +40,93 @@ int _writing = 0;
 // The copies of this app in all its windows, the last one's number.
 int _copies = 0;
 
-/// The app copies in another way: a write that still waits for its contents gives way to it.
-void copiesElsewhere() => _copies++;
+// The writes of this app that have their contents and are not over, by whatever call. One that is still fetched may never come.
+int _underWay = 0;
+
+/// The app copies in another way, by [copy], which says whether it did: a write that still waits for its contents gives way to it.
+Future<bool> copyElsewhere(Future<bool> Function() copy) async {
+  _copies++;
+  _underWay++;
+  try {
+    final copied = await copy();
+    if (copied) _followed?.replaced();
+    return copied;
+  } finally {
+    _underWay--;
+  }
+}
+
+bool _isOwn() => _writing > 0 || _since.elapsed < _ownUntil;
+
+// A copy that is to go again. It is certain to be there still only while the window it was made in has had the focus without a break: the
+// browser may stay silent about what was copied elsewhere meanwhile.
+final class _Followed {
+  _Followed(this.window, this.onPlace) {
+    pageAttention.onLeft.add(_left);
+    _clipboard?.addEventListener('clipboardchange', _changed);
+  }
+
+  final web.Window window;
+  final void Function(SecretPlace place) onPlace;
+  bool _written = false, _hasLeft = false, _heardOwn = false;
+
+  // Whether the first change was heard before the write was over: it may have been another's, told as the window came back.
+  bool _early = false;
+
+  web.EventTarget? get _clipboard =>
+      BrowserClipboard(window)._clipboard as web.EventTarget?;
+
+  bool get isCertain =>
+      !_hasLeft && !window.closed && window.document.hasFocus();
+
+  void _left() {
+    if (_hasLeft) return;
+    _hasLeft = true;
+    if (_written) onPlace(SecretPlace.stays);
+  }
+
+  late final _changed = ((web.Event _) {
+    final own = _isOwn();
+    if (!_written && !own) return;
+    if (_heardOwn) return _early && own ? stays() : replaced();
+    _heardOwn = true;
+    _early = _writing > 0;
+    // Told late: the app's own copy, or another's.
+    if (!own) stays();
+  }).toJS;
+
+  // What was fetched is there, and written next: what the window did before then does not count, such as asking the person for a
+  // password.
+  void fetched() => _hasLeft = !window.document.hasFocus();
+
+  void written() => _written = true;
+
+  void stays() => _left();
+
+  void replaced() {
+    if (!_written) return;
+    end();
+    onPlace(SecretPlace.gone);
+  }
+
+  void end() {
+    pageAttention.onLeft.remove(_left);
+    if (identical(_followed, this)) _followed = null;
+    if (window.closed) return;
+    _clipboard?.removeEventListener('clipboardchange', _changed);
+  }
+}
+
+_Followed? _followed;
+
+// The one whose write begins next.
+_Followed? _coming;
+
+// The last clearing, which a newer write waits for.
+Future<void>? _clearing;
+
+// How long after a write a change is taken for its own.
+const _ownWithin = Duration(milliseconds: 500);
 
 final _since = Stopwatch()..start();
 Duration _ownUntil = Duration.zero;
@@ -71,7 +158,7 @@ final class BrowserClipboard extends ClipboardSystem {
     }
     if (told == null) return;
     final listener = _listener = ((web.Event event) {
-      if (_writing > 0 || _since.elapsed < _ownUntil) return told(null);
+      if (_isOwn()) return told(null);
       final types = (event as JSObject)['types'];
       told(
         ClipboardNews(
@@ -147,9 +234,12 @@ final class BrowserClipboard extends ClipboardSystem {
   Future<bool> write(ClipboardOffer offer) async {
     if (!(_clipboard?.has('write') ?? false)) return false;
     final number = ++_copies;
+    final followed = _coming;
+    _coming = null;
     final blobs = {
       for (final MapEntry(key: kind, value: type) in _types.entries)
-        if (offer[kind] case final value?) type: _blobOf(value, type),
+        if (offer[kind] case final value?)
+          type: _afterClearing(_blobOf(value, type)),
     };
     // One promise each, so that the click still counts while contents are fetched.
     final item = JSObject();
@@ -173,6 +263,8 @@ final class BrowserClipboard extends ClipboardSystem {
         if (done || number != _copies) return;
         ours = true;
         _writing++;
+        _underWay++;
+        followed?.fetched();
       }),
     );
     var written = false;
@@ -192,12 +284,71 @@ final class BrowserClipboard extends ClipboardSystem {
       return written;
     } finally {
       done = true;
-      if (ours) _writing--;
+      if (ours) {
+        _writing--;
+        _underWay--;
+      }
       // The browser tells of the change a moment after the write.
       if (written) {
-        _ownUntil = _since.elapsed + const Duration(milliseconds: 500);
+        _ownUntil = _since.elapsed + _ownWithin;
+        // The copy before it.
+        _followed?.replaced();
       }
     }
+  }
+
+  // Of the browsers only Chromium lets a page write with no press just before, and only Chromium tells of changes.
+  @override
+  SecretClearing Function({required bool written}) follow(
+    void Function(SecretPlace place) onPlace,
+  ) {
+    final followed = _coming = _Followed(window, onPlace);
+    return ({required written}) {
+      if (!written) {
+        followed.end();
+        return SecretClearing.never;
+      }
+      _followed?.end();
+      _followed = followed..written();
+      if (tells && followed.isCertain) return SecretClearing.ifFocused;
+      followed.stays();
+      return SecretClearing.never;
+    };
+  }
+
+  @override
+  Future<bool> takeBack(ClipboardOffer? written, {bool asked = false}) async {
+    final followed = _followed;
+    if (followed == null) return false;
+    // A newer copy of the app's own takes its place, or it is tried again.
+    if (!asked && _underWay > 0) return false;
+    // A press counts in its own window, which may be the page after the window of the copy has closed.
+    final window = asked && !followed.isCertain && web.document.hasFocus()
+        ? web.window
+        : followed.window;
+    if (asked || followed.isCertain) {
+      _writing++;
+      try {
+        // Chromium may take an empty text for no contents, and leave what is there.
+        final emptied = window.navigator.clipboard.writeText('\u0000').toDart;
+        final cleared = _clearing = emptied.then<void>((_) {}, onError: (_) {});
+        unawaited(
+          cleared.whenComplete(() {
+            if (identical(_clearing, cleared)) _clearing = null;
+          }),
+        );
+        await emptied;
+        _ownUntil = _since.elapsed + _ownWithin;
+        followed.end();
+        return true;
+      } on Object {
+        // It has lost the focus, or the browser asks for a press.
+      } finally {
+        _writing--;
+      }
+    }
+    followed.stays();
+    return false;
   }
 
   Future<bool> _put(JSObject item) async {
@@ -209,6 +360,13 @@ final class BrowserClipboard extends ClipboardSystem {
     } on Object {
       return false;
     }
+  }
+
+  // A clearing that began while it was fetched would be done after it.
+  static Future<web.Blob?> _afterClearing(Future<web.Blob?> blob) async {
+    final it = await blob;
+    if (_clearing case final clearing?) await clearing;
+    return it;
   }
 
   static Future<web.Blob?> _blobOf(ClipValue<Object> value, String type) async {

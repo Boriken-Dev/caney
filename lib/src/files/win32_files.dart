@@ -1,3 +1,4 @@
+import 'dart:async' show scheduleMicrotask;
 import 'dart:ffi';
 import 'dart:ui' show Offset, PlatformDispatcher;
 
@@ -153,6 +154,8 @@ final _clipboardSequence = _user32
     );
 final _closeClipboard = _user32
     .lookupFunction<Int32 Function(), int Function()>('CloseClipboard');
+final _emptyClipboard = _user32
+    .lookupFunction<Int32 Function(), int Function()>('EmptyClipboard');
 final _clipboardData = _user32
     .lookupFunction<_Handle Function(Uint32), _Handle Function(int)>(
       'GetClipboardData',
@@ -826,6 +829,50 @@ final class Win32DropSystem implements DropSystem {
   }
 }
 
+/// Tells of the end of [window], one of this thread's, just before its procedure hears of it: the last moment for an app that ends with it.
+final class WindowEnd implements Finalizable {
+  WindowEnd(this.window, this.destroyed) {
+    _hook = _setHook(
+      _whCallWndProc,
+      _procedure.nativeFunction,
+      nullptr,
+      _currentThread(),
+    );
+    if (_hook != nullptr) _unhookAtEnd.attach(this, _hook, detach: this);
+  }
+
+  final int window;
+  final void Function() destroyed;
+  _Handle _hook = nullptr;
+  late final _procedure = NativeCallable<SentMessageHook>.isolateLocal(
+    _sent,
+    exceptionalReturn: 0,
+  );
+
+  int _sent(int code, int wParam, Pointer<Void> message) {
+    final sent = message.cast<_CallMessage>().ref;
+    if (code >= 0 &&
+        sent.message == _wmDestroy &&
+        sent.window.address == window) {
+      try {
+        destroyed();
+      } catch (error, stack) {
+        _report(error, stack, 'while a window was destroyed');
+      }
+    }
+    return _nextHook(nullptr, code, wParam, message);
+  }
+
+  void stop() {
+    if (_hook == nullptr) return;
+    _unhookAtEnd.detach(this);
+    _unhook(_hook);
+    _hook = nullptr;
+    // Not under its own call.
+    scheduleMicrotask(_procedure.close);
+  }
+}
+
 /// The clipboard's own calls.
 final class Win32ClipboardCalls implements WholeClipboardCalls {
   final _names = <String, int>{};
@@ -866,6 +913,9 @@ final class Win32ClipboardCalls implements WholeClipboardCalls {
 
   @override
   int get owner => _clipboardOwner().address;
+
+  @override
+  bool empty() => _emptyClipboard() != 0;
 
   @override
   int size(int format) {

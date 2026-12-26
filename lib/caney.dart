@@ -29,6 +29,8 @@
 ///
 /// A QR code: [QrPicture]. See `qr.dart`.
 ///
+/// A secret: [SecretText] shows and copies it, [copySecret] copies it for a while. See `secret.dart`.
+///
 /// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
@@ -41,6 +43,7 @@ export 'notify.dart';
 export 'playback.dart';
 export 'plots.dart';
 export 'qr.dart';
+export 'secret.dart';
 export 'shell.dart';
 export 'sign_in.dart';
 export 'src/windows/app_windows.dart';

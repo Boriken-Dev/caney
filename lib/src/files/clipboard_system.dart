@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 
 import 'clipboard_types.dart';
+import 'secret_clearing.dart';
 import 'window_file.dart';
 
 /// What a read asks for.
@@ -15,6 +16,19 @@ typedef ClipboardQuery = ({
 
 /// When a system fetches contents that come later: as they are pasted, itself while it writes them, or never.
 enum LaterContents { pasted, written, never }
+
+/// What was on the clipboard as contents for it began to be fetched.
+final class ClipboardNote {
+  const ClipboardNote(this.changed, {this.end = _nothing});
+
+  /// Whether somebody else has changed it since, or may have; false where the system does not tell, or its write looks after it itself.
+  final Future<bool> Function() changed;
+
+  /// Called once, when nothing is asked of it any more.
+  final void Function() end;
+
+  static void _nothing() {}
+}
 
 /// One system's clipboard, for contents of every kind. The rules that are the same everywhere are in [WholeClipboard].
 abstract base class ClipboardSystem {
@@ -36,16 +50,32 @@ abstract base class ClipboardSystem {
 
   LaterContents get later;
 
-  /// Notes what is there now. The answer says later whether somebody else has changed it since; it says no where the system does not tell,
-  /// or [write] looks after it itself.
-  Future<bool Function()> noteChanges() async =>
-      () => false;
+  /// Notes what is there now.
+  Future<ClipboardNote> noteChanges() async => ClipboardNote(() async => false);
 
   /// The engine has just put text there for the app.
   void copiedByEngine() {}
 
   /// Puts [offer] there, which has only what the two above allow; false leaves the clipboard as it was.
   Future<bool> write(ClipboardOffer offer);
+
+  /// For a [write] that is to be taken back, called before it, in the same click. What it gives is called after the write, [written] or
+  /// refused, and says when a [takeBack] works. A system that names no owner calls [onPlace] when it is not certain any more that the copy
+  /// is still the app's ([SecretPlace.stays]), and when it is certain that it is not ([SecretPlace.gone]).
+  SecretClearing Function({required bool written}) follow(
+    void Function(SecretPlace place) onPlace,
+  ) =>
+      ({required written}) => SecretClearing.never;
+
+  /// Takes [written] off the clipboard only while it is certain to be what is there. True once it is not there any more, whoever took it
+  /// away; false when it is there, or may be. [asked]: the person pressed a button that clears the clipboard, whatever is there; for a
+  /// system that cannot tell. [written] is null once such a system said that it stays.
+  Future<bool> takeBack(ClipboardOffer? written, {bool asked = false}) async =>
+      false;
+
+  /// [takeBack] before the call is over, for an app whose window is destroyed under it. Null where a system has none: there the app is told
+  /// of its end in time.
+  void Function(ClipboardOffer written)? get takeBackAtOnce => null;
 }
 
 /// A system whose clipboard is not reached: a phone, and an app under `flutter test` with no stand-in.
@@ -144,6 +174,7 @@ final class WholeClipboard {
   Future<void>? _copying;
 
   static List<WindowFile> _noFiles(List<String> paths) => const [];
+  static bool _always() => true;
 
   Future<ClipboardAnswer> read(ClipboardQuery query) async {
     try {
@@ -168,15 +199,23 @@ final class WholeClipboard {
     return copied;
   }
 
+  /// [fetchFirst] fetches contents for later before the write where they could be fetched at the paste too, [wanted] says whether they are
+  /// still to be written then, and [onThere] is given what is on the clipboard, for [ClipboardSystem.takeBack].
   Future<ClipboardWriteAnswer> write(
     ClipboardOffer offer, {
     required bool fetchNow,
+    bool fetchFirst = false,
+    bool Function() wanted = _always,
+    void Function(ClipboardOffer there)? onThere,
   }) async {
     if (offer.kinds.isEmpty) {
       throw ArgumentError.value(offer, 'offer', 'must hold something');
     }
     final never = offer.kinds.intersection(system.neverTaken);
-    final later = system.later == LaterContents.pasted
+    final when = system.later == LaterContents.pasted && fetchFirst
+        ? LaterContents.never
+        : system.later;
+    final later = when == LaterContents.pasted
         ? const <ClipKind>{}
         : offer.later;
     if (never.isNotEmpty || (later.isNotEmpty && !fetchNow)) {
@@ -188,30 +227,37 @@ final class WholeClipboard {
       if (number != _writes) return const ClipboardWriteRefused();
     }
     var given = offer;
-    if (later.isNotEmpty && system.later == LaterContents.never) {
-      final changedByOthers = await system.noteChanges();
-      final (text, html, picture, files) = await (
-        _now(offer.text),
-        _now(offer.html),
-        _now(offer.picture),
-        _now(offer.files),
-      ).wait;
-      given = ClipboardOffer(
-        text: text,
-        html: html,
-        picture: picture,
-        files: files,
-        isPrivate: offer.isPrivate,
-      );
-      if (given.kinds.isEmpty) return const ClipboardWriteRefused();
-      // What was copied while these were fetched is newer, and stays.
-      if (number != _writes || changedByOthers()) {
-        return const ClipboardWriteRefused();
+    if (later.isNotEmpty && when == LaterContents.never) {
+      final note = await system.noteChanges();
+      try {
+        final (text, html, picture, files) = await (
+          _now(offer.text),
+          _now(offer.html),
+          _now(offer.picture),
+          _now(offer.files),
+        ).wait;
+        given = ClipboardOffer(
+          text: text,
+          html: html,
+          picture: picture,
+          files: files,
+          isPrivate: offer.isPrivate,
+        );
+        // What was copied while these were fetched is newer, and stays.
+        if (given.kinds.isEmpty ||
+            await note.changed() ||
+            number != _writes ||
+            !wanted()) {
+          return const ClipboardWriteRefused();
+        }
+      } finally {
+        note.end();
       }
     }
     try {
       final held = heldOffer(given);
       if (!await system.write(held)) return const ClipboardWriteRefused();
+      onThere?.call(held);
       return ClipboardWritten(
         fetchedNow: {
           for (final kind in later)

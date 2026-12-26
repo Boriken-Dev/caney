@@ -62,6 +62,13 @@ const inputEntries = [
     size: Size(560, 120),
   ),
   GalleryEntry(
+    'secret',
+    'Secret to read and copy',
+    widgets: {'SecretText'},
+    builder: secret,
+    size: Size(560, 300),
+  ),
+  GalleryEntry(
     'link',
     'Link',
     widgets: {'AppLink'},
@@ -335,6 +342,45 @@ Widget palette(BuildContext context) => Align(
 Widget commandLine(BuildContext context) => const Align(
   alignment: AlignmentDirectional.topStart,
   child: CommandLine('ssh -L 8080:localhost:80 dome.example.org'),
+);
+//<
+
+//> secret
+Widget secret(BuildContext context) => SingleChildScrollView(
+  child: SettingsGroup(
+    title: 'Night survey',
+    children: [
+      SettingsRow(
+        title: 'Sign-in name',
+        // No secret: the room of the button that reveals one is left free.
+        control: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Flexible(child: SelectableText('dome-7')),
+            SizedBox(width: 8 + ToolButton.sizeOf(context)),
+            ToolButton(
+              icon: Icons.copy,
+              tooltip: 'Copy Sign-in name',
+              onPressed: () => copyText(context, 'dome-7'),
+            ),
+          ],
+        ),
+      ),
+      for (final (id, name, value) in const [
+        ('password', 'Password', 'lO0k-uP 1l!\u00A0'),
+        ('recovery', 'Recovery codes', null),
+      ])
+        SettingsRow(
+          title: name,
+          control: SecretText(
+            id: id,
+            name: name,
+            // Null while the app is locked.
+            fetch: () async => value,
+          ),
+        ),
+    ],
+  ),
 );
 //<
 

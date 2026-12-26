@@ -634,6 +634,9 @@ final class LinuxGtkCalls implements LinuxGtk, LinuxSelection {
   }
 
   @override
+  bool get tellsWithKeyboard => _onWayland;
+
+  @override
   bool get mayUseClipboard {
     if (!_onWayland) return true;
     final windows = _listToplevels();

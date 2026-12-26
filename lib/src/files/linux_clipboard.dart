@@ -7,12 +7,16 @@ import 'clipboard_system.dart';
 import 'clipboard_types.dart';
 import 'desktop_hub.dart' show desktopFilesOf;
 import 'linux_files.dart';
+import 'secret_clearing.dart';
 
 // The clipboard of every kind on Linux, over GTK 3. GTK asks this isolate for what the app put there as a program pastes it. Contents still
 // to be fetched hold GTK's event back; it is given to GTK again once they are there, and GTK answers the program then.
 
 /// What KDE's password programs put beside a password, and what this clipboard puts beside private contents.
 const linuxPrivateTarget = 'x-kde-passwordManagerHint';
+
+/// What this clipboard offers in place of a secret that is gone: something no program pastes.
+const linuxClearedTarget = 'application/x-caney-cleared';
 
 const _html = 'text/html', _png = 'image/png';
 
@@ -22,6 +26,14 @@ List<String> linuxTargetsOf(ClipKind kind) => switch (kind) {
   ClipKind.html => const [_html],
   ClipKind.picture => const [_png],
   ClipKind.files => const [linuxCopiedFiles, linuxUriList],
+};
+
+// The targets a kind is read as, the best first.
+const _wanted = {
+  ClipKind.text: linuxTextTargets,
+  ClipKind.html: [_html],
+  ClipKind.picture: linuxPictureTargets,
+  ClipKind.files: [linuxCopiedFiles, linuxUriList],
 };
 
 ClipKind? _kindOf(String target) => ClipKind.values
@@ -72,6 +84,9 @@ final class LinuxOffer implements LinuxOwner {
   final _waiting = <int>{};
   bool _lost = false, _resuming = false;
 
+  /// The app gives these contents to nobody any more.
+  bool withdrawn = false;
+
   List<String> get targets => [
     for (final kind in const [
       ClipKind.files,
@@ -118,6 +133,7 @@ final class LinuxOffer implements LinuxOwner {
   @override
   Uint8List? dataOf(String target) {
     if (target == linuxPrivateTarget) return utf8.encode('secret');
+    if (withdrawn) return null;
     final kind = _kindOf(target);
     if (kind == null) return null;
     final value = offer[kind]?.value ?? _there[kind];
@@ -156,6 +172,19 @@ final class LinuxOffer implements LinuxOwner {
   }
 }
 
+final class _Cleared implements LinuxOwner {
+  const _Cleared();
+
+  @override
+  bool holds(String target, int request) => false;
+
+  @override
+  Uint8List? dataOf(String target) => null;
+
+  @override
+  void lost() {}
+}
+
 /// The clipboard of a Linux app.
 ///
 /// On Wayland a program hears of the clipboard, reads it and writes it only while a window of its own has the keyboard; on X11 at any time.
@@ -178,7 +207,10 @@ final class LinuxWholeClipboard extends ClipboardSystem {
   LaterContents get later => LaterContents.pasted;
 
   @override
-  ClipboardOffer? get held => _held?.offer;
+  ClipboardOffer? get held => switch (_held) {
+    final held? when !held.withdrawn => held.offer,
+    _ => null,
+  };
 
   @override
   set onChange(void Function(ClipboardNews? news)? told) {
@@ -226,6 +258,98 @@ final class LinuxWholeClipboard extends ClipboardSystem {
     return false;
   }
 
+  @override
+  Future<ClipboardNote> noteChanges() async {
+    _listen();
+    final before = _changes;
+    // Not waited for: what is fetched may ask the person for a password meanwhile.
+    final there = gtk.tellsWithKeyboard ? _known() : null;
+    return ClipboardNote(() async {
+      if (!await _isInUse()) return true;
+      // The window has the keyboard a moment before it is told of the clipboard.
+      if (gtk.tellsWithKeyboard) await Future<void>.delayed(_step);
+      if (_changes == before || gtk.ownsClipboard) return false;
+      // Another program's window had the keyboard, and what this one is told as it comes back is the same whether something was copied
+      // there or not. The same contents are what the person had when the copy was asked for.
+      final was = await there;
+      return was == null || !_same(was, await _known());
+    });
+  }
+
+  /// How long a write that was fetched waits for the keyboard to come back from the program that asked the person something.
+  static const _returns = Duration(seconds: 3);
+  static const _step = Duration(milliseconds: 50);
+
+  Future<bool> _isInUse() async {
+    for (var left = _returns; !gtk.mayUseClipboard; left -= _step) {
+      if (left <= Duration.zero) return false;
+      await Future<void>.delayed(_step);
+    }
+    return true;
+  }
+
+  // A program that never gives what it copied is as good as an unknown one.
+  Future<Map<ClipKind, Uint8List>?> _known() =>
+      _settled().timeout(_returns, onTimeout: () => null);
+
+  // The press that gives the window the keyboard may be the one that asks for the copy: the change it is told of then comes under the read.
+  Future<Map<ClipKind, Uint8List>?> _settled() async {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final before = _changes;
+      final contents = await _contents();
+      if (_changes == before) return contents;
+    }
+    return null;
+  }
+
+  // What is there, to be known again; null where that is not certain, and for private contents, which are not read.
+  Future<Map<ClipKind, Uint8List>?> _contents() async {
+    // Null is an empty clipboard: the compositor itself gives the targets.
+    final targets = await _ask<List<String>>(gtk.readClipboardTargets);
+    final kinds = linuxKindsOf(targets ?? const []);
+    if (targets != null &&
+        (kinds.isEmpty || targets.contains(linuxPrivateTarget))) {
+      return null;
+    }
+    final contents = <ClipKind, Uint8List>{};
+    for (final kind in kinds) {
+      final target = _wanted[kind]!.firstWhere(targets!.contains);
+      final data = await _ask<Uint8List>(
+        (answer) => gtk.readClipboard(target, answer),
+      );
+      if (data == null) return null;
+      contents[kind] = data;
+    }
+    return contents;
+  }
+
+  static bool _same(
+    Map<ClipKind, Uint8List> was,
+    Map<ClipKind, Uint8List>? now,
+  ) =>
+      now != null &&
+      now.length == was.length &&
+      was.entries.every((each) => listEquals(now[each.key], each.value));
+
+  @override
+  SecretClearing Function({required bool written}) follow(
+    void Function(SecretPlace place) onPlace,
+  ) =>
+      ({required written}) => SecretClearing.onTime;
+
+  // An app gives its contents itself, so nobody gets a secret from here on, whichever window is in use. A desktop that keeps a copy to put
+  // back as the app ends lets go of it only for other contents, which Wayland takes from a window in use.
+  @override
+  Future<bool> takeBack(ClipboardOffer? written, {bool asked = false}) async {
+    final held = _held;
+    if (held == null || !identical(held.offer, written)) return true;
+    held.withdrawn = true;
+    if (!gtk.mayUseClipboard) return false;
+    if (!gtk.own(const [linuxClearedTarget], const _Cleared())) return false;
+    _held = null;
+    return true;
+  }
+
   Future<T?> _ask<T>(void Function(void Function(T?) answer) ask) {
     final done = Completer<T?>();
     ask(done.complete);
@@ -265,9 +389,9 @@ final class LinuxWholeClipboard extends ClipboardSystem {
       return (const ClipboardIsPrivate(), null);
     }
     final tooLarge = <ClipKind>{};
-    Future<(String, Uint8List)?> of(ClipKind kind, List<String> wanted) async {
+    Future<(String, Uint8List)?> of(ClipKind kind) async {
       if (!query.kinds.contains(kind)) return null;
-      final target = wanted.where(targets.contains).firstOrNull;
+      final target = _wanted[kind]!.where(targets.contains).firstOrNull;
       if (target == null) return null;
       final data = await _ask<Uint8List>(
         (answer) => gtk.readClipboard(target, answer),
@@ -279,13 +403,10 @@ final class LinuxWholeClipboard extends ClipboardSystem {
     }
 
     // One at a time: GTK takes one question at a time.
-    final text = await of(ClipKind.text, linuxTextTargets);
-    final html = await of(ClipKind.html, const [_html]);
-    final picture = await of(ClipKind.picture, linuxPictureTargets);
-    final files = await of(ClipKind.files, const [
-      linuxCopiedFiles,
-      linuxUriList,
-    ]);
+    final text = await of(ClipKind.text);
+    final html = await of(ClipKind.html);
+    final picture = await of(ClipKind.picture);
+    final files = await of(ClipKind.files);
     final answer = ClipboardRead(
       ClipboardContents(
         text: text == null

@@ -119,6 +119,31 @@ class ShellWords {
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 
+  /// The buttons of a secret called [name], and what a screen reader hears while it is hidden.
+  String secretShow(String name) => 'Show $name';
+  String secretHide(String name) => 'Hide $name';
+  String secretCopy(String name) => 'Copy $name';
+  String secretHidden(String name) => '$name: hidden';
+
+  /// While a secret is on its way, when it is not to be had (a locked app says so), and when it did not come or was not copied.
+  String get secretWaiting => 'One moment…';
+  String get secretRefused => 'Not available now';
+  String get secretFailed => 'This did not work. Try again.';
+  String get secretNotCopied => 'It could not be copied. Try again.';
+
+  /// A secret was copied and goes from the clipboard [after] this time; in a browser only if its window is not left until then; and not by
+  /// itself, with the button that clears the clipboard, whatever is there by then, and what is said once it did.
+  String secretCopied(Duration after) => 'Copied, cleared in ${_time(after)}';
+  String secretCopiedIfFocused(Duration after) =>
+      'Copied, cleared in ${_time(after)} if you stay on this page';
+  String get secretCopiedStays =>
+      'Copied. It stays on the clipboard until something else is copied.';
+  String get secretClear => 'Clear the clipboard';
+  String get secretCleared => 'Cleared';
+
+  static String _time(Duration time) =>
+      time.inSeconds < 120 ? '${time.inSeconds} s' : '${time.inMinutes} min';
+
   /// A table's checkbox for all the rows it shows, and the one of a row called [name], where it has a name.
   String get selectAll => 'Select all shown';
   String selectRow(String? name) => name == null ? 'Select' : 'Select $name';

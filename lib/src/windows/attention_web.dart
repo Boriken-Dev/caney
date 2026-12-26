@@ -19,8 +19,20 @@ final class PageAttention extends ValueNotifier<bool> {
     _listen(web.window);
     web.document.addEventListener(
       'visibilitychange',
-      ((web.Event _) => _settle()).toJS,
+      ((web.Event _) {
+        if (web.document.hidden) _leave();
+        _settle();
+      }).toJS,
     );
+  }
+
+  /// Called each time one of the windows loses the focus, though it be to another one of the app or for a moment.
+  final onLeft = <void Function()>{};
+
+  void _leave() {
+    for (final told in onLeft.toList()) {
+      told();
+    }
   }
 
   final _popups = <web.Window>[];
@@ -33,7 +45,13 @@ final class PageAttention extends ValueNotifier<bool> {
       ..add(popup);
     _listen(popup);
     // A window that closes with the focus fires no `blur`.
-    popup.addEventListener('pagehide', ((web.Event _) => _settle()).toJS);
+    popup.addEventListener(
+      'pagehide',
+      ((web.Event _) {
+        _leave();
+        _settle();
+      }).toJS,
+    );
   }
 
   void _listen(web.Window window) {
@@ -43,6 +61,7 @@ final class PageAttention extends ValueNotifier<bool> {
         ((web.Event event) {
           // An element's event passes here in the capture phase and moves no window; one a script makes is not the browser's.
           if (event.isTrusted && event.target.strictEquals(window).toDart) {
+            if (type == 'blur') _leave();
             _settle();
           }
         }).toJS,

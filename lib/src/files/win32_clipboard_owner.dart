@@ -32,6 +32,12 @@ abstract interface class ClipboardOwnerCalls {
   /// Whether another window than this thread's has changed the clipboard since its number was [sequence].
   bool changedSince(int sequence);
 
+  /// `GetClipboardSequenceNumber`: another one after each change.
+  int get sequence;
+
+  /// Whether what is on the clipboard was put there by the thread's own window.
+  bool get owns;
+
   /// Whether what is on the clipboard was put there by this app.
   bool get isOwn;
 
@@ -145,6 +151,9 @@ final class ClipboardOwner {
   int? _held;
   bool _writing = false;
 
+  /// The clipboard's number while it holds the last write; null when somebody may have changed it before the number was read.
+  int? number;
+
   bool _open() {
     for (var attempt = 0; attempt < _attempts; attempt++) {
       if (attempt > 0) calls.wait();
@@ -188,6 +197,8 @@ final class ClipboardOwner {
     left.values.forEach(calls.free);
     if (any) {
       _held = generation;
+      final now = calls.sequence;
+      number = calls.owns && calls.sequence == now ? now : null;
     } else if (emptied) {
       // What was there is gone all the same.
       final held = _held;
@@ -195,6 +206,26 @@ final class ClipboardOwner {
       if (held != null) onLost(held);
     }
     return any;
+  }
+
+  /// Empties the clipboard while it holds the contents of the write [generation]: true once it does not hold them, whoever took them away,
+  /// and false when it does not open.
+  bool clear(int generation) {
+    if (_held != generation) return true;
+    if (!_open()) return false;
+    // Nobody else changes it while it is open.
+    if (_held != generation || !calls.owns) {
+      calls.close();
+      return true;
+    }
+    _writing = true;
+    final emptied = calls.empty();
+    calls.close();
+    _writing = false;
+    if (!emptied) return false;
+    _held = null;
+    onLost(generation);
+    return true;
   }
 
   /// `WM_CLIPBOARDUPDATE`.

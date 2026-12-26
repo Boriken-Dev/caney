@@ -35,6 +35,7 @@ import 'shell/panels_test.dart' as panels;
 import 'shell/pointer_density_test.dart' as pointer_density;
 import 'shell/reserved_shortcuts_test.dart' as reserved_shortcuts;
 import 'shell/routes_test.dart' as routes;
+import 'shell/secret_text_test.dart' as secret_text;
 import 'shell/section_rail_test.dart' as section_rail;
 import 'shell/segmented_choice_test.dart' as segmented_choice;
 import 'shell/semantics_test.dart' as semantics;
@@ -77,6 +78,7 @@ void main() {
   group('pointer_density', pointer_density.main);
   group('reserved_shortcuts', reserved_shortcuts.main);
   group('routes', routes.main);
+  group('secret_text', secret_text.main);
   group('section_rail', section_rail.main);
   group('segmented_choice', segmented_choice.main);
   group('semantics', semantics.main);

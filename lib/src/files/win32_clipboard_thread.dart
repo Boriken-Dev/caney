@@ -14,6 +14,9 @@ abstract interface class ClipboardThread {
 
   void watch(bool on);
 
+  /// [ClipboardOwner.number] of the last [write].
+  int? get number;
+
   /// Puts [formats] on the clipboard, those with no bytes as promises; false when another program holds it, or has changed it since its
   /// number was [since].
   Future<bool> write(
@@ -21,6 +24,9 @@ abstract interface class ClipboardThread {
     List<(int format, Uint8List?)> formats, {
     required int since,
   });
+
+  /// Takes the contents of the write [generation] off the clipboard; see [ClipboardOwner.clear].
+  Future<bool> clear(int generation);
 
   /// Ends the thread. What it promised goes; what was there already stays.
   void end();
@@ -229,7 +235,7 @@ const _wmRenderFormat = 0x0305,
     _wmClipboardUpdate = 0x031D;
 // WM_APP and after: what the app's thread asks, and the block of a promise.
 const _askWatch = 0x8000, _askWrite = 0x8001, _askEnd = 0x8002;
-const _rendered = 0x8003;
+const _rendered = 0x8003, _askClear = 0x8004;
 const _pmRemove = 1, _whCallWndProc = 4, _gmemMoveable = 2;
 const _qsPosted = 0x0008, _qsAll = 0x04FF;
 const _messageOnly = -3;
@@ -327,6 +333,12 @@ final class Win32OwnerCalls implements ClipboardOwnerCalls {
       _sequence() != sequence && _owner().address != window;
 
   @override
+  int get sequence => _sequence();
+
+  @override
+  bool get owns => _owner().address == window;
+
+  @override
   bool get isOwn => _isOfApp(_owner());
 
   @override
@@ -344,7 +356,8 @@ typedef _Start = ({
 typedef _News = ({ClipboardNews? news});
 typedef _Render = ({int generation, int format, int id});
 typedef _Lost = ({int lost});
-typedef _Wrote = ({int generation, bool written});
+typedef _Wrote = ({int generation, bool written, int? number});
+typedef _Cleared = ({int generation, bool cleared});
 
 /// Starts the clipboard's thread. [patience] is how long a program that pastes waits for what was promised, for all it asks in one paste.
 /// [onGone] tells that the thread ended although nobody asked it to. [calls] makes the clipboard's calls in the new isolate, and
@@ -373,7 +386,11 @@ Future<ClipboardThread?> startClipboardThread({
       case final _Lost it:
         onLost(it.lost);
       case final _Wrote it:
-        thread!._writes.remove(it.generation)?.complete(it.written);
+        thread!
+          ..number = it.number
+          .._writes.remove(it.generation)?.complete(it.written);
+      case final _Cleared it:
+        thread!._clears.remove(it.generation)?.complete(it.cleared);
       case final _Render it:
         Uint8List? bytes;
         try {
@@ -412,7 +429,11 @@ final class _Thread implements ClipboardThread {
   @override
   final int window;
   final _writes = <int, Completer<bool>>{};
+  final _clears = <int, Completer<bool>>{};
   bool _ended = false;
+
+  @override
+  int? number;
 
   // A block that does not get there is freed.
   bool _post(int message, int first, int block) {
@@ -454,14 +475,22 @@ final class _Thread implements ClipboardThread {
     return Future.value(false);
   }
 
+  @override
+  Future<bool> clear(int generation) {
+    if (_clears[generation] case final asked?) return asked.future;
+    if (!_post(_askClear, generation, 0)) return Future.value(false);
+    return (_clears[generation] = Completer()).future;
+  }
+
   // Whether it was to go on.
   bool _gone() {
     final early = !_ended;
     _ended = true;
-    for (final write in _writes.values) {
-      write.complete(false);
+    for (final asked in [..._writes.values, ..._clears.values]) {
+      asked.complete(false);
     }
     _writes.clear();
+    _clears.clear();
     return early;
   }
 
@@ -613,7 +642,9 @@ void _pump(_Start start, _Handle window, Pointer<_Message> message) {
         case _askWrite:
           final (:since, :formats) = _takeList(second);
           final written = owner.write(first, formats, since: since);
-          send((generation: first, written: written));
+          send((generation: first, written: written, number: owner.number));
+        case _askClear:
+          send((generation: first, cleared: owner.clear(first)));
         case _rendered:
           answered(first, second);
         case _askEnd:

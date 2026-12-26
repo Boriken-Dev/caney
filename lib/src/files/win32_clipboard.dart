@@ -8,6 +8,7 @@ import 'clipboard_types.dart';
 import 'desktop_hub.dart' show desktopFilesOf;
 import 'dib_png.dart';
 import 'hdrop.dart';
+import 'secret_clearing.dart';
 import 'win32_clipboard_owner.dart';
 import 'win32_clipboard_thread.dart';
 import 'win32_formats.dart';
@@ -32,6 +33,9 @@ abstract interface class WholeClipboardCalls implements ClipboardCalls {
 
   /// The window that put the contents there, 0 for none.
   int get owner;
+
+  /// `EmptyClipboard`, of the open clipboard.
+  bool empty();
 }
 
 /// What was read of the clipboard, a picture as a PNG; null when another program held it open, or the one that copied hangs.
@@ -130,6 +134,15 @@ final class Win32Clipboard extends ClipboardSystem {
   final _offers = <int, ClipboardOffer>{};
   int _generation = 0;
 
+  // The app's last write while it is on the clipboard, with the clipboard's number then: its contents outlive the thread and its window.
+  ({ClipboardOffer offer, int? number})? _last;
+
+  // Tells the secret copied last where it is.
+  void Function(SecretPlace place)? _onPlace;
+
+  // Writes that fetch or convert: a thread that ended under one would look like another program's change.
+  int _busy = 0;
+
   // Whether the thread has told of a change: one that ends without that is not started again by itself.
   bool _worked = false;
 
@@ -205,6 +218,7 @@ final class Win32Clipboard extends ClipboardSystem {
   void _gone() {
     _thread = null;
     _starting = null;
+    if (_last case (offer: _, number: null)) _onPlace?.call(SecretPlace.stays);
     _offers.clear();
     if (_told == null || !_worked) return;
     _worked = false;
@@ -212,21 +226,88 @@ final class Win32Clipboard extends ClipboardSystem {
   }
 
   void _drop(int generation) {
-    _offers.remove(generation);
+    final offer = _offers.remove(generation);
+    if (identical(offer, _last?.offer)) _last = null;
     _rest();
   }
 
   // The thread goes when nothing is watched and nothing on the clipboard is the app's; one that still starts, once it is there.
   void _rest() {
     final thread = _thread;
-    if (thread == null || _told != null || _offers.isNotEmpty) return;
+    if (thread == null || _told != null || _offers.isNotEmpty || _busy > 0) {
+      return;
+    }
     thread.end();
     _thread = null;
     _starting = null;
   }
 
   @override
+  Future<ClipboardNote> noteChanges() async {
+    final before = calls.sequence;
+    _busy++;
+    return ClipboardNote(
+      () async => calls.sequence != before && calls.owner != _thread?.window,
+      end: _idle,
+    );
+  }
+
+  void _idle() {
+    _busy--;
+    // A write that comes next in the same turn needs the thread again.
+    scheduleMicrotask(_rest);
+  }
+
+  @override
+  SecretClearing Function({required bool written}) follow(
+    void Function(SecretPlace place) onPlace,
+  ) => ({required written}) {
+    if (written) _onPlace = onPlace;
+    return SecretClearing.onTime;
+  };
+
+  @override
+  Future<bool> takeBack(ClipboardOffer? written, {bool asked = false}) async {
+    for (final MapEntry(key: generation, value: offer) in _offers.entries) {
+      if (identical(offer, written)) {
+        return await _thread?.clear(generation) ?? false;
+      }
+    }
+    return written != null && _emptied(written);
+  }
+
+  @override
+  void Function(ClipboardOffer written) get takeBackAtOnce => _emptied;
+
+  // Whether [written] is off the clipboard, which this thread empties while the number is the one of its write.
+  bool _emptied(ClipboardOffer written) {
+    final last = _last;
+    if (last == null || !identical(last.offer, written)) return true;
+    if (last.number == null || !openClipboard(calls, calls.openAway)) {
+      return false;
+    }
+    try {
+      // Nobody else changes it while it is open.
+      if (calls.sequence == last.number && !calls.empty()) return false;
+    } finally {
+      calls.close();
+    }
+    _last = null;
+    return true;
+  }
+
+  @override
   Future<bool> write(ClipboardOffer offer) async {
+    _busy++;
+    try {
+      return await _write(offer);
+    } finally {
+      _busy--;
+      _rest();
+    }
+  }
+
+  Future<bool> _write(ClipboardOffer offer) async {
     // Both are taken before anything is awaited: what is copied while a picture is converted is newer, and stays.
     final generation = ++_generation;
     final before = calls.sequence;
@@ -271,6 +352,7 @@ final class Win32Clipboard extends ClipboardSystem {
         !passed() &&
         await thread.write(generation, formats, since: before)) {
       _offers.removeWhere((earlier, _) => earlier < generation);
+      _last = (offer: offer, number: thread.number);
       return true;
     }
     _drop(generation);

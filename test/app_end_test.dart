@@ -1,0 +1,86 @@
+// What is done as the app ends: when it is asked to, and as a main window made in Dart closes.
+import 'dart:async';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:caney/src/windows/app_end.dart';
+import 'package:caney/src/windows/seam.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('the app waits a second for it at most', (tester) async {
+    var asked = 0;
+    final never = Completer<void>();
+    Future<void> work() {
+      asked++;
+      return never.future;
+    }
+
+    appEnd.add(work);
+    AppExitResponse? answer;
+    unawaited(tester.binding.handleRequestAppExit().then((it) => answer = it));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect([asked, answer], [1, null]);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(answer, AppExitResponse.exit);
+    appEnd.remove(work);
+    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
+    expect(asked, 1);
+  });
+
+  test('what cannot wait is done at once, each its own way', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final log = <String>[];
+    Future<void> work() async => log.add('work');
+    Future<void> other() async => log.add('other');
+    appEnd
+      ..add(work, atOnce: () => log.add('at once'))
+      ..add(other)
+      ..settleAtOnce();
+    expect(log, ['at once']);
+    appEnd
+      ..remove(work)
+      ..settleAtOnce()
+      ..remove(other);
+    expect(log, ['at once']);
+  });
+
+  testWidgets('a main window made in Dart ends the app after it, and not at '
+      'all when the app goes on', (tester) async {
+    final log = <String>[];
+    Future<void> work() async => log.add('work');
+    appEnd.add(work);
+    addTearDown(() => appEnd.remove(work));
+
+    for (final (onClosed, expected) in [
+      (() => log.add('on'), ['on']),
+      (null, ['work', 'exit']),
+    ]) {
+      late BuildContext inside;
+      log.clear();
+      await tester.pumpWidget(
+        managedWindowsRoot(
+          size: const Size(400, 300),
+          title: 'Main',
+          onMainClosed: onClosed,
+          builder: (_, _) => Builder(
+            builder: (context) {
+              inside = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+        wrapWithView: false,
+      );
+      // The test binding does not let an app end, and throws.
+      runZonedGuarded(
+        () => closeAsPerson(inside),
+        (error, _) => log.add('$error'.contains('exit') ? 'exit' : '$error'),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(log, expected);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+}

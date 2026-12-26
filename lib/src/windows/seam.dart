@@ -16,6 +16,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 
 import '../main_view.dart';
+import 'app_end.dart';
 import 'app_windows.dart';
 import 'close_guard.dart' show closeGuards;
 import 'view_backend.dart';
@@ -400,6 +401,7 @@ final class _ManagedRootState extends State<_ManagedRoot> {
       const Duration(seconds: 2),
       onTimeout: () {},
     );
+    if (widget.onMainClosed == null) await appEnd.settle();
   }
 
   @override

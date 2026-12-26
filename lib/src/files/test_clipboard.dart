@@ -7,6 +7,6 @@ enum TestClipboard {
   macOS,
 
   /// As in Chromium: no files and no word of private marks. Contents for later are unavailable, and fetched at once where the app allows
-  /// it.
+  /// it. A secret is cleared only while the app has been in use (`AppLifecycleState.resumed`) since it was copied, without a break.
   browser,
 }

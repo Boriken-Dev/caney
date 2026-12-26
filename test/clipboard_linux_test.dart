@@ -31,6 +31,8 @@ final class _Gtk implements LinuxSelection {
   bool ownsClipboard = false;
   @override
   bool mayUseClipboard = true;
+  @override
+  bool tellsWithKeyboard = false;
   bool takes = true;
   LinuxOwner? owner;
   List<String>? owned;
@@ -221,6 +223,148 @@ void main() {
       );
       expect(gtk.answers[gtk.paste('image/png')], isNull);
       expect(clipboard.held, same(offer));
+    });
+
+    test('a secret taken back is given to nobody, whoever is in use', () async {
+      const offer = ClipboardOffer(text: ClipValue('s'), isPrivate: true);
+      await clipboard.write(offer);
+      gtk.mayUseClipboard = false;
+      expect(await clipboard.takeBack(offer), isFalse, reason: 'not replaced');
+      expect(gtk.answers[gtk.paste('UTF8_STRING')], isNull);
+      expect(clipboard.held, isNull);
+      expect(gtk.owned, contains(linuxPrivateTarget));
+      gtk.mayUseClipboard = true;
+      expect(await clipboard.takeBack(offer), isTrue);
+      expect(gtk.owned, [linuxClearedTarget]);
+      expect(gtk.answers[gtk.paste(linuxClearedTarget)], isNull);
+    });
+
+    test('nothing copied after a secret is taken back with it', () async {
+      const offer = ClipboardOffer(text: ClipValue('s'), isPrivate: true);
+      const later = ClipboardOffer(text: ClipValue('b'));
+      await clipboard.write(offer);
+      await clipboard.write(later);
+      expect(await clipboard.takeBack(offer), isTrue);
+      expect(clipboard.held, same(later));
+      await clipboard.write(offer);
+      gtk.owner!.lost();
+      gtk.owned = null;
+      expect(await clipboard.takeBack(offer), isTrue);
+      expect(gtk.owned, isNull, reason: 'another program has it');
+    });
+
+    group('that was fetched while another window had the keyboard', () {
+      setUp(() {
+        gtk
+          ..tellsWithKeyboard = true
+          ..targets = ['UTF8_STRING', 'text/html']
+          ..data['UTF8_STRING'] = _bytes('a')
+          ..data['text/html'] = _bytes('<b>');
+      });
+      Future<ClipboardWriteAnswer> write(Future<String?> Function() fetch) =>
+          WholeClipboard(clipboard).write(
+            ClipboardOffer(text: ClipValue.later(fetch), isPrivate: true),
+            fetchNow: true,
+            fetchFirst: true,
+          );
+
+      test('is written though the clipboard is told again', () async {
+        final wrote = await write(() async {
+          await _soon();
+          gtk.changed!();
+          return 's';
+        });
+        expect(wrote, isA<ClipboardWritten>());
+      });
+
+      test('is written though it is told again as it is looked at', () async {
+        var reads = 0;
+        gtk.onRead = (_) {
+          if (reads++ == 1) gtk.changed!();
+        };
+        final wrote = await write(() async {
+          await _soon();
+          reads = 0;
+          gtk.changed!();
+          return 's';
+        });
+        expect(wrote, isA<ClipboardWritten>());
+      });
+
+      test('and not when that never ends', () async {
+        gtk.onRead = (_) => gtk.changed!();
+        expect(await write(() async => 's'), isA<ClipboardWriteRefused>());
+      });
+
+      test('gives way to a copy it is told of a moment later', () async {
+        final wrote = await write(() async {
+          gtk.data['UTF8_STRING'] = _bytes('b');
+          Timer(const Duration(milliseconds: 15), () => gtk.changed!());
+          return 's';
+        });
+        expect(wrote, isA<ClipboardWriteRefused>());
+        expect(gtk.owned, isNull);
+      });
+
+      test('waits for the keyboard to come back, for a while', () async {
+        final wrote = write(() async {
+          gtk.mayUseClipboard = false;
+          return 's';
+        });
+        await _soon(200);
+        expect(gtk.owned, isNull);
+        gtk
+          ..mayUseClipboard = true
+          ..changed!();
+        expect(await wrote, isA<ClipboardWritten>());
+        gtk.owner!.lost();
+        final never = await write(() async {
+          gtk.mayUseClipboard = false;
+          return 's';
+        });
+        expect(never, isA<ClipboardWriteRefused>());
+      });
+
+      for (final (what, copy) in <(String, void Function(_Gtk))>[
+        ('another text', (gtk) => gtk.data['UTF8_STRING'] = _bytes('b')),
+        ('of its kinds only one', (gtk) => gtk.targets = ['UTF8_STRING']),
+        ('nothing that is read', (gtk) => gtk.data.clear()),
+        ('something unknown', (gtk) => gtk.targets = ['application/x']),
+        (
+          'something private with the same text',
+          (gtk) => gtk.targets = [...gtk.targets!, linuxPrivateTarget],
+        ),
+      ]) {
+        test('gives way to what was copied there: $what', () async {
+          final wrote = await write(() async {
+            await _soon();
+            copy(gtk);
+            gtk.changed!();
+            return 's';
+          });
+          expect(wrote, isA<ClipboardWriteRefused>());
+          expect(gtk.owned, isNull);
+        });
+      }
+
+      test('on X11 a change is always another\'s', () async {
+        gtk.tellsWithKeyboard = false;
+        final wrote = await write(() async {
+          gtk.changed!();
+          return 's';
+        });
+        expect(wrote, isA<ClipboardWriteRefused>());
+        expect(gtk.reads, isEmpty);
+      });
+
+      test('an empty clipboard that is still empty is written', () async {
+        gtk.targets = null;
+        final wrote = await write(() async {
+          gtk.changed!();
+          return 's';
+        });
+        expect(wrote, isA<ClipboardWritten>());
+      });
     });
 
     test('HTML that names a charset is given as it is', () async {
