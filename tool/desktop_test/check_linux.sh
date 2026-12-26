@@ -13,7 +13,8 @@
 #
 # Needs sway, Xwayland, grim, jq, eu-stack (elfutils), python3, dbus-run-session, unshare, wayland-scanner, cc, and GTK 3's and xkbcommon's headers. Flutter
 # (the pinned one) is taken from `--flutter DIR` or PATH, for the notification server. Prints one line a check, then
-# `DONE runs R passed P failed F`, and exits 0 only when nothing failed.
+# `DONE runs R passed P failed F`, and exits 0 only when nothing failed. The logs of a run are in `run-N` of `--work`, those of runs
+# before it in `kept-DATE-TIME-run-N`, until somebody deletes them.
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -76,7 +77,7 @@ if [ "$stage" = outer ]; then
   passed=0
   failed=0
   for run in $(seq 1 "$runs"); do
-    rm -rf "$work/run-$run"
+    [ -d "$work/run-$run" ] && mv "$work/run-$run" "$work/kept-$(date -r "$work/run-$run" +%Y%m%d-%H%M%S)-run-$run"
     mkdir -p "$work/run-$run"
     echo "run $run"
     # -r -m: root in a namespace of its own, to mount a /tmp/.X11-unix of its own; -n: Xwayland's abstract sockets and everything else stay in this namespace; -m: a /tmp/.X11-unix of its own.
@@ -135,7 +136,7 @@ check() { # check NAME COMMAND...: PASS when the command succeeds within 3 secon
     # What every thread of the app did as it failed.
     [ -n "$app" ] && eu-stack -p "$app" >>"$appdir/failed-stacks.txt" 2>/dev/null
     {
-      echo "== $name"
+      echo "== $name ($(date +%T), load $(cut -d' ' -f1 /proc/loadavg)${said:+, last answer: $said}${got:+, last paste: $got})"
       since 2>/dev/null | grep -v ' hover ' | tail -12
       echo "-- source"
       source_said 2>/dev/null | tail -6
@@ -682,6 +683,41 @@ got_after() { # got_after LEAST MOST, in milliseconds
   [ "$took" -ge "$1" ] && [ "$took" -le "$2" ]
 }
 
+# copies NAME: text the app copies by Flutter's own call and by `copyText`, alone and beside a write.
+copies() {
+  local t=$1 how
+  for how in engine caney; do
+    use_app
+    clip "copy $how by-$how" copied
+    check "$t the app copies text by $how" clip_said "copied true"
+    sleep 0.5
+    check "$t ... which is told as nobody else's" eval '! since | grep -q "^clip news [^o]"'
+    paste_of UTF8_STRING
+    check "$t ... another program pastes it" got_text "by-$how"
+    use_app
+    clip read read
+    check "$t ... and the app reads it" clip_said "read text=by-$how"
+  done
+  # Two commands at once: the app does not wait for the first.
+  use_app
+  mark
+  printf 'clip copy caney first\nclip write text=second\n' >>"$appdir/commands.txt"
+  check "$t copyText and then a write at once: both are done" eval 'heard_since "clip copied true" && heard_since "clip wrote -"'
+  paste_of UTF8_STRING
+  check "$t ... the write is there" got_text second
+  use_app
+  mark
+  printf 'clip write text=third\nclip copy caney fourth\n' >>"$appdir/commands.txt"
+  check "$t a write and then copyText at once: copied" heard_since "clip copied true"
+  paste_of UTF8_STRING
+  check "$t ... the text of copyText is there" got_text fourth
+  use_app
+  clip "write text=later:1500:slow" wrote
+  clip "copy caney fifth" copied
+  paste_of UTF8_STRING
+  check "$t copyText takes the place of contents for later" got_text fifth
+}
+
 # clipboards APP: the clipboard of every kind, between an app on APP and the source on the same display system.
 clipboards() {
   local t="$1 app, clipboard:" size=3000000 sum how
@@ -734,6 +770,8 @@ print(hashlib.sha1(b"\x89PNG\r\n\x1a\n" + bytes(at % 251 for at in range(8, n)))
   sleep 1
   check "$t ... and going back to the app tells of nobody else" eval '! since | grep -q "^clip news [^o]"'
 
+  copies "$t"
+  use_app
   clip "write text=ready picture=later:1500:$size" wrote
   check "$t the app copies a picture for later" clip_said "wrote -"
   mark

@@ -67,6 +67,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - **The app ends or is killed while a paste waits**: the paste gets nothing, at once on Wayland, after 31 s on X11, which is GTK's own patience in the program that pastes. Everything the app offered goes
     with it. The app stopped (`SIGSTOP`): the paste waits, and gets the contents as the app goes on.
   - On Wayland with no window of the app in use a read and a write are refused, and what was there stays.
+  - **One later run in nine had three failures**, on Wayland and about one write of a picture for later: its answer took more than 5 s, the paste of it 14.5 s in place of 1.6 to 1.9 s, though it arrived
+    whole, and the next paste failed too. Other heavy builds were running. The cause is not shown: that run's log was overwritten, which the check no longer does.
   - Not tried: GNOME, KDE and its clipboard manager, a real X server, a password manager itself (its mark is set by the check's program).
 - **macOS** 15.7.7 (x86_64, a virtual machine), `check_macos.sh --only clipboard`: 25 checks a run, 10 runs, none failed, between the app and a program without Flutter, on a pasteboard of its own name; with
   no name, or the name of the person's, the app does not start. Changes told with their kinds, `ConcealedType` and `TransientType` told as private and not read, a TIFF read as a PNG, files, text and HTML
