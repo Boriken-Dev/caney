@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../web/browser_menu.dart' show holdBrowserMenu;
 import 'far_rows.dart';
+import 'arrow_keys.dart';
 import 'reach.dart';
 import 'tool_button.dart';
 
@@ -262,19 +263,16 @@ class IdRowsState extends State<IdRows> {
 
   KeyEventResult _toControl(KeyEvent event, FocusNode? control) {
     if (control == null) return _leave(event);
-    control.requestFocus();
+    ArrowKeys.of(context)!.rest(control);
     control.context?.findRenderObject()?.showOnScreen();
     return KeyEventResult.handled;
   }
 
-  /// An arrow while a control in a row has the focus: along the controls and back to the row, or on to the next row. In a
-  /// field the arrows are the field's.
+  /// An arrow while a control in a row has the focus: along the controls and back to the row, or on to the next row, unless
+  /// the control is a field that is typed into.
   KeyEventResult _keyInside(KeyEvent event) {
     final focused = FocusManager.instance.primaryFocus;
-    if (focused?.context?.findAncestorWidgetOfExactType<EditableText>() !=
-        null) {
-      return KeyEventResult.ignored;
-    }
+    if (ArrowKeys.of(context)!.keeps(event)) return KeyEventResult.ignored;
     final controls = _controls() ?? const [];
     final at = controls.indexWhere((node) => node == focused);
     // What a control opened, or rows within a row: not this one's.

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'reach.dart';
 import 'reveal.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
@@ -239,8 +240,7 @@ class _CommandPaletteState extends State<CommandPalette> {
       _move(-1);
     } else if (key == LogicalKeyboardKey.escape) {
       widget.onClose?.call();
-    } else if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter) {
+    } else if (isOk(key)) {
       _runChosen();
     } else {
       return KeyEventResult.ignored;

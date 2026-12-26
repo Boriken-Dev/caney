@@ -52,7 +52,10 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
   It decides that it is on a television (on Android the feature `android.software.leanback`); caney does not guess.
   A window's own `builder` runs above that `MaterialApp`: a window needs a scope of its own.
 - With `Steering.arrows` the scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.
-  In a text field the arrows are the field's.
+- With `Steering.arrows` every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter
+  of a keyboard, begins to type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is
+  closed the field is as it was. A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed. In a browser the page's own field has
+  the focus as soon as the app's has it, and whether a keyboard comes is the browser's.
 - On Android the system draws a frame of its own around the whole Flutter view at the first key. `<item name="android:defaultFocusHighlightEnabled">false</item>` in `NormalTheme`
   (`values/styles.xml` and `values-night/styles.xml`) takes it away; `caney create` writes it.
 - `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.

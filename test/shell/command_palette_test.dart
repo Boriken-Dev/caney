@@ -155,6 +155,15 @@ void main() {
       },
     );
 
+    testWidgets('OK of a remote runs what is chosen', (tester) async {
+      final log = <String>[];
+      await tester.pumpWidget(_host(CommandPalette(items: _items(log))));
+      await tester.pump();
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.select);
+      expect(log, ['Open the log']);
+    });
+
     testWidgets('Enter runs the first match, after closing', (tester) async {
       final log = <String>[];
       await tester.pumpWidget(

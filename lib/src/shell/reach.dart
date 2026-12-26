@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'arrow_keys.dart';
+
 /// What a person steers a screen with.
 enum Steering {
   /// A pointer, a finger or a whole keyboard.
@@ -98,7 +100,12 @@ class ShellReachScope extends StatelessWidget {
           debugLabel: 'ShellReach',
           shortcuts: reach.steering == Steering.arrows ? _remote : const {},
           // Asked before the ones above, so that the arrows in a field stay the field's.
-          child: DefaultTextEditingShortcuts(child: child),
+          child: DefaultTextEditingShortcuts(
+            child: ArrowKeys(
+              arrows: reach.steering == Steering.arrows,
+              child: child,
+            ),
+          ),
         ),
       ),
     );
