@@ -137,6 +137,20 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   holders broken on purpose, each of which it failed. With nobody at the mouse it fails. While the mouse is parted it cannot see a motion that is lost: it prints
   the sum, for whoever knows how far the mouse went. It does not try the lock in a Flutter app, a hot restart or the way out: caney has no lock there yet.
 
+## Whether the person is there
+
+- **Windows 11** (Arm64), `test/person_windows_test.dart`, on a desktop in use, nothing pressed, locked or put to sleep: `GetLastInputInfo` gave a time that grew with the clock. The hidden window
+  told a lock, a sleep, a wake and an unlock once each, from messages the test sent and posted to it, each twice. Started and stopped twenty times, no window was left.
+  A registration that is refused was a stand-in's: it was asked for again, and `reach` said no until then. A test that ended while it
+  listened ended.
+- **Linux** (Fedora 44, Arm64, sway 1.11 headless), `check_linux.sh --only person`, the test app in one window on Wayland and on X11, with stand-ins for logind, the screen saver and GNOME's compositor on a
+  private bus: 6 runs of 26 checks, none failed (starts that hung in the engine, as "Tiled windows on Linux" has it, were started again). An app started before the system's bus was there promised no sleep, and heard one once it was. A lock told by two services at once, an unlock, a sleep and a wake came once each; a screen locked before was told; no connection was left. The time is the app's own on
+  Wayland and in Xwayland, which has no `MIT-SCREEN-SAVER`, and the computer's in an X server of its own (Xvfb 21.1), where a motion outside the app ended it. What logind and the desktop say within a
+  millisecond may come in either order, as they are two connections.
+  A bus that goes while it is listened to is a stand-in's (`test/person_linux_test.dart`).
+- **Not run: macOS, not at all**, neither compiled nor tried. Only what Dart makes of the plug-in's messages is tested (`test/person_macos_test.dart`).
+- Not seen on any system: a real lock, a real sleep, a remote desktop session, another person's sign-in, a registration that Windows refused, a system's count over a sleep. Not tried: GNOME, KDE, a real logind. The wrap of Windows' tick count is tested in numbers alone.
+
 ## Size and place
 
 - **Linux**, `check_linux.sh --only places` (the test app with `CANEY_DESKTOP_PLACES`; 37 checks a run with `--wm`, 5 runs), on Fedora 44 (Arm64): the main window made in Dart and an opened one. In a headless sway 1.11 on

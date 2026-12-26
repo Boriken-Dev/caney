@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `SecretText` (`package:caney/secret.dart`, also in `caney.dart`): a password or a key as dots, fetched only as the person reveals or copies it, hidden again after a time, when the app is left and when its row goes, with
   letters, digits, signs and unseen characters told apart. `copySecret` copies one marked private and clears it after 30 seconds, or as the app closes, only while it is certain to be what is on the clipboard, and says where it
   stays, as in a browser whose window was left meanwhile; `clearSecretCopy` does it now, and calls off a copy that is still being fetched.
+- `package:caney/person_here.dart` (also in `caney.dart`): `WhenAway` calls the app when nobody touched the computer for a time (5 seconds at least), or at once at a lock or a sleep, and again as the person is back. `personHere` says how long
+  nobody touched it, tells each lock, unlock, sleep and wake once, and says what this system can tell: a browser page and most Wayland desktops know of the app's own windows alone. No permission is
+  asked for. `TestPersonHere` of `testing.dart` plays the person in a widget test. The macOS part has not run yet.
 - `package:caney/plots.dart` (also in `caney.dart`): `IntensityGrid`, a dense grid of numbers drawn through a colour ramp of the theme (`PlotRamp`, sequential or diverging) with zoom, pan and a readout, and
   `SeriesPlot`, a line or an area of up to millions of points with a position and a range that is brushed and adjusted by pointer, finger, keyboard and screen reader.
 - `ShortcutSettings`: the person changes a shortcut by pressing the keys, and is told when another has them.

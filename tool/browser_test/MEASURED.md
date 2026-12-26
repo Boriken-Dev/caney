@@ -119,6 +119,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - The keys are the driver's, given to the browser and never to an operating system. Not seen: Alt+Tab or the Windows key kept from a system, the browser's own notices about full screen and
   the pointer, Escape held, a person's mouse, Safari, browsers on macOS and Linux.
 
+## Whether the person is there
+
+- `tool/browser_test/person_here.mjs` (the test app opened with `?person`), headless on Windows 11 (Arm64): Chrome 159, Edge 159 and Firefox 162, 12 cases each, none failed. In the page and in a window of the
+  app the time grows and a motion, a press and a key end it; a pointer that rests and a key event of a script do not. Away is told once after its time, a page behind another tab included, and back at a
+  touch. With the page's clock put forward an hour the first touch tells it before the timer does. In all three a pointer locked with `requestPointerLock`
+  kept its `screenX` and `screenY` while `movementX` and `movementY` told the motion, and was heard.
+- Not measured: Safari, a phone, a computer that slept under an open page, a page the browser froze.
+
 ## Notices when no window is looked at
 
 - Measured with `tool/browser_test/notify.mjs` (the test app opened with `?notify`; 17 cases) in Chrome 159, Edge 159 and Firefox 162.0,
