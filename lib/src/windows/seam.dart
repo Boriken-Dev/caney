@@ -380,6 +380,7 @@ final class _MainDelegate with WindowControllerDelegate {
     controller,
     onClosed == null ? null : controller.rootView.viewId,
     () async {
+      mainIsGoing = true;
       await settle();
       if (!controller.isDestroyed) controller.destroy();
     },
@@ -388,6 +389,7 @@ final class _MainDelegate with WindowControllerDelegate {
   @override
   void onWindowDestroyed() {
     super.onWindowDestroyed();
+    mainIsGoing = true;
     if (onClosed != null) {
       onClosed!();
     } else {
@@ -422,6 +424,7 @@ final class _ManagedRootState extends State<_ManagedRoot> {
     );
     _delegates[_main] = delegate;
     dartMainView = _mainView = _main.rootView.viewId;
+    mainIsGoing = false;
     _kept = widget.places?.add(null, _Placed(_main));
   }
 

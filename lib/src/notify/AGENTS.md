@@ -72,8 +72,16 @@ final class NotifyWhenAway {
     `CoMarshalInterThreadInterfaceInStream` and, in a helper isolate, `CoGetInterfaceAndReleaseStream`); the toast is made, given that
     proxy and shown in a helper isolate, in the MTA. Whichever MTA thread calls the proxy, COM delivers the call through the window's
     message loop, so the delegate's Dart runs on the window's thread; its HRESULT goes back to the caller. A click restores the main
-    window when it is minimized, calls `SetForegroundWindow` (Windows may refuse it to a process without the foreground), takes the toast
-    away and gives the id. A click that comes as `show` ends, before it has answered, is given when it has.
+    window when it is minimized, brings it forward, takes the toast away and gives the id. A click that comes as `show` ends, before it
+    has answered, is given when it has.
+  - **What a person sees after the click**: the window lies over the other programs' windows, its title is drawn as inactive, its button
+    in the taskbar flashes, and **it does not have the keyboard** until they click it. As a rule Windows refuses `SetForegroundWindow`
+    there and leaves the keyboard with the window of its notices, also inside the click and to a COM activator (Windows Server 2025). So
+    caney raises the window (`raiseAfterClick`, `lib/src/windows/win32_raise.dart`), for this click alone: not when the person has gone on
+    to another program's window before the app heard the click (a minimized one is brought back all the same). A window the app keeps
+    topmost, or that owns a topmost dialog, stays where it is, and its button flashes. Where Windows does give the foreground, the window
+    has the keyboard too: it did so now and then for an app that heard the click seconds late, over the program the person had gone on to.
+  - A click touches no window that is hidden, and none once the main window is closing, while the app settles what it still has to do at its end (a copied secret), or once the notifier is disposed.
   - The main window, which a click restores, is the one made by `WindowsHost.run(mainWindow:)`, else the view with the lowest id that
     has a window: view 0 under the stock runner; with a runner that makes no view, the first window the app made (the engine still names
     a view 0 to Dart then, with no window behind it).

@@ -3,6 +3,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import '../files/win32_files.dart'
     show Win32OleCalls, WindowEnd, retireRunnerOf, topLevelWindowOf;
+import '../main_view.dart';
 
 WindowEnd? _end;
 void Function()? _ending;
@@ -19,6 +20,7 @@ bool guardMainEnd() {
   if (window == 0) return false;
   final view = Win32OleCalls().viewWindow(window);
   _end = WindowEnd(view, () {
+    mainIsGoing = true;
     retireRunnerOf(view);
     _ending?.call();
   });

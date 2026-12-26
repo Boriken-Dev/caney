@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 
+import '../main_view.dart';
 import 'main_end_io.dart' if (dart.library.js_interop) 'main_end_web.dart';
 
 /// What is still to be done as the app ends in good order: Cmd+Q, the last window of a runner's, the main window made in Dart, or a runner's
@@ -47,7 +48,12 @@ final class AppEnd with WidgetsBindingObserver {
 
   @override
   Future<AppExitResponse> didRequestAppExit() async {
-    await settle();
+    mainEndsAsked++;
+    try {
+      await settle();
+    } finally {
+      mainEndsAsked--;
+    }
     return AppExitResponse.exit;
   }
 }

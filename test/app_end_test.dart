@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:caney/src/main_view.dart';
 import 'package:caney/src/windows/app_end.dart';
 import 'package:caney/src/windows/seam.dart';
 import 'package:flutter/widgets.dart';
@@ -78,6 +79,7 @@ void main() {
     appEnd.add(work);
     addTearDown(() => appEnd.remove(work));
 
+    addTearDown(() => mainIsGoing = false);
     for (final (onClosed, expected) in [
       (() => log.add('on'), ['on']),
       (null, ['work', 'exit']),
@@ -98,6 +100,7 @@ void main() {
         ),
         wrapWithView: false,
       );
+      expect(mainIsGoing, isFalse, reason: 'a new main window');
       // The test binding does not let an app end, and throws.
       runZonedGuarded(
         () => closeAsPerson(inside),
@@ -106,7 +109,27 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(log, expected);
+      expect(mainIsGoing, isTrue);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('no window stands for the main one while the app is asked to '
+      'end, and it is there again when the app stays', (tester) async {
+    mainIsGoing = false;
+    final done = Completer<void>();
+    Future<void> work() => done.future;
+    appEnd.add(work);
+    addTearDown(() => appEnd.remove(work));
+    // A person who presses X twice asks twice at once.
+    final asked = [
+      tester.binding.handleRequestAppExit(),
+      tester.binding.handleRequestAppExit(),
+    ];
+    await tester.pump();
+    expect(isMainLost, isTrue);
+    done.complete();
+    await Future.wait(asked);
+    expect(isMainLost, isFalse);
   });
 }

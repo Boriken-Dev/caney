@@ -359,6 +359,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A `TestPersonHere` made in a test's `setUp` told its events to nobody.
 - On Windows an app on the stock runner that ended by a call (`exitApplication`, or the closing of a main window made in Dart) crashed as it ended, with one window or more: no `onClosed` of an open window ran, and a secret of
   `copySecret` could stay on the clipboard. The secret is cleared at such an end of an app with no window of the runner's too.
+- On Windows a click on a notice left the app's window behind the other programs' windows when Windows refused it the foreground: only its taskbar button flashed. The window is over them now, without the keyboard, unless the person
+  has gone on to another window or the app has a topmost one. A click no longer touches another window of the app while the main one is closing.
 - A `ShellFrame` that goes while a dialog or a panel's window it opened is still drawn (a person signs out) no longer throws "Looking up a deactivated widget's ancestor".
 - In a window of a browser page, a key the app handled went on to the text field too: an Enter came twice.
 - A menu opened with the right button on a tab, a row or a `MenuArea` stayed open when the person pressed another one.
