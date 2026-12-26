@@ -47,6 +47,7 @@ for (const [way, runs] of [["close", 10], ["exit", 3], ["error", 3]]) {
     spawnSync(process.execPath, [script, way, path.join(work, "profile")], { stdio: "ignore", windowsHide: true });
     const left = await staying(path.basename(work), 15);
     if (left.length) bad++;
+    for (const line of left) console.log(`NOTE left: ${line.trim().slice(0, 60)} ... ${/--type=\S+/.exec(line)?.[0] ?? ""}`);
     for (const line of left) {
       try {
         process.kill(Number.parseInt(line, 10));
