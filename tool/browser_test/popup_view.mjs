@@ -280,6 +280,24 @@ async function allowed(c) {
     await withDiag(c.popup, async () => same((await state()).views[c.popupId].submitted, 1, "submitted"));
   });
 
+  // A handled key ends at the view: the engine's text input would hear a handled Enter as a submit of its own.
+  async function enterOnce(page, id) {
+    await click(page, ...center((await state()).views[id].rects.c));
+    await withDiag(page, () => waitFor("the field focused", async () => (await state()).views[id].cFocus, 3000));
+    await c.probe("probeReset()");
+    await modifierKey(page, named.Enter);
+    const { entered, enteredTwice } = (await state()).views[id];
+    await withDiag(page, async () => same([entered, enteredTwice], [1, 0], "handled by the app, submitted by the field"));
+  }
+
+  await check("Enter: one the app handles is not submitted by the field too", async () => {
+    try {
+      await enterOnce(c.popup, c.popupId);
+    } finally {
+      await click(c.popup, ...center((await state()).views[c.popupId].rects.a));
+    }
+  });
+
   await check("Ctrl shortcut: Ctrl+K reaches Shortcuts/Actions", async () => {
     await modifierKey(c.popup, named.K);
     await withDiag(c.popup, async () => {
@@ -526,6 +544,12 @@ async function allowed(c) {
   await check("control: the same self-pasting field in the opener's own view", async () => {
     await front(opener);
     await pasteOnce(opener, c.ownId, "own");
+    await front(c.popup);
+  });
+
+  await check("control: the same Enter in the opener's own view", async () => {
+    await front(opener);
+    await enterOnce(opener, c.ownId);
     await front(c.popup);
   });
 

@@ -59,6 +59,9 @@ final class _Probe {
   double ratio = 0;
   double width = 0;
   int submitted = 0;
+  // Of the field that handles its own Enter: what it handled, and what the text input submitted all the same.
+  int entered = 0;
+  int enteredTwice = 0;
   int pings = 0;
   int pastes = 0;
 }
@@ -150,6 +153,8 @@ String _state() => jsonEncode({
           'bFocus': entry.value.bFocus.hasFocus,
           'cFocus': entry.value.cFocus.hasFocus,
           'submitted': entry.value.submitted,
+          'entered': entry.value.entered,
+          'enteredTwice': entry.value.enteredTwice,
           'pings': entry.value.pings,
           'pastes': entry.value.pastes,
           'ratio': entry.value.ratio,
@@ -202,6 +207,8 @@ void main() {
     _keys.clear();
     for (final probe in _probes.values) {
       probe.submitted = 0;
+      probe.entered = 0;
+      probe.enteredTwice = 0;
       probe.pings = 0;
     }
   }).toJS;
@@ -487,7 +494,15 @@ final class _PanelState extends State<_Panel> {
         child: Focus(
           canRequestFocus: false,
           skipTraversal: true,
-          onKeyEvent: pastes ? (_, event) => _paste(event, controller) : null,
+          onKeyEvent: !pastes
+              ? null
+              : (_, event) {
+                  if (event.logicalKey == LogicalKeyboardKey.enter) {
+                    if (event is KeyDownEvent) probe.entered++;
+                    return KeyEventResult.handled;
+                  }
+                  return _paste(event, controller);
+                },
           child: EditableText(
             controller: controller,
             focusNode: focus,
@@ -596,7 +611,13 @@ final class _PanelState extends State<_Panel> {
                 const SizedBox(height: 12),
                 field(probe.bKey, probe.b, probe.bFocus),
                 const SizedBox(height: 12),
-                field(probe.cKey, probe.c, probe.cFocus, pastes: true),
+                field(
+                  probe.cKey,
+                  probe.c,
+                  probe.cFocus,
+                  submitted: () => probe.enteredTwice++,
+                  pastes: true,
+                ),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<int>(
                   valueListenable: shared,
