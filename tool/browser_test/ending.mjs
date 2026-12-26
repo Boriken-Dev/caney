@@ -2,7 +2,7 @@
 // Windows ending a browser's main process can leave its other processes running.
 // `ending_check.mjs` checks it.
 import { spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { rmdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 /** Ends [child] and every process under it, at once. */
@@ -32,7 +32,7 @@ function endLeft(program, folder) {
 
 let signals = false;
 
-/** Ends [child] when this process ends, and then deletes [folder]. */
+/** Ends [child] when this process ends, and then deletes [folder], and the run's own folder around it when nothing else is in it. */
 export function endWithRun(child, folder) {
   process.once("exit", () => {
     endTree(child);
@@ -40,8 +40,10 @@ export function endWithRun(child, folder) {
     endLeft(child.spawnfile, folder);
     try {
       rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      const around = path.dirname(folder);
+      if (path.basename(around).startsWith("caney-")) rmdirSync(around);
     } catch {
-      // Something still holds a file of it.
+      // Something still holds a file of it, or the run has deleted its folder, or keeps more in it.
     }
   });
   if (signals) return;

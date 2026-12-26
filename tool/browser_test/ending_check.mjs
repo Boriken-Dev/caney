@@ -1,8 +1,8 @@
-// Checks that a run leaves no process of its browser, however it ends:
+// Checks that a run leaves no process of its browser and no folder, however it ends:
 //
 //   CANEY_BROWSER=path/to/browser node ending_check.mjs      (CANEY_DRIVER=bidi for Firefox)
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -33,6 +33,7 @@ if (how) {
   const browser = await launch({ path: process.env.CANEY_BROWSER, profile });
   await browser.newPage();
   await new Promise((resolve) => setTimeout(resolve, 1500));
+  console.log("started");
   if (how === "exit") process.exit(1);
   if (how === "error") throw new Error("a failure nobody catches");
   await browser.kill();
@@ -42,11 +43,18 @@ let failed = 0;
 // Edge stopped while it closed left processes in 6 of 15 runs, so one run says little.
 for (const [way, runs] of [["close", 10], ["exit", 3], ["error", 3]]) {
   let bad = 0;
-  for (let run = 0; run < runs; run++) {
+  let folders = 0;
+  for (let each = 0; each < runs; each++) {
     const work = mkdtempSync(path.join(tmpdir(), "caney-ending-"));
-    spawnSync(process.execPath, [script, way, path.join(work, "profile")], { stdio: "ignore", windowsHide: true });
+    const run = spawnSync(process.execPath, [script, way, path.join(work, "profile")], { encoding: "utf8", windowsHide: true });
+    if (!run.stdout?.includes("started")) {
+      console.log(`FAILED: the browser did not start: ${run.stderr}`);
+      rmSync(work, { recursive: true, force: true });
+      process.exit(1);
+    }
     const left = await staying(path.basename(work), 15);
     if (left.length) bad++;
+    if (existsSync(work)) folders++;
     for (const line of left) console.log(`NOTE left: ${line.trim().slice(0, 60)} ... ${/--type=\S+/.exec(line)?.[0] ?? ""}`);
     for (const line of left) {
       try {
@@ -61,8 +69,8 @@ for (const [way, runs] of [["close", 10], ["exit", 3], ["error", 3]]) {
       console.log(`NOTE ${work} could not be deleted: ${error.message}`);
     }
   }
-  if (bad) failed++;
-  console.log(`${bad ? "FAIL" : "PASS"} ${way}: browser processes left in ${bad} of ${runs} runs`);
+  if (bad || folders) failed++;
+  console.log(`${bad || folders ? "FAIL" : "PASS"} ${way}: browser processes left in ${bad} of ${runs} runs, a folder in ${folders}`);
 }
 console.log(`${3 - failed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

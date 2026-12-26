@@ -15,6 +15,10 @@ import path from "node:path";
 const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_DRIVER: driver = "cdp" } = process.env;
 const { launch } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
+if (process.platform !== "linux" || process.env.DISPLAY || process.env.WAYLAND_DISPLAY) {
+  console.log("FAILED: only on Linux with no display, so that no person's clipboard is touched");
+  process.exit(2);
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".otf": "font/otf", ".ttf": "font/ttf", ".png": "image/png", ".css": "text/css" };
 const root = path.resolve(pageDir);
@@ -69,10 +73,6 @@ async function waitFor(what, test, ms = 15_000) {
   }
 }
 
-if (process.platform !== "linux" || process.env.DISPLAY || process.env.WAYLAND_DISPLAY) {
-  console.log("FAILED: only on Linux with no display, so that no person's clipboard is touched");
-  process.exit(2);
-}
 try {
   chrome = await launch({ path: browser, profile: path.join(work, "profile") });
   const page = await chrome.newPage();
