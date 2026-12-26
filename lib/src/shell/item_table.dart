@@ -297,6 +297,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               leastRow: _leastRow,
               walks: _walks,
               scrolls: widget.scrolls,
+              chosen: widget.current,
               padding: _around(cards),
               onKey: _key,
               menu: widget.menu == null

@@ -1,11 +1,16 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'edges.dart';
 import 'reach.dart';
 
-/// What a remote does in the text fields below it, an app's own among them.
+/// What a remote's arrows do below it, an app's own widgets among them: they go from one thing to the next that lies that way,
+/// and at the edge of a part where its [ArrowEdge] says. A held arrow stays within the part.
 ///
-/// Reached by an arrow a field is as a button is: no keyboard comes onto the screen, and every arrow goes on. OK, or a letter of
+/// /// A text field that an arrow comes to is as a button is: no keyboard comes onto the screen, and every arrow goes on. OK, or a letter of
 /// a keyboard, begins to type. From then on left and right are the caret's, and so are up and down in a text of several lines
 /// until its start or its end. Once the keyboard on the screen is closed the field is as it was before.
 class ArrowKeys extends StatefulWidget {
@@ -27,22 +32,39 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   FocusNode? _resting;
   double _keyboard = 0;
 
+  /// The last key was one that is held.
+  bool _held = false;
+
+  /// The frames below, which know where the keys begin in them.
+  final frames = <ArrowFrame>{};
+
+  /// What a person saw the focus at last.
+  WeakReference<FocusNode>? _last;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    FocusManager.instance.addListener(_moved);
+    FocusManager.instance
+      ..addListener(_moved)
+      ..addEarlyKeyEventHandler(_pastSlider);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    FocusManager.instance.removeListener(_moved);
+    FocusManager.instance
+      ..removeListener(_moved)
+      ..removeEarlyKeyEventHandler(_pastSlider);
     super.dispose();
   }
 
   void _moved() {
-    if (FocusManager.instance.primaryFocus != _resting) _resting = null;
+    final now = FocusManager.instance.primaryFocus;
+    if (now != _resting) _resting = null;
+    if (widget.arrows && now != null && !now.skipTraversal) {
+      if (now is! FocusScopeNode) _last = WeakReference(now);
+    }
   }
 
   @override
@@ -92,9 +114,302 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// Moves the focus as an arrow does. False where nothing lies that way.
   bool go(TraversalDirection direction) {
     final from = FocusManager.instance.primaryFocus;
-    if (from == null || !from.focusInDirection(direction)) return false;
-    if (_next() != from) _arrived();
+    if (from?.context == null) return false;
+    if (!widget.arrows) return from!.focusInDirection(direction);
+    final went = switch (from!) {
+      final FocusScopeNode scope => _begin(scope, direction),
+      _ => _beginIn(from, direction) || _leave(from, direction),
+    };
+    if (went && _next() != from) _arrived();
+    return went;
+  }
+
+  bool _beginIn(FocusNode from, TraversalDirection direction) {
+    if (!frames.any((frame) => frame.begins(from))) return false;
+    // Text alone shows no focus, so the first arrow scrolls it already.
+    if (_next() case final FocusScopeNode scope when scope.context != null) {
+      scrollIn(scope.context!, direction);
+    }
     return true;
+  }
+
+  /// From [scope], in which nothing a person sees has the focus.
+  bool _begin(FocusScopeNode scope, TraversalDirection direction) {
+    final last = _last?.target;
+    if (last != null && _isOpen(last) && last.ancestors.contains(scope)) {
+      last.requestFocus();
+      return true;
+    }
+    if (_beginIn(scope, direction)) return true;
+    final nodes = scope.traversalDescendants.toList();
+    final seen = entryOf(nodes.where(isInView));
+    if (seen != null) {
+      seen.requestFocus();
+      return true;
+    }
+    if (scrollIn(scope.context!, direction)) return true;
+    if (!_held && _atEdge(scope, direction, (edge) => edge.after)) return true;
+    if (entryOf(nodes) case final entry?) {
+      entry.requestFocus();
+      return true;
+    }
+    return !scrolls(scope.context!) &&
+        !_isPopup(scope) &&
+        frames.any((frame) => frame.lost());
+  }
+
+  bool _leave(FocusNode from, TraversalDirection direction) =>
+      _atEdge(from, direction, (edge) => edge.before) ||
+      _isFar(from, direction) && _scrollAround(from, direction) ||
+      from.focusInDirection(direction) && _landed(from, direction) ||
+      _scrollAround(from, direction) ||
+      _scrollText(from, direction) ||
+      _atEdge(from, direction, (edge) => edge.after);
+
+  /// After a move within the scope of [from]: on into a scope it came to, past one with nothing in it, and back where a held arrow left the
+  /// part.
+  bool _landed(FocusNode from, TraversalDirection direction) {
+    var to = _next();
+    if (to is FocusScopeNode) {
+      final empty = to;
+      final next =
+          entryOf(empty.traversalDescendants) ??
+          (scrolls(empty.context!) ? empty : null) ??
+          nearestTo(
+            from.rect,
+            from.nearestScope!.traversalDescendants.where(
+              (node) =>
+                  node != from &&
+                  node != empty &&
+                  !node.ancestors.contains(empty),
+            ),
+            direction,
+          );
+      if (next == null) {
+        from.requestFocus();
+        return false;
+      }
+      next.requestFocus();
+      to = next;
+    } else if (ModalRoute.of(to.context!)?.isCurrent == false) {
+      // A page beneath the one that is seen is still there to be found.
+      final next = nearestTo(
+        from.rect,
+        from.nearestScope!.traversalDescendants.where((node) => node != from),
+        direction,
+      );
+      (next ?? from).requestFocus();
+      if (next == null) return false;
+      to = next;
+    }
+    if (_held && _partOf(from) != _partOf(to)) {
+      from.requestFocus();
+      return false;
+    }
+    return true;
+  }
+
+  Element? _partOf(FocusNode node) {
+    Element? part;
+    node.context?.visitAncestorElements((element) {
+      if (element.widget is ArrowEdge) part = element;
+      return part == null && element != context;
+    });
+    return part;
+  }
+
+  /// Asks each part that [from] is in, from the nearest out, where [direction] goes.
+  bool _atEdge(
+    FocusNode from,
+    TraversalDirection direction,
+    bool Function(TraversalDirection)? Function(ArrowEdge) which,
+  ) {
+    if (_held) return false;
+    var went = false;
+    from.context?.visitAncestorElements((element) {
+      if (element.widget case final ArrowEdge edge) {
+        went = which(edge)?.call(direction) ?? false;
+      }
+      return !went && element != context;
+    });
+    return went;
+  }
+
+  static bool _isPopup(FocusNode node) =>
+      ModalRoute.of(node.context!) is PopupRoute;
+
+  /// Goes to what lies that way beyond the scope that has the focus, in what is around it up to [within].
+  bool goOut(TraversalDirection direction, {required FocusNode within}) {
+    final from = FocusManager.instance.primaryFocus;
+    if (from?.context == null || _isPopup(from!)) return false;
+    final scopes = [
+      if (from is FocusScopeNode) from,
+      ...from.ancestors
+          .takeWhile((node) => node != within)
+          .whereType<FocusScopeNode>(),
+    ];
+    // Beyond the whole of a scope first: what lies over it, as a notice does, only where nothing else is that way.
+    for (final whole in const [true, false]) {
+      for (final (i, scope) in scopes.indexed) {
+        final around = i + 1 < scopes.length ? scopes[i + 1] : within;
+        final to = nearestTo(
+          from.rect,
+          around.traversalDescendants.where(
+            (node) => !node.ancestors.contains(scope),
+          ),
+          direction,
+          beyond: whole ? scope.rect : null,
+        );
+        if (to == null) continue;
+        // A scope is entered where it was left.
+        final into = to.ancestors
+            .takeWhile((node) => node != around)
+            .whereType<FocusScopeNode>()
+            .lastOrNull;
+        final last = into == null ? null : lastIn(into);
+        (last != null && _isOpen(last) ? last : to).requestFocus();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool _isOpen(FocusNode node) => entryOf([node]) != null;
+
+  // Text has nothing in it to go to, so arrows scroll it.
+
+  /// Whether the next thing that way in the same scrollable is out of sight, with more than one step before it.
+  bool _isFar(FocusNode from, TraversalDirection direction) {
+    final around = Scrollable.maybeOf(from.context!);
+    final view = around?.context.findRenderObject();
+    if (around == null || view is! RenderBox || !_isAlong(around, direction)) {
+      return false;
+    }
+    final next = nearestTo(
+      from.rect,
+      from.nearestScope!.traversalDescendants.where(
+        (node) => node != from && Scrollable.maybeOf(node.context!) == around,
+      ),
+      direction,
+    );
+    if (next == null) return false;
+    final seen = view.localToGlobal(Offset.zero) & view.size;
+    return switch (direction) {
+          TraversalDirection.up => seen.top - next.rect.bottom,
+          TraversalDirection.down => next.rect.top - seen.bottom,
+          TraversalDirection.left => seen.left - next.rect.right,
+          TraversalDirection.right => next.rect.left - seen.right,
+        } >
+        _step(around.position);
+  }
+
+  static double _step(ScrollPosition position) =>
+      position.viewportDimension / 3;
+
+  static bool _isAlong(ScrollableState each, TraversalDirection direction) =>
+      each.position.hasContentDimensions &&
+      each.position is! PageMetrics &&
+      each.position.physics.allowUserScrolling &&
+      axisDirectionToAxis(each.axisDirection) ==
+          switch (direction) {
+            TraversalDirection.up || TraversalDirection.down => Axis.vertical,
+            _ => Axis.horizontal,
+          };
+
+  /// Scrolls [each] a step that way. False at its end.
+  static bool _scroll(ScrollableState each, TraversalDirection direction) {
+    if (!_isAlong(each, direction)) return false;
+    final position = each.position;
+    final onward =
+        axisDirectionIsReversed(each.axisDirection) !=
+        (direction == TraversalDirection.down ||
+            direction == TraversalDirection.right);
+    final left = onward ? position.extentAfter : position.extentBefore;
+    if (left < 1) return false;
+    final step = math.min(left, _step(position));
+    final to = position.pixels + (onward ? step : -step);
+    // The margin of a list is no step of its own.
+    if (left <= _margin) {
+      position.jumpTo(to);
+      return false;
+    }
+    if (MediaQuery.maybeDisableAnimationsOf(each.context) ?? false) {
+      position.jumpTo(to);
+    } else {
+      unawaited(
+        position.animateTo(
+          to,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+    return true;
+  }
+
+  static const _margin = 40.0;
+
+  bool _scrollAround(FocusNode from, TraversalDirection direction) {
+    for (
+      var each = Scrollable.maybeOf(from.context!);
+      each != null;
+      each = Scrollable.maybeOf(each.context)
+    ) {
+      if (_scroll(each, direction)) return true;
+    }
+    return false;
+  }
+
+  /// Text beside [from], in the same scope.
+  bool _scrollText(FocusNode from, TraversalDirection direction) {
+    final scope = from.nearestScope;
+    if (scope?.context == null) return false;
+    final taken = {
+      for (final node in scope!.traversalDescendants)
+        if (node is! FocusScopeNode) Scrollable.maybeOf(node.context!),
+    };
+    return scrollIn(scope.context!, direction, except: taken);
+  }
+
+  /// Scrolls what is scrolled below [context], the largest first.
+  static bool scrollIn(
+    BuildContext context,
+    TraversalDirection direction, {
+    Set<ScrollableState?> except = const {},
+  }) =>
+      _scrollables(context)
+          .where((each) => !except.contains(each))
+          .any((each) => _scroll(each, direction));
+
+  /// Whether anything below [context] is longer than what is seen of it.
+  static bool scrolls(BuildContext context) => _scrollables(context).any(
+    (each) =>
+        each.position.hasContentDimensions &&
+        each.position is! PageMetrics &&
+        each.position.maxScrollExtent - each.position.minScrollExtent > _margin,
+  );
+
+  static List<ScrollableState> _scrollables(BuildContext context) {
+    final found = <(ScrollableState, double)>[];
+    void look(Element element) {
+      switch (element.widget) {
+        case ExcludeFocus(excluding: true) || Offstage(offstage: true):
+          return;
+        case Scrollable():
+          final box = element.findRenderObject();
+          if (box is RenderBox && box.hasSize) {
+            found.add((
+              (element as StatefulElement).state as ScrollableState,
+              box.size.width * box.size.height,
+            ));
+          }
+      }
+      element.visitChildren(look);
+    }
+
+    (context as Element).visitChildren(look);
+    found.sort((a, b) => b.$2.compareTo(a.$2));
+    return [for (final (each, _) in found) each];
   }
 
   /// What is to have the focus, which the manager gives it a moment later.
@@ -122,7 +437,27 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     _resting = node;
   }
 
+  /// A [Slider] takes all four arrows, and left and right are enough for it. `NavigationMode.directional` would say so too, and make
+  /// all that is disabled or has `canRequestFocus: false` take the focus.
+  KeyEventResult _pastSlider(KeyEvent event) {
+    final direction = _directionOf(event.logicalKey);
+    final at = FocusManager.instance.primaryFocus?.context;
+    if (!widget.arrows ||
+        event is KeyUpEvent ||
+        at == null ||
+        direction != TraversalDirection.up &&
+            direction != TraversalDirection.down ||
+        at.findAncestorWidgetOfExactType<Slider>() == null ||
+        ArrowKeys.of(at) != this) {
+      return KeyEventResult.ignored;
+    }
+    _held = event is KeyRepeatEvent;
+    go(direction!);
+    return KeyEventResult.handled;
+  }
+
   KeyEventResult _key(FocusNode _, KeyEvent event) {
+    _held = event is KeyRepeatEvent;
     if (!widget.arrows || event is KeyUpEvent) return KeyEventResult.ignored;
     final focused = FocusManager.instance.primaryFocus;
     final field = _fieldOf(focused);
@@ -191,6 +526,38 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       ),
     ),
   );
+}
+
+/// What knows where the keys begin, once nothing a person sees has the focus.
+abstract interface class ArrowFrame {
+  /// Gives the focus to something, where [from], which has it, is around the whole frame. False elsewhere.
+  bool begins(FocusNode from);
+
+  /// Gives it to anything there is: nothing in the part that has it can be come to or scrolled.
+  bool lost();
+}
+
+/// A part of a screen, which a held arrow does not leave. It may say where an arrow goes that does.
+class ArrowEdge extends StatelessWidget {
+  const ArrowEdge({super.key, this.before, this.after, required this.child});
+
+  /// Asked before anything else is looked for that way, and once nothing in the same scope lies there. True for one that gave
+  /// the focus to something.
+  final bool Function(TraversalDirection direction)? before, after;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// 1 where [direction] is toward the end of a line, -1 toward its start, 0 for up and down.
+int alongOf(BuildContext context, TraversalDirection direction) {
+  final ltr = Directionality.of(context) == TextDirection.ltr;
+  return switch (direction) {
+    TraversalDirection.right => ltr ? 1 : -1,
+    TraversalDirection.left => ltr ? -1 : 1,
+    _ => 0,
+  };
 }
 
 class _Going extends DirectionalFocusAction {

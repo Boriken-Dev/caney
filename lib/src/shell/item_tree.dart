@@ -632,6 +632,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
         asList: true,
         label: widget.label,
         instead: _instead,
+        chosen: widget.selected,
         onKey: _key,
         onStep: () => _seeking = null,
         menu: widget.menu == null

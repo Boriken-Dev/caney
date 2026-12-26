@@ -4,6 +4,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'arrow_keys.dart';
+import 'edges.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
 import 'moved.dart';
@@ -182,6 +184,21 @@ class _ListDetailState extends State<ListDetail> {
     });
   }
 
+  /// The arrow to the end of a line goes from the list to the detail beside it, and the one to its start back.
+  bool _across(TraversalDirection direction) {
+    if (_beside != true || widget.detail == null) return false;
+    final to = switch (alongOf(context, direction)) {
+      1 when _listScope.hasFocus => _detailScope,
+      -1 when _detailScope.hasFocus => _listScope,
+      _ => null,
+    };
+    final entry = to == null
+        ? null
+        : entryOf(to.traversalDescendants, last: lastIn(to));
+    entry?.requestFocus();
+    return entry != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final front = KeptAlive.shownOf(context);
@@ -231,27 +248,30 @@ class _ListDetailState extends State<ListDetail> {
           onPopInvokedWithResult: (popped, _) {
             if (!popped && page && front) widget.onClose();
           },
-          child: _Beside(
-            beside: beside,
-            child: beside && second != null
-                ? SplitPane(
-                    first: list,
-                    second: second,
-                    sized: widget.sized,
-                    size: _kept ?? widget.size,
-                    defaultSize: widget.size,
-                    minSize: widget.sized == SplitPart.first
-                        ? widget.listMin
-                        : widget.detailMin,
-                    otherMin: widget.sized == SplitPart.first
-                        ? widget.detailMin
-                        : widget.listMin,
-                    maxSize: widget.maxSize,
-                    label: widget.label,
-                    onEnd: _resized,
-                    onReset: widget.layout == null ? null : _reset,
-                  )
-                : Stack(fit: StackFit.expand, children: [list, ?detail]),
+          child: ArrowEdge(
+            after: _across,
+            child: _Beside(
+              beside: beside,
+              child: beside && second != null
+                  ? SplitPane(
+                      first: list,
+                      second: second,
+                      sized: widget.sized,
+                      size: _kept ?? widget.size,
+                      defaultSize: widget.size,
+                      minSize: widget.sized == SplitPart.first
+                          ? widget.listMin
+                          : widget.detailMin,
+                      otherMin: widget.sized == SplitPart.first
+                          ? widget.detailMin
+                          : widget.listMin,
+                      maxSize: widget.maxSize,
+                      label: widget.label,
+                      onEnd: _resized,
+                      onReset: widget.layout == null ? null : _reset,
+                    )
+                  : Stack(fit: StackFit.expand, children: [list, ?detail]),
+            ),
           ),
         );
       },

@@ -159,6 +159,20 @@ void main() {
     expect(text.text.codeUnits, isNot(contains(0x7f)));
   });
 
+  testWidgets('after Done the next arrow is at the field again', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(_page(text)));
+    await tester.pump();
+    await _press(tester, [_down, _ok]);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await _press(tester, [_down]);
+    isAt(tester, 'field', keyboard: false);
+    await _press(tester, [_down]);
+    isAt(tester, 'below', keyboard: false);
+  });
+
   testWidgets('OK presses a field that opens something', (tester) async {
     var opened = 0;
     await tester.pumpWidget(

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'reach.dart';
 import 'shell_words.dart';
 
 const double _thickness = 9;
@@ -224,6 +225,8 @@ class _ResizeDividerState extends State<ResizeDivider> {
           _adjust(widget.growsTowardEnd ? -widget.step : widget.step),
       child: Focus(
         focusNode: _node,
+        // Arrows alone would come to it and move it, and never go past.
+        canRequestFocus: !byArrows(context),
         onKeyEvent: _key,
         onFocusChange: (focus) => setState(() => _focus = focus),
         child: MouseRegion(

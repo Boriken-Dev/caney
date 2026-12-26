@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../web/browser_menu.dart' show holdBrowserMenu;
-import 'far_rows.dart';
 import 'arrow_keys.dart';
+import 'far_rows.dart';
 import 'reach.dart';
 import 'tool_button.dart';
 
@@ -25,6 +25,7 @@ class IdRows extends StatefulWidget {
     this.onStep,
     this.menu,
     this.instead,
+    this.chosen,
     this.padding = EdgeInsets.zero,
     this.scrolls = true,
     this.asList = false,
@@ -58,6 +59,9 @@ class IdRows extends StatefulWidget {
 
   /// The row the keyboard goes to when the one it is at, [gone], is there no more; null for the one that has its place.
   final String? Function(String gone)? instead;
+
+  /// The row that is chosen, where the keyboard comes in first with arrows alone.
+  final String? chosen;
 
   final EdgeInsets padding;
   final bool scrolls;
@@ -113,11 +117,21 @@ class IdRowsState extends State<IdRows> {
     _byPress = false;
     final came = _focus.hasPrimaryFocus && !pressed && _ids.isNotEmpty;
     if (came) {
-      _cursor ??= _firstInView() ?? _ids.first;
+      _cursor ??= _chosen ?? _firstInView() ?? _ids.first;
       _cursorIndex();
     }
     _marks.tell();
     if (came) _bringIn();
+  }
+
+  String? get _chosen => byArrows(context) && _places[widget.chosen] != null
+      ? widget.chosen
+      : null;
+
+  /// Whether [node] is that of rows one of which is chosen.
+  static bool isAtChosen(FocusNode node) {
+    final rows = node.context?.findAncestorStateOfType<IdRowsState>();
+    return rows?._focus == node && rows?._chosen != null;
   }
 
   /// The first row that is whole in view, or with none the one that covers it; null where none is laid out.

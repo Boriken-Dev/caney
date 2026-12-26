@@ -56,6 +56,16 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
   of a keyboard, begins to type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is
   closed the field is as it was. A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed. In a browser the page's own field has
   the focus as soon as the app's has it, and whether a keyboard comes is the browser's.
+- With `Steering.arrows` the parts of a `ShellFrame` are left at their edges. The first arrow, while nothing has the focus, comes to the section: to the row that is chosen (`ItemTable.current`,
+  `ItemTree.selected`), else to the first thing in it. The arrow to a line's end goes from the rail into the section, where it was left, and in a `ListDetail` from the list to the detail beside it;
+  the one to its start goes back to the row, then to what of the rail is beside it. Up from a section comes to what is over it. A held arrow stays within its part, and where nothing lies that way
+  the focus stays. A divider takes no focus, so a size stays as it is there. Under a drawer, a sheet, a menu or a dialog nothing is come to; a section with nothing in it to press sends the first
+  arrow to the rail.
+- With `Steering.arrows` text is scrolled by arrows, a third of what is seen at a time: around what has the focus where nothing more lies that way, or only far off; beside it where the text has nothing
+  in it to press; and in a section of text alone, which takes the focus itself. A `PageView` is not turned.
+- With `Steering.arrows` left and right move a `Slider`, and up and down go on past it. What is disabled takes no focus.
+- Known limits with `Steering.arrows`: in an `Autocomplete` with its options open and in a `DropdownMenu` on a desktop system, up and down are the options', and it is Enter that chooses, not `select`. A field
+  the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
 - On Android the system draws a frame of its own around the whole Flutter view at the first key. `<item name="android:defaultFocusHighlightEnabled">false</item>` in `NormalTheme`
   (`values/styles.xml` and `values-night/styles.xml`) takes it away; `caney create` writes it.
 - `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.

@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../../windows.dart';
+import 'arrow_keys.dart';
 import 'breakpoints.dart';
+import 'edges.dart';
 import 'frame_drawer.dart';
 import 'frame_panels.dart';
 import 'frame_phone_bar.dart';
@@ -255,7 +257,8 @@ class ShellFrame extends StatefulWidget {
 /// A panel: the section that gives it, or null for the frame's own, and its slot.
 typedef _PanelId = ({String? section, PanelSlot slot});
 
-class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
+class _ShellFrameState extends State<ShellFrame>
+    implements ShellFrameControl, ArrowFrame {
   final _scaffold = GlobalKey<ScaffoldState>();
   final _navigator = GlobalKey<NavigatorState>();
   final _mainKey = GlobalKey(debugLabel: 'main');
@@ -270,6 +273,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
   final _viewKeys = <_PanelId, GlobalKey>{};
   // Takes the focus nothing else has at start, so that shortcuts bound above the frame work at once.
   final _rootNode = FocusNode(debugLabel: 'frame', skipTraversal: true);
+  final _railKey = GlobalKey(debugLabel: 'rail');
   late final _routes = FocusingRoutes(_routesChanged);
   // Tells what is drawn elsewhere (a panel's window, a sheet, a dialog) that the frame was built again.
   final _changes = ValueNotifier(0);
@@ -307,6 +311,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     widget.controller?._frame = this;
     _noteOpen();
     widget.layout.addListener(_layoutChanged);
+    FocusManager.instance.addListener(_focusMoved);
     // Every Navigator autofocuses its own node, so the frame's would hold the focus at start and the
     // first Tab would land in the main view. Autofocus is applied in a microtask after the frame.
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -382,6 +387,8 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     }
     _ownNotices?.dispose();
     _changes.dispose();
+    _keys?.frames.remove(this);
+    FocusManager.instance.removeListener(_focusMoved);
     _rootNode.dispose();
     super.dispose();
   }
@@ -884,6 +891,134 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
     });
   }
 
+  // Arrows: into the section, and out of its scope to what is around it.
+
+  ArrowKeysState? _keys;
+
+  /// What had the focus last in each section, where arrows are all there is.
+  final _lastIn = <String, WeakReference<FocusNode>>{};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final keys = ArrowKeys.of(context);
+    if (keys == _keys) return;
+    _keys?.frames.remove(this);
+    _keys = keys;
+    keys?.frames.add(this);
+  }
+
+  Iterable<FocusNode> _under(GlobalKey key) {
+    final part = key.currentContext;
+    return _rootNode.traversalDescendants.where(
+      (node) => part != null && _isBelow(node.context, part),
+    );
+  }
+
+  static bool _isBelow(BuildContext? context, BuildContext above) {
+    var below = false;
+    context?.visitAncestorElements((each) {
+      below = identical(each, above);
+      return !below;
+    });
+    return below;
+  }
+
+  void _focusMoved() {
+    final node = FocusManager.instance.primaryFocus;
+    final work = _workKey.currentContext;
+    if (section case final shown? when node != null && work != null) {
+      if (node is! FocusScopeNode && _isBelow(node.context, work)) {
+        _lastIn[shown] = WeakReference(node);
+      }
+    }
+  }
+
+  bool get _covered => _drawerOpen || _overlaid.isNotEmpty;
+
+  @override
+  bool begins(FocusNode from) =>
+      (from == _rootNode ||
+          from is FocusScopeNode && _rootNode.ancestors.contains(from)) &&
+      (_covered ? _enterOver() : _enter() || lost());
+
+  @override
+  bool lost() {
+    if (_covered) return _enterOver();
+    final entry =
+        entryOf(_under(_railKey)) ?? entryOf(_rootNode.traversalDescendants);
+    entry?.requestFocus();
+    return entry != null;
+  }
+
+  static bool _isInDrawer(FocusNode node) {
+    final drawer = node.context?.findAncestorWidgetOfExactType<FrameDrawer>();
+    return drawer != null;
+  }
+
+  /// Into the drawer, or the panel that lies over the others.
+  bool _enterOver() {
+    final entry = entryOf(
+      _drawerOpen
+          ? _rootNode.traversalDescendants.where(_isInDrawer)
+          : _under(_viewKeys[_idOf(_overlaid.last)]!),
+    );
+    entry?.requestFocus();
+    return entry != null;
+  }
+
+  /// Into the section: where it was left, else what is in front in the main view, else what is beside that. Text alone takes the focus where
+  /// it can be scrolled.
+  bool _enter() {
+    final scope = _front;
+    final entry =
+        entryOf(_under(_workKey), last: _lastIn[section]?.target, only: true) ??
+        entryOf(scope?.traversalDescendants ?? const []) ??
+        entryOf(_under(_mainKey)) ??
+        entryOf(_under(_workKey)) ??
+        (scope != null && ArrowKeysState.scrolls(scope.context!)
+            ? scope
+            : null);
+    entry?.requestFocus();
+    return entry != null;
+  }
+
+  /// The innermost scope of the main view that had the focus last: a sheet over the section, a detail over its list.
+  FocusScopeNode? get _front {
+    FocusScopeNode? front;
+    for (final node in _rootNode.descendants) {
+      if (node is! FocusScopeNode || node.context == null) continue;
+      final route = ModalRoute.of(node.context!);
+      if (route?.navigator != _navigator.currentState || !route!.isCurrent) {
+        continue;
+      }
+      // What is around another comes after it.
+      front = node;
+    }
+    for (;;) {
+      final within = front?.focusedChild;
+      if (within is! FocusScopeNode) return front;
+      front = within;
+    }
+  }
+
+  /// Off the rail's end, unless more of the rail lies there.
+  bool _offRail(TraversalDirection direction) {
+    if (_covered || alongOf(context, direction) != 1) return false;
+    final from = FocusManager.instance.primaryFocus!.rect;
+    final more = _under(_railKey).any((node) {
+      final at = node.rect;
+      final beyond = direction == TraversalDirection.right
+          ? at.left >= from.right
+          : at.right <= from.left;
+      return beyond && at.top < from.bottom && at.bottom > from.top;
+    });
+    return !more && _enter();
+  }
+
+  bool _outOf(TraversalDirection direction) =>
+      !_covered && _keys!.goOut(direction, within: _rootNode);
+
   bool _low = false;
 
   /// [byWidth], or the rail the person chose in its place. A low window keeps the narrow one, and the
@@ -912,7 +1047,7 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
 
   Widget _region(double order, Widget child) => FocusTraversalOrder(
     order: NumericFocusOrder(order),
-    child: FocusTraversalGroup(child: child),
+    child: FocusTraversalGroup(child: ArrowEdge(child: child)),
   );
 
   Widget _rail({required bool labelled}) => SectionRail(
@@ -1125,7 +1260,10 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
                         _measureLater();
                         return false;
                       },
-                      child: _scaffoldFor(context),
+                      child: ArrowEdge(
+                        after: _outOf,
+                        child: _scaffoldFor(context),
+                      ),
                     ),
                   ),
                 ),
@@ -1342,7 +1480,11 @@ class _ShellFrameState extends State<ShellFrame> implements ShellFrameControl {
                 SafeArea(
                   left: false,
                   right: false,
-                  child: _rail(labelled: form == ShellForm.labelledRail),
+                  child: ArrowEdge(
+                    key: _railKey,
+                    before: _offRail,
+                    child: _rail(labelled: form == ShellForm.labelledRail),
+                  ),
                 ),
               ),
               VerticalDivider(width: 1, thickness: 1, color: tokens.border),

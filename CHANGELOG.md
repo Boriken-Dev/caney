@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ItemTable` and `ItemTree`: a remote's OK (`select`) and a pad's A press a row, as Enter does.
 - With `Steering.arrows` an arrow that comes to a text field, the app's own too, opens no keyboard on the screen and goes on; OK begins to type.
 - `CommandPalette`: a remote's OK runs what is chosen.
+- With `Steering.arrows` the arrows leave a part of `ShellFrame` and of `ListDetail` at its edge, and come back to where it was left; the first one comes to the section's chosen row. Dividers take no focus.
+- With `Steering.arrows` text with nothing in it to press is scrolled by the arrows, and a `Slider` can be left with up and down.
 - `create`: on Android the system draws no green frame of its own around the whole app when a key is pressed. In an app that is there already the line goes into its theme by hand (`lib/src/shell/AGENTS.md`).
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
