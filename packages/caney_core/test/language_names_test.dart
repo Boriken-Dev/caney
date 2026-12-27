@@ -75,12 +75,58 @@ void main() {
       },
     );
     final words = AppWords('fr', app: app);
-    for (final code in ['ja', 'jpn', 'ja-JP', 'JPN']) {
+    for (final code in ['ja', 'jpn', 'JPN']) {
       expect(words.nameOfLanguage(code), 'japonais', reason: code);
     }
-    expect(words.nameOfLanguage('zh-TW'), 'chinois');
+    // What the key that answers does not say follows it.
+    expect(words.nameOfLanguage('ja-JP'), 'japonais (JP)');
+    expect(words.nameOfLanguage('zh-TW'), 'chinois (TW)');
+    expect(words.nameOfLanguage('zh-Hant'), 'chinois');
     expect(words.ownNameOfLanguage('jpn'), 'にほんご');
   });
+
+  test(
+    "keeps the table's name for a region or a script over a shorter key",
+    () {
+      const app = WordPack(
+        strings: {
+          'en': {
+            'language.pt': 'Portuguese (ours)',
+            'language.es': 'Spanish (ours)',
+            'language.zh': 'Chinese (ours)',
+          },
+        },
+      );
+      final words = AppWords('en', app: app);
+      for (final code in [
+        'pt-BR',
+        'pt_PT',
+        'es-419',
+        'zh-Hant',
+        'zh-Hans',
+        'zh-TW',
+        'zh-Hant-HK',
+      ]) {
+        expect(
+          words.nameOfLanguage(code),
+          languageName(code, inLanguage: 'en'),
+          reason: code,
+        );
+      }
+      expect(words.nameOfLanguage('por'), 'Portuguese (ours)');
+      expect(words.nameOfLanguage('es-PR'), 'Spanish (ours) (PR)');
+      // A key of the whole code is the pack's own word for it.
+      const exact = WordPack(
+        strings: {
+          'en': {'language.pt-BR': 'Brazilian (ours)'},
+        },
+      );
+      expect(
+        AppWords('en', app: exact).nameOfLanguage('pt_br'),
+        'Brazilian (ours)',
+      );
+    },
+  );
 
   test('carries the notice the names ask for', () {
     final licence = File('LICENSE').readAsStringSync();

@@ -48,15 +48,18 @@ String languageName(String code, {String? inLanguage}) {
 /// The names with what a program's packs add or replace.
 extension LanguageNames on AppWords {
   /// The language of [code] as the person reads it: the packs' `language.<code>`, else [languageName]. A pack's key is
-  /// found by the code as written, by its usual name (`jpn` is `ja`) and by that with less after it (`ja-JP`).
+  /// found by the code as written, by its usual name (`jpn` is `ja`) and by that with less after it: the table's own
+  /// name for a region or a script goes first, and what the key does not say follows in parentheses.
   String nameOfLanguage(String code) {
     final (first, rest) = _parts(code);
-    for (final tag in {
-      languageTag(code),
-      for (var length = rest.length; length >= 0; length--)
-        [first, ...rest.take(length)].join('-'),
-    }) {
-      if (maybe('language.$tag') case final name?) return name;
+    if (maybe('language.${languageTag(code)}') case final name?) return name;
+    for (var length = rest.length; length >= 0; length--) {
+      final tag = [first, ...rest.take(length)].join('-');
+      if (maybe('language.$tag') case final name?) {
+        if (length == rest.length) return name;
+        return '$name (${rest.skip(length).join('-')})';
+      }
+      if (length > 0 && languageRows.containsKey(tag)) break;
     }
     return languageName(code, inLanguage: language);
   }

@@ -128,9 +128,10 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
     }.toList()..sort(),
   );
 
-  String get _fallback =>
-      _pack?.defaultLanguage ??
-      (languages.contains('en') ? 'en' : languages.first);
+  String get _fallback => switch (_pack?.defaultLanguage) {
+    final language? => languageTag(language),
+    null => languages.contains('en') ? 'en' : languages.first,
+  };
 
   /// The one of [languages] that [tag] falls back to, else one written in the script it reads; or null.
   String? offered(String tag) {

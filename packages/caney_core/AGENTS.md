@@ -83,13 +83,15 @@ final class AppBrand {
 ```dart
 String languageName(String code, {String? inLanguage});   // inLanguage null: the language's own name
 extension LanguageNames on AppWords {
-  String nameOfLanguage(String code);      // the packs' `language.<code>` first (`jpn` and `ja-JP` find `language.ja`), then languageName
+  String nameOfLanguage(String code);      // the packs' `language.<code>` first (`jpn` finds `language.ja`), then languageName
   String ownNameOfLanguage(String code);   // the `language.name` of a pack's text in that language first, then languageName
 }
 ```
 
 - `code`: ISO 639-1, both forms of 639-2 (`fre`, `fra`), the usual of 639-3 (`cmn`, `yue`), BCP 47 (`pt-BR`, `zh-Hant`, `zh-TW`
   as `zh-Hant`). A region with no name of its own is shown after the language: `Spanish (PR)`. An unknown code is itself.
+- A pack's shorter key answers for a longer code only where the table has no name of its own for more of it, and what the key does
+  not say follows: with `language.pt`, `pt-BR` is still `Brazilian Portuguese`; with `language.ja`, `ja-JP` is `japonais (JP)`.
 - `inLanguage` is English or Spanish; another reads the English names, unless a pack gives `language.<code>`. A language CLDR has
   no own name for reads its English one.
 - The table is Dart text, about 16 KB of minified JavaScript (7.4 KB gzipped); only a program that calls these carries it.

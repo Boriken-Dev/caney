@@ -193,6 +193,34 @@ void main() {
     ));
   });
 
+  testWidgets("gives Flutter's own words the base language however it is "
+      'written', (tester) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('de')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final appearance = Appearance(
+      looks: _looks,
+      words: const WordPack(
+        defaultLanguage: 'pt_BR',
+        strings: {
+          'pt_BR': {'app.title': 'Notas'},
+        },
+      ),
+    );
+    addTearDown(appearance.dispose);
+    expect(appearance.language, 'pt-BR');
+    late Locale locale;
+    await tester.pumpWidget(
+      AppearanceBuilder(
+        appearance: appearance,
+        builder: (context, look) {
+          locale = look.locale;
+          return const SizedBox();
+        },
+      ),
+    );
+    expect(locale, const Locale('pt', 'BR'));
+  });
+
   testWidgets('uses a pack however its languages are written', (tester) async {
     final appearance = Appearance(
       looks: _looks,
