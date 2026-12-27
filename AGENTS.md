@@ -48,6 +48,7 @@ for a program without Flutter.
 | `terminal.dart`, not in `caney.dart` | `TerminalScreen`, `TerminalScreenView`, `TerminalLook`: a terminal, its keys, its clipboard and what a program may not do | `lib/src/terminal/AGENTS.md` |
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
 | `testing.dart` | for an app's own tests: `TestDesktopFiles`, `TestTray`, `TestOneApp`, `TestKeepAwake`, `TestNowPlaying`, `addressRouteInformationProvider`, `checkContrast`, `walkWithArrows` (`lib/src/shell/ARROWS.md`) | with the part each is for |
+| `package:caney_player/`, a package of its own | `AppPlayer`: one video and sound player over the ways to get an item, its picture in any window; on the web only so far | `packages/caney_player/AGENTS.md` |
 
 Every widget with the code that makes it, and pictures of them: `tool/gallery/AGENTS.md`.
 

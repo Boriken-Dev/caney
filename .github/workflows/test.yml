@@ -44,6 +44,12 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --fatal-infos
       - run: flutter test
+      - name: Analyze and test the player's package
+        working-directory: packages/caney_player
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
       - name: Make a new app, analyze and test it
         run: flutter test --run-skipped test/create_app_test.dart
       - name: Analyze the gallery and draw its pictures
@@ -79,6 +85,13 @@ jobs:
         run: |
           flutter pub get
           flutter test --platform chrome test/*_web_test.dart
+      - name: The player's engines against media, in Chrome
+        working-directory: packages/caney_player
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          flutter pub get
+          dart tool/browser_tests.dart -- flutter test --platform chrome test/browser_engine_web_test.dart
       - name: Build the page
         working-directory: tool/browser_test/app
         run: |

@@ -1,0 +1,563 @@
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import 'package:caney/playback.dart';
+import 'package:web/web.dart' as web;
+
+import '../engine.dart';
+import '../subtitle_text.dart';
+import '../values.dart';
+import 'dash_source.dart';
+import 'element_source.dart';
+import 'hls_source.dart';
+import 'platform_web.dart';
+import 'scripts.dart';
+import 'source.dart';
+
+/// The browser's element, fed by itself, by hls.js or by dash.js.
+final class BrowserEngine implements PlayerEngine {
+  BrowserEngine({
+    this.aheadToRise = const Duration(seconds: 10),
+    this.scriptAddress,
+  }) {
+    video
+      ..preload = 'auto'
+      ..playsInline = true;
+  }
+
+  final Duration aheadToRise;
+
+  /// Where the scripts are fetched, when not from the app's assets.
+  final String Function(PlayerScript)? scriptAddress;
+
+  final web.HTMLVideoElement video =
+      web.document.createElement('video') as web.HTMLVideoElement;
+
+  BrowserSession? _session;
+
+  @override
+  late final PlayerPicture picture = ElementPicture(video);
+
+  @override
+  PictureResume? get resume =>
+      (restart) async => _session?.reload(restart.at, restart.playing);
+
+  @override
+  Future<Plays> plays(Packaging packaging, String? codecs) =>
+      platformPlays(packaging, codecs);
+
+  @override
+  PackagingUse use(Packaging packaging) => platformUse(packaging);
+
+  /// An element sends no header. The libraries ask for each request and send them to the way's origin alone, but a browser
+  /// follows a redirect by itself and takes every header except `Authorization` along.
+  @override
+  HeaderReach headerReach(PlayerWay way) => switch (way.packaging) {
+    Packaging.file || Packaging.stream => HeaderReach.never,
+    Packaging.hls || Packaging.dash =>
+      onlyAuthorization(way.headers)
+          ? HeaderReach.atOrigin
+          : HeaderReach.everywhere,
+  };
+
+  @override
+  void open(EngineRequest request, EngineReports reports) {
+    close();
+    final session = _session = BrowserSession(this, request, reports);
+    session.start();
+  }
+
+  @override
+  void play() => _session?.play();
+  @override
+  void pause() => _session?.pause();
+  @override
+  void seek(Duration to) => _session?.seek(to);
+
+  @override
+  void setSpeed(double speed) {
+    video
+      ..defaultPlaybackRate = _taken(speed)
+      ..playbackRate = _taken(speed);
+  }
+
+  @override
+  void setVolume(double volume) => video.volume = volume;
+
+  @override
+  void choose(PlayerTrack track) => _session?.choose(track);
+  @override
+  void withoutSubtitles() => _session?.withoutSubtitles();
+  @override
+  void hold(String? sizeId) => _session?.hold(sizeId);
+  @override
+  void hear() => _session?.hear();
+
+  @override
+  Future<Map<PlayerDetail, String>> details() async =>
+      _session?.details() ?? const {};
+
+  @override
+  Future<String?> readText(
+    Uri address, {
+    required Map<String, String> headers,
+  }) async {
+    try {
+      final response = await web.window
+          .fetch(
+            address.toString().toJS,
+            web.RequestInit(
+              headers: headers.jsify()! as web.HeadersInit,
+              // A browser strips Authorization alone, and shows a page no redirect to judge: with another header, none.
+              redirect: onlyAuthorization(headers) ? 'follow' : 'error',
+            ),
+          )
+          .toDart;
+      if (!response.ok) return null;
+      return (await response.text().toDart).toDart;
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  void close() {
+    final session = _session;
+    _session = null;
+    session?.end();
+  }
+
+  @override
+  void dispose() => close();
+}
+
+/// The words of a TTML cue of dash.js, which has a tree and no text: a line for each paragraph and break.
+List<String> _treeLines(JSObject tree) {
+  final words = StringBuffer();
+  void walk(JSObject node) {
+    final kind = (node['kind'] as JSString?)?.toDart;
+    if (kind == 'br') words.write('\n');
+    final inside = node['contents'];
+    if (inside != null) {
+      (inside as JSArray<JSObject>).toDart.forEach(walk);
+    } else {
+      words.write((node['text'] as JSString?)?.toDart ?? '');
+    }
+    if (kind == 'p') words.write('\n');
+  }
+
+  walk(tree);
+  return [
+    for (final line in words.toString().split('\n'))
+      if (line.trim().isNotEmpty) line.trim(),
+  ];
+}
+
+/// [speed] held to what every browser takes: outside it an element throws.
+double _taken(double speed) => speed.clamp(0.0625, 16).toDouble();
+
+/// Whether a browser keeps every one of [headers] from following a redirect to another origin.
+bool onlyAuthorization(Map<String, String> headers) =>
+    headers.keys.every((name) => name.toLowerCase() == 'authorization');
+
+/// One way open in the element: what is common to the three sources.
+final class BrowserSession {
+  BrowserSession(this.engine, this.request, this.reports)
+    : wantPaused = request.paused,
+      startAt = request.start,
+      sound = request.sound,
+      subtitles = request.subtitles;
+
+  final BrowserEngine engine;
+  final EngineRequest request;
+  final EngineReports reports;
+
+  bool wantPaused;
+  Duration? startAt;
+
+  /// What is to be heard, read and held, as last chosen: a way loaded again takes it.
+  TrackChoice? sound, subtitles;
+  String? heldSize;
+
+  bool shown = false;
+  bool ended = false;
+  bool silenced = false;
+  bool _waiting = false;
+  Source? source;
+  Timer? _tick;
+
+  /// Text tracks a script left in the element for an earlier way: an element lets none of them go.
+  final left = <web.TextTrack>{};
+
+  /// Loading again, until the element stands at [startAt]: what it says till then is of no place in the item.
+  bool _anew = false;
+  int _elsewhere = 0;
+  EngineFacts _told = const EngineFacts();
+  final _listening = <(web.EventTarget, String, JSFunction)>[];
+  final _cueTracks = <web.TextTrack>{};
+
+  web.HTMLVideoElement get video => engine.video;
+  Duration get aheadToRise => engine.aheadToRise;
+
+  void listen(
+    web.EventTarget target,
+    String type,
+    void Function(web.Event) heard,
+  ) {
+    final listener = ((web.Event event) {
+      if (!ended) heard(event);
+    }).toJS;
+    target.addEventListener(type, listener);
+    _listening.add((target, type, listener));
+  }
+
+  void start() {
+    final present = video.textTracks;
+    for (var i = 0; i < present.length; i++) {
+      left.add(present[i]);
+    }
+    video
+      ..muted = false
+      ..volume = request.volume
+      ..defaultPlaybackRate = _taken(request.speed)
+      ..playbackRate = _taken(request.speed);
+    listen(video, 'playing', (_) {
+      _waiting = false;
+      _ready(playing: true);
+      report();
+    });
+    listen(video, 'waiting', (_) {
+      _waiting = true;
+      report();
+    });
+    for (final type in const [
+      'loadedmetadata',
+      'loadeddata',
+      'canplay',
+      'seeked',
+    ]) {
+      listen(video, type, (_) {
+        if (type != 'loadedmetadata') _waiting = false;
+        _ready(playing: false);
+        report();
+      });
+    }
+    for (final type in const [
+      'pause',
+      'ended',
+      'durationchange',
+      'resize',
+      'ratechange',
+    ]) {
+      listen(video, type, (_) => report());
+    }
+    listen(video, 'error', (_) {
+      if (video.error != null) source?.elementFailed(video.error!);
+    });
+    final tracks = video.textTracks;
+    listen(tracks, 'addtrack', (_) => _textTracks());
+    listen(tracks, 'change', (_) => _textTracks());
+    _textTracks();
+    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _look());
+    source = switch (request.way.packaging) {
+      Packaging.file || Packaging.stream => ElementSource(this),
+      Packaging.hls => HlsSource(this),
+      Packaging.dash => DashSource(this),
+    };
+    unawaited(_attach(source!));
+  }
+
+  Future<void> _attach(Source source) async {
+    try {
+      await source.attach();
+    } on StateError {
+      if (!ended) {
+        fail(
+          PlayerProblem.unreachable,
+          detail: 'the player script did not load',
+        );
+      }
+    } on Object catch (error) {
+      if (!ended) fail(PlayerProblem.broken, detail: '$error');
+    }
+  }
+
+  /// Starts what the person did not ask to be held. A browser that gives a page no sound before a press gets it muted.
+  Future<void> begin() async {
+    if (ended || wantPaused) return;
+    try {
+      await video.play().toDart;
+    } on Object catch (error) {
+      if (ended || !_notAllowed(error)) return;
+      video.muted = true;
+      silenced = true;
+      try {
+        await video.play().toDart;
+      } on Object catch (again) {
+        if (ended || !_notAllowed(again)) return;
+        wantPaused = true;
+        _ready(playing: false);
+      }
+      report();
+    }
+  }
+
+  bool _notAllowed(Object error) => '$error'.contains('NotAllowedError');
+
+  /// Says once that the way shows: playing, or held where it was asked to stand.
+  void _ready({required bool playing}) {
+    if (shown) return;
+    if (!playing) {
+      if (!wantPaused || video.seeking || video.readyState < 2) return;
+      final start = startAt;
+      if (start != null &&
+          !(source?.isLive ?? false) &&
+          (video.currentTime - _held(start)).abs() > 1.5) {
+        return;
+      }
+    }
+    shown = true;
+    reports.position(_now);
+    report();
+    reports.shown();
+  }
+
+  /// [start] in seconds, held within the length where the element knows one.
+  double _held(Duration start) {
+    final at = start.inMicroseconds / 1e6;
+    final length = video.duration;
+    return length.isFinite && at > length ? length : at;
+  }
+
+  /// Whether the element has data where it was asked to stand. One that cannot be moved there is taken where it is after
+  /// two seconds of having data.
+  bool _stands() {
+    if (video.readyState < 2 || video.seeking) return false;
+    final start = startAt;
+    return start == null ||
+        video.currentTime >= _held(start) - 1.5 ||
+        ++_elsewhere > 8;
+  }
+
+  Duration get _now =>
+      Duration(microseconds: (video.currentTime * 1e6).round());
+
+  void _look() {
+    if (ended) return;
+    source?.tick();
+    if (!shown) {
+      _ready(playing: false);
+      return;
+    }
+    if (_anew) {
+      if (!_stands()) {
+        report();
+        return;
+      }
+      _anew = false;
+    }
+    reports.position(_now);
+    reports.buffered(_stretch(video.buffered));
+    reports.seekable(source?.seekable());
+    _lines();
+    report();
+  }
+
+  /// The unbroken stretch around the position.
+  PlayerStretch? _stretch(web.TimeRanges ranges) {
+    final at = video.currentTime;
+    for (var i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) - 0.1 <= at && at <= ranges.end(i) + 0.1) {
+        return PlayerStretch(seconds(ranges.start(i)), seconds(ranges.end(i)));
+      }
+    }
+    return null;
+  }
+
+  /// How much is in hand past the position.
+  double get ahead {
+    final around = _stretch(video.buffered);
+    return around == null
+        ? 0
+        : around.to.inMicroseconds / 1e6 - video.currentTime;
+  }
+
+  void report() {
+    final source = this.source;
+    if (ended || source == null) return;
+    // While loading again the new source knows nothing yet: what was told stays, but for whether it is to play.
+    final phase = _anew
+        ? (wantPaused ? StreamPhase.paused : StreamPhase.waiting)
+        : video.ended
+        ? StreamPhase.ended
+        : video.paused
+        ? StreamPhase.paused
+        : _waiting
+        ? StreamPhase.waiting
+        : StreamPhase.playing;
+    _told = EngineFacts(
+      phase: phase,
+      length: _anew ? _told.length : source.length,
+      isLive: _anew ? _told.isLive : source.isLive,
+      silenced: silenced,
+      tracks: _anew ? _told.tracks : source.tracks(),
+      sizes: _anew ? _told.sizes : source.sizes(),
+      size: _anew ? _told.size : source.size(),
+      held: _anew ? _told.held : source.held,
+      bitsPerSecond: _anew ? _told.bitsPerSecond : source.bitsPerSecond,
+    );
+    reports.facts(_told);
+    if (!_anew) reports.seekable(source.seekable());
+  }
+
+  void fail(PlayerProblem problem, {int? status, String detail = ''}) {
+    if (!ended) reports.failed(problem, status: status, detail: detail);
+  }
+
+  /// Every text track is kept unshown, and the cues of those in use are the lines.
+  void _textTracks() {
+    final tracks = video.textTracks;
+    for (var i = 0; i < tracks.length; i++) {
+      final track = tracks[i];
+      if (track.kind != 'subtitles' && track.kind != 'captions') continue;
+      if (track.mode == 'showing') track.mode = 'hidden';
+      if (_cueTracks.add(track)) listen(track, 'cuechange', (_) => _lines());
+    }
+    _lines();
+  }
+
+  void _lines() {
+    final lines = <String>[];
+    for (final track in _cueTracks) {
+      if (!(source?.reads(track) ?? false)) continue;
+      final cues = track.activeCues;
+      if (cues == null) continue;
+      for (var i = 0; i < cues.length; i++) {
+        final cue = (cues as JSObject).getProperty<JSObject>(i.toJS);
+        final text = (cue['text'] as JSString?)?.toDart ?? '';
+        final tree = cue['isd'];
+        lines.addAll(
+          text.isEmpty && tree != null
+              ? _treeLines(tree as JSObject)
+              : plainLines(text),
+        );
+      }
+    }
+    reports.subtitles(lines);
+  }
+
+  void play() {
+    wantPaused = false;
+    // Paused for longer than a live item is kept: go on at the oldest there is.
+    final kept = source?.seekable();
+    if ((source?.isLive ?? false) &&
+        kept != null &&
+        video.currentTime < kept.from.inMicroseconds / 1e6) {
+      video.currentTime = kept.from.inMicroseconds / 1e6 + 0.5;
+    }
+    unawaited(begin());
+  }
+
+  void pause() {
+    wantPaused = true;
+    video.pause();
+    _ready(playing: false);
+  }
+
+  void seek(Duration to) {
+    if (_anew) {
+      startAt = to;
+      _elsewhere = 0;
+    }
+    video.currentTime = to.inMicroseconds / 1e6;
+  }
+
+  void choose(PlayerTrack track) {
+    final chosen = TrackChoice.at(int.parse(track.id.substring(1)));
+    if (track.kind == TrackKind.sound) {
+      sound = chosen;
+    } else {
+      subtitles = chosen;
+    }
+    source?.choose(track);
+    report();
+  }
+
+  void withoutSubtitles() {
+    subtitles = null;
+    source?.withoutSubtitles();
+    _lines();
+    report();
+  }
+
+  void hold(String? sizeId) {
+    heldSize = sizeId;
+    source?.hold(sizeId);
+    report();
+  }
+
+  /// Inside the person's press: nothing is awaited before the element is told.
+  void hear() {
+    video.muted = false;
+    silenced = false;
+    if (video.paused && !wantPaused) unawaited(begin());
+    report();
+  }
+
+  /// The browser dropped what the element had loaded (it moved to another window): the way again from [at].
+  void reload(Duration at, bool playing) {
+    final old = source;
+    if (ended || old == null) return;
+    wantPaused = !playing;
+    // Before anything showed, and while loading again already, the element's place is not the item's.
+    if (shown && !_anew) startAt = old.isLive ? null : at;
+    _anew = shown;
+    _elsewhere = 0;
+    source = old.anew();
+    old.destroy();
+    unawaited(_attach(source!));
+  }
+
+  Map<PlayerDetail, String> details() {
+    final quality = video.getVideoPlaybackQuality();
+    return {
+      if (video.videoWidth > 0)
+        PlayerDetail.pictureSize: '${video.videoWidth}x${video.videoHeight}',
+      if (video.videoWidth > 0)
+        PlayerDetail.droppedFrames: '${quality.droppedVideoFrames}',
+      ...?source?.details(),
+    };
+  }
+
+  void end() {
+    if (ended) return;
+    ended = true;
+    _tick?.cancel();
+    for (final (target, type, listener) in _listening) {
+      target.removeEventListener(type, listener);
+    }
+    _listening.clear();
+    source?.destroy();
+    source = null;
+    final tracks = video.textTracks;
+    for (var i = 0; i < tracks.length; i++) {
+      final track = tracks[i];
+      // Cues can be reached only in a track that is not disabled, and an element keeps the tracks a script added.
+      track.mode = 'hidden';
+      final cues = track.cues;
+      for (var j = (cues?.length ?? 0) - 1; j >= 0; j--) {
+        track.removeCue(
+          (cues! as JSObject).getProperty<web.TextTrackCue>(j.toJS),
+        );
+      }
+      track.mode = 'disabled';
+    }
+    video
+      ..pause()
+      ..removeAttribute('src')
+      ..load();
+  }
+}
+
+Duration seconds(num value) => Duration(microseconds: (value * 1e6).round());
