@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import '../appearance/colors.dart' show readingOn;
 import 'menu_back.dart';
 import 'reach.dart';
 import 'shell_look.dart';
@@ -110,8 +109,12 @@ class SegmentedChoice<T> extends StatelessWidget {
       ? VisualDensity(horizontal: -2, vertical: -2 - compactnessOf(context))
       : null;
 
-  static Color _onFocus(LookTokens look) =>
-      look.focus == look.accent ? look.onAccent : readingOn(look.focus);
+  // Black or white, whichever reads on a focus colour of the look's own: they are even at a luminance of 0.179.
+  static Color _onFocus(LookTokens look) => look.focus == look.accent
+      ? look.onAccent
+      : look.focus.computeLuminance() > 0.179
+      ? const Color(0xFF000000)
+      : const Color(0xFFFFFFFF);
 
   Widget _segments(BuildContext context) {
     final look = ShellLook.of(context);
