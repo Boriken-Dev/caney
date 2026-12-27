@@ -3,12 +3,13 @@ import 'package:flutter/foundation.dart';
 import 'now_playing_io.dart'
     if (dart.library.js_interop) 'now_playing_web.dart';
 
-/// What the system shows of what plays, and its keys: a browser's media session. There is one per page, and the last [show] wins.
+/// What the system shows of what plays, and its keys: a browser's media session, or Android's. There is one per page or app, and
+/// the last [show] wins.
 ///
-/// Off the web [available] is false and every call does nothing. With a `PictureHost` whose element moves to a window of the app,
+/// Elsewhere [available] is false and every call does nothing. With a `PictureHost` whose element moves to a window of the app,
 /// what is shown goes to that window's session and comes back with the element; a `PictureHost` is not needed.
 abstract final class NowPlaying {
-  /// Whether there is a media session to show on: a browser that has one.
+  /// Whether there is a media session to show on: a browser that has one, or Android.
   static bool get available => mediaAvailable;
 
   /// Shows [info] and offers [keys], in place of what was shown: a key [keys] does not give is not offered any more. The position
@@ -56,7 +57,7 @@ final class PlayingInfo {
 /// A picture of what plays: an address, or bytes.
 final class PlayingPicture {
   /// The picture at [at], which the browser fetches by itself: with the page's cookies and no other sign-in. One that needs a key
-  /// or a header is given as [PlayingPicture.bytes].
+  /// or a header is given as [PlayingPicture.bytes]. Android shows none of an address: other apps could read it.
   const PlayingPicture.address(Uri this.at) : bytes = null, type = null;
 
   /// The picture in [bytes], a file of the media [type] (`image/png`). caney makes the address the browser reads it at and frees it

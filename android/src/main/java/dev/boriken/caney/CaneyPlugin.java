@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel;
 public final class CaneyPlugin
     implements FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
   private MethodChannel channel;
+  private CaneyPlaying playing;
   private Activity activity;
   private boolean held;
 
@@ -30,11 +31,13 @@ public final class CaneyPlugin
   public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
     channel = new MethodChannel(binding.getBinaryMessenger(), "caney/awake");
     channel.setMethodCallHandler(this);
+    playing = new CaneyPlaying(binding.getApplicationContext(), binding.getBinaryMessenger());
   }
 
   @Override
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
     channel.setMethodCallHandler(null);
+    playing.dispose();
   }
 
   @Override
@@ -66,12 +69,14 @@ public final class CaneyPlugin
 
   private void attach(ActivityPluginBinding binding) {
     activity = binding.getActivity();
+    playing.attach(activity);
     apply(held);
     if (held) tell();
   }
 
   private void detach() {
     apply(false);
+    playing.attach(null);
     activity = null;
     if (held) tell();
   }

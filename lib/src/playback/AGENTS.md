@@ -120,12 +120,12 @@ enum PictureMove { continuous, restarts }
 
 ## NowPlaying
 
-What the system shows of what plays, and its keys: the browser's media session (`navigator.mediaSession`). There is one per page and the
-last `show` wins. It needs no `PictureHost`.
+What the system shows of what plays, and its keys: the browser's media session (`navigator.mediaSession`) or Android's (`MediaSession`).
+There is one per page or app, and the last `show` wins. It needs no `PictureHost`.
 
 ```dart
 abstract final class NowPlaying {
-  static bool get available;                   // a browser with a media session; false off the web
+  static bool get available;                   // a browser with a media session, or Android
   static void show(PlayingInfo info, PlayingKeys keys);
   static void position({required Duration at, required Duration? length, double rate = 1, required bool playing});
   static void clear();                         // words, pictures, keys, state and position
@@ -144,7 +144,7 @@ final class PlayingKeys {
 }
 ```
 
-- **Off the web** every call does nothing.
+- **On the desktops and iOS** every call does nothing.
 - **Keys.** A null one has no handler: the system shows no button for it, and a `show` without it takes off the one there was. A browser may
   still pause and play a media element by itself where the app gives no `play` or `pause`. `skip` gets `-skipBack` or `skipForward`; the
   offset the browser asks for is not used. An action a browser does not know is left out. A live stream has no `seek`, no `skip` and a null
@@ -158,6 +158,16 @@ final class PlayingKeys {
   ticket gives bytes. For bytes caney makes a `blob:` address, keeps it while the same list is shown again, and revokes it when another takes its
   place and at `clear` (a changed picture is another list). A picture whose address the browser refuses is left out, the others kept.
   An address may carry a ticket: caney puts it in no message and no `toString`.
+- **On Android** the session is there from the first call to `clear`. A headset, the television's own panel and an assistant press its keys;
+  `next` and `previous` may well be the channels. A media key pressed while the app is in front comes to it as a key of Flutter's first, and
+  to the session only where nothing in the app took it; pressed while the app is behind, Android gives it to the session of the app that played
+  a sound last, so an app that has played none gets none. Of the pictures the largest of `bytes` that this Android reads is shown,
+  512 pixels at most and no SVG; one at an address is not: other apps can read what a session shows, a ticket in an address too. Say `position` before the keys are looked for:
+  a session that never said it plays gets none. No notification is made, which a telephone needs to show its own player, and nothing plays on
+  in the background by this. While something is shown and the app is in front, the volume keys change the session's volume, which is the music's,
+  whatever `setVolumeControlStream` says. An app that gives its window a media controller of its own keeps it, and has the keys there. With a
+  `next`, Android hears two quick presses of play/pause as `next`, and one press a moment later than it was made.
+- **Nothing shown.** Where `show` was not called, or `clear` was, a `position` is kept for the next `show` and tells the system nothing.
 - **With a `PictureHost`.** The session belongs to the window whose element plays. Where the element moves to a window of the app (Firefox,
   and a source Chrome or Edge cannot capture) the words, keys, state and position go to that window's session and come back with the element,
   the position counted on to the moment of the move. Where the element stays in the page and the window shows a copy (Chrome, Edge) they stay
