@@ -53,6 +53,8 @@ enum PictureMove { continuous, restarts }
     do not land on it). A gesture detector around the surface gets every tap on the picture, and those in the bars beside it only with
     `behavior: HitTestBehavior.opaque`, as with a texture. True, the widget gets the pointer and can have the focus.
   - **`dispose`** takes the widget out of the tree; every surface shows its placeholder.
+  - **On Android make it with `initSurfaceAndroidView`** where the player draws on a `SurfaceView`: with `initAndroidView` one of two televisions
+    showed nothing (an NVIDIA Shield, Android 11, Impeller over Vulkan), with nothing in the log and the view drawing on; the other two showed it there.
   - **On Android** (Waydroid, Android 13, a `SurfaceView` in a platform view) the native view was kept in each move above and under a dialog, a
     menu, a clip, a rotation and a trip to the background, with `initAndroidView` (a virtual display for a `SurfaceView`),
     `initSurfaceAndroidView` (hybrid composition) and `initExpensiveAndroidView`. Where the surface left the tree with none built in its

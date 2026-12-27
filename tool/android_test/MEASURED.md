@@ -118,4 +118,13 @@ Steered by `adb shell input keyevent` (`DPAD_*`, `BACK`): not by its own remote,
 | OK on a field, typing with the on-screen keyboard, Back | the keyboard opens at OK alone, and Back closes it first |
 | Back in a menu, a dialog, a detail, at the first page | closes one thing at a time, then leaves the app |
 
+NVIDIA Shield Android TV, Android 11, arm64, 1920x1080, Impeller over Vulkan, the same day and Flutter, the app built for a pointer (`android-arm64`): frame, settings and a dialog drawn; 283 MB (PSS). The
+platform view over a `SurfaceView`:
+
+| `initAndroidView` | `initSurfaceAndroidView` | `initExpensiveAndroidView` |
+| --- | --- | --- |
+| **nothing drawn**, at the start and again after the others; its thread drew on, on a virtual display | drawn | drawn |
+
+On the Google TV Streamer (OpenGL ES) and in Waydroid (Vulkan) the first drew too. Whether it is Vulkan on this device or its Android was not tried.
+
 Not tried: a video decoder, the remote's play and channel keys, a second display.
