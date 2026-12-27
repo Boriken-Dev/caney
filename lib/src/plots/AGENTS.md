@@ -48,7 +48,7 @@ class PlotWordsScope extends InheritedWidget { const PlotWordsScope({required Pl
 - **Position.** A press asks for one, and a drag does where no range is brushed. With `onPosition` null the plot keeps a place of its own for the readout, and `position` is only marked. A new `position` works out and draws no curve again.
 - **Keys.** A grid is one Tab stop: arrows move a cell, Shift ten, Home and End to the ends of the row, with Ctrl (Cmd) of the grid. A series has the position, then the start and the end as Tab stops: Left and Right go to
   the next round step, a hundredth of what is in view or a point where that is more, Shift ten times that, Home and End to the ends. What the keyboard moves is brought into view.
-  With `Steering.arrows` all of this begins with OK and ends with it (`lib/src/shell/AGENTS.md`).
+  With `Steering.arrows` all of this begins with OK and ends with it (`lib/src/shell/ARROWS.md`).
 - **The readout** is a line under the plot with what is at the pointer, else at the keyboard's place (a touch puts it where it presses), else the range. A screen reader is told the pointer's as a live region, the grid's cell as the focused node (on
   a phone with actions for the next and the previous column and row), and the position and the handles as sliders with a value to adjust.
 - **Right to left** text turns the readout's line and nothing of the plot: time and frequency go from left to right in every language. `direction: TextDirection.rtl` turns the columns or the axis, as for a calendar.

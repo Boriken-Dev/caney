@@ -51,37 +51,10 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
 - The app says it once, above its `Navigator`, so that dialogs, sheets and menus have it too: `MaterialApp(builder: (context, child) => ShellReachScope(reach: ..., child: child!))`.
   It decides that it is on a television (on Android the feature `android.software.leanback`); caney does not guess.
   A window's own `builder` runs above that `MaterialApp`: a window needs a scope of its own.
-- With `Steering.arrows` the scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.
-- With `Steering.arrows` every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter
-  of a keyboard, begins to type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is
-  closed the field is as it was. A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed. In a browser the page's own field has
-  the focus as soon as the app's has it, and whether a keyboard comes is the browser's.
-- With `Steering.arrows` a plot, a grid and a terminal rest when the focus comes to them: every arrow goes on, a grid and a position show no readout, and a terminal opens no keyboard on the screen. OK
-  takes hold, and the arrows are its own; OK again lets go, and so does leaving it. In a terminal Enter is the program's, so a remote's `select` or a pad's A lets go, and so does closing the keyboard.
-  A terminal with `autofocus` is held from the start.
-- `walkWithArrows` (`package:caney/testing.dart`) is a test that every control of a screen is reached and left with four arrows:
-  `final walk = await walkWithArrows((key) async { await tester.sendKeyEvent(key); await tester.pumpAndSettle(); });` then `walk.missed` and `walk.traps` are empty. It never presses OK.
-- With `Steering.arrows` the rail of icons alone opens to its labels while the keys are in it, over the section, whose width does not change. One the person folded (`railLabelled` false) stays
-  as it is, and so does one with names under its icons (`railNames`).
-- With `Steering.arrows` the parts of a `ShellFrame` are left at their edges. The first arrow, while nothing has the focus, comes to the section: to the row that is chosen (`ItemTable.current`,
-  `ItemTree.selected`), else to the first thing in it. The arrow to a line's end goes from the rail into the section, where it was left, and in a `ListDetail` from the list to the detail beside it;
-  the one to its start goes back to the row, then to what of the rail is beside it. Up from a section comes to what is over it. A held arrow stays within its part, and where nothing lies that way
-  the focus stays. A divider takes no focus, so a size stays as it is there. Under a drawer, a sheet, a menu or a dialog nothing is come to; a section with nothing in it to press sends the first
-  arrow to the rail.
-- With `Steering.arrows` text is scrolled by arrows, a third of what is seen at a time: around what has the focus where nothing more lies that way, or only far off; beside it where the text has nothing
-  in it to press; and in a section of text alone, which takes the focus itself. A `PageView` is not turned.
-- With `Steering.arrows` left and right move a `Slider`, and up and down go on past it. What is disabled takes no focus.
-- Known limits with `Steering.arrows`: in an `Autocomplete` with its options open and in a `DropdownMenu` on a desktop system, up and down are the options', and it is Enter that chooses, not `select`. A field
-  the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
-- On Android the system draws a frame of its own around the whole Flutter view at the first key. `<item name="android:defaultFocusHighlightEnabled">false</item>` in `NormalTheme`
-  (`values/styles.xml` and `values-night/styles.xml`) takes it away; `caney create` writes it.
+- **With `Steering.arrows`, read [ARROWS.md](ARROWS.md)**: what the arrows and OK do in a field, the frame, rows, sliders, plots and long text, and the known limits.
 - `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.
   `text` multiplies the size the person chose in the system.
 - `ring` is the width of the ring around what has the focus, in every piece. With `Steering.arrows` it is drawn whatever was used last: a remote is all there is.
-- With `Steering.arrows` the rows of `ItemTable` and `ItemTree` reach everything in them without Tab. The arrow to the row's end goes to its controls (a table's checkbox first) and along
-  them, in a tree after it opened the item; the one to its start comes back, in a tree then closes and goes to the parent. Up and down on a control go to the next row. OK (Enter, a remote's
-  `select`, a pad's A) opens or chooses, and selects where a table's rows only select. Where rows have a `menu`, a held OK opens it, and a short one acts as the key comes up. An arrow the rows have no use for (at the first and last row, at a row's start and end) is left
-  unhandled for what is around them; a held one is not, so it stops at the edge.
 
 ## Shell
 

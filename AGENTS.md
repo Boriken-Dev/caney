@@ -22,6 +22,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellReach`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
+| `shell.dart` | with `Steering.arrows`, a remote: what arrows and OK alone do in every piece, and the known limits | `lib/src/shell/ARROWS.md` |
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `CommandPalette`, `ShortcutTable`, `ShortcutSettings`, `EdgeBar`, `ShellNotices` | `lib/src/shell/PIECES.md` |
 | `shell.dart` | `ItemTree`, `TreeRow`, `TreeController` | `lib/src/shell/TREE.md` |
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
@@ -35,7 +36,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `playback.dart` | `PictureHost`, `PictureSurface` | `lib/src/playback/AGENTS.md` |
 | `terminal.dart`, not in `caney.dart` | `TerminalScreen`, `TerminalScreenView`, `TerminalLook`: a terminal, its keys, its clipboard and what a program may not do | `lib/src/terminal/AGENTS.md` |
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
-| `testing.dart` | for an app's own tests: `TestDesktopFiles`, `addressRouteInformationProvider`, `checkContrast`, `walkWithArrows` | with the part each is for |
+| `testing.dart` | for an app's own tests: `TestDesktopFiles`, `addressRouteInformationProvider`, `checkContrast` | with the part each is for |
 
 Every widget with the code that makes it, and pictures of them: `tool/gallery/AGENTS.md`.
 
