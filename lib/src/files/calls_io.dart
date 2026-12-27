@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'desktop_file.dart';
 import 'listen_io.dart';
 import 'rules.dart';
+import 'whole_file.dart';
 import 'win32_dialog_thread.dart';
 import 'win32_dialogs.dart';
 import 'window_file.dart';
@@ -259,7 +260,7 @@ Future<SaveAnswer> saveFileIn(
     final outcome = await dialogs.show(_viewOf(context), SaveAsk(name));
     switch (outcome) {
       case DialogChosen(paths: [final path, ...]):
-        await File(path).writeAsBytes(bytes);
+        await writeWhole(path, bytes);
         return Saved(path: path);
       case DialogChosen() || DialogCancelled():
         return const SaveCancelled();
@@ -275,32 +276,13 @@ Future<SaveAnswer> saveFileIn(
     return const SaveRefused();
   }
   if (location == null) return const SaveCancelled();
-  await File(location.path).writeAsBytes(bytes);
+  await writeWhole(location.path, bytes);
   return Saved(path: location.path);
 }
 
 /// Writes [bytes] to a new file called [name] in [folder] (made when it is not there) and returns its path. A file that is there is
-/// never written over: the new one is `name (2).ext`, `name (3).ext` and so on, taken with an exclusive create so that two saves at
-/// once do not meet in one file.
-Future<String> writeNew(String folder, String name, Uint8List bytes) async {
+/// never written over: the new one is `name (2).ext`, `name (3).ext` and so on.
+Future<String> writeNew(String folder, String name, Uint8List bytes) {
   checkFileName(name);
-  final directory = await Directory(folder).create(recursive: true);
-  final separator = directory.path.endsWith(Platform.pathSeparator)
-      ? ''
-      : Platform.pathSeparator;
-  final dot = name.lastIndexOf('.');
-  final stem = dot > 0 ? name.substring(0, dot) : name;
-  final extension = dot > 0 ? name.substring(dot) : '';
-  for (var number = 1; number < 100000; number++) {
-    final candidate = number == 1 ? name : '$stem ($number)$extension';
-    final path = '${directory.path}$separator$candidate';
-    try {
-      final file = await File(path).create(exclusive: true);
-      await file.writeAsBytes(bytes);
-      return path;
-    } on PathExistsException {
-      continue;
-    }
-  }
-  throw FileSystemException('no free name for the file', '$folder/$name');
+  return writeWholeNew(folder, name, bytes);
 }

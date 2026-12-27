@@ -92,6 +92,10 @@ Future<bool> openLinkWhen(BuildContext context, Future<Uri> address) =>
 ///
 /// A browser downloads it and says neither where it went nor whether it was kept: [Saved.path] is null. On a desktop the person
 /// chooses where, or, with [folder], it is saved there without asking and never over a file that is there (`name (2).txt`).
+/// On Windows, macOS and Linux [bytes] are first written in whole to a file beside the one chosen, which then takes its place: a
+/// failure throws a `FileSystemException` and leaves the old file as it was. A file that has to stay itself (one with hard links,
+/// one that cannot be replaced, on Linux and macOS another user's) is written in place after that, and keeps the new contents
+/// beside it when that fails. What is promised, and where less is: `AGENTS.md` here.
 /// [mimeType] defaults to `application/octet-stream`. Throws an [ArgumentError] when [name] is not a file name alone.
 Future<SaveAnswer> saveFile(
   BuildContext context, {

@@ -425,6 +425,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - On Linux an app that ended in good order (`quitApp`, its main window closed) was at times ended by a signal at the very last, on Wayland, and a crash
   reporter could tell of it. The process now ends before C takes the libraries down; an `atexit` handler of a library does not run.
 - A notice was drawn under what the app draws over a `ShellFrame` (`over`: a picture in full screen, say), and could not be seen or pressed there.
+- On Windows, macOS and Linux `saveFile` wrote straight into the file the person chose: a full disk, a share that went away or an app that ended meanwhile left it cut or empty. The new contents are
+  now first written in whole to a file beside it, which takes its place; the file keeps its rights and attributes (Windows: its streams and creation time too; Linux and macOS: its owner, group, mode,
+  extended attributes and access list), and a link stays a link. A file that has to stay itself (one with hard links, one that cannot be replaced, on Linux and macOS another user's) is written in place
+  after that, and when that write fails the new contents stay beside it, named in the exception. On Windows a replaced file of another account's becomes the saver's, with the same access list. With `folder`, the name is given once all of the file is there. An app that ends waits up to a second for a save that
+  runs. A hidden or system file, which Windows refused to have written, is now saved over. A save needs room for the old file and the new one. What is promised and what is not:
+  `lib/src/files/AGENTS.md`.
 - `TerminalLook.light`: a program's default text on a coloured block was hard to read, on blue 1.6 to 1. Every colour but the two blacks now reads as text and under the default text, which is
   black now.
 - With `Steering.arrows` nothing showed where the focus was in an open `ToolMenu` or `MenuArea`, in the rail as it opened to its labels, and on Flutter's own widgets when Android gave the key no

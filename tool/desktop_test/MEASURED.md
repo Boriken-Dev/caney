@@ -62,6 +62,30 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Not seen: pixels, a Mac with Metal, Apple silicon, a sandboxed app's security scope, Finder's own drag or copy, Safari's or
     another app's drag, the general pasteboard (the checks use their own), a person's hand on the mouse or the keyboard.
 
+## Saving a file
+
+- `test/window_files_save_test.dart`, on real files in a folder of each test's own: Windows 11 (Arm64, NTFS, Flutter 3.51.0-1.0.pre-291) and Linux (Fedora, Arm64, in WSL, Flutter 3.52.0-0.2.pre,
+  as a user with `sudo` and as root). A full disk and a share that goes are a failure put in after some bytes; a ReplaceFileW that fails (with 1175, 1176, 1177, 59 or no code at all), a file beside that
+  Windows does not make, an owner or rights that cannot be given, and a share that is slow or does not answer are stand-ins.
+- Windows, `ReplaceFileW`: the file keeps its attributes, named streams, creation time and access list. It fails with error 32 where another program holds the chosen file without sharing its removal,
+  or holds the new one at all, and with 5 on a read-only file. Saves of one file at once, unordered, were seen to get 1175 and 1177 from it, and one of them then to fail: hence one at a time.
+- Windows, `GetLastError` asked right after a failed call by `dart:ffi` can read 0, under `flutter test` (compiled as it runs): 3 of 800 saves of a file another program held failed for it after
+  `ReplaceFileW`, and 4 of 2,400 saves in a folder where no file can be made after `CreateFileW`, each with no code at all. A compiled (AOT) program gave the code in 150 and 300 calls. So a failed
+  call is known by what it returns, and what is done next by what is on the disk: the same 800 and 2,400 saves then all ended well.
+- A volume without hard links (a FAT12 image mounted in WSL): a new file and a folder save are written in place, a replaced file is replaced, and a name taken meanwhile is passed by or refused.
+- Windows, `File.writeAsBytes`: it refuses a hidden or system file (error 5) and drops a file's named streams; a save writes in place without cutting the file first, which keeps both.
+- Windows: opening a file for writing asks to read its access list too, so a list that cannot be read is a file that cannot be written.
+- Linux, `fs.protected_symlinks` and `fs.protected_regular` at 1: another user's link in a sticky folder all may write refuses to be followed (EACCES), and another's file there to be opened for
+  writing as `dart:io` opens it, so a save of it fails as a write would.
+- Linux and macOS: `FileStat` says a device is not found, so `access` asks whether anything is there. macOS' `copyfile` brings the old file's times, which a save of no bytes then keeps: they are set.
+- Linux, a rename refused after the new file is written, tried by hand with `sudo`: a file mounted on its own (EBUSY) was written in place, with nothing left beside it.
+- Windows, over this computer's own `\\localhost\C$`: a file there, and one a link names by that path, were replaced whole. Dart resolves such a link to a `\\?\UNC\` path.
+- macOS' `copyfile`, read in Apple's source and not run: with `COPYFILE_STAT | COPYFILE_XATTR` it gives no access list of the old file's, and puts an entry of its own on the new one while it works,
+  so the old list is set after it.
+- Not run: macOS with a save that writes a new file for its owner alone, sets the old file's access list, counts names, gives a second name to what it moves, takes a list away to remove a file and flushes the folder
+  (only an earlier save ran there); a real full disk or a share that went, another computer's share, FAT and exFAT on Windows, a Windows file of another owner, encrypted or compressed files, a sandboxed macOS app, a Flatpak, Apple silicon,
+  x86-64 Windows and Linux, the save dialogs of a running app with this write, a power cut.
+
 ## Open, folder and save dialogs on Windows
 
 - **Measured on Windows** 11 (Arm64), a release build of `tool/desktop_test/app` on a desktop that is never shown, with

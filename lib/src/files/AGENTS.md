@@ -114,10 +114,57 @@ final class TestDesktopFiles {
   `type/subtype` or a wildcard (`image/*`, `audio/*`, `video/*`, `text/*`) itself with the extensions caney knows for it. Windows' dialog filters by
   extension alone, so there one media type caney knows no extension for means no filter: a file asked for is never hidden. Without `folder`, `saveFile` asks (`SaveCancelled` when the person closes the dialog, `SaveRefused` on a
   platform with no save dialog) and writes where the person chose (Windows' dialog suggests some names changed: [DIALOGS.md](DIALOGS.md)). With `folder` it saves there without asking, makes the folder if it is not
-  there, and never writes over a file that is there: the new one is `name (2).ext`, `name (3).ext`, taken with an exclusive create so that two
-  saves at once do not meet; `Saved.path` is where it went. A failed write throws a `FileSystemException`. `openLinkWhen` awaits the address and
+  there, and never writes over a file that is there: the new one is `name (2).ext`, `name (3).ext`, the first name nothing has once all of the
+  bytes are written (Android and iOS: before), taken so that two saves at once do not meet; `Saved.path` is where it went. A failed write throws a `FileSystemException` (what it leaves: the next point). `openLinkWhen` awaits the address and
   then opens it; a desktop has no pop-up rule. The program that opens an address is the platform's choice, and off Windows so is the
   dialog's owner window.
+- **A saved file is whole or untouched** (Windows, macOS, Linux; Android and iOS write as `dart:io` does). The new contents are first written
+  in whole, and flushed, to a file `.caney-….tmp` in the same folder, hidden (by its dot, and on Windows by its mark), so a save needs room for
+  both at once. A write of that file that fails (a full disk, a share that goes) throws a `FileSystemException`, leaves the chosen file as it was
+  and nothing beside it. Saves of one file by one app run one after another, however its path is spelled, and the last one asked for stays. Two
+  hard-link names of one file count as two. A path the system takes more than 3 seconds to resolve (a share that does not answer) is known only as
+  typed: it waits for the saves of that same spelling, not of another. Two apps that write one file in place can mix it. What follows depends on what
+  is at the path (a link is followed):
+
+  | At the path | The save | A failure or an end part way can leave |
+  | --- | --- | --- |
+  | a file | the file beside takes its place (Windows `ReplaceFileW`, elsewhere a rename) | the old contents, or all the new |
+  | nothing | the file beside is moved there, never over a file made meanwhile (the save fails then) | nothing there, or all the new |
+  | nothing, where the file beside cannot be moved there (on Linux and macOS, a volume without hard links) | made and written **in place** | a cut file there; the new contents are whole in the file beside |
+  | a file that has to stay itself: other names (hard links), or names that cannot be counted; on Linux and macOS another user's (root replaces it and keeps the owner), or a group or rights the saver cannot give; one the system will not replace (a share that cannot, a file mounted on its own, a file another program holds open and lets be written but not removed) | written **in place**, then the file beside is removed | that file cut or mixed: the old contents can be lost, the new ones are whole in the file beside |
+  | where no file can be made beside it (a folder one may not write, a system that grants the one file alone) | made or written in place, with nothing beside | that file cut or mixed, and no other copy |
+  | a folder, a device, a pipe, or a link that leads to no file of its own | as `File.writeAsBytes` | as that does |
+
+  - **Before the first byte goes into the chosen file**, the file beside gets a name that is not hidden, `report.txt.caney-….new`. A write in place
+    that fails keeps it, and the exception's message names it; an end of the app or a crash during it leaves it. A file that cannot even be opened
+    for writing is untouched, and nothing is left. Where the folder lets no file be renamed, it keeps its name `.caney-….tmp`.
+    Where the file beside is gone by then (a scanner, a cleaner), nothing is written: the save fails and the chosen file is untouched.
+  - **So a `.caney-…` file that is left may hold the only whole copy**: look at the chosen file before removing one.
+  - **Windows' two renames.** `ReplaceFileW` moves the chosen file to `report.txt.caney-….old`, then the new one to its name. A process or computer
+    stopped between the two leaves **no file at the chosen name**: the old contents are in the `.old` file, the new in `.caney-….tmp`. When it says
+    itself that it failed, the save goes by what is on the disk then: the chosen file and the new one both there, it is written in place; the old one
+    under `.old`, it is put back and the save fails; the chosen name free, the new one is moved there. Where the old one cannot be put back, or the
+    chosen file cannot be seen (a share that went), both stay, as `.old` and `.new` or as near as can be, and the exception names both.
+  - **Kept.** The file's rights, attributes and, on Windows, streams and creation time (so a hidden or system file is saved over); on Linux and
+    macOS its owner, group, mode, extended attributes and access list, the entries it got from a folder among them. A link stays a link: the file it
+    points at is saved (or made). A link the system will not follow (Linux's `fs.protected_symlinks`: another user's link in a sticky folder all may
+    write) is not followed round: the save fails. A replaced file is another file to the system: whoever has the old one open reads the old contents.
+    A file that may not be written is not replaced, and one another program holds without letting it be written is not saved (Windows' error 32).
+  - **The owner on Windows is not kept.** A replaced file of another account's becomes the saver's. Its access list is the same, so the same people
+    read and write it; its properties name the saver as owner, who may now change its permissions, and a disk quota counts it to them.
+  - **Who can read the file beside.** No more than may read the chosen one: on Linux and macOS it is made its owner's alone (mode 0600) and given
+    the old file's rights before its first byte; on Windows it is made with the old file's access list. A new file has the rights any new file there
+    has. On macOS an entry the folder hands down applies to the still empty file for the moment before it is taken away. Where a Windows volume
+    keeps no access lists, the folder's rights are all there is.
+  - **A file beside that cannot be removed.** On Windows it stays, hidden, emptied where it may be written: where neither a file's rights nor its
+    folder's let it be removed, every save leaves one such empty `.caney-….tmp`. On macOS one whose access list denies its removal has that list
+    taken away first, and should it stay even so, its mode alone says who reads it. Where a Linux or macOS folder lets no name be removed, a new file
+    keeps its `.caney-….tmp` name as a second one, and is written in place from then on.
+  - **Power cut.** The new bytes are flushed before the file moves, and on Linux and macOS the folder is flushed after it; Windows is asked to write
+    a new file's move through, and has no such ask for `ReplaceFileW`. macOS' `fsync` does not empty a drive's own cache, and a drive or a share may
+    say a write is done before it is: after a power cut there, neither the old nor the new contents are certain.
+  - **As the app ends.** An end that does `lastWork` (Cmd+Q, `quitApp`, the last window's closing) waits up to a second for a save that runs. Past
+    that, or at an end nobody can hold back, the table says what can be left.
 - **Dialogs on Windows** are caney's own, over the window that asks: one a window, cancelled with it, as the main window is hidden and as the app ends, refused
   where no window is on the screen to ask over. What a caller can rely on there, and what ends an app whose dialog answers nothing: [DIALOGS.md](DIALOGS.md).
 - **Drops on Windows.** Dart over `dart:ffi`, no plug-in and no native code: each window that has a `FileDropArea` gets one `IDropTarget`

@@ -342,6 +342,39 @@ void main() {
       });
     });
 
+    testWidgets('the file there is replaced whole, not written into', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      final target = '${work.path}/chosen.txt';
+      File(target).writeAsStringSync('the old report');
+      selector.location = FileSaveLocation(target);
+      // Which file is at the path, as the system numbers it.
+      String number() => Platform.isWindows
+          ? Process.runSync('fsutil', ['file', 'queryfileid', target]).stdout
+                as String
+          : Process.runSync('ls', ['-i', target]).stdout as String;
+      await tester.runAsync(() async {
+        final before = number();
+        await saveFile(context, name: 'report.txt', bytes: bytes('new'));
+        expect(readIn('chosen.txt'), 'new');
+        expect(number(), isNot(before));
+        expect(work.listSync(), hasLength(1));
+      });
+    });
+
+    testWidgets('a write that fails throws', (tester) async {
+      await pumpContext(tester);
+      selector.location = FileSaveLocation('${work.path}/gone/chosen.txt');
+      await tester.runAsync(() async {
+        await expectLater(
+          saveFile(context, name: 'report.txt', bytes: bytes('new')),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(work.listSync(), isEmpty);
+      });
+    });
+
     testWidgets('a dialog closed with no place is cancelled', (tester) async {
       await pumpContext(tester);
       await tester.runAsync(() async {
