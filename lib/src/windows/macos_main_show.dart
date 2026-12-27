@@ -48,6 +48,10 @@ final class MacMainShow implements MainShow {
         if (call.method == 'wanted') wanted();
       });
 
+  // Nothing says by whom; caney knows its own.
+  @override
+  bool isMinimizedByPerson(int view) => true;
+
   @override
   void dispose() => _channel.setMethodCallHandler(null);
 }

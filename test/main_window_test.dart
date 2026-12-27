@@ -32,6 +32,7 @@ void main() {
   Future<MainWindowHandle> start(
     WidgetTester tester, {
     MainClosing closing = MainClosing.hides,
+    bool minimizeHides = false,
     bool startShown = true,
     VoidCallback? onClosed,
     Future<void> Function()? lastWork,
@@ -44,6 +45,7 @@ void main() {
         size: const Size(400, 300),
         title: 'Main',
         closing: closing,
+        minimizeHides: minimizeHides,
         startShown: startShown,
         builder: (_, _) => Builder(
           builder: (context) {
@@ -56,6 +58,13 @@ void main() {
     );
     addTearDown(() => tester.pumpWidget(const SizedBox()));
     return AppWindows.of(inside).main!;
+  }
+
+  // The person minimises the window: the system says that it is minimised, and then its messages that the person did it.
+  void personMinimizes() {
+    appLife.main!
+      ..minimizeWindow()
+      ..minimizedByPerson();
   }
 
   // The test binding does not let an app end, and throws.
@@ -689,14 +698,194 @@ void main() {
     },
   );
 
+  testWidgets('a closing does what is set as it comes', (tester) async {
+    appLife.reachable.value = true;
+    final main = await start(tester, closing: MainClosing.quits);
+    expect(main.closing, MainClosing.quits);
+    main.closing = MainClosing.hides;
+    closeAsPerson(inside);
+    await tester.pump();
+    expect(
+      [main.closing, show.log],
+      [
+        MainClosing.hides,
+        ['hide'],
+      ],
+    );
+    main
+      ..show()
+      ..closing = MainClosing.quits;
+    ends(() => closeAsPerson(inside));
+    await tester.pump();
+    await tester.pump();
+    expect(show.log.toSet(), {'hide', 'show', 'exit'});
+  });
+
+  testWidgets('a change while a closing is asked about changes nothing of it', (
+    tester,
+  ) async {
+    appLife.reachable.value = true;
+    late Completer<bool> answer;
+    final main = await start(
+      tester,
+      closing: MainClosing.quits,
+      child: CloseGuard(
+        holds: () => true,
+        ask: (_) => (answer = Completer()).future,
+        child: const SizedBox(),
+      ),
+    );
+    ends(() => closeAsPerson(inside));
+    await tester.pump();
+    main.closing = MainClosing.hides;
+    answer.complete(true);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(show.log.toSet(), {'exit'});
+  });
+
+  testWidgets('a window that is closed with onClosed is not set to hide', (
+    tester,
+  ) async {
+    final main = await start(
+      tester,
+      closing: MainClosing.quits,
+      onClosed: () => show.log.add('closed'),
+    );
+    expect(() => main.closing = MainClosing.hides, throwsAssertionError);
+    main.closing = MainClosing.quits;
+    closeAsPerson(inside);
+    await tester.pump();
+    expect(
+      [main.closing, show.log],
+      [
+        MainClosing.quits,
+        ['closed'],
+      ],
+    );
+  });
+
+  testWidgets('a minimise by the person hides it, while that is set', (
+    tester,
+  ) async {
+    appLife.reachable.value = true;
+    final main = await start(tester);
+    expect(main.minimizeHides, isFalse);
+    personMinimizes();
+    expect([show.log, main.shown.value], [isEmpty, true]);
+    main.minimizeHides = true;
+    personMinimizes();
+    expect(
+      [show.log, main.shown.value],
+      [
+        ['hide'],
+        false,
+      ],
+    );
+    main
+      ..show()
+      ..minimizeHides = false;
+    personMinimizes();
+    expect(show.log, ['hide', 'show']);
+    await tester.pumpWidget(const SizedBox());
+
+    expect((await start(tester, minimizeHides: true)).minimizeHides, isTrue);
+  });
+
+  testWidgets('a minimise leaves it while a question of its guard is open', (
+    tester,
+  ) async {
+    appLife.reachable.value = true;
+    late Completer<bool> answer;
+    final main = await start(
+      tester,
+      closing: MainClosing.quits,
+      minimizeHides: true,
+      onClosed: () {},
+      child: CloseGuard(
+        holds: () => true,
+        ask: (_) => (answer = Completer()).future,
+        child: const SizedBox(),
+      ),
+    );
+    closeAsPerson(inside);
+    await tester.pump();
+    personMinimizes();
+    expect([show.log, main.shown.value], [isEmpty, true]);
+    answer.complete(false);
+    await tester.pump();
+    personMinimizes();
+    expect(show.log, ['hide']);
+  });
+
+  testWidgets('a minimise leaves it while the app is asked to end', (
+    tester,
+  ) async {
+    appLife.reachable.value = true;
+    final answer = Completer<AppExitResponse>();
+    final own = AppLifecycleListener(onExitRequested: () => answer.future);
+    addTearDown(own.dispose);
+    final main = await start(tester, minimizeHides: true);
+    unawaited(quitApp());
+    await tester.pump();
+    personMinimizes();
+    expect([show.log, main.shown.value], [isEmpty, true]);
+    answer.complete(AppExitResponse.cancel);
+    await tester.pump();
+    personMinimizes();
+    expect(show.log, ['hide']);
+  });
+
+  for (final meanwhile in [false, true]) {
+    testWidgets('a second closing leaves the window while a question about it '
+        'is open, closing set to hide '
+        '${meanwhile ? 'meanwhile' : 'from the start'}', (tester) async {
+      appLife.reachable.value = true;
+      final asked = <Completer<bool>>[];
+      final main = await start(
+        tester,
+        closing: meanwhile ? MainClosing.quits : MainClosing.hides,
+        child: CloseGuard(
+          holds: () => true,
+          ask: (_) => (asked..add(Completer())).last.future,
+          child: const SizedBox(),
+        ),
+      );
+      ends(() => meanwhile ? closeAsPerson(inside) : unawaited(quitApp()));
+      await tester.pump();
+      main.closing = MainClosing.hides;
+      closeAsPerson(inside);
+      await tester.pump();
+      expect([asked.length, show.log, main.shown.value], [1, isEmpty, true]);
+      asked.single.complete(false);
+      await tester.pump();
+      // Once it is answered, a closing hides again.
+      closeAsPerson(inside);
+      await tester.pump();
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+    });
+  }
+
   group('over a window that is told of', () {
     late bool minimized;
     late List<String> did;
 
-    MainKeeper keeper({required bool startShown, bool says = true}) {
+    MainKeeper keeper({
+      required bool startShown,
+      bool says = true,
+      bool minimizeHides = false,
+    }) {
       minimized = false;
       did = [];
       final keeper = MainKeeper(
+        minimizeHides: minimizeHides,
         view: 1,
         isMinimized: () => minimized,
         minimizeWindow: () {
@@ -756,6 +945,430 @@ void main() {
         ],
       );
     });
+
+    testWidgets('the person\'s minimise, out of reach, leaves it minimised, '
+        'and it follows the icon from there', (tester) async {
+      appLife.reachable.value = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      var hidden = 0;
+      main.watchHide(() => hidden++);
+      minimized = true;
+      main
+        ..minimizedByPerson()
+        ..changed();
+      expect(
+        [did, show.log, main.shown.value, main.isHidden, hidden],
+        [isEmpty, isEmpty, true, true, 1],
+      );
+      appLife.reachable.value = true;
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+      appLife.reachable.value = false;
+      expect(show.log, ['hide', 'minimized']);
+      main.show();
+      expect(show.log, ['hide', 'minimized', 'show']);
+    });
+
+    testWidgets('one the person took back is not hidden as an icon comes, '
+        'minimised again or not', (tester) async {
+      appLife.reachable.value = false;
+      final main = keeper(startShown: true)..hide();
+      main.changed();
+      minimized = false;
+      main.changed();
+      minimized = true;
+      main.changed();
+      appLife.reachable.value = true;
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['minimize'],
+          true,
+        ],
+      );
+    });
+
+    testWidgets('the app\'s own minimise stays a minimise', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true, minimizeHides: true)..minimize();
+      main
+        ..changed()
+        ..changed();
+      expect(
+        [did, show.log, main.shown.value, main.isHidden],
+        [
+          ['minimize'],
+          ['minimize'],
+          true,
+          false,
+        ],
+      );
+    });
+
+    testWidgets('where only the window\'s state tells of a minimise, one that '
+        'caney did not make is the person\'s', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true);
+      minimized = true;
+      main.changed();
+      expect(show.log, isEmpty);
+      minimized = false;
+      main
+        ..changed()
+        ..minimizeHides = true;
+      minimized = true;
+      main.changed();
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+      // As the window manager has it again, and once more.
+      main.show();
+      minimized = false;
+      main.changed();
+      minimized = true;
+      main.changed();
+      expect(show.log, ['hide', 'show', 'hide']);
+    });
+
+    testWidgets('one shown while the system still has it minimised is not '
+        'minimised again by that', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true, minimizeHides: true)..minimize();
+      main
+        ..changed()
+        ..show()
+        // Its title, say, before the window manager has brought it back.
+        ..changed();
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['minimize', 'show'],
+          true,
+        ],
+      );
+      minimized = false;
+      main.changed();
+      minimized = true;
+      main.changed();
+      expect(show.log, ['minimize', 'show', 'hide']);
+    });
+
+    testWidgets('one raised before the news of its minimise comes is not '
+        'hidden by it', (tester) async {
+      appLife.reachable.value = true;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main.changed();
+      await main.raise();
+      // The system has it back, and only then says that the person minimised it.
+      minimized = false;
+      main.minimizedByPerson();
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['raise null'],
+          true,
+        ],
+      );
+    });
+
+    for (final back in ['raise null', 'show']) {
+      testWidgets('nor by a minimise that the system says only after $back', (
+        tester,
+      ) async {
+        appLife.reachable.value = true;
+        show.heard = false;
+        final main = keeper(startShown: true, minimizeHides: true);
+        // The person minimised it, and nothing has said so yet.
+        back == 'show' ? main.show() : await main.raise();
+        show.log.clear();
+        minimized = true;
+        main.changed();
+        expect([show.log, main.shown.value], [isEmpty, true]);
+        minimized = false;
+        main.changed();
+        minimized = true;
+        main.changed();
+        expect(show.log, ['hide'], reason: 'the next one is the person\'s');
+      });
+    }
+
+    testWidgets('one on the screen that was raised and minimised right after '
+        'is hidden a moment later', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      await main.raise();
+      minimized = true;
+      main.changed();
+      show.log.clear();
+      await tester.pump(const Duration(seconds: 1));
+      expect(show.log, isEmpty);
+      await tester.pump(const Duration(seconds: 2));
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+    });
+
+    testWidgets('and one that is slow to come back is left', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      await main.raise();
+      main.changed();
+      show.log.clear();
+      await tester.pump(const Duration(seconds: 3));
+      expect([show.log, main.shown.value], [isEmpty, true]);
+    });
+
+    testWidgets('nor by the mark that a window manager owes it', (
+      tester,
+    ) async {
+      appLife.reachable.value = true;
+      show
+        ..heard = false
+        ..iconic = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main.changed();
+      await main.raise();
+      show
+        ..iconic = true
+        ..log.clear();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect([show.log, main.shown.value], [isEmpty, true]);
+    });
+
+    testWidgets('a minimise of the app\'s own from before the setting is not '
+        'the person\'s', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true, says: false)
+        ..minimize()
+        ..show()
+        ..minimizeHides = true;
+      minimized = true;
+      main.changed();
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['minimize', 'show'],
+          true,
+        ],
+      );
+    });
+
+    testWidgets('a minimise of the app\'s own that is said after the window is '
+        'shown again hides nothing', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true, minimizeHides: true, says: false)
+        ..minimize()
+        ..show();
+      minimized = true;
+      main.changed();
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['minimize', 'show'],
+          true,
+        ],
+      );
+      // The next one is the person's.
+      minimized = false;
+      main.changed();
+      minimized = true;
+      main.changed();
+      expect(show.log, ['minimize', 'show', 'hide']);
+    });
+
+    testWidgets('and where the system never says it, a minimise is the '
+        'person\'s again a while after', (tester) async {
+      appLife.reachable.value = true;
+      show.heard = false;
+      final main = keeper(startShown: true, minimizeHides: true, says: false)
+        ..minimize()
+        ..show();
+      await tester.pump(const Duration(seconds: 3));
+      minimized = true;
+      main.changed();
+      expect(show.log, ['minimize', 'show', 'hide']);
+    });
+
+    testWidgets('one that only says it is minimised, behind another in a tab, '
+        'is left', (tester) async {
+      appLife.reachable.value = true;
+      show
+        ..heard = false
+        ..iconic = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main.changed();
+      expect([show.log, main.shown.value], [isEmpty, true]);
+      // The system says at its next change that it is minimised after all.
+      show.iconic = true;
+      main.changed();
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+    });
+
+    testWidgets(
+      'a minimise of the app\'s own that the system said and took back '
+      'is owed no more',
+      (tester) async {
+        appLife.reachable.value = true;
+        show
+          ..heard = false
+          // Its window manager has not marked it by the time it says so.
+          ..iconic = false;
+        final main = keeper(startShown: true, minimizeHides: true, says: false)
+          ..minimize()
+          ..show();
+        minimized = true;
+        main.changed();
+        minimized = false;
+        main.changed();
+        show.iconic = true;
+        minimized = true;
+        main.changed();
+        expect(show.log, ['minimize', 'show', 'hide']);
+      },
+    );
+
+    testWidgets('one that the window manager marks a moment after the system '
+        'says it is minimised is hidden then', (tester) async {
+      appLife.reachable.value = true;
+      show
+        ..heard = false
+        ..iconic = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main.changed();
+      show.iconic = true;
+      // With nothing more said of the window.
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+    });
+
+    testWidgets('the setting off lets a window that the person minimised be, '
+        'as an icon comes', (tester) async {
+      appLife.reachable.value = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main
+        ..minimizedByPerson()
+        ..minimizeHides = false;
+      appLife.reachable.value = true;
+      expect(
+        [show.log, main.shown.value, main.isHidden],
+        [isEmpty, true, false],
+      );
+    });
+
+    testWidgets('one already hidden stays hidden as the setting goes off, and '
+        'is let be once it is minimised', (tester) async {
+      appLife.reachable.value = true;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main
+        ..minimizedByPerson()
+        ..minimizeHides = false;
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+      appLife.reachable.value = false;
+      appLife.reachable.value = true;
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide', 'minimized'],
+          true,
+        ],
+      );
+    });
+
+    testWidgets('the setting off does not undo the app\'s own hide', (
+      tester,
+    ) async {
+      appLife.reachable.value = false;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main
+        ..minimizedByPerson()
+        ..hide()
+        ..minimizeHides = false;
+      appLife.reachable.value = true;
+      expect(
+        [show.log, main.shown.value],
+        [
+          ['hide'],
+          false,
+        ],
+      );
+    });
+
+    testWidgets(
+      'nor one that comes when the person\'s minimise has hidden it',
+      (tester) async {
+        appLife.reachable.value = true;
+        final main = keeper(startShown: true, minimizeHides: true);
+        minimized = true;
+        main
+          ..minimizedByPerson()
+          ..hide()
+          ..minimizeHides = false;
+        appLife.reachable.value = false;
+        appLife.reachable.value = true;
+        expect(
+          [show.log, main.shown.value],
+          [
+            ['hide', 'minimized', 'hide'],
+            false,
+          ],
+        );
+      },
+    );
+
+    testWidgets('where the system tells of the person\'s minimise, the state '
+        'alone hides nothing', (tester) async {
+      appLife.reachable.value = true;
+      final main = keeper(startShown: true, minimizeHides: true);
+      minimized = true;
+      main.changed();
+      expect([show.log, main.shown.value], [isEmpty, true]);
+    });
   });
 
   testWidgets('the system\'s own way to the app brings back what is away, and '
@@ -800,6 +1413,13 @@ void main() {
 final class _Show implements MainShow {
   final log = <String>[];
   bool raises = true, never = false;
+
+  /// Whether this stands for a system whose window's messages tell of the person's minimise; and, where they do not, whether
+  /// a window that says it is minimised is so.
+  bool heard = true, iconic = true;
+
+  @override
+  bool isMinimizedByPerson(int view) => !heard && iconic;
   late void Function() wanted;
 
   @override

@@ -13,7 +13,7 @@ app). macOS and Linux use `file_selector`.
   dialog off the screen first, whoever destroys it: the person, caney, a plug-in. Nothing else of the app is touched by that.
 - **An app's end cancels its dialogs only once nobody has refused it**: an exit that is refused (a `CloseGuard`, an `AppLifecycleListener`) leaves them open. One
   asked for while the app is ending by `quitApp` or its main window's closing is refused.
-- **A hidden window has no dialog on the screen.** Hiding the main window (`MainWindowHandle.hide`, or its closing with `MainClosing.hides`) cancels the dialog over it,
+- **A hidden window has no dialog on the screen.** Hiding the main window (`MainWindowHandle.hide`, its closing with `MainClosing.hides`, or the person's minimise with `minimizeHides`) cancels the dialog over it,
   also where the window is only minimised for that, and one asked for while it is hidden is refused: also before a window that starts with `startShown: false` has been
   on the screen. Minimising is not hiding: the dialog leaves the screen with the window and comes back with it, as Windows does.
 - `PickRefused`, `FolderRefused` or `SaveRefused` otherwise: no window to ask over (the `context` is no longer mounted, or its view has no window: in an app whose

@@ -17,6 +17,11 @@ abstract interface class MainShow {
   /// Calls [wanted] when the person asks the system itself for the app: a press on its icon in the Dock of macOS.
   void listen(void Function() wanted);
 
+  /// Whether a window that the system says is minimised, and that caney did not minimise, was minimised by the person. False
+  /// where the window's messages tell of that instead (`hearCloses`), and where it cannot be told: a window that a window
+  /// manager only puts behind another says that it is minimised too.
+  bool isMinimizedByPerson(int view);
+
   void dispose();
 }
 
@@ -41,6 +46,9 @@ final class NoMainShow implements MainShow {
 
   @override
   void listen(void Function() wanted) {}
+
+  @override
+  bool isMinimizedByPerson(int view) => false;
 
   @override
   void dispose() {}

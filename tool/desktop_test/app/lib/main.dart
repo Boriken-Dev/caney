@@ -15,7 +15,7 @@
 // With CANEY_DESKTOP_CLOSE set to a folder, its windows ask before they close (`close_check.dart`, Windows).
 // With CANEY_DESKTOP_END set to a folder, it ends as CANEY_DESKTOP_END_HOW says (`end_check.dart`, Windows; `end.ps1`).
 // With CANEY_DESKTOP_LIFE set to a folder, it lives on with no window, started as CANEY_DESKTOP_LIFE_START says (`life_check.dart`, Windows and
-// Linux; `life.ps1`, `tray_linux.py`).
+// Linux, and macOS to minimise; `life.ps1`, `tray_linux.py`).
 // With CANEY_DESKTOP_TRAY set to a folder, it is an app in the tray that runs once (`tray_check.dart`; `tray.ps1`, `one_app.ps1`, `tray_linux.py`).
 // With CANEY_DESKTOP_ANYWHERE set to a folder, it has a key that works in every program and a quick window (`anywhere_check.dart`; `anywhere.ps1`,
 // `tray_linux.py`).

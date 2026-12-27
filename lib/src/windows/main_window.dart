@@ -24,7 +24,18 @@ abstract interface class MainWindowHandle {
   /// minimised instead.
   void hide();
 
+  /// Minimises the window, and no more, whatever [minimizeHides] says.
   void minimize();
+
+  /// What the person's closing of the window does, from the next closing on; [MainWindow.closing] is its first value. Not
+  /// [MainClosing.hides] where [MainWindow.onClosed] is given (an assertion).
+  MainClosing get closing;
+  set closing(MainClosing value);
+
+  /// Whether a minimise by the person takes the window away as [hide] does; [MainWindow.minimizeHides] is its first value. Set
+  /// off, a window that such a minimise put away is not hidden again. Nothing tells of one on Wayland.
+  bool get minimizeHides;
+  set minimizeHides(bool value);
 
   /// Shows the window, brings it to the front and gives it the keyboard; false when the system kept it behind, which it may while the
   /// person uses another program: tell them with a notice then. [token] is the activation token that came with a click; only

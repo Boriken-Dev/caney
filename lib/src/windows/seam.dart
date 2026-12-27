@@ -470,6 +470,7 @@ Widget managedWindowsRoot({
   WindowPlaces? places,
   bool startShown = true,
   MainClosing closing = MainClosing.quits,
+  bool minimizeHides = false,
   Future<void> Function()? lastWork,
 }) => _ManagedRoot(
   lastWork: lastWork,
@@ -477,6 +478,7 @@ Widget managedWindowsRoot({
   title: title,
   startShown: startShown,
   closing: closing,
+  minimizeHides: minimizeHides,
   builder: builder,
   onMainClosed: onMainClosed,
   places: places == null ? null : keeperOf(places),
@@ -491,11 +493,14 @@ final class _ManagedRoot extends StatefulWidget {
     required this.places,
     required this.startShown,
     required this.closing,
+    required this.minimizeHides,
     required this.lastWork,
   });
 
   final Future<void> Function()? lastWork;
-  final bool startShown;
+  final bool startShown, minimizeHides;
+
+  /// The first values of what the keeper keeps.
   final MainClosing closing;
   final Size size;
   final String title;
@@ -516,13 +521,13 @@ final class _MainDelegate with WindowControllerDelegate {
   /// Keeps where the windows are, before the app may end.
   final Future<void> Function() settle;
 
-  /// Where the app lives on with no window: nothing is asked, since nothing ends.
-  final VoidCallback? hide;
+  /// Hides the window where closing does that, and says whether it did: nothing is asked, since nothing ends.
+  final bool Function() hide;
 
   // The app goes with its main window, unless it said otherwise, and every other window with the app.
   @override
   void onWindowCloseRequested(WindowController controller) {
-    if (hide != null && !appLife.isEnding) return hide!();
+    if (!appLife.isEnding && hide()) return;
     if (onClosed == null || appLife.isEnding) {
       unawaited(appLife.quit());
       _wakeGtk();
@@ -569,7 +574,7 @@ final class _ManagedRootState extends State<_ManagedRoot> {
     final delegate = _MainDelegate(
       widget.onMainClosed,
       _settle,
-      widget.closing == MainClosing.hides ? () => _keeper.hide() : null,
+      () => _keeper.hideForClosing(),
       () => _keeper.gone(),
     );
     _main = WindowController(
@@ -587,12 +592,17 @@ final class _ManagedRootState extends State<_ManagedRoot> {
         if (!_main.isDestroyed) _main.setMinimized(true);
       },
       startShown: widget.startShown,
+      closing: widget.closing,
+      minimizeHides: widget.minimizeHides,
+      closes: widget.onMainClosed != null,
     );
     _main.addListener(_keeper.changed);
     _kept = widget.places?.add(null, _Placed(_main, _keeper));
     _unhearCloses = hearCloses(
       _mainView!,
       () => delegate.onWindowCloseRequested(_main),
+      heeds: () => _keeper.minimizeHides,
+      minimized: _keeper.minimizedByPerson,
     );
     appLife.hearSystem();
     _describeEnd();

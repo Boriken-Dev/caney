@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `HandOverOffer.outcome`: what a hand-over came to, true as soon as it was taken for good.
 - An app that lives on with no window: `MainWindow.startShown` and `MainWindow.closing`, `AppWindows.main` with `hide`, `show` and `raise`, whose answer says whether the system let the window come to the
   front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. Without an icon in the tray the window is minimised and never hidden. See `lib/src/windows/LIFE.md`.
+- `MainWindow.minimizeHides`: a minimise by the person hides the main window as `hide` does, on Windows, macOS and X11; Wayland tells nobody of one. It and `closing` are read and set on `AppWindows.main` while the app runs.
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
   looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. Two tabs of its page follow each other's settings. It writes over nothing.

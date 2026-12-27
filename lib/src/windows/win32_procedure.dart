@@ -69,14 +69,54 @@ final class ProcedureBefore {
   }
 }
 
-const _wmClose = 0x10;
+const _wmClose = 0x10, _wmSize = 0x05, _wmSysCommand = 0x112;
+const _scMinimize = 0xF020, _sizeMinimized = 1;
+const _down = 0x28, _leftWindows = 0x5B, _rightWindows = 0x5C;
+
+final _keyState = _user32
+    .lookupFunction<Int16 Function(Int32), int Function(int)>(
+      'GetAsyncKeyState',
+    );
+
+/// Whether the Down arrow and a Windows key are held now.
+bool winAndDownHeld() =>
+    _keyState(_down) < 0 &&
+    (_keyState(_leftWindows) < 0 || _keyState(_rightWindows) < 0);
 
 /// Calls [closing] at each request to close [window], and nobody after it hears the request. Flutter's engine makes one to the only window of the
 /// process a request to end the app, and tells the window's delegate nothing; it counts hidden windows and those that Windows or a driver
 /// made, so which one it does differs from computer to computer.
-ProcedureBefore takeCloses(Pointer<Void> window, void Function() closing) =>
-    ProcedureBefore(window, (message, _, _) {
-      if (message != _wmClose) return null;
+///
+/// While [heeds] says so, calls [minimized] after each minimise of the window that a `WM_SYSCOMMAND` of `SC_MINIMIZE` asks
+/// for, or that comes while Win and Down are held. One by `ShowWindow` with neither is let be, as the program's own.
+ProcedureBefore takeCloses(
+  Pointer<Void> window,
+  void Function() closing, {
+  bool Function()? heeds,
+  void Function()? minimized,
+  bool Function() winAndDown = winAndDownHeld,
+}) {
+  var asked = false;
+  late final ProcedureBefore hearing;
+  return hearing = ProcedureBefore(window, (message, wParam, _) {
+    if (message == _wmClose) {
       closing();
       return 0;
-    });
+    }
+    if (minimized == null || !(heeds?.call() ?? true)) return null;
+    // The low four bits of a command are Windows' own.
+    if (message == _wmSysCommand && wParam & 0xFFF0 == _scMinimize) {
+      asked = true;
+      // The window is minimised before this message is done with.
+      Future<void>(() => asked = false);
+    } else if (message == _wmSize &&
+        wParam == _sizeMinimized &&
+        (asked || winAndDown())) {
+      // Not inside the message: the window may be hidden by this.
+      Future<void>(() {
+        if (!hearing.isDone) minimized();
+      });
+    }
+    return null;
+  });
+}

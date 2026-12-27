@@ -12,6 +12,14 @@ public final class CaneyMainWindow: NSObject {
   private var heldAlpha: CGFloat = 1
   // Whether the held one is to be minimised as its first frame comes, which would bring it back from there.
   private var minimizedThen = false
+  // Whether the held one is on its way back from the Dock.
+  private var fromDock = false
+
+  // What tells that a held window has come to the screen.
+  private static let comes = [
+    NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification,
+    NSWindow.didDeminiaturizeNotification,
+  ]
 
   /// [wanted] is called as the person presses the app's icon in the Dock while the window is hidden. The app's delegate tells of it (`CaneyReopen`,
   /// `tool/new_app/AppDelegate.swift`): AppKit asks nobody else, and an app that is in front already does not become active by it.
@@ -37,13 +45,18 @@ public final class CaneyMainWindow: NSObject {
     heldAlpha = window.alphaValue
     window.alphaValue = 0
     let centre = NotificationCenter.default
-    for name in [NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification] {
+    for name in Self.comes {
       centre.addObserver(self, selector: #selector(changed), name: name, object: window)
     }
   }
 
   @objc private func changed(_ note: Notification) {
-    guard let window = held, window.isVisible else { return }
+    // It has the keyboard before AppKit is done with bringing it back, which would show it once more.
+    if !fromDock || note.name == NSWindow.didDeminiaturizeNotification { takeAway() }
+  }
+
+  private func takeAway() {
+    guard let window = held, window.isVisible, !window.isMiniaturized else { return }
     window.orderOut(nil)
     let minimized = minimizedThen
     release()
@@ -52,9 +65,10 @@ public final class CaneyMainWindow: NSObject {
 
   private func release() {
     minimizedThen = false
+    fromDock = false
     guard let window = held else { return }
     let centre = NotificationCenter.default
-    for name in [NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification] {
+    for name in Self.comes {
       centre.removeObserver(self, name: name, object: window)
     }
     window.alphaValue = heldAlpha
@@ -83,6 +97,15 @@ public final class CaneyMainWindow: NSObject {
   /// One that is not on the screen yet comes there with its first frame.
   public func hide(_ window: NSWindow) {
     guard window.isVisible || window.isMiniaturized || hidden === window else { return holdBack(window) }
+    if window.isMiniaturized {
+      // Ordered out it would stay in the Dock: it comes back seen through, and goes then.
+      holdBack(window)
+      fromDock = true
+      window.deminiaturize(nil)
+      // A slow Mac does not always say that it is back.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.fromDock { self.takeAway() } }
+      return
+    }
     minimizedThen = false
     hidden = window
     window.orderOut(nil)

@@ -48,7 +48,7 @@ abstract final class WindowsHost {
   static void run(Widget app, {MainWindow? mainWindow, WindowPlaces? places});
 }
 class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed,
-    bool startShown = true, MainClosing closing = MainClosing.quits, Future<void> Function()? lastWork}); }   // the last three: LIFE.md
+    bool startShown = true, MainClosing closing = MainClosing.quits, bool minimizeHides = false, Future<void> Function()? lastWork}); }   // the last four: LIFE.md
 Future<bool> quitApp();   // ends the app in good order: LIFE.md
 
 final class WindowPlaces {                          // remembers the windows' size and place; see "Size and place"

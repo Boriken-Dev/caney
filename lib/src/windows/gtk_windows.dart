@@ -246,17 +246,59 @@ final class GtkWindows {
   /// The time to present [window] with: the X server's own now, since a person has just clicked (a window manager keeps a window
   /// presented with no time behind the one in use), and 0, GDK's current time, elsewhere.
   int presentTime(Pointer<Void> window) {
+    final serverTime = gdkX11GetServerTime;
+    final surface = _x11Surface(window);
+    return serverTime == null || surface == null ? 0 : serverTime(surface);
+  }
+
+  // The GDK window of [window] where it is one of X11.
+  Pointer<Void>? _x11Surface(Pointer<Void> window) {
     final getWindow = gtkWidgetGetWindow;
     final getX11Type = gdkX11DisplayGetType;
-    final serverTime = gdkX11GetServerTime;
-    if (getWindow == null || getX11Type == null || serverTime == null) return 0;
+    if (getWindow == null || getX11Type == null) return null;
     final display = gtkWidgetGetDisplay(window);
     if (display == nullptr ||
         gTypeCheckInstanceIsA(display, getX11Type()) == 0) {
-      return 0;
+      return null;
     }
     final surface = getWindow(window);
-    return surface == nullptr ? 0 : serverTime(surface);
+    return surface == nullptr ? null : surface;
+  }
+
+  /// Whether the window manager of X11 has [window] as iconified, by its `WM_STATE` (ICCCM 4.1.3.1); false where it says
+  /// no such thing, and off X11.
+  bool isIconic(Pointer<Void> window) {
+    final surface = _x11Surface(window);
+    if (surface == null) return false;
+    final calls = _more!;
+    final name = gMalloc0(9).cast<Uint8>()
+      ..asTypedList(8).setAll(0, 'WM_STATE'.codeUnits);
+    // The type that came, its format, its length and the data, 8 bytes apart.
+    final out = gMalloc0(32).cast<Uint8>();
+    final data = (out + 24).cast<Pointer<Long>>();
+    try {
+      final atom = calls.atom(name, 0);
+      final found = calls.property(
+        surface,
+        atom,
+        atom,
+        0,
+        8,
+        0,
+        out.cast(),
+        (out + 8).cast(),
+        (out + 16).cast(),
+        data,
+      );
+      if (found == 0 || data.value == nullptr) return false;
+      // IconicState.
+      final iconic = data.value.value == 3;
+      gFree(data.value.cast());
+      return iconic;
+    } finally {
+      gFree(name.cast());
+      gFree(out.cast());
+    }
   }
 
   void setStartupNotificationId(Pointer<Void> window, String token) {
@@ -289,6 +331,8 @@ final class GtkWindows {
   bool isVisible(Pointer<Void> window) => _more!.isVisible(window) != 0;
 
   void iconify(Pointer<Void> window) => _more!.iconify(window);
+
+  void deiconify(Pointer<Void> window) => _more!.deiconify(window);
 
   void show(Pointer<Void> window) => _more!.show(window);
 
@@ -351,6 +395,30 @@ final class GtkWindows {
   }
 }
 
+typedef _PropertyN = Int32 Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Void>,
+  UnsignedLong,
+  UnsignedLong,
+  Int32,
+  Pointer<Pointer<Void>>,
+  Pointer<Int32>,
+  Pointer<Int32>,
+  Pointer<Pointer<Long>>,
+);
+typedef _PropertyD = int Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Void>,
+  int,
+  int,
+  int,
+  Pointer<Pointer<Void>>,
+  Pointer<Int32>,
+  Pointer<Int32>,
+  Pointer<Pointer<Long>>,
+);
 typedef _OnWindow = void Function(Pointer<Void>);
 typedef _MatchN = Uint32 Function(
   Pointer<Void>,
@@ -376,6 +444,7 @@ final class _MainCalls {
     : hide = _onWindow(at('gtk_widget_hide')),
       show = _onWindow(at('gtk_widget_show')),
       iconify = _onWindow(at('gtk_window_iconify')),
+      deiconify = _onWindow(at('gtk_window_deiconify')),
       isActive = _asks(at('gtk_window_is_active')),
       isVisible = _asks(at('gtk_widget_get_visible')),
       corner = at('gtk_window_get_position')
@@ -396,6 +465,12 @@ final class _MainCalls {
           .asFunction(),
       unblock = at('g_signal_handlers_unblock_matched')
           .cast<NativeFunction<_MatchN>>()
+          .asFunction(),
+      atom = at('gdk_atom_intern')
+          .cast<NativeFunction<Pointer<Void> Function(Pointer<Uint8>, Int32)>>()
+          .asFunction(),
+      property = at('gdk_property_get')
+          .cast<NativeFunction<_PropertyN>>()
           .asFunction();
 
   static _MainCalls? find(Pointer<Void>? Function(String symbol) lookup) {
@@ -412,10 +487,12 @@ final class _MainCalls {
   static int Function(Pointer<Void>) _asks(Pointer<Void> symbol) =>
       symbol.cast<NativeFunction<Int32 Function(Pointer<Void>)>>().asFunction();
 
-  final _OnWindow hide, show, iconify;
+  final _OnWindow hide, show, iconify, deiconify;
   final int Function(Pointer<Void>) isActive, isVisible;
   final void Function(Pointer<Void>, Pointer<Int32>, Pointer<Int32>) corner;
   final void Function(Pointer<Void>, int, int) move;
   final int Function(Pointer<Uint8>, int) signal;
   final _MatchD block, unblock;
+  final Pointer<Void> Function(Pointer<Uint8>, int) atom;
+  final _PropertyD property;
 }

@@ -638,6 +638,24 @@ void main() {
       );
     }
 
+    for (final reachable in [false, true]) {
+      test('a minimise by the person that hides the main window cancels the dialog '
+          'over it (${reachable ? 'hidden' : 'minimised'})', () async {
+        final keeper = mainWindow();
+        appLife.reachable.value = reachable;
+        final main = dialogs.show(0, _open());
+        host.log.clear();
+        keeper
+          ..minimizeHides = true
+          ..minimizeWindow()
+          ..minimizedByPerson();
+        expect(host.log, ['cancel 100']);
+        expect(await main, isA<DialogCancelled>());
+        expect(await dialogs.show(0, _open()), isA<DialogRefused>());
+        keeper.show();
+      });
+    }
+
     test('minimising the main window leaves its dialog', () async {
       final keeper = mainWindow();
       final main = dialogs.show(0, _open());

@@ -314,6 +314,15 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - A `CloseGuard`, an `onExitRequested` and both, refusing and then not, at Cmd+Q and at a closing that ends the app: each asked once a Quit, a refusal holds, the next Quit asks again. A hidden window is shown for its guard's question.
   - A log out went through at the first asking, the last work done in full. A SIGTERM ends the app with code 0, nothing asked and no last work.
   - The size, and zoomed, are there again after a new start; the place is not kept. Not tried: a sleep of the computer, two displays, a Mac with a graphics device.
+- **A minimise and a closing set while the app runs** (`CANEY_DESKTOP_LIFE_START=minimize`), **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build of Flutter 3.52.0-0.2.pre), and the starts `window`, `none`, `early` and `refused` beside it.
+  - Over X11, on an Xwayland in a window of its own with openbox 3.6.1: every point held. With `minimizeHides` the window's iconifying by `gtk_window_iconify`, which asks the window manager what its button does, hid it, and it came back at its size, maximised if it was; the
+    app's own `minimize` stayed one, also with `show` at once; out of reach it stayed minimised and was hidden as the icon came. openbox marked the window (`WM_STATE`) after GTK first called it minimised. Without `gtk_window_deiconify` before it is shown, a window hidden while
+    minimised did not come back. Not tried: a press on a title bar's button, a show desktop, another desktop.
+  - Under i3 4.x with `workspace_layout tabbed`, a second Xwayland (`tabs`): behind another tab GTK called the window minimised, and it was left; so on another workspace and in the scratchpad. With the system's word alone for a minimise, another tab hid it. `window` and
+    `none` there fail one point, "and shown", with and without what is said above: GTK goes on calling a window minimised that was shown after being minimised, as i3 minimises nothing.
+  - Over Wayland nothing tells of a minimise, so nothing was hidden.
+- **Not run: the same on Windows and on macOS.** `test/main_end_windows_test.dart` sends a window the messages, with a stand-in for Windows' own handling. `minimize.ps1` minimises the tray app in each way a person can, with real keys and the pointer, on a computer for tests, and says
+  what became of the window.
 
 ## The tray
 

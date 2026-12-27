@@ -43,13 +43,24 @@ void Function()? watchSessionEnd(int view, void Function() ending) {
 
 const _wmEndSession = 0x16;
 
-/// Has every request to close the window of [view], one made in Dart, come to [closing], on Windows, where Flutter's engine keeps some. The answer
-/// stops it; null where nothing is kept.
-void Function()? hearCloses(int view, void Function() closing) {
+/// Has every request to close the window of [view], one made in Dart, come to [closing], on Windows, where Flutter's engine keeps some; and,
+/// while [heeds] says so, calls [minimized] after each minimise by the person that its messages tell of. The answer stops it; null
+/// where nothing is kept.
+void Function()? hearCloses(
+  int view,
+  void Function() closing, {
+  bool Function()? heeds,
+  void Function()? minimized,
+}) {
   final window = Platform.isWindows ? topLevelWindowOf(view) : 0;
   return window == 0
       ? null
-      : takeCloses(Pointer.fromAddress(window), closing).end;
+      : takeCloses(
+          Pointer.fromAddress(window),
+          closing,
+          heeds: heeds,
+          minimized: minimized,
+        ).end;
 }
 
 WindowEnd? _end;

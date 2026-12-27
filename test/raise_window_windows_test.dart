@@ -295,5 +295,8 @@ final class _Show implements MainShow {
   void show(int view, {required bool minimized}) => log.add('show');
 
   @override
+  bool isMinimizedByPerson(int view) => false;
+
+  @override
   Object? noSuchMethod(Invocation invocation) => null;
 }

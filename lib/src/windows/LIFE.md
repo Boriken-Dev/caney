@@ -10,6 +10,7 @@ class MainWindow {
   const MainWindow({required Size size, required String title,
     bool startShown = true,                       // false: this start shows no window, not for a moment
     MainClosing closing = MainClosing.quits,
+    bool minimizeHides = false,                   // a minimise by the person hides the window, as hide() does
     Future<void> Function()? lastWork,            // done once, at every quitting, before the app exits
     VoidCallback? onClosed});                     // not with hides (an assertion)
 }
@@ -18,7 +19,9 @@ abstract interface class MainWindowHandle {       // AppWindows.of(context).main
   ValueListenable<bool> get shown;                // false while it is nowhere; a minimised window is shown
   void show();
   void hide();                                    // minimised where there is no tray icon; nothing in it ends
-  void minimize();
+  void minimize();                                // and no more, whatever minimizeHides says
+  MainClosing get closing;   set closing(MainClosing value);   // what the next closing does; hides not with onClosed (an assertion)
+  bool get minimizeHides;    set minimizeHides(bool value);    // off: a window that is minimised is let be
   Future<bool> raise({String? token});            // shown, in front, with the keyboard; false: the system kept it behind
 }
 
@@ -43,6 +46,13 @@ void main(List<String> args) => WindowsHost.run(
 - **Hidden only with a tray icon.** `hide`, and closing with `hides`, minimise the window while the app has no icon that the person can see (`AppTray`), so that it is never lost. A
   window that is away follows the icon: minimised as the icon goes for more than 2 seconds, hidden again as it comes back, unless the person took it back meanwhile. One that
   started with `startShown: false` waits 10 seconds for an icon, on no screen, also where there is certainly none yet; then it is minimised, and hidden as an icon comes later.
+- **`closing` and `minimizeHides` follow the person's settings**: `MainWindow` gives their first values, and the handle takes another at any time. A change while a closing or a Quit is
+  under way changes nothing of that one.
+- **With `minimizeHides` a minimise by the person hides the window as `hide` does**: only with a tray icon, minimised where there is none, and following the icon from there. It comes back by
+  `show` or `raise`, as large as it was, and maximised if it was. A file dialog over it on Windows is cancelled. Set off, a window that the person's minimise put away is a minimised window
+  like any other once it is on the screen: no icon that comes hides it. What a person's minimise is differs by system, below.
+- **While a `CloseGuard`'s question about the window is open, or the app is being quit, the window stays**: minimised where the person minimises it, and on the screen where they close it
+  and closing would hide it.
 - **So such an app needs its own Quit, in the window too.** With `hides` no closing of a window ends it: where there is no tray, its menu is not there either. Call `quitApp` from a button
   or a menu of the window. What the system has of its own still ends it: Cmd+Q and the Dock's Quit on macOS, signing out.
 - **Hiding ends nothing**: no `CloseGuard` is asked, `lastWork` is not done, and what the window drew stays as it was. An app that must lock itself then listens to `shown`.
@@ -86,6 +96,38 @@ void main(List<String> args) => WindowsHost.run(
 | --- | --- |
 | Windows | Every closing of the main window does what `closing` or `onClosed` says, also where it is the only window of the process: Flutter's engine makes that one a request to end the app, and caney takes it first. A plug-in of the runner's hears no `WM_CLOSE` of that window |
 | Linux | Run in sway, over Wayland and X11. sway has no minimised windows: the window just stays there. A window of X11 comes back where it was, one of Wayland where the compositor puts it |
-| macOS | Run on macOS 15.7, everything here but a second display and a Mac that sleeps. A window that starts hidden was at no time to be seen. A SIGTERM ends the app at once, with nothing asked and no `lastWork`: a log out does not send it. A press on the Dock's icon shows a hidden window: the app's delegate says so (`applicationShouldHandleReopen` in `tool/new_app/AppDelegate.swift`, which `caney runner` puts there); a delegate of your own needs the same method |
+| macOS | Run on macOS 15.7, but for a second display, a Mac that sleeps, a lock, and a window hidden while it was maximised and minimised. A window that starts hidden was at no time to be seen. A SIGTERM ends the app at once, with nothing asked and no `lastWork`: a log out does not send it. A press on the Dock's icon shows a hidden window: the app's delegate says so (`applicationShouldHandleReopen` in `tool/new_app/AppDelegate.swift`, which `caney runner` puts there); a delegate of your own needs the same method |
 
+### A minimise by the person, with `minimizeHides`
+
+**Windows.** caney takes the command `SC_MINIMIZE` to the window, and a minimise that comes while Win and Down are held. One by `ShowWindow` with neither, as the app's own `minimize`,
+is let be. Microsoft documents that command for the title bar's button and the window's menu. None of this has been seen on a Windows desktop:
+
+| What happens | The window |
+| --- | --- |
+| The title bar's minimise button | hides, by what is documented |
+| Minimise in the window's menu (Alt+Space, N) | hides, by what is documented |
+| The taskbar's button of the window in front | not seen |
+| Win+Down | not seen |
+| Win+D (show desktop), Win+M | not seen |
+| Win+Home, a shake of another window's title bar | not seen |
+| A lock, a change of screens | not seen |
+
+**macOS.** Nothing says who minimised a window, so every minimise that is not the app's own is taken for the person's.
+
+- The yellow button, Cmd+M and Minimise All (Option+Cmd+M) hide the window. Seen. It is seen going into the Dock first, and leaves the Dock as macOS says that it is there.
+- Cmd+H and Mission Control leave it as it is. Seen. Show Desktop, a lock and a change of screens have not been seen.
+
+**Linux, X11.** A minimise is a window that the window manager marks as iconified (`WM_STATE`), and not by the app.
+
+- Minimising hides the window. Run with openbox, asked as its button asks, not pressed.
+- In a window manager with tabs (i3), another tab, another workspace and the scratchpad leave it. Run with i3.
+- **A window manager that shows the desktop, or moves you to another desktop, by minimising the windows sends this one to the tray.**
+- One that minimises a window and does not mark it so, or marks it later than 0.2 seconds after, leaves it minimised.
+- One that rolls a window up to its title bar and marks it as iconified for that (MATE's Marco, by its source) sends it to the tray.
+
+**Linux, Wayland.** Nothing happens: Wayland tells no program that it is minimised. `minimizeHides` is no error there.
+
+On macOS and X11 a minimise of the person's in the moment after the app's own `minimize` and `show`, before the system has said that one, is taken for the app's: the window stays minimised.
+One in the 2 seconds after a `show` or `raise` of a window that was on the screen hides it as they are over.
 What was run where: `tool/desktop_test/MEASURED.md`, "An app that lives on with no window".

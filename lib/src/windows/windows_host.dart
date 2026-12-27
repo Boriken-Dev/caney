@@ -20,6 +20,7 @@ class MainWindow {
     this.onClosed,
     this.startShown = true,
     this.closing = MainClosing.quits,
+    this.minimizeHides = false,
     this.lastWork,
   }) : assert(
          closing == MainClosing.quits || onClosed == null,
@@ -36,8 +37,12 @@ class MainWindow {
   /// then (`AppTray`); where it has no icon there within 10 seconds the window is minimised. [MainWindowHandle.show] and [MainWindowHandle.raise] show it.
   final bool startShown;
 
-  /// What the person's closing of the window does.
+  /// What the person's closing of the window does, until [MainWindowHandle.closing] is set.
   final MainClosing closing;
+
+  /// Whether a minimise by the person (the title bar's button, the window's menu; what else counts is by system) takes the window away as
+  /// [MainWindowHandle.hide] does, until [MainWindowHandle.minimizeHides] is set. Nothing tells of one on Wayland.
+  final bool minimizeHides;
 
   /// What the app does last, once, however it is quit: [quitApp], Cmd+Q, the Dock's Quit, the closing of a main window that ends it, a request
   /// of the app's own (`exitApplication(AppExitType.cancelable)`). Each `CloseGuard` is asked before it. The windows stay as they are meanwhile
@@ -82,6 +87,7 @@ abstract final class WindowsHost {
           onMainClosed: mainWindow.onClosed,
           startShown: mainWindow.startShown,
           closing: mainWindow.closing,
+          minimizeHides: mainWindow.minimizeHides,
           lastWork: mainWindow.lastWork,
           places: places,
           builder: (context, windows) => app,

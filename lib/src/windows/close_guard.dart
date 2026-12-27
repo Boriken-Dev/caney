@@ -115,6 +115,10 @@ final class CloseGuards with WidgetsBindingObserver {
     if (_views.isEmpty) WidgetsBinding.instance.removeObserver(this);
   }
 
+  /// Whether a question about closing [view]'s window, or every window, is open.
+  bool isAsking(int view) =>
+      _asking.containsKey(view) || _asking.containsKey(null);
+
   /// Whether a guard of [view], or of any window for null, has something to lose.
   bool holds(int? view) => _of(view).any((guard) => guard._holds);
 

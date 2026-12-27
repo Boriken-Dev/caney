@@ -93,10 +93,92 @@ void main() {
     _unregister(kind, 0);
     procedure.close();
   });
+
+  test(
+    'a minimise is the person\'s where the window\'s menu or button asks for '
+    'it, or Win+Down, heard by what hears its closes and only while heeded',
+    () async {
+      var minimizes = true;
+      final procedure = NativeCallable<_Procedure>.isolateLocal((
+        int window,
+        int message,
+        int wParam,
+        int lParam,
+      ) {
+        // As Windows does with the command, short of minimising anything.
+        if (message == _command) {
+          if (minimizes && wParam & 0xFFF0 == _minimize) {
+            _send(window, _size, _minimized, 0);
+          }
+          return 0;
+        }
+        return _default(window, message, wParam, lParam);
+      }, exceptionalReturn: 0);
+      final kind = _wide('CANEY_MINIMIZE_TEST');
+      _register(kind, procedure.nativeFunction);
+      final window = _window(kind, 0, 0);
+      var heard = 0, closed = 0, keys = 0;
+      var heeded = false, winDown = true;
+      final hearing = takeCloses(
+        Pointer.fromAddress(window),
+        () => closed++,
+        heeds: () => heeded,
+        minimized: () => heard++,
+        winAndDown: () {
+          keys++;
+          return winDown;
+        },
+      );
+      Future<int> after(int message, int wParam) async {
+        heard = 0;
+        _send(window, message, wParam, 0);
+        await Future<void>.delayed(Duration.zero);
+        return heard;
+      }
+
+      // While nobody heeds it, nothing is looked at and no key is read.
+      expect(
+        [
+          await after(_command, _minimize),
+          await after(_size, _minimized),
+          keys,
+        ],
+        [0, 0, 0],
+      );
+      heeded = true;
+      winDown = false;
+      // The low four bits of a command are Windows' own.
+      expect(await after(_command, _minimize), 1);
+      expect(await after(_command, _minimize | 2), 1);
+      expect(await after(_command, _closeCommand), 0);
+      // With no command and no keys, as `ShowWindow` does it.
+      expect(await after(_size, _minimized), 0);
+      winDown = true;
+      expect(await after(_size, _minimized), 1);
+      expect(await after(_size, _restored), 0);
+      winDown = false;
+      // A command that minimised nothing says nothing of a later one.
+      minimizes = false;
+      expect(await after(_command, _minimize), 0);
+      expect(await after(_size, _minimized), 0);
+      _send(window, _close, 0, 0);
+      expect(closed, 1);
+
+      minimizes = true;
+      hearing.end();
+      expect(await after(_command, _minimize), 0);
+      expect(winAndDownHeld(), isFalse);
+      expect(_destroy(window), isNot(0));
+      _unregister(kind, 0);
+      procedure.close();
+    },
+  );
 }
 
 const _parentNotify = 0x0210, _wsChild = 0x40000000;
 const _close = 0x10, _destroyed = 0x02, _user = 0x0400;
+const _command = 0x112, _minimize = 0xF020, _closeCommand = 0xF060;
+const _size = 0x05, _restored = 0, _minimized = 1;
 
 final _user32 = DynamicLibrary.open('user32.dll');
 final _default = _user32

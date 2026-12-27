@@ -57,6 +57,8 @@ final class LinuxMainShow implements MainShow {
   }
 
   void _present(GtkWindows gtk, Pointer<Void> window) {
+    // One that was hidden while minimised would come back minimised.
+    if (!gtk.isVisible(window)) gtk.deiconify(window);
     if (_corner case final corner?) {
       _corner = null;
       if (corner != (0, 0)) gtk.move(window, corner);
@@ -94,6 +96,15 @@ final class LinuxMainShow implements MainShow {
 
   @override
   void listen(void Function() wanted) {}
+
+  // GTK says that a window of X11 is minimised also where a window manager only puts it behind another, as i3 does in its
+  // tabs: the window's own `WM_STATE` tells the two apart. Wayland never says that a window is minimised.
+  @override
+  bool isMinimizedByPerson(int view) {
+    var iconic = false;
+    _on(view, (gtk, window) => iconic = gtk.isIconic(window));
+    return iconic;
+  }
 
   @override
   void dispose() {}

@@ -149,6 +149,10 @@ final class Win32MainShow implements MainShow {
   @override
   void listen(void Function() wanted) {}
 
+  // Its messages tell of it: `WM_SIZE` comes also for a minimise of the app's own, and for one of every window at once.
+  @override
+  bool isMinimizedByPerson(int view) => false;
+
   @override
   void dispose() => _release();
 }
