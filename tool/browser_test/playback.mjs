@@ -213,6 +213,12 @@ try {
     }
     await sleep(200);
   }
+  // `play()` is answered before the first frame, which a busy machine shows late: Firefox by a second and a half now and then.
+  async function play(page, how = "pb.play()") {
+    const { total } = await read();
+    expect((await page.run(how, { gesture: true })) === "playing", "play() refused");
+    await waitFor("the clock to start", async () => (await read()).total > total, 5000);
+  }
   // The clock goes on (by at least [least] seconds over [ms]) and the element plays.
   async function playsOn(ms = 1200, least = 0.5) {
     const before = await read();
@@ -271,10 +277,8 @@ try {
 
   await check("plays in the page: the page's surface shows the element, and the clock goes on", async () => {
     await opener.run("pb.mse()");
-    expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+    await play(opener);
     await inPageSurface();
-    // `play()` is answered before the first frame, which a busy machine shows late.
-    await waitFor("the clock to start", async () => (await read()).total > 0);
     await playsOn();
     const first = await opener.run("pb.pixel()");
     await sleep(400);
@@ -340,7 +344,7 @@ try {
     await waitFor("the window to close", async () => !(await pageIds()).includes(window.id));
     await inPageSurface();
     await stays();
-    expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+    await play(opener);
     await playsOn();
   });
 
@@ -388,7 +392,7 @@ try {
     await opener.run("pb.file()");
     // Firefox plays an element moved to the window only from a click in that window, as a person would give it.
     const from = chromium ? opener : window.page;
-    expect((await from.run(chromium ? "pb.play()" : "window.opener.pb.play()", { gesture: true })) === "playing", "play() refused");
+    await play(from, chromium ? "pb.play()" : "window.opener.pb.play()");
     await sleep(500);
     await windowShows(window);
     await playsOn();
@@ -402,7 +406,7 @@ try {
   await check("sources changed again and again: no captured stream but the one shown keeps a live track", async () => {
     for (let i = 0; i < 4; i++) {
       await opener.run("pb.file()");
-      expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+      await play(opener);
       await sleep(300);
     }
     const made = await opener.run("pb.streams.length");
@@ -414,7 +418,7 @@ try {
 
   await check(chromium ? "a source Chromium cannot capture (another origin, no CORS) restarts: resume once a move, with the place and playing" : "a source of another origin without CORS moves on with no restart", async () => {
     await opener.run(`pb.file(${JSON.stringify(`${otherOrigin}/film.webm`)})`);
-    expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+    await play(opener);
     await sleep(2500);
     const expected = chromium ? "restarts" : "continuous";
     await waitFor(`move ${expected}`, async () => (await state()).move === expected);
@@ -465,7 +469,7 @@ try {
       expect((await state()).resumes.length === resumesBefore, "resume was called");
     }
     await opener.run("pb.mse()");
-    expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+    await play(opener);
     await waitFor("move continuous", async () => (await state()).move === "continuous");
   });
 
@@ -518,7 +522,7 @@ try {
     expect(await opener.run("document.querySelectorAll('[data-caney=picture-holder] video').length") === 0, "a video is left in the holder");
     expect(await placeholders("page") === 1, "the page's surface does not show its placeholder");
     await opener.run("pb.file()");
-    expect((await opener.run("pb.play()", { gesture: true })) === "playing", "play() refused");
+    await play(opener);
     await sleep(500);
     const live = await opener.run("pb.live()");
     expect(live === 0, `${live} captured streams have a live track after dispose`);
