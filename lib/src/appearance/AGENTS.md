@@ -9,7 +9,7 @@ a **look** is the theme, the **mode** is system, light or dark, and no value or 
 ```dart
 class AppLook {
   AppLook({required String id, required String label, required LookSide light, required LookSide dark,
-      String? description, WordPack? words, bool brandable = true,
+      String? description, WordPack? words, bool brandable = true, bool componentThemes = true,
       ThemeData Function(ThemeData theme, Brightness brightness, {required bool highContrast})? refine});
   factory AppLook.fromSeed(String id, String label, Color seed);
   LookSide side(Brightness brightness);
@@ -40,6 +40,10 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
   scrollbars, app bars, dividers, date and time pickers, snack bars and data tables. A button with the keyboard focus has a ring
   in `focus`. Its extensions: `LookTokens`, `ShellLook`, `TerminalLook`, then the side's own (one of the same type takes caney's
   place).
+- **An app with component themes of its own** gives `componentThemes: false`: the theme has the `ColorScheme`, the text theme,
+  the density, the extensions and what `refine` adds (where the app puts its own themes), and none of the list above, so Flutter's
+  widgets have no ring of caney's either. caney's own pieces read the tokens and look right without them. `branded` and `fromJson`
+  (of its `base`) keep it.
 - **What is off** is drawn faint, `muted` at half strength, as a `ToolButton` that is off: it is not meant to read at 4.5:1. The
   text typed in a field that is off, and a slider or chip that is off, are Flutter's own (`text` at 38%).
 - `refine` gets the finished theme, the high contrast ones too: a colour it sets there undoes them. Its extensions carry the look: keep them when adding to them
@@ -55,12 +59,18 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
   a copy of the side keeps it.
 - **The basic looks**: `neutral` (plain greys, small corners), `paper` (warm), `slate` (cool), `terminal` (monospace, compact,
   square) and `contrast` (everything at 7:1). Each passes `checkLook` on both sides. An app offers the ones it lists, in its order.
+  Each light side has a `plate`, a grey that a white mark and a black one both read on; the dark sides have none. In the dark,
+  `contrast`'s cards and panels are a step off its black ground.
+- **Words on a wash of the accent** (a highlight of the app's own): up to 15 % of the accent over `bg`, `surface` or `raised`,
+  `muted` text reads on every side of the basic looks, under the pointer too (4.5:1, on `contrast` 7:1). A stronger wash does
+  not on all of them.
 - **`checkLook`**: on each side at `minimum`, and in high contrast on each at 7:1 at least: `checkContrast` with the shell's
   grounds; `accent`, `onSelected` and `muted` on a selected row under the pointer; `onSelected` on a `selectedDecoration`
   of one colour or a gradient, one of another kind (a picture, say) not being read; `focus` at 3:1 on `bg`, `surface`, `raised`,
   `rail`, `bar` and `selected`, and on `accent` unless `bg` is at 3:1 there (a filled button's ring stands off it by a gap); a
   `focus` the look gives that a person could take for the accent, by how far apart they are in lightness and hue; `onScrim` on
-  `scrim` over white and over black (4.5:1, in high contrast 7:1); the light side light and the dark one dark; and both sides with
+  `scrim` over white and over black (4.5:1, in high contrast 7:1); a white mark and a black one at 3:1 on `plate` over `bg`,
+  `surface` and `raised`, where a look gives a plate; the light side light and the dark one dark; and both sides with
   the same types of extensions. An app's test calls it over its own looks, branded as it ships them.
 - **`toJson`**: `{"id", "label", "description"?, "light": side, "dark": side}`, a side `{"colors": {bg, surface, raised,
   border, text, muted, accent, onAccent, success, warning, danger, focus, scrim, onScrim, plate?}, "shell": {rail, bar,
@@ -118,7 +128,8 @@ extension BrandWidgets on AppBrand { SignInBrand signIn(); }   // mark: an Image
   that row under the pointer among them, is drawn exactly as given. One that is not is moved toward black or white, its hue kept,
   no further than it takes; where no colour reads on all (a light page with a dark rail) it stays as given, and `checkLook` names
   the ground.
-- The side gives way to it: an accent's wash that would leave `muted` below that figure on a selected row is made thinner, and a
+- The side gives way to it: an accent's wash that would leave the accent, the text or `muted` below that figure on a selected row
+  is made thinner (`ShellLook.fromLook` does this for any accent), and a
   `focus` of the side's own that could be taken for the accent, or that no longer rings (3:1, on a `strict` side 7:1), is moved,
   in lightness first and then in hue.
 - `terminal` and `contrast` keep their own (`brandable: false`), as does a look with nothing to change (the same object).
@@ -129,11 +140,14 @@ extension BrandWidgets on AppBrand { SignInBrand signIn(); }   // mark: an Image
 ```dart
 class LookScene extends StatelessWidget { const LookScene({required String place, required Widget child}); }
 class LookSideOf extends StatelessWidget { const LookSideOf({AppLook? look, Brightness? brightness, required Widget child}); }
+class LookScenes extends StatelessWidget { const LookScenes({required bool enabled, required Widget child}); }
 SystemUiOverlayStyle systemMarksOver(Color ground);
 ```
 
 - `LookScene` draws what the side in force has for `place` under `child`: no pointer, no focus, not read out, still, in a layer of
   its own, so what changes above does not draw it again. Nothing where the look has none.
+- `LookScenes(enabled: false)` turns every `LookScene` below it off, for a part whose ground is something else, as a picture that
+  plays. One below cannot turn on again what one above turned off. What is below keeps its State as `enabled` changes.
 - `LookSideOf` gives what is below the other side of the look, or another look, in the same mode: `LookSideOf(brightness:
   Brightness.dark, child: player)` keeps a player on black in a light look, its dialogs and menus too, and the system's marks.
   `LookSideOf(look: BasicLooks.terminal, child: terminal)` gives one terminal a look of its own.
@@ -296,7 +310,8 @@ class AppearanceButton extends StatelessWidget { const AppearanceButton({require
   else its id. The look's row is shown for it though there is one look; where there is one language, one that was only
   chosen and is not there is left stored and nothing is said.
 - `AppearanceButton` is a `ToolButton` whose menu holds the same three, for a bar, with no notes.
-- Both are used by keys alone, a screen reader, touch and a remote.
+- Both are used by keys alone, a screen reader, touch and a remote. Tab or an arrow that comes into the looks' tiles, or a
+  `SegmentedChoice`, from outside lands on the chosen one.
 - **In a test**: the looks' tiles take a second row from about six looks on, so a test that taps further down the page
   scrolls there first (`tester.ensureVisible`).
 

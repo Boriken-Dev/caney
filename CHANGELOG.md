@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   saying when what was chosen is not there), `AppearanceButton`, and `AppSymbol` with `IconSymbol` and `PaintedSymbol`.
   An app that gives no words of its own is in English, with no language to choose.
 - caney's own words in English and Spanish, under `shell.`, `plot.` and `signin.`, that an app's or a look's pack replaces.
+- `AppLook(componentThemes: false)` for an app with component themes of its own: the colour scheme, the text, the extensions and
+  `refine`, and no themes of Flutter's widgets.
+- `LookScenes(enabled: false)`: no `LookScene` below it draws.
+- A `plate` on the light sides of the basic looks, which `checkLook` holds to 3:1 for a white mark and a black one. In the dark,
+  `BasicLooks.contrast`'s cards and panels are a step off the ground.
+- `ShellLook.fromLook`'s selected row is washed only as far as the accent, the text and the quiet text read on it, under a pointer
+  too.
+- Tab or an arrow that comes into `AppearanceSettings`' looks or a `SegmentedChoice` lands on the chosen one.
 - `caney_mode.js`, a fourth file of `dart run caney:web`: a page's first paint takes the mode the person chose, and until
   the app has run the one the page's own `<html data-caney-mode>` says.
 - The splash's own words are in Spanish on a page whose `lang` is Spanish.

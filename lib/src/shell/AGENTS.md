@@ -32,7 +32,8 @@ List<String> checkContrast(LookTokens look, {ShellLook? shell, double minimum = 
   room of their own.
 - No text styles: they stay in the `TextTheme`.
 - `focus` is the ring around what has the keyboard focus, in every piece. `scrim` goes over a picture that may be any colour, with words and
-  icons on it in `onScrim`, in light and dark alike. `plate` goes behind a picture that is not the app's (a logo drawn on nothing).
+  icons on it in `onScrim`, in light and dark alike. `plate` goes behind a picture that is not the app's (a logo drawn on nothing, or
+  in white on a ground nobody knows).
 - Looks in a light side and a dark one, a brand, and the person's choice of look, mode and language: `package:caney/appearance.dart`,
   [../appearance/AGENTS.md](../appearance/AGENTS.md).
 - `checkContrast` gives one line per pair below 4.5:1 (WCAG 2 relative luminance, `contrastRatio`), empty when all pass: `text` and `muted`
@@ -80,14 +81,16 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, namedRailWidth = 88, railWidth = 226, barHeight = 56,
       Decoration? selectedDecoration, Color? selectedIcon, EdgeInsetsGeometry railPadding = symmetric(horizontal: 6, vertical: 8),
       double? rowHeight, double rowGap = 4, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
-  factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: accent at 16% over surface; onSelected: text
+  factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: a wash of the accent over surface; onSelected: text
   static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
 }
 class ShellWords { const ShellWords(); static ShellWords of(BuildContext context); /* English getters and methods */ }
 class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required ShellWords words, required Widget child}); }
 ```
 
-- `selected` with `onSelected` over it reads at 4.5:1 for the seeds tested (light and dark). `ShellLook` has `copyWith`, `lerp` and value equality.
+- `fromLook`'s `selected` is the accent at 16 % over `surface`, or thinner until `accent`, `text` and `muted` read on it at 4.5:1,
+  under a pointer too. One that does not read on the faintest wash (a twentieth of that) is not waited for: `checkLook` names it.
+  `ShellLook` has `copyWith`, `lerp` and value equality.
 - `selectedDecoration` replaces the flat `selected` behind the rail's selected entry (a border, a gradient, a glow; the ink and the focus ring take its
   corners), and `selectedIcon` colours that entry's icon apart from its label. They are the rail's alone: `SideRow`, the palette and the phone bar keep
   `selected`. A contrast check of `onSelected` over a decoration is the app's.
