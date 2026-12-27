@@ -97,5 +97,5 @@ extension LanguageNames on AppWords {
 
 ## Gotchas
 
-- `flutter analyze` at caney's root also reads this package: run `dart pub get` here first, or its tests' imports are unresolved.
+- `flutter analyze` at caney's root leaves this package's tests out: run `dart pub get` and `dart analyze` here.
 - `test/no_flutter_test.dart` fails when the library or a dependency reaches Flutter or `dart:ui`.
