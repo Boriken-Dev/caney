@@ -391,7 +391,8 @@ void main() {
       for (final key in [
         LogicalKeyboardKey.arrowLeft,
         LogicalKeyboardKey.select,
-        LogicalKeyboardKey.gameButtonA,
+        // A test in a browser cannot send a pad's button.
+        if (!kIsWeb) LogicalKeyboardKey.gameButtonA,
         LogicalKeyboardKey.tab,
       ]) {
         await tester.sendKeyEvent(key);
