@@ -132,6 +132,20 @@ class InputPage extends StatelessWidget {
 }
 
 /// Fields low on a page, where the on-screen keyboard comes over them unless something makes room.
+/// A row with a menu of its own, opened by a held finger.
+class _Held extends StatelessWidget {
+  const _Held();
+
+  @override
+  Widget build(BuildContext context) => MenuArea(
+    items: () => [
+      for (var i = 1; i <= 3; i++)
+        ShellMenuItem(label: 'Held entry $i', onPressed: () {}),
+    ],
+    child: ListTile(title: const Text('Hold for a menu'), onTap: () {}),
+  );
+}
+
 class FieldsPage extends StatelessWidget {
   const FieldsPage({super.key});
 
@@ -140,6 +154,7 @@ class FieldsPage extends StatelessWidget {
     child: Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        _Held(),
         Padding(padding: EdgeInsets.all(16), child: Text('A field at the end')),
         Padding(
           padding: EdgeInsets.all(16),
@@ -207,6 +222,59 @@ void pushPage(BuildContext context) => unawaited(
       builder: (context) => Scaffold(
         appBar: AppBar(title: const Text('A pushed page')),
         body: const Center(child: Text('Back returns from here.')),
+      ),
+    ),
+  ),
+);
+
+/// A page that asks before it is left, with a menu of each kind on it.
+void askingPage(BuildContext context) => unawaited(
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) => PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (popped) return;
+          debugPrint('lab asked');
+          unawaited(
+            showDialog<void>(
+              context: context,
+              builder: (_) =>
+                  const AlertDialog(title: Text('Discard changes?')),
+            ),
+          );
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Asks before leaving'),
+            actions: [
+              ToolMenu(
+                icon: Icons.more_vert,
+                tooltip: 'More',
+                items: () => [
+                  ShellMenuItem(label: 'Tool entry', onPressed: () {}),
+                ],
+              ),
+            ],
+          ),
+          body: Column(
+            children: [
+              const _Held(),
+              SizedBox(
+                width: 140,
+                child: SegmentedChoice<int>(
+                  label: 'Show',
+                  options: const [
+                    SegmentOption(value: 1, label: 'Everything'),
+                    SegmentOption(value: 2, label: 'What failed'),
+                  ],
+                  selected: 1,
+                  onChanged: (_) {},
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   ),

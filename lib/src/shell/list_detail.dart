@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'kept_alive.dart';
 import 'layout.dart';
+import 'menu_back.dart';
 import 'moved.dart';
 import 'split.dart';
 
@@ -229,7 +230,9 @@ class _ListDetailState extends State<ListDetail> {
         return PopScope<Object?>(
           canPop: !page || !front,
           onPopInvokedWithResult: (popped, _) {
-            if (!popped && page && front) widget.onClose();
+            if (!popped && page && front && !menuTakesBack(context)) {
+              widget.onClose();
+            }
           },
           child: _Beside(
             beside: beside,

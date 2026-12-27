@@ -73,8 +73,10 @@ Back, with the manifest as `caney create` leaves it (no `enableOnBackInvokedCall
 | a pushed page | returns from it |
 | `ListDetail`'s detail (phone) | returns to the list |
 | the sign-in screen's list of methods | closes it |
-| a `ToolMenu` | **leaves the app; the menu is not closed first** |
-| `SegmentedChoice`'s list (text at 200 %) | **leaves the app; the list is not closed first** |
+| a `ToolMenu` | closes it; the next leaves the app |
+| a `MenuArea`'s menu, opened by a held finger | closes it; the next leaves the app |
+| `SegmentedChoice`'s list (text at 200 %) | closes it; the next leaves the app |
+| one of those three menus, on a page whose `PopScope(canPop: false)` asks (wide) | closes it and the page is not asked; the next one asks |
 | a panel beside the page (wide); a section other than the first; the first page | leaves the app |
 
 | Called | Answered |

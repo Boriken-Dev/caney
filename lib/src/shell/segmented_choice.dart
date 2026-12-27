@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'menu_back.dart';
 import 'shell_look.dart';
 import 'tool_button.dart' show compactnessOf;
 
@@ -165,7 +166,7 @@ class SegmentedChoice<T> extends StatelessWidget {
 
   Widget _menu(BuildContext context) {
     final chosen = options.where((each) => each.value == selected).firstOrNull;
-    return MenuAnchor(
+    return BackMenuAnchor(
       menuChildren: [
         for (final each in options)
           _tipped(

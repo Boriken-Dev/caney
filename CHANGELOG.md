@@ -366,6 +366,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With a menu open (`ToolMenu`, `MenuArea`, a tab's or a row's, `SegmentedChoice`'s list) the system's Back left the app or did what it does with none open; it now closes the menu. In an app started by `WindowsHost.run` none of the app's `PopScope`s is told of that Back. The app's own `Navigator.maybePop()` closes an open menu first as well; `pop()` always leaves.
 - A `TestPersonHere` made in a test's `setUp` told its events to nobody.
 - On Windows the closing of a main window made in Dart ended an app that goes on after it (`MainWindow.onClosed`) where that window was the only one of the process, which differs from computer to computer.
 - On Windows an app on the stock runner that ended by a call (`exitApplication`, or the closing of a main window made in Dart) crashed as it ended, with one window or more: no `onClosed` of an open window ran, and a secret of

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'menu_back.dart';
 import 'shell_words.dart';
 import 'tool_button.dart' show compactnessOf;
 
@@ -115,7 +116,7 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
       PopScope<Object?>(
         canPop: false,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped) dismiss(ShellDismissal.back);
+          if (!popped && !menuTakesBack(context)) dismiss(ShellDismissal.back);
         },
         child: CallbackShortcuts(
           bindings: {

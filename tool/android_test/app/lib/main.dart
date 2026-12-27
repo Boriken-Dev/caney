@@ -81,6 +81,8 @@ class _AppState extends State<App> {
         dialog(context);
       case 'push':
         pushPage(context);
+      case 'asking':
+        askingPage(context);
       case 'palette':
         palette(context);
       case 'signin':

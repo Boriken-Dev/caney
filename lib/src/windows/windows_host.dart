@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../shell/open_menus.dart' show watchMenuBack;
 import 'app_windows.dart';
 import 'main_end_io.dart' if (dart.library.js_interop) 'main_end_web.dart';
 import 'main_window.dart';
@@ -66,8 +67,12 @@ abstract final class WindowsHost {
   /// drawn with `runWidget`, and every other window is another view of the running app; elsewhere the page is one view.
   ///
   /// [places] remembers the size and place of [mainWindow] and of the windows opened.
+  ///
+  /// An open menu of caney takes the system's Back before [app] hears of it: its `PopScope`s are not told.
   static void run(Widget app, {MainWindow? mainWindow, WindowPlaces? places}) {
     WidgetsFlutterBinding.ensureInitialized();
+    // Before the app starts, so that its navigator is asked after.
+    watchMenuBack();
     if (mainWindow != null && platform.nativeWindows) {
       guardMainEnd();
       runWidget(
