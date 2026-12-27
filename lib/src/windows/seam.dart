@@ -313,6 +313,104 @@ final class FlutterWindows extends AppWindowList {
       : app;
 }
 
+/// The window of a `QuickWindow`: Flutter's own, in none of the app's lists.
+final class QuickView {
+  QuickView._(this._registry, this._controller, this._entry, this._onChanged);
+
+  final WindowRegistry _registry;
+  final WindowController _controller;
+  final WindowEntry _entry;
+  final VoidCallback _onChanged;
+  late final void Function()? _unhearCloses;
+  bool _gone = false;
+
+  late final int view = _controller.rootView.viewId;
+
+  bool get isGone => _gone;
+
+  /// Whether it has the keyboard.
+  bool get isActive => !_controller.isDestroyed && _controller.isActivated;
+
+  /// Flutter's own way to the front: `QuickShow` does it otherwise on a system.
+  void activate() {
+    if (!_controller.isDestroyed) _controller.activate();
+  }
+
+  /// Gives it this size and no other.
+  void resize(Size size) {
+    if (_controller.isDestroyed) return;
+    _controller
+      ..setConstraints(BoxConstraints.tight(size))
+      ..setSize(size);
+  }
+
+  void dispose() {
+    if (_gone) return;
+    _gone = true;
+    _unhearCloses?.call();
+    _controller.removeListener(_onChanged);
+    _registry.unregister(_entry);
+    if (!_controller.isDestroyed) _controller.destroy();
+    // As with every window: its widget has to leave the tree first.
+    unawaited(
+      WidgetsBinding.instance.endOfFrame.then((_) => _controller.dispose()),
+    );
+  }
+}
+
+/// Makes the window of a quick window beside those of [windows]; null where the app has no windows of its own.
+QuickView? quickViewIn(
+  AppWindows windows, {
+  required String title,
+  required Size size,
+  required WidgetBuilder builder,
+  required VoidCallback onChanged,
+  required VoidCallback onCloseRequested,
+  required VoidCallback onGone,
+}) {
+  if (windows is! FlutterWindows ||
+      !windows.available ||
+      WidgetsBinding.instance.windowingOwner is WebWindowingOwner) {
+    return null;
+  }
+  QuickView? quick;
+  final WindowController controller;
+  final delegate = _QuickDelegate(onCloseRequested, () {
+    quick?.dispose();
+    onGone();
+  });
+  try {
+    controller = WindowController(size: size, title: title, delegate: delegate);
+  } on UnsupportedError {
+    return null;
+  }
+  _delegates[controller] = delegate;
+  final entry = WindowEntry(
+    controller: controller,
+    builder: (context) => EndingArea(child: Builder(builder: builder)),
+  );
+  quick = QuickView._(windows._registry, controller, entry, onChanged)
+    .._unhearCloses = hearCloses(controller.rootView.viewId, onCloseRequested);
+  controller.addListener(onChanged);
+  windows._registry.register(entry);
+  return quick;
+}
+
+final class _QuickDelegate with WindowControllerDelegate {
+  _QuickDelegate(this.onClose, this.onGone);
+
+  final VoidCallback onClose, onGone;
+
+  @override
+  void onWindowCloseRequested(WindowController controller) => onClose();
+
+  @override
+  void onWindowDestroyed() {
+    super.onWindowDestroyed();
+    onGone();
+  }
+}
+
 /// The views of the registered windows, as the engine's own views of them are found: a view a browser window made is the
 /// engine's a moment after `addView`, and known to the framework by its metrics.
 final class _Views extends StatefulWidget {

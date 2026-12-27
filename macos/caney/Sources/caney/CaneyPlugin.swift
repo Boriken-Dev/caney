@@ -3,7 +3,7 @@ import FlutterMacOS
 
 /// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`), notices (`caney/notices`),
 /// whether the person is there (`caney/presence`), the main window (`caney/window`), the icon in the menu bar (`caney/tray`), keys that work
-/// in every program (`caney/keys`).
+/// in every program (`caney/keys`), the quick window (`caney/quick`).
 public final class CaneyPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     CaneyPasskeysPlugin.register(with: registrar)
@@ -12,6 +12,7 @@ public final class CaneyPlugin: NSObject, FlutterPlugin {
     registerMainWindow(registrar.messenger)
     registerTray(registrar.messenger)
     registerAnywhereKeys(registrar.messenger)
+    registerQuickWindow(registrar.messenger)
     let channel = FlutterMethodChannel(name: "caney/files", binaryMessenger: registrar.messenger)
     channel.setMethodCallHandler { call, result in
       guard call.method == "functions" else {
@@ -154,6 +155,36 @@ func registerAnywhereKeys(_ messenger: FlutterBinaryMessenger) {
   channel.setMethodCallHandler { call, result in
     guard call.method == "set" else { return result(FlutterMethodNotImplemented) }
     result(keys.set(call.arguments as? [[String: Any]] ?? []))
+  }
+}
+
+/// The `caney/quick` channel over [CaneyQuickWindow]: `prepare`, `open` (which answers whether the window has the keyboard) and `resize` with a
+/// `width` and a `height`, and `close` with `giveBack`; each with a `window`, the address of an NSWindow.
+func registerQuickWindow(_ messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(name: "caney/quick", binaryMessenger: messenger)
+  let quick = CaneyQuickWindow()
+  channel.setMethodCallHandler { call, result in
+    let arguments = call.arguments as? [String: Any] ?? [:]
+    guard let address = arguments["window"] as? Int, let pointer = UnsafeMutableRawPointer(bitPattern: address) else {
+      return result(FlutterError(code: "arguments", message: "No window.", details: nil))
+    }
+    let window = Unmanaged<NSWindow>.fromOpaque(pointer).takeUnretainedValue()
+    let size = NSSize(width: arguments["width"] as? Double ?? 0, height: arguments["height"] as? Double ?? 0)
+    switch call.method {
+    case "prepare":
+      quick.prepare(window)
+      result(nil)
+    case "open":
+      quick.open(window, size: size) { result($0) }
+    case "resize":
+      quick.resize(window, size: size)
+      result(nil)
+    case "close":
+      quick.close(window, giveBack: arguments["giveBack"] as? Bool ?? false)
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
   }
 }
 

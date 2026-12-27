@@ -28,6 +28,8 @@
 ///
 /// One running app: [OneApp] says whether this start is the first, and hands a second one over to it. See `one_app.dart`.
 ///
+/// A small window over the others for a moment: [QuickWindow]. See `quick_window.dart`.
+///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
 /// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
@@ -58,6 +60,7 @@ export 'person_here.dart';
 export 'playback.dart';
 export 'plots.dart';
 export 'qr.dart';
+export 'quick_window.dart';
 export 'secret.dart';
 export 'shell.dart';
 export 'sign_in.dart';
