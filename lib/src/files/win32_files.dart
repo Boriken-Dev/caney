@@ -248,6 +248,39 @@ int topLevelWindowOf(int viewId) {
   return topLevelOf(engine, viewId).address;
 }
 
+typedef _Destroyed = Void Function(_Handle registrar);
+
+/// Has the engine of this app call [ending] as it ends, by what its public C API gives a plug-in to be told by. Nothing where the engine
+/// is not Windows' own.
+void onEngineEnd(void Function() ending) {
+  final engine = PlatformDispatcher.instance.engineId;
+  if (engine == null) return;
+  try {
+    final flutter = DynamicLibrary.open('flutter_windows.dll');
+    final registrarOf = flutter
+        .lookupFunction<
+          _Handle Function(IntPtr, _Handle),
+          _Handle Function(int, _Handle)
+        >('FlutterDesktopEngineGetPluginRegistrar');
+    final whenDestroyed = flutter
+        .lookupFunction<
+          Void Function(_Handle, Pointer<NativeFunction<_Destroyed>>),
+          void Function(_Handle, Pointer<NativeFunction<_Destroyed>>)
+        >('FlutterDesktopPluginRegistrarSetDestructionHandler');
+    // Never closed: the engine keeps it. The name asked for is not read, one registrar serves every plug-in.
+    final told = NativeCallable<_Destroyed>.isolateLocal((_Handle _) {
+      try {
+        ending();
+      } catch (error, stack) {
+        _report(error, stack, 'while the engine ended');
+      }
+    });
+    whenDestroyed(registrarOf(engine, nullptr), told.nativeFunction);
+  } on ArgumentError catch (error, stack) {
+    _report(error, stack, 'while asking to be told of the engine\'s end');
+  }
+}
+
 const _oleTargetProperty = 'OleDropTargetInterface';
 const _sOk = 0;
 const _eNoInterface = 0x80004002 - 0x100000000;
@@ -713,6 +746,10 @@ final class Win32OleCalls implements OleCalls, Finalizable {
   }
 }
 
+/// Whether [window] is of the thread this is called on.
+bool isWindowThread(int window) =>
+    _windowThread(Pointer.fromAddress(window), nullptr) == currentThreadId();
+
 /// The drop targets of the windows, over OLE.
 ///
 /// A target outlives a hot restart, whose isolate ends with OLE holding it: the next isolate finds it by [caneyTargetProperty],
@@ -758,8 +795,7 @@ final class Win32DropSystem implements DropSystem {
   int windowOf(int viewId) => topLevelWindowOf(viewId);
 
   @override
-  bool onWindowThread(int window) =>
-      _windowThread(Pointer.fromAddress(window), nullptr) == currentThreadId();
+  bool onWindowThread(int window) => isWindowThread(window);
 
   @override
   int register(int window, DropSink sink) {

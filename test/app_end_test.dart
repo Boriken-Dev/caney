@@ -5,11 +5,89 @@ import 'dart:ui' show AppExitResponse;
 import 'package:caney/src/main_view.dart';
 import 'package:caney/src/windows/app_end.dart';
 import 'package:caney/src/windows/app_life.dart';
+import 'package:caney/src/windows/app_windows.dart';
+import 'package:caney/src/windows/main_end_io.dart';
 import 'package:caney/src/windows/seam.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Windows' engine as `watchEngineEnd` sees it.
+final class _Engine implements EngineEnd {
+  _Engine(this.onWindowThread);
+
+  @override
+  bool? onWindowThread;
+  final heard = <void Function()>[];
+
+  @override
+  void listen(void Function() ending) => heard.add(ending);
+}
+
 void main() {
+  test('what cannot wait asks the engine to tell of its end, once', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final engine = _Engine(true);
+    engineEndForTesting = engine;
+    addTearDown(() => engineEndForTesting = null);
+    final log = <String>[];
+    Future<void> work() async {}
+    Future<void> other() async {}
+    appEnd.add(other);
+    addTearDown(() => appEnd.remove(other));
+    expect(engine.heard, isEmpty, reason: 'nothing that cannot wait');
+    appEnd.add(work, atOnce: () => log.add('at once'));
+    addTearDown(() => appEnd.remove(work));
+    appEnd.add(work, atOnce: () => log.add('at once'));
+    expect(engine.heard, hasLength(1));
+    engine.heard.single();
+    expect(log, ['at once']);
+  });
+
+  test('the engine is not asked where Dart runs on a thread of its own, which '
+      'it would call from another, nor with no window to tell by', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final engine = _Engine(false);
+    engineEndForTesting = engine;
+    addTearDown(() => engineEndForTesting = null);
+    Future<void> work() async {}
+    appEnd.add(work, atOnce: () {});
+    addTearDown(() => appEnd.remove(work));
+    engine.onWindowThread = null;
+    appEnd.add(work, atOnce: () {});
+    expect(engine.heard, isEmpty);
+    // Asked again at the next, once there is a window.
+    engine.onWindowThread = true;
+    appEnd.add(work, atOnce: () {});
+    expect(engine.heard, hasLength(1));
+  });
+
+  testWidgets('a main window made in Dart has the engine asked while it is '
+      'there: what is added once no window is left is done at its end', (
+    tester,
+  ) async {
+    final engine = _Engine(true);
+    engineEndForTesting = engine;
+    addTearDown(() => engineEndForTesting = null);
+    await tester.pumpWidget(
+      managedWindowsRoot(
+        size: const Size(400, 300),
+        title: 'Main',
+        builder: (_, _) => const SizedBox(),
+      ),
+      wrapWithView: false,
+    );
+    // No window is left to tell the thread by.
+    engine.onWindowThread = null;
+    final log = <String>[];
+    Future<void> work() async {}
+    appEnd.add(work, atOnce: () => log.add('at once'));
+    addTearDown(() => appEnd.remove(work));
+    expect(engine.heard, hasLength(1));
+    engine.heard.single();
+    expect(log, ['at once']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('work added again without waiting for a sure end waits for it no '
       'longer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -59,6 +137,84 @@ void main() {
       ..remove(other);
     expect(log, ['at once']);
   });
+
+  test('the end of the engine comes after what cannot wait, and each is done '
+      'once', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final log = <String>[];
+    Future<void> work() async {}
+    Future<void> ends() async {}
+    appEnd
+      ..add(
+        ends,
+        atOnce: () {
+          log.add('at once');
+          appEnd.lastly(() => log.add('last'));
+        },
+      )
+      ..add(work, atOnce: () => log.add('other'));
+    addTearDown(
+      () => appEnd
+        ..remove(work)
+        ..remove(ends),
+    );
+    appEnd
+      ..settleAtOnce()
+      ..settleAtOnce();
+    expect(log, ['at once', 'other'], reason: 'the engine is still there');
+    appEnd
+      ..engineEnds()
+      ..engineEnds();
+    expect(log, ['at once', 'other', 'last']);
+  });
+
+  testWidgets('a window that goes with nobody here having closed it ends '
+      'nothing: the app goes on', (tester) async {
+    final log = <String>[];
+    Future<void> work() async {}
+    appEnd.add(work, atOnce: () => log.add('at once'));
+    addTearDown(() => appEnd.remove(work));
+    appEnd.lastly(() => log.add('last'));
+    // Taken back: the next test's end is not this one's.
+    addTearDown(appEnd.engineEnds);
+    late BuildContext inside;
+    late AppWindows windows;
+    await tester.pumpWidget(
+      managedWindowsRoot(
+        size: const Size(400, 300),
+        title: 'Main',
+        builder: (_, given) {
+          windows = given;
+          return const SizedBox();
+        },
+      ),
+      wrapWithView: false,
+    );
+    AppWindowHandle open(String name) => windows.open(
+      WindowRequest(
+        kind: 'test',
+        title: name,
+        builder: (_) => Builder(
+          builder: (context) {
+            inside = context;
+            return const SizedBox();
+          },
+        ),
+        onClosed: () => log.add('$name closed'),
+      ),
+    )!;
+    final first = open('first');
+    await tester.pump();
+    final other = open('second');
+    await tester.pump();
+
+    // As the system does with a window whose owner it destroys, or a program that calls `DestroyWindow`.
+    destroyAsEngine(inside);
+    await tester.pump();
+    expect(log, ['second closed']);
+    expect([first.isClosed, other.isClosed], [false, true]);
+    await tester.pumpWidget(const SizedBox());
+  }, skip: !windowingEnabled);
 
   testWidgets('a main window made in Dart that goes with the engine leaves '
       'time for nothing but what is done at once', (tester) async {

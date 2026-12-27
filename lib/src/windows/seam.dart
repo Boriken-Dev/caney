@@ -498,6 +498,8 @@ final class _ManagedRootState extends State<_ManagedRoot> {
     );
     appLife.hearSystem();
     _describeEnd();
+    // Asked while there is a window to tell the thread by: an app that lives on may have none as work is added.
+    watchEngineEnd(appEnd.engineEnds);
   }
 
   int? _mainView;

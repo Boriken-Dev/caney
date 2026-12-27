@@ -1,5 +1,8 @@
 import 'dart:ffi';
+import 'dart:io' show exitCode;
 import 'dart:isolate';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'win32_dialogs.dart';
 import 'win32_files.dart'
@@ -53,6 +56,14 @@ final _waitFor = _kernel32
     );
 final _closeHandle = _kernel32
     .lookupFunction<Int32 Function(_P), int Function(_P)>('CloseHandle');
+final _currentProcess = _kernel32.lookupFunction<_P Function(), _P Function()>(
+  'GetCurrentProcess',
+);
+final _terminateProcess = _kernel32
+    .lookupFunction<Int32 Function(_P, Uint32), int Function(_P, int)>(
+      'TerminateProcess',
+    );
+
 final _longPathName = _kernel32
     .lookupFunction<
       Uint32 Function(Pointer<Uint16>, Pointer<Uint16>, Uint32),
@@ -492,7 +503,7 @@ final class _Running implements RunningDialog {
   }
 
   late final _P _cancel, _started, _done;
-  bool _over = false;
+  bool _over = false, _givenUp = false;
 
   @override
   late final Future<DialogOutcome> outcome;
@@ -510,18 +521,22 @@ final class _Running implements RunningDialog {
   }
 
   @override
-  void cancelNow() {
-    if (_over) return;
+  bool cancelNow({bool again = false}) {
+    if (_over) return true;
     _setEvent(_cancel);
     // A thread that has not begun shows nothing: it finds the event set. It could not begin while this one waits.
-    if (_waitFor(_started, 0) != _waitObject) return;
+    if (_waitFor(_started, 0) != _waitObject) return true;
+    // One that has answered is not waited for, though Dart has not heard it yet.
+    if (_waitFor(_done, 0) == _waitObject) return true;
+    // One that was given up on is not waited for again as the next window goes.
+    if (_givenUp && !again) return false;
     // The dialog sends messages to its owner as it goes, to this thread: they are taken while it is waited for.
     final since = Stopwatch()..start();
-    withMemory(64 + sizeOf<_P>(), (memory) {
+    final gone = withMemory(64 + sizeOf<_P>(), (memory) {
       final done = Pointer<_P>.fromAddress(memory.address + 64)..value = _done;
       while (since.elapsed < _patience) {
         if (_waitWithMessages(1, done, 100, _qsSendMessage, 0) == _waitObject) {
-          return;
+          return true;
         }
         _peek(
           memory.cast(),
@@ -531,7 +546,10 @@ final class _Running implements RunningDialog {
           _pmNoRemove | (_qsSendMessage << 16),
         );
       }
+      return false;
     });
+    _givenUp = !gone;
+    return gone;
   }
 }
 
@@ -546,4 +564,11 @@ final class Win32DialogHost implements DialogHost {
 
   @override
   RunningDialog start(DialogAsk ask, int owner) => _Running(ask, owner);
+
+  @override
+  void endProcess() {
+    debugPrint('caney: a file dialog does not close; the process is ended');
+    // Not `exit`, which runs every library's clean-up with a thread still stuck inside one: that can wait for a lock the thread holds.
+    _terminateProcess(_currentProcess(), exitCode);
+  }
 }

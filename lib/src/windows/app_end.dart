@@ -16,10 +16,10 @@ final class AppEnd with WidgetsBindingObserver {
 
   final _works = <Future<void> Function(), void Function()?>{};
   final _onceSure = <Future<void> Function()>{};
-  void Function()? _unwatch;
+  void Function()? _unwatch, _lastly;
 
-  /// [atOnce] is [work] where nothing can be waited for: as a window is destroyed. With [onceSure], [work] is left while the end
-  /// may still be refused: for what the person would see undone in an app that goes on.
+  /// [atOnce] is [work] where nothing can be waited for: as the session or the engine ends. With [onceSure], [work] is left while the
+  /// end may still be refused: for what the person would see undone in an app that goes on.
   void add(
     Future<void> Function() work, {
     void Function()? atOnce,
@@ -32,7 +32,9 @@ final class AppEnd with WidgetsBindingObserver {
     } else {
       _onceSure.remove(work);
     }
-    if (atOnce != null) _unwatch ??= watchMainEnd(settleAtOnce);
+    if (atOnce == null) return;
+    _unwatch ??= watchMainEnd(settleAtOnce);
+    watchEngineEnd(engineEnds);
   }
 
   void remove(Future<void> Function() work) {
@@ -55,10 +57,24 @@ final class AppEnd with WidgetsBindingObserver {
     ]).timeout(const Duration(seconds: 1), onTimeout: () => const []);
   }
 
+  /// What cannot wait, done now, and once however many ask for it.
   void settleAtOnce() {
-    for (final atOnce in _works.values.toList()) {
-      atOnce?.call();
+    for (final MapEntry(key: work, value: atOnce) in _works.entries.toList()) {
+      if (atOnce == null) continue;
+      _works[work] = null;
+      atOnce();
     }
+  }
+
+  /// For an `atOnce`: [end] runs at the engine's end, after all else, for one that ends the process.
+  void lastly(void Function() end) => _lastly = end;
+
+  /// The engine is ending, whatever ended it: [settleAtOnce], then what [lastly] was given.
+  void engineEnds() {
+    settleAtOnce();
+    final end = _lastly;
+    _lastly = null;
+    end?.call();
   }
 
   @override

@@ -145,8 +145,11 @@ final class _Running implements RunningDialog {
   final List<String> log;
   final answer = Completer<DialogOutcome>();
 
-  /// Whether `cancelNow` leaves the dialog's answer to the test.
+  /// A dialog that does not go: `cancelNow` gives up on it, and its answer is the test's to give.
   bool silent = false;
+
+  /// One that is only slow: given up on at first, gone when it is asked again.
+  bool slow = false;
 
   /// One whose thread throws as it is asked to close.
   bool failsAsItCloses = false;
@@ -166,11 +169,11 @@ final class _Running implements RunningDialog {
   }
 
   @override
-  void cancelNow() {
-    log.add('cancel now $owner');
-    if (!silent && !answer.isCompleted) {
-      answer.complete(const DialogCancelled());
-    }
+  bool cancelNow({bool again = false}) {
+    log.add('cancel now $owner${again ? ' again' : ''}');
+    if (silent || slow && !again) return false;
+    if (!answer.isCompleted) answer.complete(const DialogCancelled());
+    return true;
   }
 }
 
@@ -183,6 +186,9 @@ final class _Host implements DialogHost {
 
   @override
   int windowOf(int viewId) => windows[viewId] ?? 0;
+
+  @override
+  void endProcess() => log.add('end process');
 
   @override
   void Function() watchEnd(int window, void Function() ending) {
@@ -674,6 +680,7 @@ void main() {
         final second = dialogs.show(1, _open());
         appEnd.settleAtOnce();
         expect(host.log, containsAll(['cancel now 100', 'cancel now 101']));
+        expect(host.log, isNot(contains('end process')));
         await Future.wait([main, second]);
         host.log.clear();
         appEnd.settleAtOnce();
@@ -681,24 +688,90 @@ void main() {
       },
     );
 
-    test('an app ending in good order closes every dialog and waits', () async {
+    // The engine does not finish ending while a dialog's isolate is inside `Show`.
+    test('an engine ending with a dialog that does not go ends the process, '
+        'after everything else that ends at once', () async {
       final main = dialogs.show(0, _open());
-      await appEnd.settle();
-      expect(host.log, contains('cancel 100'));
-      expect(await main, isA<DialogCancelled>());
+      final second = dialogs.show(1, _open());
+      host.dialogs.first.silent = true;
+      Future<void> other() async {}
+      appEnd.add(other, atOnce: () => host.log.add('other work'));
+      addTearDown(() => appEnd.remove(other));
+      host.log.clear();
+      // Not as the session ends, or a window goes: there is still work to be done then.
+      appEnd.settleAtOnce();
+      expect(host.log, ['cancel now 100', 'cancel now 101', 'other work']);
+      appEnd.engineEnds();
+      expect(host.log.skip(3), ['cancel now 100 again', 'end process']);
+      host.dialogs.first.answer.complete(const DialogCancelled());
+      await Future.wait([main, second]);
     });
 
     test(
-      'a thread that does not start is refused, and the window is free',
+      'a dialog given up on that has answered since ends no process',
       () async {
-        host.fails = StateError('no thread');
-        expect(await dialogs.show(0, _open()), isA<DialogRefused>());
-        host.fails = null;
-        unawaited(dialogs.show(0, _open()));
-        expect(host.dialogs, hasLength(1));
+        final main = dialogs.show(0, _open());
+        host.dialogs.single.silent = true;
+        appEnd.settleAtOnce();
         host.dialogs.single.answer.complete(const DialogCancelled());
+        await main;
+        host.log.clear();
+        appEnd.engineEnds();
+        expect(host.log, isEmpty);
       },
     );
+
+    test(
+      "one that is only slow is asked again at the engine's end, and ends no "
+      'process',
+      () async {
+        final main = dialogs.show(0, _open());
+        host.dialogs.single.slow = true;
+        appEnd.settleAtOnce();
+        appEnd.engineEnds();
+        expect(host.log, isNot(contains('end process')));
+        expect(host.log.last, 'cancel now 100 again');
+        await main;
+      },
+    );
+
+    test(
+      "one given up on as its window went is asked again at the engine's end, "
+      'which ends the process if it stays',
+      () async {
+        final second = dialogs.show(1, _open());
+        host.dialogs.single.silent = true;
+        host.ends[101]!();
+        host.log.clear();
+        appEnd.engineEnds();
+        expect(host.log, [
+          'cancel now 101',
+          'cancel now 101 again',
+          'end process',
+        ]);
+        host.dialogs.single.answer.complete(const DialogCancelled());
+        await second;
+      },
+    );
+
+    test('a dialog opened after the others were closed at once is there at the '
+        "engine's end too", () async {
+      final main = dialogs.show(0, _open());
+      host.dialogs.single.silent = true;
+      appEnd.settleAtOnce();
+      final second = dialogs.show(1, _open());
+      host.dialogs.last.silent = true;
+      host.dialogs.first.answer.complete(const DialogCancelled());
+      await main;
+      host.log.clear();
+      appEnd.engineEnds();
+      expect(
+        host.log,
+        containsAllInOrder(['cancel now 101 again', 'end process']),
+      );
+      host.dialogs.last.answer.complete(const DialogCancelled());
+      await second;
+    });
 
     testWidgets('a refused exit leaves the dialogs', (tester) async {
       final listener = AppLifecycleListener(
@@ -735,6 +808,37 @@ void main() {
         host.dialogs.single.failsAsItCloses = true;
         await appEnd.settle();
         expect(await main, isA<DialogRefused>());
+      },
+    );
+
+    test(
+      'a window that goes with a dialog that does not go ends nothing',
+      () async {
+        final second = dialogs.show(1, _open());
+        host.dialogs.single.silent = true;
+        host.ends[101]!();
+        expect(host.log, isNot(contains('end process')));
+        host.dialogs.single.answer.complete(const DialogCancelled());
+        await second;
+      },
+    );
+
+    test('an app ending in good order closes every dialog and waits', () async {
+      final main = dialogs.show(0, _open());
+      await appEnd.settle();
+      expect(host.log, contains('cancel 100'));
+      expect(await main, isA<DialogCancelled>());
+    });
+
+    test(
+      'a thread that does not start is refused, and the window is free',
+      () async {
+        host.fails = StateError('no thread');
+        expect(await dialogs.show(0, _open()), isA<DialogRefused>());
+        host.fails = null;
+        unawaited(dialogs.show(0, _open()));
+        expect(host.dialogs, hasLength(1));
+        host.dialogs.single.answer.complete(const DialogCancelled());
       },
     );
   });

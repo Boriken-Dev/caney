@@ -1,6 +1,8 @@
 /// A page is not told in time: see `main_end_io.dart`.
 void Function()? watchMainEnd(void Function() ending) => null;
 
+void watchEngineEnd(void Function() ending) {}
+
 bool guardMainEnd() => false;
 
 bool get appsEnd => false;

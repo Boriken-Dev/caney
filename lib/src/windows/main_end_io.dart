@@ -2,8 +2,17 @@ import 'dart:ffi' show Pointer;
 import 'dart:io' show Platform, ProcessSignal;
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, visibleForTesting;
+
 import '../files/win32_files.dart'
-    show Win32OleCalls, WindowEnd, retireRunnerOf, topLevelWindowOf;
+    show
+        Win32OleCalls,
+        WindowEnd,
+        isWindowThread,
+        onEngineEnd,
+        retireRunnerOf,
+        topLevelWindowOf;
 import '../main_view.dart';
 import 'win32_procedure.dart';
 
@@ -64,4 +73,66 @@ void Function()? watchMainEnd(void Function() ending) {
   if (!guardMainEnd()) return null;
   _ending = ending;
   return () => _ending = null;
+}
+
+/// Windows' engine as [watchEngineEnd] sees it.
+abstract interface class EngineEnd {
+  /// Whether Dart runs on the thread of the app's windows, which the engine calls on; null with no window to tell by.
+  bool? get onWindowThread;
+
+  /// Has [ending] called as the engine ends.
+  void listen(void Function() ending);
+}
+
+final class _Win32Engine implements EngineEnd {
+  const _Win32Engine();
+
+  @override
+  bool? get onWindowThread {
+    for (final view in PlatformDispatcher.instance.views) {
+      final window = topLevelWindowOf(view.viewId);
+      if (window != 0) return isWindowThread(window);
+    }
+    return null;
+  }
+
+  @override
+  void listen(void Function() ending) => onEngineEnd(ending);
+}
+
+EngineEnd? _engineForTesting;
+bool _hearsEngine = false, _saidThread = false;
+
+/// Stands in for the engine in caney's own tests, and has it asked anew.
+@visibleForTesting
+set engineEndForTesting(EngineEnd? engine) {
+  _engineForTesting = engine;
+  _hearsEngine = false;
+}
+
+/// Has [ending] called as Windows' engine ends, whatever ends it and whether or not a window is left: once it has destroyed its windows, and
+/// before it shuts Dart down. The first one given stays for the life of the engine.
+void watchEngineEnd(void Function() ending) {
+  if (_hearsEngine) return;
+  var engine = _engineForTesting;
+  if (engine == null) {
+    // Not in a debug build: nothing takes it back from the engine, and after a hot restart it would call code that is gone.
+    if (kDebugMode ||
+        !Platform.isWindows ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    engine = const _Win32Engine();
+  }
+  final onWindowThread = engine.onWindowThread;
+  // Where Dart has a thread of its own the engine would call it from another, which ends the process.
+  if (onWindowThread == false && !_saidThread) {
+    _saidThread = true;
+    debugPrint(
+      'caney: Dart does not run on the window\'s thread; an app is not ended for a file dialog that answers nothing',
+    );
+  }
+  if (onWindowThread != true) return;
+  _hearsEngine = true;
+  engine.listen(ending);
 }

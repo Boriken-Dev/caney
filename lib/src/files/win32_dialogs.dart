@@ -249,8 +249,10 @@ abstract interface class RunningDialog {
   /// Asks it to close as cancelled.
   void cancel();
 
-  /// [cancel], and returns only once the dialog is gone from the screen: for a window or an app that is going.
-  void cancelNow();
+  /// [cancel], and returns only once the dialog is gone from the screen: for a window or an app that is going. False when it was given
+  /// up on: it answers nothing, and its thread is still inside the system. One given up on before is only looked at, unless [again]
+  /// waits for it as long as the first time.
+  bool cancelNow({bool again = false});
 }
 
 /// What the app's thread does for its dialogs.
@@ -262,6 +264,9 @@ abstract interface class DialogHost {
   void Function() watchEnd(int window, void Function() ending);
 
   RunningDialog start(DialogAsk ask, int owner);
+
+  /// Ends the process there and then.
+  void endProcess();
 }
 
 /// The open and save dialogs of the app's windows: one a window at a time. A dialog goes with its window, as the main one is hidden too, and
@@ -321,9 +326,20 @@ final class FileDialogs {
     ]);
   }
 
+  // The app is ending, or its main window is going: every dialog goes now.
   void _closeAllNow() {
     for (final dialog in _open.values.toList()) {
       dialog.cancelNow();
+    }
+    appEnd.lastly(_endIfHeld);
+  }
+
+  // The engine does not finish ending while a dialog's thread is inside the system, and nothing takes it out of there: with such a one
+  // the process is ended. What is open is looked at as the engine ends, not before: one given up on may only have been slow, and one may
+  // have been opened since. The first that stays decides.
+  void _endIfHeld() {
+    if (_open.values.toList().any((dialog) => !dialog.cancelNow(again: true))) {
+      host.endProcess();
     }
   }
 }
