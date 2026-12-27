@@ -364,6 +364,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A `TestPersonHere` made in a test's `setUp` told its events to nobody.
+- On Windows the closing of a main window made in Dart ended an app that goes on after it (`MainWindow.onClosed`) where that window was the only one of the process, which differs from computer to computer.
 - On Windows an app on the stock runner that ended by a call (`exitApplication`, or the closing of a main window made in Dart) crashed as it ended, with one window or more: no `onClosed` of an open window ran, and a secret of
   `copySecret` could stay on the clipboard. The secret is cleared at such an end of an app with no window of the runner's too.
 - On Windows a click on a notice left the app's window behind the other programs' windows when Windows refused it the foreground: only its taskbar button flashed. The window is over them now, without the keyboard, unless the person
