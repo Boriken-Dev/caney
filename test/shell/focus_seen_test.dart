@@ -46,8 +46,9 @@ String _name() {
   final words = <String>[];
   void visit(Element element) {
     if (element.widget case Text(:final data?)) words.add(data);
-    if (element.widget case Icon(:final icon?))
+    if (element.widget case Icon(:final icon?)) {
       words.add('icon ${icon.codePoint}');
+    }
     element.visitChildren(visit);
   }
 

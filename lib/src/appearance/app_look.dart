@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../look/look_tokens.dart';
 import '../shell/shell_look.dart';
 import '../shell/wash.dart';
-import '../sign_in/background.dart' show contrastRatio;
 import 'basic_looks.dart';
 import 'colors.dart';
 import 'in_force.dart';
