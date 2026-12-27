@@ -130,6 +130,8 @@ void openRun(BuildContext context, String id) {
 | `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web, Windows, macOS, and Linux over `dbus`; `unavailable` elsewhere) |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |
 | `PictureHost`, `PictureSurface`, `ElementPicture`, `TexturePicture`, `WidgetPicture` | A player's picture in whichever window: a texture everywhere, a browser's element or a player's widget in the newest surface; `PictureMove` and `PictureRestart` for a move that reloads it |
+| `NowPlaying` | What plays, on a browser's media session: title, pictures, position, and the keys the app answers |
+| `KeepAwake` | The screen kept on while held: a browser, Windows; macOS and Linux not tried |
 | `LookTokens`, `checkContrast` | The semantic colours and sizes a shell, widgets and an app's theme share, from a `ColorScheme` or the theme's own; a test of their 4.5:1 contrast |
 | `AppSection`, `SectionGroup`, `SectionRail` | The sections of an app and the rail that chooses between them: icon or labelled, groups, foot entries, badges, keys, a scrolling list |
 | `KeptAlive` | A view built when first shown and kept laid out, ticker off and unreachable, while hidden |

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `NowPlaying` (`package:caney/playback.dart`), with `PlayingInfo`, `PlayingPicture` and `PlayingKeys`: what plays, its pictures, position and keys on a browser's media session, which goes with a
+  `PictureHost`'s element to a window of the app. Off the web it is not available and does nothing.
+- `KeepAwake` (`package:caney/playback.dart`): the screen stays on while anything holds it, in a browser (by each window of the app that shows) and on Windows; on macOS and Linux it is written and
+  has not run. Not available on Android and iOS. A hold says why: an empty reason is an `ArgumentError`, and one too long for a system is cut there.
 - `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its
   State and native view. A surface that leaves the tree with none built in its place takes it along, and it is built anew.
 - `tool/android_test`: what `WidgetPicture` and caney's parts did on Android, and the scripts that make and drive the app it was tried in.

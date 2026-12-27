@@ -1,4 +1,7 @@
-# A player's picture in any window
+# A player's picture in any window, and what surrounds a player
+
+`package:caney/playback.dart` (also in `caney.dart`): [the picture](#playback), [what the system shows of what plays](#nowplaying) and
+[a screen that stays on](#keepawake). Each is of use without the others.
 
 ## Playback
 
@@ -114,3 +117,91 @@ enum PictureMove { continuous, restarts }
   at 60 frames a second, the copy in the window presented 49.5 to 53.5 frames a second and the element in the page 40.5 to 48 (counted with
   `requestVideoFrameCallback` over 2 s); headless presents frames at its own pace, so this says nothing of a screen's.
 - What was measured, and where: `tool/browser_test/MEASURED.md`, "Playback".
+
+## NowPlaying
+
+What the system shows of what plays, and its keys: the browser's media session (`navigator.mediaSession`). There is one per page and the
+last `show` wins. It needs no `PictureHost`.
+
+```dart
+abstract final class NowPlaying {
+  static bool get available;                   // a browser with a media session; false off the web
+  static void show(PlayingInfo info, PlayingKeys keys);
+  static void position({required Duration at, required Duration? length, double rate = 1, required bool playing});
+  static void clear();                         // words, pictures, keys, state and position
+}
+final class PlayingInfo {
+  const PlayingInfo({required String title, String artist = '', String collection = '', List<PlayingPicture> pictures = const []});
+}
+final class PlayingPicture {                   // at, bytes, type: null where the other form is
+  const PlayingPicture.address(Uri at);
+  const PlayingPicture.bytes(Uint8List bytes, {required String type});
+}
+final class PlayingKeys {
+  const PlayingKeys({VoidCallback? play, VoidCallback? pause, VoidCallback? stop, VoidCallback? next, VoidCallback? previous,
+    void Function(Duration by)? skip, Duration skipBack = const Duration(seconds: 10),
+    Duration skipForward = const Duration(seconds: 10), void Function(Duration to)? seek});
+}
+```
+
+- **Off the web** every call does nothing.
+- **Keys.** A null one has no handler: the system shows no button for it, and a `show` without it takes off the one there was. A browser may
+  still pause and play a media element by itself where the app gives no `play` or `pause`. `skip` gets `-skipBack` or `skipForward`; the
+  offset the browser asks for is not used. An action a browser does not know is left out. A live stream has no `seek`, no `skip` and a null
+  length; `show` again while something plays replaces the keys.
+- **Position.** Said when it changes by a jump, a pause or another rate, not every second: the browser counts on from it. A browser throws
+  for values it does not take, so: a null length, or one not above zero, shows no position; `at` is kept within 0 and `length`; a `rate` of
+  0 is told as paused (at rate 1), one that is no number as 1; a negative one is kept.
+- **A new item needs a `position` call.** `show` tells no position: the last one said stays, so a live stream shown after a film would
+  show the film's length until `position` is called (with a null length).
+- **Pictures.** The browser fetches an address by itself, with the page's cookies and no bearer: an app signed in with a key or a short-lived
+  ticket gives bytes. For bytes caney makes a `blob:` address, keeps it while the same list is shown again, and revokes it when another takes its
+  place and at `clear` (a changed picture is another list). A picture whose address the browser refuses is left out, the others kept.
+  An address may carry a ticket: caney puts it in no message and no `toString`.
+- **With a `PictureHost`.** The session belongs to the window whose element plays. Where the element moves to a window of the app (Firefox,
+  and a source Chrome or Edge cannot capture) the words, keys, state and position go to that window's session and come back with the element,
+  the position counted on to the moment of the move. Where the element stays in the page and the window shows a copy (Chrome, Edge) they stay
+  with the page. Of several hosts, the element that moved out last of those still out has the session. With nothing shown a move touches no
+  session, so a page's own use of `navigator.mediaSession` is left alone.
+- **Not tried:** a media key on a keyboard or a headset, and what a system shows (headless browsers have neither); Safari; Android and iOS
+  browsers. `tool/browser_test/MEASURED.md`, "Now playing".
+
+## KeepAwake
+
+Keeps the screen on until released: for a film, and for whatever else a person looks at without touching it (a comic, a book); not for
+sound alone.
+
+```dart
+final class KeepAwake {
+  static bool get available;
+  static KeepAwake hold({required String why});   // why: what a system that shows the reason says; empty: ArgumentError
+  ValueListenable<bool> get active;               // whether the screen is kept on for this hold now
+  void release();                                 // twice does nothing
+}
+```
+
+- **`active` is what the system said:** false until it has answered, after a refusal (which throws nothing) and after `release`. Holds are
+  counted: the screen may go off once every one is released. A hold released before the system answered holds nothing afterwards. Where a
+  system lets a hold go without saying so, `active` stays true: see Windows and Linux below.
+- **`why`** empty is an `ArgumentError` on every platform. One too long for a system is cut there, between characters, without a word:
+  Windows takes 32766 UTF-16 code units, macOS 128.
+
+| | `available` | what is asked |
+| --- | --- | --- |
+| Browser | `navigator.wakeLock`, on https or localhost | a `screen` wake lock of each window of the app that shows |
+| Windows | true | a power request of the process for the display and the system, with `why` as its reason |
+| macOS | true | an assertion `PreventUserIdleDisplaySleep` named `why`; **not tried** |
+| Linux | with a session bus | `org.freedesktop.ScreenSaver.Inhibit`; **not tried**; `active` false where no service answers |
+| Android, iOS | false | nothing |
+
+- **In a browser** a document gets a lock only while it shows, and loses it when it hides: caney asks again when it shows. A pop-up in front
+  of a hidden page holds by a lock of its own document, so the screen stays on. With no window of the app showing, `active` is false. `why`
+  is not used. A refusal (a battery saver) is asked again when a window shows again or at the next `hold`.
+- **On Windows** each hold is a power request of its own, which `powercfg /requests`, as administrator, is to list with its reason (**not
+  tried**). Windows ends power requests when the person starts a sleep, and on battery with Modern Standby ends the system's 5 minutes
+  after the sleep timeout; `active` hears of neither.
+- **On Linux** a screen saver service that leaves the session bus, or is replaced, ends its holds: `active` is false until a new hold. One
+  that answers `Inhibit` after 3 seconds is not waited for, and its cookie is given back. `active` does not hear of the bus itself going
+  away.
+- **Not tried:** that a screen stays on (the calls and the system's own answers were checked, not a screen timing out); macOS; Linux; Safari;
+  a battery saver. `tool/browser_test/MEASURED.md`, "Keeping the screen on".
