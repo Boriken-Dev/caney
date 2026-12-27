@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'anywhere_key.dart';
 import 'reach.dart';
 import 'settings_rows.dart';
 import 'shell_words.dart';
@@ -11,7 +12,8 @@ import 'tool_button.dart';
 /// The shortcuts of [table], each with its keys, which the person changes by pressing others.
 ///
 /// [onChanged] is given all the person's own keys ([ShortcutTable.overrides]) after a change: the app keeps them, and gives a table
-/// made with them. Keys that another shortcut has are refused, and it is said which.
+/// made with them. Keys that another shortcut has are refused, and it is said which. One that is to work in every program has a button that
+/// takes its keys away, so that other programs have them again, and under it stands what the system says of it.
 class ShortcutSettings extends StatefulWidget {
   const ShortcutSettings({
     super.key,
@@ -35,22 +37,27 @@ class _ShortcutSettingsState extends State<ShortcutSettings> {
 
   void _set(ShortcutSpec spec, String? keys) {
     final words = ShellWords.of(context);
-    final wanted = keys ?? spec.keys!;
-    final other = widget.table.takenBy(wanted, except: spec.id);
+    final wanted = keys ?? spec.keys;
+    final other = wanted == null
+        ? null
+        : widget.table.takenBy(wanted, except: spec.id);
     setState(() {
       _problem = other == null
           ? null
           : (
               id: spec.id,
               text: words.shortcutTaken(
-                ShortcutTable.shown(wanted),
+                ShortcutTable.shown(wanted!),
                 other.what,
               ),
             );
     });
     if (other != null) return;
     final overrides = {...widget.table.overrides}..remove(spec.id);
-    if (keys != null && !_same(keys, spec.keys!)) overrides[spec.id] = keys;
+    final standard = spec.keys;
+    if (keys != null && (standard == null || !_same(keys, standard))) {
+      overrides[spec.id] = keys;
+    }
     widget.onChanged(overrides);
   }
 
@@ -62,54 +69,88 @@ class _ShortcutSettingsState extends State<ShortcutSettings> {
   Widget build(BuildContext context) {
     final words = ShellWords.of(context);
     final look = LookTokens.of(context);
-    return SettingsGroup(
-      title: widget.title,
-      children: [
-        for (final spec in widget.table.specs)
-          if (spec.keys case final standard?)
-            SettingsRow(
-              key: ValueKey(spec.id),
-              title: spec.what,
-              controlSaysTitle: true,
-              control: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.table.overrides.containsKey(spec.id))
-                    ToolButton(
-                      icon: Icons.restart_alt,
-                      tooltip: words.shortcutReset(
-                        ShortcutTable.shown(standard),
+    return ValueListenableBuilder(
+      valueListenable: anywhereStates,
+      builder: (context, states, _) => SettingsGroup(
+        title: widget.title,
+        children: [
+          for (final spec in widget.table.specs)
+            if (spec.shown == null)
+              SettingsRow(
+                key: ValueKey(spec.id),
+                title: spec.what,
+                controlSaysTitle: true,
+                control: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.table.overrides.containsKey(spec.id))
+                      ToolButton(
+                        icon: Icons.restart_alt,
+                        tooltip: words.shortcutReset(switch (spec.keys) {
+                          null => words.shortcutNone,
+                          final standard => ShortcutTable.shown(standard),
+                        }),
+                        onPressed: () => _set(spec, null),
                       ),
-                      onPressed: () => _set(spec, null),
-                    ),
-                  Flexible(
-                    child: _Recorder(
-                      what: spec.what,
-                      keys: widget.table.keys(spec.id)!,
-                      onRecorded: (keys) => _set(spec, keys),
-                      onUnusable: () => setState(
-                        () => _problem = (
-                          id: spec.id,
-                          text: words.shortcutUnusable,
+                    // One without standard keys has none again by the button before.
+                    if (spec.anywhere &&
+                        spec.keys != null &&
+                        widget.table.activator(spec.id) != null)
+                      ToolButton(
+                        icon: Icons.backspace_outlined,
+                        tooltip: words.shortcutTakeAway(
+                          widget.table.keys(spec.id)!,
+                        ),
+                        onPressed: () => _set(spec, ShortcutTable.none),
+                      ),
+                    Flexible(
+                      child: _Recorder(
+                        what: spec.what,
+                        keys: switch (widget.table.keys(spec.id)!) {
+                          '' => words.shortcutNone,
+                          final keys => keys,
+                        },
+                        onRecorded: (keys) => _set(spec, keys),
+                        onUnusable: () => setState(
+                          () => _problem = (
+                            id: spec.id,
+                            text: words.shortcutUnusable,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                below: _problem?.id == spec.id
+                    ? Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _problem!.text,
+                          style: TextStyle(color: look.danger),
+                        ),
+                      )
+                    : spec.anywhere
+                    ? _says(words, look, states[spec.id])
+                    : null,
               ),
-              below: _problem?.id == spec.id
-                  ? Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _problem!.text,
-                        style: TextStyle(color: look.danger),
-                      ),
-                    )
-                  : null,
-            ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+/// What the system says of a shortcut that is to work in every program, where that is worth a line.
+Widget? _says(ShellWords words, LookTokens look, AnywhereKey? key) {
+  final text = key == null ? null : words.shortcutAnywhere(key);
+  if (key == null || text == null) return null;
+  final fine = switch (key.state) {
+    AnywhereKeyState.on || AnywhereKeyState.waiting => true,
+    _ => false,
+  };
+  return Semantics(
+    liveRegion: true,
+    child: Text(text, style: TextStyle(color: fine ? look.muted : look.danger)),
+  );
 }
 
 /// The keys of one shortcut: a press waits for others. Escape, and leaving it, changes nothing.
@@ -133,14 +174,31 @@ class _RecorderState extends State<_Recorder> {
   late final _focus = FocusNode(onKeyEvent: _key);
   bool _waits = false;
 
+  void _pressedAnywhere(String keys) {
+    if (!_waits) return;
+    _wait(false);
+    widget.onRecorded(keys);
+  }
+
   @override
   void dispose() {
+    _hear(false);
     _focus.dispose();
     super.dispose();
   }
 
+  void _hear(bool waits) {
+    if (waits) {
+      anywhereRecorder = _pressedAnywhere;
+    } else if (anywhereRecorder == _pressedAnywhere) {
+      anywhereRecorder = null;
+    }
+  }
+
   void _wait(bool waits) {
-    if (_waits != waits) setState(() => _waits = waits);
+    if (_waits == waits) return;
+    _hear(waits);
+    setState(() => _waits = waits);
   }
 
   // Every key is taken while it waits, so that none does what it does elsewhere; Tab alone goes on as anywhere.

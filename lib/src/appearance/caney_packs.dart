@@ -59,6 +59,16 @@ const _english = <String, String>{
   'shell.shortcutReset': 'Back to {keys}',
   'shell.shortcutUnusable': 'These keys cannot be used.',
   'shell.shortcutTaken': '{keys} is “{what}”. Change that one first.',
+  'shell.shortcutTakeAway': 'Take {keys} away',
+  'shell.shortcutNone': 'None',
+  'shell.anywhereChosen': 'In your system: {keys}',
+  'shell.anywhereTaken': 'Another program has these keys.',
+  'shell.anywhereWaiting': 'Your system asks you about these keys.',
+  'shell.anywhereRefused':
+      'You or your desktop did not give the app these keys.',
+  'shell.anywhereUnusable': 'These keys cannot be taken from every program.',
+  'shell.anywhereNotHere':
+      'This computer has no keys that work in every program.',
   'shell.linkOpen': 'Open',
   'shell.linkNewTab': 'Open in a new tab',
   'shell.linkNewWindow': 'Open in a new window',
@@ -302,6 +312,16 @@ const _spanish = <String, String>{
   'shell.shortcutReset': 'Volver a {keys}',
   'shell.shortcutUnusable': 'Estas teclas no se pueden usar.',
   'shell.shortcutTaken': '{keys} es “{what}”. Cambia ese atajo primero.',
+  'shell.shortcutTakeAway': 'Quitar {keys}',
+  'shell.shortcutNone': 'Ninguna',
+  'shell.anywhereChosen': 'En tu sistema: {keys}',
+  'shell.anywhereTaken': 'Otro programa tiene estas teclas.',
+  'shell.anywhereWaiting': 'Tu sistema te pregunta por estas teclas.',
+  'shell.anywhereRefused': 'La aplicación no recibió permiso tuyo o de tu escritorio para estas teclas.',
+  'shell.anywhereUnusable':
+      'Estas teclas no se pueden usar desde cualquier programa.',
+  'shell.anywhereNotHere':
+      'En este equipo no hay teclas que funcionen en todos los programas.',
   'shell.linkOpen': 'Abrir',
   'shell.linkNewTab': 'Abrir en una pestaña nueva',
   'shell.linkNewWindow': 'Abrir en una ventana nueva',

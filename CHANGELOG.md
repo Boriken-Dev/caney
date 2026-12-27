@@ -60,6 +60,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `lib/src/tray/AGENTS.md`.
 - One running app (`package:caney/one_app.dart`): `OneApp.claim` says whether this start is the first and hands a later start's words over to it; `TestOneApp` for an app's tests. See
   `lib/src/one_app/AGENTS.md`.
+- Shortcuts that work in every program (`package:caney/anywhere_keys.dart`): `ShortcutSpec.anywhere` in the app's table and `AnywhereKeys.follow`, on Windows, X11, Wayland desktops with the
+  GlobalShortcuts portal and, never tried yet, macOS. `ShortcutSettings` shows them with the rest, takes their keys away and says what the system answered: had, another program's, the person's own
+  choice. `TestAnywhereKeys` for an app's tests. See `lib/src/anywhere_keys/AGENTS.md`.
+- `ShortcutTable.none`: the override of a shortcut that the person took the keys from.
+- Chord text has `F13` to `F24`.
 - `HandOverOffer.outcome`: what a hand-over came to, true as soon as it was taken for good.
 - An app that lives on with no window: `MainWindow.startShown` and `MainWindow.closing`, `AppWindows.main` with `hide`, `show` and `raise`, whose answer says whether the system let the window come to the
   front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. Without an icon in the tray the window is minimised and never hidden. See `lib/src/windows/LIFE.md`.

@@ -14,6 +14,8 @@
 /// Shell: [AppSection], [SectionRail], [SplitPane], [ShellLayout], [CommandPalette] and the rest of the pieces a shell is built
 /// from. See `shell.dart`.
 ///
+/// Keys that work in every program: [AnywhereKeys]. See `anywhere_keys.dart`.
+///
 /// Notices: [AppNotifier] tells the person from outside the window, [NotifyWhenAway] only while no window is looked at. See `notify.dart`.
 ///
 /// Input: [SystemKeysArea], [PointerPictureArea] and [PointerLockArea] give a view of another computer the system's keys, a pointer of
@@ -43,6 +45,7 @@
 /// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [pickFolder], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
+export 'anywhere_keys.dart';
 export 'appearance.dart';
 export 'command_line.dart';
 export 'input.dart';

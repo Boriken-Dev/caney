@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../windows.dart' show AppWindows, WindowRefusal;
+import 'anywhere_key.dart';
 import 'layout.dart' show PanelPlacement;
 import 'notices.dart' show NoticeKind;
 
@@ -101,9 +102,30 @@ class ShellWords {
   String shortcutChange(String what, String keys) =>
       '$what: $keys. Change the keys';
   String shortcutReset(String keys) => 'Back to $keys';
+
+  /// The button that leaves a shortcut without keys.
+  String shortcutTakeAway(String keys) => 'Take $keys away';
+
   String get shortcutUnusable => 'These keys cannot be used.';
   String shortcutTaken(String keys, String what) =>
       '$keys is “$what”. Change that one first.';
+
+  /// In place of the keys of a shortcut that has none.
+  String get shortcutNone => 'None';
+
+  /// Under a shortcut that is to work in every program: what the system says of it. Nothing where it works with the keys beside it.
+  String? shortcutAnywhere(AnywhereKey key) => switch (key.state) {
+    AnywhereKeyState.on =>
+      key.chosen == null ? null : 'In your system: ${key.chosen}',
+    AnywhereKeyState.taken => 'Another program has these keys.',
+    AnywhereKeyState.waiting => 'Your system asks you about these keys.',
+    AnywhereKeyState.refused =>
+      'You or your desktop did not give the app these keys.',
+    AnywhereKeyState.unusable =>
+      'These keys cannot be taken from every program.',
+    AnywhereKeyState.notHere =>
+      'This computer has no keys that work in every program.',
+  };
 
   // A link's menu.
   String get linkOpen => 'Open';

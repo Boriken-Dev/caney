@@ -9,6 +9,7 @@ import 'src/look/look_tokens.dart';
 import 'src/shell/shell_look.dart';
 import 'src/sign_in/background.dart' show contrastRatio;
 
+export 'src/anywhere_keys/test_anywhere_keys.dart' show TestAnywhereKeys;
 export 'src/files/test_clipboard.dart';
 export 'src/files/test_files_io.dart'
     if (dart.library.js_interop) 'src/files/test_files_web.dart'

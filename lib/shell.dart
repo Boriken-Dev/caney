@@ -2,6 +2,7 @@
 /// command palette, shortcuts and notices. Data and callbacks only; the app fills the slots.
 library;
 
+export 'src/shell/anywhere_key.dart' show AnywhereKey, AnywhereKeyState;
 export 'src/shell/breakpoints.dart';
 export 'src/shell/command_palette.dart';
 export 'src/shell/dialog.dart'

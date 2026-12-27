@@ -1,5 +1,7 @@
 // ShortcutSettings: a shortcut's keys are changed by pressing others, put back, and refused when another shortcut has them.
+import 'package:caney/anywhere_keys.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -109,6 +111,123 @@ void main() {
     expect(find.text('Press the keys'), findsNothing);
     expect(table.overrides, isEmpty);
   });
+
+  testWidgets(
+    'one that works in every program has none until it is given some, and says how it stands',
+    (tester) async {
+      const specs = [
+        ShortcutSpec.anywhere(id: 'note', what: 'Take a note'),
+        ShortcutSpec.anywhere(id: 'find', what: 'Find', keys: 'Ctrl+Alt+F'),
+      ];
+      final system = TestAnywhereKeys();
+      addTearDown(system.dispose);
+      system.answers['Ctrl+Alt+N'] = const AnywhereKey(AnywhereKeyState.taken);
+      var table = ShortcutTable(specs);
+      final actions = {
+        for (final spec in specs) spec.id: () => ran.add(spec.id),
+      };
+      await AnywhereKeys.follow(table, actions);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: StatefulBuilder(
+              builder: (context, setState) => ShortcutSettings(
+                table: table,
+                onChanged: (overrides) {
+                  setState(
+                    () => table = ShortcutTable(specs, overrides: overrides),
+                  );
+                  AnywhereKeys.follow(table, actions);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('None'));
+      await tester.pump();
+      await press(tester, [
+        control,
+        LogicalKeyboardKey.altLeft,
+        LogicalKeyboardKey.keyN,
+      ]);
+      expect(find.text('Ctrl+Alt+N'), findsOneWidget);
+      expect(find.text('Another program has these keys.'), findsOneWidget);
+      system.change('note', const AnywhereKey(AnywhereKeyState.on));
+      await tester.pump();
+      expect(find.text('Another program has these keys.'), findsNothing);
+
+      // No window hears keys that the system gives to the app.
+      await tester.tap(find.text('Ctrl+Alt+N'));
+      await tester.pump();
+      system.press('Ctrl+Alt+F');
+      await tester.pump();
+      expect(ran, isEmpty);
+      expect(
+        find.text('Ctrl+Alt+F is “Find”. Change that one first.'),
+        findsOneWidget,
+      );
+      system.press('Ctrl+Alt+F');
+      expect(ran, ['find']);
+
+      await tester.tap(find.byTooltip('Back to None'));
+      await tester.pump();
+      expect(table.overrides, isEmpty);
+      expect(find.text('None'), findsOneWidget);
+      expect(system.asked, ['find']);
+    },
+  );
+
+  testWidgets(
+    'the standard keys of one that works in every program can be taken away',
+    (tester) async {
+      table = ShortcutTable([
+        ...specs,
+        const ShortcutSpec.anywhere(
+          id: 'find',
+          what: 'Find',
+          keys: 'Ctrl+Alt+F',
+        ),
+      ]);
+      final system = TestAnywhereKeys();
+      addTearDown(system.dispose);
+      final kept = <Map<String, String>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                AnywhereKeys.follow(table, {'find': () => ran.add('find')});
+                return ShortcutSettings(
+                  table: table,
+                  onChanged: (overrides) => setState(() {
+                    kept.add(overrides);
+                    table = ShortcutTable(table.specs, overrides: overrides);
+                  }),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(system.asked, ['find']);
+      // The app's own shortcuts take nothing from another program.
+      expect(find.byTooltip(RegExp('^Take ')), findsOneWidget);
+      await tester.tap(find.byTooltip('Take Ctrl+Alt+F away'));
+      await tester.pump();
+      expect(kept.last, {'find': ShortcutTable.none});
+      expect(table.rejected, isEmpty);
+      expect(system.asked, isEmpty);
+      expect(find.text('None'), findsOneWidget);
+      expect(find.byTooltip(RegExp('^Take ')), findsNothing);
+
+      await tester.tap(find.byTooltip('Back to Ctrl+Alt+F'));
+      await tester.pump();
+      expect(kept.last, isEmpty);
+      expect(system.asked, ['find']);
+    },
+  );
 
   test('a key is written as chord text reads it', () {
     for (final keys in ['A', '7', 'F12', 'Esc', 'PageUp', 'Left', ',', '`']) {

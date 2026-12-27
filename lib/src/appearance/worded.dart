@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../plots/plot_words.dart';
+import '../shell/anywhere_key.dart';
 import '../shell/layout.dart' show PanelPlacement;
 import '../shell/notices.dart' show NoticeKind;
 import '../shell/shell_words.dart';
@@ -164,6 +165,23 @@ final class _Shell extends ShellWords {
   @override
   String shortcutTaken(String keys, String what) =>
       _word('shortcutTaken', {'keys': keys, 'what': what});
+  @override
+  String shortcutTakeAway(String keys) =>
+      _word('shortcutTakeAway', {'keys': keys});
+  @override
+  String get shortcutNone => _word('shortcutNone');
+  @override
+  String? shortcutAnywhere(AnywhereKey key) => switch (key.state) {
+    AnywhereKeyState.on => switch (key.chosen) {
+      final keys? => _word('anywhereChosen', {'keys': keys}),
+      null => null,
+    },
+    AnywhereKeyState.taken => _word('anywhereTaken'),
+    AnywhereKeyState.waiting => _word('anywhereWaiting'),
+    AnywhereKeyState.refused => _word('anywhereRefused'),
+    AnywhereKeyState.unusable => _word('anywhereUnusable'),
+    AnywhereKeyState.notHere => _word('anywhereNotHere'),
+  };
   @override
   String get linkOpen => _word('linkOpen');
   @override

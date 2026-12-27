@@ -24,7 +24,7 @@ SingleActivator chord(
 /// `Cmd` (or `Command`, `Meta`, `⌘`), `Shift` (`⇧`), `Alt` (`Option`) and `Mod`. Keys are letters,
 /// digits, `,` `.` `/` `` ` `` `=` `-`, and the names `Esc`, `Tab`, `Space`, `Enter`,
 /// `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`
-/// and `F1` to `F12`.
+/// and `F1` to `F24`.
 @immutable
 class ShortcutSpec {
   /// A shortcut with chord text [keys] that an app binds to an action.
@@ -33,7 +33,8 @@ class ShortcutSpec {
     required this.what,
     required String this.keys,
     this.reserved = false,
-  }) : shown = null;
+  }) : shown = null,
+       anywhere = false;
 
   /// A line for the help sheet that is not a binding: [shown] is its keys as text, with `Mod`
   /// standing for Command or Control (`Mod+V in a message`).
@@ -42,7 +43,15 @@ class ShortcutSpec {
     required this.what,
     required String this.shown,
   }) : keys = null,
-       reserved = false;
+       reserved = false,
+       anywhere = false;
+
+  /// A shortcut that works while the person is in another program too: `AnywhereKeys` (`anywhere_keys.dart`) asks the system for it. It takes the
+  /// keys from every program, so give no [keys] and let the person choose them ([ShortcutSettings]), or keys that nobody else uses.
+  const ShortcutSpec.anywhere({required this.id, required this.what, this.keys})
+    : shown = null,
+      reserved = false,
+      anywhere = true;
 
   /// What the app binds the action by.
   final String id;
@@ -50,7 +59,7 @@ class ShortcutSpec {
   /// What it does, in the words the help sheet shows.
   final String what;
 
-  /// The default chord text; null for a note.
+  /// The default chord text; null for a note, and for one that has none until the person gives it some.
   final String? keys;
 
   /// The text of a note; null for a binding.
@@ -59,15 +68,21 @@ class ShortcutSpec {
   /// Whether the shortcut fires although `leaveTo` of [ShortcutTable.bindings] keeps the keys for the
   /// focused widget: a chord the app keeps for itself over a widget that takes every key.
   final bool reserved;
+
+  /// Whether it is to work in every program.
+  final bool anywhere;
 }
 
 /// The shortcuts of an app as one table: the activators to bind, and the keys to show in help and
 /// settings, with the person's own keys over the defaults.
 ///
-/// [overrides] map a shortcut's id to chord text (`palette: Ctrl+Shift+K`). One that is blank
+/// [overrides] map a shortcut's id to chord text (`palette: Ctrl+Shift+K`), or to [none]. One that is blank
 /// is the default; one that is not a chord, names no shortcut, or names a note is skipped and
 /// listed in [rejected], and the default stays.
 class ShortcutTable {
+  /// The override of a shortcut that the person took the keys from: it has none, whatever its default is.
+  static const none = 'none';
+
   ShortcutTable(
     Iterable<ShortcutSpec> specs, {
     Map<String, String> overrides = const {},
@@ -77,7 +92,7 @@ class ShortcutTable {
       assert(ids.add(spec.id), 'two shortcuts have the id "${spec.id}"');
       final keys = spec.keys;
       if (keys == null) {
-        _entries[spec.id] = _Entry(null, _label(spec.shown!));
+        _entries[spec.id] = _Entry(null, _label(spec.shown ?? ''));
         continue;
       }
       final activator = parse(keys);
@@ -87,14 +102,20 @@ class ShortcutTable {
       );
       _entries[spec.id] = _Entry(activator, _label(keys));
     }
+    final bindable = {
+      for (final spec in this.specs)
+        if (spec.shown == null) spec.id,
+    };
     for (final MapEntry(:key, :value) in overrides.entries) {
-      final entry = _entries[key];
       final text = value.trim();
-      if (entry == null || entry.activator == null) {
+      if (!bindable.contains(key)) {
         _rejected.add(key);
       } else if (text.isNotEmpty) {
         final activator = parse(text);
-        if (activator == null) {
+        if (text == none) {
+          _entries[key] = const _Entry(null, '');
+          _overrides[key] = none;
+        } else if (activator == null) {
           _rejected.add(key);
         } else {
           _entries[key] = _Entry(activator, _label(text));
@@ -117,16 +138,18 @@ class ShortcutTable {
   /// The ids of overrides that were skipped.
   List<String> get rejected => List.unmodifiable(_rejected);
 
-  /// The activator of [id], with the person's keys; null for a note or an id that is not here.
+  /// The activator of [id], with the person's keys; null for a note, for one with no keys and for an id that is not here.
   SingleActivator? activator(String id) => _entries[id]?.activator;
 
-  /// The keys of [id] as text to show, a chord in Apple's symbols on a Mac (`⌃⌘I`); null for an id
+  /// The keys of [id] as text to show, a chord in Apple's symbols on a Mac (`⌃⌘I`); empty where it has none, null for an id
   /// that is not here.
   String? keys(String id) => _entries[id]?.label;
 
   /// Each shortcut's keys and what it does, in order, for a help sheet.
   List<({String keys, String what})> get help => [
-    for (final spec in specs) (keys: _entries[spec.id]!.label, what: spec.what),
+    for (final spec in specs)
+      if (_entries[spec.id]!.label case final keys when keys.isNotEmpty)
+        (keys: keys, what: spec.what),
   ];
 
   /// The bindings for a `CallbackShortcuts` of the shortcuts that have an action in [actions]
@@ -449,6 +472,18 @@ const _functions = [
   LogicalKeyboardKey.f10,
   LogicalKeyboardKey.f11,
   LogicalKeyboardKey.f12,
+  LogicalKeyboardKey.f13,
+  LogicalKeyboardKey.f14,
+  LogicalKeyboardKey.f15,
+  LogicalKeyboardKey.f16,
+  LogicalKeyboardKey.f17,
+  LogicalKeyboardKey.f18,
+  LogicalKeyboardKey.f19,
+  LogicalKeyboardKey.f20,
+  LogicalKeyboardKey.f21,
+  LogicalKeyboardKey.f22,
+  LogicalKeyboardKey.f23,
+  LogicalKeyboardKey.f24,
 ];
 
 const _names = [
@@ -476,7 +511,7 @@ LogicalKeyboardKey? _keyNamed(String name) {
     if (code >= 0x61 && code <= 0x7a) return _letters[code - 0x61];
     if (code >= 0x30 && code <= 0x39) return _digits[code - 0x30];
   }
-  if (RegExp(r'^f([1-9]|1[0-2])$').hasMatch(name)) {
+  if (RegExp(r'^f([1-9]|1[0-9]|2[0-4])$').hasMatch(name)) {
     return _functions[int.parse(name.substring(1)) - 1];
   }
   return switch (name) {

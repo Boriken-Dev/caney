@@ -203,6 +203,22 @@ void main() {
       expect(table.rejected, isEmpty);
     });
 
+    test('an override can take the keys away', () {
+      const taken = {'palette': ' none ', 'paste': ShortcutTable.none};
+      final table = ShortcutTable(_specs, overrides: taken);
+      expect(table.activator('palette'), isNull);
+      expect(table.keys('palette'), isEmpty);
+      expect(table.overrides, {'palette': ShortcutTable.none});
+      expect(table.rejected, ['paste']);
+      expect(table.bindings({'palette': () {}}), isEmpty);
+      expect(table.takenBy('Ctrl+K'), isNull);
+      expect(
+        table.help.map((line) => line.what),
+        isNot(contains('Open the palette')),
+      );
+      expect(ShortcutTable.parse(ShortcutTable.none), isNull);
+    });
+
     test('lists every shortcut with its keys for a help sheet', () {
       final table = ShortcutTable(_specs, overrides: const {'find': 'Alt+F'});
       final help = table.help;

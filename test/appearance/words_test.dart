@@ -40,6 +40,10 @@ List<String> _shell(ShellWords words) => [
   words.shortcutReset('Ctrl+F'),
   words.shortcutUnusable,
   words.shortcutTaken('Ctrl+F', 'Find'),
+  words.shortcutTakeAway('Ctrl+F'),
+  words.shortcutNone,
+  for (final state in AnywhereKeyState.values)
+    ?words.shortcutAnywhere(AnywhereKey(state, chosen: 'Super+F')),
   words.linkOpen,
   words.linkNewTab,
   words.linkNewWindow,

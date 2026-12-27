@@ -2,7 +2,8 @@ import Cocoa
 import FlutterMacOS
 
 /// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`), notices (`caney/notices`),
-/// whether the person is there (`caney/presence`), the main window (`caney/window`) and the icon in the menu bar (`caney/tray`).
+/// whether the person is there (`caney/presence`), the main window (`caney/window`), the icon in the menu bar (`caney/tray`), keys that work
+/// in every program (`caney/keys`).
 public final class CaneyPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     CaneyPasskeysPlugin.register(with: registrar)
@@ -10,6 +11,7 @@ public final class CaneyPlugin: NSObject, FlutterPlugin {
     registerPresence(registrar.messenger)
     registerMainWindow(registrar.messenger)
     registerTray(registrar.messenger)
+    registerAnywhereKeys(registrar.messenger)
     let channel = FlutterMethodChannel(name: "caney/files", binaryMessenger: registrar.messenger)
     channel.setMethodCallHandler { call, result in
       guard call.method == "functions" else {
@@ -141,6 +143,17 @@ func registerTray(_ messenger: FlutterBinaryMessenger) {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+}
+
+/// The `caney/keys` channel over [CaneyAnywhereKeys]: `set` (a list of `id`, `key`, `control`, `option`, `shift` and `command`), which answers with
+/// what became of each id. The plug-in calls `pressed` and `changed`.
+func registerAnywhereKeys(_ messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(name: "caney/keys", binaryMessenger: messenger)
+  let keys = CaneyAnywhereKeys(send: { channel.invokeMethod($0, arguments: $1) })
+  channel.setMethodCallHandler { call, result in
+    guard call.method == "set" else { return result(FlutterMethodNotImplemented) }
+    result(keys.set(call.arguments as? [[String: Any]] ?? []))
   }
 }
 
