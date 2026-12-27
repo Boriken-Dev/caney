@@ -4,6 +4,8 @@ import 'dart:io' show pid;
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import '../win32_memory.dart';
+
 // The icon and its menu on a thread of their own: a menu holds the thread it is opened on until it is closed, and the app goes on drawing.
 //
 // The window is a hidden one of the desktop and no message-only one: `TaskbarCreated`, which says that the taskbar is a new one, is told to
@@ -258,7 +260,7 @@ bool _realNotify(int message, int data) =>
 
 // Where `Shell_NotifyIcon` looks for it too.
 bool _realTaskbar() =>
-    _withText(
+    withText(
       'Shell_TrayWnd',
       (kind) => _findWindow(nullptr, nullptr, kind, nullptr),
     ) !=
@@ -372,7 +374,7 @@ final class TrayThread {
 
   /// Takes the icon away while the process ends.
   void endAtOnce({TrayShell shell = realTrayShell}) =>
-      _withFixed(sizeOf<TrayIconData>(), (memory) {
+      withFixed(sizeOf<TrayIconData>(), (memory) {
         memory.cast<TrayIconData>().ref
           ..bytes = sizeOf<TrayIconData>()
           ..window = Pointer.fromAddress(window)
@@ -440,31 +442,14 @@ Future<TrayThread?> startTrayThread(
   return ready.future;
 }
 
-T _withFixed<T>(int bytes, T Function(_Handle memory) use) {
-  // GPTR: fixed, and zero.
-  final memory = _allocate(0x40, bytes);
-  if (memory == nullptr) throw StateError('Out of memory.');
-  try {
-    return use(memory);
-  } finally {
-    _free(memory);
-  }
-}
-
-T _withText<T>(String text, T Function(Pointer<Uint16> text) use) =>
-    _withFixed((text.length + 1) * 2, (memory) {
-      memory.cast<Uint16>().asTypedList(text.length).setAll(0, text.codeUnits);
-      return use(memory.cast());
-    });
-
 final class _Hook implements Finalizable {}
 
 typedef _Given = ({SendPort answers, TrayShell shell, int settled, bool opens});
 
 // The whole life of the thread is this one call: a window's messages come to the thread that made it.
-void _run(_Given given) => _withFixed(
+void _run(_Given given) => withFixed(
   sizeOf<TrayIconData>(),
-  (data) => _withFixed(
+  (data) => withFixed(
     sizeOf<_Message>(),
     (message) => _Thread(given, data.cast(), message.cast()).run(),
   ),
@@ -497,8 +482,8 @@ final class _Thread {
   void run() {
     // Of this process alone, for one that a hot restart left behind.
     final title = 'caney tray $pid';
-    final made = _withText('Static', (kind) {
-      return _withText(title, (title) {
+    final made = withText('Static', (kind) {
+      return withText(title, (title) {
         _data.ref
           ..bytes = sizeOf<TrayIconData>()
           ..id = _id;
@@ -529,7 +514,7 @@ final class _Thread {
     });
     if (made == nullptr) return;
     _window = made;
-    _taskbarCreated = _withText('TaskbarCreated', _registerMessage.call);
+    _taskbarCreated = withText('TaskbarCreated', _registerMessage.call);
     // The taskbar runs with the person's plain rights: an app with more hears nothing of it unasked (MSGFLT_ALLOW).
     _letThrough(_window, _taskbarCreated, 1, nullptr);
     _letThrough(_window, trayCallback, 1, nullptr);

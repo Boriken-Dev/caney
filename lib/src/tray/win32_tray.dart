@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:ui' show Brightness;
 
+import '../win32_memory.dart';
 import 'tray.dart';
 import 'tray_system.dart';
 import 'win32_tray_thread.dart';
@@ -21,20 +22,10 @@ final class _IconInfo extends Struct {
 }
 
 final _user32 = DynamicLibrary.open('user32.dll');
-final _kernel32 = DynamicLibrary.open('kernel32.dll');
 final _gdi32 = DynamicLibrary.open('gdi32.dll');
 final _advapi32 = DynamicLibrary.open('advapi32.dll');
 final _shcore = DynamicLibrary.open('shcore.dll');
 
-final _allocate = _kernel32
-    .lookupFunction<
-      _Handle Function(Uint32, UintPtr),
-      _Handle Function(int, int)
-    >('GlobalAlloc');
-final _free = _kernel32
-    .lookupFunction<_Handle Function(_Handle), _Handle Function(_Handle)>(
-      'GlobalFree',
-    );
 final _createBitmap = _gdi32
     .lookupFunction<
       _Handle Function(Int32, Int32, Uint32, Uint32, Pointer<Uint8>),
@@ -100,24 +91,8 @@ final _registryValue = _advapi32
       )
     >('RegGetValueW');
 
-T _withFixed<T>(int bytes, T Function(_Handle memory) use) {
-  final memory = _allocate(0x40, bytes);
-  if (memory == nullptr) throw StateError('Out of memory.');
-  try {
-    return use(memory);
-  } finally {
-    _free(memory);
-  }
-}
-
-T _withText<T>(String text, T Function(Pointer<Uint16> text) use) =>
-    _withFixed((text.length + 1) * 2, (memory) {
-      memory.cast<Uint16>().asTypedList(text.length).setAll(0, text.codeUnits);
-      return use(memory.cast());
-    });
-
 /// How large the taskbar's icons are, on the first screen.
-int trayIconSize() => _withFixed(8, (memory) {
+int trayIconSize() => withFixed(8, (memory) {
   final dpi = memory.cast<Uint32>();
   // MONITOR_DEFAULTTOPRIMARY, MDT_EFFECTIVE_DPI.
   final read = _dpiOf(_monitorAt(0, 1), 0, dpi, dpi + 1) == 0;
@@ -127,7 +102,7 @@ int trayIconSize() => _withFixed(8, (memory) {
 });
 
 /// What the taskbar is like: dark, where nothing says otherwise.
-Brightness trayBar() => _withFixed(24, (memory) {
+Brightness trayBar() => withFixed(24, (memory) {
   final words = memory.cast<Uint32>();
   // SPI_GETHIGHCONTRAST and HCF_HIGHCONTRASTON: such a theme colours the taskbar as its windows (COLOR_WINDOW).
   words[0] = 16;
@@ -142,9 +117,9 @@ Brightness trayBar() => _withFixed(24, (memory) {
   words[0] = 0;
   words[1] = 4;
   // HKEY_CURRENT_USER, RRF_RT_REG_DWORD.
-  _withText(
+  withText(
     r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize',
-    (key) => _withText(
+    (key) => withText(
       'SystemUsesLightTheme',
       (name) => _registryValue(
         0x80000001.toSigned(32),
@@ -164,7 +139,7 @@ Brightness trayBar() => _withFixed(24, (memory) {
 int makeTrayIcon(TrayPicture picture) {
   final (:size, :pixels) = picture;
   final bytes = size * size * 4;
-  return _withFixed(bytes, (memory) {
+  return withFixed(bytes, (memory) {
     final to = memory.cast<Uint8>().asTypedList(bytes);
     for (var at = 0; at < bytes; at += 4) {
       to[at] = pixels[at + 2];
@@ -176,7 +151,7 @@ int makeTrayIcon(TrayPicture picture) {
     memory.cast<Uint8>().asTypedList(bytes).fillRange(0, bytes, 0);
     final mask = _createBitmap(size, size, 1, 1, memory.cast());
     try {
-      return _withFixed(sizeOf<_IconInfo>(), (memory) {
+      return withFixed(sizeOf<_IconInfo>(), (memory) {
         final info = memory.cast<_IconInfo>();
         info.ref
           ..isIcon = 1
@@ -214,7 +189,7 @@ int makeTrayIcon(TrayPicture picture) {
         ids.add(line.id);
         target = ids.length;
       }
-      _withText(
+      withText(
         trayLabel(line.label),
         (text) => _append(menu, flags, target, text),
       );

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:cabuya/cabuya.dart';
 
 import '../link/channel.dart';
+import '../win32_memory.dart';
 import 'place.dart';
 import 'unix_place.dart' show placeLimits, placeMessage;
 
@@ -231,23 +232,7 @@ const _invalid = -1;
 _Handle _at(_Handle memory, int bytes) =>
     Pointer.fromAddress(memory.address + bytes);
 
-T _withFixed<T>(int bytes, T Function(_Handle memory) use) {
-  final memory = _allocate(0x40, bytes);
-  if (memory == nullptr) throw StateError('Out of memory.');
-  try {
-    return use(memory);
-  } finally {
-    _free(memory);
-  }
-}
-
-T _withText<T>(String text, T Function(Pointer<Uint16> text) use) =>
-    _withFixed((text.length + 1) * 2, (memory) {
-      memory.cast<Uint16>().asTypedList(text.length).setAll(0, text.codeUnits);
-      return use(memory.cast());
-    });
-
-String _sidOf(_Handle sid) => _withFixed(8, (memory) {
+String _sidOf(_Handle sid) => withFixed(8, (memory) {
   final text = memory.cast<Pointer<Uint16>>();
   if (_sidText(sid, text) == 0) return '';
   final units = text.value;
@@ -263,7 +248,7 @@ String _sidOf(_Handle sid) => _withFixed(8, (memory) {
 /// Whose this process is and with what rights (its integrity level), as the texts of two SIDs; null when Windows does not say.
 typedef Self = ({String person, String level});
 
-Self? thisSelf() => _withFixed(512, (memory) {
+Self? thisSelf() => withFixed(512, (memory) {
   final out = memory.cast<_Handle>();
   // The process's own pseudo handle, and TOKEN_QUERY.
   if (_openToken(Pointer.fromAddress(-1), 8, out) == 0) return null;
@@ -288,7 +273,7 @@ int _rank(String level) => int.tryParse(level.split('-').last) ?? 0;
 
 /// Whether [pipe] was made by a process of the same person with no fewer rights than this one's. Windows gives an object no owner but its maker,
 /// and no level above its maker's; the number of the process says less, since it may be another's by now. Null where the pipe has just gone.
-bool? _isOurs(_Handle pipe, Self self) => _withFixed(24, (memory) {
+bool? _isOurs(_Handle pipe, Self self) => withFixed(24, (memory) {
   final out = memory.cast<_Handle>();
   // SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION and LABEL_SECURITY_INFORMATION.
   if (_securityOf(pipe, 6, 0x11, out, nullptr, nullptr, out + 1, out + 2) !=
@@ -315,13 +300,13 @@ bool? _isOurs(_Handle pipe, Self self) => _withFixed(24, (memory) {
   }
 });
 
-int _session() => _withFixed(4, (memory) {
+int _session() => withFixed(4, (memory) {
   final session = memory.cast<Uint32>();
   _sessionOf(_thisProcess(), session);
   return session.value;
 });
 
-int _serverProcess(_Handle pipe) => _withFixed(
+int _serverProcess(_Handle pipe) => withFixed(
   4,
   (memory) =>
       _serverOf(pipe, memory.cast()) == 0 ? 0 : memory.cast<Uint32>().value,
@@ -332,7 +317,7 @@ DateTime? _begun(int id) {
   // PROCESS_QUERY_LIMITED_INFORMATION.
   final process = _openProcess(0x1000, 0, id);
   if (process == nullptr) return null;
-  final since = _withFixed(32, (memory) {
+  final since = withFixed(32, (memory) {
     final done = _timesOf(
       process,
       memory,
@@ -355,9 +340,9 @@ String _rights(Self self) =>
     'O:${self.person}D:P(A;;GA;;;${self.person})S:(ML;;NWNR;;;${self.level})';
 
 /// An instance of the pipe [name] with [rights], as an address; the error, negative, when Windows makes none.
-int _makePipe(String name, String rights, {required bool first}) => _withText(
+int _makePipe(String name, String rights, {required bool first}) => withText(
   rights,
-  (words) => _withFixed(32, (memory) {
+  (words) => withFixed(32, (memory) {
     final descriptor = memory.cast<_Handle>();
     // SDDL_REVISION_1.
     if (_descriptor(words, 1, descriptor, nullptr) == 0) return -_lastError();
@@ -366,7 +351,7 @@ int _makePipe(String name, String rights, {required bool first}) => _withText(
     attributes.cast<Uint32>().value = 24;
     _at(attributes, 8).cast<_Handle>().value = descriptor.value;
     try {
-      return _withText(name, (name) {
+      return withText(name, (name) {
         final pipe = _createPipe(
           name,
           // PIPE_ACCESS_DUPLEX; whole messages, and nobody from another computer (PIPE_REJECT_REMOTE_CLIENTS).
@@ -410,7 +395,7 @@ final class Win32Place implements AppPlace {
           ? const PlaceMissing('No thread for the pipe.')
           : PlaceTaken(pipes.arrived.stream, pipes.end);
     }
-    final opened = _withText(name, (name) {
+    final opened = withText(name, (name) {
       // GENERIC_READ and GENERIC_WRITE, OPEN_EXISTING. The other end may learn who this is and not act as them (SECURITY_IDENTIFICATION).
       final pipe = _openPipe(
         name,
@@ -439,7 +424,7 @@ final class Win32Place implements AppPlace {
     // The person started this one: it may give the right to come to the front away.
     final process = _serverProcess(pipe);
     _allowForeground(process);
-    _withFixed(4, (memory) {
+    withFixed(4, (memory) {
       // PIPE_READMODE_MESSAGE.
       memory.cast<Uint32>().value = 2;
       _pipeState(pipe, memory.cast(), nullptr, nullptr);

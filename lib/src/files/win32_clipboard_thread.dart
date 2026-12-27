@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import '../win32_memory.dart';
 import 'clipboard_system.dart' show reportClipboardError;
 import 'clipboard_types.dart';
 import 'win32_clipboard_owner.dart';
@@ -243,23 +244,6 @@ const _messageOnly = -3;
 // How long one wait lasts, in milliseconds: an isolate that is told to end does so only between two calls.
 const _slice = 200;
 
-T _withFixed<T>(int bytes, T Function(_Handle memory) use) {
-  // GPTR: fixed, and zero.
-  final memory = _globalAlloc(0x40, bytes);
-  if (memory == nullptr) throw StateError('Out of memory.');
-  try {
-    return use(memory);
-  } finally {
-    _globalFree(memory);
-  }
-}
-
-T _withWide<T>(String text, T Function(Pointer<Uint16> wide) use) =>
-    _withFixed((text.length + 1) * 2, (memory) {
-      memory.cast<Uint16>().asTypedList(text.length).setAll(0, text.codeUnits);
-      return use(memory.cast());
-    });
-
 int _blockOf(Uint8List bytes) {
   final handle = _globalAlloc(_gmemMoveable, bytes.isEmpty ? 1 : bytes.length);
   if (handle == nullptr) return 0;
@@ -286,7 +270,7 @@ final class Win32OwnerCalls implements ClipboardOwnerCalls {
 
   @override
   int named(String name) =>
-      _names[name] ??= _withWide(name, (wide) => _registerFormat(wide));
+      _names[name] ??= withText(name, (wide) => _registerFormat(wide));
 
   @override
   bool open() => _openClipboard(_window) != 0;
@@ -323,7 +307,7 @@ final class Win32OwnerCalls implements ClipboardOwnerCalls {
 
   bool _isOfApp(_Handle window) =>
       window != nullptr &&
-      _withFixed(4, (memory) {
+      withFixed(4, (memory) {
         _processOf(window, memory.cast());
         return memory.cast<Uint32>().value == _thisProcess();
       });
@@ -519,7 +503,7 @@ final class _Hook implements Finalizable {}
 
 // The whole life of the thread is this one call: a window's messages come to the thread that made it.
 void _run(_Start start) {
-  final window = _withWide(
+  final window = withText(
     'Message',
     (name) => _createWindow(
       0,
@@ -538,7 +522,7 @@ void _run(_Start start) {
   );
   start.answers.send(window.address);
   if (window == nullptr) return;
-  _withFixed(sizeOf<_Message>(), (memory) {
+  withFixed(sizeOf<_Message>(), (memory) {
     _pump(start, window, memory.cast());
   });
 }

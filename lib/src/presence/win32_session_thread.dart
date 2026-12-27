@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:isolate';
 
+import '../win32_memory.dart';
 import '../windows/session_lock.dart' show WindowsSessionLock;
 import 'person_here.dart';
 import 'system_person.dart' show pauseAfter;
@@ -43,15 +44,6 @@ final _user32 = DynamicLibrary.open('user32.dll');
 final _kernel32 = DynamicLibrary.open('kernel32.dll');
 final _wtsapi32 = DynamicLibrary.open('wtsapi32.dll');
 
-final _allocate = _kernel32
-    .lookupFunction<
-      _Handle Function(Uint32, UintPtr),
-      _Handle Function(int, int)
-    >('GlobalAlloc');
-final _free = _kernel32
-    .lookupFunction<_Handle Function(_Handle), _Handle Function(_Handle)>(
-      'GlobalFree',
-    );
 final _thisThread = _kernel32.lookupFunction<Uint32 Function(), int Function()>(
   'GetCurrentThreadId',
 );
@@ -238,28 +230,16 @@ Future<SessionThread?> startSessionThread(
   return ready.future;
 }
 
-T _withFixed<T>(int bytes, T Function(_Handle memory) use) {
-  // GPTR: fixed, and zero.
-  final memory = _allocate(0x40, bytes);
-  if (memory == nullptr) throw StateError('Out of memory.');
-  try {
-    return use(memory);
-  } finally {
-    _free(memory);
-  }
-}
-
 final class _Hook implements Finalizable {}
 
 // The whole life of the thread is this one call: a window's messages come to the thread that made it.
 void _run((SendPort, SessionCalls) given) {
   final (answers, calls) = given;
-  const name = 'Message';
-  final window = _withFixed((name.length + 1) * 2, (memory) {
-    memory.cast<Uint16>().asTypedList(name.length).setAll(0, name.codeUnits);
-    return _createWindow(
+  final window = withText(
+    'Message',
+    (kind) => _createWindow(
       0,
-      memory.cast(),
+      kind.cast(),
       nullptr,
       0,
       0,
@@ -270,10 +250,10 @@ void _run((SendPort, SessionCalls) given) {
       nullptr,
       nullptr,
       nullptr,
-    );
-  });
+    ),
+  );
   if (window == nullptr) return;
-  _withFixed(sizeOf<_Message>(), (memory) {
+  withFixed(sizeOf<_Message>(), (memory) {
     _pump(answers, calls, window, memory.cast());
   });
 }
