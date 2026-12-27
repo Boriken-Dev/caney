@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   from JSON), `AppWords` (the lookup, the languages' plural rules, `{brand}` and arguments filled in in one pass),
   `AppBrand` (name and accents, `AppBrand.ofBuild` for `--dart-define-from-file`), and the names of languages from the
   Unicode CLDR.
+- `package:caney/appearance.dart`, also in `caney.dart`: `AppLook`, a look with a light side and a dark one that makes a
+  whole `ThemeData`; the `BasicLooks` neutral, paper, slate, terminal and contrast; `branded`, with an accent moved until it
+  reads; `LookScene`, `LookSideOf`, `systemMarksOver`; a terminal's colours from the look; and `checkLook` in
+  `testing.dart`.
+- `LookTokens` takes `focus`, `scrim`, `onScrim` and `plate`, all optional; the focus ring draws in `focus`, the accent
+  where none is given. `checkContrast` takes the shell's grounds and another minimum.
 - `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its
   State and native view. A surface that leaves the tree with none built in its place takes it along, and it is built anew.
 - `tool/android_test`: what `WidgetPicture` and caney's parts did on Android, and the scripts that make and drive the app it was tried in.

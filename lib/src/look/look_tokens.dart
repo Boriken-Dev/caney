@@ -25,7 +25,14 @@ final class LookTokens extends ThemeExtension<LookTokens> {
     this.gap = 16,
     this.padding = 12,
     VisualDensity? density,
-  }) : _density = density; // ignore: prefer_initializing_formals (a named parameter cannot be private)
+    Color? focus,
+    Color? scrim,
+    Color? onScrim,
+    this.plate,
+  }) : _density = density, // ignore: prefer_initializing_formals (a named parameter cannot be private)
+       _focus = focus, // ignore: prefer_initializing_formals
+       _scrim = scrim, // ignore: prefer_initializing_formals
+       _onScrim = onScrim; // ignore: prefer_initializing_formals
 
   /// The tokens of [scheme]: the page, a card on it, a control raised above the card, a hairline,
   /// the text, its quiet form, the accent and the text on it, and the error.
@@ -72,6 +79,20 @@ final class LookTokens extends ThemeExtension<LookTokens> {
   /// The space between blocks, and inside one, for the app's own layout: caney's pieces have room of their own.
   final double gap, padding;
 
+  final Color? _focus, _scrim, _onScrim;
+
+  /// The ring around what has the keyboard focus; [accent] when none was given.
+  Color get focus => _focus ?? accent;
+
+  /// Laid over a picture that may be any colour, under words or controls, in light and dark alike.
+  Color get scrim => _scrim ?? const Color(0xB3000000);
+
+  /// Words and icons on [scrim].
+  Color get onScrim => _onScrim ?? const Color(0xFFFFFFFF);
+
+  /// Behind a picture that is not the app's (a logo drawn on nothing in white or black); null for none.
+  final Color? plate;
+
   final VisualDensity? _density;
 
   /// How compact tool buttons, tab strips, panel bars and menus are: [VisualDensity.compact] for a pointer,
@@ -97,6 +118,10 @@ final class LookTokens extends ThemeExtension<LookTokens> {
     double? gap,
     double? padding,
     VisualDensity? density,
+    Color? focus,
+    Color? scrim,
+    Color? onScrim,
+    Color? plate,
   }) => LookTokens(
     bg: bg ?? this.bg,
     surface: surface ?? this.surface,
@@ -114,6 +139,10 @@ final class LookTokens extends ThemeExtension<LookTokens> {
     gap: gap ?? this.gap,
     padding: padding ?? this.padding,
     density: density ?? _density,
+    focus: focus ?? _focus,
+    scrim: scrim ?? _scrim,
+    onScrim: onScrim ?? _onScrim,
+    plate: plate ?? this.plate,
   );
 
   @override
@@ -138,6 +167,17 @@ final class LookTokens extends ThemeExtension<LookTokens> {
       gap: number(gap, other.gap),
       padding: number(padding, other.padding),
       density: VisualDensity.lerp(density, other.density, t),
+      // One that was not given stays not given, so that it goes on following the accent.
+      focus: _focus == null && other._focus == null
+          ? null
+          : mix(focus, other.focus),
+      scrim: _scrim == null && other._scrim == null
+          ? null
+          : mix(scrim, other.scrim),
+      onScrim: _onScrim == null && other._onScrim == null
+          ? null
+          : mix(onScrim, other.onScrim),
+      plate: Color.lerp(plate, other.plate, t),
     );
   }
 
@@ -159,7 +199,11 @@ final class LookTokens extends ThemeExtension<LookTokens> {
       other.controlRadius == controlRadius &&
       other.gap == gap &&
       other.padding == padding &&
-      other._density == _density;
+      other._density == _density &&
+      other._focus == _focus &&
+      other._scrim == _scrim &&
+      other._onScrim == _onScrim &&
+      other.plate == plate;
 
   @override
   int get hashCode => Object.hash(
@@ -179,5 +223,9 @@ final class LookTokens extends ThemeExtension<LookTokens> {
     gap,
     padding,
     _density,
+    _focus,
+    _scrim,
+    _onScrim,
+    plate,
   );
 }

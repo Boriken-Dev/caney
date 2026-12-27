@@ -9,6 +9,8 @@
 ///
 /// Look: [LookTokens], the semantic colours and sizes a shell, widgets and an app's theme share. See `look.dart`.
 ///
+/// Appearance: [AppLook], a look in a light side and a dark one, [AppBrand] and [AppWords]. See `appearance.dart`.
+///
 /// Shell: [AppSection], [SectionRail], [SplitPane], [ShellLayout], [CommandPalette] and the rest of the pieces a shell is built
 /// from. See `shell.dart`.
 ///
@@ -41,6 +43,7 @@
 /// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [pickFolder], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
+export 'appearance.dart';
 export 'command_line.dart';
 export 'input.dart';
 export 'instance_link.dart';

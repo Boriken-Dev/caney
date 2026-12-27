@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'reach.dart';
 
-/// A ring in the accent colour, [ShellReach.ring] wide, around [child] while it, or anything in it, has the
+/// A ring in [LookTokens.focus], [ShellReach.ring] wide, around [child] while it, or anything in it, has the
 /// keyboard focus and the person is using a keyboard or a remote.
 class FocusRing extends StatefulWidget {
   const FocusRing({super.key, required this.radius, required this.child});
@@ -57,7 +57,7 @@ class _FocusRingState extends State<FocusRing> {
           borderRadius: widget.radius,
           border: ring
               ? Border.all(
-                  color: LookTokens.of(context).accent,
+                  color: LookTokens.of(context).focus,
                   width: ShellReach.of(context).ring,
                 )
               : null,

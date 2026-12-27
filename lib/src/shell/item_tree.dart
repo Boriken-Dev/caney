@@ -681,7 +681,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
           decoration: BoxDecoration(
             border: ring
                 ? Border.all(
-                    color: LookTokens.of(context).accent,
+                    color: LookTokens.of(context).focus,
                     width: ShellReach.of(context).ring,
                   )
                 : null,

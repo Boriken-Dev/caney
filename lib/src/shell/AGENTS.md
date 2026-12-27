@@ -13,12 +13,14 @@ final class LookTokens extends ThemeExtension<LookTokens> {
     required Color bg, surface, raised, border, text, muted, accent, onAccent, success, warning, danger,
     double radius = 12, controlRadius = 8, gap = 16, padding = 12,
     VisualDensity? density,                  // null reads as VisualDensity.adaptivePlatformDensity
+    Color? focus, scrim, onScrim, plate,     // focus: accent; scrim: black at 70%; onScrim: white; plate: none
   });
   factory LookTokens.fromScheme(ColorScheme scheme);
   static LookTokens of(BuildContext context);   // the theme's own extension, else fromScheme of its colour scheme
   LookTokens copyWith({...}); LookTokens lerp(LookTokens? other, double t); // == and hashCode by value
 }
-List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, not in caney.dart
+// package:caney/testing.dart, not in caney.dart
+List<String> checkContrast(LookTokens look, {ShellLook? shell, double minimum = 4.5});
 ```
 
 - `fromScheme`: `bg` is `surface`, `surface` is `surfaceContainerLow`, `raised` is `surfaceContainerHigh`, `border` is `outlineVariant`,
@@ -28,9 +30,14 @@ List<String> checkContrast(LookTokens look);    // package:caney/testing.dart, n
 - `density` sizes caney's tool buttons, tab strips, panel bars and menus (`compact` for a pointer, `standard` for a finger). `gap` and `padding` are for the app's own layout: caney's pieces have
   room of their own.
 - No text styles: they stay in the `TextTheme`.
+- `focus` is the ring around what has the keyboard focus, in every piece. `scrim` goes over a picture that may be any colour, with words and
+  icons on it in `onScrim`, in light and dark alike. `plate` goes behind a picture that is not the app's (a logo drawn on nothing).
+- Looks in a light side and a dark one, a brand, and the person's choice of look, mode and language: `package:caney/appearance.dart`,
+  [../appearance/AGENTS.md](../appearance/AGENTS.md).
 - `checkContrast` gives one line per pair below 4.5:1 (WCAG 2 relative luminance, `contrastRatio`), empty when all pass: `text` and `muted`
   on `bg`, `surface` and `raised`; `onAccent` on `accent`; `success`, `warning` and `danger` as text on `bg` and `surface`. `fromScheme` of a
-  light and a dark `ColorScheme.fromSeed` passes for the seeds tested.
+  light and a dark `ColorScheme.fromSeed` passes for the seeds tested. With `shell`, also: `text` and `muted` on `rail` and `bar`; `onSelected`
+  and `muted` on `selected`; `accent` as text on `bg`, `surface`, `raised`, `rail`, `bar` and `selected`.
 - An app or a widget package adds its own `ThemeExtension` built from these (`LookTokens.of(context)`), and never a second set of colours.
 - A `ThemeExtension` must come from `package:material_ui/material_ui.dart`, as the `Theme` and `ColorScheme` do: one from
   `package:flutter/material.dart` is a different type that a `material_ui` theme does not hold, so `LookTokens.of` would not find it.
@@ -119,7 +126,7 @@ class SectionRail extends StatefulWidget {
   it changes, by the least scroll that shows it whole; one in view does not move, and the first entry shows its heading too.
 - `badge` draws a count (`99+` above 99, nothing for 0) after the label, or on the icon's top end; the entry's semantics label adds `ShellWords.badge(count)`.
 - Keys: Up and Down move between entries, Home and End go to the first and last, Enter and Space choose. Tab stops only on the selected entry (the first
-  when none is). A focused entry has a ring in `LookTokens.accent`, `ShellReach.ring` wide (2), while the person uses a keyboard. Each entry is one semantics node: a button
+  when none is). A focused entry has a ring in `LookTokens.focus`, `ShellReach.ring` wide (2), while the person uses a keyboard. Each entry is one semantics node: a button
   with `selected`, its label (and the badge's words) read once, a tap, and focusable and focused as the keyboard's focus is, so a screen reader follows
   the arrow keys (in a browser the entry's element takes the page's focus). The phone bar's entries and the sign-in screen's method tabs are the same.
 - Right to left mirrors the rail: the icon is at the start, the badge at the end.

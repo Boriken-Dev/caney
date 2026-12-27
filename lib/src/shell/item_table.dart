@@ -548,7 +548,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               borderRadius: ring || cards ? radius : null,
               border: ring
                   ? Border.all(
-                      color: look.accent,
+                      color: look.focus,
                       width: ShellReach.of(context).ring,
                     )
                   : cards
