@@ -451,3 +451,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Android's own focus frame**: with the first arrow a green line around the whole view, which stays. With `android:defaultFocusHighlightEnabled` false in the theme the same keys draw none.
 - **32-bit ARM was built and not run**: the APK has `libflutter.so` and `libapp.so` for `armeabi-v7a` and `arm64-v8a`, and there is no 32-bit device here.
 - Not tried: a television, a finger, the clipboard, dialogs, the keyboard on the screen, text at 200 %, TalkBack.
+
+## Keeping the screen on, on macOS
+
+macOS 15.7.7 (x86_64, a virtual machine), `flutter test test/keep_awake_macos_test.dart`, 2026-12-27: while `KeepAwake` holds, `pmset -g assertions` lists `PreventUserIdleDisplaySleep` of the
+process with the reason, and after `release` it is gone. `pmset` prints a letter outside ASCII in the reason wrong. Not seen: a screen that would have gone dark.

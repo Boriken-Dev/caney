@@ -475,7 +475,7 @@ void main() {
       });
     },
     // `DBusServer` reads its sockets with a call that Windows does not have.
-    skip: Platform.isWindows,
+    skip: !Platform.isLinux,
   );
 
   group('macOS', () {
