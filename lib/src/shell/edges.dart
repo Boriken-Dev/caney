@@ -1,8 +1,50 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'id_rows.dart';
+
+/// The text field [node] is the focus of, or null.
+EditableTextState? fieldOf(FocusNode? node) => node?.context?.mounted ?? false
+    ? node!.context!.findAncestorStateOfType<EditableTextState>()
+    : null;
+
+/// The `RangeSlider` [node] is the focus of an end of, or null.
+Element? rangeOf(FocusNode node) {
+  final context = node.context;
+  if (context == null || !context.mounted) return null;
+  Element? range;
+  context.visitAncestorElements((element) {
+    if (element.widget is RangeSlider) range = element;
+    return range == null;
+  });
+  return range;
+}
+
+/// Where [node] is seen. The focus of each end of a range is a point at its start: the whole range stands for it.
+Rect placeOf(FocusNode node) {
+  final at = node.rect;
+  if (!at.isEmpty) return at;
+  final box = rangeOf(node)?.findRenderObject();
+  return box is RenderBox && box.hasSize
+      ? MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          Offset.zero & box.size,
+        )
+      : at;
+}
+
+/// Whether no page lies over [context]: none on its navigator, nor on one around that.
+bool isInFront(BuildContext context) {
+  for (
+    BuildContext? at = context;
+    at != null;
+    at = at.findAncestorStateOfType<NavigatorState>()?.context
+  ) {
+    if (!(ModalRoute.isCurrentOf(at) ?? true)) return false;
+  }
+  return true;
+}
 
 /// What has the focus next as it comes among [nodes]: what [last] had it there, else the rows one of which is chosen, else the
 /// first that is read. Null with nothing there that takes it, or with [only] where [last] is not there.
@@ -14,7 +56,8 @@ FocusNode? entryOf(
   final open = [
     for (final node in nodes)
       if (node is! FocusScopeNode &&
-          node.context != null &&
+          // A node that was removed keeps its context, which may then be asked nothing.
+          (node.context?.mounted ?? false) &&
           node.canRequestFocus &&
           !node.skipTraversal &&
           // Below a sheet or a menu.
@@ -52,7 +95,7 @@ FocusNode? nearestTo(
   (double, double)? least;
   for (final node in nodes) {
     if (entryOf([node]) == null) continue;
-    final at = node.rect, middle = at.center;
+    final at = placeOf(node), middle = at.center;
     final (lies, away, aside) = switch (direction) {
       TraversalDirection.up => (
         middle.dy <= edge.top,
@@ -96,5 +139,5 @@ bool isInView(FocusNode node) {
   if (node.context == null) return false;
   final view = Scrollable.maybeOf(node.context!)?.context.findRenderObject();
   if (view is! RenderBox || !view.hasSize) return true;
-  return (view.localToGlobal(Offset.zero) & view.size).overlaps(node.rect);
+  return (view.localToGlobal(Offset.zero) & view.size).overlaps(placeOf(node));
 }

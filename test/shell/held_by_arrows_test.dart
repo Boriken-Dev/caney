@@ -1,14 +1,14 @@
-// What arrows move something within: a plot, a grid, a terminal. They go on past it until OK takes hold of it, and OK lets go. And the
-// walk that finds what arrows do not reach or do not leave.
+// What arrows move something within: a plot, a grid, a terminal. They go on past it until OK takes hold of it, and OK lets go.
 import 'dart:convert';
 
 import 'package:caney/caney.dart';
 import 'package:caney/src/plots/plot_layout.dart' show PlotReadout;
 import 'package:caney/terminal.dart';
-import 'package:caney/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'arrow_walk.dart';
 
 const _up = LogicalKeyboardKey.arrowUp;
 const _left = LogicalKeyboardKey.arrowLeft,
@@ -181,7 +181,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  group('the walk', () {
+  group('a walk', () {
     testWidgets('reaches and leaves all of a screen, plots and choices too', (
       tester,
     ) async {
@@ -229,31 +229,6 @@ void main() {
         greaterThanOrEqualTo(3),
         reason: '$walk',
       );
-    });
-
-    testWidgets('tells what no arrow comes to, and what keeps them', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _around(
-          Column(
-            children: [
-              Focus(
-                debugLabel: 'keeps',
-                onKeyEvent: (_, _) => KeyEventResult.handled,
-                child: const SizedBox(width: 200, height: 40),
-              ),
-              Stack(children: [_button('above'), _button('under')]),
-            ],
-          ),
-        ),
-      );
-      await tester.pump();
-      final walk = await walkWithArrows(_press(tester), within: 3);
-      expect(walk.traps, ['keeps'], reason: '$walk');
-      expect(walk.missed, hasLength(1), reason: '$walk');
-      expect(walk.missed.single, anyOf('above', 'under'));
-      expect(walk.reached, contains('last'), reason: '$walk');
     });
   });
 }

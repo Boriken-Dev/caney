@@ -12,7 +12,6 @@ export 'src/files/test_files_io.dart'
     show TestDesktopFiles;
 export 'src/input/test_input.dart' show TestInput;
 export 'src/presence/test_person_here.dart' show TestPersonHere;
-export 'src/shell/arrow_walk.dart' show ArrowWalk, walkWithArrows;
 export 'src/windows/page_address.dart'
     show PageAddress, addressRouteInformationProvider;
 

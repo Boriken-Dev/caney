@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import '../../windows.dart';
 import 'arrow_keys.dart';
+import 'arrow_scroll.dart';
 import 'breakpoints.dart';
 import 'edges.dart';
 import 'frame_drawer.dart';
@@ -946,11 +947,16 @@ class _ShellFrameState extends State<ShellFrame>
   @override
   bool begins(FocusNode from) =>
       (from == _rootNode ||
-          from is FocusScopeNode && _rootNode.ancestors.contains(from)) &&
+          from is FocusScopeNode && _rootNode.ancestors.contains(from) ||
+          // Something of its own that is hidden, or closed.
+          !from.canRequestFocus && from.ancestors.contains(_rootNode)) &&
+      isInFront(context) &&
       (_covered ? _enterOver() : _enter() || lost());
 
   @override
   bool lost() {
+    // Under a page over the whole app nothing here is seen.
+    if (!isInFront(context)) return false;
     if (_covered) return _enterOver();
     final entry =
         entryOf(_under(_railKey)) ?? entryOf(_rootNode.traversalDescendants);
@@ -983,9 +989,7 @@ class _ShellFrameState extends State<ShellFrame>
         entryOf(scope?.traversalDescendants ?? const []) ??
         entryOf(_under(_mainKey)) ??
         entryOf(_under(_workKey)) ??
-        (scope != null && ArrowKeysState.scrolls(scope.context!)
-            ? scope
-            : null);
+        (scope != null && scrolls(scope.context!) ? scope : null);
     entry?.requestFocus();
     return entry != null;
   }
@@ -1520,6 +1524,7 @@ class _ShellFrameState extends State<ShellFrame>
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
+            includeSemantics: false,
             onFocusChange: (has) => _inRail.value = has,
             child: _rail(labelled: labelled),
           ),

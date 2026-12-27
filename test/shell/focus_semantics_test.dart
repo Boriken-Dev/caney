@@ -306,6 +306,34 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('the rail is no node of its own with a pointer: the frame says '
+      'as many nodes as its parts have', (tester) async {
+    final handle = tester.ensureSemantics();
+    setSize(tester, 1280);
+    await tester.pumpWidget(
+      _app(ShellFrame(layout: ShellLayout(), sections: _sections)),
+    );
+    await tester.pumpAndSettle();
+    var nodes = 0;
+    bool count(SemanticsNode node) {
+      nodes++;
+      node.visitChildren(count);
+      return true;
+    }
+
+    count(
+      tester
+          .binding
+          .renderViews
+          .first
+          .owner!
+          .semanticsOwner!
+          .rootSemanticsNode!,
+    );
+    expect(nodes, 10);
+    handle.dispose();
+  });
+
   testWidgets(
     'a sign-in method tab is one node, focusable and focused with the keyboard',
     (tester) async {

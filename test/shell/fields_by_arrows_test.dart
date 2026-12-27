@@ -317,8 +317,8 @@ void main() {
   );
 
   testWidgets(
-    'with a pointer an arrow that comes to a field opens the keyboard, '
-    'as it did',
+    'with a pointer an arrow that comes to a field opens the keyboard, and '
+    'the next stays in it',
     (tester) async {
       await tester.pumpWidget(_app(_page(text), steering: Steering.pointer));
       await tester.pump();

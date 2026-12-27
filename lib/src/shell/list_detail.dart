@@ -9,6 +9,7 @@ import 'edges.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
 import 'moved.dart';
+import 'reach.dart';
 import 'split.dart';
 
 /// A list and what is chosen in it: beside each other where both have the room, else one at a time, the
@@ -170,7 +171,14 @@ class _ListDetailState extends State<ListDetail> {
       next = _left;
       _left = null;
     } else if (left) {
-      next = entryOf(_listScope.traversalDescendants, last: lastIn(_listScope));
+      // A pointer's keyboard on the screen is not to stay, or to come, for a field nobody pressed.
+      final arrows = byArrows(context);
+      next = entryOf(
+        _listScope.traversalDescendants.where(
+          (node) => arrows || fieldOf(node) == null,
+        ),
+        last: lastIn(_listScope),
+      );
     } else if (inList || _detailScope.hasFocus) {
       next = had;
     }
@@ -182,7 +190,9 @@ class _ListDetailState extends State<ListDetail> {
         if (next == _detailScope ||
             _listScope.descendants.contains(next) ||
             _detailScope.descendants.contains(next)) {
-          next.requestFocus();
+          // Arrows come to it as to any field: it rests, and opens no keyboard.
+          final keys = left ? ArrowKeys.of(context) : null;
+          keys != null && keys.arrows ? keys.rest(next) : next.requestFocus();
         }
       });
     });

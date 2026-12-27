@@ -31,6 +31,52 @@ void main() {
     expect(const ShellReach().margin, EdgeInsets.zero);
   });
 
+  testWidgets('with a pointer the app\'s own action for an arrow is asked, and '
+      'what is below keeps its state when the arrows are all there is', (
+    tester,
+  ) async {
+    var asked = 0;
+    Widget app(Steering steering) => MaterialApp(
+      actions: {
+        ...WidgetsApp.defaultActions,
+        DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
+          onInvoke: (_) => asked++,
+        ),
+      },
+      builder: (_, child) => ShellReachScope(
+        reach: ShellReach(steering: steering),
+        child: child!,
+      ),
+      home: Shortcuts(
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(
+            TraversalDirection.down,
+          ),
+        },
+        child: Material(
+          child: StatefulBuilder(
+            builder: (context, setState) => TextButton(
+              autofocus: true,
+              onPressed: () {},
+              child: const Text('here'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(Steering.pointer));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(asked, 1);
+    final state = tester.state(find.byType(StatefulBuilder));
+    await tester.pumpWidget(app(Steering.arrows));
+    await tester.pump();
+    expect(tester.state(find.byType(StatefulBuilder)), same(state));
+    // With arrows alone they are the scope's, which knows the parts of a screen.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(asked, 1);
+  });
+
   testWidgets('with nothing said nothing is different', (tester) async {
     late BuildContext at;
     Widget home() => Builder(

@@ -1,11 +1,11 @@
 // Screens walked with arrows alone: everything a person can press is come to from everything else, and under a sheet, a menu or a
 // dialog everything in it and nothing beneath.
 import 'package:caney/caney.dart';
-import 'package:caney/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'arrow_walk.dart';
 import 'frame_support.dart';
 
 const _down = LogicalKeyboardKey.arrowDown;
@@ -75,44 +75,55 @@ Widget _app(
   bool bars = true,
   Widget Function(BuildContext)? side,
   bool panels = false,
+  bool nested = false,
 }) => MaterialApp(
   builder: (context, child) => Directionality(
     textDirection: direction,
     child: ShellReachScope(reach: const ShellReach.television(), child: child!),
   ),
-  home: ShellFrame(
-    layout: layout ?? ShellLayout(),
-    topBar: bars
-        ? SizedBox(height: 48, child: Row(children: [_button('search')]))
-        : null,
-    statusBar: bars
-        ? SizedBox(height: 40, child: Row(children: [_button('status')]))
-        : null,
-    railFoot: rail ? _button('foot') : null,
-    right: panels
-        ? ShellPanel(title: 'Right', body: (_) => _buttons(['in right']))
-        : null,
-    bottom: panels
-        ? ShellPanel(title: 'Bottom', body: (_) => _buttons(['in bottom']))
-        : null,
-    sections: [
-      AppSection(
-        id: 'one',
-        label: 'One',
-        icon: Icons.list,
-        side: side,
-        main: (_) => section,
-      ),
-      if (rail)
+  home: _within(
+    nested,
+    ShellFrame(
+      layout: layout ?? ShellLayout(),
+      topBar: bars
+          ? SizedBox(height: 48, child: Row(children: [_button('search')]))
+          : null,
+      statusBar: bars
+          ? SizedBox(height: 40, child: Row(children: [_button('status')]))
+          : null,
+      railFoot: rail ? _button('foot') : null,
+      right: panels
+          ? ShellPanel(title: 'Right', body: (_) => _buttons(['in right']))
+          : null,
+      bottom: panels
+          ? ShellPanel(title: 'Bottom', body: (_) => _buttons(['in bottom']))
+          : null,
+      sections: [
         AppSection(
-          id: 'two',
-          label: 'Two',
-          icon: Icons.info,
-          main: (_) => _button('two'),
+          id: 'one',
+          label: 'One',
+          icon: Icons.list,
+          side: side,
+          main: (_) => section,
         ),
-    ],
+        if (rail)
+          AppSection(
+            id: 'two',
+            label: 'Two',
+            icon: Icons.info,
+            main: (_) => _button('two'),
+          ),
+      ],
+    ),
   ),
 );
+
+/// [frame], on a navigator of its own inside the app's where [nested].
+Widget _within(bool nested, Widget frame) => nested
+    ? Navigator(
+        onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => frame),
+      )
+    : frame;
 
 Future<ArrowWalk> _walk(WidgetTester tester, {int within = 8}) =>
     walkWithArrows((key) async {
@@ -135,6 +146,7 @@ Future<void> _whole(
   final walk = await _walk(tester, within: within);
   expect(walk.missed, isEmpty, reason: '$walk');
   expect(walk.traps, isEmpty, reason: '$walk');
+  expect(walk.lost, isEmpty, reason: '$walk');
   for (final name in names) {
     expect(walk.reached, contains(contains(name)), reason: '$walk');
   }
@@ -293,6 +305,256 @@ void main() {
       expect(times, 1);
     });
   }
+
+  for (final (size, nested) in const [
+    (Size(1280, 720), false),
+    (Size(960, 540), false),
+    (Size(1280, 720), true),
+  ]) {
+    testWidgets('under a page of text over the whole app nothing is come to: '
+        '${size.width.round()} wide${nested ? ', the frame on a navigator of '
+                  'its own' : ''}', (tester) async {
+      var times = 0;
+      await _start(
+        tester,
+        _app(
+          nested: nested,
+          Builder(
+            builder: (context) => Center(
+              child: _button('load', () {
+                times++;
+                Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const Material(child: Center(child: Text('Loading'))),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+        size,
+      );
+      await tester.sendKeyEvent(_down);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(times, 1);
+      final page = FocusManager.instance.primaryFocus;
+      for (final key in const [
+        _down,
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.arrowRight,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus, page, reason: '$key');
+      }
+      expect(times, 1);
+    });
+  }
+
+  final radios = <String, Widget Function(int chosen, void Function(int?))>{
+    'radios': (chosen, choose) => RadioGroup<int>(
+      groupValue: chosen,
+      onChanged: choose,
+      child: const Column(
+        children: [Radio<int>(value: 0), Radio<int>(value: 1)],
+      ),
+    ),
+    'radios in a row each': (chosen, choose) => RadioGroup<int>(
+      groupValue: chosen,
+      onChanged: choose,
+      child: const Column(
+        children: [
+          RadioListTile<int>(value: 0, title: Text('first of them')),
+          RadioListTile<int>(value: 1, title: Text('second of them')),
+        ],
+      ),
+    ),
+  };
+  for (final MapEntry(key: name, value: group) in radios.entries) {
+    testWidgets('$name are come to and left, and no arrow chooses one', (
+      tester,
+    ) async {
+      final chosen = <int?>[];
+      await _start(
+        tester,
+        _app(
+          Column(
+            children: [
+              _button('before'),
+              group(0, chosen.add),
+              _button('after'),
+            ],
+          ),
+        ),
+        const Size(1280, 720),
+      );
+      await _whole(tester, ['before', 'after', 'section two']);
+      expect(chosen, isEmpty);
+      // OK still chooses.
+      Focus.of(tester.element(find.text('before'))).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(_down);
+      await tester.sendKeyEvent(_down);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(chosen, [1]);
+    });
+  }
+
+  testWidgets('a slider of a range is come to and left, each end of it moved '
+      'by left and right, and up and down change nothing', (tester) async {
+    var range = const RangeValues(.25, .75);
+    final changes = <RangeValues>[];
+    await _start(
+      tester,
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => Column(
+            children: [
+              _button('before'),
+              RangeSlider(
+                values: range,
+                divisions: 8,
+                onChanged: (to) => setState(() => changes.add(range = to)),
+              ),
+              _button('after'),
+            ],
+          ),
+        ),
+      ),
+      const Size(1280, 720),
+    );
+    Future<void> press(List<LogicalKeyboardKey> keys) async {
+      for (final key in keys) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    bool isAt(String name) =>
+        Focus.of(tester.element(find.text(name))).hasPrimaryFocus;
+    Focus.of(tester.element(find.text('before'))).requestFocus();
+    await tester.pumpAndSettle();
+    // Down goes to one end, to the other, and on; Up back the same way.
+    await press([_down]);
+    expect(isAt('after'), isFalse);
+    await press([_down, _down]);
+    expect(isAt('after'), isTrue);
+    const up = LogicalKeyboardKey.arrowUp;
+    await press([up]);
+    expect(isAt('before'), isFalse);
+    await press([up, up]);
+    expect(isAt('before'), isTrue);
+    expect(changes, isEmpty);
+    await press([_down, LogicalKeyboardKey.arrowRight]);
+    expect(range, const RangeValues(.375, .75));
+    await press([_down, LogicalKeyboardKey.arrowLeft]);
+    expect(range, const RangeValues(.375, .625));
+    final walk = await _walk(tester);
+    expect(walk.missed, isEmpty, reason: '$walk');
+    expect(walk.traps, isEmpty, reason: '$walk');
+  });
+
+  testWidgets('a slider of a range below what is seen is scrolled to whole as '
+      'arrows come to it', (tester) async {
+    await _start(
+      tester,
+      _app(
+        SingleChildScrollView(
+          child: Column(
+            children: [
+              _button('before'),
+              const SizedBox(height: 700),
+              RangeSlider(
+                values: const RangeValues(.25, .75),
+                onChanged: (_) {},
+              ),
+              const SizedBox(height: 100),
+              _button('after'),
+            ],
+          ),
+        ),
+      ),
+      const Size(1280, 720),
+    );
+    Focus.of(tester.element(find.text('before'))).requestFocus();
+    await tester.pumpAndSettle();
+    final view = find
+        .ancestor(
+          of: find.byType(RangeSlider),
+          matching: find.byType(SingleChildScrollView),
+        )
+        .first;
+    expect(
+      tester.getRect(find.byType(RangeSlider)).bottom,
+      greaterThan(tester.getRect(view).bottom),
+    );
+    await tester.sendKeyEvent(_down);
+    await tester.pumpAndSettle();
+    final at = FocusManager.instance.primaryFocus!.context!;
+    expect(at.findAncestorWidgetOfExactType<RangeSlider>(), isNotNull);
+    expect(
+      tester.getRect(find.byType(RangeSlider)).bottom,
+      lessThanOrEqualTo(tester.getRect(view).bottom),
+    );
+  });
+
+  testWidgets('out of a scope is not to what of it is scrolled out of reach', (
+    tester,
+  ) async {
+    var closed = false;
+    final layout = ShellLayout();
+    await _start(
+      tester,
+      _app(
+        layout: layout,
+        panels: true,
+        StatefulBuilder(
+          builder: (context, setState) => LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: box.maxWidth,
+                    height: box.maxHeight,
+                    child: closed
+                        ? null
+                        : Center(
+                            child: _button(
+                              'close',
+                              () => setState(() => closed = true),
+                            ),
+                          ),
+                  ),
+                  _button('out of reach'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      const Size(1280, 720),
+    );
+    layout.setPanelOpen(PanelSlot.right, true);
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(find.text('close'))).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final to = tester.element(find.text('in right'));
+    expect(Focus.of(to).hasPrimaryFocus, isTrue);
+  });
 
   testWidgets('a slider is come to and left', (tester) async {
     await _start(
