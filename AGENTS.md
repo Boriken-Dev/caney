@@ -4,7 +4,8 @@ The shared Flutter app framework of Boriken Dev: windows, a sign-in screen, the 
 picture in any window, notices, plots and a link between two running instances, in one package. Flutter `main` with windowing on; not on pub.dev, depend on
 a git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
-This file is the index. Each part has a file of its own with every signature, default and rule: **read the one of the part you use before you use it.**
+This file is the index. Each part has a file of its own with every signature, default and rule: **read the one of the part you use before you use it.** The words and the brand are also in `packages/caney_core`, plain Dart
+for a program without Flutter.
 
 ## A new app
 
@@ -24,6 +25,8 @@ This file is the index. Each part has a file of its own with every signature, de
 | (files copied to the app's `web/`) | the first paint, the splash, the engine's files, the content security policy: `dart run caney:web` | `tool/web/AGENTS.md` |
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
+| `appearance.dart` | `AppLook` (a theme with a light and a dark side), `BasicLooks`, `AppBrand`, `WordPack` and `AppWords`, the person's choice of look, mode and language, `AppearanceBuilder`, `AppearanceSettings`, `AppSymbol`, `LookScene`, `LookSideOf` | `lib/src/appearance/AGENTS.md` |
+| `language_names.dart` | `languageName`: the name of a language by its code | `packages/caney_core/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellReach`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | with `Steering.arrows`, a remote: what arrows and OK alone do in every piece, and the known limits | `lib/src/shell/ARROWS.md` |
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `CommandPalette`, `ShortcutTable`, `ShortcutSettings`, `EdgeBar`, `ShellNotices` | `lib/src/shell/PIECES.md` |
@@ -62,6 +65,7 @@ ShellFrame(
 ```
 
 - An app turns windowing on in its `pubspec.yaml` (`flutter: config: enable-windowing: true`), or it is on for the whole computer (`flutter config --enable-windowing`) or a shell (`FLUTTER_WINDOWING=true`); a browser page needs `caney_bootstrap.js` and `caneyStart()`.
+- An app with looks of its own, a brand, several languages or a settings page for them uses `appearance.dart`: an `Appearance`, an `AppearanceBuilder` around its `MaterialApp`, `AppearanceSettings` in its settings.
 - Draw with `package:material_ui`, never `package:flutter/material.dart`: a theme extension of one is not found in the other.
 - An app gives its colours through `LookTokens` and `ShellLook` in its theme, and its words through a `ShellWords` of its own in a `ShellWordsScope`; caney's pieces read both.
 
