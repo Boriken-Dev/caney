@@ -200,7 +200,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     keyboard to give.
   - Out of reach: with none, and a place kept as maximised, the window is minimised after 10 seconds, and maximised only as it is restored; one hidden before its first frame is minimised and was at no time on the screen.
   - Asked for its end by `exitApplication(cancelable)` and refused by an `AppLifecycleListener` it goes on, its last work not done and the listener asked once; asked again the same; then `quitApp` ends it.
-  - **Not seen: a window that comes to the front on a screen a person looks at.**
+- **Windows Server 2025, x86-64, a virtual machine**, `life.ps1` (a release build): 3 of 3, every point of the six starts held. Before caney took a close of the main window first it was 0 of 6: closed as a person closes it, the
+  app did its last work and ended, where the window had to be hidden. Flutter's engine makes a close of the only window of the process a request to end the app (`windows_lifecycle_manager.cc`), and counts every window without a parent or
+  an owner. There the app's was the only one, looked at from outside; on the Windows 11 above Windows had put one of its own into the process (`CicLoaderWndClass`), so it was never seen there.
+  - With `onClosed`, a `lastWork` and no other window: `onClosed` was called once, `main` was null, the app went on, and `quitApp` did the last work 3.4 seconds later. `close.ps1` passed, and `end.ps1`, 43 of 43.
+  - On its shown desktop, the main window hidden, minimised, or closed while it was out of reach, another program's maximised window in front, and a click on a notice with the machine's own pointer, once each: the window was back and over the other
+    program, `shown` true. Windows refused it the front each time, so it did not have the keyboard.
+- **Windows 11, Arm64**, a debug build under `flutter run`, on a desktop that is never shown: three hot restarts, and after each start the close hid the window and it was shown again; then `quitApp` ended it with its last work.
 - **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build): the first three starts over Wayland and X11 (Xwayland), all points held. `raise` was right, true with the focus after some 20 ms. sway has no minimised windows: that part was not seen.
   - The refused end, as on Windows: the second `exitApplication(cancelable)` fails there with "Request already in progress", as every one after a refused one does in this Flutter, and `quitApp` ended the app with exit code 0 all the same.
   - SIGTERM, 5 times on each: the last work was done and the app ended after it, with exit code 0 on Wayland each time; over X11 the process stayed twice, once seen in the hang below. Not tried: a real signing out.

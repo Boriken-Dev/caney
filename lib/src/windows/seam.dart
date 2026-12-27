@@ -492,12 +492,16 @@ final class _ManagedRootState extends State<_ManagedRoot> {
     );
     _main.addListener(_keeper.changed);
     _kept = widget.places?.add(null, _Placed(_main, _keeper));
+    _unhearCloses = hearCloses(
+      _mainView!,
+      () => delegate.onWindowCloseRequested(_main),
+    );
     appLife.hearSystem();
     _describeEnd();
   }
 
   int? _mainView;
-  void Function()? _unwatchEnd;
+  void Function()? _unwatchEnd, _unhearCloses;
 
   void _describeEnd() {
     appLife.lastWork = widget.lastWork;
@@ -516,6 +520,7 @@ final class _ManagedRootState extends State<_ManagedRoot> {
   @override
   void dispose() {
     _unwatchEnd?.call();
+    _unhearCloses?.call();
     appLife.forget();
     if (dartMainView == _mainView) dartMainView = null;
     _kept?.end();

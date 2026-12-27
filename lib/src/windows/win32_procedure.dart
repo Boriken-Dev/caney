@@ -68,3 +68,15 @@ final class ProcedureBefore {
     Future<void>(_procedure.close);
   }
 }
+
+const _wmClose = 0x10;
+
+/// Calls [closing] at each request to close [window], and nobody after it hears the request. Flutter's engine makes one to the only window of the
+/// process a request to end the app, and tells the window's delegate nothing; it counts hidden windows and those that Windows or a driver
+/// made, so which one it does differs from computer to computer.
+ProcedureBefore takeCloses(Pointer<Void> window, void Function() closing) =>
+    ProcedureBefore(window, (message, _, _) {
+      if (message != _wmClose) return null;
+      closing();
+      return 0;
+    });

@@ -26,6 +26,15 @@ void Function()? watchSessionEnd(int view, void Function() ending) {
 
 const _wmEndSession = 0x16;
 
+/// Has every request to close the window of [view], one made in Dart, come to [closing], on Windows, where Flutter's engine keeps some. The answer
+/// stops it; null where nothing is kept.
+void Function()? hearCloses(int view, void Function() closing) {
+  final window = Platform.isWindows ? topLevelWindowOf(view) : 0;
+  return window == 0
+      ? null
+      : takeCloses(Pointer.fromAddress(window), closing).end;
+}
+
 WindowEnd? _end;
 void Function()? _ending;
 
