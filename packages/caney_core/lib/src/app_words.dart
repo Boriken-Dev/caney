@@ -62,11 +62,15 @@ typedef _Table = ({Map<String, String> texts, String language});
 ///
 /// A key is looked up in [look] in that language and then in the look's default one, in [app] in that language and then
 /// in the app's base one, in [base] in that language and then in English; a key none of them has reads as itself. A
-/// region falls back to its language (`es-PR`, `es`), key by key. `{brand}`, `{short}` and the arguments are filled in
-/// in one pass.
+/// region falls back to its language (`es-PR`, `es`), key by key. `{brand}`, `{short}`, the brand's [AppBrand.names] and
+/// the arguments are filled in in one pass.
 class AppWords {
+  /// Throws [ArgumentError] where the brand's names are not as [AppBrand.names] takes them.
   AppWords(String language, {this.look, this.app, this.base, this.brand})
-    : language = languageTag(language);
+    : language = languageTag(language),
+      _names = brand?.names ?? const {};
+
+  final Map<String, String> _names;
 
   /// The language the person reads.
   final String language;
@@ -80,7 +84,7 @@ class AppWords {
   /// The words under the app's: those of a library it draws with. A `defaultLanguage` of null is `en`.
   final WordPack? base;
 
-  /// What `{brand}` and `{short}` are.
+  /// What `{brand}`, `{short}` and the application's own names are.
   final AppBrand? brand;
 
   late final List<_Table> _tables = [
@@ -170,7 +174,7 @@ class AppWords {
         final named = switch (name) {
           'brand' => brand?.name,
           'short' => brand?.shortName,
-          _ => null,
+          _ => _names[name],
         };
         return named ?? match[0]!;
       });

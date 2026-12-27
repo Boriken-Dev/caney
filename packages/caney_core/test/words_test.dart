@@ -117,6 +117,37 @@ void main() {
         startsWith('Other (Acme) greets 1 1'),
       );
     });
+
+    test("fills the brand's own names, in the same one pass", () {
+      const own = WordPack(
+        strings: {
+          'en': {
+            'run': '{cli} reads {config_file} of {brand}, not {other}',
+            'files.other': '{count} files for {cli}',
+          },
+        },
+      );
+      final words = AppWords(
+        'en',
+        app: own,
+        brand: const AppBrand(
+          name: 'Acme',
+          names: {'cli': 'acme', 'config_file': 'acme.cfg {cli}'},
+        ),
+      );
+      expect(words('run'), 'acme reads acme.cfg {cli} of Acme, not {other}');
+      expect(words('run', {'cli': 'other-cli'}), startsWith('other-cli reads'));
+      expect(words.count('files', 2), '2 files for acme');
+    });
+
+    test('refuses a name that would replace the brand or the short one', () {
+      for (final taken in ['brand', 'short']) {
+        final brand = AppBrand(name: 'Acme', names: {taken: 'x'});
+        expect(() => brand.names, throwsArgumentError, reason: taken);
+        expect(() => AppWords('en', brand: brand), throwsArgumentError);
+      }
+      expect(const AppBrand(name: 'Acme').names, isEmpty);
+    });
   });
 
   group('count', () {

@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   which the build registers by itself); on Linux it is written and has not run. Not available on iOS. A hold says why: an empty reason is an `ArgumentError`, and one too long for a system is cut there.
 - `packages/caney_core`, plain Dart that caney depends on by path: `WordPack` (words and symbols in several languages, read
   from JSON), `AppWords` (the lookup, the languages' plural rules, `{brand}` and arguments filled in in one pass),
-  `AppBrand` (name and accents, `AppBrand.ofBuild` for `--dart-define-from-file`), and the names of languages from the
-  Unicode CLDR.
+  `AppBrand` (name, accents and the application's own `names`, such as `{cli}`, filled in as `{brand}` is;
+  `AppBrand.ofBuild` for `--dart-define-from-file`), and the names of languages from the Unicode CLDR.
 - `package:caney/appearance.dart`, also in `caney.dart`: `AppLook`, a look with a light side and a dark one that makes a
   whole `ThemeData`; the `BasicLooks` neutral, paper, slate, terminal and contrast; `branded`, with an accent moved until it
   reads; `LookScene`, `LookSideOf`, `systemMarksOver`; a terminal's colours from the look; and `checkLook` in

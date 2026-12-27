@@ -11,10 +11,14 @@ void main() {
       accent: '#9A5B1E',
       accentOnDark: '#D9A066',
       mark: 'mark',
+      names: {'cli': 'acme', 'config_file': 'acme.cfg'},
     ),
   );
+  final names = [
+    for (final MapEntry(:key, :value) in brand.names.entries) '$key=$value',
+  ];
   stdout.writeln(
     '${brand.name}|${brand.shortName}|${brand.accent!.toRadixString(16)}|'
-    '${brand.accentOnDark!.toRadixString(16)}|${brand.mark}',
+    '${brand.accentOnDark!.toRadixString(16)}|${brand.mark}|${names.join(',')}',
   );
 }
