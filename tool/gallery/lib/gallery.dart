@@ -31,7 +31,7 @@ const List<GalleryGroup> galleryGroups = [
   ),
   (
     id: 'appearance',
-    label: 'Appearance',
+    label: 'Looks',
     icon: Icons.palette_outlined,
     entries: appearanceEntries,
   ),
