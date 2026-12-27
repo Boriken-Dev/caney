@@ -19,6 +19,9 @@ dependencies:
       url: https://github.com/Boriken-Dev/cabuya.git
       path: bindings/dart/cabuya
       ref: 0596853f416c178d3c600ae243554953e91d9f27
+  # Words and brand in plain Dart, for a program with no Flutter too: packages/caney_core/AGENTS.md.
+  caney_core:
+    path: packages/caney_core
   clock: ^1.1.1
   flutter:
     sdk: flutter

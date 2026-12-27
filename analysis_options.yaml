@@ -8,6 +8,8 @@ analyzer:
     - tool/new_app/**
     # Files of the app tool/android_test/make.sh makes over `caney create`'s: analyzed in that app.
     - tool/android_test/app/**
+    # A package of its own, whose `dart pub get` the root's does not run: it analyzes its tests itself.
+    - packages/*/test/**
 
 linter:
   rules:
