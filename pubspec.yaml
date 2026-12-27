@@ -46,5 +46,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        package: dev.boriken.caney
+        pluginClass: CaneyPlugin
       macos:
         pluginClass: CaneyPlugin

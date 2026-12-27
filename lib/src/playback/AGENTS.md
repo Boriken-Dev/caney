@@ -190,9 +190,10 @@ final class KeepAwake {
 | --- | --- | --- |
 | Browser | `navigator.wakeLock`, on https or localhost | a `screen` wake lock of each window of the app that shows |
 | Windows | true | a power request of the process for the display and the system, with `why` as its reason |
-| macOS | true | an assertion `PreventUserIdleDisplaySleep` named `why`; **not tried** |
+| macOS | true | an assertion `PreventUserIdleDisplaySleep` named `why` |
 | Linux | with a session bus | `org.freedesktop.ScreenSaver.Inhibit`; **not tried**; `active` false where no service answers |
-| Android, iOS | false | nothing |
+| Android | true | an empty view with `keepScreenOn` in the app's window |
+| iOS | false | nothing |
 
 - **In a browser** a document gets a lock only while it shows, and loses it when it hides: caney asks again when it shows. A pop-up in front
   of a hidden page holds by a lock of its own document, so the screen stays on. With no window of the app showing, `active` is false. `why`
@@ -203,5 +204,7 @@ final class KeepAwake {
 - **On Linux** a screen saver service that leaves the session bus, or is replaced, ends its holds: `active` is false until a new hold. One
   that answers `Inhibit` after 3 seconds is not waited for, and its cookie is given back. `active` does not hear of the bus itself going
   away.
-- **Not tried:** that a screen stays on (the calls and the system's own answers were checked, not a screen timing out); macOS; Linux; Safari;
+- **On Android** it counts while the window shows, so `active` is false while the app is in the background and true again as it comes
+  back; it needs no permission. A `FLAG_KEEP_SCREEN_ON` of the app or of another plug-in is apart from it: neither ends the other. `why` is not used.
+- **Not tried:** that a screen stays on, but on Android (elsewhere the calls and the system's own answers were checked, not a screen timing out); Linux; Safari;
   a battery saver. `tool/browser_test/MEASURED.md`, "Keeping the screen on".

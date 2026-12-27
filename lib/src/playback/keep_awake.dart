@@ -14,7 +14,7 @@ final class KeepAwake {
   static AwakeSystem get _system => debugAwakeSystem ?? platformAwake;
 
   /// Whether this platform has a way: a browser with `navigator.wakeLock`, which a page without https has not; Windows; macOS; a
-  /// Linux with a session bus.
+  /// Linux with a session bus; Android.
   static bool get available => _system.available;
 
   /// Asks for the screen to stay on. [why] is what a system that shows the reason to the person says, cut to what that system
