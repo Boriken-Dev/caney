@@ -82,6 +82,8 @@ ShellFrame(
 - Flutter's windowing API is `@internal` and changes between commits. One file, `lib/src/windows/seam.dart`, imports it;
   `test/window_seam_test.dart` fails when another does. After a Flutter bump run `flutter test` and `tool/browser_test`.
 - `flutter test` runs with windowing on only when `FLUTTER_WINDOWING=true` (or `flutter config --enable-windowing`) is set.
+- An `integration_test` starts an app with a window made in Dart by `WindowsHost.run(App(), mainWindow: ...)`. Its window has a view id the engine does not know, so `enterText`
+  ends it with "view with view_id=1 cannot be found": call `tester.testTextInput.register()` first, and `unregister` in `addTearDown`. The running app has no such fault.
 - Tests that need a browser are the `test/*_web_test.dart`: `flutter test --platform chrome test/*_web_test.dart`; plain `flutter test` skips them.
   On Windows (Flutter 3.51.0-1.0.pre-291) one in a folder under `test/` never starts, whatever it imports, and ends after 3 minutes with "Iframe JS
   Execution Stalled": Flutter's test page names the file with a backslash, the compiled tests with a slash.
