@@ -99,6 +99,7 @@ Future<void> run() async {                                  // each time a progr
 - **After a program that ended badly**, the menu's "Reset the terminal" puts modes and colours back; the text stays, and nothing is sent.
 - **`windowsHost: false`** is also for a host that is not known. Lost then: lines that fill the width, which a Windows console pads, are copied as one line with their blanks.
 - **Output faster than it can be read** is read in turns of about 4 ms, and keys are heard and frames drawn between two of them. `addStream` pauses its stream meanwhile; `add` keeps what it is given.
+- **Colours of your own.** The text is drawn as the program asks, whatever is behind it: nothing here raises a contrast. In `TerminalLook.light` the default text reads on every colour but the two blacks (0 and 8); see to the same in a look you make.
 - **A font.** A browser page has no monospace face: bundle one and name it in `TerminalLook`, or letters stand in cells of the widest. A debug build says so once.
 - **In a browser** Ctrl+W, Ctrl+T and Ctrl+N are the browser's and close or open tabs: put a `CloseGuard` around a terminal with a program in it.
 - `dispose` the screen when its tab goes: it holds the whole scrollback.

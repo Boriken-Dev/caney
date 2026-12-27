@@ -77,27 +77,29 @@ class TerminalLook extends ThemeExtension<TerminalLook> {
     ],
   );
 
+  /// A program lays its default text on these colours as well as writing with them, so all but the two blacks read on
+  /// [background] and under [foreground], 4.5 to 1 each: that leaves one lightness, and needs a foreground of black.
   static const light = TerminalLook(
     background: Color(0xffffffff),
-    foreground: Color(0xff333333),
+    foreground: Color(0xff000000),
     cursor: Color(0xff555555),
     selection: Color(0xffadd6ff),
     colors: [
       Color(0xff000000),
-      Color(0xffc72e2e),
-      Color(0xff107c10),
-      Color(0xff7a6400),
-      Color(0xff0451a5),
-      Color(0xffa3049c),
-      Color(0xff0b6e8a),
-      Color(0xff555555),
+      Color(0xffd34040),
+      Color(0xff128812),
+      Color(0xff8a740b),
+      Color(0xff1274de),
+      Color(0xffd011c7),
+      Color(0xff0d7fa0),
+      Color(0xff757575),
       Color(0xff666666),
-      Color(0xffcd3131),
-      Color(0xff0e7a0d),
-      Color(0xff7d6b00),
-      Color(0xff0451a5),
-      Color(0xffbc05bc),
-      Color(0xff0a7187),
+      Color(0xffe32727),
+      Color(0xff018900),
+      Color(0xff887500),
+      Color(0xff0071ed),
+      Color(0xffd000d0),
+      Color(0xff00809c),
       Color(0xff767676),
     ],
   );

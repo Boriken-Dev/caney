@@ -385,6 +385,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `TerminalLook.light`: a program's default text on a coloured block was hard to read, on blue 1.6 to 1. Every colour but the two blacks now reads as text and under the default text, which is
+  black now.
 - With `Steering.arrows` nothing showed where the focus was in an open `ToolMenu` or `MenuArea`, in the rail as it opened to its labels, and on Flutter's own widgets when Android gave the key no
   device. An entry has the ring, a ring notices a focus that was there before it, and Flutter's widgets always mark theirs.
 - OK, Enter and the space bar pressed the button that had the focus after the app showed something else over it or left its section. They now press nothing that is hidden: the keys begin in what is seen, and where there is nothing, the next one is for the app's own shortcuts.
