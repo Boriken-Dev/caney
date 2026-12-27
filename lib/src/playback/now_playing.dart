@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'now_playing_io.dart'
     if (dart.library.js_interop) 'now_playing_web.dart';
+import 'now_playing_system.dart';
 
 /// What the system shows of what plays, and its keys: a browser's media session, or Android's. There is one per page or app, and
 /// the last [show] wins.
@@ -9,13 +10,16 @@ import 'now_playing_io.dart'
 /// Elsewhere [available] is false and every call does nothing. With a `PictureHost` whose element moves to a window of the app,
 /// what is shown goes to that window's session and comes back with the element; a `PictureHost` is not needed.
 abstract final class NowPlaying {
+  static MediaSystem get _system => debugMediaSystem ?? const _PlatformMedia();
+
   /// Whether there is a media session to show on: a browser that has one, or Android.
-  static bool get available => mediaAvailable;
+  static bool get available => _system.available;
 
   /// Shows [info] and offers [keys], in place of what was shown: a key [keys] does not give is not offered any more. The position
   /// is told apart, by [position], and stays what it was last said to be: a new item needs a [position] call of its own (with a
   /// null length for a live stream).
-  static void show(PlayingInfo info, PlayingKeys keys) => mediaShow(info, keys);
+  static void show(PlayingInfo info, PlayingKeys keys) =>
+      _system.show(info, keys);
 
   /// Where what plays is, for the system's own progress bar: to say when it changes by a jump, a pause or another [rate], not every
   /// second. A [length] that is null or not above zero shows no position (a live stream); [at] is kept within 0 and [length]; a
@@ -25,10 +29,31 @@ abstract final class NowPlaying {
     required Duration? length,
     double rate = 1,
     required bool playing,
-  }) => mediaPosition(at: at, length: length, rate: rate, playing: playing);
+  }) => _system.position(at: at, length: length, rate: rate, playing: playing);
 
   /// Takes off all that [show] and [position] put there, and frees the addresses of its pictures.
-  static void clear() => mediaClear();
+  static void clear() => _system.clear();
+}
+
+final class _PlatformMedia implements MediaSystem {
+  const _PlatformMedia();
+
+  @override
+  bool get available => mediaAvailable;
+
+  @override
+  void show(PlayingInfo info, PlayingKeys keys) => mediaShow(info, keys);
+
+  @override
+  void position({
+    required Duration at,
+    required Duration? length,
+    required double rate,
+    required bool playing,
+  }) => mediaPosition(at: at, length: length, rate: rate, playing: playing);
+
+  @override
+  void clear() => mediaClear();
 }
 
 /// The words and pictures of what plays.

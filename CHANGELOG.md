@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `PictureHost`'s element to a window of the app; and on Android's, for a headset, a television's panel and an assistant. On the desktops and iOS it is not available and does nothing.
 - `KeepAwake` (`package:caney/playback.dart`): the screen stays on while anything holds it, in a browser (by each window of the app that shows), on Windows, on macOS and on Android (by a plug-in class,
   which the build registers by itself); on Linux it is written and has not run. Not available on iOS. A hold says why: an empty reason is an `ArgumentError`, and one too long for a system is cut there.
+- `TestKeepAwake` and `TestNowPlaying` in `package:caney/testing.dart`, for an app's tests: what is held and why, what was told to the system's media session, and its keys pressed by the test.
 - `packages/caney_core`, plain Dart that caney depends on by path: `WordPack` (words and symbols in several languages, read
   from JSON), `AppWords` (the lookup, the languages' plural rules, `{brand}` and arguments filled in in one pass),
   `AppBrand` (name, accents and the application's own `names`, such as `{cli}`, filled in as `{brand}` is;

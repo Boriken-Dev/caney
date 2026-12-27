@@ -175,6 +175,17 @@ final class PlayingKeys {
   session, so a page's own use of `navigator.mediaSession` is left alone.
 - **Not tried:** a media key on a keyboard or a headset, and what a system shows (headless browsers have neither); Safari; Android and iOS
   browsers. `tool/browser_test/MEASURED.md`, "Now playing".
+- **In a test** `TestNowPlaying` (`package:caney/testing.dart`) stands in from when it is made until `dispose`, one at a time: what was
+  told to the system, and its keys for the test to press. A press of a key the app does not offer is a `StateError`.
+
+```dart
+final system = TestNowPlaying();                  // TestNowPlaying(available: false): a system with no session
+addTearDown(system.dispose);
+// ... the app plays ...
+system.info?.title;  system.keys;  system.position;   // ({at, length, rate, playing}), as the app said it; null while nothing is shown
+system.pause();                                   // play, pause, stop, next, previous, skipBack, skipForward
+system.seek(const Duration(minutes: 1));
+```
 
 ## KeepAwake
 
@@ -218,3 +229,12 @@ final class KeepAwake {
   back; it needs no permission. A `FLAG_KEEP_SCREEN_ON` of the app or of another plug-in is apart from it: neither ends the other. `why` is not used.
 - **Not tried:** that a screen stays on, but on Android (elsewhere the calls and the system's own answers were checked, not a screen timing out); Linux; Safari;
   a battery saver. `tool/browser_test/MEASURED.md`, "Keeping the screen on".
+- **In a test** `TestKeepAwake` (`package:caney/testing.dart`) stands in from when it is made until `dispose`, one at a time.
+
+```dart
+final awake = TestKeepAwake();                    // TestKeepAwake(available: false): a system with no way
+addTearDown(awake.dispose);
+// ... the app holds ...
+awake.held;                                       // the reason of each hold that is on, oldest first
+awake.keeps = false;                              // the system lets go of all and takes none: active is false; true takes again
+```
