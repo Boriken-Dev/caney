@@ -2,6 +2,7 @@ import 'package:caney/caney.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'entries/appearance.dart';
 import 'entries/input.dart';
 import 'entries/lists.dart';
 import 'entries/messages.dart';
@@ -28,6 +29,12 @@ const List<GalleryGroup> galleryGroups = [
     icon: Icons.chat_bubble_outline,
     entries: messageEntries,
   ),
+  (
+    id: 'appearance',
+    label: 'Appearance',
+    icon: Icons.palette_outlined,
+    entries: appearanceEntries,
+  ),
   (id: 'plots', label: 'Plots', icon: Icons.show_chart, entries: plotEntries),
   (
     id: 'terminal',
@@ -51,7 +58,10 @@ const List<GalleryGroup> galleryGroups = [
 
 /// The gallery's own window: the groups as sections, the entries of one beside it, and under it the code.
 class Gallery extends StatefulWidget {
-  const Gallery({super.key, this.code});
+  const Gallery({super.key, this.code, this.look = const StageLook()});
+
+  /// How it is drawn at first.
+  final StageLook look;
 
   /// Gives the text of a group's file; from the app's assets when null.
   final Future<String> Function(String group)? code;
@@ -62,8 +72,13 @@ class Gallery extends StatefulWidget {
 
 class _GalleryState extends State<Gallery> {
   final _layout = ShellLayout()..setPanelOpen(PanelSlot.bottom, true);
-  final _look = ValueNotifier(const StageLook());
+  late final _look = ValueNotifier(widget.look);
   late final _routes = ShellRoutes(home: _home);
+  // The gallery's own: its mode is what the page is painted in first, and not that of an example in it.
+  late final _appearance = Appearance(
+    looks: [BasicLooks.neutral],
+    choice: AppearanceChoice(mode: widget.look.dark ? 'dark' : 'light'),
+  );
   late final Map<String, Future<String>> _code = {
     for (final group in galleryGroups)
       group.id:
@@ -86,17 +101,21 @@ class _GalleryState extends State<Gallery> {
     _routes.dispose();
     _layout.dispose();
     _look.dispose();
+    _appearance.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: _look,
-    builder: (context, look, _) => MaterialApp.router(
-      title: 'caney: every widget',
-      debugShowCheckedModeBanner: false,
-      theme: themeOf(dark: look.dark),
-      routerConfig: _routes.config,
+  Widget build(BuildContext context) => AppearanceBuilder(
+    appearance: _appearance,
+    builder: (context, _) => ValueListenableBuilder(
+      valueListenable: _look,
+      builder: (context, look, _) => MaterialApp.router(
+        title: 'caney: every widget',
+        debugShowCheckedModeBanner: false,
+        theme: themeOf(dark: look.dark, look: look.look),
+        routerConfig: _routes.config,
+      ),
     ),
   );
 
@@ -195,6 +214,7 @@ class _Bar extends StatelessWidget {
     valueListenable: look,
     builder: (context, now, _) {
       void set({bool? dark, bool? finger, bool? rtl}) => look.value = StageLook(
+        look: now.look,
         dark: dark ?? now.dark,
         finger: finger ?? now.finger,
         rtl: rtl ?? now.rtl,
@@ -234,6 +254,7 @@ class _Bar extends StatelessWidget {
                     ],
                     selected: now.width ?? 0,
                     onChanged: (width) => look.value = StageLook(
+                      look: now.look,
                       dark: now.dark,
                       finger: now.finger,
                       rtl: now.rtl,
@@ -241,6 +262,24 @@ class _Bar extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
+              ToolMenu(
+                icon: Icons.palette_outlined,
+                tooltip: 'Look',
+                items: () => [
+                  for (final each in [null, ...BasicLooks.all])
+                    ShellMenuItem(
+                      label: each?.label ?? "The gallery's own",
+                      checked: identical(each, now.look),
+                      onPressed: () => look.value = StageLook(
+                        look: each,
+                        dark: now.dark,
+                        finger: now.finger,
+                        rtl: now.rtl,
+                        width: now.width,
+                      ),
+                    ),
+                ],
               ),
               ToolButton(
                 icon: Icons.touch_app_outlined,

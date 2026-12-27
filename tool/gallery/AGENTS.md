@@ -1,7 +1,7 @@
 # The gallery
 
 An app that shows every widget `package:caney/caney.dart` and `terminal.dart` export, in a `ShellFrame` of its own, each with the code that makes it. In its top bar: the
-width, the room for a finger, right to left, dark, and a palette over all entries. The entry shown is in the address.
+width, the look (its own colours, or one of the basic ones), the room for a finger, right to left, dark (the mode: every look in both sides), and a palette over all entries. The entry shown is in the address.
 
 - Run it: `flutter run -d chrome` here, or any desktop after `flutter create . --platforms windows` (its runners are not kept).
 - An entry is a `GalleryEntry` in `lib/entries/<group>.dart`: an id, a title, the widgets it is an example of and a builder. Its code is what stands between

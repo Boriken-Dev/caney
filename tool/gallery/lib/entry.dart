@@ -79,7 +79,11 @@ final class StageLook {
     this.finger = false,
     this.rtl = false,
     this.width,
+    this.look,
   });
+
+  /// Null: the gallery's own colours.
+  final AppLook? look;
 
   final bool dark;
 
@@ -93,18 +97,37 @@ final class StageLook {
   final double? width;
 }
 
-ThemeData themeOf({required bool dark, bool finger = false}) {
+ThemeData themeOf({required bool dark, bool finger = false, AppLook? look}) {
+  if (look != null) return _themeOfLook(look, dark: dark, finger: finger);
   final scheme = ColorScheme.fromSeed(
     seedColor: const Color(0xFF2F5D8A),
     brightness: dark ? Brightness.dark : Brightness.light,
   );
-  final look = LookTokens.fromScheme(
+  final tokens = LookTokens.fromScheme(
     scheme,
   ).copyWith(density: finger ? VisualDensity.standard : VisualDensity.compact);
   return ThemeData(
     colorScheme: scheme,
-    visualDensity: look.density,
-    extensions: [look, ShellLook.fromLook(look)],
+    visualDensity: tokens.density,
+    extensions: [tokens, ShellLook.fromLook(tokens)],
+  );
+}
+
+/// A look's side, with the room for a finger where that is asked for.
+ThemeData _themeOfLook(
+  AppLook look, {
+  required bool dark,
+  required bool finger,
+}) {
+  final theme = look.theme(dark ? Brightness.dark : Brightness.light);
+  if (!finger) return theme;
+  final tokens = theme.extension<LookTokens>()!;
+  return theme.copyWith(
+    visualDensity: VisualDensity.standard,
+    extensions: [
+      ...theme.extensions.values,
+      tokens.copyWith(density: VisualDensity.standard),
+    ],
   );
 }
 
@@ -117,7 +140,7 @@ class Stage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: themeOf(dark: look.dark, finger: look.finger),
+    data: themeOf(dark: look.dark, finger: look.finger, look: look.look),
     child: Directionality(
       textDirection: look.rtl ? TextDirection.rtl : TextDirection.ltr,
       child: Center(
