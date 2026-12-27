@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../look/look_tokens.dart';
 import '../shell/shell_look.dart';
+import '../shell/wash.dart';
 
 /// Draws behind the place of the app called [place], still: nothing here moves or is pressed.
 typedef LookScenePainter = void Function(
@@ -39,7 +40,8 @@ final class LookSide {
 
   final LookTokens tokens;
 
-  /// The shell's grounds and sizes; null for [ShellLook.fromLook] of [tokens].
+  /// The shell's grounds and sizes; null for [ShellLook.fromLook] of [tokens], whose selected row
+  /// reads at 7:1 where the side is [strict].
   final ShellLook? shell;
 
   /// The app's own, beside caney's; one of a type caney adds takes caney's place.
@@ -53,7 +55,13 @@ final class LookSide {
   /// Its colours read at 7:1, as those of `contrast` do: a brand's accent and a terminal's colours are held to it.
   final bool strict;
 
-  ShellLook get shellLook => shell ?? ShellLook.fromLook(tokens);
+  ShellLook get shellLook {
+    if (shell case final given?) return given;
+    final derived = ShellLook.fromLook(tokens);
+    return strict
+        ? derived.copyWith(selected: readingWash(tokens, minimum: 7))
+        : derived;
+  }
 
   LookSide copyWith({
     LookTokens? tokens,

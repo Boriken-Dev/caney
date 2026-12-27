@@ -49,11 +49,13 @@ ColorScheme _scheme(LookTokens look, ShellLook shell, Brightness brightness) {
   );
 }
 
-/// The theme of [side]: every component Flutter draws takes the tokens, so that it looks like caney's pieces.
+/// The theme of [side]: every component Flutter draws takes the tokens, so that it looks like caney's pieces. With
+/// [componentThemes] false none has a theme of caney's: what is left follows the colour scheme.
 ThemeData lookTheme(
   LookSide side,
   Brightness brightness, {
   bool strict = false,
+  bool componentThemes = true,
 }) {
   final look = side.tokens;
   final shell = side.shellLook;
@@ -72,6 +74,7 @@ ThemeData lookTheme(
       ...side.extensions,
     ],
   );
+  if (!componentThemes) return base;
   final text = base.textTheme;
   // What is off, everywhere: as faint as a `ToolButton` draws it.
   final faint = look.muted.withValues(alpha: .5);

@@ -186,6 +186,109 @@ void main() {
     handle.dispose();
   });
 
+  /// A choice with [selected] chosen, between a button above it and one below.
+  Future<void> between(WidgetTester tester, Steering steering, int selected) =>
+      tester.pumpWidget(
+        ShellReachScope(
+          reach: ShellReach(steering: steering),
+          child: host(
+            Material(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextButton(onPressed: () {}, child: const Text('Above')),
+                  SegmentedChoice<int>(
+                    label: 'Show',
+                    options: _options,
+                    selected: selected,
+                    onChanged: (_) {},
+                  ),
+                  TextButton(onPressed: () {}, child: const Text('Below')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+  /// The words on what has the focus.
+  String at() {
+    final words = <String>[];
+    void visit(Element element) {
+      if (element.widget case Text(:final data?)) words.add(data);
+      element.visitChildren(visit);
+    }
+
+    (FocusManager.instance.primaryFocus!.context! as Element).visitChildren(
+      visit,
+    );
+    return words.join(' ');
+  }
+
+  Future<void> send(
+    WidgetTester tester,
+    LogicalKeyboardKey key, {
+    bool shift = false,
+  }) async {
+    if (shift) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    }
+    await tester.sendKeyEvent(key);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+  }
+
+  for (final (name, steering, down, up, shift) in [
+    (
+      'Tab',
+      Steering.pointer,
+      LogicalKeyboardKey.tab,
+      LogicalKeyboardKey.tab,
+      true,
+    ),
+    (
+      'an arrow',
+      Steering.arrows,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowUp,
+      false,
+    ),
+  ]) {
+    testWidgets('is entered by $name at the chosen part, from above and from '
+        'below', (tester) async {
+      await between(tester, steering, 2);
+      Focus.of(tester.element(find.text('Above'))).requestFocus();
+      await tester.pump();
+      await send(tester, down);
+      expect(at(), 'Board of missions');
+      Focus.of(tester.element(find.text('Below'))).requestFocus();
+      await tester.pump();
+      await send(tester, up, shift: shift);
+      expect(at(), 'Board of missions');
+      // Within it the keys go where they say.
+      await send(
+        tester,
+        steering == Steering.arrows ? LogicalKeyboardKey.arrowLeft : up,
+        shift: shift,
+      );
+      expect(at(), 'Table');
+    });
+  }
+
+  testWidgets('leaves the focus where an app puts it, and where the keys go '
+      'if the chosen one is off', (tester) async {
+    await between(tester, Steering.pointer, 2);
+    Focus.of(tester.element(find.text('Table'))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(at(), 'Table');
+
+    await between(tester, Steering.pointer, 3);
+    Focus.of(tester.element(find.text('Above'))).requestFocus();
+    await tester.pump();
+    await send(tester, LogicalKeyboardKey.tab);
+    expect(at(), 'Table');
+  });
+
   testWidgets('a tooltip says why one is off', (tester) async {
     await tester.pumpWidget(host(const _Page()));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

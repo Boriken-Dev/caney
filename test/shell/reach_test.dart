@@ -474,10 +474,10 @@ void main() {
       for (final key in [
         for (var i = 0; i < 3; i++) LogicalKeyboardKey.arrowDown,
         for (var i = 0; i < 3; i++) LogicalKeyboardKey.arrowUp,
-        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.arrowRight,
         LogicalKeyboardKey.arrowDown,
         LogicalKeyboardKey.arrowUp,
-        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.arrowRight,
       ]) {
         await tester.sendKeyEvent(key);
         await tester.pump();
@@ -490,10 +490,11 @@ void main() {
         'Below',
         'A wide button of a row',
         'the switch',
-        'Dark',
+        // The choice is come to at its chosen part.
+        'System',
         'Light',
         'the switch',
-        'Dark',
+        'System',
         'Light',
       ]);
     });

@@ -284,6 +284,93 @@ void main() {
     });
   }
 
+  for (final steering in Steering.values) {
+    testWidgets('is entered at the chosen tile and the chosen parts '
+        '(${steering.name})', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(700, 900);
+      addTearDown(tester.view.reset);
+      // The last look and the middle mode: neither what a list begins with.
+      final appearance = _appearance()
+        ..choose(look: 'slate', mode: ThemeMode.light);
+      await tester.pumpWidget(
+        ShellReachScope(
+          reach: ShellReach(steering: steering),
+          child: AppearanceBuilder(
+            appearance: appearance,
+            builder: (context, look) => MaterialApp(
+              theme: look.theme,
+              builder: look.builder,
+              home: Scaffold(
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextButton(onPressed: () {}, child: const Text('Above')),
+                    AppearanceSettings(appearance: appearance),
+                    // Under the rows' controls, which are at the end.
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {},
+                        child: const Text('Below'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      String at() {
+        final words = <String>[];
+        void visit(Element element) {
+          if (element.widget case Text(:final data?)) words.add(data);
+          element.visitChildren(visit);
+        }
+
+        (FocusManager.instance.primaryFocus!.context! as Element).visitChildren(
+          visit,
+        );
+        return words.join(' ');
+      }
+
+      final keys = steering == Steering.pointer;
+      Future<String> go({required bool back}) async {
+        if (keys && back) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.sendKeyEvent(
+          keys
+              ? LogicalKeyboardKey.tab
+              : back
+              ? LogicalKeyboardKey.arrowUp
+              : LogicalKeyboardKey.arrowDown,
+        );
+        if (keys && back) {
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.pumpAndSettle();
+        return at();
+      }
+
+      Focus.of(tester.element(find.text('Above'))).requestFocus();
+      await tester.pump();
+      expect(await go(back: false), startsWith('Slate'));
+      expect(await go(back: false), 'Light');
+      // Tab walks on through the parts after the chosen one.
+      if (keys) expect(await go(back: false), 'Dark');
+      expect(await go(back: false), 'System');
+
+      Focus.of(tester.element(find.text('Below'))).requestFocus();
+      await tester.pump();
+      expect(await go(back: true), 'System');
+      expect(await go(back: true), 'Light');
+      if (keys) expect(await go(back: true), 'System');
+      expect(await go(back: true), startsWith('Slate'));
+    });
+  }
+
   /// The notes of the three rows, each a text and a button that counts its presses.
   Widget noted(
     Appearance appearance,

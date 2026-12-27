@@ -38,13 +38,17 @@ class _Wallpaper extends ThemeExtension<_Wallpaper> {
 LookSide _side(Brightness side, {List<ThemeExtension<dynamic>>? extensions}) =>
     BasicLooks.neutral.side(side).copyWith(extensions: extensions);
 
+/// The accent at 16 % over the surface: what a selected row has where everything reads on it.
+Color _usualWash(LookTokens tokens) =>
+    Color.alphaBlend(tokens.accent.withValues(alpha: .16), tokens.surface);
+
 /// What a brand's [accent] is drawn as: the first of it and the steps from it toward black and white that reads on
 /// every ground of the side, the wash it makes among them.
 Color _nearest(LookSide side, Brightness brightness, Color accent) {
   final tokens = side.tokens, shell = side.shellLook;
   final pointer = brightness == Brightness.dark ? Colors.white : Colors.black;
   bool reads(Color of) {
-    final wash = ShellLook.fromLook(tokens.copyWith(accent: of)).selected;
+    final wash = _usualWash(tokens.copyWith(accent: of));
     final selected = Color.alphaBlend(wash, shell.rail);
     return [
       tokens.bg,
@@ -195,8 +199,7 @@ void main() {
         );
         final side = branded.side(Brightness.dark);
         expect(side.tokens.accent, accent);
-        final usual = ShellLook.fromLook(side.tokens).selected;
-        expect(side.shellLook.selected, isNot(usual));
+        expect(side.shellLook.selected, isNot(_usualWash(side.tokens)));
         // Still a wash: the row is told from the rail.
         expect(side.shellLook.selected, isNot(side.shellLook.rail));
         expect(checkLook(branded), isEmpty);
@@ -464,8 +467,21 @@ void main() {
     });
 
     test('looks at a selected row under the pointer', () {
+      // A shell of the look's own: one that is derived has a wash that reads.
+      final own = tokens.copyWith(accent: const Color(0xFF2456C4));
+      final lines = checkLook(
+        AppLook(
+          id: 'own',
+          label: 'Own',
+          light: LookSide(
+            tokens: own,
+            shell: ShellLook.fromLook(own).copyWith(selected: _usualWash(own)),
+          ),
+          dark: _side(Brightness.dark),
+        ),
+      );
       expect(
-        of(tokens.copyWith(accent: const Color(0xFF2456C4))),
+        lines,
         contains(
           startsWith('own light: accent on the selected row under the pointer'),
         ),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'enters_chosen.dart';
 import 'menu_back.dart';
 import 'reach.dart';
 import 'shell_look.dart';
@@ -126,7 +127,7 @@ class SegmentedChoice<T> extends StatelessWidget {
     final far = byArrows(context);
     bool focused(Set<WidgetState> states) =>
         far && states.contains(WidgetState.focused);
-    return SegmentedButton<T>(
+    final segments = SegmentedButton<T>(
       showSelectedIcon: false,
       emptySelectionAllowed: !has,
       style: ButtonStyle(
@@ -168,7 +169,10 @@ class SegmentedChoice<T> extends StatelessWidget {
         for (final each in options)
           ButtonSegment(
             value: each.value,
-            label: Text(each.label, maxLines: 1, softWrap: false),
+            label: Chosen(
+              each.value == selected,
+              child: Text(each.label, maxLines: 1, softWrap: false),
+            ),
             icon: each.icon == null ? null : Icon(each.icon),
             tooltip: each.tooltip,
             enabled: each.enabled,
@@ -181,6 +185,7 @@ class SegmentedChoice<T> extends StatelessWidget {
               if (chosen.isNotEmpty) _choose(chosen.first);
             },
     );
+    return EntersChosen(child: segments);
   }
 
   Widget _menu(BuildContext context) {

@@ -27,6 +27,7 @@ abstract final class BasicLooks {
         focus: Color(0xFFA34700),
         radius: 6,
         controlRadius: 4,
+        plate: Color(0xFF757575),
       ),
     ),
     dark: const LookSide(
@@ -67,6 +68,7 @@ abstract final class BasicLooks {
         warning: Color(0xFF735000),
         danger: Color(0xFFA8291F),
         focus: Color(0xFF1C58A0),
+        plate: Color(0xFF777470),
       ),
     ),
     dark: const LookSide(
@@ -107,6 +109,7 @@ abstract final class BasicLooks {
         focus: Color(0xFF7A3DB8),
         radius: 8,
         controlRadius: 6,
+        plate: Color(0xFF70767E),
       ),
     ),
     dark: const LookSide(
@@ -155,6 +158,7 @@ abstract final class BasicLooks {
         gap: 8,
         padding: 6,
         density: VisualDensity.compact,
+        plate: Color(0xFF70786C),
       ),
     ),
     dark: const LookSide(
@@ -206,14 +210,15 @@ abstract final class BasicLooks {
         scrim: Color(0xD9000000),
         radius: 4,
         controlRadius: 4,
+        plate: Color(0xFF757575),
       ),
     ),
     dark: const LookSide(
       strict: true,
       tokens: LookTokens(
         bg: Color(0xFF000000),
-        surface: Color(0xFF000000),
-        raised: Color(0xFF0D0D0D),
+        surface: Color(0xFF1C1C1C),
+        raised: Color(0xFF282828),
         border: Color(0xFFFFFFFF),
         text: Color(0xFFFFFFFF),
         muted: Color(0xFFE6E6E6),

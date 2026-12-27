@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../look/look_tokens.dart';
 import '../shell/shell_look.dart';
+import '../shell/wash.dart';
 import '../sign_in/background.dart' show contrastRatio;
 import 'basic_looks.dart';
 import 'colors.dart';
@@ -22,6 +23,7 @@ class AppLook {
     this.words,
     this.refine,
     this.brandable = true,
+    this.componentThemes = true,
   });
 
   /// The look [json] describes, in the form [toJson] writes, with a word pack as `words` or `text`
@@ -88,6 +90,10 @@ class AppLook {
   /// Whether [branded] changes the accent.
   final bool brandable;
 
+  /// Whether [theme] sets the themes of Flutter's widgets. False for an app that has its own: the theme then has the
+  /// colour scheme, the text, the sizes' density and the extensions, and what [refine] adds.
+  final bool componentThemes;
+
   final _themes = <(Brightness, bool), ThemeData>{};
 
   LookSide side(Brightness brightness) =>
@@ -103,6 +109,7 @@ class AppLook {
       drawn,
       brightness,
       strict: highContrast || drawn.strict,
+      componentThemes: componentThemes,
     );
     theme =
         refine?.call(theme, brightness, highContrast: highContrast) ?? theme;
@@ -121,19 +128,23 @@ class AppLook {
     final plain = BasicLooks.contrast.side(brightness);
     final tokens =
         change?.tokens ??
-        plain.tokens.copyWith(
-          radius: own.tokens.radius,
-          controlRadius: own.tokens.controlRadius,
-          gap: own.tokens.gap,
-          padding: own.tokens.padding,
-          density: own.tokens.density,
-          plate: own.tokens.plate,
+        // The look's plate, and none where it has none.
+        platedAs(
+          plain.tokens.copyWith(
+            radius: own.tokens.radius,
+            controlRadius: own.tokens.controlRadius,
+            gap: own.tokens.gap,
+            padding: own.tokens.padding,
+            density: own.tokens.density,
+          ),
+          own.tokens.plate,
         );
     var shell = change?.shell;
     if (shell == null) {
       final colours = change?.tokens == null
           ? plain.shellLook
-          : ShellLook.fromLook(tokens);
+          : ShellLook.fromLook(tokens)
+                .copyWith(selected: readingWash(tokens, minimum: 7));
       final sizes = own.shellLook;
       shell = colours.copyWith(
         iconRailWidth: sizes.iconRailWidth,
@@ -166,6 +177,7 @@ class AppLook {
       description: description,
       words: words,
       refine: refine,
+      componentThemes: componentThemes,
       light: onLight == null ? light : _withAccent(light, Color(onLight)),
       dark: onDark == null ? dark : _withAccent(dark, Color(onDark)),
     );
@@ -185,13 +197,21 @@ class AppLook {
 LookSide _withAccent(LookSide side, Color accent) {
   final tokens = side.tokens;
   final shell = side.shellLook;
-  Color wash(Color accent) =>
-      ShellLook.fromLook(tokens.copyWith(accent: accent)).selected;
-  // A selected ground that was the accent's wash follows the new accent; one of the side's own stays. Compared as
-  // `toJson` writes a colour, so that a look read back is still washed.
-  final washed = shell.selected.toARGB32() == wash(tokens.accent).toARGB32();
+  Color wash(Color accent) => usualWash(tokens.copyWith(accent: accent));
   final brightness = ThemeData.estimateBrightnessForColor(tokens.bg);
   final minimum = side.strict ? 7.0 : 4.5;
+  Color reading(Color accent) => readingWash(
+    tokens.copyWith(accent: accent),
+    onSelected: shell.onSelected,
+    minimum: minimum,
+  );
+  // A selected ground that was the accent's wash follows the new accent; one of the side's own stays. Compared as
+  // `toJson` writes a colour, so that a look read back is still washed.
+  final ground = shell.selected.toARGB32();
+  final washed =
+      side.shell == null ||
+      ground == wash(tokens.accent).toARGB32() ||
+      ground == reading(tokens.accent).toARGB32();
   final solid = [
     tokens.bg,
     tokens.surface,
@@ -209,16 +229,7 @@ LookSide _withAccent(LookSide side, Color accent) {
   final moved = readable(accent, grounds, minimum: minimum) ?? accent;
 
   // A bright accent's wash can take the quiet text's contrast away: then the wash is thinner, not the accent other.
-  bool quiet(Color selected) =>
-      contrastRatio(tokens.muted, underPointer(row(selected), brightness)) >=
-      minimum;
-  var selected = washed ? wash(moved) : shell.selected;
-  if (washed && !quiet(selected)) {
-    selected = [
-      for (var step = 19; step > 0; step--)
-        Color.lerp(tokens.surface, selected, step / 20)!,
-    ].firstWhere(quiet, orElse: () => selected);
-  }
+  final selected = washed ? reading(moved) : shell.selected;
 
   // Null, for a side with no focus colour of its own or none that can ring, leaves the tokens' as it is.
   final focus = hasOwnFocus(tokens)
@@ -233,8 +244,8 @@ LookSide _withAccent(LookSide side, Color accent) {
       onAccent: readingOn(moved),
       focus: focus,
     ),
-    // A side with no shell of its own gets one only where its wash is not the accent's usual one.
-    shell: washed && (side.shell != null || selected != wash(moved))
+    // A side with no shell of its own derives the same wash from its new tokens.
+    shell: washed && side.shell != null
         ? shell.copyWith(selected: selected)
         : side.shell,
   );

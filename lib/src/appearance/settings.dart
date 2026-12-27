@@ -2,6 +2,7 @@ import 'package:caney_core/language_names.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../look/look_tokens.dart';
+import '../shell/enters_chosen.dart';
 import '../shell/focus_ring.dart';
 import '../shell/menu_back.dart';
 import '../shell/segmented_choice.dart';
@@ -188,16 +189,18 @@ class _Looks extends StatelessWidget {
         final scale = MediaQuery.textScalerOf(context).scale(1);
         return room.maxWidth < 2 * _tile * scale + 8
             ? _menu(context)
-            : Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final look in appearance.looks)
-                    SizedBox(
-                      width: _tile * scale,
-                      child: _tiled(context, look),
-                    ),
-                ],
+            : EntersChosen(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final look in appearance.looks)
+                      SizedBox(
+                        width: _tile * scale,
+                        child: _tiled(context, look),
+                      ),
+                  ],
+                ),
               );
       },
     ),
@@ -232,37 +235,40 @@ class _Looks extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: _choosing(look),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _name(words, look),
-                            style: text.bodyMedium?.copyWith(
-                              color: tokens.text,
-                              fontWeight: chosen ? FontWeight.w700 : null,
+              child: Chosen(
+                chosen,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _name(words, look),
+                              style: text.bodyMedium?.copyWith(
+                                color: tokens.text,
+                                fontWeight: chosen ? FontWeight.w700 : null,
+                              ),
                             ),
                           ),
-                        ),
-                        if (chosen)
-                          Icon(Icons.check, size: 16, color: tokens.accent),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    ExcludeSemantics(child: _LookPicture(look: look)),
-                    if (_line(words, look) case final line?) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        line,
-                        style: text.bodySmall?.copyWith(color: tokens.muted),
+                          if (chosen)
+                            Icon(Icons.check, size: 16, color: tokens.accent),
+                        ],
                       ),
+                      const SizedBox(height: 6),
+                      ExcludeSemantics(child: _LookPicture(look: look)),
+                      if (_line(words, look) case final line?) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          line,
+                          style: text.bodySmall?.copyWith(color: tokens.muted),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

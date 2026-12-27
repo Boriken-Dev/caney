@@ -60,6 +60,7 @@ AppLook lookFromJson(
     description: description,
     words: words ?? base.words,
     refine: base.refine,
+    componentThemes: base.componentThemes,
     brandable: base.brandable,
   );
 }

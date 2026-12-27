@@ -350,10 +350,12 @@ void main() {
     ];
     final seeded = AppLook.fromSeed('sent', 'Sent', const Color(0xFF00897B));
     for (final look in [...BasicLooks.all, seeded]) {
-      // What the JSON does not say is the base's: whether a brand changes it among that.
-      final base = BasicLooks.all.firstWhere(
-        (other) => other != look && other.brandable == look.brandable,
-      );
+      // What the JSON does not say is the base's: whether a brand changes it among that, and a plate the look lacks.
+      final base = look == seeded
+          ? AppLook.fromSeed('base', 'Base', const Color(0xFF5D4037))
+          : BasicLooks.all.firstWhere(
+              (other) => other != look && other.brandable == look.brandable,
+            );
       final read = AppLook.fromJson(look.toJson(), base: base);
       for (final brand in brands) {
         expect(

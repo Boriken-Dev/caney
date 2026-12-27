@@ -90,6 +90,31 @@ class LookSideOf extends StatelessWidget {
   }
 }
 
+/// Turns every [LookScene] below it off where [enabled] is false, for a part whose ground is something else, as a
+/// picture that plays. One below cannot turn on again what one above turned off. What is below keeps its State either way.
+class LookScenes extends StatelessWidget {
+  const LookScenes({super.key, required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  static bool _drawnAt(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Scenes>()?.enabled ?? true;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Scenes(enabled: enabled && _drawnAt(context), child: child);
+}
+
+class _Scenes extends InheritedWidget {
+  const _Scenes({required this.enabled, required super.child});
+
+  final bool enabled;
+
+  @override
+  bool updateShouldNotify(_Scenes old) => old.enabled != enabled;
+}
+
 /// [child] over what the look in force draws for [place], where it draws anything: under the child, taking no pointer
 /// and no focus, not read out, and in a layer of its own.
 class LookScene extends StatelessWidget {
@@ -102,7 +127,9 @@ class LookScene extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scene = Theme.of(context).extension<LookSceneOf>();
+    final scene = LookScenes._drawnAt(context)
+        ? Theme.of(context).extension<LookSceneOf>()
+        : null;
     // The same tree with a scene and without, so that the child keeps its State through a change of look.
     return Stack(
       fit: StackFit.passthrough,

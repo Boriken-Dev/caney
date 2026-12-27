@@ -12,7 +12,7 @@ export 'src/appearance/brand.dart';
 export 'src/appearance/builder.dart';
 export 'src/appearance/choice.dart';
 export 'src/appearance/in_force.dart'
-    show LookScene, LookSideOf, systemMarksOver;
+    show LookScene, LookScenes, LookSideOf, systemMarksOver;
 export 'src/appearance/look_side.dart';
 export 'src/appearance/settings.dart';
 export 'src/appearance/symbols.dart';

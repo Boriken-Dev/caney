@@ -267,3 +267,27 @@ LookTokens _rebuilt(
   onScrim: tokens._onScrim,
   plate: tokens.plate,
 );
+
+/// [tokens] with [plate], or with none for a null one: what `copyWith` cannot give. caney's own.
+LookTokens platedAs(LookTokens tokens, Color? plate) => LookTokens(
+  bg: tokens.bg,
+  surface: tokens.surface,
+  raised: tokens.raised,
+  border: tokens.border,
+  text: tokens.text,
+  muted: tokens.muted,
+  accent: tokens.accent,
+  onAccent: tokens.onAccent,
+  success: tokens.success,
+  warning: tokens.warning,
+  danger: tokens.danger,
+  radius: tokens.radius,
+  controlRadius: tokens.controlRadius,
+  gap: tokens.gap,
+  padding: tokens.padding,
+  density: tokens._density,
+  focus: tokens._focus,
+  scrim: tokens._scrim,
+  onScrim: tokens._onScrim,
+  plate: plate,
+);

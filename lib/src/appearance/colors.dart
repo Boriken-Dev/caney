@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../look/look_tokens.dart';
 import '../sign_in/background.dart' show contrastRatio;
 
+export '../shell/wash.dart' show underPointer;
+
 const _white = Color(0xFFFFFFFF), _black = Color(0xFF000000);
 
 /// White or black, whichever reads better on [ground]: at least 4.5:1 on any.
@@ -40,12 +42,6 @@ Color? readable(
   }
   return null;
 }
-
-/// [ground] as it is while a pointer is over it, on that side.
-Color underPointer(Color ground, Brightness side) => Color.alphaBlend(
-  (side == Brightness.dark ? _white : _black).withValues(alpha: .04),
-  ground,
-);
 
 /// Whether [tokens] give a focus colour, and not the accent for want of one.
 bool hasOwnFocus(LookTokens tokens) {

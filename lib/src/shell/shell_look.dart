@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'wash.dart';
 
 /// The values of the shell's own parts, built from [LookTokens]: the rail and bar grounds, the
 /// selected entry, and the sizes the shell is laid out in.
@@ -32,14 +33,12 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   });
 
   /// The shell's grounds from [look]: the rail and the bar on `surface`, the selected entry a wash
-  /// of `accent` on it with `text` over it.
+  /// of `accent` on it with `text` over it: 16 %, or thinner until `accent`, `text` and `muted`
+  /// read on it at 4.5:1, under a pointer too.
   factory ShellLook.fromLook(LookTokens look) => ShellLook(
     rail: look.surface,
     bar: look.surface,
-    selected: Color.alphaBlend(
-      look.accent.withValues(alpha: .16),
-      look.surface,
-    ),
+    selected: readingWash(look),
     onSelected: look.text,
   );
 
