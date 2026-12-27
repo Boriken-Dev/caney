@@ -1,7 +1,7 @@
 # Runs the test app's checks of notices on Windows (app/lib/notify_check.dart) and clicks its toast through UI Automation.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/notify.ps1
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/notify.ps1 -Shown
 #
 # The app shows a few silent toasts titled "caney test" under an application id of the check's own, reads them back from Windows'
 # history and takes each away at once. For the click it minimizes its main window and shows one toast; this script finds that
@@ -27,9 +27,11 @@ param(
     [switch]$ByHand,
     [ValidateSet('runner', 'dart')][string[]]$Main = @('runner', 'dart'),
     [string]$Id = "caney.test.desktop-check-$PID",
-    [string]$App
+    [string]$App,
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type -TypeDefinition @'

@@ -3,7 +3,7 @@
 # which no other test here has. It sends no key itself.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   Start-Process powershell "-NoExit -ExecutionPolicy Bypass -File tool/desktop_test/terminal_keys.ps1"        (or with -App PATH)
+#   Start-Process powershell "-NoExit -ExecutionPolicy Bypass -File tool/desktop_test/terminal_keys.ps1 -Shown"        (or with -App PATH)
 #
 # It uses the clipboard of the person who starts it, and asks first (kept_clipboard.ps1): a word of its own is there from the first step
 # on, so that no key pressed by mistake pastes what was there, and at the end that is put back, also after Ctrl+C. What is typed or
@@ -12,9 +12,11 @@
 # Prints a line a step, then PASSED or FAILED; exit code 1 when anything failed, 2 when it could not run.
 param(
     [string]$App,
-    [int]$Seconds = 180
+    [int]$Seconds = 180,
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 if ([Console]::IsOutputRedirected) { 'start this in a console, with its output in no pipe or file: Ctrl+C would lose what is on your clipboard'; exit 2 }
 . "$PSScriptRoot\kept_clipboard.ps1"

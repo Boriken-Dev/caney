@@ -1,6 +1,6 @@
 # Hot restarts the test app under `flutter run` and then drops a file through each window's registered drop target.
 #
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/restart.ps1 [-Restarts 3] [-NoAreas] [-DartMainWindow]
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/restart.ps1 -Shown [-Restarts 3] [-NoAreas] [-DartMainWindow]
 #        [-Flutter C:\src\flutter-main\bin\flutter.bat]
 #
 # It needs Flutter on the computer whose screen is used. `flutter run -d windows` (debug, windowing on) builds and starts tool/desktop_test/app with CANEY_DESKTOP_RESTART naming a new
@@ -17,9 +17,11 @@ param(
     [int]$Restarts = 3,
     [switch]$NoAreas,
     [switch]$DartMainWindow,
-    [string]$Flutter = 'C:\src\flutter-main\bin\flutter.bat'
+    [string]$Flutter = 'C:\src\flutter-main\bin\flutter.bat',
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted.'; exit 2 }
 
 Add-Type -TypeDefinition @'
 using System;

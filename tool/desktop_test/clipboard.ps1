@@ -2,7 +2,7 @@
 # copies and pastes through OLE (System.Windows.Forms).
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   Start-Process powershell "-NoExit -ExecutionPolicy Bypass -File tool/desktop_test/clipboard.ps1"        (or with -App PATH)
+#   Start-Process powershell "-NoExit -ExecutionPolicy Bypass -File tool/desktop_test/clipboard.ps1 -Shown"        (or with -App PATH)
 #
 # It uses the clipboard of the person who starts it, and is for them to start. It says what is on the clipboard by its formats, asks before
 # it goes on, and puts back at the end what was there, also after Ctrl+C; formats it cannot keep are named before the question. With
@@ -13,9 +13,11 @@
 # Prints a line a check, with nothing of what was read, then `DONE passed P failed F`; exit code 1 when anything failed, 2 when it could
 # not run.
 param(
-    [string]$App
+    [string]$App,
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 # PowerShell kills a program in a pipe at Ctrl+C, before it could put anything back.
 if ([Console]::IsOutputRedirected) { 'start this in a console, with its output in no pipe or file: Ctrl+C would lose what is on your clipboard'; exit 2 }

@@ -2,7 +2,7 @@
 # locked and unlocked. The person does both; this script locks nothing, sends no input, and changes no setting.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/person.ps1        (or with -App PATH)
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/person.ps1 -Shown | -Play | -Log PATH        (and -App PATH for another build)
 #
 # A small window of the app says what to do; it does not take the keyboard. Meanwhile the app writes down, with times, what
 # `personHere` tells and `WhenAway` calls, how long nobody touched the computer before, behind and after the lock, and how `readClipboard`
@@ -19,9 +19,11 @@ param(
     [string]$App,
     [switch]$Sleep,
     [switch]$Play,
-    [string]$Log
+    [string]$Log,
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown -and -not $Play -and -not $Log) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted, or with -Play, which shows nothing.'; exit 2 }
 $script:passed = 0
 $script:failed = 0
 

@@ -398,13 +398,16 @@ hash typed, a reload with the router's state, the path strategy under a prefix, 
 request outside its origin blocked, and checks the splash, the first frame and that nothing was refused.
 
 `tool/desktop_test/app` is a small app of two windows that draws the file and link calls (`flutter build windows`, `flutter build macos`, `flutter build linux`).
-`tool/desktop_test/check.ps1` runs its own checks of drops and pastes in both windows, with no pointer and no key of the person's, and
+No script there opens a window on the screen unless it is told to: on Windows with `-Shown`, on macOS with `--shown`. `end.ps1`, `close.ps1`, `files.ps1` (`-Hidden`) and
+`person.ps1` (`-Play`) can run on a desktop that is never shown, as `life.ps1`, `one_app.ps1` and `anywhere.ps1` always do, `check_linux.sh`, `tray_linux.py` and
+`check_gnome.sh` have a display of their own, and `tray.ps1` runs only where it is told the computer's name.
+`tool/desktop_test/check.ps1 -Shown` runs its own checks of drops and pastes in both windows, with no pointer and no key of the person's, and
 calls the windows' drop targets from another process (`-Runs 20` for twenty runs).
-`tool/desktop_test/notify.ps1` shows, replaces and withdraws silent toasts and reads them back from Windows' history, clicks one while the
-main window is minimized, and removes what the check's application id left in the registry. `tool/desktop_test/places.ps1` opens the app's windows on the
+`tool/desktop_test/notify.ps1 -Shown` shows, replaces and withdraws silent toasts and reads them back from Windows' history, clicks one while the
+main window is minimized, and removes what the check's application id left in the registry. `tool/desktop_test/places.ps1 -Shown` opens the app's windows on the
 screen, moves, sizes and maximises them and starts the app again to see where they are: run it while nobody works at the computer. On a Mac,
-`sh tool/desktop_test/check_macos.sh` checks caney's drop view, pasteboard reader and notices in a plain AppKit window
-(`tool/desktop_test/macos_native`) and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh` hot restarts
+`sh tool/desktop_test/check_macos.sh --shown` checks caney's drop view, pasteboard reader and notices in a plain AppKit window
+(`tool/desktop_test/macos_native`) and then runs the app's own checks (`--runs 5`), and `sh tool/desktop_test/restart_macos.sh --shown` hot restarts
 the debug app and checks it again; the general pasteboard is left alone, and notices go through a stand-in centre that asks nobody.
 `check_macos.sh --only fullscreen` takes both windows into full screen and back by the app's call, the menu and the green button.
 `check_macos.sh --only clipboard` copies and pastes between the app and another program, on a pasteboard of its own; `check_linux.sh --only clipboard` does so in its

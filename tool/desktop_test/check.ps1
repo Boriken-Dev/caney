@@ -1,7 +1,7 @@
 # Runs the test app's own checks of drops and pastes (app/lib/check.dart) and calls its drop targets from this process.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/check.ps1 [-Runs 20] [-Clipboard]
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/check.ps1 -Shown [-Runs 20] [-Clipboard]
 #
 # Each run starts the app with CANEY_DESKTOP_CHECK naming a new folder, sends its windows behind the others without activating them,
 # waits for the targets the app marshals there, and calls DragEnter, DragOver and Drop on each window's target through COM with a
@@ -17,9 +17,11 @@
 param(
     [int]$Runs = 1,
     [switch]$Clipboard,
-    [string]$App
+    [string]$App,
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 
 Add-Type -TypeDefinition @'

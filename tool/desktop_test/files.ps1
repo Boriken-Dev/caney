@@ -5,19 +5,21 @@
 # belongs to closed, and the app ended, with windows left and with none, and a dialog that is only slow to close as the app ends.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/files.ps1 [-Hidden] [-Only 'runner'] [-Stuck] [-App PATH]
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/files.ps1 -Shown | -Hidden [-Only 'runner'] [-Stuck] [-App PATH]
 #
-# It drives the dialogs by window messages: no pointer, no key, no clipboard. Without -Hidden the windows and dialogs are on the
-# screen, a few minutes; with it they are on a desktop that is never shown. The files are made under the temporary folder, and what
+# It drives the dialogs by window messages: no pointer, no key, no clipboard. With -Shown the windows and dialogs are on the
+# screen, a few minutes; with -Hidden they are on a desktop that is never shown. The files are made under the temporary folder, and what
 # Windows notes of them among the recent files is taken away again. The network path is the administrative share of this computer
 # (\\localhost\C$), skipped where the account cannot read it. -Stuck runs the cases of the dialog that answers nothing alone.
 param(
     [switch]$Hidden,
     [switch]$Stuck,
     [string]$App,
-    [string]$Only = '*'
+    [string]$Only = '*',
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown -and -not $Hidden) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted, or with -Hidden, which shows nothing.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 . "$PSScriptRoot\own_desktop.ps1"
 Add-Type -TypeDefinition @'

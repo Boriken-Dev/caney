@@ -2,16 +2,18 @@
 # (app/lib/input_check.dart). It says what to press, and reads from the app what came to it. It sends no key and no motion itself.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/remote_keys.ps1
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/remote_keys.ps1 -Shown
 #
 # While it runs the app holds Alt+Tab, Alt+F4, Ctrl+Esc and the Windows key when its first or second box has the focus. The way out is
 # Ctrl+Alt+Shift+Escape, a click on any other window, or Ctrl+Alt+Del. However it ends (-Seconds have passed, Ctrl+C here, a step
 # that failed) the app is ended, which gives the keys back, and the pointer is put where it was.
 param(
     [string]$App,
-    [int]$Seconds = 300
+    [int]$Seconds = 300,
+    [switch]$Shown
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 Add-Type -AssemblyName System.Windows.Forms
 $pointer = [System.Windows.Forms.Cursor]::Position

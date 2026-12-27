@@ -2,9 +2,9 @@
 # Hot restarts the test app on macOS and then checks drops and pastes in both its windows.
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos --debug
-#   sh tool/desktop_test/restart_macos.sh [--restarts 3] [--flutter path/to/flutter] [--launch 'command prefix']
+#   sh tool/desktop_test/restart_macos.sh --shown [--restarts 3] [--flutter path/to/flutter] [--launch 'command prefix']
 #
-# Run it from the repository root, in a logged-in session; over ssh, give the command that starts a program in the session of the
+# It opens windows on the screen, and starts only with --shown. Run it from the repository root, in a logged-in session; over ssh, give the command that starts a program in the session of the
 # person at the screen as `--launch` (`sudo launchctl asuser <uid> sudo -u <user>`): only the app is started through it, and
 # `flutter attach` runs as whoever runs the script, over the app's local Dart VM service. It starts the debug app itself with
 # CANEY_DESKTOP_RESTART naming a new folder (over the Metal stand-in where the Mac has none, which `flutter run` would not pass on
@@ -18,14 +18,17 @@ here=$(cd "$(dirname "$0")" && pwd)
 restarts=3
 flutter=flutter
 launch=""
+shown=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --shown) shown=1; shift ;;
     --restarts) restarts=$2; shift 2 ;;
     --flutter) flutter=$2; shift 2 ;;
     --launch) launch=$2; shift 2 ;;
     *) echo "unknown argument: $1"; exit 2 ;;
   esac
 done
+[ $shown = 1 ] || { echo "could not run: it opens windows on this screen. Start it with --shown where that is wanted."; exit 2; }
 binary="$here/app/build/macos/Build/Products/Debug/caney_desktop_test.app/Contents/MacOS/caney_desktop_test"
 if [ ! -x "$binary" ]; then
   echo "no debug app at $binary: build it first (see the top of this script)"

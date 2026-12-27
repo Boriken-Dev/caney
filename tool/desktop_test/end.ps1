@@ -3,18 +3,21 @@
 # copied has to be off the clipboard.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/end.ps1 [-Runs 1] [-Only 'runner*'] [-App PATH]
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/end.ps1 -Shown | -Hidden [-Runs 1] [-Only 'runner*'] [-App PATH]
 #
-# It opens windows on the screen and empties the clipboard of the person who starts it: for a computer nobody works at. Three minutes a run.
+# Three minutes a run.
 #
+#   -Shown       it opens windows on the screen and empties the clipboard of the person who starts it: for a computer nobody works at
 #   -Hidden      for one somebody works at: the app runs on a desktop that is never shown, and copies no secret
 param(
     [switch]$Hidden,
+    [switch]$Shown,
     [string]$App,
     [int]$Runs = 1,
     [string]$Only = '*'
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Shown -and -not $Hidden) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted, or with -Hidden, which shows nothing.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 Add-Type -AssemblyName System.Windows.Forms
 if ($Hidden) {

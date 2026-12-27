@@ -4,11 +4,12 @@
 # for the half minute it takes.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/places.ps1
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/places.ps1 -Shown
 #
 # With a second display of another scale the windows are taken there as well; with one display that is said, and not checked.
-param([string]$App)
+param([string]$App, [switch]$Shown)
 $ErrorActionPreference = 'Stop'
+if (-not $Shown) { 'could not run: it opens windows on this screen. Start it with -Shown where that is wanted.'; exit 2 }
 . "$PSScriptRoot\built_app.ps1"
 Add-Type @'
 using System;

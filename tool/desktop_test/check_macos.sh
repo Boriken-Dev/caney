@@ -3,7 +3,7 @@
 # the test app's own checks (app/lib/check_macos.dart) in its two windows, each run a new start of the app.
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
-#   sh tool/desktop_test/check_macos.sh [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
+#   sh tool/desktop_test/check_macos.sh --shown [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
 #       [--centre | --ask | --only fullscreen | --only places | --only clipboard | --only lock [--no-motion | --rehearse]]
 #
 # `--only fullscreen` checks full screen alone (app/lib/fullscreen_check.dart): each of the app's two windows goes in and out by the
@@ -29,7 +29,7 @@
 # as they come, say which notice to click. It is started with `open`, as a person starts an app. macOS does not ask for an app
 # in a temporary folder: copy it to the person's Applications folder and name it with --app. The answer stays in System Settings.
 #
-# Run it in a logged-in session of a Mac, from the repository root. Where the Mac has no Metal device (a virtual machine's display
+# It opens windows on the screen, and starts only with --shown. Run it in a logged-in session of a Mac, from the repository root. Where the Mac has no Metal device (a virtual machine's display
 # adapter) the engine cannot start, so the app runs over a Metal device that draws nothing (macos_no_metal/NoMetal.m, built here
 # and loaded into the app alone): all is real but the pixels. Over ssh, start it in the session of the person at the screen (`sudo launchctl asuser <uid> sudo -u <user> sh ...`). Each app run
 # starts the app with CANEY_DESKTOP_CHECK naming a new folder, waits for it to end (it closes its main window when done), and reads
@@ -49,8 +49,10 @@ centre=0
 ask=0
 only=
 lock=
+shown=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --shown) shown=1; shift ;;
     --runs) runs=$2; shift 2 ;;
     --app) app=$2; shift 2 ;;
     --no-native) native=0; shift ;;
@@ -69,6 +71,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown argument: $1"; exit 2 ;;
   esac
 done
+[ $shown = 1 ] || { echo "could not run: it opens windows on this screen. Start it with --shown where that is wanted."; exit 2; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/caney-check.XXXXXX") || exit 2
 trap 'rm -rf "$work"' EXIT
