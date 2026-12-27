@@ -4,6 +4,8 @@
 //   by DX DY                the pointer moved by that much, as a mouse says it
 //   press | release         the left button
 //   keys CODE...            each evdev key code pressed in order, then released in reverse order ("keys 29 47" is Ctrl+V)
+//   hold CODE... | drop CODE...   the first half of `keys`, and the second
+//   locks MASK              what is locked from the next key on: 2 is Caps Lock, 16 Num Lock
 //   down CODE | up CODE     one key that is no modifier, to hold it while something else happens
 //
 // Its events go through the seat as a mouse's and a keyboard's do: a drag begun with the pointer moves (sway's `seat - cursor`
@@ -98,6 +100,7 @@ int main(void) {
   fflush(stdout);
 
   char line[256];
+  uint32_t locks = 0;
   struct pollfd fds[2] = {{.fd = 0, .events = POLLIN}, {.fd = wl_display_get_fd(display), .events = POLLIN}};
   for (;;) {
     wl_display_flush(display);
@@ -125,7 +128,10 @@ int main(void) {
       zwp_virtual_keyboard_v1_key(keyboard, now(), dx, WL_KEYBOARD_KEY_STATE_PRESSED);
     } else if (sscanf(line, "up %d", &dx) == 1) {
       zwp_virtual_keyboard_v1_key(keyboard, now(), dx, WL_KEYBOARD_KEY_STATE_RELEASED);
-    } else if (strncmp(line, "keys", 4) == 0) {
+    } else if (sscanf(line, "locks %u", &x) == 1) {
+      locks = x;
+      zwp_virtual_keyboard_v1_modifiers(keyboard, 0, 0, locks, 0);
+    } else if (strncmp(line, "keys", 4) == 0 || strncmp(line, "hold", 4) == 0 || strncmp(line, "drop", 4) == 0) {
       unsigned codes[8];
       int count = 0, used = 0;
       const char *rest = line + 4;
@@ -135,7 +141,7 @@ int main(void) {
       }
       // wlroots takes a virtual keyboard's modifiers from it, not from its keys: Shift, Control, Alt (Mod1) and Super (Mod4).
       uint32_t mods = 0;
-      for (int at = 0; at < count; at++) {
+      for (int at = 0; at < count && line[0] != 'd'; at++) {
         unsigned code = codes[at];
         uint32_t mod = code == KEY_LEFTSHIFT || code == KEY_RIGHTSHIFT ? 1
                        : code == KEY_LEFTCTRL || code == KEY_RIGHTCTRL ? 4
@@ -145,15 +151,16 @@ int main(void) {
         zwp_virtual_keyboard_v1_key(keyboard, now(), code, WL_KEYBOARD_KEY_STATE_PRESSED);
         if (mod != 0) {
           mods |= mod;
-          zwp_virtual_keyboard_v1_modifiers(keyboard, mods, 0, 0, 0);
+          zwp_virtual_keyboard_v1_modifiers(keyboard, mods, 0, locks, 0);
         }
         wl_display_roundtrip(display);
       }
+      if (line[0] == 'h') count = 0;
       for (int at = count - 1; at >= 0; at--) {
         zwp_virtual_keyboard_v1_key(keyboard, now(), codes[at], WL_KEYBOARD_KEY_STATE_RELEASED);
         wl_display_roundtrip(display);
       }
-      zwp_virtual_keyboard_v1_modifiers(keyboard, 0, 0, 0, 0);
+      if (line[0] != 'h') zwp_virtual_keyboard_v1_modifiers(keyboard, 0, 0, locks, 0);
     } else {
       fprintf(stderr, "unknown command: %s", line);
       continue;

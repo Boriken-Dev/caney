@@ -1,10 +1,11 @@
-"""Checks an app that lives in the tray, on Linux: the test app (`app/`, built with `flutter build linux`) in a headless sway with swaybar, in
+"""Checks an app that lives in the tray, on Linux, and one with a key that works in every program and a quick window: the test app (`app/`, built with `flutter build linux`) in a headless sway with swaybar, in
 namespaces and on a session bus of its own, clicked by a virtual pointer (`linux_native/input.c`). The person's displays, bus and pointer are
 never touched. The menu, which swaybar does not draw, is asked for over the bus as a panel asks for it.
 
-    python3 -I tool/desktop_test/tray_linux.py --work DIR [--bundle DIR] [--apps wayland,x11] [--only life|term|tray|bus|one] [--runs N] [--quota N]
+    python3 -I tool/desktop_test/tray_linux.py --work DIR [--bundle DIR] [--apps wayland,x11] [--only life|term|tray|bus|one|anywhere] [--runs N] [--quota N]
 
 Needs sway, swaybar, Xwayland, grim, gdbus, dbus-run-session, unshare, wayland-scanner and cc with the headers of wayland-client and xkbcommon.
+--tests FLUTTER is the `flutter` that runs `test/anywhere_keys_x11_test.dart` on an X server of its own, in the part `anywhere` of x11; `flutter pub get` first.
 --quota is a slow computer: all of it, the compositor too, gets N percent of one processor (systemd-run and the person's own systemd), where
 a load beside it would hold up whatever else runs there. Prints a line a check, then `DONE passed P failed F`; the logs stay in --work.
 """
@@ -21,6 +22,7 @@ parser.add_argument('--apps', default='wayland,x11')
 parser.add_argument('--only', default='')
 parser.add_argument('--runs', type=int, default=1)
 parser.add_argument('--quota', type=int, default=0)
+parser.add_argument('--tests', default='')
 parser.add_argument('--inside', action='store_true')
 options = parser.parse_args()
 work = os.path.abspath(options.work)
@@ -31,9 +33,9 @@ run = work + '/run'
 
 def build():
     os.makedirs(bin_, exist_ok=True)
-    if os.path.exists(bin_ + '/caney-input'):
-        return
     native = HERE + '/linux_native'
+    if os.path.exists(bin_ + '/caney-input') and os.path.getmtime(bin_ + '/caney-input') > os.path.getmtime(native + '/input.c'):
+        return
     for kind, short in (('pointer', 'vp'), ('keyboard', 'vk')):
         for what, end in (('client-header', 'h'), ('private-code', 'c')):
             subprocess.run(['wayland-scanner', what, f'{native}/virtual-{kind}.xml', f'{bin_}/{short}.{end}'], check=True)
@@ -56,7 +58,7 @@ if not options.inside:
     again = [sys.executable, '-I', os.path.abspath(__file__), *sys.argv[1:], '--inside']
     # A /tmp of its own for Xwayland's sockets, and a network of its own for its abstract ones.
     sys.exit(subprocess.run(['unshare', '-r', '-m', '-n', '--propagation', 'private', '--', 'sh', '-c',
-                             'mount -t tmpfs -o mode=1777 tmpfs /tmp && mkdir -m 1777 /tmp/.X11-unix && exec "$@"', 'sh', 'dbus-run-session',
+                             'ip link set lo up; mount -t tmpfs -o mode=1777 tmpfs /tmp && mkdir -m 1777 /tmp/.X11-unix && exec "$@"', 'sh', 'dbus-run-session',
                              '--config-file=' + HERE + '/dbus_session.conf', '--', *again], env=environment).returncode)
 
 counts = {True: 0, False: 0}
@@ -391,9 +393,140 @@ def one(app):
               and (last.returncode, third.returncode) == (7, 0), (last.returncode, third.returncode))
 
 
+def anywhere(app):
+    folder = f'{run}/anywhere-{app}-{time.time():.0f}'
+    os.makedirs(folder)
+    log = folder + '/anywhere.txt'
+    main, quick = 'caney anywhere main', 'caney anywhere quick'
+    more = kind(app) | {'CANEY_DESKTOP_ANYWHERE': folder, 'CANEY_DESKTOP_ANYWHERE_KEY': 'Ctrl+Alt+K'}
+    if app == 'x11':
+        # As in a session of X11: in one of Wayland caney asks the portal, whatever the app's windows are.
+        more |= {'WAYLAND_DISPLAY': '', 'XDG_SESSION_TYPE': 'x11'}
+    process = start([app_path], f'anywhere-{app}', more)
+
+    def lines():
+        return open(log).read().splitlines() if os.path.exists(log) else []
+
+    def said(want, times=1, seconds=10.0):
+        return until(lambda: sum(1 for line in lines() if re.fullmatch(want, line)) >= times, seconds)
+
+    def tell(words):
+        process.stdin.write((words + '\n').encode())
+        process.stdin.flush()
+
+    def keys(words):
+        pointer.stdin.write((words + '\n').encode())
+        pointer.stdin.flush()
+        time.sleep(0.3)
+
+    def there():
+        return windows().get(quick)
+
+    said('ready', 1, 40)
+    until(lambda: (windows().get(main) or {}).get('focused'))
+    check(f'{app}: no quick window before it is opened', not there())
+    # Left Ctrl, left Alt and K.
+    chord = '29 56 37'
+    opened = 0
+    if app == 'x11':
+        check(f'{app}: the X server gives the keys', 'key on' in lines(), lines())
+        second = f'{folder}-second'
+        os.makedirs(second)
+        other = start([app_path], 'anywhere-second', more | {'CANEY_DESKTOP_ANYWHERE': second})
+        check(f'{app}: and to no second program', until(lambda: os.path.exists(second + '/anywhere.txt') and 'key taken' in open(second + '/anywhere.txt').read(), 40))
+        end(other)
+        sway(f'[title="^{main}$"] focus')
+        until(lambda: (windows().get(main) or {}).get('focused'))
+        for lock, name in ((0, 'no lock'), (2, 'Caps Lock'), (16, 'Num Lock'), (18, 'both locks')):
+            keys(f'locks {lock}')
+            for _ in range(2):
+                before = lines().count('pressed')
+                keys('hold ' + chord)
+                # An X server repeats a held key after 0.6 seconds, 25 times a second.
+                time.sleep(1.5)
+                keys('drop ' + chord)
+                until(lambda: lines().count('pressed') > before, 3)
+                time.sleep(0.3)
+                check(f'{app}, {name}: a press held for 1.5 seconds is heard once', lines().count('pressed') == before + 1, lines()[-6:])
+                opened += 1
+                state = f'quick {"true" if opened % 2 else "false"}'
+                check(f'{app}, {name}: and {"opens" if opened % 2 else "closes"} the quick window', lines()[-1] == state or said(state, (opened + 1) // 2, 3), lines()[-4:])
+        keys('locks 0')
+    else:
+        check(f'{app}: this desktop has no keys of that kind, and it is said', 'key notHere' in lines(), lines())
+    for i in range(1, 4):
+        tell('open')
+        check(f'{app} {i}: opened with the keyboard', said('opened open', i), lines()[-3:])
+        node = until(lambda: there() and there().get('focused') and there()) or {}
+        rect = node.get('rect', {})
+        check(f'{app} {i}: sway has it floating, 640 by 60, with the focus', node.get('type') == 'floating_con' and (rect.get('width'), rect.get('height')) == (640, 60),
+              (node.get('type'), rect, node.get('focused')))
+        width, height, pixels = picture('quick')
+        x, y = rect.get('x', 0) + rect.get('width', 0) - 20, rect.get('y', 0) + 30
+        check(f'{app} {i}: it is drawn', until(lambda: picture('quick')[2][(y * width + x) * 3:][:3] == b'\x00\x00\xff', 3))
+        keys('keys 30')
+        keys('keys 48')
+        check(f'{app} {i}: what is typed goes into it, and it holds nothing of before', said('typed ab', i) and lines().count('typed a') == i, lines()[-4:])
+        tell('size 640 300')
+        check(f'{app} {i}: it grows', until(lambda: (there() or {}).get('rect', {}).get('height') == 300), (there() or {}).get('rect'))
+        tell('size 640 60')
+        until(lambda: (there() or {}).get('rect', {}).get('height') == 60)
+        if i == 1:
+            keys('keys 1')
+            check(f'{app} {i}: Escape closes it', until(lambda: not there()) and lines()[-1] == 'quick false', lines()[-3:])
+            check(f'{app} {i}: and the window before has the focus', until(lambda: (windows().get(main) or {}).get('focused')))
+        elif i == 2:
+            sway(f'[title="^{main}$"] focus')
+            check(f'{app} {i}: it goes as it loses the keyboard', until(lambda: not there()) and lines()[-1] == 'quick false', lines()[-3:])
+            tell('hide')
+            check(f'{app} {i}: the main window is hidden', until(lambda: main not in windows()))
+        else:
+            keys('hold 48')
+            time.sleep(1.5)
+            keys('drop 48')
+            check(f'{app} {i}: a key held in it repeats, as the chord above did', re.fullmatch('typed abb{4,}', lines()[-1]), lines()[-1])
+            tell('close')
+            check(f'{app} {i}: closed with no other window of the app there, which goes on', said('closed') and until(lambda: not there()) and process.poll() is None)
+    tell('quit')
+    check(f'{app}: it ends with exit code 0', until(lambda: process.poll() is not None, 10) and process.returncode == 0, process.poll())
+    if app != 'x11':
+        return
+    # sway has every window of X11 in its middle, wherever the window asks to be. A server with no window manager does as it is told.
+    server = start(['Xwayland', ':77', '-geometry', '1000x700', '-noreset'], 'xwayland-77')
+    until(lambda: os.path.exists('/tmp/.X11-unix/X77'))
+    folder = f'{run}/anywhere-alone-{time.time():.0f}'
+    os.makedirs(folder)
+    log = folder + '/anywhere.txt'
+    process = start([app_path], 'anywhere-alone', more | {'CANEY_DESKTOP_ANYWHERE': folder, 'DISPLAY': ':77'})
+    said('ready', 1, 40)
+    check('x11, no window manager: the X server gives the keys', 'key on' in lines(), lines())
+    for i in range(1, 4):
+        tell('open')
+        said('opened .*', i)
+        for height in (60, 300, 60):
+            tell(f'size 640 {height}')
+            time.sleep(0.5)
+            before = len(lines())
+            tell('where')
+            until(lambda: len(lines()) > before)
+            at = [int(number) for number in re.findall(r'-?\d+', lines()[-1])]
+            check(f'x11, no window manager {i}: in the middle, a fifth down, {height} high',
+                  len(at) == 6 and abs(at[0] - (at[4] - 640) // 2) <= 1 and abs(at[1] - at[5] // 5) <= 1 and at[2:4] == [640, height], lines()[-1])
+        tell('close')
+        said('closed', i)
+    tell('quit')
+    until(lambda: process.poll() is not None, 10)
+    if options.tests:
+        root = os.path.dirname(os.path.dirname(HERE))
+        done = subprocess.run([options.tests, '--no-version-check', 'test', '--no-pub', '--timeout', '60s', 'test/anywhere_keys_x11_test.dart'], cwd=root,
+                              env=env | {'CANEY_X11_DISPLAY': ':77', 'WAYLAND_DISPLAY': '', 'DISPLAY': ''}, capture_output=True, text=True, timeout=240)
+        check('x11, no window manager: test/anywhere_keys_x11_test.dart', done.returncode == 0 and 'All tests passed' in done.stdout, done.stdout[-4000:] + done.stderr[-1000:])
+    end(server)
+
+
 try:
     for app in options.apps.split(',') * options.runs:
-        for name, part in (('life', life), ('term', term), ('tray', tray), ('bus', bus_ends), ('one', one)):
+        for name, part in (('life', life), ('term', term), ('tray', tray), ('bus', bus_ends), ('one', one), ('anywhere', anywhere)):
             if options.only in ('', name):
                 part(app)
 finally:

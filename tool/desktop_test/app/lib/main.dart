@@ -17,6 +17,8 @@
 // With CANEY_DESKTOP_LIFE set to a folder, it lives on with no window, started as CANEY_DESKTOP_LIFE_START says (`life_check.dart`, Windows and
 // Linux; `life.ps1`, `tray_linux.py`).
 // With CANEY_DESKTOP_TRAY set to a folder, it is an app in the tray that runs once (`tray_check.dart`; `tray.ps1`, `one_app.ps1`, `tray_linux.py`).
+// With CANEY_DESKTOP_ANYWHERE set to a folder, it has a key that works in every program and a quick window (`anywhere_check.dart`; `anywhere.ps1`,
+// `tray_linux.py`).
 // With CANEY_DESKTOP_PLACES set to a folder, its windows open again where they were (`places_check.dart`).
 // With CANEY_DESKTOP_CLIPBOARD set to a folder, it reads, writes and watches the clipboard as commands there say
 // (`clipboard_check.dart`, macOS and Windows).
@@ -35,6 +37,7 @@ import 'package:caney/caney.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'anywhere_check.dart';
 import 'check.dart';
 import 'check_linux.dart';
 import 'check_macos.dart';
@@ -92,6 +95,11 @@ void main(List<String> args) {
   final tray = Platform.environment['CANEY_DESKTOP_TRAY'];
   if (tray != null) {
     runTrayCheck(tray, args);
+    return;
+  }
+  final anywhere = Platform.environment['CANEY_DESKTOP_ANYWHERE'];
+  if (anywhere != null) {
+    runAnywhereCheck(anywhere, args);
     return;
   }
   final life = Platform.environment['CANEY_DESKTOP_LIFE'];
