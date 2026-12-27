@@ -191,6 +191,7 @@ class ShellLayout extends ChangeNotifier {
   cleared, before that is the person's and wins over the one in the text, and the rest of the text stands. A complete list of sections given meanwhile decides once it has been read.
 - A read that fails is tried once more before anything is written over the text; when that fails too, what the person chose now is written.
 - A text that is not a layout is ignored, value by value: invalid JSON, another type, or a field of the wrong type leave the default for that field.
+- **No size yet.** GTK draws a window's first frame at 1x1: the frame builds nothing of the app until it has more than that, once; a window made small later keeps what it built.
 - **The first frame.** With a `SyncLayoutStore` the layout is what was kept as soon as it is made, and `load` has nothing to do; a `readNow` that throws is told to `onError`, asked for again before the first write, and the defaults
   stand. With any other store the first frame has the defaults until `load` has read. `browserLayoutStore` throws nothing: where the browser refuses its storage the layout is kept while
   the page is open. Each tab writes the whole text, so the last to change it is remembered.

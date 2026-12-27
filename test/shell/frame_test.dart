@@ -1478,4 +1478,47 @@ void main() {
     expect(moreSays(), 'More');
     handle.dispose();
   });
+
+  testWidgets('a window that has no size yet builds no section, and then the '
+      'right form at once', (tester) async {
+    setSize(tester, 1, 1);
+    final built = <double>[];
+    final frame = host(
+      ShellFrame(
+        layout: _layout(),
+        topBar: _bar(),
+        statusBar: _status(),
+        dock: _dock(),
+        sections: [
+          AppSection(
+            id: 'a',
+            label: 'A',
+            icon: Icons.circle_outlined,
+            main: (context) {
+              built.add(MediaQuery.sizeOf(context).width);
+              return const Counter('a');
+            },
+          ),
+          section('b'),
+        ],
+      ),
+    );
+    await tester.pumpWidget(frame);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(built, isEmpty);
+
+    setSize(tester, 1400);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(built.toSet(), {1400.0});
+    counter(tester, 'a').count = 3;
+
+    // A window that had a size keeps what it built.
+    final kept = counter(tester, 'a');
+    setSize(tester, 1400, 300);
+    await tester.pumpAndSettle();
+    expect(counter(tester, 'a'), same(kept));
+    expect(kept.count, 3);
+  });
 }

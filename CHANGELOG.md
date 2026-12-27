@@ -405,6 +405,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `ShellFrame` builds nothing while a window has no size yet (Linux draws its first frame at 1x1): no overflow is reported in a debug build, and no section is built in a phone's form first.
 - A notice was drawn under what the app draws over a `ShellFrame` (`over`: a picture in full screen, say), and could not be seen or pressed there.
 - `TerminalLook.light`: a program's default text on a coloured block was hard to read, on blue 1.6 to 1. Every colour but the two blacks now reads as text and under the default text, which is
   black now.

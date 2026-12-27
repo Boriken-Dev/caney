@@ -1257,6 +1257,11 @@ class _ShellFrameState extends State<ShellFrame>
       includeSemantics: false,
       child: LayoutBuilder(
         builder: (context, box) {
+          // GTK draws a window's first frame at 1x1, before the window has its size: no bar fits, and
+          // the form would be a phone's for that frame.
+          if (!_sized && (box.maxWidth <= 1 || box.maxHeight <= 1)) {
+            return const SizedBox.expand();
+          }
           final widthBefore = _sized ? _width : null;
           _sized = true;
           _width = box.maxWidth;
