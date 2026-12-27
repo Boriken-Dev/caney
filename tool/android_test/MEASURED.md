@@ -98,3 +98,24 @@ Real hardware; a video decoder (`MediaCodec` hangs on Waydroid) and so no player
 decoder's buffer in a texture; 32-bit ARM; a television or a real remote; `initHybridAndroidView` and predictive Back (Android 14 and later);
 a file picked in the picker; passkeys; what the native view does with a tap it is given; a physical keyboard. A `WidgetPicture` in no web or
 desktop app, and a platform view moved between two windows on no system.
+
+## A television
+
+Google TV Streamer, Android 14, 32-bit ARM only (`armeabi-v7a`), 1920x1080 (960x540 logical), Flutter c0205700e0, Impeller over OpenGL ES, 2026-12-27. The same app, built for a remote:
+
+```sh
+flutter build apk --release --target-platform android-arm --dart-define=TELEVISION=true
+```
+
+Steered by `adb shell input keyevent` (`DPAD_*`, `BACK`): not by its own remote, whose keys come from a device and not from none.
+
+| | What happened |
+| --- | --- |
+| Start | 0.5 to 0.8 s to the first frame, 192 MB (PSS) with the picture on |
+| A platform view in a `WidgetPicture`; menus, a dialog and the rail opening over it | drawn, and drawn above it |
+| What has the focus: rail, rows, menu entries, tool buttons, Flutter's buttons and switch, a segmented choice | seen on every page |
+| Up and down through the settings | each row, whatever the place of its control |
+| OK on a field, typing with the on-screen keyboard, Back | the keyboard opens at OK alone, and Back closes it first |
+| Back in a menu, a dialog, a detail, at the first page | closes one thing at a time, then leaves the app |
+
+Not tried: a video decoder, the remote's play and channel keys, a second display.

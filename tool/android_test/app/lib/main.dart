@@ -19,6 +19,9 @@ Future<void> main() async {
   WindowsHost.run(App(open: open));
 }
 
+/// Built with `--dart-define=TELEVISION=true`: arrows and OK alone, as on a television.
+const _television = bool.fromEnvironment('TELEVISION');
+
 class App extends StatefulWidget {
   const App({super.key, required this.open});
 
@@ -144,6 +147,10 @@ class _AppState extends State<App> {
     debugShowCheckedModeBanner: false,
     theme: lookOf(Brightness.light),
     routerConfig: _routes.config,
+    builder: (context, child) => ShellReachScope(
+      reach: _television ? const ShellReach.television() : const ShellReach(),
+      child: child!,
+    ),
   );
 
   Widget _shell() => ListenableBuilder(
