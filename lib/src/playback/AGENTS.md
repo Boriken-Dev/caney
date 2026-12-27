@@ -76,7 +76,8 @@ enum PictureMove { continuous, restarts }
 - **In another window,** by what the browser does to an element another document adopts, asked once per page: a silent WAV of 64 samples
   made in memory is loaded into an `<audio>` and adopted by an inert document; a browser that sets its `readyState` back to `HAVE_NOTHING`
   there reloads on a move (Chrome 159, Edge 159), one that keeps it does not (Firefox 162). Until it answers (a few milliseconds) the element
-  waits in the holder.
+  waits in the holder. An app with a `PictureHost` over an element needs `media-src 'self' blob:` in its content security policy
+  (`tool/web/AGENTS.md`): without it this test cannot run and caney assumes that a moved element restarts.
   - Where a move would reload and the element can be captured: it stays in the page and the window's surface shows `captureStream()` in a
     `<video>` of the window's own document, made once the `<div>` is there, `muted` always (the sound is heard once, from the element),
     `data-caney="picture-copy"`. One stream per host, made when a window first shows the element and stopped by `dispose`, not when the
