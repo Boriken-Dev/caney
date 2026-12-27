@@ -134,7 +134,7 @@ class ListDetail extends StatefulWidget {
 
 ```dart
 Future<T?> showShellDialog<T>(BuildContext context, {required WidgetBuilder builder, double maxWidth = 560, double sheetBelow = 600,
-    bool Function(ShellDismissal cause)? dismissible, String? label});
+    bool Function(ShellDismissal cause)? dismissible, String? label, bool selectableText = true});   // selectableText: TEXT.md
 enum ShellDismissal { outside, escape, back, drag }
 class ShellDialog extends StatelessWidget {
   const ShellDialog({required String title, required Widget body, Widget? leading, List<Widget> actions = const [], bool scrolls = true});
@@ -150,7 +150,7 @@ class ShellDialog extends StatelessWidget {
   each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
 - To follow something that changes while it is open, put a `ListenableBuilder` around the `ShellDialog` in `builder`; a field in the body keeps its text.
 - A screen reader hears it as a dialog named by its title (`label` for content of the app's own); in a browser the title is an `<h2>` in it as well; the ground and the handle are `ShellWords.closeDialog`.
-- **A form with selectable text above it** (a page or a dialog): `SelectableText` and `SelectionArea` take the focus, so `FocusScope.of(context).nextFocus()` gives the keyboard to the text and what is typed goes nowhere. Give the first field a `FocusNode` and ask it for the focus.
+- **A form with text to select above it** (a page or a dialog) needs nothing: caney's parts are no stop for the focus ([TEXT.md](TEXT.md)). A `SelectableText` or a `SelectionArea` of the app's own does take it, so `FocusScope.of(context).nextFocus()` gives the keyboard to that text and what is typed goes nowhere: leave them out of a form, or give the first field a `FocusNode` and ask it for the focus.
 
 ### A choice out of a few, and a command to copy
 
@@ -198,7 +198,7 @@ class ItemTable<T> extends StatefulWidget {
   a control of the app's there.
 - **Keys.** The rows are one Tab stop, and Tab goes from there to the controls in the cells of the row the keyboard is at, then out of the table; a row's checkbox is no stop,
   since Space does the same. Tab into rows that were scrolled is at the first in view, or brings the keyboard's row back. Up, Down (K, J), Page Up, Page Down, Home and End move a place that is a row's id: it goes with its row when the order changes or a row comes, passes to
-  the row in its place when it is gone, and its row is scrolled into view, however far. Enter opens, Space selects. A key pressed in a control of a cell is that control's.
+  the row in its place when it is gone, and its row is scrolled into view, however far. Enter opens, Space selects, and Ctrl+A (Cmd+A) selects every row shown where rows can be selected. A key pressed in a control of a cell is that control's.
 - **Many rows.** A scroll bar pulled, a jump and the keys build the rows they land on and none between, of 100,000 too, though rows are of any heights: a row never laid out is taken to be as high as
   the first ones were on average, so the bar's length and place are a close guess, and a row in view does not move when a guess above it is measured. Rows that come or go above those in view leave
   them where they are; at the very top a new first row is seen. After another order (most rows in view no longer follow each other) the place in the table stays, not the row. Each build of the table asks `rowId` of every row.

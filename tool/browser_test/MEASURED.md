@@ -55,6 +55,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   Firefox 8 to 69 and 52 to 136. So over 50,000 items a letter takes more than a frame.
 - Not measured: Safari, a touch screen, a person's screen reader.
 
+## Text selected and copied
+
+- Measured with `tool/browser_test/copy.mjs` (the test app opened with `?copy`; 9 cases) in Chrome 159, Edge 159 and Firefox 162, headless on Windows 11 (Arm64): a drag over words of a section, a dialog and a
+  panel out in a window, then Ctrl+C; Ctrl+A in the part last pressed; a button and a row that take their press; a field that keeps its caret and copies its own; a right press on selected words, on a `MenuArea`'s too;
+  no element of the page made for a selection. Clicks and keys are the browser's own input; `writeText` is a stand-in and each `copy` event is cancelled, so the computer's clipboard is not touched.
+- Firefox on Windows reads a selection out of the page with that system's line ends.
+- Not measured: Safari, a phone's browser, a touch screen, a person's screen reader, the browser's own Copy chosen from its menu.
+
 ## Frame and panels
 
 - Measured with `tool/browser_test/shell_frame.mjs` (the test app opened with `?shell`; 8 cases) in Chrome 159, Edge 159 and Firefox 162.0 on Windows,

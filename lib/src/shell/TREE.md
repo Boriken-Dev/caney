@@ -18,7 +18,7 @@ class ItemTree<T> extends StatefulWidget {
     TreeController? controller, bool Function(T item)? startsOpen,
     String filter = '', String Function(T item)? searched, // searched: what filter looks in; the name without
     FutureOr<List<ShellMenuItem>> Function(T item)? menu,
-    Object? Function(T item)? drag, bool selectableText = false,
+    Object? Function(T item)? drag, bool selectableText = true,
     EdgeInsets padding = EdgeInsets.zero, bool scrolls = true,
   });
 }
@@ -68,7 +68,7 @@ class TreeController extends ChangeNotifier {
 - **The menu** (`menu`) opens by the right button, a held finger, the menu key and Shift+F10, and by an action of a screen reader (`ShellWords.openMenu`).
 - **Dragging a row out.** What `drag` gives is the data for a `DragTarget` in the same window, by a mouse or a pen. A finger scrolls: have an entry in the menu for the same.
   Rows are not moved inside the tree by a drag.
-- **`selectableText`**: a mouse drawn over the rows selects their text and Ctrl+C (Cmd+C) copies it, a line for each row; a press is still the row's. Not together with `drag`.
+- **`selectableText`**: a mouse drawn over the rows selects their text and Ctrl+C (Cmd+C) copies it, a line for each row; a press is still the row's, and a drag of a row that `drag` carries is the carrying ([TEXT.md](TEXT.md)).
 - `controller.show(id)` looks for the item in what is known; with `within`, the ids of what it is in, it does not look, opens them one after the other as they come, and shows the item then,
   unless the person pressed a key or a row before. It moves the keyboard's place and not the focus.
 - `scrolls: false` is for a short tree in a page that scrolls: all its rows are built.

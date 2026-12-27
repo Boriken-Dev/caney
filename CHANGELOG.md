@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   shows each basic look on both sides.
 - `LookTokens` takes `focus`, `scrim`, `onScrim` and `plate`, all optional; the focus ring and a remote's marks draw in `focus`, the accent
   where none is given. `checkContrast` takes the shell's grounds and another minimum.
+- The text of what caney shows can be selected and copied: each section, side pane, panel, dialog, list and detail, table, settings, notice and the frame's bars, each by itself, in the page and in every
+  window. `SelectableTextArea` does the same for a route or a window of the app's, `selectableText: false` on `ShellFrame`, `AppSection`, `ShellPanel` and `showShellDialog` says not, and so does Flutter's
+  `SelectionContainer.disabled`. `ItemTree.selectableText` is on by default and goes with `drag`. A mouse's drag that starts on words selects them and a finger held on words selects one; every other press, hold and drag does what it did, what is out of sight is not copied, and
+  with `Steering.arrows` nothing is selectable. See `lib/src/shell/TEXT.md`. A selectable
+  `Text` has a pointer's region above its paragraph, so a test that read `renderObject<RenderParagraph>(find.text(...))` reads its `RichText`. Adds the `cupertino_ui` package as a direct dependency (`material_ui`
+  already brought it).
+- Ctrl+A (Cmd+A) in the rows of an `ItemTable` that selects rows selects every row shown.
 - `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its
   State and native view. A surface that leaves the tree with none built in its place takes it along, and it is built anew.
 - `tool/android_test`: what `WidgetPicture` and caney's parts did on Android, and the scripts that make and drive the app it was tried in.

@@ -1,6 +1,7 @@
 # The look and the shell's frame
 
-The other pieces (tabs, tables, dialogs, settings, shortcuts, notices) are in `PIECES.md` beside this file.
+The other pieces (tabs, tables, dialogs, settings, shortcuts, notices) are in `PIECES.md` beside this file. What can be selected and copied, and how to say not, is in
+[TEXT.md](TEXT.md).
 
 ## Look
 
@@ -67,7 +68,8 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
 
 `package:caney/shell.dart` (also in `caney.dart`): the pieces a shell is built from, over data and callbacks. Each draws with `material_ui`, takes
 its colours from `LookTokens` and `ShellLook`, says every word through `ShellWords`, works from the keyboard and to a screen reader, and has a
-visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`. There is no preset and no full
+visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`; to select and copy text,
+`cupertino_ui`'s selection handles and the files' `copyText`. There is no preset and no full
 screen of the window here.
 
 ### Look and words
@@ -105,7 +107,7 @@ class SectionGroup { const SectionGroup({required String id, required String lab
 class AppSection {
   const AppSection({required String id, required String label, String? tooltip, IconData? icon, Widget? symbol, SectionGroup? group,
       bool atFoot = false, bool listed = true, ValueListenable<int>? badge, bool keep = true, required WidgetBuilder main, WidgetBuilder? side,
-      double sideMin = 160, double sideMax = double.infinity, ShellPanel? right, bottom});   // an icon or a symbol
+      double sideMin = 160, double sideMax = double.infinity, ShellPanel? right, bottom, bool selectableText = true});   // an icon or a symbol
 }
 class SectionRail extends StatefulWidget {
   const SectionRail({required List<AppSection> sections, required String selected, required ValueChanged<String> onSelect,
@@ -228,7 +230,7 @@ class ShellFrame extends StatefulWidget {
       Widget? topBar, Set<ShellForm> topBarOver = const {}, List<Widget> strips = const [], Widget? railHead, railFoot,
       ShellPanel? right, bottom, Widget? dock, statusBar, ShellNotices? notices, Widget? over,
       ShellFrameController? controller, Widget Function(BuildContext context, Widget child)? wrapWindow,
-      int phoneBarCount = 4, double sideWidth = 280, double dividerStep = 16, bool drawerIcons = false, bool railNames = false});
+      int phoneBarCount = 4, double sideWidth = 280, double dividerStep = 16, bool drawerIcons = false, bool railNames = false, bool selectableText = true});
   static ShellFrameControl of(BuildContext context);   static Rect areaOf(BuildContext context);
   static const Key sideDividerKey;   static Key panelDividerKey(PanelSlot slot);   // for tests: the frame's ResizeDividers
   static const Key phoneBarKey;                                                       // for tests: the bar shown on a phone
@@ -247,7 +249,7 @@ class ShellPanel {
   const ShellPanel({required String title, required WidgetBuilder body, double size = 360, minSize = 200, maxSize = double.infinity,
       double maxShare = 1, bool keep = true, bool atStart = false, bool underMain = false, Widget? leading, TextStyle? titleStyle,
       Widget Function(BuildContext context, Widget controls)? header, ShellMenuItems? menu, Map<LayoutButton, String> shortcuts = const {},
-      bool windowed = true, String? windowTitle, Size windowSize = const Size(480, 640)});   // size: a right panel's width, a bottom one's height
+      bool windowed = true, String? windowTitle, Size windowSize = const Size(480, 640), bool selectableText = true});   // size: a right panel's width, a bottom one's height
 }
 enum LayoutButton { menu, window, place, fill, close }   // menu: the app's entries, the window and the placements in one
 class LayoutControls extends StatelessWidget {
