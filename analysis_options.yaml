@@ -10,6 +10,8 @@ analyzer:
     - tool/android_test/app/**
     # A package of its own, whose `dart pub get` the root's does not run: it analyzes its tests itself.
     - packages/*/test/**
+    # Analyzed in its own folder: it has dependencies this one has not.
+    - packages/caney_player/**
 
 linter:
   rules:
