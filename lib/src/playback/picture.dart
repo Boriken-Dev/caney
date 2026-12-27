@@ -1,9 +1,27 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-/// What a player has to show: a browser's `<video>` ([ElementPicture]) or a texture ([TexturePicture]).
+/// What a player has to show: a browser's `<video>` ([ElementPicture]), a texture ([TexturePicture]) or a widget of its own
+/// ([WidgetPicture]).
 sealed class PlayerPicture {
   const PlayerPicture();
+}
+
+/// A player's own widget, for one that offers no texture and no element: a platform view over a native video surface, say.
+///
+/// It is in one surface at a time and moves between them with its `State`. The player belongs to the app, not to the widget: the
+/// widget is built anew when the surface that draws it leaves the tree, unless the one shown next is built after it has gone, in
+/// that same frame.
+final class WidgetPicture extends PlayerPicture {
+  /// The picture [widget] draws, [size] large.
+  const WidgetPicture(this.widget, {required this.size});
+
+  /// What draws the picture. It fills the box it is given, which has the aspect ratio [size] says in the surface's fit.
+  final Widget widget;
+
+  /// The picture's size, whose aspect ratio the fit keeps; `none` and `scaleDown` take it in logical pixels. Null or empty while
+  /// there is none yet: the widget then fills the surface's box, under the placeholder.
+  final ValueListenable<Size?> size;
 }
 
 /// A browser's `<video>` (or `<audio>`) element, made by the app once and kept by its player.
@@ -85,7 +103,8 @@ final class PictureRestart {
 
 /// What showing a picture in another window does to it.
 enum PictureMove {
-  /// It plays on with no gap: a texture, a captured stream, an element the browser moves without loading it again.
+  /// It plays on with no gap: a texture, a captured stream, an element the browser moves without loading it again, a widget moved
+  /// between surfaces. A widget that is built anew as its surface leaves the tree is the exception (`WidgetPicture`).
   continuous,
 
   /// The browser loads the element again from the start when it moves to another window's document; `resume` puts it back.

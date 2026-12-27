@@ -157,6 +157,37 @@ void main() {
     });
   }
 
+  for (final (name, rows, did) in [
+    ('a table', _table(menu: true), 'open one'),
+    ('a tree', _tree(menu: true), 'choose house'),
+  ]) {
+    testWidgets(
+      '$name: Back closes the menu a held OK opened, and the focus is '
+      'on the row',
+      (tester) async {
+        setSize(tester, 900, 500);
+        await tester.pumpWidget(_app(rows));
+        await _at(tester, 'above');
+        await _press(tester, [_down]);
+        // On the first entry, and moved in the menu.
+        for (final moved in const <List<LogicalKeyboardKey>>[
+          [],
+          [_down],
+        ]) {
+          await _hold(tester, _ok, 5);
+          await _press(tester, moved);
+          expect(find.text('rename'), findsOneWidget);
+          _did.clear();
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text('rename'), findsNothing);
+          expect(_did, isEmpty);
+          expect(await _here(tester), did);
+        }
+      },
+    );
+  }
+
   testWidgets('a row with no menu is pressed as OK goes down', (tester) async {
     setSize(tester, 900, 500);
     await tester.pumpWidget(_app(_table()));

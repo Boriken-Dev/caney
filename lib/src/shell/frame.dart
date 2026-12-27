@@ -17,6 +17,7 @@ import 'frame_panels.dart';
 import 'frame_phone_bar.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
+import 'menu_back.dart';
 import 'moved.dart';
 import 'notice_place.dart';
 import 'notices.dart';
@@ -396,6 +397,7 @@ class _ShellFrameState extends State<ShellFrame>
     _keys?.frames.remove(this);
     _inRail.dispose();
     FocusManager.instance.removeListener(_focusMoved);
+    _sectionTakesBack.dispose();
     _rootNode.dispose();
     super.dispose();
   }
@@ -818,17 +820,15 @@ class _ShellFrameState extends State<ShellFrame>
           slot,
   ];
 
-  // Whether something in the section shown takes back itself (a `PopScope`): the navigator tells of it.
-  bool _sectionTakesBack = false;
+  // Whether something in the section shown takes back itself (a `PopScope`, an open menu): the navigator tells of it, and
+  // only the frame's own `PopScope` is built again for it.
+  final _sectionTakesBack = ValueNotifier(false);
 
   bool get _nestedCanPop =>
-      _sectionTakesBack || (_navigator.currentState?.canPop() ?? false);
+      _sectionTakesBack.value || (_navigator.currentState?.canPop() ?? false);
 
   bool _navigationTold(NavigationNotification told) {
-    if (told.canHandlePop != _sectionTakesBack) {
-      _sectionTakesBack = told.canHandlePop;
-      _routesChanged();
-    }
+    _sectionTakesBack.value = told.canHandlePop;
     return false;
   }
 
@@ -1289,11 +1289,15 @@ class _ShellFrameState extends State<ShellFrame>
             said: _said,
             child: _FrameCarrier(
               state: this,
-              child: PopScope<Object?>(
-                canPop: !_drawerOpen && _overlaid.isEmpty && !_nestedCanPop,
-                onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop) _back();
-                },
+              child: ValueListenableBuilder(
+                valueListenable: _sectionTakesBack,
+                builder: (_, _, child) => PopScope<Object?>(
+                  canPop: !_drawerOpen && _overlaid.isEmpty && !_nestedCanPop,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop && !menuTakesBack(context)) _back();
+                  },
+                  child: child!,
+                ),
                 child: FocusTraversalGroup(
                   policy: OrderedTraversalPolicy(),
                   child: _AreaScope(

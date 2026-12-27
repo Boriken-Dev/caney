@@ -44,6 +44,11 @@ class ShellMenuItem {
 - **Menus.** Entries are asked for at each press, and may come later: "Loading", then the entries, "Nothing here" or that they could not be loaded (the error goes to
   `FlutterError.reportError`). An answer to a press that is over is dropped. An entry runs in the click itself, so it may open a window, a tab or a file chooser; Flutter's own `MenuItemButton`
   runs a frame later. The keyboard goes back to where it was as the menu opened, unless the entry moves it.
+  While a menu of caney is open the system's Back closes it, the one opened last first, and does nothing else: no `PopScope` is told of it. The app's own `Navigator.maybePop()`
+  closes an open menu of that route first too, and tells the route's `PopScope`s of a refused pop; `pop()` always leaves. A menu above the app's `Navigator`, on no route, does not
+  have the app take Back: Android gives it one only where there is a page to return from. An app not started by `WindowsHost.run` has less of this: its own `PopScope` that refuses
+  a pop on the same page is told of the Back that closes a menu; a menu inside a `Navigator` of the app's that passes no Back on, or above the app's `Navigator`, does not take it;
+  and of two menus on two routes the older may close first.
 - **A menu without a button.** `MenuArea(items: ..., child: row)` opens it by the right button at the pointer, by a held finger there, and by the menu key and Shift+F10 under the control in the child
   that has the focus; a screen reader has an action for it, `ShellWords.openMenu`. The list of a row's `ToolMenu` serves both. Put it around a `SideRow`, a tile or a card; a row of an
   `ItemTable` has `ItemTable.menu` instead. The child needs something that takes the focus, or the keys reach no menu. Presses, scrolling and drags of the child stay its own, and what in it

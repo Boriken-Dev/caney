@@ -10,6 +10,7 @@ sealed class PlayerPicture {}
 final class ElementPicture extends PlayerPicture { const ElementPicture(Object element); }    // a web.HTMLMediaElement of the page's document
 final class TexturePicture extends PlayerPicture { const TexturePicture(ValueListenable<TextureFrame?> frame); }
 final class TextureFrame { const TextureFrame({required int id, required Size size, int quarterTurns = 0}); }   // == by all three
+final class WidgetPicture extends PlayerPicture { const WidgetPicture(Widget widget, {required ValueListenable<Size?> size}); }
 
 typedef PictureResume = Future<void> Function(PictureRestart restart);
 final class PictureHost {                         // one per player, held as long as the player
@@ -27,6 +28,36 @@ enum PictureMove { continuous, restarts }
 - **A texture shows in every surface at once,** in every view of the engine: a `Texture` in the `fit`, turned clockwise by `quarterTurns`
   (the fit keeps the turned aspect), what lies past the box cut. Null shows the placeholder. Nothing is kept by id: id, size and turns may
   change while it plays. `move` is always `continuous`.
+- **A widget is in one place,** by the element's rule below: the newest surface of its host that is in the tree with its tickers on shows it.
+  `WidgetPicture` is for a player that gives neither an element nor a texture, only a widget (on Android a platform view over a `SurfaceView`,
+  for a television where a texture shows the decoder's buffer wrongly). It takes any widget. `move` is `continuous`, with the exceptions
+  below. Tried in widget tests and in one app on Android; in no web or desktop app, and a platform view was not moved between two windows.
+  - **It moves with its State:** the widget is under a `GlobalKey` of the host's, so its State, and the native view of a platform view in it,
+    are the same after a move between two surfaces that are both in the tree (one that comes, one that hides or shows again, one moved with a
+    `GlobalKey`), and to a surface built in place of the one that goes (a `Row` that becomes a `Column`). Where a surface moves in the build
+    of a frame, the old place draws the widget for that frame and the new one from the next. Two orders of building make it anew all the
+    same: when the newest surface is given another host, the older one keeps the State only if it is built after it; and a newer surface
+    that lives for one frame costs the State.
+  - **A surface that leaves the tree takes the widget with it,** unless the surface shown next is built in that same frame after it has gone:
+    the next one to show it builds it anew. So it is for a lazy list's surface scrolled far out, a surface that goes with nothing in its
+    place, and one whose successor is built before it has gone (the picture moved to an earlier child of a `Column`). So the player is held
+    outside the widget, and the widget gives it its surface again each time its view is made.
+  - **Before removing the surface that shows it,** turn that surface's tickers off (`TickerMode`) a frame before: another surface of the host
+    that counts takes the widget with its State. Closing a full-screen route is such a removal: turn its surface's tickers off, then pop. The
+    page's surface counts again only as the pop starts, so the pop needs a transition; one without builds the widget anew.
+  - **Shown nowhere** (every surface's tickers off) the widget stays in the tree, in the surface that had it, not painted, not hit and without
+    the focus or the keys: its State and view live, and what draws on a thread of its own draws on. Pausing the player is the app's.
+  - **Fit:** the widget is laid out at the size the `fit` gives the aspect of `size`, centred and cut at the box; it is never scaled by a
+    transform. `none` and `scaleDown` read `size` as logical pixels. A null or empty size: the widget fills the box, under the placeholder.
+  - **Pointer and focus:** with `takesPointer` false the widget is a picture: it gets no pointer and takes no focus (Tab and a remote's arrows
+    do not land on it). A gesture detector around the surface gets every tap on the picture, and those in the bars beside it only with
+    `behavior: HitTestBehavior.opaque`, as with a texture. True, the widget gets the pointer and can have the focus.
+  - **`dispose`** takes the widget out of the tree; every surface shows its placeholder.
+  - **On Android** (Waydroid, Android 13, a `SurfaceView` in a platform view) the native view was kept in each move above and under a dialog, a
+    menu, a clip, a rotation and a trip to the background, with `initAndroidView` (a virtual display for a `SurfaceView`),
+    `initSurfaceAndroidView` (hybrid composition) and `initExpensiveAndroidView`. Where the surface left the tree with none built in its
+    place it was made anew, with no picture for 0.4 to 0.7 s. The view's Android surface is destroyed in the background and made again on return, but in a virtual display only
+    on return: pause a player by the app's lifecycle, not by `surfaceDestroyed`. `tool/android_test/MEASURED.md`.
 - **An element is in one place:** the newest `PictureSurface` of its host that is in the tree with its tickers on (a `KeptAlive` that hides
   one, a closed shell panel, turns them off) shows it; an older one shows its placeholder and has it again when the newer goes or hides. A
   surface moved with a `GlobalKey` (a shell panel out to a window) keeps its place in that order. The rebuild that follows a change made

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import '../web/browser_menu.dart' show NoBrowserMenu, holdBrowserMenu;
 import 'focus_ring.dart';
+import 'menu_back.dart';
 import 'reach.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
@@ -438,7 +439,7 @@ class MenuAtState extends State<MenuAt> {
           ],
         );
 
-  Widget _anchor(BuildContext context, WidgetBuilder child) => MenuAnchor(
+  Widget _anchor(BuildContext context, WidgetBuilder child) => BackMenuAnchor(
     controller: _menu,
     childFocusNode: _node,
     menuChildren: _children(context),

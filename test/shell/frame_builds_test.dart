@@ -151,4 +151,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('iconRail b main'), findsOneWidget);
   });
+
+  testWidgets('a menu of a section that opens and closes builds no section', (
+    tester,
+  ) async {
+    setSize(tester, 1000);
+    var built = 0;
+    final layout = ShellLayout();
+    addTearDown(layout.dispose);
+    await tester.pumpWidget(
+      host(
+        ShellFrame(
+          layout: layout,
+          sections: [
+            AppSection(
+              id: 'a',
+              label: 'A',
+              icon: Icons.circle,
+              main: (_) {
+                built++;
+                return Center(
+                  child: ToolMenu(
+                    icon: Icons.more_horiz,
+                    tooltip: 'More',
+                    items: () => [
+                      ShellMenuItem(label: 'Stop', onPressed: () {}),
+                    ],
+                  ),
+                );
+              },
+            ),
+            section('b'),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final before = built;
+
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Stop'), findsNothing);
+    expect(built, before);
+  });
 }

@@ -73,7 +73,8 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
 - `WindowsHost.wrap` is for the stock runner: its one view is the main window and the windows are drawn beside the app
   (`ViewAnchor`), so a window's `builder` sees what is above the app and not the app's own `Theme` or `Directionality`: wrap its
   content in the app's. `run` with `mainWindow` makes the main window in Dart, as Flutter's `WindowManager` does, and exits the
-  app when it closes unless `onClosed` says otherwise. `run` calls `WidgetsFlutterBinding.ensureInitialized`.
+  app when it closes unless `onClosed` says otherwise. `run` calls `WidgetsFlutterBinding.ensureInitialized`, and has an open menu of caney take the system's Back before
+  anything of the app hears of it (`../shell/PIECES.md`); `wrap` does not.
 - **Full screen** is the window's own: `WindowFullscreen.of` finds the one of the window the widget is drawn in, so a panel that moved out to a window
   asks that window; ask again after a move. One window has one. It is null on a phone and in the main window a stock desktop runner makes
   (`run` with a `mainWindow` makes one that can). Listeners hear a change made by the person or the system too. `display` is honoured by Flutter on

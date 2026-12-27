@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its
+  State and native view. A surface that leaves the tree with none built in its place takes it along, and it is built anew.
+- `tool/android_test`: what `WidgetPicture` and caney's parts did on Android, and the scripts that make and drive the app it was tried in.
 - `ShellReach` and `ShellReachScope`: an app says once that its screen is seen from across a room or steered with a remote, and the margin, the size of text and the ring around what has the focus follow it.
 - With `Steering.arrows` the rows of `ItemTable` and `ItemTree` are used with four arrows and OK alone: along a row to its controls and back, and out of the rows at their edges, where a held arrow stops.
 - `ItemTable` and `ItemTree`: a remote's OK (`select`) and a pad's A press a row, as Enter does.
@@ -325,7 +328,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   same question asks it twice: keep one of them.
 - `AppWindows` has a `main`: a class of the app's own that implements it needs the member (one that extends `AppWindowList` has it).
 - `openLink` and `openLinkWhen` answer `false` for an address with a user name before its host (`https://bank.example@elsewhere.test`), which most people read as another place: show the address then.
-- caney names cabuya 75a62bcd: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.
+- caney names cabuya 0596853f: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.
 - For a pointer (`LookTokens.density`) `SidePane`, `SideRow`, the command palette and `ItemTable` are lower and their text is a step smaller: a pane's title is on a line as
   high as a panel's bar, a command is one line, a row of a table is 32 high. `ItemTable.minRowHeight` and `SidePane.titlePadding` are null for that, and a value given is kept.
 - For a pointer an entry of the rail is 35 high, a `SegmentedChoice(compact: true)` 28, and the title of a `ShellDialog` in `titleMedium`; for a finger they are as they were.
@@ -372,6 +375,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With a menu open (`ToolMenu`, `MenuArea`, a tab's or a row's, `SegmentedChoice`'s list) the system's Back left the app or did what it does with none open; it now closes the menu. In an app started by `WindowsHost.run` none of the app's `PopScope`s is told of that Back. The app's own `Navigator.maybePop()` closes an open menu first as well; `pop()` always leaves.
 - A `TestPersonHere` made in a test's `setUp` told its events to nobody.
 - On Windows the closing of a main window made in Dart ended an app that goes on after it (`MainWindow.onClosed`) where that window was the only one of the process, which differs from computer to computer.
 - On Windows an app on the stock runner that ended by a call (`exitApplication`, or the closing of a main window made in Dart) crashed as it ended, with one window or more: no `onClosed` of an open window ran, and a secret of
