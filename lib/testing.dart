@@ -75,6 +75,16 @@ List<String> checkContrast(
   return lines;
 }
 
+/// The colours a decoration draws as a ground: its gradient's, else its one colour; none for another kind, or
+/// under a picture.
+List<Color> _grounds(Decoration? decoration) => switch (decoration) {
+  BoxDecoration(image: null, :final gradient?) => gradient.colors,
+  BoxDecoration(image: null, :final color?) => [color],
+  ShapeDecoration(image: null, :final gradient?) => gradient.colors,
+  ShapeDecoration(image: null, :final color?) => [color],
+  _ => const [],
+};
+
 String _number(double value) =>
     value == value.roundToDouble() ? '${value.round()}' : '$value';
 
@@ -124,6 +134,17 @@ List<String> checkLook(AppLook look, {double minimum = 4.5}) {
         'selected': selected,
       }.entries) {
         check('focus on $name', tokens.focus, ground, 3);
+      }
+      for (final colour in _grounds(shell.selectedDecoration)) {
+        final ground = Color.alphaBlend(colour, shell.rail);
+        for (final under in [ground, underPointer(ground, side)]) {
+          check(
+            'onSelected on the selected decoration',
+            shell.onSelected,
+            under,
+            least,
+          );
+        }
       }
       final hovered = underPointer(selected, side);
       for (final (name, colour) in [

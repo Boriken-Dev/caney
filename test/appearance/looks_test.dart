@@ -472,6 +472,41 @@ void main() {
       );
     });
 
+    test('reads the selected entry on a decoration of one colour or more', () {
+      final side = _side(Brightness.light);
+      final ink = side.shellLook.onSelected;
+      List<String> on(Decoration decoration) => checkLook(
+        AppLook(
+          id: 'own',
+          label: 'Own',
+          light: side.copyWith(
+            shell: side.shellLook.copyWith(selectedDecoration: decoration),
+          ),
+          dark: _side(Brightness.dark),
+        ),
+      );
+      const fine = Color(0xFFFFFFFF);
+      for (final decoration in <Decoration>[
+        BoxDecoration(color: ink),
+        ShapeDecoration(color: ink, shape: const StadiumBorder()),
+        BoxDecoration(gradient: LinearGradient(colors: [fine, ink])),
+      ]) {
+        expect(
+          on(decoration),
+          contains(
+            matches(r'^own light: onSelected on the selected decoration: '),
+          ),
+          reason: '$decoration',
+        );
+      }
+      expect(
+        on(const BoxDecoration(gradient: RadialGradient(colors: [fine, fine]))),
+        isEmpty,
+      );
+      // A border alone draws no ground.
+      expect(on(BoxDecoration(border: Border.all(color: ink))), isEmpty);
+    });
+
     test('names a focus colour that looks like the accent', () {
       for (final focus in [tokens.accent, const Color(0xFF2657C2)]) {
         expect(
@@ -591,7 +626,15 @@ void main() {
     );
     final json = look.toJson();
     expect(json.keys, ['id', 'label', 'light', 'dark']);
-    expect((json['light']! as Map).keys, ['colors', 'shell', 'sizes']);
+    expect((json['light']! as Map).keys, [
+      'colors',
+      'shell',
+      'sizes',
+      'density',
+      'strict',
+    ]);
+    expect((json['light']! as Map)['density'], 'adaptive');
+    expect((json['light']! as Map)['strict'], false);
     expect((json['light']! as Map)['colors'], {
       'bg': '#FFFFFF',
       'surface': '#EEEEEE',

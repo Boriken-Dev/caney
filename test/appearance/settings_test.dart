@@ -73,6 +73,8 @@ Future<void> _pump(
   );
 }
 
+void _nothing() {}
+
 void main() {
   testWidgets('has a row for the look, the mode and the language', (
     tester,
@@ -134,6 +136,32 @@ void main() {
     expect(find.text('Theme'), findsNothing);
     expect(find.text('Language'), findsNothing);
     expect(find.text('Mode'), findsOneWidget);
+  });
+
+  testWidgets('has no language row where the app gives no words', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('es')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    await _pump(tester, _appearance(words: null));
+    expect(find.text('Mode'), findsOneWidget);
+    expect(find.text('Language'), findsNothing);
+    expect(find.text('Idioma'), findsNothing);
+  });
+
+  testWidgets('has no row for a language stored where there is no choice', (
+    tester,
+  ) async {
+    final appearance = _appearance(words: null)
+      ..choice = const AppearanceChoice(language: 'es');
+    await _pump(tester, appearance);
+    expect(find.text('Language'), findsNothing);
+    expect(find.textContaining('not available'), findsNothing);
+    expect(appearance.choice.language, 'es');
+    // One the organisation set is said.
+    appearance.lockedLanguage = 'es';
+    await tester.pumpAndSettle();
+    expect(find.text('Spanish is not available'), findsOneWidget);
   });
 
   testWidgets('takes the rows of the app after its own', (tester) async {
@@ -255,6 +283,331 @@ void main() {
       expect(appearance.choice.look, 'paper');
     });
   }
+
+  /// The notes of the three rows, each a text and a button that counts its presses.
+  Widget noted(
+    Appearance appearance,
+    List<String> pressed, {
+    ShellReach reach = const ShellReach(),
+  }) {
+    Widget note(String row) => Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('Note on the $row'),
+        TextButton(
+          onPressed: () => pressed.add(row),
+          child: Text('Reset the $row'),
+        ),
+      ],
+    );
+    return AppearanceBuilder(
+      appearance: appearance,
+      builder: (context, look) => MaterialApp(
+        theme: look.theme,
+        builder: (context, child) =>
+            ShellReachScope(reach: reach, child: look.builder(context, child)),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AppearanceSettings(
+              appearance: appearance,
+              lookNote: note('look'),
+              modeNote: note('mode'),
+              languageNote: note('language'),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets("draws the app's notes under each row's name, and reads them "
+      'with it', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(700, 1200);
+    addTearDown(tester.view.reset);
+    final pressed = <String>[];
+    await tester.pumpWidget(noted(_appearance(), pressed));
+    for (final (row, name, below) in [
+      ('look', 'Theme', 'Neutral'),
+      ('mode', 'Mode', 'Light'),
+      ('language', 'Language', 'Español'),
+    ]) {
+      final note = find.text('Note on the $row');
+      expect(
+        tester.getRect(note).top,
+        greaterThanOrEqualTo(tester.getRect(find.text(name)).bottom),
+        reason: row,
+      );
+      expect(
+        tester.getRect(note).top,
+        lessThan(tester.getRect(find.text(below)).top),
+        reason: row,
+      );
+      // One thing to a screen reader, the name and then the note.
+      expect(
+        tester.getSemantics(note).label,
+        startsWith('$name\nNote on the $row'),
+        reason: row,
+      );
+      expect(
+        tester.getSemantics(find.text('Reset the $row')),
+        isSemantics(isButton: true, hasTapAction: true, isFocusable: true),
+        reason: row,
+      );
+      await tester.tap(find.text('Reset the $row'));
+    }
+    expect(pressed, ['look', 'mode', 'language']);
+    semantics.dispose();
+  });
+
+  testWidgets('keeps the button of a note where the row is locked', (
+    tester,
+  ) async {
+    final pressed = <String>[];
+    final appearance = _appearance(
+      lockedLook: 'paper',
+      lockedMode: ThemeMode.dark,
+    )..lockedLanguage = 'es';
+    await tester.pumpWidget(noted(appearance, pressed));
+    for (final row in ['look', 'mode', 'language']) {
+      await tester.ensureVisible(find.text('Reset the $row'));
+      await tester.tap(find.text('Reset the $row'));
+    }
+    expect(pressed, ['look', 'mode', 'language']);
+    expect(find.text('Lo fija tu organización'), findsNWidgets(3));
+  });
+
+  testWidgets('goes down past notes with their button under the text, with '
+      'a remote', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    const note = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Set on this computer'),
+        Text('An administrator can change it'),
+        TextButton(onPressed: _nothing, child: Text('Put back')),
+      ],
+    );
+    const after = SettingsRow(
+      title: 'Wallpaper',
+      control: TextButton(onPressed: _nothing, child: Text('Change')),
+    );
+    for (final width in const [900.0, 1200.0]) {
+      tester.view.physicalSize = Size(width, 1200);
+      final appearance = _appearance();
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: ValueKey(width),
+          child: AppearanceBuilder(
+            appearance: appearance,
+            builder: (context, look) => MaterialApp(
+              theme: look.theme,
+              // Below the app's own actions, or the arrows are Flutter's.
+              builder: (context, child) => ShellReachScope(
+                reach: const ShellReach(steering: Steering.arrows),
+                child: look.builder(context, child),
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: AppearanceSettings(
+                    appearance: appearance,
+                    lookNote: note,
+                    modeNote: note,
+                    languageNote: note,
+                    children: const [after],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      bool reached() =>
+          Focus.of(tester.element(find.text('Change'))).hasPrimaryFocus;
+      // From the mode's control, at its row's end, where a remote also is.
+      Focus.of(tester.element(find.text('Light'))).requestFocus();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 20 && !reached(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+      }
+      expect(reached(), isTrue, reason: 'at $width');
+    }
+  });
+
+  for (final steering in Steering.values) {
+    testWidgets("reaches a note's button by keys (${steering.name})", (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(700, 1200);
+      addTearDown(tester.view.reset);
+      final pressed = <String>[];
+      final appearance = _appearance();
+      await tester.pumpWidget(
+        noted(appearance, pressed, reach: ShellReach(steering: steering)),
+      );
+      final remote = steering == Steering.arrows;
+      final ok = remote ? LogicalKeyboardKey.select : LogicalKeyboardKey.enter;
+      Future<void> send(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      bool onButton() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<TextButton>() !=
+          null;
+      Future<void> pressIfButton() async {
+        if (onButton()) await send(ok);
+      }
+
+      for (var i = 0; i < 30 && pressed.toSet().length < 3; i++) {
+        if (!remote) {
+          await send(LogicalKeyboardKey.tab);
+          await pressIfButton();
+          continue;
+        }
+        await send(LogicalKeyboardKey.arrowDown);
+        if (onButton()) {
+          await send(ok);
+        } else {
+          // Beside the row's control, at its start: left from there, and back.
+          final control = FocusManager.instance.primaryFocus;
+          await send(LogicalKeyboardKey.arrowLeft);
+          if (onButton()) {
+            await send(ok);
+            await send(LogicalKeyboardKey.arrowRight);
+            expect(FocusManager.instance.primaryFocus, control);
+          }
+        }
+      }
+      expect(pressed.toSet(), {'look', 'mode', 'language'});
+    });
+  }
+
+  testWidgets('names a chosen look and language that are not there', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final appearance = _appearance(
+      words: const WordPack(
+        strings: {
+          'en': {'look.acme-night.name': 'Acme night'},
+          'es': {'look.acme-night.name': 'Acme noche'},
+        },
+      ),
+    );
+    appearance.choice = const AppearanceChoice(
+      look: 'acme-night',
+      language: 'fr',
+    );
+    await _pump(tester, appearance);
+    expect(find.text('Acme night is not available'), findsOneWidget);
+    expect(find.text('French is not available'), findsOneWidget);
+    // The default in force is what is marked.
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel(RegExp('^Neutral')).first)
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+    Set<Object?> chosen<T>() => tester
+        .widget<SegmentedButton<T>>(find.byType(SegmentedButton<T>))
+        .selected;
+    expect(chosen<String>(), {''});
+    appearance.choose(language: 'es');
+    await tester.pumpAndSettle();
+    expect(find.text('Acme noche no está disponible'), findsOneWidget);
+    expect(find.text('French is not available'), findsNothing);
+    appearance.choice = const AppearanceChoice(look: 'other-night');
+    await tester.pumpAndSettle();
+    // Nothing names it: its id.
+    expect(find.text('other-night is not available'), findsOneWidget);
+    appearance.choose(look: 'slate');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('is not available'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('says of a missing look where there is one look alone', (
+    tester,
+  ) async {
+    final appearance = _appearance(looks: [BasicLooks.neutral]);
+    await _pump(tester, appearance);
+    expect(find.text('Theme'), findsNothing);
+    appearance.choice = const AppearanceChoice(look: 'gone');
+    await tester.pumpAndSettle();
+    expect(find.text('gone is not available'), findsOneWidget);
+    expect(find.text('Theme'), findsOneWidget);
+  });
+
+  testWidgets('says both of what the organisation set and is not there', (
+    tester,
+  ) async {
+    final appearance = _appearance(lockedLook: 'acme')..lockedLanguage = 'fr';
+    await _pump(tester, appearance);
+    expect(find.text('Set by your organisation'), findsNWidgets(2));
+    expect(find.text('acme is not available'), findsOneWidget);
+    expect(find.text('French is not available'), findsOneWidget);
+  });
+
+  testWidgets("marks the person's look, not one that is only shown", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final appearance = _appearance()..shownLook = 'slate';
+    appearance.choose(look: 'paper');
+    await _pump(tester, appearance);
+    Tristate chosen(String name) => tester
+        .getSemantics(find.bySemanticsLabel(RegExp('^$name')).first)
+        .flagsCollection
+        .isSelected;
+    expect(chosen('Paper'), Tristate.isTrue);
+    expect(chosen('Slate'), Tristate.isFalse);
+    await tester.tap(find.byType(AppearanceButton));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Theme: Paper')),
+      isSemantics(isChecked: true),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Theme: Slate')),
+      isSemantics(isChecked: false),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets("marks the app's default mode while none is chosen", (
+    tester,
+  ) async {
+    final appearance = Appearance(
+      looks: [BasicLooks.neutral],
+      defaultMode: ThemeMode.dark,
+    );
+    addTearDown(appearance.dispose);
+    await _pump(tester, appearance);
+    expect(
+      tester
+          .widget<SegmentedButton<ThemeMode>>(
+            find.byType(SegmentedButton<ThemeMode>),
+          )
+          .selected,
+      {ThemeMode.dark},
+    );
+    // The language row has a 'System' too.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<ThemeMode>),
+        matching: find.text('System'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(appearance.choice.mode, 'system');
+  });
 
   testWidgets('is a menu behind one button too', (tester) async {
     final appearance = _appearance();

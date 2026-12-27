@@ -1,5 +1,6 @@
 // Rows of settings and a place with nothing in it: where the control goes, what is heard, what is off, and little room.
 import 'package:caney/shell.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -199,6 +200,73 @@ void main() {
     for (final (width, height) in [(60.0, 40.0), (200.0, 0.0), (300.0, null)]) {
       await tester.pumpWidget(empty(width, height, textScale: 2));
       expect(tester.takeException(), isNull, reason: '$width $height');
+    }
+  });
+
+  testWidgets('a remote passes a row with a button under text, down and up', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    Widget button(String name) =>
+        TextButton(onPressed: () {}, child: Text(name));
+    for (final width in const [900.0, 1200.0]) {
+      tester.view.physicalSize = Size(width, 700);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(width),
+          builder: (context, child) => ShellReachScope(
+            reach: const ShellReach(steering: Steering.arrows),
+            child: child!,
+          ),
+          home: Material(
+            child: Column(
+              children: [
+                // Over the control, so that Down comes to it.
+                Align(alignment: Alignment.centerRight, child: button('above')),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      title: 'Theme',
+                      // The button is lower than the control, and still beside it.
+                      content: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Set on this computer'),
+                          button('put back'),
+                        ],
+                      ),
+                      control: button('control'),
+                    ),
+                  ],
+                ),
+                button('below'),
+              ],
+            ),
+          ),
+        ),
+      );
+      bool at(String name) =>
+          Focus.of(tester.element(find.text(name))).hasPrimaryFocus;
+      Future<List<bool>> walk(LogicalKeyboardKey key, String to) async {
+        var pressed = false;
+        for (var i = 0; i < 8 && !at(to); i++) {
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+          pressed |= at('put back');
+        }
+        return [at(to), pressed];
+      }
+
+      await walk(LogicalKeyboardKey.arrowDown, 'above');
+      expect(await walk(LogicalKeyboardKey.arrowDown, 'below'), [
+        true,
+        true,
+      ], reason: 'down at $width');
+      expect(await walk(LogicalKeyboardKey.arrowUp, 'above'), [
+        true,
+        true,
+      ], reason: 'up at $width');
     }
   });
 

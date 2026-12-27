@@ -50,7 +50,11 @@ class AppearanceExample extends StatefulWidget {
 }
 
 class _AppearanceExampleState extends State<AppearanceExample> {
-  final _appearance = Appearance(looks: BasicLooks.all);
+  // An app gives its own words here. Empty tables offer caney's own words in both its languages.
+  final _appearance = Appearance(
+    looks: BasicLooks.all,
+    words: const WordPack(strings: {'en': {}, 'es': {}}),
+  );
 
   @override
   void dispose() {

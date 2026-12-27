@@ -7,6 +7,7 @@ import '../sign_in/background.dart' show contrastRatio;
 import 'basic_looks.dart';
 import 'colors.dart';
 import 'in_force.dart';
+import 'look_json.dart';
 import 'look_side.dart';
 import 'theme.dart';
 
@@ -22,6 +23,27 @@ class AppLook {
     this.refine,
     this.brandable = true,
   });
+
+  /// The look [json] describes, in the form [toJson] writes, with a word pack as `words` or `text`
+  /// ([WordPack.parse]). [json] is an object, decoded or as text: a [FormatException] where it is none. Nothing else in
+  /// it throws, as it may come from anywhere. What is missing comes from [base], and so does what a JSON does not
+  /// say: fonts, scenes, extensions, [refine]. [id] is the look's in place of the text's. Of its words, empty texts and
+  /// those caney says itself are left out, unless the app has [trustWords] of where it came from. [onUnknown] is told,
+  /// by its path, each entry that is not known or whose value is not taken. What the look lacks in contrast is for
+  /// `checkLook`.
+  factory AppLook.fromJson(
+    Object? json, {
+    required AppLook base,
+    String? id,
+    bool trustWords = false,
+    void Function(String path, Object? value)? onUnknown,
+  }) => lookFromJson(
+    json,
+    base,
+    id: id,
+    trustWords: trustWords,
+    onUnknown: onUnknown,
+  );
 
   /// A look made of one colour, on both sides.
   factory AppLook.fromSeed(String id, String label, Color seed) {
@@ -153,6 +175,7 @@ class AppLook {
   Map<String, Object?> toJson() => {
     'id': id,
     'label': label,
+    'description': ?description,
     'light': _sideJson(light),
     'dark': _sideJson(dark),
   };
@@ -164,8 +187,9 @@ LookSide _withAccent(LookSide side, Color accent) {
   final shell = side.shellLook;
   Color wash(Color accent) =>
       ShellLook.fromLook(tokens.copyWith(accent: accent)).selected;
-  // A selected ground that was the accent's wash follows the new accent; one of the side's own stays.
-  final washed = shell.selected == wash(tokens.accent);
+  // A selected ground that was the accent's wash follows the new accent; one of the side's own stays. Compared as
+  // `toJson` writes a colour, so that a look read back is still washed.
+  final washed = shell.selected.toARGB32() == wash(tokens.accent).toARGB32();
   final brightness = ThemeData.estimateBrightnessForColor(tokens.bg);
   final minimum = side.strict ? 7.0 : 4.5;
   final solid = [
@@ -295,5 +319,13 @@ Map<String, Object?> _sideJson(LookSide side) {
       'rowHeight': ?shell.rowHeight,
       'rowGap': shell.rowGap,
     },
+    'density': switch (ownDensity(tokens)) {
+      null => 'adaptive',
+      final density => {
+        'horizontal': density.horizontal,
+        'vertical': density.vertical,
+      },
+    },
+    'strict': side.strict,
   };
 }

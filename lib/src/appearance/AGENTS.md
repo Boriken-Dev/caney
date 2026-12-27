@@ -16,6 +16,8 @@ class AppLook {
   ThemeData theme(Brightness brightness, {bool highContrast = false});   // the same object each time it is asked for
   AppLook branded(AppBrand brand);
   Map<String, Object?> toJson();
+  factory AppLook.fromJson(Object? json, {required AppLook base, String? id, bool trustWords = false,
+      void Function(String path, Object? value)? onUnknown});
 }
 final class LookSide {
   const LookSide({required LookTokens tokens, ShellLook? shell, List<ThemeExtension> extensions = const [],
@@ -54,20 +56,56 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
 - **The basic looks**: `neutral` (plain greys, small corners), `paper` (warm), `slate` (cool), `terminal` (monospace, compact,
   square) and `contrast` (everything at 7:1). Each passes `checkLook` on both sides. An app offers the ones it lists, in its order.
 - **`checkLook`**: on each side at `minimum`, and in high contrast on each at 7:1 at least: `checkContrast` with the shell's
-  grounds; `accent`, `onSelected` and `muted` on a selected row under the pointer; `focus` at 3:1 on `bg`, `surface`, `raised`,
+  grounds; `accent`, `onSelected` and `muted` on a selected row under the pointer; `onSelected` on a `selectedDecoration`
+  of one colour or a gradient, one of another kind (a picture, say) not being read; `focus` at 3:1 on `bg`, `surface`, `raised`,
   `rail`, `bar` and `selected`, and on `accent` unless `bg` is at 3:1 there (a filled button's ring stands off it by a gap); a
   `focus` the look gives that a person could take for the accent, by how far apart they are in lightness and hue; `onScrim` on
   `scrim` over white and over black (4.5:1, in high contrast 7:1); the light side light and the dark one dark; and both sides with
   the same types of extensions. An app's test calls it over its own looks, branded as it ships them.
-- **`toJson`**: `{"id", "label", "light": side, "dark": side}`, a side `{"colors": {bg, surface, raised, border, text, muted, accent,
-  onAccent, success, warning, danger, focus, scrim, onScrim, plate?}, "shell": {rail, bar, selected, onSelected, selectedIcon?},
-  "sizes": {radius, controlRadius, gap, padding, iconRailWidth, namedRailWidth, railWidth, barHeight, rowHeight?, rowGap}}`,
-  colours `#RRGGBB` or `#AARRGGBB`. Nothing reads it back.
+- **`toJson`**: `{"id", "label", "description"?, "light": side, "dark": side}`, a side `{"colors": {bg, surface, raised,
+  border, text, muted, accent, onAccent, success, warning, danger, focus, scrim, onScrim, plate?}, "shell": {rail, bar,
+  selected, onSelected, selectedIcon?}, "sizes": {radius, controlRadius, gap, padding, iconRailWidth, namedRailWidth,
+  railWidth, barHeight, rowHeight?, rowGap}, "density": "adaptive" or {"horizontal", "vertical"}, "strict"}`, colours
+  `#RRGGBB` or `#AARRGGBB`.
+- **`fromJson`** reads that, over a `base` look; a server or a document may give it.
+  - `json` is an object, decoded or as text. One that is none (other JSON, text that is no JSON, null) is a
+    `FormatException`; **nothing else in it throws**.
+  - Every entry may be missing and comes from `base`, as does what a JSON does not say: `refine`, `brandable`, and each
+    side's extensions, fonts, scene and high contrast.
+  - `onUnknown` is told, by its path (`light.colors.bg`), each entry it does not know and each value it does not take: it
+    is `base`'s then. A colour is `#RRGGBB` or `#AARRGGBB`, and opaque except `border`, `scrim`, `plate` and `selected`.
+  - `label` is its first line, trimmed, of at most 60 characters; `description`, a key of the words, the same of at most 200.
+  - A size is a number, held to these: `radius`, `controlRadius`, `gap`, `padding` 0 to 64; `iconRailWidth` 40 to 160;
+    `namedRailWidth` 56 to 240; `railWidth` 120 to 480; `barHeight` 32 to 128; `rowHeight` 24 to 96; `rowGap` 0 to 32.
+    A density is held to -4 to 4.
+  - A `focus` that is the accent follows the accent. A side of `base` with no `shell` of its own keeps the shell derived
+    from the colours read, unless something of a shell is given. Where a colour is given, the `selectedDecoration` and the
+    side text styles of `base`'s shell are dropped: they are drawn in colours of their own.
+  - Nothing in it is used as a path or an address. **Contrast is not checked**: run `checkLook` over a look from outside.
+- **A look's words are words from outside**: a pack as `words`, else `text`, as `WordPack.parse` reads it. They are drawn
+  in place of the app's while the look is in force, so **whoever writes the JSON writes on the app's screen**.
+  - Left out, and told to `onUnknown` (`words.strings.en.appearance.system`): an empty text, which would leave a button
+    with no words, and what caney says itself (`appearance.`, `shell.`, `signin.`, `plot.`, `language.`, and `look.` of
+    another id than this one). `look.<id>.name` and the word the `description` names are bounded as those are.
+  - **The app's own keys go through**, as a look may word an app: a JSON can reword any of them, a warning among them.
+    An app that must not have that removes `words` and `text` from the object before it reads it.
+  - `trustWords: true`, for a source the app trusts as itself, takes the pack as it is.
+- **An id from outside may be one the app has** (a JSON with none takes `base`'s), and `Appearance` refuses two looks of
+  one id. `id:` gives the look the app's own, over the text's; or the app leaves the second out:
+
+  ```dart
+  final looks = [...BasicLooks.all];
+  final taken = {for (final look in looks) look.id};
+  for (final json in sent) {
+    final look = AppLook.fromJson(json, base: BasicLooks.neutral);
+    if (taken.add(look.id)) looks.add(look);
+  }
+  ```
 
 ## Brand
 
-`AppBrand` is [caney_core's](../../../packages/caney_core/AGENTS.md): `name`, `shortName`, `accent`, `accentOnDark`, `mark`, and
-`AppBrand.ofBuild(or:)`, so that `--dart-define-from-file=brand.json` renames a build:
+`AppBrand` is [caney_core's](../../../packages/caney_core/AGENTS.md): `name`, `shortName`, `accent`, `accentOnDark`, `mark`,
+the app's own `names` for its words (`{cli}`), and `AppBrand.ofBuild(or:)`, so that `--dart-define-from-file=brand.json` renames a build:
 `{"BRAND_NAME": "Acme Studio", "BRAND_SHORT_NAME": "Acme", "BRAND_ACCENT": "#9A5B1E", "BRAND_ACCENT_ON_DARK": "#D9A066"}`.
 
 ```dart
@@ -111,37 +149,51 @@ SystemUiOverlayStyle systemMarksOver(Color ground);
 
 ```dart
 final class AppearanceChoice {
-  const AppearanceChoice({String look = '', String mode = '', String language = ''});   // each '' for the default or the system
+  const AppearanceChoice({String look = '', String mode = '', String language = ''});   // each '' where nothing was chosen
   factory AppearanceChoice.fromMap(Map<String, Object?> map);      // what is missing or not text is ''
   Map<String, String> toMap();                                     // {'look', 'mode', 'language'}
   ThemeMode get themeMode;                                         // '' and unknown words are system
-  AppearanceChoice copyWith({String? look, ThemeMode? mode, String? language});
+  AppearanceChoice copyWith({String? look, ThemeMode? mode, String? language});   // ThemeMode.system is 'system'
 }
 class Appearance extends ChangeNotifier {
   Appearance({required List<AppLook> looks, AppBrand? brand, WordPack? words, AppearanceChoice choice = const AppearanceChoice(),
-      void Function(AppearanceChoice)? onChanged, String? lockedLook, ThemeMode? lockedMode, bool fade = true});
+      void Function(AppearanceChoice)? onChanged, String? lockedLook, ThemeMode? lockedMode, String? lockedLanguage,
+      ThemeMode defaultMode = ThemeMode.system, bool fade = true});
   List<AppLook> get looks;   set looks(List<AppLook>);              // branded; throws ArgumentError when empty
   AppearanceChoice get choice;   set choice(AppearanceChoice);      // from outside: onChanged is not told
   void choose({String? look, ThemeMode? mode, String? language});   // the person's: told to onChanged
-  String? lockedLook;   ThemeMode? lockedMode;                      // the organisation's, settable
+  String? lockedLook;   ThemeMode? lockedMode;   String? lockedLanguage;   // the organisation's, settable
+  String? shownLook;                                                // in force over the chosen one, settable
   AppLook get look;   ThemeMode get mode;   String get language;    // in force
   List<String> get languages;   String? offered(String tag);
   AppWords get words;                                              // for what has no context
 }
 ```
 
-- **Stored keys.** `toMap` has `look` (a look's id), `mode` (`light`, `dark`) and `language` (a tag as `es`, `pt-BR`), each `''`
-  for none. The app keeps them in its own configuration in `onChanged`, as three values or under one key of its own, never joined.
-  What it does not know is kept as written and shown as the default, never an error.
-- **Before anybody is signed in** there is nothing stored and no `onChanged`: the first of `looks`, the system's mode and language.
+- **Stored keys.** `toMap` has `look` (a look's id), `mode` (`system`, `light`, `dark`) and `language` (a tag as `es`,
+  `pt-BR`), each `''` where nothing was chosen. The app keeps them in its own configuration in `onChanged`, as three values
+  or under one key of its own, never joined. What it does not know is kept as written and shown as the default, never an
+  error.
+- **The defaults** are the first of `looks`, `defaultMode` and the system's language: what there is before anybody is signed
+  in, with nothing stored and no `onChanged`. A person who chooses System has `system` stored, whatever `defaultMode` is.
+  A press on the segment that is marked stores nothing: **an app that changes its `defaultMode` later writes `system`
+  for who has `''` stored**, where they are to keep following the system.
 - **Looks** may come later (`looks =`): a chosen one that arrives takes the default's place. Each is branded once. An empty list,
   or two with one id, is an `ArgumentError`.
-- **What the organisation set** (`lockedLook`, `lockedMode`) is in force, is shown as set and cannot be changed by `choose`; the
-  person's own choice stays stored.
-- **The language** is the chosen one where offered, else the system's first that is, with its region, else the app pack's
-  `defaultLanguage`. Offered are the app pack's languages; without an app pack, caney's (`en`, `es`). A code is offered by what it
-  falls back to ([caney_core's](../../../packages/caney_core/AGENTS.md)): `zh-TW` reads `zh-Hant`, `nb-NO` reads `no`; and a pack
-  written `zh-TW` is also for who reads `zh-Hant` elsewhere. The app follows a change of the system's language while running.
+- **What the organisation set** (`lockedLook`, `lockedMode`, `lockedLanguage`) is in force, is shown as set and cannot be
+  changed by `choose`; the person's own choice stays stored.
+- **A look shown for a while** (`shownLook`, say the one an open document brings) is in force with its theme, words and
+  symbols in place of the chosen one. `choice` and what is stored stay the person's, and so does what the settings mark.
+  `lockedLook` wins over it; an id no look has is as null, until a look with it arrives.
+- **The language** is the organisation's or the chosen one where offered, else the system's first that the app itself has,
+  with its region, else the app pack's `defaultLanguage`. Offered (`languages`) are the app pack's languages and those of
+  the pack of the look in force. **An app that gives no words is in English**, caney's own too, with no language to choose:
+  no pack, or one with no table (symbols alone). An app that has only caney's words and wants them in both gives
+  `words: const WordPack(strings: {'en': {}, 'es': {}})`: a pack whose tables are all empty offers caney's languages.
+  **A language that only a look has is for a person to ask for**: the system's language alone never picks it, and when the look goes, the choice stays stored and the language
+  falls back. A code is offered by what it falls back to ([caney_core's](../../../packages/caney_core/AGENTS.md)): `zh-TW`
+  reads `zh-Hant`, `nb-NO` reads `no`; and a pack written `zh-TW` is also for who reads `zh-Hant` elsewhere. The app
+  follows a change of the system's language while running.
 
 ## Into the app
 
@@ -223,15 +275,30 @@ Read it with `Words(context.words)`. An app that has such a class with its Engli
 ## Settings
 
 ```dart
-class AppearanceSettings extends StatelessWidget { const AppearanceSettings({required Appearance appearance, List<Widget> children = const []}); }
+class AppearanceSettings extends StatelessWidget {
+  const AppearanceSettings({required Appearance appearance, Widget? lookNote, Widget? modeNote, Widget? languageNote,
+      List<Widget> children = const []});
+}
 class AppearanceButton extends StatelessWidget { const AppearanceButton({required Appearance appearance}); }
 ```
 
 - `AppearanceSettings` is one `SettingsGroup`: the look (tiles with a picture of both sides, the name and its line; a menu where
-  narrow; no row for one look), the mode (System, Light, Dark), the language (each by its own name, and System; no row for one),
-  then `children`, the app's own rows. A choice shows at once.
-- `AppearanceButton` is a `ToolButton` whose menu holds the same three, for a bar.
+  narrow; no row for one look), the mode (System, Light, Dark), the language (each by its own name, and System; no row for one,
+  whatever is stored),
+  then `children`, the app's own rows. A choice shows at once. Marked are what the organisation set, else what the person
+  chose, else the default: with nothing stored, `defaultMode`.
+- **`lookNote`, `modeNote`, `languageNote`** are the app's widgets under a row's name, in small muted text, read out with the
+  name: where a value comes from, or a button that puts it back. A button there is used by keys and a remote as any other
+  (with arrows, on the way down, or left from a control at the row's end). A row with a note is shown though there is only
+  one to choose, and the language's also with a `lockedLanguage`.
+- **A look or language that was chosen or set and is not there** is named under its row ("Acme night is not available",
+  the word `appearance.unavailable`), and the default is in force and marked. A look's name is the word `look.<id>.name`,
+  else its id. The look's row is shown for it though there is one look; where there is one language, one that was only
+  chosen and is not there is left stored and nothing is said.
+- `AppearanceButton` is a `ToolButton` whose menu holds the same three, for a bar, with no notes.
 - Both are used by keys alone, a screen reader, touch and a remote.
+- **In a test**: the looks' tiles take a second row from about six looks on, so a test that taps further down the page
+  scrolls there first (`tester.ensureVisible`).
 
 ## Symbols
 
@@ -247,17 +314,30 @@ read out only with `semanticsLabel`.
 
 ## The first paint on the web
 
-The outermost `AppearanceBuilder` keeps the mode in the browser's storage, as it comes and as it changes, and `caney_mode.js` in
-the page's `<head>` marks the page with it before anything is drawn, so a person who chose dark is not shown a light splash:
+The outermost `AppearanceBuilder` keeps the mode in force in the browser's storage, as it comes and as it changes, and
+`caney_mode.js` in the page's `<head>` marks the page with it before anything is drawn, so a person who chose dark, or an app
+whose `defaultMode` is dark, is not shown a light splash. **The very first visit has nothing kept**: an app with such a default
+writes `<html data-caney-mode="dark">` in its `index.html`, else that visit's splash is in the system's colours.
 [../../../tool/web/AGENTS.md](../../../tool/web/AGENTS.md). An `Appearance` alone writes nothing, nor does a builder inside
 another, as around a preview.
 
-## Moving from a theme id with a brightness in it
+## Moving from a theme setting of the app's own
 
-Map each old id to a look and a mode, once, where the app reads its configuration, and write the new keys:
+Once, where the app reads its configuration, write the new keys and remove the old one.
+
+**A setting that was only system, light or dark** is the mode, and no look was chosen:
 
 ```dart
-const moved = {'light': ('neutral', ''), 'dark': ('neutral', 'dark'), 'sepia': ('paper', 'light'), 'system': ('', '')};
+if (stored['theme'] case final String old) {   // 'system', 'light' or 'dark'
+  choice = AppearanceChoice(mode: old, language: choice.language);   // look: ''
+  // Remove 'theme' from what is stored.
+}
+```
+
+**A theme id with a brightness in it** is mapped to a look and a mode:
+
+```dart
+const moved = {'light': ('neutral', 'light'), 'dark': ('neutral', 'dark'), 'sepia': ('paper', 'light'), 'system': ('', 'system')};
 if (stored['theme'] case final String old) {
   final (look, mode) = moved[old] ?? ('', '');
   choice = AppearanceChoice(look: look, mode: mode, language: choice.language);

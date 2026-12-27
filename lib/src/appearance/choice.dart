@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart' show ThemeMode, immutable;
 
-/// What the person chose of the look, the mode and the language, each empty for "the app's default" or "as the
-/// system". What is stored is kept as written, known or not.
+/// What the person chose of the look, the mode and the language, each empty where nothing was chosen. What is stored
+/// is kept as written, known or not.
 @immutable
 final class AppearanceChoice {
   const AppearanceChoice({this.look = '', this.mode = '', this.language = ''});
@@ -22,13 +22,14 @@ final class AppearanceChoice {
   /// A look's id.
   final String look;
 
-  /// `light` or `dark`.
+  /// `system`, `light` or `dark`; empty is the app's default.
   final String mode;
 
   /// A language tag, such as `es` or `pt-BR`.
   final String language;
 
-  /// [mode] as Flutter has it: the system's where it is empty or a word this does not know.
+  /// [mode] as Flutter has it: the system's where it is empty or a word this does not know. What an empty or unknown
+  /// one shows in an app is `Appearance.mode`.
   ThemeMode get themeMode => switch (mode) {
     'light' => ThemeMode.light,
     'dark' => ThemeMode.dark,
@@ -47,11 +48,7 @@ final class AppearanceChoice {
     String? language,
   }) => AppearanceChoice(
     look: look ?? this.look,
-    mode: switch (mode) {
-      null => this.mode,
-      ThemeMode.system => '',
-      _ => mode.name,
-    },
+    mode: mode?.name ?? this.mode,
     language: language ?? this.language,
   );
 

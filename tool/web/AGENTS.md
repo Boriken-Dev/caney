@@ -14,11 +14,14 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   as its fill). Colours are the custom properties `--caney-splash-bg`, `-fg`, `-mark`, `-track`, `-bar`, light and dark by
   `prefers-color-scheme`; set them in the page's own stylesheet to take the app's. `prefers-reduced-motion` stops the animation. The text
   (`<p role="status" aria-live="polite">`) is a live region.
-- **The chosen mode.** The outermost `AppearanceBuilder` (`package:caney/appearance.dart`) keeps the mode in the browser's storage under `caney.mode:<the page's
-  path>`, `light` or `dark`, nothing for the system's. `caney_mode.js`, in the head, sets `data-caney-mode` on `<html>` from it before anything is
-  drawn, so a dark app does not flash light. Colours of the app's own are set for `:root[data-caney-mode="light"]` and
-  `:root[data-caney-mode="dark"]` as well as by `prefers-color-scheme`. The engine's own first frame follows the app's theme. A page that
-  keeps no mode, or has no `caney_mode.js`, follows the system.
+- **The chosen mode.** The outermost `AppearanceBuilder` (`package:caney/appearance.dart`) keeps the mode in force in the browser's storage under
+  `caney.mode:<the page's path>`: `light`, `dark` or `system`. `caney_mode.js`, in the head, sets `data-caney-mode` on `<html>` from it before anything
+  is drawn, and takes it off for `system`, so a dark app does not flash light. **The page's own default** is what its `index.html` writes,
+  `<html data-caney-mode="dark">` (or `"light"`), none for the system's: it is drawn while nothing is kept, which is the very first visit and
+  a browser that keeps nothing. An app whose `Appearance.defaultMode` is dark writes it, or that visit's splash is in the system's colours.
+  Colours of the app's own are set for `:root[data-caney-mode="light"]` and `:root[data-caney-mode="dark"]` as well as by
+  `prefers-color-scheme`. The engine's own first frame follows the app's theme. A page with no `caney_mode.js` is drawn as written.
+  `tool/browser_test/chosen_mode.mjs` tries the script and the splash's ground.
 - **Progress.** The hint steps through the stages the loader reports: the app's script has arrived (40%), the engine runs (70%), the app's
   `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
   not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches

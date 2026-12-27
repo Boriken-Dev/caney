@@ -19,13 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `AppBrand.ofBuild` for `--dart-define-from-file`), and the names of languages from the Unicode CLDR.
 - `package:caney/appearance.dart`, also in `caney.dart`: `AppLook`, a look with a light side and a dark one that makes a
   whole `ThemeData`; the `BasicLooks` neutral, paper, slate, terminal and contrast; `branded`, with an accent moved until it
-  reads; `LookScene`, `LookSideOf`, `systemMarksOver`; a terminal's colours from the look; and `checkLook` in
-  `testing.dart`.
+  reads; `LookScene`, `LookSideOf`, `systemMarksOver`; a terminal's colours from the look; `AppLook.fromJson`, which
+  reads a look over another one from what `toJson` writes, however it was made, leaving out words that are empty or
+  that caney says itself unless the source is trusted; and `checkLook` in `testing.dart`.
 - The person's choice of look, mode and language: `AppearanceChoice` (three strings), `Appearance` (what is offered, what
-  is chosen and what an organisation set), `AppearanceBuilder` (what `MaterialApp` takes, and the words in scope),
-  `AppearanceSettings`, `AppearanceButton`, and `AppSymbol` with `IconSymbol` and `PaintedSymbol`.
+  is chosen, what an organisation set, the app's default mode and a look shown over the chosen one), `AppearanceBuilder`
+  (what `MaterialApp` takes, and the words in scope), `AppearanceSettings` (with notes of the app's under its rows, and
+  saying when what was chosen is not there), `AppearanceButton`, and `AppSymbol` with `IconSymbol` and `PaintedSymbol`.
+  An app that gives no words of its own is in English, with no language to choose.
 - caney's own words in English and Spanish, under `shell.`, `plot.` and `signin.`, that an app's or a look's pack replaces.
-- `caney_mode.js`, a fourth file of `dart run caney:web`: a page's first paint takes the mode the person chose.
+- `caney_mode.js`, a fourth file of `dart run caney:web`: a page's first paint takes the mode the person chose, and until
+  the app has run the one the page's own `<html data-caney-mode>` says.
 - The splash's own words are in Spanish on a page whose `lang` is Spanish.
 - The app `dart run caney create` makes has a brand, words in English and Spanish and `AppearanceSettings`; the gallery
   shows each basic look on both sides.

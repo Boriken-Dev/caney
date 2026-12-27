@@ -19,6 +19,7 @@ const _english = <String, String>{
   'appearance.language': 'Language',
   'appearance.systemLanguage': 'System language',
   'appearance.locked': 'Set by your organisation',
+  'appearance.unavailable': '{name} is not available',
 
   'look.neutral.name': 'Neutral',
   'look.paper.name': 'Paper',
@@ -270,6 +271,7 @@ const _spanish = <String, String>{
   'appearance.language': 'Idioma',
   'appearance.systemLanguage': 'Idioma del sistema',
   'appearance.locked': 'Lo fija tu organización',
+  'appearance.unavailable': '{name} no está disponible',
 
   'look.neutral.name': 'Neutro',
   'look.paper.name': 'Papel',

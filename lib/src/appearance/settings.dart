@@ -26,15 +26,39 @@ const _modes = [
   (ThemeMode.dark, 'appearance.dark'),
 ];
 
+// The look the settings mark: the organisation's or the person's, not one that is only shown; the default where that
+// one is not there.
+AppLook _marked(Appearance appearance) {
+  final id = appearance.lockedLook ?? appearance.choice.look;
+  return appearance.looks.firstWhere(
+    (look) => look.id == id,
+    orElse: () => appearance.looks.first,
+  );
+}
+
+// The same of the language, empty for the system's.
+String _markedLanguage(Appearance appearance) =>
+    appearance.offered(
+      appearance.lockedLanguage ?? appearance.choice.language,
+    ) ??
+    '';
+
 /// The person's look, mode and language, as rows of a settings page. A choice shows at once.
 class AppearanceSettings extends StatelessWidget {
   const AppearanceSettings({
     super.key,
     required this.appearance,
+    this.lookNote,
+    this.modeNote,
+    this.languageNote,
     this.children = const [],
   });
 
   final Appearance appearance;
+
+  /// Under the name of the look's row, the mode's and the language's, and read out with it: where a value comes from,
+  /// why what is drawn is not the person's choice, a button that puts it back. Its text is small and quiet.
+  final Widget? lookNote, modeNote, languageNote;
 
   /// Rows of the app's own, after caney's.
   final List<Widget> children;
@@ -45,25 +69,60 @@ class AppearanceSettings extends StatelessWidget {
     builder: (context, _) {
       final words = AppWords.of(context);
       final muted = LookTokens.of(context).muted;
+      final small = Theme.of(context).textTheme.bodySmall;
       Widget? locked(Object? by) => by == null
           ? null
           : Text(words('appearance.locked'), style: TextStyle(color: muted));
+      // What is under a row's name: that what was set or chosen is not there, and the app's note.
+      Widget? under(String? gone, Widget? note) => gone == null && note == null
+          ? null
+          : DefaultTextStyle.merge(
+              style: small?.copyWith(color: muted),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [if (gone != null) Text(gone), ?note],
+              ),
+            );
+      String unavailable(String name) =>
+          words('appearance.unavailable', {'name': name});
       final looks = appearance.looks;
       final languages = appearance.languages;
+      final look = appearance.lockedLook ?? appearance.choice.look;
+      final underLook = under(
+        look.isEmpty || looks.any((each) => each.id == look)
+            ? null
+            : unavailable(words.maybe('look.$look.name') ?? look),
+        lookNote,
+      );
+      final lockedMode = locked(appearance.lockedMode);
+      final underMode = under(null, modeNote);
+      final language = appearance.lockedLanguage ?? appearance.choice.language;
+      final lockedLanguage = locked(appearance.lockedLanguage);
+      final underLanguage = under(
+        language.isEmpty || appearance.offered(language) != null
+            ? null
+            : unavailable(words.nameOfLanguage(language)),
+        languageNote,
+      );
       return SettingsGroup(
         title: words('appearance.title'),
         children: [
-          if (looks.length > 1)
+          // One to choose from is no choice, but what is said of it has to be somewhere.
+          if (looks.length > 1 || underLook != null)
             SettingsRow(
               title: words('appearance.look'),
               note: locked(appearance.lockedLook),
+              content: underLook,
               controlEnabled: appearance.lockedLook == null,
               below: _Looks(appearance: appearance),
             ),
           SettingsRow(
             title: words('appearance.mode'),
-            note: locked(appearance.lockedMode),
-            controlSaysTitle: true,
+            note: lockedMode,
+            content: underMode,
+            // The control says the title, unless there is more to hear with it.
+            controlSaysTitle: lockedMode == null && underMode == null,
             control: SegmentedChoice<ThemeMode>(
               label: words('appearance.mode'),
               options: [
@@ -76,10 +135,16 @@ class AppearanceSettings extends StatelessWidget {
                   : null,
             ),
           ),
-          if (languages.length > 1)
+          // With one to choose from, a stored language that is not offered changes nothing.
+          if (languages.length > 1 ||
+              languageNote != null ||
+              appearance.lockedLanguage != null)
             SettingsRow(
               title: words('appearance.language'),
-              controlSaysTitle: true,
+              note: lockedLanguage,
+              content: underLanguage,
+              controlSaysTitle: lockedLanguage == null && underLanguage == null,
+              controlEnabled: appearance.lockedLanguage == null,
               control: SegmentedChoice<String>(
                 label: words('appearance.language'),
                 options: [
@@ -94,8 +159,10 @@ class AppearanceSettings extends StatelessWidget {
                       label: words.ownNameOfLanguage(language),
                     ),
                 ],
-                selected: appearance.offered(appearance.choice.language) ?? '',
-                onChanged: (language) => appearance.choose(language: language),
+                selected: _markedLanguage(appearance),
+                onChanged: appearance.lockedLanguage == null
+                    ? (language) => appearance.choose(language: language)
+                    : null,
               ),
             ),
           ...children,
@@ -144,7 +211,7 @@ class _Looks extends StatelessWidget {
     final tokens = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
     final words = AppWords.of(context);
-    final chosen = identical(look, appearance.look);
+    final chosen = identical(look, _marked(appearance));
     final corner = BorderRadius.circular(tokens.radius);
     return MergeSemantics(
       child: Semantics(
@@ -207,7 +274,7 @@ class _Looks extends StatelessWidget {
 
   Widget _menu(BuildContext context) {
     final words = AppWords.of(context);
-    final chosen = appearance.look;
+    final chosen = _marked(appearance);
     return BackMenuAnchor(
       menuChildren: [
         for (final look in appearance.looks)
@@ -347,14 +414,15 @@ class AppearanceButton extends StatelessWidget {
     );
     final looks = appearance.looks;
     final languages = appearance.languages;
-    final language = appearance.offered(appearance.choice.language) ?? '';
+    final language = _markedLanguage(appearance);
+    final free = appearance.lockedLanguage == null;
     return [
       if (looks.length > 1) ...[
         for (final look in looks)
           entry(
             'appearance.look',
             _name(words, look),
-            chosen: identical(look, appearance.look),
+            chosen: identical(look, _marked(appearance)),
             onPressed: appearance.lockedLook == null
                 ? () => appearance.choose(look: look.id)
                 : null,
@@ -376,14 +444,14 @@ class AppearanceButton extends StatelessWidget {
           'appearance.language',
           words('appearance.systemLanguage'),
           chosen: language.isEmpty,
-          onPressed: () => appearance.choose(language: ''),
+          onPressed: free ? () => appearance.choose(language: '') : null,
         ),
         for (final each in languages)
           entry(
             'appearance.language',
             words.ownNameOfLanguage(each),
             chosen: language == each,
-            onPressed: () => appearance.choose(language: each),
+            onPressed: free ? () => appearance.choose(language: each) : null,
           ),
       ],
     ];

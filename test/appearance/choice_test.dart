@@ -98,7 +98,7 @@ void main() {
         ('neutral', ThemeMode.light),
       );
       appearance.choose(mode: ThemeMode.system);
-      expect(kept.last['mode'], '');
+      expect(kept.last['mode'], 'system');
     },
   );
 
@@ -268,12 +268,211 @@ void main() {
     expect(sent.target, isNull);
   });
 
-  testWidgets('offers the languages caney has where the app has no words', (
+  testWidgets('is in English where the app gives no words, with no choice', (
     tester,
   ) async {
-    final appearance = Appearance(looks: _looks);
+    tester.platformDispatcher.localesTestValue = const [Locale('es', 'PR')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    // Symbols are no words, and neither is a base language alone.
+    for (final words in [
+      null,
+      const WordPack(),
+      const WordPack(
+        defaultLanguage: 'es',
+        symbols: {'run': WordSymbol.glyph('>')},
+      ),
+    ]) {
+      final appearance = Appearance(
+        looks: _looks,
+        words: words,
+        choice: const AppearanceChoice(language: 'es'),
+      );
+      addTearDown(appearance.dispose);
+      expect(appearance.languages, ['en']);
+      expect(appearance.language, 'en');
+      expect(appearance.words('appearance.title'), 'Appearance');
+    }
+    expect(
+      () => Appearance(looks: _looks).looks = const [],
+      throwsArgumentError,
+    );
+  });
+
+  testWidgets("offers caney's languages to a pack of empty tables", (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('es', 'PR')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final appearance = Appearance(
+      looks: _looks,
+      words: const WordPack(strings: {'en': {}, 'es': {}}),
+    );
     addTearDown(appearance.dispose);
     expect(appearance.languages, ['en', 'es']);
-    expect(() => appearance.looks = const [], throwsArgumentError);
+    expect(appearance.language, 'es-PR');
+    expect(appearance.words('appearance.title'), 'Apariencia');
+  });
+
+  testWidgets('stores System where it is chosen, and reads it as before', (
+    tester,
+  ) async {
+    expect(
+      const AppearanceChoice().copyWith(mode: ThemeMode.system).mode,
+      'system',
+    );
+    expect(const AppearanceChoice(mode: 'dark').copyWith().mode, 'dark');
+    for (final mode in ['', 'system', 'dim']) {
+      expect(AppearanceChoice(mode: mode).themeMode, ThemeMode.system);
+    }
+    final kept = <String>[];
+    final appearance = Appearance(
+      looks: _looks,
+      onChanged: (choice) => kept.add(choice.mode),
+    );
+    addTearDown(appearance.dispose);
+    appearance.choose(mode: ThemeMode.system);
+    appearance.choose(mode: ThemeMode.system);
+    expect(kept, ['system']);
+  });
+
+  testWidgets("has the app's default mode while none is chosen", (
+    tester,
+  ) async {
+    final kept = <String>[];
+    final appearance = Appearance(
+      looks: _looks,
+      defaultMode: ThemeMode.dark,
+      onChanged: (choice) => kept.add(choice.mode),
+    );
+    addTearDown(appearance.dispose);
+    expect(appearance.mode, ThemeMode.dark);
+    // What it does not know is shown as the default.
+    appearance.choice = const AppearanceChoice(mode: 'dim');
+    expect(appearance.mode, ThemeMode.dark);
+    for (final (stored, mode) in [
+      ('system', ThemeMode.system),
+      ('light', ThemeMode.light),
+      ('dark', ThemeMode.dark),
+    ]) {
+      appearance.choice = AppearanceChoice(mode: stored);
+      expect(appearance.mode, mode, reason: stored);
+    }
+    appearance.choose(mode: ThemeMode.system);
+    expect(kept, ['system']);
+    expect(appearance.mode, ThemeMode.system);
+    appearance.lockedMode = ThemeMode.light;
+    expect(appearance.mode, ThemeMode.light);
+  });
+
+  testWidgets('shows another look without choosing it', (tester) async {
+    final agent = AppLook(
+      id: 'agent',
+      label: 'Agent',
+      light: BasicLooks.slate.light,
+      dark: BasicLooks.slate.dark,
+      words: const WordPack(
+        strings: {
+          'en': {'app.title': 'Agent notes'},
+        },
+      ),
+    );
+    final kept = <AppearanceChoice>[];
+    const chosen = AppearanceChoice(look: 'paper');
+    final appearance = Appearance(
+      looks: [..._looks, agent],
+      words: _words,
+      choice: chosen,
+      onChanged: kept.add,
+    );
+    addTearDown(appearance.dispose);
+    var heard = 0;
+    appearance.addListener(() => heard++);
+    expect(appearance.shownLook, isNull);
+    appearance.shownLook = 'agent';
+    appearance.shownLook = 'agent';
+    expect(heard, 1);
+    expect(appearance.shownLook, 'agent');
+    expect(appearance.look, agent);
+    expect(appearance.words('app.title'), 'Agent notes');
+    expect(appearance.choice, chosen);
+    expect(kept, isEmpty);
+    // What the person chooses meanwhile is stored, and is in force once no other is shown.
+    appearance.choose(look: 'neutral');
+    expect((appearance.look.id, kept.single.look), ('agent', 'neutral'));
+    appearance.shownLook = 'nothing-has-this';
+    expect(appearance.look.id, 'neutral');
+    appearance
+      ..shownLook = 'agent'
+      ..lockedLook = 'paper';
+    expect(appearance.look.id, 'paper');
+    // The organisation's wins even where it is not there.
+    appearance.lockedLook = 'gone';
+    expect(appearance.look.id, 'neutral');
+    appearance
+      ..lockedLook = null
+      ..shownLook = null;
+    expect(appearance.look.id, 'neutral');
+    expect(appearance.words('app.title'), 'Notes');
+  });
+
+  testWidgets('offers the languages of the look in force, to who chooses one', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('fr', 'CA')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final french = AppLook(
+      id: 'french',
+      label: 'French',
+      light: BasicLooks.slate.light,
+      dark: BasicLooks.slate.dark,
+      words: const WordPack(
+        defaultLanguage: 'fr',
+        strings: {
+          'fr': {'app.title': 'Notes de cours'},
+          'es': {'app.title': 'Apuntes'},
+        },
+      ),
+    );
+    final appearance = Appearance(
+      looks: [..._looks, french],
+      words: _words,
+      choice: const AppearanceChoice(look: 'french'),
+    );
+    addTearDown(appearance.dispose);
+    expect(appearance.languages, ['en', 'es', 'fr']);
+    expect(appearance.offered('fr-CA'), 'fr');
+    // The system's alone picks none that only the look has.
+    expect(appearance.language, 'en');
+    appearance.choose(language: 'fr');
+    expect(appearance.language, 'fr');
+    expect(appearance.words('app.title'), 'Notes de cours');
+    appearance.choose(look: 'neutral');
+    expect(appearance.languages, ['en', 'es']);
+    expect((appearance.language, appearance.choice.language), ('en', 'fr'));
+    appearance.shownLook = 'french';
+    expect(appearance.language, 'fr');
+  });
+
+  testWidgets("keeps the organisation's language", (tester) async {
+    final appearance = Appearance(
+      looks: _looks,
+      words: _words,
+      choice: const AppearanceChoice(language: 'en'),
+      lockedLanguage: 'es',
+    );
+    addTearDown(appearance.dispose);
+    expect((appearance.language, appearance.lockedLanguage), ('es', 'es'));
+    appearance.choose(language: '', mode: ThemeMode.dark);
+    expect(
+      (appearance.choice.language, appearance.choice.mode),
+      ('en', 'dark'),
+    );
+    var heard = 0;
+    appearance.addListener(() => heard++);
+    // One that is not offered reads as none chosen: the system's, not the person's.
+    appearance.lockedLanguage = 'ja';
+    expect((appearance.language, heard), ('en-US', 1));
+    appearance.lockedLanguage = null;
+    expect((appearance.language, heard), ('en', 2));
   });
 }

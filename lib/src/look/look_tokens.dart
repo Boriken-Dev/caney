@@ -229,3 +229,41 @@ final class LookTokens extends ThemeExtension<LookTokens> {
     plate,
   );
 }
+
+/// The density [tokens] give, null for the platform's. caney's own, as the next two are: `look.dart` exports none.
+VisualDensity? ownDensity(LookTokens tokens) => tokens._density;
+
+/// [tokens] with no focus colour of their own, so that the ring is the accent's: what `copyWith` cannot give.
+LookTokens followingAccent(LookTokens tokens) =>
+    _rebuilt(tokens, focus: null, density: tokens._density);
+
+/// [tokens] with this [density], null for the platform's, which `copyWith` cannot give either.
+LookTokens withDensity(LookTokens tokens, VisualDensity? density) =>
+    _rebuilt(tokens, focus: tokens._focus, density: density);
+
+LookTokens _rebuilt(
+  LookTokens tokens, {
+  required Color? focus,
+  required VisualDensity? density,
+}) => LookTokens(
+  bg: tokens.bg,
+  surface: tokens.surface,
+  raised: tokens.raised,
+  border: tokens.border,
+  text: tokens.text,
+  muted: tokens.muted,
+  accent: tokens.accent,
+  onAccent: tokens.onAccent,
+  success: tokens.success,
+  warning: tokens.warning,
+  danger: tokens.danger,
+  radius: tokens.radius,
+  controlRadius: tokens.controlRadius,
+  gap: tokens.gap,
+  padding: tokens.padding,
+  density: density,
+  focus: focus,
+  scrim: tokens._scrim,
+  onScrim: tokens._onScrim,
+  plate: tokens.plate,
+);

@@ -203,7 +203,12 @@ class SettingsRow extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 2), child: said),
       ],
     );
-    if (controlSaysTitle) words = ExcludeSemantics(child: words);
+    if (controlSaysTitle) {
+      words = ExcludeSemantics(child: words);
+    } else if (content != null) {
+      // The title and what is under it are heard as one; a button or a link there stays its own.
+      words = Semantics(container: true, child: words);
+    }
     if (leading case final leading?) {
       words = Row(
         children: [

@@ -235,6 +235,7 @@ class QrPicture extends StatefulWidget { const QrPicture(String data, {required 
 - A `SettingsRow` has its control at the end, and under its words where it is narrower than 380 (more with larger text); the control keeps its state between the two. It has at most 6 tenths of
   the row, so a `SegmentedChoice` there is a menu where it is too wide. `note` is beside the title ("Set by your organisation"), `content` in place of the description, `below` in the
   whole width. `enabled: false` makes all of it faint and dead, `controlEnabled: false` the control alone.
+  A screen reader hears the title and `content` as one, and a button or a link there on its own.
 - A control that says the title itself (a `SegmentedChoice` with the title as its `label`) gets `controlSaysTitle: true`, or a screen reader hears it twice. `SettingsSwitch` is one switch to
   it, and a press anywhere on the row changes it.
 - `EmptyState` is in the middle of its room, scrolls where that is low, and leaves its picture out below a height of 200. `problem: true` is for what failed: said as it appears, its icon in

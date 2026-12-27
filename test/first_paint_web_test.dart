@@ -37,12 +37,25 @@ void main() {
     expect(_kept(), 'dark');
     appearance.choose(mode: ThemeMode.light);
     expect(_kept(), 'light');
+    // Kept as chosen: a page whose own default is dark would draw that where nothing is kept.
     appearance.choose(mode: ThemeMode.system);
-    expect(_kept(), isNull);
+    expect(_kept(), 'system');
     appearance.lockedMode = ThemeMode.dark;
     expect(_kept(), 'dark');
     appearance.lockedMode = null;
-    expect(_kept(), isNull);
+    expect(_kept(), 'system');
+  });
+
+  testWidgets("keeps the app's default, so that the next load draws it", (
+    tester,
+  ) async {
+    final appearance = Appearance(
+      looks: [BasicLooks.neutral],
+      defaultMode: ThemeMode.dark,
+    );
+    addTearDown(appearance.dispose);
+    await tester.pumpWidget(_app(appearance, const SizedBox()));
+    expect(_kept(), 'dark');
   });
 
   testWidgets('names the key by the address as the browser writes it', (

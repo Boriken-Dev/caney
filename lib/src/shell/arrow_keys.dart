@@ -279,7 +279,10 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       place: placeInRow,
     );
     final row = to == null ? null : ArrowRow.of(to);
-    if (row != null) to = _levelIn(row, to!, placeOf(from));
+    // Within a row the nearest stop is the one: what is level with it there may be where the arrow came from.
+    if (row != null && row != ArrowRow.of(from)) {
+      to = _levelIn(row, to!, placeOf(from));
+    }
     final range = to == null ? null : rangeOf(to);
     if (own == null &&
         range == null &&

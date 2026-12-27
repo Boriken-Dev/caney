@@ -10,8 +10,9 @@ import 'words.dart';
 /// The brand, the looks offered, the words and the person's choice, told to what draws the app when any of them
 /// changes.
 class Appearance extends ChangeNotifier with WidgetsBindingObserver {
-  /// The first of [looks] is the app's default. [words] is the app's pack; its languages are the ones offered, caney's
-  /// where there is none. [onChanged] is told what the person chose, to keep.
+  /// The first of [looks] is the app's default, and [defaultMode] its mode. [words] is the app's pack; its languages are
+  /// the ones offered, caney's where its tables are all empty, and English alone where it has no table or there is no
+  /// pack. [onChanged] is told what the person chose, to keep.
   Appearance({
     required List<AppLook> looks,
     this.brand,
@@ -20,6 +21,8 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
     this.onChanged,
     this._lockedLook,
     this._lockedMode,
+    this._lockedLanguage,
+    this.defaultMode = ThemeMode.system,
     this.fade = true,
   }) : _pack = words {
     _offer(looks);
@@ -30,12 +33,18 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   final WordPack? _pack;
   final void Function(AppearanceChoice choice)? onChanged;
 
+  /// The mode while the person has chosen none.
+  final ThemeMode defaultMode;
+
   /// False: a change of look or mode is at once, as it is with reduced motion and with a remote.
   final bool fade;
 
   AppearanceChoice _choice;
   String? _lockedLook;
   ThemeMode? _lockedMode;
+  String? _lockedLanguage;
+  String? _shownLook;
+  List<String>? _languages;
   List<AppLook> _looks = const [];
   // Weakly, so that a look a server sends again is not kept once it is offered no more.
   final _branded = Expando<AppLook>();
@@ -81,7 +90,7 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
     final next = _choice.copyWith(
       look: _lockedLook == null ? look : null,
       mode: _lockedMode == null ? mode : null,
-      language: language,
+      language: _lockedLanguage == null ? language : null,
     );
     if (next == _choice) return;
     choice = next;
@@ -106,62 +115,105 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
   }
 
-  /// The look in force: the organisation's, else the chosen one, else the first; an id nothing has reads as the first.
-  AppLook get look {
-    final id = _lockedLook ?? _choice.look;
-    return _looks.firstWhere(
-      (look) => look.id == id,
-      orElse: () => _looks.first,
-    );
+  /// The language the organisation set, as a tag; null for none.
+  String? get lockedLanguage => _lockedLanguage;
+
+  set lockedLanguage(String? tag) {
+    if (tag == _lockedLanguage) return;
+    _lockedLanguage = tag;
+    _changed();
   }
 
-  ThemeMode get mode => _lockedMode ?? _choice.themeMode;
+  /// The id of a look in force in place of the chosen one, as one that an open document brings; null for none. The
+  /// person's choice stays as it is. [lockedLook] wins over it, and while no look has the id it is as null.
+  String? get shownLook => _shownLook;
 
-  /// The languages a person can choose.
-  late final List<String> languages = List.unmodifiable(
-    {
-      if (_pack?.defaultLanguage case final language?
-          when _pack!.languages.isNotEmpty)
-        languageTag(language),
-      ...(_pack == null || _pack.languages.isEmpty ? caneyWords : _pack)
-          .languages,
-    }.toList()..sort(),
+  set shownLook(String? id) {
+    if (id == _shownLook) return;
+    _shownLook = id;
+    _changed();
+  }
+
+  /// The look in force: the organisation's, else the shown one, else the chosen one, else the first; an id nothing has
+  /// reads as the first.
+  AppLook get look =>
+      (_lockedLook == null ? _find(_shownLook) : null) ??
+      _find(_lockedLook ?? _choice.look) ??
+      _looks.first;
+
+  AppLook? _find(String? id) =>
+      _looks.where((look) => look.id == id).firstOrNull;
+
+  /// The organisation's mode, else the chosen one; [defaultMode] where none is, or a word this does not know.
+  ThemeMode get mode =>
+      _lockedMode ??
+      switch (_choice.mode) {
+        'system' || 'light' || 'dark' => _choice.themeMode,
+        _ => defaultMode,
+      };
+
+  // An app that gives no table of words is written in English, and caney's words are not to differ from it.
+  late final bool _worded = _pack?.strings.isNotEmpty ?? false;
+
+  // The app's own, of which the system's language may pick one. Where its tables are all empty, caney's.
+  late final List<String> _own = List.unmodifiable(
+    !_worded
+        ? const ['en']
+        : ({
+            if (_pack!.defaultLanguage case final language?
+                when _pack.languages.isNotEmpty)
+              languageTag(language),
+            ...(_pack.languages.isEmpty ? caneyWords : _pack).languages,
+          }.toList()..sort()),
   );
 
+  /// The languages a person can choose: the app's, and those of the pack of the look in force.
+  List<String> get languages => _languages ??= switch (look.words?.languages) {
+    final brought? when brought.isNotEmpty => List.unmodifiable(
+      {..._own, ...brought}.toList()..sort(),
+    ),
+    _ => _own,
+  };
+
   String get _fallback => switch (_pack?.defaultLanguage) {
-    final language? => languageTag(language),
-    null => languages.contains('en') ? 'en' : languages.first,
+    final language? when _worded => languageTag(language),
+    _ => _own.contains('en') ? 'en' : _own.first,
   };
 
   /// The one of [languages] that [tag] falls back to, else one written in the script it reads; or null.
-  String? offered(String tag) {
+  String? offered(String tag) => _match(tag, languages);
+
+  static String? _match(String tag, List<String> among) {
     for (final candidate in languageFallbacks(tag)) {
-      if (languages.contains(candidate)) return candidate;
+      if (among.contains(candidate)) return candidate;
       // `zh-TW` is for who reads `zh-Hant` anywhere.
       if (!candidate.startsWith('zh-Han')) continue;
-      for (final language in languages) {
+      for (final language in among) {
         if (languageFallbacks(language).contains(candidate)) return language;
       }
     }
     return null;
   }
 
-  // [tag] with its region, where its words are found by that; else the language offered for it.
-  String? _read(String tag) {
-    final found = offered(tag);
+  // [tag] with its region, where its words are found by that; else the language of [among] for it.
+  static String? _read(String tag, List<String> among) {
+    final found = _match(tag, among);
     if (found == null) return null;
     return languageFallbacks(tag).contains(found) ? languageTag(tag) : found;
   }
 
-  /// The language in force: the chosen one where it is offered, else the system's first that is, each with its region;
-  /// else the app's base one.
+  /// The language in force: the organisation's or the chosen one where it is offered, else the system's first that the
+  /// app itself has, each with its region; else the app's base one.
   String get language {
-    final chosen = _choice.language;
+    final chosen = _lockedLanguage ?? _choice.language;
     if (chosen.isNotEmpty) {
-      if (_read(chosen) case final language?) return language;
+      if (_read(chosen, languages) case final language?) return language;
     }
+    // One that only a look has leaves the app half translated: that is for a person to ask for.
     for (final locale in WidgetsBinding.instance.platformDispatcher.locales) {
-      if (_read(locale.toLanguageTag()) case final language?) return language;
+      if (_read(locale.toLanguageTag(), _own) case final language?) {
+        return language;
+      }
     }
     return _fallback;
   }
@@ -181,6 +233,7 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
 
   void _changed() {
     _words = null;
+    _languages = null;
     notifyListeners();
   }
 

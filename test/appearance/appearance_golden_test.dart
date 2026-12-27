@@ -55,6 +55,8 @@ void main() {
           else
             BasicLooks.neutral,
         ],
+        // Both of caney's languages, for a language row.
+        words: const WordPack(strings: {'en': {}, 'es': {}}),
         choice: AppearanceChoice(look: look.id),
       );
       addTearDown(appearance.dispose);

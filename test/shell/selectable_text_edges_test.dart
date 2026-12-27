@@ -603,6 +603,7 @@ void main() {
         final copies = Copies(tester);
         final appearance = Appearance(
           looks: [BasicLooks.neutral, BasicLooks.paper],
+          words: const WordPack(strings: {'en': {}, 'es': {}}),
           lockedMode: locked,
         );
         addTearDown(appearance.dispose);
@@ -610,7 +611,10 @@ void main() {
         await tester.pumpWidget(
           _page(
             SingleChildScrollView(
-              child: AppearanceSettings(appearance: appearance),
+              child: AppearanceSettings(
+                appearance: appearance,
+                modeNote: const Text('From this computer'),
+              ),
             ),
           ),
         );
@@ -625,6 +629,7 @@ void main() {
           words('appearance.look'),
           words('appearance.mode'),
           if (locked != null) words('appearance.locked'),
+          'From this computer',
           words('appearance.language'),
         ]);
       }, variant: _desktop);
