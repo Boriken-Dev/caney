@@ -368,4 +368,132 @@ void main() {
       expect(manager.highlightMode, FocusHighlightMode.touch);
     },
   );
+
+  group('the settings by arrows', () {
+    Widget settings(ShellReach reach) => app(
+      reach,
+      Column(
+        children: [
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                title: 'Theme',
+                control: SegmentedChoice<int>(
+                  label: 'Theme',
+                  options: const [
+                    SegmentOption(value: 1, label: 'System'),
+                    SegmentOption(value: 2, label: 'Light'),
+                    SegmentOption(value: 3, label: 'Dark'),
+                  ],
+                  selected: 1,
+                  onChanged: (_) {},
+                ),
+              ),
+              SettingsSwitch(title: 'Names', value: false, onChanged: (_) {}),
+              SettingsRow(
+                title: 'Find',
+                control: FilledButton(
+                  onPressed: () {},
+                  child: const Text('A wide button of a row'),
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(onPressed: () {}, child: const Text('Below')),
+          ),
+        ],
+      ),
+    );
+
+    String at(WidgetTester tester) {
+      final context = FocusManager.instance.primaryFocus!.context!;
+      if (context.findAncestorWidgetOfExactType<Switch>() != null) {
+        return 'the switch';
+      }
+      return tester
+          .widget<Text>(
+            find
+                .descendant(
+                  of: find.byElementPredicate((each) => each == context),
+                  matching: find.byType(Text),
+                )
+                .first,
+          )
+          .data!;
+    }
+
+    testWidgets('no row is passed by, wherever its control is', (tester) async {
+      await tester.pumpWidget(settings(const ShellReach.television()));
+      Focus.of(tester.element(find.text('System'))).requestFocus();
+      await tester.pump();
+      final way = <String>[at(tester)];
+      for (final key in [
+        for (var i = 0; i < 3; i++) LogicalKeyboardKey.arrowDown,
+        for (var i = 0; i < 3; i++) LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowLeft,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        way.add(at(tester));
+      }
+      expect(way, [
+        'System',
+        'the switch',
+        'A wide button of a row',
+        'Below',
+        'A wide button of a row',
+        'the switch',
+        'Dark',
+        'Light',
+        'the switch',
+        'Dark',
+        'Light',
+      ]);
+    });
+
+    testWidgets('a button, a switch and an option show from afar that they '
+        'have the focus', (tester) async {
+      Future<BuildContext> focus(String text) async {
+        final context = tester.element(find.text(text));
+        Focus.of(context).requestFocus();
+        await tester.pumpAndSettle();
+        return context;
+      }
+
+      for (final far in [true, false]) {
+        await tester.pumpWidget(
+          settings(far ? const ShellReach.television() : const ShellReach()),
+        );
+        for (final text in ['A wide button of a row', 'Below']) {
+          await focus(text);
+          final button = tester.widget<Material>(
+            find
+                .ancestor(of: find.text(text), matching: find.byType(Material))
+                .first,
+          );
+          expect(
+            (button.shape! as OutlinedBorder).side.width,
+            far ? 4 : isNot(4),
+            reason: '$text, from afar: $far',
+          );
+        }
+        final option = await focus('Light');
+        final onAccent = LookTokens.of(option).onAccent;
+        expect(
+          DefaultTextStyle.of(option).style.color,
+          far ? onAccent : isNot(onAccent),
+        );
+        final track = Theme.of(tester.element(find.byType(Switch)))
+            .switchTheme
+            .trackOutlineWidth;
+        expect(track?.resolve({WidgetState.focused}), far ? 4 : null);
+        expect(track?.resolve({}), null);
+      }
+    });
+  });
 }

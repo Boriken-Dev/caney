@@ -244,30 +244,42 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   bool _leave(FocusNode from, TraversalDirection direction) =>
       _atEdge(from, direction, (edge) => edge.before) ||
       isFarAway(from, direction) && scrollAround(from, direction) ||
-      (_byRange(from, direction) ?? from.focusInDirection(direction)) &&
+      (_byRow(from, direction) ?? from.focusInDirection(direction)) &&
           _landed(from, direction) ||
       scrollAround(from, direction) ||
       scrollBeside(from, direction) ||
       _atEdge(from, direction, (edge) => edge.after);
 
   /// Flutter's move, but to and from an end of a range, which to Flutter is a point at its start: up and down come to a range
-  /// where all of it lies, and leave it from there. Null where no range is concerned.
-  bool? _byRange(FocusNode from, TraversalDirection direction) {
+  /// where all of it lies, and leave it from there. And to and from an [ArrowRow], in which they come to what is nearest to being
+  /// level with [from]. Null where neither is concerned.
+  bool? _byRow(FocusNode from, TraversalDirection direction) {
     if (direction == TraversalDirection.left ||
         direction == TraversalDirection.right) {
       return null;
     }
     final own = rangeOf(from);
-    final to = nearestTo(
-      placeOf(from),
+    var to = nearestTo(
+      placeInRow(from),
       from.nearestScope!.traversalDescendants.where(
         (node) => node != from && (own == null || rangeOf(node) != own),
       ),
       direction,
+      place: placeInRow,
     );
+    final row = to == null ? null : ArrowRow.of(to);
+    if (row != null) to = _levelIn(row, to!, placeOf(from));
     final range = to == null ? null : rangeOf(to);
-    if (own == null && range == null) return null;
+    if (own == null &&
+        range == null &&
+        row == null &&
+        ArrowRow.of(from) == null) {
+      return null;
+    }
     if (to == null) return false;
+    // Else a later arrow the other way goes back to where Flutter's own last move began.
+    FocusTraversalGroup.maybeOf(from.context!)
+        ?.invalidateScopeData(from.nearestScope!);
     final up = direction == TraversalDirection.up;
     // From below the far end is come to, so that Up passes both too.
     (up && range != null ? _endsOf(to, range).last : to).requestFocus();
@@ -280,6 +292,22 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       ),
     );
     return true;
+  }
+
+  /// What is most level with [from] of all in [row] that is beside [first].
+  static FocusNode _levelIn(Element row, FocusNode first, Rect from) {
+    final at = placeOf(first);
+    double away(FocusNode node) =>
+        (placeOf(node).center.dx - from.center.dx).abs();
+    return first.nearestScope!.traversalDescendants
+        .where(
+          (node) =>
+              ArrowRow.of(node) == row &&
+              entryOf([node]) != null &&
+              placeOf(node).top < at.bottom &&
+              placeOf(node).bottom > at.top,
+        )
+        .fold(first, (best, node) => away(node) < away(best) ? node : best);
   }
 
   /// The focus of each end of [range], the one [end] is among, in order.

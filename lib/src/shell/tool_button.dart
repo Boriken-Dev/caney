@@ -66,6 +66,8 @@ class ToolButton extends StatelessWidget {
         isSelected: selected,
         onPressed: onPressed,
         style: ButtonStyle(
+          // The ring is its mark.
+          side: const WidgetStatePropertyAll(BorderSide.none),
           fixedSize: WidgetStatePropertyAll(Size.square(side)),
           minimumSize: WidgetStatePropertyAll(Size.square(side)),
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),

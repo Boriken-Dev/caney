@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../look.dart';
 import 'arrow_keys.dart';
 
 /// What a person steers a screen with.
@@ -103,13 +104,64 @@ class ShellReachScope extends StatelessWidget {
           child: DefaultTextEditingShortcuts(
             child: ArrowKeys(
               arrows: reach.steering == Steering.arrows,
-              child: child,
+              child: Theme(
+                data: reach.steering == Steering.arrows
+                    ? _ringed(context, reach.ring)
+                    : Theme.of(context),
+                child: child,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The app's theme with a ring around a button or a switch that has the focus, whose tint alone is not seen from across a room.
+ThemeData _ringed(BuildContext context, double width) {
+  final theme = Theme.of(context), look = LookTokens.of(context);
+  BorderSide? ring(Set<WidgetState> states, Color color) =>
+      width > 0 && states.contains(WidgetState.focused)
+      ? BorderSide(color: color, width: width)
+      : null;
+  ButtonStyle button(ButtonStyle? style, Color color) =>
+      (style ?? const ButtonStyle()).copyWith(
+        side: WidgetStateProperty.resolveWith(
+          (states) => ring(states, color) ?? style?.side?.resolve(states),
+        ),
+      );
+  final toggle = theme.switchTheme;
+  return theme.copyWith(
+    // On a ground that may be the accent colour itself.
+    filledButtonTheme: FilledButtonThemeData(
+      style: button(theme.filledButtonTheme.style, look.text),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: button(theme.elevatedButtonTheme.style, look.text),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: button(theme.outlinedButtonTheme.style, look.accent),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: button(theme.textButtonTheme.style, look.accent),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: button(theme.iconButtonTheme.style, look.accent),
+    ),
+    switchTheme: toggle.copyWith(
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) =>
+            ring(states, look.text)?.color ??
+            toggle.trackOutlineColor?.resolve(states),
+      ),
+      trackOutlineWidth: WidgetStateProperty.resolveWith(
+        (states) =>
+            ring(states, look.text)?.width ??
+            toggle.trackOutlineWidth?.resolve(states),
+      ),
+    ),
+  );
 }
 
 /// A remote's keys, where Flutter has others: in a browser its arrows scroll, and its OK presses nothing.

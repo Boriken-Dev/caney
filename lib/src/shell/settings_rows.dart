@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'edges.dart';
 import 'tool_button.dart';
 
 /// Rows that belong together, in a card with a line between two, under a title.
@@ -265,7 +266,7 @@ class SettingsRow extends StatelessWidget {
     if (_onTap case final onTap?) {
       row = InkWell(onTap: onTap, canRequestFocus: false, child: row);
     }
-    return enabled ? row : _off(row, 0.45);
+    return ArrowRow(child: enabled ? row : _off(row, 0.45));
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'reach.dart';
 import 'settings_rows.dart';
 import 'shell_words.dart';
 import 'shortcuts.dart';
@@ -186,18 +187,28 @@ class _RecorderState extends State<_Recorder> {
         _focus.requestFocus();
         _wait(!_waits);
       },
-      style: OutlinedButton.styleFrom(
-        foregroundColor: look.text,
-        side: BorderSide(color: _waits ? look.accent : look.border),
-        // As high as the button beside it, so that no row is higher than another.
-        minimumSize: Size(0, ToolButton.sizeOf(context)),
-        visualDensity: VisualDensity.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(look.controlRadius),
-        ),
-      ),
+      style:
+          OutlinedButton.styleFrom(
+            foregroundColor: look.text,
+            // As high as the button beside it, so that no row is higher than another.
+            minimumSize: Size(0, ToolButton.sizeOf(context)),
+            visualDensity: VisualDensity.standard,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(look.controlRadius),
+            ),
+          ).copyWith(
+            side: WidgetStateProperty.resolveWith(
+              (states) =>
+                  byArrows(context) && states.contains(WidgetState.focused)
+                  ? BorderSide(
+                      color: look.accent,
+                      width: ShellReach.of(context).ring,
+                    )
+                  : BorderSide(color: _waits ? look.accent : look.border),
+            ),
+          ),
       child: Semantics(
         liveRegion: _waits,
         label: _waits

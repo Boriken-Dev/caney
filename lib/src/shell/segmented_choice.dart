@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'menu_back.dart';
+import 'reach.dart';
 import 'shell_look.dart';
 import 'tool_button.dart' show compactnessOf;
 
@@ -111,6 +112,10 @@ class SegmentedChoice<T> extends StatelessWidget {
   Widget _segments(BuildContext context) {
     final look = ShellLook.of(context);
     final has = options.any((each) => each.value == selected);
+    // One option takes no ring of its own from Flutter: from across a room it is filled.
+    final far = byArrows(context);
+    bool focused(Set<WidgetState> states) =>
+        far && states.contains(WidgetState.focused);
     return SegmentedButton<T>(
       showSelectedIcon: false,
       emptySelectionAllowed: !has,
@@ -134,13 +139,17 @@ class SegmentedChoice<T> extends StatelessWidget {
               _style(context, chosen: states.contains(WidgetState.selected)),
         ),
         backgroundColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.selected) ? look.selected : null,
+          (states) => focused(states)
+              ? LookTokens.of(context).accent
+              : states.contains(WidgetState.selected)
+              ? look.selected
+              : null,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.selected) &&
-                  !states.contains(WidgetState.disabled)
+          (states) => focused(states)
+              ? LookTokens.of(context).onAccent
+              : states.contains(WidgetState.selected) &&
+                    !states.contains(WidgetState.disabled)
               ? look.onSelected
               : null,
         ),

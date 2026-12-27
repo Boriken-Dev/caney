@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ItemTable` and `ItemTree`: a remote's OK (`select`) and a pad's A press a row, as Enter does.
 - With `Steering.arrows` an arrow that comes to a text field, the app's own too, opens no keyboard on the screen and goes on; OK begins to type.
 - `CommandPalette`: a remote's OK runs what is chosen.
+- With `Steering.arrows` Flutter's buttons and `Switch` have the ring too, an option of a `SegmentedChoice` is filled, and up and down pass by no `SettingsRow` whose control lies aside.
 - With `Steering.arrows` the arrows leave a part of `ShellFrame` and of `ListDetail` at its edge, and come back to where it was left; the first one comes to the section's chosen row. Dividers take no focus.
 - A `ListDetail` whose detail closes beside the list gives the focus to the list, and a table or a tree keeps it when the row whose control was pressed is removed.
 - With `Steering.arrows` text with nothing in it to press is scrolled by the arrows. Up and down go past a `Slider` and a `RangeSlider`, and every arrow past a radio of a `RadioGroup`, changing nothing.

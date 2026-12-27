@@ -34,6 +34,45 @@ Rect placeOf(FocusNode node) {
       : at;
 }
 
+/// Up and down come to what is in it as if it were as wide as it is: a row with its control at the end is not passed by from
+/// above its start.
+class ArrowRow extends StatelessWidget {
+  const ArrowRow({super.key, required this.child});
+
+  final Widget child;
+
+  static Element? of(FocusNode node) {
+    final context = node.context;
+    if (context == null || !context.mounted) return null;
+    Element? row;
+    context.visitAncestorElements((element) {
+      if (element.widget is ArrowRow) row = element;
+      return row == null;
+    });
+    return row;
+  }
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// [placeOf], as wide as the [ArrowRow] it is in.
+Rect placeInRow(FocusNode node) {
+  final at = placeOf(node);
+  final box = ArrowRow.of(node)?.findRenderObject();
+  if (at.isEmpty || box is! RenderBox || !box.hasSize) return at;
+  final row = MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
+  return Rect.fromLTRB(
+    math.min(at.left, row.left),
+    at.top,
+    math.max(at.right, row.right),
+    at.bottom,
+  );
+}
+
 /// Whether no page lies over [context]: none on its navigator, nor on one around that.
 bool isInFront(BuildContext context) {
   for (
@@ -89,13 +128,14 @@ FocusNode? nearestTo(
   Iterable<FocusNode> nodes,
   TraversalDirection direction, {
   Rect? beyond,
+  Rect Function(FocusNode) place = placeOf,
 }) {
   final edge = beyond ?? from;
   FocusNode? best;
   (double, double)? least;
   for (final node in nodes) {
     if (entryOf([node]) == null) continue;
-    final at = placeOf(node), middle = at.center;
+    final at = place(node), middle = at.center;
     final (lies, away, aside) = switch (direction) {
       TraversalDirection.up => (
         middle.dy <= edge.top,

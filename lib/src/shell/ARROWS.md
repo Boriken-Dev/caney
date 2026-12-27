@@ -6,8 +6,8 @@ Everything here is with it.
 ## Keys and fields
 
 - The scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.
-- What has the focus is always marked, whatever was used last: caney's pieces by the ring, Flutter's own widgets by their theme's focused state, whose tint is weak from across a room: give the
-  app's buttons a `side` for `WidgetState.focused`. For this `FocusManager.highlightStrategy` is `alwaysTraditional` while a scope with arrows is there, and what it was before when none is: on
+- What has the focus is always marked, whatever was used last: caney's pieces by the ring, Flutter's buttons and `Switch` by one as wide, which the scope adds to the
+  theme it finds, an option of a `SegmentedChoice` by being filled with the accent colour (a `Theme` of the app's own further down, or a `side` in a button's own style, is as it says), and its other widgets by their theme's focused state. For this `FocusManager.highlightStrategy` is `alwaysTraditional` while a scope with arrows is there, and what it was before when none is: on
   Android Flutter takes a key that comes from no device (one sent by `adb`, for instance) for an on-screen keyboard's, and would mark nothing.
 - The scope answers `DirectionalFocusIntent` itself, so an app's own action for it set above the scope is not asked. With a pointer it is, as anywhere.
 - Every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter of a keyboard, begins to
