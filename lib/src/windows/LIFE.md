@@ -70,6 +70,8 @@ void main(List<String> args) => WindowsHost.run(
   - **On Linux `exitApplication(AppExitType.cancelable)` works once in the life of an app**: Flutter's engine throws at every one after a refused one. Call `quitApp`, which works always.
   - A stock runner's window has no `lastWork`. There `quitApp` asks and exits.
   - **On a phone `quitApp` answers false before anything is done**: the system ends an app there. The same on a page.
+- **A key that works in every program and a quick window are no way back**: the key may be taken by another program, and the quick window goes by itself. An app with either still needs its tray
+  icon to hide (`lib/src/anywhere_keys/AGENTS.md`, `lib/src/quick_window/AGENTS.md`). An app that starts as the person signs in: `lib/src/login_start/AGENTS.md`.
 - `AppWindows.attended` is false while no window of the app is on the screen. The system's own word would not do: Flutter's lifecycle stays `resumed` on Windows with every window hidden.
 - A click on a notice of caney's raises the main window, hidden or not.
 - A window that is hidden goes on drawing as Flutter asks it to. An app with something that moves all the time stops it while `shown` is false.

@@ -3,7 +3,7 @@ import FlutterMacOS
 
 /// caney's macOS plug-in: passkeys (`caney/passkeys`), files dropped and pasted (`caney/files`), notices (`caney/notices`),
 /// whether the person is there (`caney/presence`), the main window (`caney/window`), the icon in the menu bar (`caney/tray`), keys that work
-/// in every program (`caney/keys`), the quick window (`caney/quick`).
+/// in every program (`caney/keys`), the quick window (`caney/quick`) and the start at sign-in (`caney/login`).
 public final class CaneyPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     CaneyPasskeysPlugin.register(with: registrar)
@@ -13,6 +13,7 @@ public final class CaneyPlugin: NSObject, FlutterPlugin {
     registerTray(registrar.messenger)
     registerAnywhereKeys(registrar.messenger)
     registerQuickWindow(registrar.messenger)
+    registerLoginStart(registrar.messenger)
     let channel = FlutterMethodChannel(name: "caney/files", binaryMessenger: registrar.messenger)
     channel.setMethodCallHandler { call, result in
       guard call.method == "functions" else {
@@ -182,6 +183,25 @@ func registerQuickWindow(_ messenger: FlutterBinaryMessenger) {
     case "close":
       quick.close(window, giveBack: arguments["giveBack"] as? Bool ?? false)
       result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+/// The `caney/login` channel over [CaneyLoginStart]: `state`, `set` (on or off) and `begun`.
+func registerLoginStart(_ messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(name: "caney/login", binaryMessenger: messenger)
+  let login = CaneyLoginStart()
+  channel.setMethodCallHandler { call, result in
+    switch call.method {
+    case "state":
+      result(CaneyLoginStart.state())
+    case "set":
+      CaneyLoginStart.set(call.arguments as? Bool ?? false)
+      result(nil)
+    case "begun":
+      login.wasBegun { result($0) }
     default:
       result(FlutterMethodNotImplemented)
     }

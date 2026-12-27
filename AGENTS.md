@@ -34,6 +34,7 @@ for a program without Flutter.
 | `shell.dart` | text is selected and copied wherever caney shows it: `SelectableTextArea` for the rest, `selectableText: false` for where not | `lib/src/shell/TEXT.md` |
 | `anywhere_keys.dart` | `AnywhereKeys`: shortcuts that work while the person is in another program | `lib/src/anywhere_keys/AGENTS.md` |
 | `quick_window.dart` | `QuickWindow`: a small window over the others for a moment, with the keyboard | `lib/src/quick_window/AGENTS.md` |
+| `login_start.dart` | `LoginStart`: the app started as the person signs in | `lib/src/login_start/AGENTS.md` |
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `pickFolder`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |

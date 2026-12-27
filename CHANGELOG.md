@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Chord text has `F13` to `F24`.
 - A small window over the others for a moment (`package:caney/quick_window.dart`): `QuickWindow` takes the keyboard, goes on Escape and as it loses it, and gives it back. Never tried yet on macOS. See
   `lib/src/quick_window/AGENTS.md`.
+- The app started as the person signs in (`package:caney/login_start.dart`): `LoginStart` turns it on and off, says what the system holds, and leaves what the person turned off there;
+  `TestLoginStart` for an app's tests. Never tried yet on macOS. See `lib/src/login_start/AGENTS.md`.
 - `HandOverOffer.outcome`: what a hand-over came to, true as soon as it was taken for good.
 - An app that lives on with no window: `MainWindow.startShown` and `MainWindow.closing`, `AppWindows.main` with `hide`, `show` and `raise`, whose answer says whether the system let the window come to the
   front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. Without an icon in the tray the window is minimised and never hidden. See `lib/src/windows/LIFE.md`.

@@ -30,6 +30,8 @@
 ///
 /// A small window over the others for a moment: [QuickWindow]. See `quick_window.dart`.
 ///
+/// The app started as the person signs in: [LoginStart]. See `login_start.dart`.
+///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
 /// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
@@ -53,6 +55,7 @@ export 'command_line.dart';
 export 'input.dart';
 export 'instance_link.dart';
 export 'links.dart';
+export 'login_start.dart';
 export 'look.dart';
 export 'notify.dart';
 export 'one_app.dart';
