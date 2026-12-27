@@ -1,10 +1,28 @@
 // ShellReach: what an app says once of a television, and what caney's pieces and the app's own make of it.
 import 'package:caney/look.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/src/shell/focus_ring.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// The width of the ring around [inside], or null for none.
+double? _ringAround(WidgetTester tester, Finder inside) {
+  final accent = LookTokens.of(tester.element(inside)).accent;
+  for (final box in tester.widgetList<DecoratedBox>(
+    find.ancestor(of: inside, matching: find.byType(DecoratedBox)),
+  )) {
+    final decoration = box.decoration;
+    if (box.position != DecorationPosition.foreground ||
+        decoration is! BoxDecoration) {
+      continue;
+    }
+    final border = decoration.border;
+    if (border is Border && border.top.color == accent) return border.top.width;
+  }
+  return null;
+}
 
 void main() {
   /// An app with [reach] said where it belongs, above the Navigator, or with nothing said.
@@ -227,24 +245,7 @@ void main() {
       final inside = tester.element(find.byIcon(Icons.tv));
       Focus.of(inside).requestFocus();
       await tester.pump();
-      final accent = LookTokens.of(inside).accent;
-      for (final box in tester.widgetList<DecoratedBox>(
-        find.ancestor(
-          of: find.byIcon(Icons.tv),
-          matching: find.byType(DecoratedBox),
-        ),
-      )) {
-        final decoration = box.decoration;
-        if (box.position != DecorationPosition.foreground ||
-            decoration is! BoxDecoration) {
-          continue;
-        }
-        final border = decoration.border;
-        if (border is Border && border.top.color == accent) {
-          return border.top.width;
-        }
-      }
-      return null;
+      return _ringAround(tester, find.byIcon(Icons.tv));
     }
 
     testWidgets('is as it was with a pointer', (tester) async {
@@ -262,5 +263,109 @@ void main() {
       const far = ShellReach.television();
       expect(await ring(tester, far, FocusHighlightStrategy.alwaysTouch), 4);
     });
+
+    testWidgets('is there when the focus came before it', (tester) async {
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      Widget button({required bool ringed}) {
+        final button = TextButton(
+          focusNode: focus,
+          onPressed: () {},
+          child: const Text('Watch'),
+        );
+        return app(
+          const ShellReach.television(),
+          Center(
+            child: ringed
+                ? FocusRing(radius: BorderRadius.zero, child: button)
+                : button,
+          ),
+        );
+      }
+
+      await tester.pumpWidget(button(ringed: false));
+      focus.requestFocus();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(button(ringed: true));
+      await tester.pumpAndSettle();
+      expect(focus.hasPrimaryFocus, isTrue);
+      expect(_ringAround(tester, find.text('Watch')), 4);
+    });
+
+    testWidgets('is around an entry of a menu', (tester) async {
+      await tester.pumpWidget(
+        app(
+          const ShellReach.television(),
+          Center(
+            child: ToolMenu(
+              icon: Icons.more_vert,
+              tooltip: 'More',
+              items: () => [
+                ShellMenuItem(label: 'First', onPressed: () {}),
+                ShellMenuItem(label: 'Second', onPressed: () {}),
+              ],
+            ),
+          ),
+        ),
+      );
+      double? around(String entry) {
+        final side = switch (tester
+            .widget<Material>(
+              find
+                  .ancestor(
+                    of: find.text(entry),
+                    matching: find.byType(Material),
+                  )
+                  .first,
+            )
+            .shape) {
+          final OutlinedBorder shape => shape.side,
+          _ => BorderSide.none,
+        };
+        return side.style == BorderStyle.none ? null : side.width;
+      }
+
+      Focus.of(tester.element(find.byIcon(Icons.more_vert))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final first = around('First');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect((first, around('First')), (4, null));
+      expect(around('Second'), 4);
+    });
   });
+
+  testWidgets(
+    'Flutter\'s own widgets show the focus while any scope has arrows '
+    'alone, however the key came',
+    (tester) async {
+      final manager = FocusManager.instance;
+      final before = manager.highlightStrategy;
+      addTearDown(() => manager.highlightStrategy = before);
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+      Widget two(Steering one, Steering? other) => MaterialApp(
+        home: Column(
+          children: [
+            for (final steering in [one, ?other])
+              ShellReachScope(
+                reach: ShellReach(steering: steering),
+                child: const SizedBox(),
+              ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(two(Steering.pointer, null));
+      expect(manager.highlightMode, FocusHighlightMode.touch);
+      await tester.pumpWidget(two(Steering.arrows, Steering.arrows));
+      expect(manager.highlightMode, FocusHighlightMode.traditional);
+      await tester.pumpWidget(two(Steering.arrows, null));
+      expect(manager.highlightMode, FocusHighlightMode.traditional);
+      await tester.pumpWidget(two(Steering.pointer, null));
+      expect(manager.highlightMode, FocusHighlightMode.touch);
+    },
+  );
 }

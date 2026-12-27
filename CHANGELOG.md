@@ -375,6 +375,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With `Steering.arrows` nothing showed where the focus was in an open `ToolMenu` or `MenuArea`, in the rail as it opened to its labels, and on Flutter's own widgets when Android gave the key no
+  device. An entry has the ring, a ring notices a focus that was there before it, and Flutter's widgets always mark theirs.
 - OK, Enter and the space bar pressed the button that had the focus after the app showed something else over it or left its section. They now press nothing that is hidden: the keys begin in what is seen, and where there is nothing, the next one is for the app's own shortcuts.
 - With a menu open (`ToolMenu`, `MenuArea`, a tab's or a row's, `SegmentedChoice`'s list) the system's Back left the app or did what it does with none open; it now closes the menu. In an app started by `WindowsHost.run` none of the app's `PopScope`s is told of that Back. The app's own `Navigator.maybePop()` closes an open menu first as well; `pop()` always leaves.
 - A `TestPersonHere` made in a test's `setUp` told its events to nobody.

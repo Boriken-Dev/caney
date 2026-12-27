@@ -48,9 +48,27 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   bool get arrows => widget.arrows;
 
+  /// The states with arrows alone, and how the focus was shown before the first of them.
+  static final _shown = <ArrowKeysState>{};
+  static FocusHighlightStrategy? _before;
+
+  /// Flutter's own widgets show the focus only after a key it takes for a keyboard's. On Android one that comes from no device (a
+  /// television's remote over HDMI) is not, so where arrows are all there is they always show it.
+  void _showFocus(bool always) {
+    final manager = FocusManager.instance;
+    if (always) {
+      if (_shown.isEmpty) _before = manager.highlightStrategy;
+      _shown.add(this);
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    } else if (_shown.remove(this) && _shown.isEmpty) {
+      manager.highlightStrategy = _before!;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.arrows) _showFocus(true);
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance
       ..addListener(_moved)
@@ -60,6 +78,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(ArrowKeys oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.arrows != widget.arrows) _showFocus(widget.arrows);
     if (!oldWidget.arrows || widget.arrows || _resting == null) return;
     // Nothing else would open it: a field that has the focus is typed into where there is more than arrows.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -70,6 +89,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _showFocus(false);
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance
       ..removeListener(_moved)

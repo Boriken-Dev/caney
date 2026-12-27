@@ -183,6 +183,7 @@ void main() {
         expect(label('Runs'), findsNothing);
         await _press(tester, [toEnd, toStart]);
         expect(_where(tester), 'rail runs');
+        expect(_row(tester), 'Runs', reason: 'the ring is there as it opens');
         expect(rail(tester), 226);
         expect(label('About').hitTestable(), findsOneWidget);
         expect(tester.getRect(find.byType(_Runs)), section);

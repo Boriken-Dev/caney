@@ -502,6 +502,7 @@ class _MenuRowState extends State<MenuRow> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final look = LookTokens.of(context);
+    final far = byArrows(context);
     final small = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: look.muted);
     return MergeSemantics(
@@ -525,6 +526,15 @@ class _MenuRowState extends State<MenuRow> {
                     ),
                     shape: const WidgetStatePropertyAll(
                       RoundedRectangleBorder(),
+                    ),
+                    // The tint of what has the focus is not seen from across a room.
+                    side: WidgetStateProperty.resolveWith(
+                      (states) => far && states.contains(WidgetState.focused)
+                          ? BorderSide(
+                              color: look.accent,
+                              width: ShellReach.of(context).ring,
+                            )
+                          : null,
                     ),
                     alignment: AlignmentDirectional.centerStart,
                   ),
