@@ -31,6 +31,7 @@ This file is the index. Each part has a file of its own with every signature, de
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `pickFolder`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |
+| `window_files.dart` | `pickFiles`, `pickFolder`, `saveFile` on Windows: one dialog a window, what cancels it, a dialog that answers nothing | `lib/src/files/DIALOGS.md` |
 | `window_files.dart` | `clipboardWatch`, `readClipboard`, `writeClipboard`: every kind at once, changes, contents fetched at the paste, private marks | `lib/src/files/CLIPBOARD.md` |
 | `secret.dart` | `SecretText`, `copySecret`, `clearSecretCopy`: a secret revealed for a while, and copied for a while | `lib/src/files/SECRETS.md` |
 | `notify.dart` | `AppNotifier`, `NotifyWhenAway`, `AppNotice` | `lib/src/notify/AGENTS.md` |

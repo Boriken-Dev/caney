@@ -65,18 +65,26 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 ## Open, folder and save dialogs on Windows
 
 - **Measured on Windows** 11 (Arm64), a release build of `tool/desktop_test/app` on a desktop that is never shown, with
-  `tool/desktop_test/files.ps1 -Hidden`, which drives the dialogs by window messages: 52 cases with the runner's own window and 52 with a
-  main window made in Dart, all passed. One file and several with the filter asked for, the suggested name, the extension added, the
+  `tool/desktop_test/files.ps1 -Hidden`, which drives the dialogs by window messages: 77 cases with the runner's own window, 83 with a
+  main window made in Dart and 2 with one that its closing hides, all passed. One file and several with the filter asked for, the suggested name, the extension added, the
   question before writing over a file (no and yes), cancel and the close button, names outside ASCII, paths of about 370 characters, a
   network path (`\\localhost\C$`), a second dialog for one window refused, a dialog each for two windows answered out of order with both
   windows drawing, the asking window closed by the app and by `WM_CLOSE` (with the question about writing over open too), and the app
   ended with a dialog open (`exitApplication`, the main window closed with its own or another's dialog, `exit`): each ended with code 0.
+  An exit that was asked for and refused left the dialog open.
+- **The suggested name.** One with `%NAME%`, `<` and `>` and one of 316 characters were suggested with `_` for each and cut to 255, and saved under the
+  name the box showed. The box lets 259 characters be typed.
 - **A folder** (`pickFolder`): the dialog opens at `start`, also one written with forward slashes and one of 342 characters, and one
   that is not there opens the dialog as none does. A folder typed comes whole, with a name outside ASCII, of 342 characters and of a
   network share.
 - **A path typed in the folder dialog** is gone into at the first press of its button and chosen at the next. For a network share the
   box still held the typed path, and each further press went there again; with the box emptied the press chose the folder shown. Driven
   by window messages: not tried by hand.
+- **Its window taken away otherwise.** The second window destroyed past caney (`DestroyWindow`, as a plug-in might): its dialog was
+  cancelled, the main window's stayed and the app went on. The asking window minimised by `ShowWindow`: the dialog left the screen
+  unanswered and came back as the window was restored. A `WM_SYSCOMMAND` to minimise, posted to a window that its dialog holds disabled,
+  did nothing. A main window made in Dart hidden by `MainWindowHandle.hide`, or closed where its closing hides it: its dialog was
+  cancelled, the other window's stayed, and none was given while it was hidden.
 - **The plug-in's dialogs** (`file_selector_windows` 0.9.3+6), same app, before these: with no window of the runner's, `pickFiles` and
   `saveFile` each ended the app with `0xC0000005`. With the runner's window a second window's dialog was owned by the main window, and
   while any dialog was open no window drew and Dart answered nothing.
@@ -88,8 +96,32 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   with the `\\?\` mark.
 - **What is held.** From the 6th dialog to the 26th, threads, GDI and USER objects and handles other than to processes ended at most
   10 above where they began.
-  Each showing of the open dialog leaves 7 to 9 handles to the program's own process; .NET's `OpenFileDialog` in a PowerShell of its own, on a hidden
-  desktop, leaves 7 too. Whether that is Windows' dialog or an add-on to the shell on this computer is not known.
+  Each showing of the open dialog leaves 7 to 9 handles to the program's own process. They are not caney's: a plain C++ program that shows and cancels
+  `IFileOpenDialog` was left with 34 of them by 4 showings, after a first round of 4; .NET's `OpenFileDialog` in a PowerShell of its own, on a hidden
+  desktop, leaves 7 each time. Whether that is Windows' dialog or an add-on to the shell on this computer is not known.
+- **A dialog that answers nothing** (`files.ps1 -Stuck`: its thread is suspended, standing in for a share or an add-on to the shell that does not
+  come back). Its window closed, by the app or by `WM_CLOSE`: the app answered again after 3.2 to 3.7 seconds and opened another window, the dialog
+  stayed on the screen, and once its thread went on it answered cancelled and went.
+- **Ending the app with such a dialog.** With nothing to end the process for it, the app was still running 20 seconds after `exitApplication` or the
+  closing of its main window, with each kind of main window (6 cases of 6); so too after `exitApplication` with a main window that has an `onClosed`,
+  in a runner that makes no window. Ended by caney, it was gone with `dart:io`'s `exitCode` at `exitApplication`, at `quitApp`, and at the closing of
+  the main window with its own dialog held, another window's, or one given up as that window closed: 6.4 to 12.3 seconds later (6 of them caney's two
+  waits, as the window goes and as the engine ends), and once in 24.6. So it did with `AppTray` set up, at `exitApplication` and at `quitApp`;
+  a desktop that is never shown has no taskbar, so no icon was on one. `exit` of `dart:io` ended it in under a second.
+- **A dialog only slow to close** (its thread let go 3.8 seconds after `exitApplication` or the closing of the main window) was waited for as the
+  engine ended, and the app ended with code 0, not by force.
+- **With no window left** (a runner that makes none, `MainWindow(onClosed:)`, the second window closed with its dialog given up and then the main
+  one), `quitApp` and `exitApplication` ended it too: the engine says that it is ending through the destruction handler of its plug-in registrar,
+  whether or not a window is left. With that handler taken out, and a window that goes without caney having closed it taken as the engine ending
+  instead, `files.ps1 -Stuck` with a main window made in Dart passed 12 of 17: a second window destroyed past caney ended the app, and with no
+  window left neither call ended it within 40 seconds, nor did the closing of the main window after the second.
+- **A dialog still opening** takes longer to go than one that waits for the person: with the processor at 93 to 100%, one closed just after it was asked
+  for took 1.4 to 3.2 seconds, 2 of 9 more than 3.
+- **On a screen, x86-64** (Windows Server 2025, build 26404): with real keys a save under a typed name, the extension added, was right. There a save
+  dialog showed a text set by `WM_SETTEXT` and saved under the name it had suggested until the box around it was told (`EN_CHANGE`), which the script does.
+- **A debug build** registers no handler. Not run: a held dialog in a debug build.
+- **A busy computer is slow to take a process away.** With the processor at 100% and builds paging, 24 endings by caney took a median of 3.3 and at
+  most 10.7 seconds; the same app with the same dialog, killed from outside in turn with them, took a median of 0.15 and at most 10.6 seconds.
 - **`flutter test integration_test -d windows` with a runner that makes no window** (a throwaway app, on a desktop that is never
   shown) runs, clean-up included, and `FLUTTER_TEST` is not set in the app, so the dialogs are caney's. The engine still tells Dart of
   an implicit view, 0 by 0 and with no window: `pumpWidget` as usual builds there and `find` finds, but a `tap` changes nothing, and
@@ -97,7 +129,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   in the window it opens; `pumpWidget(View(view: thatView, child: …), wrapWithView: false)` draws in that window. Clean-up does not
   close the window: each later call of `main` adds one.
 - **Not measured:** a dialog on a screen and a person's hand on it (`files.ps1` without `-Hidden` shows them there, and sends no input),
-  x86-64 Windows, Windows 10, a hot restart with a dialog open, a share that does not answer, a screen of another scale.
+  x86-64 Windows but for that one save, Windows 10, a hot restart with a dialog open, a share that does not answer (a suspended thread stands in for one), a person's
+  clicks and keys in the app's other windows while a dialog answers nothing (Windows joins the input of a window's thread and of the thread of a
+  window it owns, so they may be held back), a screen of another scale.
 
 ## The clipboard of every kind
 

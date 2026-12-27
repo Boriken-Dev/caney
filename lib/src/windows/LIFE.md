@@ -46,6 +46,7 @@ void main(List<String> args) => WindowsHost.run(
 - **So such an app needs its own Quit, in the window too.** With `hides` no closing of a window ends it: where there is no tray, its menu is not there either. Call `quitApp` from a button
   or a menu of the window. What the system has of its own still ends it: Cmd+Q and the Dock's Quit on macOS, signing out.
 - **Hiding ends nothing**: no `CloseGuard` is asked, `lastWork` is not done, and what the window drew stays as it was. An app that must lock itself then listens to `shown`.
+  An open or save dialog of caney's over it on Windows is cancelled, though: `../files/DIALOGS.md`.
 - **`raise` looks afterwards** whether the window has the keyboard, for half a second (a second and a half on Linux where it was never on the screen), and answers that. After a click on
   the tray icon Windows allows it, and another system may. After one on a notice of caney's Windows as a rule does not: caney puts the window over the others then, without the keyboard. Without a click Windows lights the window's button in the taskbar instead, and a Wayland compositor marks it: tell the person with a
   notice where the answer is false. [token] is Wayland's activation token; one that came with a click on the tray icon is taken by itself.
@@ -53,6 +54,7 @@ void main(List<String> args) => WindowsHost.run(
 - **`lastWork` is done once, however the app is quit**: `quitApp()`, Cmd+Q, the Dock's Quit, the menu's, the closing of a main window that ends the app, `exitApplication(AppExitType.cancelable)`.
   Whichever comes first begins it, and the others join. In order: every `CloseGuard` is asked (a hidden window with a question is raised first, and is shown for it even where it cannot be
   raised), then every `AppLifecycleListener.onExitRequested`; `lastWork` runs for as long as it needs; window places are written (2 seconds at most); a copied secret is cleared (1 second); the tray icon goes, and a later start that is just being taken is told so (3 seconds at most); the app exits.
+  - A file dialog on Windows that answers nothing (`../files/DIALOGS.md`) does not keep it: the process is ended, after all of this, with windows left or none.
   - **One Quit asks each once, and a refusal by any of them holds**: nothing was done, the app goes on, and `quitApp` answers false. So it does where a question is open already. A call while one
     is under way gets its answer. An `onExitRequested` answers, and does not call `quitApp` itself: that is the same Quit, and its refusal would keep the app.
   - **What the person sees**: the windows stay as they are and take no input (the pointer, the keys, a screen reader's actions), so that nobody uses an app that is half ended, and go
