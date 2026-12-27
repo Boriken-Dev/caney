@@ -50,6 +50,10 @@ class _AppState extends State<App> {
     });
   }
 
+  KeepAwake? _awake;
+
+  void _tellAwake() => debugPrint('lab awake: ${_awake?.active.value}');
+
   void _do(String command) {
     final [name, ...rest] = command.split(':');
     final value = rest.join(':');
@@ -111,6 +115,18 @@ class _AppState extends State<App> {
         unawaited(windows(context));
       case 'copy':
         unawaited(copy(context));
+      case 'playing':
+        if (value == 'off') {
+          NowPlaying.clear();
+        } else {
+          unawaited(playing(live: value == 'live'));
+        }
+      case 'awake':
+        _awake?.release();
+        _awake?.active.removeListener(_tellAwake);
+        _awake = value == 'on' ? KeepAwake.hold(why: 'a film') : null;
+        _awake?.active.addListener(_tellAwake);
+        _tellAwake();
     }
   }
 

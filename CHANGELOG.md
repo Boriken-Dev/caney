@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `NowPlaying` (`package:caney/playback.dart`), with `PlayingInfo`, `PlayingPicture` and `PlayingKeys`: what plays, its pictures, position and keys on a browser's media session, which goes with a
-  `PictureHost`'s element to a window of the app. Off the web it is not available and does nothing.
-- `KeepAwake` (`package:caney/playback.dart`): the screen stays on while anything holds it, in a browser (by each window of the app that shows) and on Windows; on macOS and Linux it is written and
-  has not run. Not available on Android and iOS. A hold says why: an empty reason is an `ArgumentError`, and one too long for a system is cut there.
+  `PictureHost`'s element to a window of the app; and on Android's, for a headset, a television's panel and an assistant. On the desktops and iOS it is not available and does nothing.
+- `KeepAwake` (`package:caney/playback.dart`): the screen stays on while anything holds it, in a browser (by each window of the app that shows), on Windows, on macOS and on Android (by a plug-in class,
+  which the build registers by itself); on Linux it is written and has not run. Not available on iOS. A hold says why: an empty reason is an `ArgumentError`, and one too long for a system is cut there.
 - `packages/caney_core`, plain Dart that caney depends on by path: `WordPack` (words and symbols in several languages, read
   from JSON), `AppWords` (the lookup, the languages' plural rules, `{brand}` and arguments filled in in one pass),
   `AppBrand` (name and accents, `AppBrand.ofBuild` for `--dart-define-from-file`), and the names of languages from the

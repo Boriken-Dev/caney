@@ -7,6 +7,9 @@ import android.content.IntentFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -140,11 +143,19 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // The system gives a media key to the app that last played a sound: this plays none that is heard.
+    private var silence: AudioTrack? = null
+
     // `am broadcast -a dev.boriken.caneycheck.CMD --es cmd NAME` asks for one thing of the lab's. A broadcast leaves
     // the activity as it is: a second `am start` would pause and resume it.
     private val commands = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            intent.getStringExtra("cmd")?.let { channel?.invokeMethod("cmd", it) }
+            when (val command = intent.getStringExtra("cmd")) {
+                null -> {}
+                "silence:on" -> silence = Silence.started()
+                "silence:off" -> silence = silence?.let { it.release(); null }
+                else -> channel?.invokeMethod("cmd", command)
+            }
         }
     }
 
@@ -173,5 +184,28 @@ class MainActivity : FlutterActivity() {
         Log.i(TAG, "activity destroyed, finishing=$isFinishing")
         unregisterReceiver(commands)
         super.onDestroy()
+    }
+}
+
+/** A second of zeros, played again and again. */
+private object Silence {
+    fun started(): AudioTrack {
+        val frames = 48000
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder().setSampleRate(frames).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+            )
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(frames * 2)
+            .build()
+        track.write(ShortArray(frames), 0, frames)
+        track.setLoopPoints(0, frames, -1)
+        track.play()
+        return track
     }
 }

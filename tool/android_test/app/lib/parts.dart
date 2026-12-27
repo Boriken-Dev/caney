@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
@@ -288,4 +289,48 @@ void palette(BuildContext context) => unawaited(
         CommandItem(label: name, detail: 'A command', run: () {}),
     ],
   ),
+);
+
+/// Shows a film or a live channel on the system's media session, with a picture of bytes, and logs each key that comes back.
+Future<void> playing({required bool live}) async {
+  void said(String key) => debugPrint('lab playing: $key');
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawRect(
+    const Rect.fromLTWH(0, 0, 1600, 900),
+    Paint()..color = const Color(0xffcc4400),
+  );
+  final image = await recorder.endRecording().toImage(1600, 900);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  NowPlaying.show(
+    PlayingInfo(
+      title: live ? 'The evening news' : 'A film',
+      artist: live ? 'Channel 7' : '',
+      pictures: [
+        PlayingPicture.bytes(png!.buffer.asUint8List(), type: 'image/png'),
+      ],
+    ),
+    PlayingKeys(
+      play: () {
+        said('play');
+        _place(live, playing: true);
+      },
+      pause: () {
+        said('pause');
+        _place(live, playing: false);
+      },
+      stop: () => said('stop'),
+      next: () => said('next'),
+      previous: () => said('previous'),
+      skip: live ? null : (by) => said('skip ${by.inSeconds}'),
+      seek: live ? null : (to) => said('seek ${to.inSeconds}'),
+    ),
+  );
+  _place(live, playing: true);
+}
+
+void _place(bool live, {required bool playing}) => NowPlaying.position(
+  at: live ? Duration.zero : const Duration(minutes: 10),
+  length: live ? null : const Duration(hours: 2),
+  playing: playing,
 );

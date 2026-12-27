@@ -128,3 +128,37 @@ platform view over a `SurfaceView`:
 On the Google TV Streamer (OpenGL ES) and in Waydroid (Vulkan) the first drew too. Whether it is Vulkan on this device or its Android was not tried.
 
 Not tried: a video decoder, the remote's play and channel keys, a second display.
+
+## The screen kept on
+
+`KeepAwake` on the Shield (Android 11), its screen timeout at 5 minutes and its screen saver on, nothing pressed meanwhile, 2026-12-27; `cmd:awake:on` and `cmd:awake:off` of the
+same app. Whether the window holds the screen is what `dumpsys power` says (`SCREEN_BRIGHT_WAKE_LOCK 'WindowManager'`).
+
+| | What happened |
+| --- | --- |
+| `hold`, `release` | held and `active` true at once; not held at once |
+| 7 minutes after a `hold` | awake, the app in front |
+| 7 minutes after the `release` | the screen saver |
+| Home, and the app brought back | not held, `active` false; held again, `active` true |
+| Back, which ends the app | not held |
+
+The two rows of 7 minutes were seen with the window's own flag, which Android makes of the view's wish too.
+
+Not tried: a window made anew under a running app; a telephone.
+
+## What plays, and its keys
+
+`NowPlaying` on the Shield (Android 11), 2026-12-27; `cmd:playing:live`, `cmd:playing:film`, `cmd:playing:off`, and `cmd:silence:on`, a track of silence, which Android counts as a sound.
+What the system has is read with `dumpsys media_session`.
+
+| | What happened |
+| --- | --- |
+| a live channel with a picture of bytes | title, artist and picture there, no position; play, pause, next, previous, stop |
+| a film at 10 minutes | position 600000 and the keys to skip |
+| `cmd media_session dispatch` of each key, the app in front | each came to its callback once |
+| a remote's keys (`input keyevent`: pause, play, next, play/pause), the app in front | each came once. Without the session given to the window (`Activity.setMediaController`) **none** did: Flutter passes a key it did not use back to the window alone |
+| the same with the app behind (pause, play, next) | each came once |
+| any of them in an app that had played no sound | none from outside: Android gives them to the app that played last |
+| `clear` | no session |
+
+Not tried: a key that the app takes itself; the keys of a real remote, a headset, an assistant; a telephone; Android before 11.
