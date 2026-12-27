@@ -10,6 +10,7 @@ import '../windows.dart' show AppWindows;
 import 'files/secret_clearing.dart';
 import 'files/secret_copy.dart';
 import 'secret_ink.dart';
+import 'shell/focus_ring.dart';
 import 'wall_timer.dart';
 import 'windows/attention_io.dart'
     if (dart.library.js_interop) 'windows/attention_web.dart'
@@ -399,6 +400,12 @@ class _SecretTextState extends State<SecretText> {
                   Padding(
                     padding: const EdgeInsets.only(top: 6, bottom: 4),
                     child: OutlinedButton(
+                      style: ButtonStyle(
+                        side: ringSide(
+                          context,
+                          themed: Theme.of(context).outlinedButtonTheme.style,
+                        ),
+                      ),
                       onPressed: _clear,
                       child: Text(words.secretClear),
                     ),

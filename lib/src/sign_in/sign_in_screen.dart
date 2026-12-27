@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../secret_field.dart';
+import '../shell/focus_ring.dart';
 import 'background.dart';
 import 'chrome.dart';
 import 'countdown.dart';
@@ -455,12 +456,18 @@ class _SignInScreenState extends State<SignInScreen> {
                                 child: TextButton(
                                   key: const ValueKey('sign-in-notice-action'),
                                   onPressed: action.onPressed,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: foreground,
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(48, 36),
-                                    alignment: Alignment.centerLeft,
-                                  ),
+                                  style:
+                                      TextButton.styleFrom(
+                                        foregroundColor: foreground,
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: const Size(48, 36),
+                                        alignment: Alignment.centerLeft,
+                                      ).copyWith(
+                                        side: ringSide(
+                                          context,
+                                          themed: theme.textButtonTheme.style,
+                                        ),
+                                      ),
                                   child: Text(action.label),
                                 ),
                               ),
@@ -603,6 +610,13 @@ class _SignInScreenState extends State<SignInScreen> {
     pressed(
       FilledButton(
         key: const ValueKey('sign-in-submit'),
+        style: ButtonStyle(
+          side: ringSide(
+            context,
+            themed: theme.filledButtonTheme.style,
+            filled: true,
+          ),
+        ),
         onPressed: _busy || _done || _waitLeft > 0 || unavailable || !_filled
             ? null
             : _submit,
@@ -627,6 +641,9 @@ class _SignInScreenState extends State<SignInScreen> {
       pressed(
         TextButton(
           key: const ValueKey('sign-in-start-again'),
+          style: ButtonStyle(
+            side: ringSide(context, themed: theme.textButtonTheme.style),
+          ),
           onPressed: _busy || _done ? null : _startAgain,
           child: Text(strings.startAgain),
         ),
@@ -667,6 +684,12 @@ class _SignInScreenState extends State<SignInScreen> {
           suffixIcon: toggle
               ? IconButton(
                   key: const ValueKey('sign-in-show-password'),
+                  style: ButtonStyle(
+                    side: ringSide(
+                      context,
+                      themed: Theme.of(context).iconButtonTheme.style,
+                    ),
+                  ),
                   tooltip: _reveal
                       ? strings.hidePassword
                       : strings.showPassword,
@@ -714,27 +737,30 @@ class _Tab extends StatelessWidget {
       enabled: enabled,
       label: label,
       onTap: enabled ? onTap : null,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(8),
-        // The node above says the tap and the words; the ink's focus joins that node.
-        excludeFromSemantics: true,
-        child: ExcludeSemantics(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: selected ? scheme.primary : Colors.transparent,
-                  width: 2,
+      child: FocusRing(
+        radius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(8),
+          // The node above says the tap and the words; the ink's focus joins that node.
+          excludeFromSemantics: true,
+          child: ExcludeSemantics(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: selected ? scheme.primary : Colors.transparent,
+                    width: 2,
+                  ),
                 ),
               ),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
               ),
             ),
           ),

@@ -3,6 +3,7 @@ import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
 import 'package:caney/src/shell/focus_ring.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -259,9 +260,30 @@ void main() {
       );
     });
 
-    testWidgets('is always drawn, and wider, for a remote', (tester) async {
+    testWidgets('waits on a touched screen for the first key of a remote, is '
+        'wider, and goes at a touch', (tester) async {
       const far = ShellReach.television();
-      expect(await ring(tester, far, FocusHighlightStrategy.alwaysTouch), 4);
+      expect(await ring(tester, far, FocusHighlightStrategy.alwaysTouch), null);
+      Future<double?> after(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        return _ringAround(tester, find.byIcon(Icons.tv));
+      }
+
+      // The one button: the key moves nothing, and it is the ring that changes.
+      expect(await after(LogicalKeyboardKey.arrowDown), 4);
+      await tester.tapAt(const Offset(10, 500));
+      await tester.pumpAndSettle();
+      expect(_ringAround(tester, find.byIcon(Icons.tv)), null);
+      expect(await after(LogicalKeyboardKey.select), 4);
+      // A mouse is no touch.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(10, 500));
+      addTearDown(mouse.removePointer);
+      await mouse.down(const Offset(10, 500));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(_ringAround(tester, find.byIcon(Icons.tv)), 4);
     });
 
     testWidgets('is there when the focus came before it', (tester) async {
@@ -285,6 +307,7 @@ void main() {
 
       await tester.pumpWidget(button(ringed: false));
       focus.requestFocus();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       await tester.pumpWidget(button(ringed: true));
       await tester.pumpAndSettle();
@@ -340,8 +363,8 @@ void main() {
   });
 
   testWidgets(
-    'Flutter\'s own widgets show the focus while any scope has arrows '
-    'alone, however the key came',
+    'Flutter\'s own widgets show the focus after a key while any scope has '
+    'arrows alone, however the key came, until a touch',
     (tester) async {
       final manager = FocusManager.instance;
       final before = manager.highlightStrategy;
@@ -361,11 +384,31 @@ void main() {
       await tester.pumpWidget(two(Steering.pointer, null));
       expect(manager.highlightMode, FocusHighlightMode.touch);
       await tester.pumpWidget(two(Steering.arrows, Steering.arrows));
-      expect(manager.highlightMode, FocusHighlightMode.traditional);
+      expect(manager.highlightMode, FocusHighlightMode.touch);
+      // A letter is Flutter's to judge.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      expect(manager.highlightMode, FocusHighlightMode.touch);
+      for (final key in [
+        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.gameButtonA,
+        LogicalKeyboardKey.tab,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        expect(manager.highlightMode, FocusHighlightMode.traditional);
+        await tester.tapAt(const Offset(10, 500));
+        await tester.pump();
+        expect(manager.highlightMode, FocusHighlightMode.touch);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pumpWidget(two(Steering.arrows, null));
       expect(manager.highlightMode, FocusHighlightMode.traditional);
       await tester.pumpWidget(two(Steering.pointer, null));
       expect(manager.highlightMode, FocusHighlightMode.touch);
+      // With no such scope a key lights nothing here.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(manager.highlightStrategy, FocusHighlightStrategy.alwaysTouch);
     },
   );
 
@@ -400,10 +443,16 @@ void main() {
     ]) {
       await tester.pumpWidget(screen(steering));
       expect(tester.takeException(), isNull, reason: '$steering');
+      if (steering == Steering.arrows) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+      }
+      expect(tester.takeException(), isNull, reason: '$steering');
       expect(manager.highlightMode, mode, reason: '$steering');
     }
     // One goes as another comes, in one frame.
     await tester.pumpWidget(screen(Steering.arrows));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpWidget(
       KeyedSubtree(key: UniqueKey(), child: screen(Steering.arrows)),
     );
@@ -512,6 +561,8 @@ void main() {
         await tester.pumpWidget(
           settings(far ? const ShellReach.television() : const ShellReach()),
         );
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pumpAndSettle();
         for (final text in ['A wide button of a row', 'Below']) {
           await focus(text);
           final button = tester.widget<Material>(
@@ -526,10 +577,10 @@ void main() {
           );
         }
         final option = await focus('Light');
-        final onAccent = LookTokens.of(option).onAccent;
+        // Filled for whoever uses keys, with a pointer too.
         expect(
           DefaultTextStyle.of(option).style.color,
-          far ? onAccent : isNot(onAccent),
+          LookTokens.of(option).onAccent,
         );
         final track = Theme.of(tester.element(find.byType(Switch)))
             .switchTheme
@@ -575,6 +626,8 @@ void main() {
     );
 
     Future<BorderSide> ringOn(WidgetTester tester, String text) async {
+      // A remote's key lights the focus.
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
       Focus.of(tester.element(find.text(text))).requestFocus();
       await tester.pumpAndSettle();
       return (of(tester, text).shape! as OutlinedBorder).side;

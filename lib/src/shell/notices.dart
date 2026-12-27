@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'focus_ring.dart';
 import 'line_end.dart';
 import 'selectable_text_area.dart';
 import 'shell_words.dart';
@@ -424,6 +425,14 @@ class _NoticeViewState extends State<NoticeView> {
                             : _in(
                                 2,
                                 TextButton(
+                                  style: ButtonStyle(
+                                    side: ringSide(
+                                      context,
+                                      themed: Theme.of(context)
+                                          .textButtonTheme
+                                          .style,
+                                    ),
+                                  ),
                                   onPressed: () {
                                     action.onPressed();
                                     if (identical(
@@ -442,6 +451,12 @@ class _NoticeViewState extends State<NoticeView> {
                         close: _in(
                           3,
                           IconButton(
+                            style: ButtonStyle(
+                              side: ringSide(
+                                context,
+                                themed: Theme.of(context).iconButtonTheme.style,
+                              ),
+                            ),
                             icon: Icon(
                               Icons.close,
                               size: 18,

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,32 +49,63 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   bool get arrows => widget.arrows;
 
-  /// The states with arrows alone, and how the focus was shown before them: null until it is shown always.
+  /// The states with arrows alone, and how the focus was shown before a key of theirs: null while none lit it.
   static final _shown = <ArrowKeysState>{};
   static FocusHighlightStrategy? _before;
-  static bool _telling = false;
 
   /// Flutter's own widgets show the focus only after a key it takes for a keyboard's. On Android one that comes from no device (a
-  /// television's remote over HDMI) is not, so where arrows are all there is they always show it.
-  void _showFocus(bool always) {
-    if (!(always ? _shown.add(this) : _shown.remove(this)) || _telling) return;
+  /// television's remote over HDMI) is not, so where arrows are all there is its keys light the focus here, until a touch.
+  void _showFocus(bool arrows) {
+    final had = _shown.isNotEmpty;
+    arrows ? _shown.add(this) : _shown.remove(this);
+    if (had == _shown.isNotEmpty) return;
+    final keys = HardwareKeyboard.instance;
+    final pointers = GestureBinding.instance.pointerRouter;
+    if (!had) {
+      keys.addHandler(_lights);
+      pointers.addGlobalRoute(_touched);
+      return;
+    }
+    keys.removeHandler(_lights);
+    pointers.removeGlobalRoute(_touched);
     // Each button on the screen hears it and calls setState, which it may not while this one is being built or taken away.
-    _telling = true;
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
-        _telling = false;
-        final manager = FocusManager.instance;
-        final before = _before;
-        if (_shown.isNotEmpty == (before != null)) return;
-        if (before == null) {
-          _before = manager.highlightStrategy;
-          manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
-        } else {
-          _before = null;
-          manager.highlightStrategy = before;
-        }
+        if (_shown.isEmpty) _putOut();
       })
       ..ensureVisualUpdate();
+  }
+
+  static bool _lights(KeyEvent event) {
+    final key = event.logicalKey;
+    if (_before == null &&
+        event is KeyDownEvent &&
+        (_directionOf(key) != null ||
+            isOk(key) ||
+            key == LogicalKeyboardKey.tab)) {
+      final manager = FocusManager.instance;
+      _before = manager.highlightStrategy;
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    }
+    return false;
+  }
+
+  static void _touched(PointerEvent event) {
+    if (event is PointerDownEvent &&
+        const {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.invertedStylus,
+        }.contains(event.kind)) {
+      _putOut();
+    }
+  }
+
+  static void _putOut() {
+    if (_before case final before?) {
+      _before = null;
+      FocusManager.instance.highlightStrategy = before;
+    }
   }
 
   @override

@@ -20,7 +20,7 @@ export 'src/shell/layout.dart' hide PanelsHeldBack;
 export 'src/shell/list_detail.dart';
 export 'src/shell/notices.dart';
 export 'src/shell/panels.dart';
-export 'src/shell/reach.dart' hide marksFocus;
+export 'src/shell/reach.dart' hide keysInUse, marksFocus;
 export 'src/shell/routes.dart';
 export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';

@@ -294,6 +294,12 @@ class _Looks extends StatelessWidget {
       builder: (context, menu, _) => Align(
         alignment: AlignmentDirectional.centerStart,
         child: OutlinedButton(
+          style: ButtonStyle(
+            side: ringSide(
+              context,
+              themed: Theme.of(context).outlinedButtonTheme.style,
+            ),
+          ),
           onPressed: appearance.lockedLook == null
               ? () => menu.isOpen ? menu.close() : menu.open()
               : null,

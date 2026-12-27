@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../shell/focus_ring.dart';
 import '../shell/selectable_text_area.dart';
 import 'background.dart';
 import 'model.dart';
@@ -307,6 +308,13 @@ class SignInMessagePanel extends StatelessWidget {
             const SizedBox(height: 16),
             FilledButton(
               key: const ValueKey('sign-in-retry'),
+              style: ButtonStyle(
+                side: ringSide(
+                  context,
+                  themed: Theme.of(context).filledButtonTheme.style,
+                  filled: true,
+                ),
+              ),
               autofocus: true,
               onPressed: retry,
               child: Text(strings.retry),

@@ -494,6 +494,9 @@ class MenuRow extends StatefulWidget {
 class _MenuRowState extends State<MenuRow> {
   final _node = FocusNode(debugLabel: 'menu entry');
 
+  /// The pointer is on it: the focus it took for that is no key's.
+  bool _under = false;
+
   @override
   void initState() {
     super.initState();
@@ -514,6 +517,7 @@ class _MenuRowState extends State<MenuRow> {
     final item = widget.item;
     final look = LookTokens.of(context);
     final far = byArrows(context);
+    marksFocus(context);
     final small = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: look.muted);
     return MergeSemantics(
@@ -522,8 +526,10 @@ class _MenuRowState extends State<MenuRow> {
         child: MouseRegion(
           // Not the button's onHover, which a scroll under a still pointer calls too.
           onHover: (_) {
+            _under = true;
             if (!_node.hasPrimaryFocus) _node.requestFocus();
           },
+          onExit: (_) => _under = false,
           child: TextButton(
             focusNode: _node,
             style: widget.style
@@ -540,7 +546,10 @@ class _MenuRowState extends State<MenuRow> {
                     ),
                     // The tint of what has the focus is not seen from across a room.
                     side: WidgetStateProperty.resolveWith(
-                      (states) => far && states.contains(WidgetState.focused)
+                      (states) =>
+                          states.contains(WidgetState.focused) &&
+                              keysInUse &&
+                              (far || !_under)
                           ? BorderSide(
                               color: look.focus,
                               width: ShellReach.of(context).ring,

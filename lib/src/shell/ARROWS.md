@@ -6,9 +6,11 @@ Everything here is with it.
 ## Keys and fields
 
 - The scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.
-- What has the focus is always marked, whatever was used last: caney's pieces by the ring, Flutter's buttons and `Switch` by one as wide, which the scope adds to the
-  theme it finds, an option of a `SegmentedChoice` by being filled with the look's `focus` colour (the accent where the look gives none, as is every ring here) (a `Theme` of the app's own further down, or a `side` in a button's own style, is as it says), and its other widgets by their theme's focused state. For this `FocusManager.highlightStrategy` is `alwaysTraditional` while a scope with arrows is there, and what it was before when none is: on
-  Android Flutter takes a key that comes from no device (one sent by `adb`, for instance) for an on-screen keyboard's, and would mark nothing.
+- What has the focus is marked from the first arrow, OK or Tab until a touch: caney's pieces by the ring, Flutter's buttons and `Switch` by one as wide, which the scope adds to the
+  theme it finds, an option of a `SegmentedChoice` by being filled with the look's `focus` colour (the accent where the look gives none, as is every ring here) (a `Theme` of the app's own further down, or a `side` in a button's own style, is as it says), and its other widgets by their theme's focused state. On a screen that is touched nothing is marked before that first key, as Flutter's own highlight mode has it, and nothing again after the next touch;
+  where Flutter starts as for keys (a computer with a mouse) the marks are there from the start. For this, while a scope with arrows is there, such a key sets `FocusManager.highlightStrategy` to
+  `alwaysTraditional`, and a touch or a stylus, or the last scope's going, sets it back: on Android Flutter takes a key that comes from no device (one sent by `adb`, for instance) for an on-screen
+  keyboard's, and would mark nothing.
 - The scope answers `DirectionalFocusIntent` itself, so an app's own action for it set above the scope is not asked. With a pointer it is, as anywhere.
 - Every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter of a keyboard, begins to
   type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is closed the field is as it was.

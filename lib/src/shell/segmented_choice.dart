@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'enters_chosen.dart';
+import 'focus_ring.dart';
 import 'menu_back.dart';
 import 'reach.dart';
 import 'shell_look.dart';
@@ -123,10 +124,10 @@ class SegmentedChoice<T> extends StatelessWidget {
   Widget _segments(BuildContext context) {
     final look = ShellLook.of(context);
     final has = options.any((each) => each.value == selected);
-    // One option takes no ring of its own from Flutter: from across a room it is filled.
-    final far = byArrows(context);
+    // One option takes no ring of its own from Flutter: the one with the focus is filled.
+    marksFocus(context);
     bool focused(Set<WidgetState> states) =>
-        far && states.contains(WidgetState.focused);
+        states.contains(WidgetState.focused) && keysInUse;
     final segments = SegmentedButton<T>(
       showSelectedIcon: false,
       emptySelectionAllowed: !has,
@@ -206,13 +207,19 @@ class SegmentedChoice<T> extends StatelessWidget {
           ),
       ],
       builder: (context, menu, _) => OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          visualDensity: _density(context),
-          tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
-          padding: const EdgeInsets.symmetric(horizontal: _padding),
-          textStyle: _style(context, chosen: true),
-          foregroundColor: LookTokens.of(context).text,
-        ),
+        style:
+            OutlinedButton.styleFrom(
+              visualDensity: _density(context),
+              tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
+              padding: const EdgeInsets.symmetric(horizontal: _padding),
+              textStyle: _style(context, chosen: true),
+              foregroundColor: LookTokens.of(context).text,
+            ).copyWith(
+              side: ringSide(
+                context,
+                themed: Theme.of(context).outlinedButtonTheme.style,
+              ),
+            ),
         onPressed: onChanged == null
             ? null
             : () => menu.isOpen ? menu.close() : menu.open(),

@@ -236,6 +236,7 @@ class _RecorderState extends State<_Recorder> {
   Widget build(BuildContext context) {
     final words = ShellWords.of(context);
     final look = LookTokens.of(context);
+    marksFocus(context);
     return OutlinedButton(
       focusNode: _focus,
       onFocusChange: (focused) {
@@ -258,8 +259,7 @@ class _RecorderState extends State<_Recorder> {
             ),
           ).copyWith(
             side: WidgetStateProperty.resolveWith(
-              (states) =>
-                  byArrows(context) && states.contains(WidgetState.focused)
+              (states) => states.contains(WidgetState.focused) && keysInUse
                   ? BorderSide(
                       color: look.focus,
                       width: ShellReach.of(context).ring,

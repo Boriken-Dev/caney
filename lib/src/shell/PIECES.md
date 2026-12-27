@@ -2,6 +2,9 @@
 
 The look, the words, the sections, the layout and the frame are in `AGENTS.md` beside this file.
 
+Every control of these pieces shows the focus while keys are in use, with a pointer too: a ring in `LookTokens.focus`, `ShellReach.ring` wide, or a fill ("A screen across the room" there). A button
+whose theme already draws another side when focused keeps that one.
+
 ### Tabs, tool buttons and their menus
 
 ```dart
@@ -167,6 +170,7 @@ class CommandLine extends StatefulWidget { const CommandLine(String command, {Te
   label and a menu of the same options. Where the width has no limit (in a `Row`, not `Expanded`) it is always segments. It has no intrinsic size: in an `IntrinsicWidth` give it a width.
 - `onChanged` is not told the value already chosen. A `selected` that no option has, or null, leaves none chosen, and the menu's button then says `label`. An option that is not `enabled`
   keeps its place; its `tooltip` can say why. `compact` is lower, for a row of tools: 28 for a pointer, 32 for a finger. The chosen one is on `ShellLook.selected`, in bold.
+  While keys are in use the option with the focus is filled with the look's `focus` colour. Tab or an arrow that comes into the choice from outside lands on the chosen option.
 - `CommandLine` is in `package:caney/command_line.dart` (also in `caney.dart`), not in `shell.dart`: it needs `copyText`, and the shell alone brings no file or link plug-in. It shows the command whole, left to right in every language: it wraps between its words, so a flag is in two only when it is longer than a line, and one with line breaks of its own keeps them. It can be selected, is one text to a screen reader, and has a button that copies it by `copyText`: a check mark and "Copied" for 2 seconds, or
   under the line `ShellWords.copyRefused`, which stays until a press that copies. It needs no `ShellNotices`. The `monospace` family is the platform's; in a browser give a font of the app's own
   in `style`.

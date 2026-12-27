@@ -1,14 +1,52 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'reach.dart';
 
+/// For the `side` of a button of caney's: a ring in [LookTokens.focus], [ShellReach.ring] wide, while it has the focus
+/// and keys are in use. Null, which leaves the side to [themed], at rest and where that theme marks the focus itself.
+/// A [filled] button has the ring apart from it, so that it is not lost against the fill.
+WidgetStateProperty<BorderSide?> ringSide(
+  BuildContext context, {
+  ButtonStyle? themed,
+  bool filled = false,
+}) {
+  final look = LookTokens.of(context), width = ShellReach.of(context).ring;
+  // On a ground that may be the accent itself, that of text.
+  final color = filled && look.focus == look.accent ? look.text : look.focus;
+  return WidgetStateProperty.resolveWith((states) {
+    if (width == 0 || !states.contains(WidgetState.focused) || !keysInUse) {
+      return null;
+    }
+    final own = themed?.side;
+    if (own != null &&
+        own.resolve(states) !=
+            own.resolve({...states}..remove(WidgetState.focused))) {
+      return null;
+    }
+    return BorderSide(
+      color: color,
+      width: width,
+      strokeAlign: filled ? 3 : BorderSide.strokeAlignInside,
+    );
+  });
+}
+
 /// A ring in [LookTokens.focus], [ShellReach.ring] wide, around [child] while it, or anything in it, has the
 /// keyboard focus and the person is using a keyboard or a remote.
 class FocusRing extends StatefulWidget {
-  const FocusRing({super.key, required this.radius, required this.child});
+  const FocusRing({
+    super.key,
+    required this.radius,
+    this.fromKeys = false,
+    required this.child,
+  });
 
   final BorderRadius radius;
+
+  /// Only for a focus that a key brought: around what takes the focus at a press too, as text that is selected does.
+  final bool fromKeys;
   final Widget child;
 
   @override
@@ -23,6 +61,9 @@ class _FocusRingState extends State<FocusRing> {
     skipTraversal: true,
   );
   bool _focused = false;
+
+  /// A key was down as the focus came.
+  bool _keyed = false;
 
   @override
   void initState() {
@@ -40,12 +81,17 @@ class _FocusRingState extends State<FocusRing> {
   }
 
   void _follow(bool focused) {
-    if (focused != _focused) setState(() => _focused = focused);
+    if (focused == _focused) return;
+    setState(() {
+      _focused = focused;
+      _keyed = HardwareKeyboard.instance.logicalKeysPressed.isNotEmpty;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final ring = _focused && marksFocus(context);
+    final ring =
+        _focused && marksFocus(context) && (_keyed || !widget.fromKeys);
     return Focus(
       focusNode: _node,
       // The focusable node inside reports its own.

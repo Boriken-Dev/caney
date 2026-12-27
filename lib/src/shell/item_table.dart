@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../text_marks.dart';
+import 'focus_ring.dart';
 import 'id_rows.dart';
 import 'line_end.dart';
 import 'reach.dart';
@@ -359,17 +360,20 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     required String semanticLabel,
     required ValueChanged<bool?>? onChanged,
     bool tristate = false,
-  }) => Checkbox(
-    tristate: tristate,
-    value: value,
-    semanticLabel: semanticLabel,
-    onChanged: onChanged,
-    visualDensity: _checkSide < 48
-        ? VisualDensity.compact
-        : VisualDensity.standard,
-    materialTapTargetSize: _checkSide < 48
-        ? MaterialTapTargetSize.shrinkWrap
-        : MaterialTapTargetSize.padded,
+  }) => FocusRing(
+    radius: BorderRadius.circular(LookTokens.of(context).controlRadius),
+    child: Checkbox(
+      tristate: tristate,
+      value: value,
+      semanticLabel: semanticLabel,
+      onChanged: onChanged,
+      visualDensity: _checkSide < 48
+          ? VisualDensity.compact
+          : VisualDensity.standard,
+      materialTapTargetSize: _checkSide < 48
+          ? MaterialTapTargetSize.shrinkWrap
+          : MaterialTapTargetSize.padded,
+    ),
   );
 
   Widget _checkAll(BuildContext context) {
@@ -467,11 +471,14 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       excludeSemantics: true,
       onTap: asks ? () => widget.onSort!(column.id) : null,
       child: asks
-          ? Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: () => widget.onSort!(column.id),
-                child: content,
+          ? FocusRing(
+              radius: BorderRadius.circular(look.controlRadius),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: () => widget.onSort!(column.id),
+                  child: content,
+                ),
               ),
             )
           : content,

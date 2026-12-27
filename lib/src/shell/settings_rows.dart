@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'edges.dart';
+import 'reach.dart';
 import 'selectable_text_area.dart';
 import 'tool_button.dart';
 
@@ -300,6 +301,27 @@ class SettingsSwitch extends StatelessWidget {
 
   final bool indented;
 
+  /// The outline of the switch while it has the focus and keys are in use.
+  Widget _switch(BuildContext context) {
+    final look = LookTokens.of(context), width = ShellReach.of(context).ring;
+    // On a ground that may be the accent itself, that of text.
+    final color = look.focus == look.accent ? look.text : look.focus;
+    bool ringed(Set<WidgetState> states) =>
+        width > 0 && states.contains(WidgetState.focused) && keysInUse;
+    return Switch(
+      value: value,
+      onChanged: onChanged,
+      // The whole row takes the press, so the switch needs no room around it for a finger.
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => ringed(states) ? color : null,
+      ),
+      trackOutlineWidth: WidgetStateProperty.resolveWith(
+        (states) => ringed(states) ? width : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => SettingsRow._switch(
     title: title,
@@ -309,11 +331,6 @@ class SettingsSwitch extends StatelessWidget {
     indented: indented,
     enabled: onChanged != null,
     onTap: onChanged == null ? null : () => onChanged!(!value),
-    // The whole row takes the press, so the switch needs no room around it for a finger.
-    control: Switch(
-      value: value,
-      onChanged: onChanged,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    ),
+    control: Builder(builder: _switch),
   );
 }
