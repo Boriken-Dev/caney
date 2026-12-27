@@ -81,7 +81,7 @@ void main(List<String> args) => WindowsHost.run(
 | | |
 | --- | --- |
 | Windows | Every closing of the main window does what `closing` or `onClosed` says, also where it is the only window of the process: Flutter's engine makes that one a request to end the app, and caney takes it first. A plug-in of the runner's hears no `WM_CLOSE` of that window |
-| Linux | Run in sway, over Wayland and X11. sway has no minimised windows: the window just stays there. A window of X11 comes back where it was, one of Wayland where the compositor puts it |
+| Linux | Run in sway, over Wayland and X11. **On Wayland the process may be ended by a signal after all is done and saved** (seen with Mesa's software drawing, 1 end of 40): Flutter goes on drawing while the process ends. sway has no minimised windows: the window just stays there. A window of X11 comes back where it was, one of Wayland where the compositor puts it |
 | macOS | Run on macOS 15.7, everything here but a second display and a Mac that sleeps. A window that starts hidden was at no time to be seen. A SIGTERM ends the app at once, with nothing asked and no `lastWork`: a log out does not send it. A press on the Dock's icon shows a hidden window: the app's delegate says so (`applicationShouldHandleReopen` in `tool/new_app/AppDelegate.swift`, which `caney runner` puts there); a delegate of your own needs the same method |
 
 What was run where: `tool/desktop_test/MEASURED.md`, "An app that lives on with no window".

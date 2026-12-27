@@ -325,6 +325,45 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **macOS 15.7.7** (as above): a second start with `one "two words"` ended with exit code 7, its words arrived whole and the first's window came back in front. Started through `sudo` without `TMPDIR` it was `OneAppUnguarded` ("The folder for
   running programs is not there, or others may open it."), with it right. Not tried: an app's sandbox, starts at once, one that hangs.
 
+## Keys that work in every program
+
+- **Windows 11, Arm64**: `test/anywhere_keys_windows_test.dart` and `anywhere.ps1` (a release build, on a desktop that is never shown). `RegisterHotKey` gives Ctrl+Alt+Shift+F24, which no keyboard here has, and refuses it to a second one meanwhile: `taken`; it is
+  free again once it is let go. The press was a `WM_HOTKEY` put into the queue of the thread, **never a key**: that holding it is one press, and that the app may then come to the front, is Windows' own word (`MOD_NOREPEAT`, the documentation of `SetForegroundWindow`).
+  An app that ends at once (`AppExitType.required`) with its keys still its own ends with exit code 0.
+- **Windows, x86-64**: the app was built and started, over ssh, where the session has no desktop and Windows gives no keys (error 1459): **no key was ever had there**. That such a refusal is `notHere` and not `taken`
+  is in `test/anywhere_keys_windows_test.dart` over a stand-in.
+- **Linux, X11** (Fedora 44, Arm64, Xwayland 24.1 in a headless sway 1.11, release build, told that its session is of X11), `tray_linux.py --only anywhere`, 3 runs, none failed: Ctrl+Alt+K of a virtual keyboard, held for 1.5 seconds, is heard once, twice each with no
+  lock, Caps Lock, Num Lock and both, while a key held in a text there repeats; a second program is told `taken`. The keys were pressed while a window of X11 had the keyboard. Not tried: a real session of X11, another layout.
+  - `test/anywhere_keys_x11_test.dart` there on an X server of its own (`--tests`), with keys pressed by XTEST: what is typed while the chord is held goes to the program in front and not to this one, two chords after another, and the keys are free
+    as the app stops, as a hot restart ends the isolate that hears, and as the isolate that asked ends.
+    Typed while the chord was held for 1.5 seconds, and so repeating, one or both letters were lost in 5 of 69 holds: X gives the app the whole keyboard at each repeat until it answers.
+    With the keyboard kept until the letter is let go, none of the letters typed meanwhile arrived. With Ctrl and Alt let go first the letter alone repeats, and typed itself into the program in front until the app took it with fewer modifiers as well.
+- **Linux, Wayland**: sway has no GlobalShortcuts portal, and the app says `notHere`. The portal itself is a stand-in on a bus of its own in `test/anywhere_keys_linux_test.dart`: **no real one was asked**, neither KDE's nor GNOME's.
+- **macOS**: compiled for release in an earlier state (arm64 and x86-64); as it is now never compiled, and never run. `test/anywhere_keys_macos_test.dart` is over a stand-in for the plug-in.
+
+## The quick window
+
+- **Windows 11, Arm64**, `anywhere.ps1` as above: 6 runs, none failed. The press opens it three times and the same press raises it where it has no keyboard: with no title and no border, over the others, in no list of windows, in the middle and a fifth down on the display the pointer is on, within a pixel, drawn to its edges, and never
+  on the screen of the person. It grows downwards, its contents are new each time, and closed it is off the desktop. The app was told that nobody has the computer locked.
+  Another window of the app takes over from it: `WM_ACTIVATE` tells the quick window so while Windows still names it the active one, and no more after the message, which is why it is judged a second time. Beside the stock runner's window
+  the app has the same windows after a quick window as before the first. **That the runner's window then asks its `CloseGuard` was read in Flutter's engine and not seen**: on that desktop Windows has windows of its own in the app, also with no quick
+  window, and the engine asks the last window of a process only.
+  That desktop has no keyboard to give, so **that the window takes it, goes as it loses it, goes on Escape and gives it back was not seen on Windows**; the rules are in `test/quick_window_test.dart`.
+- **Linux** (as above), `tray_linux.py --only anywhere`, 3 runs over Wayland and X11, none failed, 75 checks each. It opens with the focus, floating, 640 by 60, and drawn; what is typed goes into it, and it is empty the next time; it grows; Escape closes it, and the window before has
+  the focus; it goes as another window gets it; it opens and closes with the app's main window hidden, and the app goes on. On X11 a second press of the keys closes it, and it stays closed.
+  - Its place: sway puts it into the middle of the screen, over X11 too, whatever it asks for. On an X server with no window manager (Xwayland, 1000 by 700) it is in the middle and a fifth down, within a pixel, and grows downwards. Not tried: a window manager of X11, two displays, a
+    scale, GNOME and KDE.
+  - **The process may be ended by a signal after `main` returned** (Wayland, Mesa's software drawing; exit code -6 or -11), with all work done: Flutter's raster thread goes on drawing (`eglSwapBuffers`) while `exit` takes the libraries down. After a quick window was
+    used it was 19 of 53 ends while its hidden window was still there, and 3 of 67 since it goes before the app ends; with no quick window 1 of 24, and with a plain second window 1 of 60.
+  - Opened as the app starts, before the app's main window had come, it often lost the keyboard to that window and went, and `open` answered `behind`.
+- **macOS**: compiled for release (arm64 and x86-64), never run.
+
+## The start at sign-in
+
+- **Windows 11, Arm64**: `test/login_start_windows_test.dart` and `anywhere.ps1`, in registry keys of their own that no sign-in reads. **No real entry was made, and nobody signed in**; what the Task Manager writes was written by the test.
+- **Linux**: `test/login_start_test.dart`, in a folder of its own. No desktop read the entry.
+- **macOS**: compiled for release (arm64 and x86-64), never run.
+
 ## Size and place
 
 - **Linux**, `check_linux.sh --only places` (the test app with `CANEY_DESKTOP_PLACES`; 37 checks a run with `--wm`, 5 runs), on Fedora 44 (Arm64): the main window made in Dart and an opened one. In a headless sway 1.11 on
