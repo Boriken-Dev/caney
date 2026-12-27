@@ -129,6 +129,12 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node now_playing.mjs
+      - name: Keep the screen on from the page, and from a window while the page is hidden
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node keep_awake.mjs
       - name: Link two tabs, call, follow state and hand over between them
         working-directory: tool/browser_test
         env:

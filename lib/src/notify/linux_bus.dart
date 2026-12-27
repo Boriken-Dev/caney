@@ -6,6 +6,7 @@ import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 
 import '../main_view.dart';
+import '../session_bus.dart';
 import '../windows/app_life.dart';
 import '../windows/gtk_windows.dart';
 import 'linux_notifier.dart';
@@ -17,7 +18,7 @@ final class LinuxBus implements NotificationBus {
     this.environment,
     bool Function(String path)? socketExists,
     @visibleForTesting DBusClient Function(DBusAddress address)? clientFactory,
-  }) : _socketExists = socketExists ?? _defaultSocketExists,
+  }) : _socketExists = socketExists ?? socketThere,
        _clientFactory = clientFactory ?? DBusClient.new;
 
   static const _notificationsService = 'org.freedesktop.Notifications';
@@ -40,24 +41,10 @@ final class LinuxBus implements NotificationBus {
   void Function(int id, int reason)? _onNotificationClosed;
   void Function()? _onServerChanged;
 
-  static bool _defaultSocketExists(String path) =>
-      FileStat.statSync(path).type != FileSystemEntityType.notFound;
-
-  String? _sessionBusAddress() {
-    final env = environment ?? Platform.environment;
-    final address = env['DBUS_SESSION_BUS_ADDRESS'];
-    if (address != null && address.isNotEmpty) {
-      for (final part in address.split(';')) {
-        if (part.isNotEmpty) return part;
-      }
-    }
-    final runtimeDir = env['XDG_RUNTIME_DIR'];
-    if (runtimeDir != null && runtimeDir.isNotEmpty) {
-      final socket = '$runtimeDir/bus';
-      if (_socketExists(socket)) return 'unix:path=$socket';
-    }
-    return null;
-  }
+  String? _sessionBusAddress() => sessionBusAddress(
+    environment ?? Platform.environment,
+    socketExists: _socketExists,
+  );
 
   @override
   String? get unavailable => _sessionBusAddress() == null

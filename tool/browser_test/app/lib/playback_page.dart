@@ -10,6 +10,7 @@ import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
+import 'keep_awake_probe.dart';
 import 'now_playing_probe.dart';
 
 final playbackMode = Uri.base.queryParameters.containsKey('playback');
@@ -56,6 +57,7 @@ Widget playbackPage() {
   globalContext['playbackVideo'] = _video;
   _host.value = _makeHost();
   probeNowPlaying();
+  probeKeepAwake();
   globalContext['probePlayback'] = JSObject()
     ..['state'] = (() => _state().toJS).toJS
     ..['set'] = ((JSString name, JSBoolean value) {

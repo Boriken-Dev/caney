@@ -1,5 +1,5 @@
 /// Where a player's picture shows, in any window: the app owns the player (its address, sound, position, bars), and caney only where
-/// its picture is. Beside it, and of use without it, [NowPlaying] shows what plays to the system.
+/// its picture is. Beside it, and of use without it, [NowPlaying] shows what plays to the system and [KeepAwake] keeps the screen on.
 ///
 /// A [PictureHost] keeps one player's [PlayerPicture], a browser's `<video>` ([ElementPicture]), a texture ([TexturePicture]) or
 /// the player's own widget ([WidgetPicture]), and a [PictureSurface] shows it wherever it is drawn: a texture in every surface at
@@ -8,6 +8,7 @@
 library;
 
 export 'src/playback/host.dart' show PictureHost;
+export 'src/playback/keep_awake.dart';
 export 'src/playback/now_playing.dart';
 export 'src/playback/picture.dart';
 export 'src/playback/stage.dart' show PictureResume;
