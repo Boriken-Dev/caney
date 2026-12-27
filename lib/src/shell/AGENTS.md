@@ -312,7 +312,7 @@ class LayoutControls extends StatelessWidget {
   measured in `tool/browser_test/playback.mjs` (`lib/src/playback/AGENTS.md`); another platform view was not tried. A panel remembered as `window` opens none at start (a
   browser opens one only in a click): it is shown as the width decides, with the button that sends it out, and the remembered choice stays until the
   person makes another.
-- **`over`.** Drawn over all the frame draws, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
+- **`over`.** Drawn over all the frame draws but the notices, under its sheets and drawer, taking only the pointers its own children take: a panel that floats or docks on
   the left is the app's, there. It is given the frame's whole size; a `Positioned` given as `over` itself is placed in the frame, and one below another widget
   (a `Builder`, say) needs a `Stack` of its own. `ShellFrame.areaOf(context)` is the work area (beside the rail, between the bars) in its coordinates.
 - `ShellFrame.of` answers in the dialogs, sheets and menus asked for inside the frame, in the phone's More and in a panel's window too. So do `ShellWords.of` and `ShellNotices.of`

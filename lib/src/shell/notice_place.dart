@@ -8,11 +8,20 @@ import 'shell_words.dart';
 /// The frame's [NoticeView]: in the frame while its route is on top, and in the app's root overlay, at
 /// the same place of the window, while a page, a dialog or a menu covers the frame, or a sheet, a
 /// full-screen panel or the drawer of the frame's own covers this place, so a notice is seen, read out
-/// and pressed there.
+/// and pressed there. Where the app draws over the frame it is drawn above that, and follows this place.
 class NoticePlace extends StatefulWidget {
-  const NoticePlace({super.key, required this.notices, this.under = false});
+  const NoticePlace({
+    super.key,
+    required this.notices,
+    this.below = false,
+    this.under = false,
+  });
 
   final ShellNotices notices;
+
+  /// Whether the app draws something over the frame, for as long as it likes: the notice keeps its place
+  /// in the Tab order.
+  final bool below;
 
   /// Whether something of the frame's own lies over this place.
   final bool under;
@@ -131,7 +140,51 @@ class _NoticePlaceState extends State<NoticePlace> {
   }
 
   @override
-  Widget build(BuildContext context) => _entry != null
-      ? const SizedBox.shrink()
-      : NoticeView(notices: widget.notices);
+  Widget build(BuildContext context) {
+    if (_entry != null) return const SizedBox.shrink();
+    if (!widget.below || Overlay.maybeOf(context, rootOverlay: true) == null) {
+      return NoticeView(notices: widget.notices);
+    }
+    return _Above(notices: widget.notices);
+  }
+}
+
+/// The notices drawn above the frame's own page, where this place is at each layout.
+class _Above extends StatefulWidget {
+  const _Above({required this.notices});
+
+  final ShellNotices notices;
+
+  @override
+  State<_Above> createState() => _AboveState();
+}
+
+class _AboveState extends State<_Above> {
+  // One for each time it is mounted: what is told to show is forgotten as its portal goes.
+  final _portal = OverlayPortalController()..show();
+
+  Widget _placed(BuildContext context, OverlayChildLayoutInfo info) {
+    final at = MatrixUtils.transformPoint(
+      info.childPaintTransform,
+      Offset(0, info.childSize.height),
+    );
+    return Stack(
+      children: [
+        Positioned(
+          left: at.dx,
+          width: info.childSize.width,
+          bottom: info.overlaySize.height - at.dy,
+          child: NoticeView(notices: widget.notices),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: _portal,
+    overlayLocation: OverlayChildLocation.rootOverlay,
+    overlayChildBuilder: _placed,
+    child: const SizedBox(width: double.infinity),
+  );
 }

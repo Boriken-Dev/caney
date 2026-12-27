@@ -239,7 +239,6 @@ Future<void> _scene(WidgetTester tester, double width, ThemeMode mode) async {
         bottom: _panel('Terminal'),
         dock: _dock(),
         statusBar: _status(),
-        over: const SizedBox.shrink(),
       ),
     ),
   );

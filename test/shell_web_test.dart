@@ -37,6 +37,7 @@ import 'shell/menu_away_test.dart' as menu_away;
 import 'shell/menu_back_run_test.dart' as menu_back_run;
 import 'shell/menu_back_test.dart' as menu_back;
 import 'shell/narrow_rail_test.dart' as narrow_rail;
+import 'shell/notice_over_test.dart' as notice_over;
 import 'shell/notices_test.dart' as notices;
 import 'shell/panel_held_test.dart' as panel_held;
 import 'shell/panels_test.dart' as panels;
@@ -90,6 +91,7 @@ void main() {
   group('menu_back', menu_back.main);
   group('menu_back_run', menu_back_run.main);
   group('narrow_rail', narrow_rail.main);
+  group('notice_over', notice_over.main);
   group('notices', notices.main);
   group('panel_held', panel_held.main);
   group('panels', panels.main);

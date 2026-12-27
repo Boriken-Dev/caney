@@ -1597,6 +1597,7 @@ class _ShellFrameState extends State<ShellFrame>
       NoticePlace(
         key: _noticeKey,
         notices: _notices,
+        below: widget.over != null,
         under: _overlaid.isNotEmpty || _drawerOpen,
       ),
     ),
