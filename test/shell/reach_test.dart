@@ -1,5 +1,5 @@
 // ShellReach: what an app says once of a television, and what caney's pieces and the app's own make of it.
-import 'package:caney/look.dart';
+import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
 import 'package:caney/src/shell/focus_ring.dart';
 import 'package:flutter/foundation.dart';
@@ -536,6 +536,120 @@ void main() {
         expect(track?.resolve({WidgetState.focused}), far ? 4 : null);
         expect(track?.resolve({}), null);
       }
+    });
+  });
+
+  group("a remote's marks are in the look's focus colour", () {
+    Future<void> show(WidgetTester tester, ThemeData theme) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            builder: (context, child) => ShellReachScope(
+              reach: const ShellReach.television(),
+              child: child!,
+            ),
+            home: Material(
+              child: Column(
+                children: [
+                  FilledButton(onPressed: () {}, child: const Text('Filled')),
+                  TextButton(onPressed: () {}, child: const Text('Plain')),
+                  SegmentedChoice<int>(
+                    label: 'Mode',
+                    options: const [
+                      SegmentOption(value: 1, label: 'System'),
+                      SegmentOption(value: 2, label: 'Light'),
+                    ],
+                    selected: 1,
+                    onChanged: (_) {},
+                  ),
+                  Switch(value: false, onChanged: (_) {}),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    Material of(WidgetTester tester, String text) => tester.widget<Material>(
+      find.ancestor(of: find.text(text), matching: find.byType(Material)).first,
+    );
+
+    Future<BorderSide> ringOn(WidgetTester tester, String text) async {
+      Focus.of(tester.element(find.text(text))).requestFocus();
+      await tester.pumpAndSettle();
+      return (of(tester, text).shape! as OutlinedBorder).side;
+    }
+
+    Color? trackRing(WidgetTester tester) =>
+        Theme.of(tester.element(find.byType(Switch)))
+            .switchTheme
+            .trackOutlineColor
+            ?.resolve({WidgetState.focused});
+
+    testWidgets('where an app gives one', (tester) async {
+      const focus = Color(0xFF00695C);
+      final tokens = LookTokens.fromScheme(ThemeData().colorScheme)
+          .copyWith(focus: focus);
+      await show(tester, ThemeData(extensions: [tokens]));
+      expect((await ringOn(tester, 'Filled')).color, focus);
+      expect((await ringOn(tester, 'Plain')).color, focus);
+      expect(trackRing(tester), focus);
+      await ringOn(tester, 'Light');
+      expect(of(tester, 'Light').color, focus);
+      expect(
+        DefaultTextStyle.of(tester.element(find.text('Light'))).style.color,
+        const Color(0xFFFFFFFF),
+      );
+    });
+
+    testWidgets('and in the accent where it gives none, as before', (
+      tester,
+    ) async {
+      final tokens = LookTokens.fromScheme(ThemeData().colorScheme);
+      await show(tester, ThemeData(extensions: [tokens]));
+      // The ground of a filled button is the accent itself.
+      expect((await ringOn(tester, 'Filled')).color, tokens.text);
+      expect((await ringOn(tester, 'Plain')).color, tokens.accent);
+      expect(trackRing(tester), tokens.text);
+      await ringOn(tester, 'Light');
+      expect(of(tester, 'Light').color, tokens.accent);
+    });
+
+    testWidgets('and inside an outline that an app has outside its button', (
+      tester,
+    ) async {
+      for (final align in [BorderSide.strokeAlignOutside, 2.0]) {
+        await show(
+          tester,
+          ThemeData(
+            textButtonTheme: TextButtonThemeData(
+              style: ButtonStyle(
+                side: WidgetStatePropertyAll(
+                  BorderSide(
+                    color: const Color(0xFFCC0000),
+                    strokeAlign: align,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final ring = await ringOn(tester, 'Plain');
+        expect(
+          ring.strokeAlign,
+          BorderSide.strokeAlignInside,
+          reason: '$align',
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('and keeps the gap a look leaves around a filled button', (
+      tester,
+    ) async {
+      await show(tester, BasicLooks.neutral.theme(Brightness.light));
+      final ring = await ringOn(tester, 'Filled');
+      expect(ring.width, 4);
+      expect(ring.strokeAlign, greaterThan(BorderSide.strokeAlignOutside));
     });
   });
 }

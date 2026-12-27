@@ -533,7 +533,7 @@ class _MenuRowState extends State<MenuRow> {
                     side: WidgetStateProperty.resolveWith(
                       (states) => far && states.contains(WidgetState.focused)
                           ? BorderSide(
-                              color: look.accent,
+                              color: look.focus,
                               width: ShellReach.of(context).ring,
                             )
                           : null,

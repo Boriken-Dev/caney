@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The splash's own words are in Spanish on a page whose `lang` is Spanish.
 - The app `dart run caney create` makes has a brand, words in English and Spanish and `AppearanceSettings`; the gallery
   shows each basic look on both sides.
-- `LookTokens` takes `focus`, `scrim`, `onScrim` and `plate`, all optional; the focus ring draws in `focus`, the accent
+- `LookTokens` takes `focus`, `scrim`, `onScrim` and `plate`, all optional; the focus ring and a remote's marks draw in `focus`, the accent
   where none is given. `checkContrast` takes the shell's grounds and another minimum.
 - `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its
   State and native view. A surface that leaves the tree with none built in its place takes it along, and it is built anew.

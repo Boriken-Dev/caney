@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../appearance/colors.dart' show readingOn;
 import 'menu_back.dart';
 import 'reach.dart';
 import 'shell_look.dart';
@@ -109,6 +110,9 @@ class SegmentedChoice<T> extends StatelessWidget {
       ? VisualDensity(horizontal: -2, vertical: -2 - compactnessOf(context))
       : null;
 
+  static Color _onFocus(LookTokens look) =>
+      look.focus == look.accent ? look.onAccent : readingOn(look.focus);
+
   Widget _segments(BuildContext context) {
     final look = ShellLook.of(context);
     final has = options.any((each) => each.value == selected);
@@ -140,14 +144,14 @@ class SegmentedChoice<T> extends StatelessWidget {
         ),
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) => focused(states)
-              ? LookTokens.of(context).accent
+              ? LookTokens.of(context).focus
               : states.contains(WidgetState.selected)
               ? look.selected
               : null,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) => focused(states)
-              ? LookTokens.of(context).onAccent
+              ? _onFocus(LookTokens.of(context))
               : states.contains(WidgetState.selected) &&
                     !states.contains(WidgetState.disabled)
               ? look.onSelected

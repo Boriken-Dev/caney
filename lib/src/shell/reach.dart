@@ -121,43 +121,56 @@ class ShellReachScope extends StatelessWidget {
 /// The app's theme with a ring around a button or a switch that has the focus, whose tint alone is not seen from across a room.
 ThemeData _ringed(BuildContext context, double width) {
   final theme = Theme.of(context), look = LookTokens.of(context);
-  BorderSide? ring(Set<WidgetState> states, Color color) =>
+  // On a ground that may be the accent colour itself: with no focus colour of the look's own, that of text.
+  final over = look.focus == look.accent ? look.text : look.focus;
+  // Where the theme's own ring is in the focus colour and stands off the button by a gap, as around a filled one,
+  // this one stands there too. Any other outline has the ring inside it.
+  BorderSide? ring(Set<WidgetState> states, Color color, [BorderSide? own]) =>
       width > 0 && states.contains(WidgetState.focused)
-      ? BorderSide(color: color, width: width)
+      ? BorderSide(
+          color: color,
+          width: width,
+          strokeAlign:
+              own != null &&
+                  own.color == look.focus &&
+                  own.strokeAlign > BorderSide.strokeAlignOutside
+              ? own.strokeAlign
+              : BorderSide.strokeAlignInside,
+        )
       : null;
   ButtonStyle button(ButtonStyle? style, Color color) =>
       (style ?? const ButtonStyle()).copyWith(
-        side: WidgetStateProperty.resolveWith(
-          (states) => ring(states, color) ?? style?.side?.resolve(states),
-        ),
+        side: WidgetStateProperty.resolveWith((states) {
+          final own = style?.side?.resolve(states);
+          return ring(states, color, own) ?? own;
+        }),
       );
   final toggle = theme.switchTheme;
   return theme.copyWith(
-    // On a ground that may be the accent colour itself.
     filledButtonTheme: FilledButtonThemeData(
-      style: button(theme.filledButtonTheme.style, look.text),
+      style: button(theme.filledButtonTheme.style, over),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: button(theme.elevatedButtonTheme.style, look.text),
+      style: button(theme.elevatedButtonTheme.style, over),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: button(theme.outlinedButtonTheme.style, look.accent),
+      style: button(theme.outlinedButtonTheme.style, look.focus),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: button(theme.textButtonTheme.style, look.accent),
+      style: button(theme.textButtonTheme.style, look.focus),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: button(theme.iconButtonTheme.style, look.accent),
+      style: button(theme.iconButtonTheme.style, look.focus),
     ),
     switchTheme: toggle.copyWith(
       trackOutlineColor: WidgetStateProperty.resolveWith(
         (states) =>
-            ring(states, look.text)?.color ??
+            ring(states, over)?.color ??
             toggle.trackOutlineColor?.resolve(states),
       ),
       trackOutlineWidth: WidgetStateProperty.resolveWith(
         (states) =>
-            ring(states, look.text)?.width ??
+            ring(states, over)?.width ??
             toggle.trackOutlineWidth?.resolve(states),
       ),
     ),

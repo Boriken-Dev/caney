@@ -203,7 +203,7 @@ class _RecorderState extends State<_Recorder> {
               (states) =>
                   byArrows(context) && states.contains(WidgetState.focused)
                   ? BorderSide(
-                      color: look.accent,
+                      color: look.focus,
                       width: ShellReach.of(context).ring,
                     )
                   : BorderSide(color: _waits ? look.accent : look.border),
