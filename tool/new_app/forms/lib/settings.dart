@@ -1,23 +1,15 @@
 import 'dart:convert';
 
+import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// What the person may choose, as a JSON Schema: a property more here is a setting more on the page, checked and kept.
+/// What the person may choose of the app's own, as a JSON Schema: a property more here is a setting more on the page,
+/// checked and kept. The look, the mode and the language are [Settings.appearance], which caney draws.
 const _schema = {
   'type': 'object',
   'properties': {
-    'theme': {
-      'type': 'string',
-      'title': 'Theme',
-      'oneOf': [
-        {'const': 'system', 'title': 'System'},
-        {'const': 'light', 'title': 'Light'},
-        {'const': 'dark', 'title': 'Dark'},
-      ],
-      'default': 'system',
-    },
     'names': {
       'type': 'boolean',
       'title': 'Names in the narrow rail',
@@ -51,8 +43,15 @@ class Settings extends ChangeNotifier {
   /// Each setting that passed its check last, by its name in the schema, and the person's own keys.
   Map<String, Object?> _kept = {};
 
-  ThemeMode get theme =>
-      ThemeMode.values.asNameMap()[_kept['theme']] ?? ThemeMode.system;
+  /// The look, the mode and the language.
+  AppearanceChoice get appearance => AppearanceChoice.fromMap(
+    _kept['appearance'] as Map<String, Object?>? ?? const {},
+  );
+  Future<void> keepAppearance(AppearanceChoice to) {
+    _kept['appearance'] = to.toMap();
+    return _keep();
+  }
+
   bool get names => _kept['names'] == true;
 
   /// The person's own keys, by shortcut.
@@ -68,6 +67,9 @@ class Settings extends ChangeNotifier {
     try {
       final kept = jsonDecode(text ?? '{}') as Map<String, Object?>;
       kept['keys'] = Map<String, String>.from(kept['keys'] as Map? ?? const {});
+      kept['appearance'] = Map<String, Object?>.from(
+        kept['appearance'] as Map? ?? const {},
+      );
       _kept = kept;
       for (final name in fields.schema.memberKeys) {
         final value = kept[name];
@@ -126,14 +128,17 @@ class Settings extends ChangeNotifier {
 }
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage(this.settings, {super.key});
+  const SettingsPage(this.settings, this.appearance, {super.key});
 
   final Settings settings;
+  final Appearance appearance;
 
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
+      AppearanceSettings(appearance: appearance),
+      const SizedBox(height: 24),
       SettingsGroup(
         title: 'General',
         children: [

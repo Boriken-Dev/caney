@@ -11,7 +11,7 @@ flutter build web --release
 | File | What to change in it |
 | --- | --- |
 | `lib/main.dart` | the start; `signInFirst` for people who sign in |
-| `lib/look.dart` | the app's colour |
+| `lib/look.dart` | the app's name, colour, looks and words; `--dart-define-from-file=brand.json` renames a build |
 | `lib/shell.dart` | the sections, the bar, what the shortcuts do |
 | `lib/tasks.dart` | a list with its detail: replace it with the app's own |
 | `lib/settings.dart` | what the person may choose, and the page for it |

@@ -41,15 +41,28 @@ class App extends StatefulWidget {
 class _AppState extends State<App> {
   late final _settings = Settings(widget.open('settings'));
   late final _layout = ShellLayout(store: widget.open('layout'));
+  late final _appearance = Appearance(
+    looks: looks,
+    brand: brand,
+    words: words,
+    choice: _settings.appearance,
+    onChanged: _settings.keepAppearance,
+  );
   late final _signedIn = ValueNotifier(!widget.signIn);
   late final ShellRoutes _routes = ShellRoutes(
     home: (context) => ValueListenableBuilder(
       valueListenable: _signedIn,
       builder: (context, signedIn, _) => signedIn
-          ? Shell(settings: _settings, layout: _layout, routes: _routes)
+          ? Shell(
+              settings: _settings,
+              appearance: _appearance,
+              layout: _layout,
+              routes: _routes,
+            )
           : SignInFlow(
               backend: Backend(),
-              brand: const SignInBrand(name: 'New app'),
+              brand: brand.signIn(),
+              strings: context.words.signInStrings,
               onSignedIn: () => _signedIn.value = true,
             ),
     ),
@@ -59,25 +72,36 @@ class _AppState extends State<App> {
   void initState() {
     super.initState();
     followTabs(_settings);
+    _settings.addListener(_takeAppearance);
   }
+
+  // What another tab chose.
+  void _takeAppearance() => _appearance.choice = _settings.appearance;
 
   @override
   void dispose() {
     _routes.dispose();
     _signedIn.dispose();
     _layout.dispose();
+    _appearance.dispose();
     _settings.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _settings,
-    builder: (context, _) => MaterialApp.router(
-      title: 'New app',
-      theme: lookOf(Brightness.light),
-      darkTheme: lookOf(Brightness.dark),
-      themeMode: _settings.theme,
+  Widget build(BuildContext context) => AppearanceBuilder(
+    appearance: _appearance,
+    builder: (context, look) => MaterialApp.router(
+      title: brand.name,
+      theme: look.theme,
+      darkTheme: look.darkTheme,
+      highContrastTheme: look.highContrastTheme,
+      highContrastDarkTheme: look.highContrastDarkTheme,
+      themeMode: look.themeMode,
+      locale: look.locale,
+      supportedLocales: look.supportedLocales,
+      localizationsDelegates: look.localizationsDelegates,
+      builder: look.builder,
       routerConfig: _routes.config,
     ),
   );

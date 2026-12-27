@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,7 +14,9 @@ class Settings extends ChangeNotifier {
 
   /// What was read or written last.
   String? _text;
-  ThemeMode theme = ThemeMode.system;
+
+  /// The look, the mode and the language.
+  AppearanceChoice appearance = const AppearanceChoice();
   bool names = false;
 
   /// The person's own keys, by shortcut.
@@ -23,13 +26,18 @@ class Settings extends ChangeNotifier {
     _text = text;
     try {
       final kept = jsonDecode(text ?? '{}') as Map;
-      theme = ThemeMode.values.asNameMap()[kept['theme']] ?? ThemeMode.system;
+      appearance = AppearanceChoice.fromMap(
+        Map.from(kept['appearance'] as Map? ?? const {}),
+      );
       names = kept['names'] == true;
       keys = Map.from(kept['keys'] as Map? ?? const {});
     } on Object catch (error) {
       debugPrint('The settings could not be read: $error');
     }
   }
+
+  Future<void> keepAppearance(AppearanceChoice to) =>
+      change(() => appearance = to);
 
   /// Takes what the store has now, where another tab has changed it.
   void take() {
@@ -43,7 +51,7 @@ class Settings extends ChangeNotifier {
     set();
     notifyListeners();
     final text = _text = jsonEncode({
-      'theme': theme.name,
+      'appearance': appearance.toMap(),
       'names': names,
       'keys': keys,
     });
@@ -63,9 +71,10 @@ class Settings extends ChangeNotifier {
 }
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage(this.settings, {super.key});
+  const SettingsPage(this.settings, this.appearance, {super.key});
 
   final Settings settings;
+  final Appearance appearance;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -73,24 +82,9 @@ class SettingsPage extends StatelessWidget {
     builder: (context, _) => ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        SettingsGroup(
-          title: 'Look',
+        AppearanceSettings(
+          appearance: appearance,
           children: [
-            SettingsRow(
-              title: 'Theme',
-              controlSaysTitle: true,
-              control: SegmentedChoice(
-                label: 'Theme',
-                compact: true,
-                options: const [
-                  SegmentOption(value: ThemeMode.system, label: 'System'),
-                  SegmentOption(value: ThemeMode.light, label: 'Light'),
-                  SegmentOption(value: ThemeMode.dark, label: 'Dark'),
-                ],
-                selected: settings.theme,
-                onChanged: (to) => settings.change(() => settings.theme = to),
-              ),
-            ),
             SettingsSwitch(
               title: 'Names in the narrow rail',
               description: 'Each section has its name under its icon.',

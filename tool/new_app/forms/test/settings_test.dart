@@ -1,3 +1,4 @@
+import 'package:caney/appearance.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:new_app/look.dart';
@@ -14,29 +15,36 @@ void main() {
     final here = open(), there = open();
     var told = 0;
     there.addListener(() => told++);
-    here.fields.setValue('theme', 'dark');
+    const chosen = AppearanceChoice(look: 'paper', mode: 'dark');
+    here.keepAppearance(chosen);
     there.take();
     there.take();
-    expect((there.theme, told), (ThemeMode.dark, 1));
+    expect((there.appearance, told), (chosen, 1));
     there.fields.setValue('names', true);
     final next = open();
-    expect((next.theme, next.names), (ThemeMode.dark, true));
-    expect(next.fields.read('theme'), 'dark');
+    expect((next.appearance, next.names), (chosen, true));
+    expect(next.fields.read('names'), true);
   });
 
   test('a file that does not read leaves the settings as they begin', () {
-    kept['settings'] = '{"theme": 3, "keys": 4}';
-    expect(open().theme, ThemeMode.system);
+    kept['settings'] = '{"appearance": 3, "keys": 4}';
+    expect(open().appearance, const AppearanceChoice());
   });
 
   testWidgets('a text is kept, and one that is refused is told and not kept', (
     tester,
   ) async {
     final settings = open();
+    final appearance = Appearance(
+      looks: looks,
+      words: words,
+      onChanged: settings.keepAppearance,
+    );
+    addTearDown(appearance.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: lookOf(Brightness.light),
-        home: Material(child: SettingsPage(settings)),
+        theme: appearance.look.theme(Brightness.light),
+        home: Material(child: SettingsPage(settings, appearance)),
       ),
     );
     await tester.enterText(find.byType(TextField), 'Ana');
@@ -48,7 +56,7 @@ void main() {
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     final next = open();
-    expect(next.theme, ThemeMode.dark);
+    expect(next.appearance.mode, 'dark');
     expect(next.fields.read('person'), 'Ana');
   });
 }

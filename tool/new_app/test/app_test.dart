@@ -45,7 +45,7 @@ void main() {
     });
   }
 
-  testWidgets('keeps the theme and the section for the next start', (
+  testWidgets('keeps the mode and the section for the next start', (
     tester,
   ) async {
     await start(tester);
@@ -56,6 +56,17 @@ void main() {
     await start(tester);
     final page = tester.element(find.text('Theme').first);
     expect(Theme.of(page).brightness, Brightness.dark);
+  });
+
+  testWidgets('speaks the language chosen', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Español'));
+    await tester.pumpAndSettle();
+    await start(tester);
+    expect(find.text('Ajustes'), findsWidgets);
+    expect(find.text('Apariencia'), findsOneWidget);
   });
 
   testWidgets('finds a section from the keyboard', (tester) async {
@@ -80,9 +91,9 @@ void main() {
     expect(find.text('Name the app'), findsOneWidget);
   });
 
-  test('every text can be read on its ground, light and dark', () {
-    for (final brightness in Brightness.values) {
-      expect(checkContrast(lookOf(brightness).extension<LookTokens>()!), []);
+  test('every look of the app reads, light and dark, with its colour', () {
+    for (final look in looks) {
+      expect(checkLook(look.branded(brand)), isEmpty, reason: look.id);
     }
   });
 }

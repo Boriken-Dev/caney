@@ -1,6 +1,7 @@
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'look.dart';
 import 'settings.dart';
 import 'tasks.dart';
 
@@ -9,11 +10,13 @@ class Shell extends StatefulWidget {
   const Shell({
     super.key,
     required this.settings,
+    required this.appearance,
     required this.layout,
     required this.routes,
   });
 
   final Settings settings;
+  final Appearance appearance;
   final ShellLayout layout;
   final ShellRoutes routes;
 
@@ -24,16 +27,17 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   final _frame = ShellFrameController();
 
-  late final _sections = [
+  /// The sections, their names in the language in force.
+  List<AppSection> get _sections => [
     AppSection(
       id: 'tasks',
-      label: 'Tasks',
+      label: widget.appearance.words('app.tasks'),
       icon: Icons.task_alt,
       main: (_) => TasksPage(layout: widget.layout, routes: widget.routes),
     ),
     AppSection(
       id: 'reports',
-      label: 'Reports',
+      label: widget.appearance.words('app.reports'),
       icon: Icons.insights,
       main: (_) => EmptyState(
         icon: Icons.insights,
@@ -49,10 +53,10 @@ class _ShellState extends State<Shell> {
     ),
     AppSection(
       id: 'settings',
-      label: 'Settings',
+      label: widget.appearance.words('app.settings'),
       icon: Icons.settings_outlined,
       atFoot: true,
-      main: (_) => SettingsPage(widget.settings),
+      main: (_) => SettingsPage(widget.settings, widget.appearance),
     ),
   ];
 
@@ -72,7 +76,7 @@ class _ShellState extends State<Shell> {
     items: [
       for (final each in _sections)
         CommandItem(
-          label: 'Go to ${each.label}',
+          label: each.label,
           icon: each.icon,
           run: () => _go(each.id),
         ),
@@ -81,7 +85,11 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.routes, widget.settings]),
+    listenable: Listenable.merge([
+      widget.routes,
+      widget.settings,
+      widget.appearance,
+    ]),
     builder: (context, _) {
       final shortcuts = widget.settings.shortcuts;
       return CallbackShortcuts(
@@ -105,7 +113,8 @@ class _ShellState extends State<Shell> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(
                 children: [
-                  const Expanded(child: Text('New app')),
+                  Expanded(child: Text(brand.name)),
+                  AppearanceButton(appearance: widget.appearance),
                   ToolButton(
                     icon: Icons.search,
                     tooltip: 'Find a command',

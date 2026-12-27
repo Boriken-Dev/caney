@@ -23,7 +23,8 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
   makes nothing (exit code 1): delete the folder and run it again.
 - It runs `flutter create --empty`, then writes what this folder holds, with the app's name in place of `new_app` and its title (`my_app`: "My
   app") in place of "New app", and runs `flutter pub get`. A wrong option is exit code 2.
-- **What the app has:** a frame with a list and its detail, an empty section and the settings (theme, a switch, the shortcuts); the palette on
+- **What the app has:** a frame with a list and its detail, an empty section and the settings (the look, the mode and the language by `AppearanceSettings`, a switch, the shortcuts); a brand and a few words
+  of its own in English and Spanish (`lib/look.dart`); the palette on
   Ctrl+K; the section and the item in the address; the layout and the settings kept from one run to the next; light and dark looks; a
   notice; a sign-in over a `SignInBackend` to be filled in, shown when `signInFirst` in `lib/main.dart` is true. The one it comes with takes the password
   `demo` in a debug build and refuses everybody in a release. Its `README.md` says which file is for what.
@@ -32,7 +33,7 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
   three packages are of one commit, `_guatiao` in `bin/create.dart`. Its libraries are built from their sources by every build, run and test of the app:
   with no cargo on the PATH or in `~/.cargo/bin` the command says so and makes nothing (exit code 1). **No web**: a page needs a WebAssembly
   module of guatiao that the app would have to build itself, so `web` is not among its platforms, and asking for it is exit code 2.
-- **Two tabs of its page** have the same settings: a theme chosen in one is seen in the other at once, and neither writes over what the other kept.
+- **Two tabs of its page** have the same settings: a look, mode or language chosen in one is seen in the other at once, and neither writes over what the other kept.
   `lib/tabs_web.dart` hears the browser's `storage` event, and looks again when a tab is back from the background or from the browser's history. Where the
   browser refuses the page its storage, tabs do not follow each other. The app's `README.md` says how to take it out. What `ShellLayout` keeps (sizes, the
   section shown last) is each tab's own, and the tab that changed it last is remembered.
