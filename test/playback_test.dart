@@ -1015,6 +1015,8 @@ void main() {
       'stage',
       'stage_io',
       'widget_stage',
+      'now_playing',
+      'now_playing_io',
     ]) {
       final text = File('lib/src/playback/$name.dart').readAsStringSync();
       expect(text, isNot(contains("import 'package:web")), reason: name);
@@ -1023,6 +1025,10 @@ void main() {
     expect(
       File('lib/src/playback/stage_select.dart').readAsStringSync(),
       contains("if (dart.library.js_interop) 'stage_web.dart'"),
+    );
+    expect(
+      File('lib/src/playback/now_playing.dart').readAsStringSync(),
+      contains("if (dart.library.js_interop) 'now_playing_web.dart'"),
     );
   });
 }

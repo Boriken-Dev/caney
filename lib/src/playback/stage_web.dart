@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../web/view_document_web.dart' show hostOfView;
+import 'now_playing_web.dart' show pictureCrossed, pictureGone;
 import 'picture.dart';
 import 'stage.dart';
 
@@ -396,6 +397,8 @@ final class WebElementStage implements ElementStage {
       }
       _move.value = PictureMove.restarts;
     }
+    // The media session belongs to the window whose element plays.
+    if (crossing) pictureCrossed(_element);
   }
 
   /// The reload a move made has its metadata, or failed: the app (or caney) puts the element back where it was.
@@ -631,6 +634,7 @@ final class WebElementStage implements ElementStage {
     } else {
       _element.remove();
     }
+    pictureGone(_element);
     final style = _style;
     if (style == null) {
       _element.removeAttribute('style');

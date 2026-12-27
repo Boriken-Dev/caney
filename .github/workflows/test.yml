@@ -123,6 +123,12 @@ jobs:
           CANEY_BROWSER: google-chrome
           CANEY_PAGE: app/build/web
         run: node playback.mjs
+      - name: Show what plays and its keys to the media session, in the page and in a window
+        working-directory: tool/browser_test
+        env:
+          CANEY_BROWSER: google-chrome
+          CANEY_PAGE: app/build/web
+        run: node now_playing.mjs
       - name: Link two tabs, call, follow state and hand over between them
         working-directory: tool/browser_test
         env:
