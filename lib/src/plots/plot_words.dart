@@ -48,10 +48,15 @@ class PlotWords {
 }
 
 /// Puts [words] in scope for the plots below it.
-class PlotWordsScope extends InheritedWidget {
+class PlotWordsScope extends InheritedTheme {
   const PlotWordsScope({super.key, required this.words, required super.child});
 
   final PlotWords words;
+
+  // An InheritedTheme, so that a panel out in a window has them too.
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      PlotWordsScope(words: words, child: child);
 
   @override
   bool updateShouldNotify(PlotWordsScope old) => old.words != words;

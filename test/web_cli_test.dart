@@ -26,6 +26,7 @@ String _findDart() {
 void main() {
   const sharedFiles = [
     'caney_bootstrap.js',
+    'caney_mode.js',
     'caney_splash.css',
     'caney_splash.js',
   ];

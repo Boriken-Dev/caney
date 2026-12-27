@@ -91,6 +91,7 @@ void main() {
   test('its page has the files caney ships', () {
     for (final name in [
       'caney_bootstrap.js',
+      'caney_mode.js',
       'caney_splash.css',
       'caney_splash.js',
     ]) {

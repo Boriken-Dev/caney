@@ -6,6 +6,7 @@ void main() {
   test('the browser test page and the gallery use the shared bootstrap and splash files', () {
     for (final name in [
       'caney_bootstrap.js',
+      'caney_mode.js',
       'caney_splash.css',
       'caney_splash.js',
       'flutter_bootstrap.js',
@@ -126,6 +127,25 @@ void main() {
     });
   });
 
+  test('the kept mode reaches the first paint', () {
+    final script = File('tool/web/caney_mode.js').readAsStringSync();
+    final style = File('tool/web/caney_splash.css').readAsStringSync();
+    expect(script, contains('"caney.mode:"'));
+    for (final mode in ['light', 'dark']) {
+      expect(style, contains(':root[data-caney-mode="$mode"]'), reason: mode);
+    }
+    for (final page in [
+      'tool/web/index.html',
+      'tool/new_app/web/index.html',
+      'tool/gallery/web/index.html',
+    ]) {
+      final html = File(page).readAsStringSync();
+      final at = html.indexOf('<script src="caney_mode.js"></script>');
+      expect(at, greaterThan(0), reason: page);
+      expect(at, lessThan(html.indexOf('caney_splash.css')), reason: page);
+    }
+  });
+
   group('the splash', () {
     final script = File('tool/web/caney_splash.js').readAsStringSync();
     final style = File('tool/web/caney_splash.css').readAsStringSync();
@@ -173,6 +193,20 @@ void main() {
       expect(style, contains('data-state="failed"'));
       expect(page, contains('data-text-failed'));
       expect(page, contains('data-slow-seconds'));
+    });
+
+    test("says its own words in the page's language", () {
+      expect(script, contains('documentElement.lang'));
+      for (final word in [
+        'Loading…',
+        'Cargando…',
+        'The app could not start.',
+        'No se pudo abrir la app.',
+        'Reload',
+        'Cargar de nuevo',
+      ]) {
+        expect(script, contains(word), reason: word);
+      }
     });
 
     test('follows the colour scheme and the reduced-motion setting', () {

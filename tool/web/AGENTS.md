@@ -2,10 +2,10 @@
 
 ## The page
 
-A page built with caney copies `caney_bootstrap.js`, `caney_splash.css` and `caney_splash.js` into the app's `web/` folder with
+A page built with caney copies `caney_bootstrap.js`, `caney_mode.js`, `caney_splash.css` and `caney_splash.js` into the app's `web/` folder with
 `dart run caney:web [--to web]` (`--check` checks them with LF line endings and writes nothing). `flutter_bootstrap.js` stays the
 app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), and `index.html` keeps the splash block between its
-`<!-- caney splash -->` comments, with the stylesheet `<link>` in the head, `caney_splash.js` and `caney_bootstrap.js` before
+`<!-- caney splash -->` comments, with `caney_mode.js` and then the stylesheet `<link>` in the head, `caney_splash.js` and `caney_bootstrap.js` before
 `flutter_bootstrap.js` (`tool/web/index.html` is an example).
 
 - **Splash.** The block is in the page's first bytes, so it shows before any script of the build arrives, and `caney_splash.js` removes it
@@ -14,6 +14,11 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   as its fill). Colours are the custom properties `--caney-splash-bg`, `-fg`, `-mark`, `-track`, `-bar`, light and dark by
   `prefers-color-scheme`; set them in the page's own stylesheet to take the app's. `prefers-reduced-motion` stops the animation. The text
   (`<p role="status" aria-live="polite">`) is a live region.
+- **The chosen mode.** `Appearance` (`package:caney/appearance.dart`) keeps the mode in the browser's storage under `caney.mode:<the page's
+  path>`, `light` or `dark`, nothing for the system's. `caney_mode.js`, in the head, sets `data-caney-mode` on `<html>` from it before anything is
+  drawn, so a dark app does not flash light. Colours of the app's own are set for `:root[data-caney-mode="light"]` and
+  `:root[data-caney-mode="dark"]` as well as by `prefers-color-scheme`. The engine's own first frame follows the app's theme. A page that
+  keeps no mode, or has no `caney_mode.js`, follows the system.
 - **Progress.** The hint steps through the stages the loader reports: the app's script has arrived (40%), the engine runs (70%), the app's
   `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
   not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches
@@ -26,7 +31,8 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   default, 0 for never; each stage the bootstrap reports starts the count again) it sets `data-state="slow"` and shows the words of
   `data-text-slow` ("The app is taking longer than usual to start.") and the same button; the bar stays, and both go, with the stage's
   words back, when the start goes on. Slow is not a failure and stops nothing. `caney_splash.js` makes the button
-  (`.caney-splash-reload`); the words are the app's attributes, plain English where it gives none. Measured with
+  (`.caney-splash-reload`); the words are the app's attributes; where it gives none, plain English, or Spanish on a page whose
+  `lang` is Spanish, the first "Loading…" too. Measured with
   `tool/browser_test/start_failure.mjs` (16 cases) in Chrome 159, Edge 159 and Firefox 162.0.2: a missing CanvasKit file fails the start
   and the splash says so; a missing or held-back `main.dart.js` is only slow; another script's unhandled rejection or error shows
   nothing. Not measured: WebGL refused, `main()` throwing before the first frame.

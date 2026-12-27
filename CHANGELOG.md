@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   whole `ThemeData`; the `BasicLooks` neutral, paper, slate, terminal and contrast; `branded`, with an accent moved until it
   reads; `LookScene`, `LookSideOf`, `systemMarksOver`; a terminal's colours from the look; and `checkLook` in
   `testing.dart`.
+- The person's choice of look, mode and language: `AppearanceChoice` (three strings), `Appearance` (what is offered, what
+  is chosen and what an organisation set), `AppearanceBuilder` (what `MaterialApp` takes, and the words in scope),
+  `AppearanceSettings`, `AppearanceButton`, and `AppSymbol` with `IconSymbol` and `PaintedSymbol`.
+- caney's own words in English and Spanish, under `shell.`, `plot.` and `signin.`, that an app's or a look's pack replaces.
+- `caney_mode.js`, a fourth file of `dart run caney:web`: a page's first paint takes the mode the person chose.
+- The splash's own words are in Spanish on a page whose `lang` is Spanish.
 - `LookTokens` takes `focus`, `scrim`, `onScrim` and `plate`, all optional; the focus ring draws in `focus`, the accent
   where none is given. `checkContrast` takes the shell's grounds and another minimum.
 - `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its

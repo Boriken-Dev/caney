@@ -1,5 +1,5 @@
-// Copies or checks the shared web files (`caney_bootstrap.js`, `caney_splash.css`, `caney_splash.js`) from caney into an app's
-// `web/` folder, without touching `flutter_bootstrap.js` or `index.html`.
+// Copies or checks the shared web files (`caney_bootstrap.js`, `caney_mode.js`, `caney_splash.css`, `caney_splash.js`) from
+// caney into an app's `web/` folder, without touching `flutter_bootstrap.js` or `index.html`.
 //
 //   dart run caney:web [--to web] [--check]
 import 'dart:io';
@@ -7,6 +7,7 @@ import 'dart:isolate';
 
 const _sharedFiles = [
   'caney_bootstrap.js',
+  'caney_mode.js',
   'caney_splash.css',
   'caney_splash.js',
 ];

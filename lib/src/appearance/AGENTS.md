@@ -100,3 +100,166 @@ SystemUiOverlayStyle systemMarksOver(Color ground);
   reaches an open session. A side's own `TerminalLook` among its extensions takes their place.
 - `systemMarksOver(ground)`: a telephone's clock and battery follow the ground they stand on, not the mode. `AppBar` does it from
   its bar; a page with a ground of its own wraps itself in `AnnotatedRegion(value: systemMarksOver(ground), ...)`.
+
+## The person's choice
+
+```dart
+final class AppearanceChoice {
+  const AppearanceChoice({String look = '', String mode = '', String language = ''});   // each '' for the default or the system
+  factory AppearanceChoice.fromMap(Map<String, Object?> map);      // what is missing or not text is ''
+  Map<String, String> toMap();                                     // {'look', 'mode', 'language'}
+  ThemeMode get themeMode;                                         // '' and unknown words are system
+  AppearanceChoice copyWith({String? look, ThemeMode? mode, String? language});
+}
+class Appearance extends ChangeNotifier {
+  Appearance({required List<AppLook> looks, AppBrand? brand, WordPack? words, AppearanceChoice choice = const AppearanceChoice(),
+      void Function(AppearanceChoice)? onChanged, String? lockedLook, ThemeMode? lockedMode, bool fade = true});
+  List<AppLook> get looks;   set looks(List<AppLook>);              // branded; throws ArgumentError when empty
+  AppearanceChoice get choice;   set choice(AppearanceChoice);      // from outside: onChanged is not told
+  void choose({String? look, ThemeMode? mode, String? language});   // the person's: told to onChanged
+  String? lockedLook;   ThemeMode? lockedMode;                      // the organisation's, settable
+  AppLook get look;   ThemeMode get mode;   String get language;    // in force
+  List<String> get languages;   String? offered(String tag);
+  AppWords get words;                                              // for what has no context
+}
+```
+
+- **Stored keys.** `toMap` has `look` (a look's id), `mode` (`light`, `dark`) and `language` (a tag as `es`, `pt-BR`), each `''`
+  for none. The app keeps them in its own configuration in `onChanged`, as three values or under one key of its own, never joined.
+  What it does not know is kept as written and shown as the default, never an error.
+- **Before anybody is signed in** there is nothing stored and no `onChanged`: the first of `looks`, the system's mode and language.
+- **Looks** may come later (`looks =`): a chosen one that arrives takes the default's place. Each is branded once. An empty list,
+  or two with one id, is an `ArgumentError`.
+- **What the organisation set** (`lockedLook`, `lockedMode`) is in force, is shown as set and cannot be changed by `choose`; the
+  person's own choice stays stored.
+- **The language** is the chosen one where offered, else the system's first that is, with its region, else the app pack's
+  `defaultLanguage`. Offered are the app pack's languages; without an app pack, caney's (`en`, `es`). A code is offered by what it
+  falls back to ([caney_core's](../../../packages/caney_core/AGENTS.md)): `zh-TW` reads `zh-Hant`, `nb-NO` reads `no`; and a pack
+  written `zh-TW` is also for who reads `zh-Hant` elsewhere. The app follows a change of the system's language while running.
+
+## Into the app
+
+```dart
+class AppearanceBuilder extends StatelessWidget {
+  const AppearanceBuilder({required Appearance appearance, required Widget Function(BuildContext, MaterialAppearance) builder});
+}
+final class MaterialAppearance {   // theme, darkTheme, highContrastTheme, highContrastDarkTheme, themeMode, locale,
+  Widget builder(BuildContext context, Widget? child);   // supportedLocales, localizationsDelegates, and this
+}
+```
+
+```dart
+AppearanceBuilder(
+  appearance: appearance,
+  builder: (context, look) => MaterialApp.router(
+    theme: look.theme, darkTheme: look.darkTheme,
+    highContrastTheme: look.highContrastTheme, highContrastDarkTheme: look.highContrastDarkTheme,
+    themeMode: look.themeMode, locale: look.locale, supportedLocales: look.supportedLocales,
+    localizationsDelegates: look.localizationsDelegates, builder: look.builder, routerConfig: router,
+  ),
+)
+```
+
+- `look.builder` puts `AppWordsScope`, `ShellWordsScope` and `PlotWordsScope` around what the app shows, and the system's marks over
+  the look's ground. An app with a builder of its own calls it from there; a `ShellReachScope` goes around the call.
+- `locale` is English where Flutter has no words of its own for the language; the app's words stay in the language.
+  `localizationsDelegates` are Flutter's, so its dialogs and right-to-left follow the language.
+- **No fade** from one look or mode to another with reduced motion, with `Steering.arrows`, and with `fade: false`.
+- **Panels out in a window** have the scopes and the theme of the app. **A window of the app's own** (its `builder`, which runs
+  above the app's `MaterialApp`) takes an `AppearanceBuilder` and a `MaterialApp` of its own, and follows a change while open.
+
+## Words
+
+```dart
+class AppWords extends /* caney_core's */ AppWords {   // base: caney's own words
+  static AppWords of(BuildContext context);            // caney's in English where nothing is in scope
+}
+extension ContextWords on BuildContext { AppWords get words; }          // context.words('app.title')
+class AppWordsScope extends InheritedTheme { const AppWordsScope({required AppWords words, required Widget child}); }
+extension CaneyWords on AppWords { ShellWords get shell; PlotWords get plots; SignInStrings get signInStrings; }
+```
+
+- **The lookup** (all of it in [caney_core's](../../../packages/caney_core/AGENTS.md)): the look's pack in the person's language,
+  then in the look's `defaultLanguage`; the app's pack in the person's language, then in its base one; caney's own in the person's
+  language, then in English; the key. Key by key, so a language with text for some keys reads the others further down.
+- **caney's own** are in English and Spanish, under `shell.<member>`, `plot.<member>` and `signin.<member>` for each member of the
+  three classes (`shell.more`, `plot.missing`, `signin.submit`), a count with `.one` and `.other`; `appearance.*`,
+  `look.<id>.name` and `language.name`. A pack replaces any of them by writing the key. `caney_packs.dart` lists them.
+- A look's name is the word `look.<id>.name`, else its `label`; its line is the word its `description` names.
+- **Sign in** takes its words as an argument: `strings: context.words.signInStrings`.
+- `AppNotifier.lastProblem` ([../notify/AGENTS.md](../notify/AGENTS.md)) is for the app's log and stays English.
+- **Where no context is at hand**: `appearance.words`, or in plain Dart `AppWords('es', app: pack)` from `caney_core`.
+- **Names of languages**: `languageName`, `context.words.nameOfLanguage('ja')` and `ownNameOfLanguage`
+  ([caney_core's](../../../packages/caney_core/AGENTS.md)).
+
+### A typed class of the app's words
+
+```dart
+class Words {
+  const Words(this._words);
+  final AppWords _words;
+  String get title => _words('app.title');
+  String files(int count) => _words.count('app.files', count);
+}
+```
+
+Read it with `Words(context.words)`. An app that has such a class with its English in it moves in steps, each of which runs:
+
+1. Make a `WordPack` with an `'en'` table and give it to `Appearance(words:)`.
+2. Give the class the field and the constructor above, and have the app build it from `context.words`.
+3. Move one getter at a time: its text to the table under a key, the getter to `_words('key')`.
+4. A text with a value in it: `'Hello, {name}'` and `_words('app.hello', {'name': name})`. A sentence is one text with slots, never
+   two texts joined.
+5. A count: the forms as `key.one`, `key.other` (and `.zero`, `.two`, `.few`, `.many` as the language has them; `.none` for
+   exactly none), and `_words.count(key, n)` in place of the `if (n == 1)`.
+6. A test that every key the class reads is in `'en'`, and in each other language; then add the languages.
+
+## Settings
+
+```dart
+class AppearanceSettings extends StatelessWidget { const AppearanceSettings({required Appearance appearance, List<Widget> children = const []}); }
+class AppearanceButton extends StatelessWidget { const AppearanceButton({required Appearance appearance}); }
+```
+
+- `AppearanceSettings` is one `SettingsGroup`: the look (tiles with a picture of both sides, the name and its line; a menu where
+  narrow; no row for one look), the mode (System, Light, Dark), the language (each by its own name, and System; no row for one),
+  then `children`, the app's own rows. A choice shows at once.
+- `AppearanceButton` is a `ToolButton` whose menu holds the same three, for a bar.
+- Both are used by keys alone, a screen reader, touch and a remote.
+
+## Symbols
+
+```dart
+final class IconSymbol extends WordSymbol { const IconSymbol(IconData icon); }
+final class PaintedSymbol extends WordSymbol { const PaintedSymbol(void Function(Canvas canvas, Size size, Color color) paint); }
+class AppSymbol extends StatelessWidget { const AppSymbol(String name, {IconData? icon, double? size, Color? color, String? semanticsLabel}); }
+```
+
+`AppSymbol` draws what the look's pack, else the app's, has for `name` (a text, an icon, a painter, or what another name is drawn
+as); `icon` where neither has one; and without `icon` nothing, which takes no room. The names are the app's: caney keeps none. It is
+read out only with `semanticsLabel`.
+
+## The first paint on the web
+
+The outermost `AppearanceBuilder` keeps the mode in the browser's storage, as it comes and as it changes, and `caney_mode.js` in
+the page's `<head>` marks the page with it before anything is drawn, so a person who chose dark is not shown a light splash:
+[../../../tool/web/AGENTS.md](../../../tool/web/AGENTS.md). An `Appearance` alone writes nothing, nor does a builder inside
+another, as around a preview.
+
+## Moving from a theme id with a brightness in it
+
+Map each old id to a look and a mode, once, where the app reads its configuration, and write the new keys:
+
+```dart
+const moved = {'light': ('neutral', ''), 'dark': ('neutral', 'dark'), 'sepia': ('paper', 'light'), 'system': ('', '')};
+if (stored['theme'] case final String old) {
+  final (look, mode) = moved[old] ?? ('', '');
+  choice = AppearanceChoice(look: look, mode: mode, language: choice.language);
+  // Remove 'theme' from what is stored.
+}
+```
+
+## What stays the app's
+
+The looks it offers and their order, its brand, its words and their keys, where the choice is kept, what an organisation sets, the
+places of its scenes and the names of its symbols. caney keeps no configuration of its own.
