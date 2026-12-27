@@ -18,7 +18,7 @@ dependencies:
     git:
       url: https://github.com/Boriken-Dev/cabuya.git
       path: bindings/dart/cabuya
-      ref: 75a62bcd19df197c3bc3e3b485baf80ffbb0ecaf
+      ref: 0596853f416c178d3c600ae243554953e91d9f27
   clock: ^1.1.1
   flutter:
     sdk: flutter
