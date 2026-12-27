@@ -26,18 +26,22 @@ $failed = @()
 
 function Read-Heard {
     if (-not (Test-Path $heard)) { return @() }
-    return @([IO.File]::ReadAllLines($heard))
+    # The app may be writing it.
+    $stream = [IO.File]::Open($heard, 'Open', 'Read', 'ReadWrite')
+    try { return @(([IO.StreamReader]::new($stream)).ReadToEnd().Split("`n") | Where-Object { $_ }) } finally { $stream.Dispose() }
 }
 function Send-Command([string]$line) { [IO.File]::AppendAllText($commands, "$line`n") }
 
 # Says what to do and waits until the app has heard every one of $want, 40 seconds at most.
+# [want] is heard in its order.
 function Step([string]$do, [string[]]$want) {
     $script:mark = (Read-Heard).Count
     Write-Host "`n>> $do" -ForegroundColor Cyan
     $until = (Get-Date).AddSeconds(40)
     while ($true) {
         $new = @(Read-Heard | Select-Object -Skip $script:mark)
-        $missing = @($want | Where-Object { $each = $_; -not ($new | Where-Object { $_ -match $each }) })
+        $missing = @($want)
+        foreach ($line in $new) { if ($missing.Count -gt 0 -and $line -match $missing[0]) { $missing = @($missing | Select-Object -Skip 1) } }
         if ($missing.Count -eq 0) { Write-Host 'pass' -ForegroundColor Green; return }
         if ($process.HasExited) { throw 'the app ended' }
         if ((Get-Date) -gt $end) { throw 'the time is up' }
@@ -72,13 +76,14 @@ try {
     Write-Host "`n>> Press the Windows key twice: Start must open and close" -ForegroundColor Cyan
     Start-Sleep -Seconds 8
     $questions += 'After the way out: did the Windows key open Start?'
-    Step 'Click the first box again' 'keys held'
+    # The keys may be held already: the app has them again as its window comes back from Start.
+    Step 'Click the first box, then the last one, then the first again' 'keys free', 'keys held'
     Step 'Press Alt+F4 once more' 'down F4'
     Send-Command 'hang 10'
     Write-Host "`n>> The app hangs now for 10 seconds. Press the Windows key: Start must open within about a second" -ForegroundColor Cyan
     Start-Sleep -Seconds 11
     $questions += 'While the app hung: did the Windows key open Start?'
-    Step 'Click another window, then the first box' 'keys free', 'keys held'
+    Step 'Click the first box, then another window, then the first box again' 'keys free', 'keys held'
     Step 'Click the second box: the pointer goes' 'locked true'
     Step 'Move the mouse far to one side, further than the screen is wide' 'motion'
     Step 'Press Ctrl+Alt+Shift+Escape' 'locked false'

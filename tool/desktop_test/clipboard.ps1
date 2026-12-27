@@ -108,14 +108,15 @@ try {
     $line = Ask 'read' '^read'
     Check '... and read' ($line -eq "read files=$file")
 
-    foreach ($mark in @(
+    # Not `$mark`: that is `$script:mark` here, which Set-Mark changes.
+    foreach ($private in @(
             @('ExcludeClipboardContentFromMonitorProcessing', [byte[]](1)),
             @('Clipboard Viewer Ignore', [byte[]](1)),
             @('CanIncludeInClipboardHistory', [byte[]](0, 0, 0, 0)))) {
         Set-Mark
-        Copy-As @{ UnicodeText = 'secret'; $mark[0] = $mark[1] }
+        Copy-As @{ UnicodeText = 'secret'; $private[0] = $private[1] }
         $line = Wait-Line '^news'
-        Check "marked $($mark[0]): told as private" ($line -eq 'news text private')
+        Check "marked $($private[0]): told as private" ($line -eq 'news text private')
         $line = Ask 'read' '^read'
         Check '... and not read' ($line -eq 'read private')
     }
@@ -156,8 +157,10 @@ try {
     $formats = @($clip::GetDataObject().GetFormats($false))
     Check '... and the text is there' ($clip::GetText() -eq 'newer' -and $formats -notcontains 'PNG')
 
-    $askHistory = $true
-    $null = Ask 'write text=never%20kept private' '^wrote'
+    Copy-As @{ UnicodeText = 'an ordinary text' }
+    Start-Sleep -Milliseconds 700
+    $askHistory = (Ask 'write text=never%20kept private' '^wrote') -eq 'wrote -'
+    Check 'a private text is written' ($askHistory -and $clip::GetText() -eq 'never kept')
     Start-Sleep -Milliseconds 700
 
     $size = 3000000
@@ -239,7 +242,16 @@ try {
     if ($touched) { Restore-Clipboard }
     try { Remove-Item -Recurse -Force -LiteralPath $folder } catch { Say "This could not be deleted, delete it yourself: $folder" }
     if ($ended -and $askHistory) {
-        Check 'what is private is not kept in the clipboard history' ((Get-Answer 'Press Windows+V: is "never kept" in the list?') -eq 'n')
+        # Some Windows keep none, whatever the setting says (Windows Server 2025); PowerShell 7 cannot ask.
+        $keeps = try { [Windows.ApplicationModel.DataTransfer.Clipboard, Windows.ApplicationModel.DataTransfer, ContentType = WindowsRuntime]::IsHistoryEnabled() } catch { $null }
+        # That "never kept" is missing says something only of a history that keeps the ordinary text copied before it.
+        $kept = $keeps -ne $false -and (Get-Answer 'Press Windows+V: is "an ordinary text" in the list?') -eq 'y'
+        if ($keeps) { Check 'an ordinary text is kept in the clipboard history' $kept }
+        if ($kept) {
+            Check 'what is private is not' ((Get-Answer 'Is "never kept" in the list?') -eq 'n')
+        } elseif (-not $keeps) {
+            Say 'NOTE this Windows keeps no clipboard history now: whether what is private stays out of it was not checked'
+        }
     }
     if (-not $ended) { Say 'STOPPED before its end' }
     Say "DONE passed $script:passed failed $script:failed"

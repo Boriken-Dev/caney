@@ -300,6 +300,21 @@ void main() {
       expect(opened, isEmpty);
     });
 
+    test(
+      'a click that comes as the notifier is disposed touches no window',
+      () async {
+        toasts.clickBeforeReturn = true;
+        toasts.hold = Completer<void>();
+        final shown = n.show(const AppNotice(id: 'a', title: 't'));
+        await pumpEventQueue();
+        n.dispose();
+        toasts.hold!.complete();
+        expect(await shown, isFalse);
+        toasts.shown.single.onActivated();
+        expect(toasts.calls, isNot(contains('front')));
+      },
+    );
+
     test('withdraw takes the toast away from the history; an id not shown is nothing', () async {
       await n.show(const AppNotice(id: 'a', title: 't'));
       n.withdraw('a');

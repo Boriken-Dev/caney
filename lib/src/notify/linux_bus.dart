@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -7,6 +6,8 @@ import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 
 import '../main_view.dart';
+import '../windows/app_life.dart';
+import '../windows/gtk_windows.dart';
 import 'linux_notifier.dart';
 
 /// Linux `org.freedesktop.Notifications` over `package:dbus` and GTK 3 `dart:ffi`.
@@ -307,8 +308,12 @@ final class LinuxBus implements NotificationBus {
 
   @override
   void bringToFront({String? activationToken}) {
+    if (appLife.main case final main?) {
+      unawaited(main.raise(token: activationToken));
+      return;
+    }
     if (PlatformDispatcher.instance.engineId == null) return;
-    final gtk = _Gtk3.load();
+    final gtk = GtkWindows.load();
     // GTK may be called on the thread of its main loop alone, and a runner can keep Dart on another.
     if (gtk == null || !gtk.onMainThread) return;
     final window = mainViewWindow<Pointer<Void>>(gtk.windowForView);
@@ -344,277 +349,4 @@ final class LinuxBus implements NotificationBus {
     _client = null;
     if (client != null) await _closeQuietly(client);
   }
-}
-
-final class _GList extends Struct {
-  external Pointer<Void> data;
-  external Pointer<_GList> next;
-  external Pointer<_GList> prev;
-}
-
-final class _Gtk3 {
-  _Gtk3._({
-    required this.gMainContextDefault,
-    required this.gMainContextIsOwner,
-    required this.gListFree,
-    required this.gMalloc0,
-    required this.gFree,
-    required this.gTypeCheckInstanceIsA,
-    required this.gtkWindowListToplevels,
-    required this.gtkContainerGetType,
-    required this.gtkContainerGetChildren,
-    required this.gtkWindowPresentWithTime,
-    required this.gtkWidgetGetDisplay,
-    required this.flViewGetType,
-    required this.flViewGetEngine,
-    required this.flViewGetId,
-    required this.gdkWaylandDisplayGetType,
-    required this.gdkWaylandDisplaySetStartupNotificationId,
-    required this.gtkWidgetGetWindow,
-    required this.gdkX11DisplayGetType,
-    required this.gdkX11GetServerTime,
-  });
-
-  static bool _attempted = false;
-  static _Gtk3? _cached;
-
-  final Pointer<Void> Function() gMainContextDefault;
-  final int Function(Pointer<Void>) gMainContextIsOwner;
-  final void Function(Pointer<_GList>) gListFree;
-  final Pointer<Void> Function(int) gMalloc0;
-  final void Function(Pointer<Void>) gFree;
-  final int Function(Pointer<Void>, int) gTypeCheckInstanceIsA;
-  final Pointer<_GList> Function() gtkWindowListToplevels;
-  final int Function() gtkContainerGetType;
-  final Pointer<_GList> Function(Pointer<Void>) gtkContainerGetChildren;
-  final void Function(Pointer<Void>, int) gtkWindowPresentWithTime;
-  final Pointer<Void> Function(Pointer<Void>) gtkWidgetGetDisplay;
-  final int Function() flViewGetType;
-  final Pointer<Void> Function(Pointer<Void>) flViewGetEngine;
-  final int Function(Pointer<Void>) flViewGetId;
-  final int Function()? gdkWaylandDisplayGetType;
-  final void Function(Pointer<Void>, Pointer<Uint8>)?
-  gdkWaylandDisplaySetStartupNotificationId;
-  final Pointer<Void> Function(Pointer<Void>)? gtkWidgetGetWindow;
-  final int Function()? gdkX11DisplayGetType;
-  final int Function(Pointer<Void>)? gdkX11GetServerTime;
-
-  static _Gtk3? load() {
-    if (_attempted) return _cached;
-    _attempted = true;
-    final libs = <DynamicLibrary>[DynamicLibrary.process()];
-    for (final name in [
-      'libflutter_linux_gtk.so',
-      'libgtk-3.so.0',
-      'libgdk-3.so.0',
-      'libgobject-2.0.so.0',
-      'libglib-2.0.so.0',
-    ]) {
-      try {
-        libs.add(DynamicLibrary.open(name));
-      } on ArgumentError {
-        // Library is not loaded in this host (such as flutter_tester).
-      }
-    }
-
-    Pointer<Void>? lookup(String symbol) {
-      for (final lib in libs) {
-        if (lib.providesSymbol(symbol)) return lib.lookup<Void>(symbol);
-      }
-      return null;
-    }
-
-    final gMainContextDefaultSym = lookup('g_main_context_default');
-    final gMainContextIsOwnerSym = lookup('g_main_context_is_owner');
-    final gListFreeSym = lookup('g_list_free');
-    final gMalloc0Sym = lookup('g_malloc0');
-    final gFreeSym = lookup('g_free');
-    final gTypeCheckSym = lookup('g_type_check_instance_is_a');
-    final gtkWindowListToplevelsSym = lookup('gtk_window_list_toplevels');
-    final gtkContainerGetTypeSym = lookup('gtk_container_get_type');
-    final gtkContainerGetChildrenSym = lookup('gtk_container_get_children');
-    final gtkWindowPresentWithTimeSym = lookup('gtk_window_present_with_time');
-    final gtkWidgetGetDisplaySym = lookup('gtk_widget_get_display');
-    final flViewGetTypeSym = lookup('fl_view_get_type');
-    final flViewGetEngineSym = lookup('fl_view_get_engine');
-    final flViewGetIdSym = lookup('fl_view_get_id');
-
-    if (gMainContextDefaultSym == null ||
-        gMainContextIsOwnerSym == null ||
-        gListFreeSym == null ||
-        gMalloc0Sym == null ||
-        gFreeSym == null ||
-        gTypeCheckSym == null ||
-        gtkWindowListToplevelsSym == null ||
-        gtkContainerGetTypeSym == null ||
-        gtkContainerGetChildrenSym == null ||
-        gtkWindowPresentWithTimeSym == null ||
-        gtkWidgetGetDisplaySym == null ||
-        flViewGetTypeSym == null ||
-        flViewGetEngineSym == null ||
-        flViewGetIdSym == null) {
-      return null;
-    }
-
-    final waylandTypeSym = lookup('gdk_wayland_display_get_type');
-    final waylandStartupSym = lookup(
-      'gdk_wayland_display_set_startup_notification_id',
-    );
-    final getWindowSym = lookup('gtk_widget_get_window');
-    final x11TypeSym = lookup('gdk_x11_display_get_type');
-    final x11TimeSym = lookup('gdk_x11_get_server_time');
-
-    _cached = _Gtk3._(
-      gMainContextDefault: gMainContextDefaultSym
-          .cast<NativeFunction<Pointer<Void> Function()>>()
-          .asFunction(),
-      gMainContextIsOwner: gMainContextIsOwnerSym
-          .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
-          .asFunction(),
-      gListFree: gListFreeSym
-          .cast<NativeFunction<Void Function(Pointer<_GList>)>>()
-          .asFunction(),
-      gMalloc0: gMalloc0Sym
-          .cast<NativeFunction<Pointer<Void> Function(Size)>>()
-          .asFunction(),
-      gFree: gFreeSym
-          .cast<NativeFunction<Void Function(Pointer<Void>)>>()
-          .asFunction(),
-      gTypeCheckInstanceIsA: gTypeCheckSym
-          .cast<NativeFunction<Int32 Function(Pointer<Void>, Size)>>()
-          .asFunction(),
-      gtkWindowListToplevels: gtkWindowListToplevelsSym
-          .cast<NativeFunction<Pointer<_GList> Function()>>()
-          .asFunction(),
-      gtkContainerGetType: gtkContainerGetTypeSym
-          .cast<NativeFunction<Size Function()>>()
-          .asFunction(),
-      gtkContainerGetChildren: gtkContainerGetChildrenSym
-          .cast<NativeFunction<Pointer<_GList> Function(Pointer<Void>)>>()
-          .asFunction(),
-      gtkWindowPresentWithTime: gtkWindowPresentWithTimeSym
-          .cast<NativeFunction<Void Function(Pointer<Void>, Uint32)>>()
-          .asFunction(),
-      gtkWidgetGetDisplay: gtkWidgetGetDisplaySym
-          .cast<NativeFunction<Pointer<Void> Function(Pointer<Void>)>>()
-          .asFunction(),
-      flViewGetType: flViewGetTypeSym
-          .cast<NativeFunction<Size Function()>>()
-          .asFunction(),
-      flViewGetEngine: flViewGetEngineSym
-          .cast<NativeFunction<Pointer<Void> Function(Pointer<Void>)>>()
-          .asFunction(),
-      flViewGetId: flViewGetIdSym
-          .cast<NativeFunction<Int64 Function(Pointer<Void>)>>()
-          .asFunction(),
-      gdkWaylandDisplayGetType: waylandTypeSym
-          ?.cast<NativeFunction<Size Function()>>()
-          .asFunction(),
-      gdkWaylandDisplaySetStartupNotificationId: waylandStartupSym
-          ?.cast<NativeFunction<Void Function(Pointer<Void>, Pointer<Uint8>)>>()
-          .asFunction(),
-      gtkWidgetGetWindow: getWindowSym
-          ?.cast<NativeFunction<Pointer<Void> Function(Pointer<Void>)>>()
-          .asFunction(),
-      gdkX11DisplayGetType: x11TypeSym
-          ?.cast<NativeFunction<Size Function()>>()
-          .asFunction(),
-      gdkX11GetServerTime: x11TimeSym
-          ?.cast<NativeFunction<Uint32 Function(Pointer<Void>)>>()
-          .asFunction(),
-    );
-    return _cached;
-  }
-
-  /// Whether this thread runs GLib's default main context, GTK's own.
-  bool get onMainThread => gMainContextIsOwner(gMainContextDefault()) != 0;
-
-  Pointer<Void>? windowForView(int engine, int viewId) {
-    final flViewType = flViewGetType();
-    final containerType = gtkContainerGetType();
-    final toplevels = gtkWindowListToplevels();
-    Pointer<Void>? found;
-    try {
-      for (var node = toplevels; node != nullptr; node = node.ref.next) {
-        final window = node.ref.data;
-        if (_containsView(window, flViewType, containerType, engine, viewId)) {
-          found = window;
-          break;
-        }
-      }
-    } finally {
-      gListFree(toplevels);
-    }
-    return found;
-  }
-
-  bool _containsView(
-    Pointer<Void> widget,
-    int flViewType,
-    int containerType,
-    int engine,
-    int viewId,
-  ) {
-    if (widget == nullptr) return false;
-    if (gTypeCheckInstanceIsA(widget, flViewType) != 0) {
-      return flViewGetEngine(widget).address == engine &&
-          flViewGetId(widget) == viewId;
-    }
-    if (gTypeCheckInstanceIsA(widget, containerType) == 0) return false;
-    final children = gtkContainerGetChildren(widget);
-    try {
-      for (var node = children; node != nullptr; node = node.ref.next) {
-        if (_containsView(
-          node.ref.data,
-          flViewType,
-          containerType,
-          engine,
-          viewId,
-        )) {
-          return true;
-        }
-      }
-    } finally {
-      gListFree(children);
-    }
-    return false;
-  }
-
-  /// The time to present [window] with: the X server's own now, since a person has just clicked (a window manager keeps a window
-  /// presented with no time behind the one in use), and 0, GDK's current time, elsewhere.
-  int presentTime(Pointer<Void> window) {
-    final getWindow = gtkWidgetGetWindow;
-    final getX11Type = gdkX11DisplayGetType;
-    final serverTime = gdkX11GetServerTime;
-    if (getWindow == null || getX11Type == null || serverTime == null) return 0;
-    final display = gtkWidgetGetDisplay(window);
-    if (display == nullptr ||
-        gTypeCheckInstanceIsA(display, getX11Type()) == 0) {
-      return 0;
-    }
-    final surface = getWindow(window);
-    return surface == nullptr ? 0 : serverTime(surface);
-  }
-
-  void setStartupNotificationId(Pointer<Void> window, String token) {
-    final getWaylandType = gdkWaylandDisplayGetType;
-    final setId = gdkWaylandDisplaySetStartupNotificationId;
-    if (getWaylandType == null || setId == null) return;
-    final display = gtkWidgetGetDisplay(window);
-    if (display == nullptr) return;
-    if (gTypeCheckInstanceIsA(display, getWaylandType()) == 0) return;
-    final bytes = utf8.encode(token);
-    final buffer = gMalloc0(bytes.length + 1).cast<Uint8>();
-    try {
-      buffer.asTypedList(bytes.length + 1)
-        ..setAll(0, bytes)
-        ..[bytes.length] = 0;
-      setId(display, buffer);
-    } finally {
-      gFree(buffer.cast());
-    }
-  }
-
-  void presentWithTime(Pointer<Void> window, int timestamp) =>
-      gtkWindowPresentWithTime(window, timestamp);
 }

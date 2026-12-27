@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'runner.dart' show changeRunners;
 import 'web.dart' show copyWebFiles;
 
 const _git = 'https://github.com/Boriken-Dev/caney.git';
@@ -234,10 +235,6 @@ List<String> fillApp(
     );
   }
   change(
-    'windows/runner/main.cpp',
-    (text) => text.replaceFirst('L"$name"', 'L"$title"'),
-  );
-  change(
     'linux/runner/my_application.cc',
     (text) => text.replaceFirst(
       'gtk_window_set_title(window, "$name")',
@@ -255,26 +252,13 @@ List<String> fillApp(
       ),
     );
   }
-  if (Directory('${app.path}/macos').existsSync()) {
-    // In a macos/ of its own the template would get Flutter's generated files.
-    copy('AppDelegate.swift', 'macos/Runner/AppDelegate.swift');
-    // The window of the stock runner goes: with one made before Dart runs, the app could open no other.
-    change(
-      'macos/Runner/Base.lproj/MainMenu.xib',
-      (text) => text
-          .replaceFirst(
-            RegExp(r' *<outlet property="mainFlutterWindow".*\n'),
-            '',
-          )
-          .replaceFirst(RegExp(r' *<window (?:.*\n)*? *</window>\n'), ''),
-    );
-    change(
-      'macos/Runner.xcodeproj/project.pbxproj',
-      (text) => text.replaceAll(RegExp(r'.*MainFlutterWindow\.swift.*\n'), ''),
-    );
-    final window = File('${app.path}/macos/Runner/MainFlutterWindow.swift');
-    if (window.existsSync()) window.deleteSync();
-  }
+  problems.addAll(
+    changeRunners(
+      app,
+      caney,
+      flutter: _packageOf(app, 'flutter').parent.parent,
+    ).problems,
+  );
   return problems;
 }
 

@@ -4,10 +4,17 @@
 //   close       a person closes the main window (WM_CLOSE is posted to it)
 //   quit        the app ends itself, `exitApplication(AppExitType.required)`
 //   ask         the app asks for its end, `exitApplication(AppExitType.cancelable)`
+//   quitApp     caney's own
+//   pressed     the same, and while a last work of 2 seconds runs a person closes the main window twice and the app is asked to end
+//   stuck       the same, with a last work that never ends, and a person closes the main window after 6 seconds of it
+//   session     the person signs out (WM_ENDSESSION is posted to the main window)
+//
+// A main window made in Dart has a last work (`MainWindow.lastWork`), and `end.txt` says as it is done.
 //
 // With `alone` beside it no second window is open, with `hidden` the main window is hidden first. A secret is on the clipboard meanwhile, for
 // longer than the app lives, but for `CANEY_DESKTOP_END_SECRET=none`. `CANEY_DESKTOP_MAIN` is `runner` (the stock runner's window), `dart` (made in Dart, the runner makes none) or
 // `stock` (made in Dart, beside the window the stock runner makes and never shows).
+import 'dart:async';
 import 'dart:ffi' hide Size;
 import 'dart:io';
 import 'dart:ui' show AppExitResponse, AppExitType;
@@ -27,6 +34,11 @@ final _user32 = DynamicLibrary.open('user32.dll');
 final _find = _user32.lookupFunction<_FindC, _Find>('FindWindowW');
 final _post = _user32.lookupFunction<_PostC, _Post>('PostMessageW');
 final _show = _user32.lookupFunction<_ShowC, _Show>('ShowWindow');
+final _setPosition = _user32
+    .lookupFunction<
+      Int32 Function(IntPtr, IntPtr, Int32, Int32, Int32, Int32, Uint32),
+      int Function(int, int, int, int, int, int, int)
+    >('SetWindowPos');
 final _alloc = DynamicLibrary.open('ole32.dll')
     .lookupFunction<
       Pointer<Uint16> Function(IntPtr),
@@ -45,19 +57,53 @@ int _windowNamed(String title) {
 const _dartTitle = 'caney end main';
 
 void runEndCheck(String folder, {required bool dartMain}) {
+  final how = Platform.environment['CANEY_DESKTOP_END_HOW']!;
   final said = File('$folder/end.txt');
   void say(String what) =>
       said.writeAsStringSync('$what\n', mode: FileMode.append, flush: true);
   WindowsHost.run(
     _Main(say, dartMain ? _dartTitle : 'caney_desktop_test'),
     mainWindow: dartMain
-        ? const MainWindow(size: Size(500, 400), title: _dartTitle)
+        ? MainWindow(
+            size: const Size(500, 400),
+            title: _dartTitle,
+            lastWork: () async {
+              say('last work begins');
+              if (how.startsWith('stuck')) await Completer<void>().future;
+              if (how.startsWith('pressed')) {
+                await Future<void>.delayed(const Duration(seconds: 2));
+              }
+              say('last work');
+            },
+          )
         : null,
     places: WindowPlaces(
-      fileLayoutStore('$folder/places.json'),
+      // Nothing waits for the stock runner's own closing, nor for a required exit.
+      dartMain && how.split(' ').first != 'quit'
+          ? _SlowStore(fileLayoutStore('$folder/places.json'))
+          : fileLayoutStore('$folder/places.json'),
       onError: (error, _) => say('places: $error'),
     ),
   );
+}
+
+/// As a store over a network: an end that does not wait for it loses what it keeps.
+final class _SlowStore implements SyncLayoutStore {
+  _SlowStore(this._store);
+
+  final SyncLayoutStore _store;
+
+  @override
+  String? readNow() => _store.readNow();
+
+  @override
+  Future<String?> read() => _store.read();
+
+  @override
+  Future<void> write(String text) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await _store.write(text);
+  }
 }
 
 final class _Main extends StatefulWidget {
@@ -129,6 +175,8 @@ final class _MainState extends State<_Main> {
       _show(main, 0);
       await wait(300);
     }
+    // As the second one: only the end itself can keep it. SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE.
+    _setPosition(main, 0, 0, 0, 640, 480, 0x16);
     widget.say('ends');
     switch (how) {
       case 'close':
@@ -137,6 +185,23 @@ final class _MainState extends State<_Main> {
         await ServicesBinding.instance.exitApplication(AppExitType.required);
       case 'ask':
         await ServicesBinding.instance.exitApplication(AppExitType.cancelable);
+      case 'quitApp':
+        await quitApp();
+      case 'session':
+        _post(main, 0x0016, 1, 0);
+      case 'stuck':
+        unawaited(quitApp());
+        await wait(6000);
+        _post(main, 0x0010, 0, 0);
+      case 'pressed':
+        unawaited(quitApp());
+        for (var i = 0; i < 2; i++) {
+          await wait(400);
+          _post(main, 0x0010, 0, 0);
+          unawaited(
+            ServicesBinding.instance.exitApplication(AppExitType.cancelable),
+          );
+        }
       default:
         widget.say('FAIL what is $how');
     }

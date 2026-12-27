@@ -32,6 +32,8 @@ final class _Gtk implements LinuxSelection {
   @override
   bool mayUseClipboard = true;
   @override
+  bool keyboardComes = false;
+  @override
   bool tellsWithKeyboard = false;
   bool takes = true;
   LinuxOwner? owner;
@@ -78,8 +80,24 @@ final class _Gtk implements LinuxSelection {
     if (!takes) return false;
     this.owner?.lost();
     this.owner = owner;
-    owned = targets;
+    owned = this.targets = targets;
+    ownsClipboard = true;
     return true;
+  }
+
+  /// A text field of the app copies [text]: the engine takes the clipboard, past caney.
+  void engineCopies(String text) => _taken(text, ours: true);
+
+  /// Another program copies.
+  void otherCopies() => _taken('theirs', ours: false);
+
+  void _taken(String text, {required bool ours}) {
+    owner?.lost();
+    owner = null;
+    ownsClipboard = ours;
+    targets = ['UTF8_STRING'];
+    data['UTF8_STRING'] = _bytes(text);
+    changed?.call();
   }
 
   @override
@@ -364,6 +382,248 @@ void main() {
           return 's';
         });
         expect(wrote, isA<ClipboardWritten>());
+      });
+    });
+
+    group('while the keyboard goes from one window to another', () {
+      late WholeClipboard whole;
+      late Duration time;
+      setUp(() {
+        time = Duration.zero;
+        clipboard = LinuxWholeClipboard(gtk, now: () => time);
+        whole = WholeClipboard(clipboard);
+        gtk
+          ..tellsWithKeyboard = true
+          ..targets = ['UTF8_STRING']
+          ..data['UTF8_STRING'] = _bytes('a')
+          ..mayUseClipboard = false
+          ..keyboardComes = true;
+      });
+      Future<ClipboardWriteAnswer> write(String text) =>
+          whole.write(ClipboardOffer(text: ClipValue(text)), fetchNow: false);
+      void leaves() => gtk
+        ..mayUseClipboard = false
+        ..keyboardComes = true;
+      void comes() => gtk
+        ..mayUseClipboard = true
+        ..keyboardComes = false
+        ..changed?.call();
+
+      // The write's answer, once it has one: a few looks for the keyboard go by first.
+      Future<List<ClipboardWriteAnswer>> watched(String text) async {
+        final answers = <ClipboardWriteAnswer>[];
+        unawaited(write(text).then(answers.add));
+        await _soon(120);
+        return answers;
+      }
+
+      // What the app had copied by caney, or by a text field, before the keyboard left.
+      Future<void> had({required bool byCaney}) async {
+        gtk
+          ..mayUseClipboard = true
+          ..keyboardComes = false;
+        if (byCaney) {
+          expect(await write('before'), isA<ClipboardWritten>());
+        } else {
+          gtk.engineCopies('field');
+          gtk.owned = null;
+        }
+        leaves();
+      }
+
+      test('is written once it is there', () async {
+        final wrote = write('b');
+        await _soon(60);
+        expect(gtk.owned, isNull);
+        time = const Duration(milliseconds: 499);
+        comes();
+        expect(await wrote, isA<ClipboardWritten>());
+        expect(whole.system.held!.text!.value, 'b');
+      });
+
+      test('is refused as soon as another program has it', () async {
+        final wrote = write('b');
+        await _soon(60);
+        gtk.keyboardComes = false;
+        // The clock stands still: nothing but the keyboard ends the wait.
+        expect(await wrote, isA<ClipboardWriteRefused>());
+      });
+
+      test('waits half a second by the clock, not by its turns', () async {
+        final answers = await watched('b');
+        await _soon(600);
+        expect(answers, isEmpty, reason: 'no time has gone by');
+        time = const Duration(milliseconds: 501);
+        await _soon(120);
+        expect(answers.single, isA<ClipboardWriteRefused>());
+        expect(gtk.owned, isNull);
+      });
+
+      test('is refused when the keyboard is there only after that', () async {
+        final wrote = write('b');
+        await _soon(20);
+        // The app stood still: the person may have copied elsewhere and come back.
+        time = const Duration(seconds: 3);
+        comes();
+        expect(await wrote, isA<ClipboardWriteRefused>());
+        expect(gtk.owned, isNull);
+      });
+
+      test('asks nothing of the program whose copy is there', () async {
+        gtk.holdTargets = true;
+        final wrote = write('b');
+        await _soon(60);
+        gtk
+          ..holdTargets = false
+          ..mayUseClipboard = true
+          ..keyboardComes = false;
+        expect(await wrote, isA<ClipboardWritten>());
+        expect(gtk.reads, isEmpty);
+      });
+
+      test('is written over private contents', () async {
+        gtk.targets = ['UTF8_STRING', linuxPrivateTarget];
+        final wrote = write('b');
+        await _soon(60);
+        comes();
+        expect(await wrote, isA<ClipboardWritten>());
+      });
+
+      test('is written over what another program copied meanwhile', () async {
+        await had(byCaney: false);
+        final wrote = write('b');
+        await _soon(60);
+        gtk
+          ..otherCopies()
+          ..reads.clear();
+        comes();
+        expect(await wrote, isA<ClipboardWritten>());
+        expect(gtk.reads, isEmpty, reason: 'that program is asked nothing');
+      });
+
+      for (final (what, byCaney) in [
+        ('a copy of caney\'s', true),
+        ('a text field\'s copy', false),
+      ]) {
+        test('is written over $what from before, told again', () async {
+          await had(byCaney: byCaney);
+          final wrote = write('b');
+          await _soon(60);
+          // GTK tells of the app's own contents again as the keyboard passes between its windows.
+          gtk.changed?.call();
+          comes();
+          expect(await wrote, isA<ClipboardWritten>());
+          expect(whole.system.held!.text!.value, 'b');
+        });
+
+        test('gives way to a text field that copied over $what', () async {
+          await had(byCaney: byCaney);
+          final wrote = write('b');
+          await _soon(20);
+          comes();
+          gtk
+            ..owned = null
+            ..engineCopies('newer');
+          expect(await wrote, isA<ClipboardWriteRefused>());
+          expect(gtk.owned, isNull);
+        });
+      }
+
+      test('does not wait for a slow program that is asked before', () async {
+        await had(byCaney: false);
+        gtk.holdTargets = true;
+        final wrote = write('b');
+        await _soon(20);
+        comes();
+        final waited = Stopwatch()..start();
+        expect(await wrote, isA<ClipboardWriteRefused>());
+        expect(waited.elapsed, lessThan(const Duration(seconds: 3)));
+        expect(gtk.owned, isNull);
+      });
+
+      test('gives way to a text field where the app had nothing', () async {
+        final wrote = write('b');
+        await _soon(20);
+        comes();
+        gtk.engineCopies('newer');
+        expect(await wrote, isA<ClipboardWriteRefused>());
+        expect(gtk.owned, isNull);
+      });
+
+      test('is written where a secret was cleared meanwhile', () async {
+        gtk
+          ..mayUseClipboard = true
+          ..keyboardComes = false;
+        const secret = ClipboardOffer(text: ClipValue('s'), isPrivate: true);
+        await clipboard.write(secret);
+        leaves();
+        final wrote = write('b');
+        await _soon(20);
+        comes();
+        expect(await clipboard.takeBack(secret), isTrue);
+        expect(await wrote, isA<ClipboardWritten>());
+        expect(whole.system.held!.text!.value, 'b');
+      });
+
+      test('gives way to what the app copied after it', () async {
+        final first = write('b');
+        await _soon(20);
+        final second = write('c');
+        comes();
+        expect(await second, isA<ClipboardWritten>());
+        expect(await first, isA<ClipboardWriteRefused>());
+        expect(whole.system.held!.text!.value, 'c');
+      });
+
+      test('gives way to a text the engine copied after it', () async {
+        final first = write('b');
+        await _soon(20);
+        comes();
+        await whole.copyByEngine(() async {});
+        expect(await first, isA<ClipboardWriteRefused>());
+        expect(gtk.owned, isNull);
+      });
+
+      test('a read waits for it too', () async {
+        final answer = whole.read(_all);
+        await _soon(60);
+        expect(gtk.reads, isEmpty);
+        gtk.data['UTF8_STRING'] = _bytes('c');
+        comes();
+        expect((await answer as ClipboardRead).contents.text, 'c');
+        gtk.mayUseClipboard = false;
+        expect(await whole.read(_all), isA<ClipboardRefused>());
+      });
+
+      test('a read is refused after half a second by the clock', () async {
+        final answers = <ClipboardAnswer>[];
+        unawaited(whole.read(_all).then(answers.add));
+        await _soon(700);
+        expect(answers, isEmpty, reason: 'no time has gone by');
+        time = const Duration(milliseconds: 500);
+        await _soon(120);
+        expect(answers.single, isA<ClipboardRefused>());
+      });
+
+      // Unlike a write: what a read finds is what is there now.
+      test('a read takes a keyboard that is late', () async {
+        final answer = whole.read(_all);
+        await _soon(20);
+        time = const Duration(seconds: 3);
+        comes();
+        expect(await answer, isA<ClipboardRead>());
+      });
+
+      test('a read gives the app\'s own that landed as it waited', () async {
+        final wrote = whole.write(
+          ClipboardOffer(text: ClipValue.later(() async => 'c')),
+          fetchNow: false,
+        );
+        final answer = whole.read(_all);
+        await _soon(20);
+        comes();
+        expect(await wrote, isA<ClipboardWritten>());
+        expect((await answer as ClipboardRead).contents.text, 'c');
       });
     });
 

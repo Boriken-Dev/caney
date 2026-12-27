@@ -1,6 +1,12 @@
 /// Checks and choices that are the same in every window and every platform.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+/// How long a read of the clipboard may take. A browser may ask the person first, who has to read the question: its answer is a press of
+/// its own, and it goes away at the next press beside it or stays until it is answered.
+const clipboardPatience = Duration(seconds: kIsWeb ? 30 : 5);
+
 const _linkSchemes = {'http', 'https', 'mailto'};
 
 /// Throws an [ArgumentError] unless [address] is an `http`, `https` or `mailto` address.

@@ -14,7 +14,7 @@ abstract interface class ClipboardWatch implements ValueListenable<ClipboardNews
 ClipboardNews({Set<ClipKind>? kinds, bool? isPrivate});  // each null where the system does not tell
 
 Future<ClipboardAnswer> readClipboard(BuildContext context, {Set<ClipKind> kinds = <all four>, int maxBytes = 64 * 1024 * 1024,
-    bool alsoPrivate = false, Duration timeout = const Duration(seconds: 5)});       // never throws
+    bool alsoPrivate = false, Duration? timeout});       // null: 5 seconds, and 30 in a browser; never throws
 sealed class ClipboardAnswer
   ClipboardRead(ClipboardContents contents, {Set<ClipKind> tooLarge = const {}})     // contents may hold none of the kinds
   ClipboardIsPrivate()                                   // private contents, not read
@@ -90,13 +90,16 @@ A phone has none of it: not watched, reads refused, writes unavailable.
   as a PNG up to 64 million pixels; a picture is written as `PNG` and as `CF_DIBV5`. A hot restart leaves the clipboard's window behind for some seconds.
   While the screen is locked the system refuses the clipboard to every program: a read is `ClipboardRefused`, a write `ClipboardWriteRefused`, and both work again at the unlock. caney does not try them again by itself, but for the clearing of a secret.
   While the app hangs a paste waits its 10 seconds once; the next ones get nothing at once until the app goes on. A read is refused when the program that copied does not answer within half a second. One that answers and is then slow to give
-  what it promised holds the read, and the end of the app with it: `timeout` ends the wait alone. When another program fetches such contents while the app writes, that counts as a copy and the write is refused.
+  what it promised holds the read, and the end of the app with it (30 seconds for one text; caney sets no limit of its own, and several kinds may add up): `timeout` ends the wait alone, and a window that is closed goes at once while the process stays. When another program fetches such contents while the app writes, that counts as a copy and the write is refused.
 - **macOS.** Private: `org.nspasteboard.ConcealedType` and `TransientType`; written as the first. AppKit wants contents for later before its call returns, on the thread Dart would fetch them on, so there are none. A read happens in the system's call, on the app's
   isolate, and takes 0.1 s more for a copy that has just come, whose mark may follow it. A mark that comes later than that is not told, and copies less than 0.1 s apart are told once they pause. While another program gives what it promised the app waits, and `timeout` does not end that. A newer macOS may ask the
   person before an app reads the pasteboard.
-- **Linux.** Private: the target `x-kde-passwordManagerHint`. On Wayland the compositor gives and takes the clipboard only for the program in use: `readClipboard` and `writeClipboard` are refused otherwise. Pastes with something to fetch are answered one after the other there.
+- **Linux.** Private: the target `x-kde-passwordManagerHint`. On Wayland the compositor gives and takes the clipboard only for the program in use: `readClipboard` and `writeClipboard` are refused otherwise,
+  at once. While the keyboard goes from one window of the app to another they wait for it, half a second at most; a write is refused too when the app stood still and finds the keyboard only later. A write that waited gives way to what the app copied meanwhile, by caney or in a text field
+  (the same text copied again in a field is not noticed), and what another program copied meanwhile is written over. Pastes with something to fetch are answered one after the other there.
   A GTK program keeps on Wayland the empty answer it got until the clipboard changes; on X11 it waits up to 30 seconds of its own for an app that ended.
-- **Browsers.** `clipboardchange` is Chromium's alone. The app's own change is known by its time: from when the contents are there until half a second after the write. The clipboard is there only on https and localhost. HTML comes as the browser cleaned it.
+- **Browsers.** A browser may ask the person before a read: Firefox with a "Paste" of its own for what another site copied, Chromium for a leave that holds for the whole site. A question that is closed is a refusal at once, and the next press asks again. One left
+  alone ends the read after 30 seconds (`timeout`; `clipboardFiles` is empty then), and a press on it after that pastes nothing. `clipboardchange` is Chromium's alone. The app's own change is known by its time: from when the contents are there until half a second after the write. The clipboard is there only on https and localhost. HTML comes as the browser cleaned it.
 
 ## Tests
 

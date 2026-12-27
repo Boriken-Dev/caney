@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../files/macos_plugin.dart' show macWindowOfView;
 import '../main_view.dart';
+import '../windows/app_life.dart';
 import 'macos_notifier.dart';
 
 // caney's macOS plug-in (`macos/caney/Sources/caney/CaneyNotices.swift`) over the `caney/notices` channel. The plug-in calls back on
@@ -127,6 +128,10 @@ final class MacPluginNotices implements MacNoticeCentre {
 
   @override
   Future<void> bringToFront() async {
+    if (appLife.main case final main?) {
+      await main.raise();
+      return;
+    }
     final window = _mainWindow();
     if (window == 0) {
       throw const MacNoticeFailure(

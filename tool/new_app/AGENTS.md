@@ -38,10 +38,31 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
   section shown last) is each tab's own, and the tab that changed it last is remembered.
 - **The page** has caney's bootstrap and splash (`tool/web/AGENTS.md`); its engine's files come from the build.
 - **Windows of the app's own** are on by `config: enable-windowing: true` in its `pubspec.yaml`: nothing to set on the computer or in the shell.
-- **The runners.** Windows and Linux keep Flutter's own, with the title in place of the package's name. The one of macOS starts the engine with no
-  window (`AppDelegate.swift`; no `MainFlutterWindow`), and `main` makes the main window, since a second window needs that there. Android's
-  theme says that the system draws no focus of its own around the whole app (`defaultFocusHighlightEnabled`). A file of
-  Flutter's that is not as this caney knows it is named at the end of the run.
+- **The runners.** Those of Windows and macOS start the engine with no window, and `main` makes the main window: a second window needs that on macOS, and an app that lives on
+  with no window needs it on Windows. Linux keeps Flutter's own, with the title in place of the package's name. Android's
+  theme says that the system draws no focus of its own around the whole app (`defaultFocusHighlightEnabled`). A file of Flutter's that is not as this caney knows it is named
+  at the end of the run.
+
+### The runners alone
+
+```
+dart run caney runner [folder] [--check]       # or caney:runner; in an app that has caney; the folder is the app's, by default this one
+```
+
+For an app that `flutter create` makes, at every build even: the same change of `windows/runner` and `macos/Runner`, and nothing else of the app. No network.
+
+- Run again it changes nothing, and what a second `flutter create` put back goes again. A name of the app put in the runners before makes no difference. **A script that names the app
+  afterwards finds no window title in `main.cpp`** (`window.Create(L"..."`): the title is `MainWindow.title`, so it edits that line only where the file has a `FlutterWindow`.
+- The main window's class on Windows is `FLUTTER_HOST_WINDOW` then, and `FLUTTER_RUNNER_WIN32_WINDOW` where the stock runner stays: a program that looks for the window goes by its title.
+- **It fails aloud** (exit code 1, each file named) where a file is not as the `flutter create` of the Flutter that runs it writes it, or cannot be written, and then every file is as it was:
+  all of them or none. So **a file with something of yours in it is never deleted**: move that elsewhere (code of your own on Windows goes into a file of its own that `main.cpp`
+  calls), delete the file, and run it again. The name of the app and the size of the window are no difference, nor are the line ends.
+- `--check` changes nothing: exit code 0 where there is nothing left to change, else 1. Exit code 2 is a wrong argument, or a folder with no `windows/`, `macos/` or `linux/`.
+- `windows/runner/main.cpp` keeps the console, COM and the command line, and `flutter_window` and `win32_window` go. `macos/Runner` gets `AppDelegate.swift` of this folder, and
+  loses `MainFlutterWindow`. The app then **must** make its main window, or nothing is on the screen: the run prints the line with the title and the size it took out of `main.cpp`,
+  `WindowsHost.run(app, mainWindow: const MainWindow(title: 'My app', size: Size(1280, 720)))`.
+- An `AppDelegate.swift` that an earlier caney wrote gets what is new in it. One of your own that starts the engine already is left, and what it misses is said.
+- An app with `linux/` only needs no change: that is said, with exit code 0.
 
 ## Working on it
 

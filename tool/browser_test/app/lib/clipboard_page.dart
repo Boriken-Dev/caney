@@ -93,6 +93,15 @@ final class _FaceState extends State<_Face> {
     });
   }
 
+  Future<void> _text() async {
+    final answer = await clipboardText(context);
+    _heard.add(switch (answer) {
+      PastedText(:final text) => 'text $text',
+      PasteRefused() => 'text, refused',
+      PasteUnanswered() => 'text, unanswered',
+    });
+  }
+
   Future<void> _write(ClipboardOffer offer, {bool now = false}) async {
     final answer = await writeClipboard(context, offer, fetchNow: now);
     _heard.add(switch (answer) {
@@ -134,6 +143,7 @@ final class _FaceState extends State<_Face> {
             );
           }),
           _box('read', _read),
+          _box('text', _text),
           _box('slow', () {
             unawaited(
               _write(

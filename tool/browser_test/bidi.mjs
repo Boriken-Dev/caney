@@ -204,20 +204,41 @@ class Page {
 
   /** Runs [script] in the browser window this page is in, with `input`, the window's text input processor, and `key(key, code, keyCode)`. */
   async inputMethod(script) {
+    await this.inBrowserWindow(`{
+      const input = (window.caneyInput ??= Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor));
+      const key = (key, code, keyCode) => new KeyboardEvent("", { key, code, keyCode });
+      ${script}
+    }`);
+  }
+
+  /**
+   * Firefox's own question before a page reads what another site copied, a menu with "Paste" alone: with [what] "press" that is pressed,
+   * with "close" the menu is closed, with "look" neither. Returns whether it is open and can be pressed, which it is a second after it came;
+   * with "state" what it is just now, in words.
+   */
+  async pasteQuestion(what = "look") {
+    return this.inBrowserWindow(`{
+      const menu = document.getElementById("clipboardReadPasteMenuPopup"), item = document.getElementById("clipboardReadPasteMenuItem");
+      const open = menu?.state === "open" && !item.disabled;
+      if (open && ${what === "press"}) menu.activateItem(item);
+      if (open && ${what === "close"}) menu.hidePopup();
+      ${what === "state"} ? (menu?.state ?? "none") + (item?.disabled ? ", not to be pressed yet" : "") + ", the focus here " + document.hasFocus() : open;
+    }`);
+  }
+
+  /** Runs [expression] in the browser window this page is in, and returns its value. */
+  async inBrowserWindow(expression) {
     const clientWindow = await this.browser.windowOf(this);
     const { contexts } = await this.send("browsingContext.getTree", { "moz:scope": "chrome" });
     const window = contexts.find((each) => each.clientWindow === clientWindow);
     const reply = await this.send("script.evaluate", {
-      expression: `{
-        const input = (window.caneyInput ??= Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor));
-        const key = (key, code, keyCode) => new KeyboardEvent("", { key, code, keyCode });
-        ${script}
-      }`,
+      expression,
       target: { context: window.context },
       awaitPromise: false,
       resultOwnership: "none",
     });
-    if (reply.type === "exception") throw new Error(`the input method: ${reply.exceptionDetails.text}`);
+    if (reply.type === "exception") throw new Error(`in the browser's window: ${reply.exceptionDetails.text}`);
+    return plain(reply.result);
   }
 
   async screenshot() {

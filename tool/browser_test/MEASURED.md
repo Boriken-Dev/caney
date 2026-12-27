@@ -88,11 +88,18 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## The clipboard of every kind
 
-- `tool/browser_test/clipboard.mjs`, on Linux (Fedora 44, Arm64) with no display, so that no person's clipboard is there: Chromium 156 (17 cases) and Firefox 162 (16 cases), 3 runs each, none failed, from the page and
+- `tool/browser_test/clipboard.mjs`, on Linux (Fedora 44, Arm64) with no display, so that no person's clipboard is there: Chromium 156 and Firefox 162, 3 runs each, none failed, from the page and
   from a window: text, HTML and a picture written and read back; files, and contents fetched at the paste, said to be unavailable; with `fetchNow` fetched once, as they are written, one that gives nothing left out and the others there; and in Chromium
   a change made past caney, by a script of the page, told with its kinds, the app's own not told as another's.
   A write that waits for its contents gives way to a later one: Firefox refuses the older by itself, Chromium let it take the later one's place until caney refused it.
-- Not run: Safari, Edge, and any browser on Windows or macOS. A headless Chrome or Edge, and a headless Firefox on Windows, keep a clipboard of their own (read in their sources: `HeadlessClipboard`); of Firefox on macOS it was not looked up. Not seen: a change by another program, the question a browser asks a person, and Firefox's for what another site copied.
+- Not run: Safari, Edge, and any browser on Windows or macOS. A headless Chrome or Edge, and a headless Firefox on Windows, keep a clipboard of their own (read in their sources: `HeadlessClipboard`); of Firefox on macOS it was not looked up. Not seen: a change by another program.
+- **The question a browser asks before a read**, by `clipboardText` and `readClipboard`, from the page and from a window, of text copied by a page of another origin:
+  - Firefox opens a "Paste" of its own at the pointer, which can be pressed after about a second. Pressed, the text is there 40 to 60 ms later, also after 8 s. Closed, the read is refused within 90 ms, and the next press asks again. Left alone it stays
+    open: the read ends at its time, and a press on it afterwards gives the app nothing. With windows on a screen (sway) a click beside it or on the app's own button closes it, and that click does nothing else.
+  - Chromium without a screen refuses at once where it would ask. With one it shows a bubble with "Block" and "Allow" that stays until it is answered.
+  - `clipboardFiles` had no end of its own while the question was open; that was shown with a stand-in for the browser's clipboard (`test/clipboard_web_test.dart`), not in a browser.
+  - Six runs of the script in Firefox: five without a fault here; in one, on a computer that stood still for want of memory, the question was not seen once within 15 s. Closed and pressed, it was asked for 7 times more in each of the four ways without a fault.
+  - Not measured: the Escape key on Firefox's question, Edge, Safari.
 
 ## A secret shown and copied
 
@@ -134,7 +141,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   question put in the click and not outside one; refused, not asked and given; a real `Notification` with the words, the tag and
   `silent`; shown only while the page is behind another tab and withdrawn when it is in front; an undocked window in front counts; the
   click; replacing and withdrawing; dispose; the permission changed in the settings while the page is open; a frame, a page that is not
-  secure (served on the machine's own address), no `Notification` and a throwing constructor. The click on a notice is an event the test
+  secure (served by a made-up name that only the test's browser knows), no `Notification` and a throwing constructor. The click on a notice is an event the test
   makes on the real object (a click on a toast needs the operating system), and so is the `close` of a replaced one; every other call
   is the page's own. A headless browser keeps a window it opened focused behind another tab, so that case ends the window by closing it.
   Not measured: what is drawn on a desktop (headless shows nothing), Safari, a browser on a phone, a real person's prompt.
@@ -242,6 +249,5 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   A headless Chromium or Firefox reports every window focused and fires no focus event on `bringToFront`, so the focus cases do not show
   whether those need the focus and lifecycle shims, and the tests press the pointer in a window to make it the one in use (Safari ran
   headed: its windows were really activated and deactivated). Reading text copied
-  on another site from a pop-up in Firefox was never seen to finish (Firefox asks the person with a prompt of its own, which a headless
-  run cannot answer). Also not measured: a headed run of Chromium or Firefox (`document.hasFocus`), IME composition in Safari, an input method of the system in any browser, a real screen of another scale
+  on another site from a pop-up in Firefox: see "The clipboard of every kind". Not measured: a headed run of Chromium or Firefox (`document.hasFocus`), IME composition in Safari, an input method of the system in any browser, a real screen of another scale
   (the scale is emulated).

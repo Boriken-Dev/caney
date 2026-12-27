@@ -101,6 +101,10 @@ void main() {
 </resources>
 '''),
     ];
+    // Which Flutter the app has, as pub writes it there.
+    const packages = '.dart_tool/package_config.json';
+    Directory('${app.path}/.dart_tool').createSync();
+    File(packages).copySync('${app.path}/$packages');
     List<String> fill() => fillApp(
       app,
       Directory.current,

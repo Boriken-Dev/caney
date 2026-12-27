@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File tool/desktop_test/restart.ps1 [-Restarts 3] [-NoAreas] [-DartMainWindow]
 #        [-Flutter C:\src\flutter-main\bin\flutter.bat]
 #
-# `flutter run -d windows` (debug, windowing on) builds and starts tool/desktop_test/app with CANEY_DESKTOP_RESTART naming a new
+# It needs Flutter on the computer whose screen is used. `flutter run -d windows` (debug, windowing on) builds and starts tool/desktop_test/app with CANEY_DESKTOP_RESTART naming a new
 # folder. At each start the app opens its second window and says it is ready; the script then writes `R` to flutter's standard
 # input, a hot restart. After the last restart the app (check.dart, runRestartCheck) calls DragEnter and Drop on the target each
 # window has, checks that the inner area got the file once, and closes its main window. It passes when every line passes and the
@@ -50,14 +50,15 @@ $info.UseShellExecute = $false
 $info.CreateNoWindow = $true
 $info.RedirectStandardInput = $true
 $info.EnvironmentVariables['FLUTTER_WINDOWING'] = 'true'
+# One left by another script stopped halfway could name a check that writes to the clipboard.
+@($info.EnvironmentVariables.Keys) -like 'CANEY_DESKTOP_*' | ForEach-Object { $info.EnvironmentVariables.Remove($_) }
 $info.EnvironmentVariables['CANEY_DESKTOP_RESTART'] = $folder
 $info.EnvironmentVariables['CANEY_DESKTOP_RESTARTS'] = "$Restarts"
 $notifyId = "caney.test.desktop-restart-$PID"
 $info.EnvironmentVariables['CANEY_DESKTOP_NOTIFY_ID'] = $notifyId
 $notifyKeys = @("HKCU:\Software\Classes\AppUserModelId\$notifyId", "HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\$notifyId")
-$info.EnvironmentVariables.Remove('CANEY_DESKTOP_CLIPBOARD')
 if ($NoAreas) { $info.EnvironmentVariables['CANEY_DESKTOP_AREAS'] = 'none' }
-if ($DartMainWindow) { $info.EnvironmentVariables['CANEY_DESKTOP_MAIN'] = 'dart' } else { $info.EnvironmentVariables.Remove('CANEY_DESKTOP_MAIN') }
+if ($DartMainWindow) { $info.EnvironmentVariables['CANEY_DESKTOP_MAIN'] = 'dart' }
 $flutterRun = [System.Diagnostics.Process]::Start($info)
 
 $app = $null
@@ -102,7 +103,10 @@ try {
         Write-Output ('the app ended with exit code 0x{0:x8}' -f $code)
         $failures = @(Get-Content $results -ErrorAction SilentlyContinue | Where-Object { $_ -like 'FAIL *' })
         $done = @(Get-Content $results -ErrorAction SilentlyContinue | Where-Object { $_ -like 'DONE *' })
-        $ok = $code -eq 0 -and $failures.Count -eq 0 -and $done.Count -eq 1
+        # Never the person's clipboard.
+        $standIn = @(Get-Content $results -ErrorAction SilentlyContinue | Where-Object { $_ -like 'MODE *' }) -join '|' -ceq 'MODE stand-in'
+        if (-not $standIn) { Write-Output 'the app did not say that it used the stand-in for the clipboard' }
+        $ok = $standIn -and $code -eq 0 -and $failures.Count -eq 0 -and $done.Count -eq 1
     }
 } finally {
     if (-not $flutterRun.WaitForExit(60000)) {

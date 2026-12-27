@@ -25,7 +25,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   windowing alone survives the restarts. With the finalizer left out the first restart ends the app with `0xC000041D`; with the takeover
   left out a drop after the restarts calls the earlier isolate's target and ends it with `0xC0000005`.
   Not measured: a drag with the mouse (`DoDragDrop` from Explorer), the system clipboard (the process that ran the script could not open
-  it, a job object limiting it), a long path in the app (in `flutter test` only), a screen of another scale, and x64 Windows.
+  it, a job object limiting it), a long path in the app (in `flutter test` only), and a screen of another scale.
+- **Windows Server 2025, x86-64, a virtual machine**, a release build, with the runner's main window and with one made in Dart: `check.ps1` twice with the stand-in and twice with `-Clipboard`,
+  8 runs of 68 checks, none failed, each ending with exit code 0. The text field then still pasted from the system's clipboard in both; since it reads the stand-in without `-Clipboard`, one run of each with the
+  runner's main window (68 checks, none failed), the first with another text on the system's clipboard, which stayed.
+  Hot restart, a debug build: three, then drops and pastes in both windows and the notices of the starts before, 31 checks with each kind of main window, none failed, exit code 0. There is no Flutter on that computer, so `restart.ps1` itself
+  did not run there: the app was started with the variables it sets, and `R` was given to a `flutter attach --debug-url` on another computer.
 - **Tested on macOS** 15.7.7 (x86_64, a virtual machine whose display adapter has no Metal), Xcode 16.4: `flutter test` of the Dart side
   with stand-ins for the plug-in (`test/window_files_macos_test.dart`, 25 cases); `tool/desktop_test/macos_native` (44 checks), which
   compiles the plug-in's drop view and pasteboard reader without Flutter, puts the view over a plain view in an `NSWindow` in a logged-in
@@ -59,7 +64,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## The clipboard of every kind
 
-- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build), `check_linux.sh --only clipboard`: 81 checks a run over Wayland and X11 (Xwayland), 5 runs, none failed. Another GTK program
+- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build), `check_linux.sh --only clipboard`: 135 checks a run over Wayland and X11 (Xwayland), 2 runs, none failed. Another GTK program
   copies and pastes: changes told with their kinds, a password manager's as private and not read, the app's own not told as another's; text, HTML, a picture and files both ways; what is too large left out.
   - **Contents fetched at the paste**: a picture of 3,000,000 bytes that takes 1500 ms arrives whole 1.6 to 1.9 s after it was asked for, on both. A source that throws, or gives nothing, gives the paste
     nothing at once, and the app goes on; one that takes more than ten seconds gives nothing then. On X11 two kinds asked for in one request
@@ -75,10 +80,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     was given up after 30 s, just as its windows came. The check now waits longer for an app that is slow and has not hung, and writes with a failure what the computer did. Two things seen before that fit it, and are not shown
     to be it: an app on X11 that took more than 10 s to say that it may use the clipboard, and a paste that came after a secret's 2.5 s, asked for 0.35 s after the copy when nothing else runs.
   - The engine's hang as an app starts on Wayland came three times in a row, and ended the run, in 4 of 80 runs of `--only hang`, 3 of them beside busy loops.
-  - **A write is refused on Wayland as an app that is behind goes from one of its own windows to another.** GTK then has none of its windows in use for a moment, though sway says that one is. The app stopped, a click from its
-    second window into its first, a write asked for, the app let go on: refused 22 times of 25, and taken a moment later each time. Coming from another program's window, or with the app not stopped: never in 75. It made one
-    counted run fail on a busy computer, as an app just started has its second window in use; that part (`--only hang`) run 30 times more did not show it. The check now waits until the app itself says that it may use the
-    clipboard: 25 of 25 taken in the same case.
+  - **The keyboard goes from one window of the app to another on Wayland, and the app is behind.** GTK then has none of its windows in use for a moment, though the compositor's word that one is has come. A read or a write
+    asked for just then waits for it, half a second at most. Shown with the app stopped, a click from its second window into its first, and the app let go on; without the wait at least one read of 60 in a row was refused
+    in 15 rounds of 15, and one write in 11 of 15. With it, in 25 rounds (5 runs, 3 of `--only hang --apps wayland` and 2 of `--only clipboard`), none failed: 60 reads and 60 writes in a row, none refused; a write over
+    a text field's own earlier copy taken. A real Ctrl+C in a text field, pressed while the app stood and handled after the write was asked for, stayed and had the write refused, with another program's copy, caney's
+    or the field's earlier one there before: 25 of each. As the keyboard went to another program that copied while the app stood, the write was refused and that copy stayed, 25 times.
+  - **GTK tells the app's own contents again as the keyboard passes between its windows**, in an event whose `type`, `send_event`, `owner` and `reason` are those of a Ctrl+C: so a text field's copy is
+    known by its contents, not by the changes told. A command sent to a stopped app was mostly read before GTK had heard of either window, so for a single write the check has the app look for the moment at each turn.
   - **A secret that goes again** (`copySecret`), 10 checks for each of Wayland and X11, 2 runs of 129 checks in all, none failed: marked as not to be kept, pasted by another program, given to nobody once its time was up with that
     program in use, an empty copy in its place once the app was in use again, and what the other program copied after it still there. Not tried: a desktop that keeps the last copy (GNOME, KDE), the app closed or killed before the time.
   - Not tried: GNOME, KDE and its clipboard manager, a real X server, a password manager itself (its mark is set by the check's program).
@@ -88,11 +96,16 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   comes 80 ms later, gives nothing of it; without the second look it gave the text in 5 of 5 runs. AppKit puts the kinds of one copy
   there one after another with the same change count: in 1 of 5 runs a look twice a second fell between two of them, so a change is told when a look 0.1 s later finds the same. In `macos_native` a copy, or a
   mark, that comes between two kinds of one read has it read again. The person's own pasteboard was not used, so nothing was seen of what a newer macOS asks before an app reads it.
-- **Windows 11** (Arm64): the rules, the formats and the thread's order over stand-ins for the calls (`test/clipboard_windows_test.dart`). **Not run: the clipboard itself.** `clipboard.ps1` does that on the
+- **Windows 11** (Arm64): the rules, the formats and the thread's order over stand-ins for the calls (`test/clipboard_windows_test.dart`). **Not run there: the clipboard itself.** `clipboard.ps1` does that on the
   clipboard of the person who starts it, contents fetched at the paste, a hang and an end of the app, and text the app copies by Flutter's own
   `Clipboard.setData` and by `copyText` included. Its questions, a copy made while the first one waits, a clipboard that is held at the end
   and Ctrl+C in the middle were tried over stand-ins for the clipboard, in a console that is not shown: what was there came back each time, unless given up. In a pipe PowerShell killed it at Ctrl+C before that, so it does not start in one. A window station of its own, which would leave the person's alone, was tried: `OpenClipboard`
   is refused there with error 5 although the process has every right to the station (build 28000).
+- **Windows Server 2025, x86-64, a virtual machine**, a release build, `clipboard.ps1` on the system's own clipboard: 45 passed, none failed. Whether a private text stays out of the clipboard's history was **not seen**: that Windows kept none, also with the
+  setting on (`IsHistoryEnabled` was false). The check that an ordinary text is in the history first came after that run.
+  - **A program that answers and is slow to give the one text it promised**, 20 s, as seen in these runs: `readClipboard` was `ClipboardUnanswered` as its `timeout` ended, a read meanwhile `ClipboardRefused`, one after it had the text. The app's window closed by a
+    person meanwhile was gone within 0.1 s, but its process ended only as the program gave the text (15 s, both kinds of main window), and with one that takes 60 s after 30 s. Exit code 0 each time. Not tried: several kinds promised, whose waits may add up.
+  - **A copied secret whose time ran out behind a locked screen**: in the one run of it, the clipboard could be opened again as the password was asked for, and the secret was gone 1.7 s after that, 13 s before the session was open. With no lock it was gone after 12.0 s of 12.
 
 ## A terminal
 
@@ -102,7 +115,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   move between two windows of one program in this sway. On Wayland an Enter that is held here and let go in another program's window is followed by one Enter, once, at the next press.
 - **What output may ask for**: `tool/terminal_sweep.dart` with xterm2 5.6.0 and at most 600 MB: 185,303 control sequences and strings without an end, none took more than its second, threw or changed
   the size. The longest that one part of any output took at 400 by 100 cells was 47 ms.
-- **Not yet run on Windows**: `terminal_keys.ps1` needs a person at the keyboard. Not run on macOS, and no input method was used on a desktop.
+- **Windows Server 2025, x86-64, a virtual machine**: `terminal_keys.ps1` passed (one run, 5 steps), with the keys of the machine's own keyboard. Not run on Windows for Arm64 nor on macOS, and no input method was used on a desktop.
 
 ## Keys and pointer
 
@@ -118,7 +131,11 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Windows 11** (Arm64): the hook, the pointer's lock and their ends are tested over stand-ins for the calls (`test/input_keys_test.dart`, `test/input_pointer_test.dart`). Cursors are made and freed for
   real (`test/input_windows_test.dart`): colours and transparency are kept, and 500 leave no handle behind. The engine's `deleteCustomCursor/windows` calls `DeleteObject`, which freed
   none of 200 cursors; `DestroyCursor` freed all.
-- **Not seen on Windows: a hook that was set, a pointer that was moved or a picture on the screen.** `remote_keys.ps1` asks a person for each, a hang included. It has not been run.
+- **Windows Server 2025, x86-64, a virtual machine**, `remote_keys.ps1` with the machine's own keyboard and mouse, one run: 18 steps passed, and the 6 questions were answered from pictures of the screen.
+  - While the keys are held the Windows key, Alt+Tab, Alt+F4, Ctrl+Escape and Windows+D come to the app and nothing of Windows was seen to open. After the way out the Windows key opens Start, and the app has the keys again as its window comes back from it.
+  - With the app hung Start opened within about a second, and the keys were held again after it. An app that was ended while it held them left Windows its keys.
+  - The locked pointer went, a motion was told, and it was back where it was clicked. How far the motions add up was not checked. The pictures as pointers were sharp, a red and then a blue square.
+- Not run on Windows for Arm64: `remote_keys.ps1`.
 - Not run: macOS, where the keys and the lock are not available (below) and the picture is drawn in the widget. Not tried: GNOME, KDE, a real X server, a screen of another scale, Windows+L, a person's mouse.
 
 ### The pointer's lock on macOS: what is known without a mouse that moves
@@ -143,7 +160,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   told a lock, a sleep, a wake and an unlock once each, from messages the test sent and posted to it, each twice. Started and stopped twenty times, no window was left.
   A registration that is refused was a stand-in's: it was asked for again, and `reach` said no until then. A test that ended while it
   listened ended.
-- **Not yet run on Windows: a real lock.** `person.ps1` asks a person for it, and for a sleep only with `-Sleep`. With `-Play` the release app's own messages stood for both, each posted twice: on a desktop
+- **Windows Server 2025, x86-64, a virtual machine**, `person.ps1`: 9 passed, none failed. The session was locked with Windows+L for 40 s and opened with the password: the lock and the unlocking were told once each and in order, `WhenAway` called away and back once,
+  `untouchedFor` started anew, and `readClipboard` was refused while the session was locked and answered after it.
+- **Not yet run on Windows for Arm64: a real lock.** `person.ps1` asks a person for it, and for a sleep only with `-Sleep`. With `-Play` the release app's own messages stood for both, each posted twice: on a desktop
   that is never shown, each was told once, `WhenAway` called away and back once, and no back came before the unlocking. A played lock in the way meant for a person fails, since Windows knew of none.
 - From a process on another desktop than the screen's, `readClipboard` on Windows is refused with or without a lock: the window that holds the clipboard cannot be asked from there (error 1400).
 - **Linux** (Fedora 44, Arm64, sway 1.11 headless), `check_linux.sh --only person`, the test app in one window on Wayland and on X11, with stand-ins for logind, the screen saver and GNOME's compositor on a
@@ -152,18 +171,54 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   millisecond may come in either order, as they are two connections.
   A bus that goes while it is listened to is a stand-in's (`test/person_linux_test.dart`).
 - **Not run: macOS, not at all**, neither compiled nor tried. Only what Dart makes of the plug-in's messages is tested (`test/person_macos_test.dart`).
-- Not seen on any system: a real lock, a real sleep, a remote desktop session, another person's sign-in, a registration that Windows refused, a system's count over a sleep. Not tried: GNOME, KDE, a real logind. The wrap of Windows' tick count is tested in numbers alone.
+- Not seen on any system: a real sleep, a remote desktop session, another person's sign-in, a registration that Windows refused, a system's count over a sleep. Not tried: GNOME, KDE, a real logind. The wrap of Windows' tick count is tested in numbers alone.
 
 ## How an app ends
 
 - **Windows Server 2025, x86-64, a virtual machine**, with `end.ps1` (a release build): 24 ways to end. The main window is the stock runner's, one made in Dart on a runner that makes none, or one made in Dart beside the runner's own, which is never
   shown; a person closes it, or the app calls `exitApplication` (`required` or `cancelable`), with a second window open, with none, and with the main one hidden.
-  - As it is: 24 of 24, and the 8 of the stock runner twice more, 16 of 16. Each ended with exit code 0, `onClosed` of the second window ran, the size it was given just before the end was kept, and the copied secret was off the clipboard.
+  - As it is: 24 of 24, and the 8 of the stock runner twice more, 16 of 16. Each ended with exit code 0, `onClosed` of the second window ran, and the copied secret was off the clipboard.
   - Without `guardMainEnd` and the work done at once as the main window goes: 7 of 24. **Every end by a call on the stock runner, and every end of a Dart-made main window beside the runner's own, was a crash (0xC000041D), with one window as with two.** `onClosed` did not
     run there. After `required` the secret stayed on the clipboard, on a runner with no window too. A person's closing of the stock runner's window was right before as well.
   - The dump says why: the runner ends its message loop, destroys its `FlutterViewController` and only then its window. The engine's `FlutterWindowsViewController::Destroy` lets go of the view, whose window is a child of the runner's; Windows tells the
     parent (`WM_PARENTNOTIFY`; with that one kept back, `WM_ERASEBKGND`), the runner passes it to `FlutterDesktopViewControllerHandleTopLevelWindowProc`, and that asks the view that is gone for its engine.
   - `close.ps1` there: passed with both kinds of main window.
+  - A runner whose window's class has another name: with a call 0 of its 3 ends without the line of `lib/src/windows/AGENTS.md`, and with it all 8, and all 8 of a main window made in Dart beside it.
+- **Windows 11** (Arm64), `end.ps1 -Hidden` (a release build, on a desktop that is never shown, one run): 24 of 24; without `guardMainEnd` and the work done at once 10 of 24, by the same crash. Not seen there: a person's click on the X, and the clearing of the secret.
+
+- **Windows 11, Arm64**, `end.ps1 -Hidden` (a release build, on a desktop that is never shown, no secret copied): 43 of 43. The same 24, `quitApp` in 9 more, and with a main window made in Dart, which has a `lastWork`, 10 more: a person
+  closes it twice and the app is asked to end twice while a work of 2 seconds runs; a work that never ends and a closing after 6 seconds of it; `WM_ENDSESSION`. The work was done once at every end but by `exitApplication(required)`, which
+  does not run it, and the one that never ends did not keep the app. The sizes given just before the end were kept
+  by a store that takes 0.4 seconds to write, the main window's alone and with a second one: at every closing of a main window made in Dart, every request, `quitApp` and `WM_ENDSESSION`. **They were lost at every
+  `exitApplication(required)`, and where a person closed the stock runner's window with another open**: nothing is waited for there. Not tried: a real signing out.
+
+## An app that lives on with no window
+
+- **Windows 11, Arm64**, `life.ps1` (a release build, on a desktop that is never shown), six starts, every point held and exit code 0. The app is told that the person can get a hidden window back, or cannot.
+  - With its window, with none, and with one that is hidden before its first frame: closed as a person closes it the window is hidden and the app goes on, `attended` is false, a hidden window still draws, hidden and shown three times, minimised
+    and not hidden while it is out of reach, `quitApp` waits for its last work once. The starts without a window showed none, looked at from outside every 10 ms. `raise` said false after half a second, which is true: that desktop has no
+    keyboard to give.
+  - Out of reach: with none, and a place kept as maximised, the window is minimised after 10 seconds, and maximised only as it is restored; one hidden before its first frame is minimised and was at no time on the screen.
+  - Asked for its end by `exitApplication(cancelable)` and refused by an `AppLifecycleListener` it goes on, its last work not done and the listener asked once; asked again the same; then `quitApp` ends it.
+- **Windows Server 2025, x86-64, a virtual machine**, `life.ps1` (a release build): 3 of 3, every point of the six starts held. Before caney took a close of the main window first it was 0 of 6: closed as a person closes it, the
+  app did its last work and ended, where the window had to be hidden. Flutter's engine makes a close of the only window of the process a request to end the app (`windows_lifecycle_manager.cc`), and counts every window without a parent or
+  an owner. There the app's was the only one, looked at from outside; on the Windows 11 above Windows had put one of its own into the process (`CicLoaderWndClass`), so it was never seen there.
+  - With `onClosed`, a `lastWork` and no other window: `onClosed` was called once, `main` was null, the app went on, and `quitApp` did the last work 3.4 seconds later. `close.ps1` passed, and `end.ps1`, 43 of 43.
+  - On its shown desktop, the main window hidden, minimised, or closed while it was out of reach, another program's maximised window in front, and a click on a notice with the machine's own pointer, once each: the window was back and over the other
+    program, `shown` true. Windows refused it the front each time, so it did not have the keyboard.
+- **Windows 11, Arm64**, a debug build under `flutter run`, on a desktop that is never shown: three hot restarts, and after each start the close hid the window and it was shown again; then `quitApp` ended it with its last work.
+- **Linux** (Fedora 44, Arm64, sway 1.11 headless, release build): the first three starts over Wayland and X11 (Xwayland), all points held. `raise` was right, true with the focus after some 20 ms. sway has no minimised windows: that part was not seen.
+  - The refused end, as on Windows: the second `exitApplication(cancelable)` fails there with "Request already in progress", as every one after a refused one does in this Flutter, and `quitApp` ended the app with exit code 0 all the same.
+  - SIGTERM, 5 times on each: the last work was done and the app ended after it, with exit code 0 on Wayland each time; over X11 the process stayed twice, once seen in the hang below. Not tried: a real signing out.
+  - Over X11 with Flutter's software renderer, one process of three hung after the app had ended, in the clean-up of Mesa's software drawing (`cleanupLLVM`, `llvm_shutdown`), and 4 of 26 before. Nothing of the app or of Flutter was on that stack.
+    Not seen on Wayland, and not tried with a real graphics card.
+- **macOS 15.7.7** (x86_64, a virtual machine with no Metal device, over a stand-in for it, so nothing is said of pixels), by hand in an app of another project with real clicks and keys; `check_macos.sh` beside it: 98 native points and 86 of the app.
+  - The start with no window: with the way back there it is never visible (looked every 10 ms; for some 80 ms it is on the system's list with alpha 0); without, it is minimised after 10 seconds. The red button hides the window with the way back and
+    minimises it without. The Dock brings it back from each, with the mouse and the keyboard.
+  - Cmd+Q, pressed three times quickly too, and the Dock's Quit: the last work of 2 seconds done once and in full, exit code 0. A click during it did not reach the app; a listener of `HardwareKeyboard` still hears the keys.
+  - A `CloseGuard`, an `onExitRequested` and both, refusing and then not, at Cmd+Q and at a closing that ends the app: each asked once a Quit, a refusal holds, the next Quit asks again. A hidden window is shown for its guard's question.
+  - A log out went through at the first asking, the last work done in full. A SIGTERM ends the app with code 0, nothing asked and no last work.
+  - The size, and zoomed, are there again after a new start; the place is not kept. Not tried: a sleep of the computer, two displays, a Mac with a graphics device.
 
 ## Size and place
 
@@ -177,6 +232,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Windows Server 2025** (x86-64, a virtual machine, one display of 1280 by 800), `places.ps1` (9 checks, one run): the main window made in Dart and an opened one, moved and sized by their handles, open three times in the same place and size,
   to the pixel, with nothing written over; a maximised one opens maximised and keeps the size and place it goes back to; windows left on a display that is gone come whole into sight. The rules over stand-ins: `test/window_places_test.dart`.
   Not run: a second display of another scale, which the script takes the windows to where there is one, and Arm64.
+- **The icon** on Windows Server 2025 (x86-64, a virtual machine), with an icon 101 whose every size had a colour of its own: a main window made in Dart and the stock runner's show the app's own, alike. At 100 % the title bar has the 16 px
+  picture as it is, the taskbar and Alt+Tab the 32 px one made smaller (to 24 and 16); at 150 % the title bar has the 24 px one as it is, the taskbar and Alt+Tab the 48 px one made smaller (to 36 and 24).
+  When the scale changes to 125 % under an open window its title bar has the 16 px one made larger (to 20), until the app starts again.
 - Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays.
 
 ## Full screen on macOS
@@ -229,8 +287,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   isolates' toasts after them (25 checks, exit code 0; with the takeover left out those clicks answer no `S_OK`). The click was made as
   Windows makes it, through the delegate's proxy from a helper isolate in the MTA with the real toast as sender: the session was locked
   (`SHQueryUserNotificationState` 1), when Windows draws no banner; `notify.ps1` invokes the banner through UI Automation when it is
-  drawn. Not measured: a person's click, the thread Windows raises `Activated` on, the foreground after a click, a click on a toast
-  whose app has ended (it needs the notification centre opened, and the session was locked), x64 Windows.
+  drawn.
+- **Windows Server 2025, x86-64, a virtual machine**, `notify.ps1 -ByHand` (release, one run): 88 checks, none failed, with ten clicks of the machine's own mouse, five for each kind of main window. With the window minimized, behind
+  a smaller window of another program, behind a maximised one, and minimized behind that, the click gave the id and brought the window over the other program. The window did not have the keyboard after any of
+  them. Run again with the main window made in Dart and what each click asked written down (44 checks, none failed): `SetForegroundWindow` was refused, and the window in front was that of Windows' notices (class `Windows.UI.Core.CoreWindow`) before and after.
+  - **The person gone on to the other program while the app was busy for 15 s**, 14 runs with the main window made in Dart: in 9 that program stayed in front and the app's window behind it. In 4 Windows granted `SetForegroundWindow`, so the app had the front
+    and the keyboard; in each of these the notice had been clicked some 5 s after it came. In 1 Windows said that its own notice was in front, and caney raised the window; what the person's second click had done then was not recorded, and it did not come again.
+  - A COM activator (`CustomActivator`, tried in a small program of its own) is refused the foreground as well, 4 of 4 clicks. An old notice of an app that has ended opens nothing, with the value alone.
+  - UI Automation finds no banner there although one is drawn; the click of `notify.ps1` without `-ByHand` is then made through the proxy, and passes.
 - Tested on macOS 15.7.7 (x86_64, a virtual machine with no Metal), Xcode 16.4. `test/notify_macos_test.dart` (28 cases, on any
   platform): the rules over a stand-in centre, and the channel. `tool/desktop_test/macos_native` (32 checks of `CaneyNotices.swift`
   beside the drop view's, no Flutter): over a stand-in centre (`CentreStandIn.swift`) that answers from a thread of its own and calls

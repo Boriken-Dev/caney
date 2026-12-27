@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'app_windows.dart';
 import 'main_end_io.dart' if (dart.library.js_interop) 'main_end_web.dart';
+import 'main_window.dart';
 import 'platform_io.dart'
     if (dart.library.js_interop) 'platform_web.dart'
     as platform;
@@ -12,13 +13,36 @@ import 'window_places.dart';
 /// from one registry, and the stock runner makes no view of its own.
 @immutable
 class MainWindow {
-  const MainWindow({required this.size, required this.title, this.onClosed});
+  const MainWindow({
+    required this.size,
+    required this.title,
+    this.onClosed,
+    this.startShown = true,
+    this.closing = MainClosing.quits,
+    this.lastWork,
+  }) : assert(
+         closing == MainClosing.quits || onClosed == null,
+         'a window that hides is not closed',
+       );
 
   final Size size;
   final String title;
 
   /// Runs when the main window is closed; by default the app exits.
   final VoidCallback? onClosed;
+
+  /// False for a start that shows no window, not for a moment: as the person signs in, say. Where the person cannot get
+  /// the app back without it within 10 seconds (everywhere, for now) the window is minimised. [MainWindowHandle.show] and [MainWindowHandle.raise] show it.
+  final bool startShown;
+
+  /// What the person's closing of the window does.
+  final MainClosing closing;
+
+  /// What the app does last, once, however it is quit: [quitApp], Cmd+Q, the Dock's Quit, the closing of a main window that ends it, a request
+  /// of the app's own (`exitApplication(AppExitType.cancelable)`). Each `CloseGuard` is asked before it. The windows stay as they are meanwhile
+  /// and take no input. It may take as long as it needs; a Quit after 5 seconds of it ends the app without the rest, and an error is reported
+  /// and ends it as well. It begins as the person signs out too, and may be cut off there. `exit` and `AppExitType.required` do not run it.
+  final Future<void> Function()? lastWork;
 }
 
 /// Gives an app its [AppWindows] and draws the windows it opens.
@@ -51,6 +75,9 @@ abstract final class WindowsHost {
           size: mainWindow.size,
           title: mainWindow.title,
           onMainClosed: mainWindow.onClosed,
+          startShown: mainWindow.startShown,
+          closing: mainWindow.closing,
+          lastWork: mainWindow.lastWork,
           places: places,
           builder: (context, windows) => app,
         ),

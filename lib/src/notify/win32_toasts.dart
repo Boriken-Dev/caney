@@ -6,6 +6,8 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 
 import '../main_view.dart';
+import '../windows/app_life.dart';
+import '../windows/win32_raise.dart';
 import 'toast_state.dart';
 import 'windows_notifier.dart';
 
@@ -158,18 +160,6 @@ final _windowThread = _user32
       Uint32 Function(_P, Pointer<Uint32>),
       int Function(_P, Pointer<Uint32>)
     >('GetWindowThreadProcessId');
-final _isIconic = _user32.lookupFunction<Int32 Function(_P), int Function(_P)>(
-  'IsIconic',
-);
-final _showWindow = _user32
-    .lookupFunction<Int32 Function(_P, Int32), int Function(_P, int)>(
-      'ShowWindow',
-    );
-final _setForeground = _user32
-    .lookupFunction<Int32 Function(_P), int Function(_P)>(
-      'SetForegroundWindow',
-    );
-
 // The engine's own export that Flutter's windowing uses: the top-level window of a view. Absent in a test host or another embedder.
 final _HandleOfView? _topLevelOf = () {
   try {
@@ -193,7 +183,6 @@ const _coNotInitialized = 0x800401F0 - 0x100000000;
 const _registryNoKey = 2;
 const _aptMta = 1;
 const _coinitApartmentThreaded = 2;
-const _swRestore = 9;
 const _regSz = 1;
 const _keyQueryAndSet = 0x0003;
 
@@ -527,14 +516,13 @@ void _setVariableTo(String name, String value) =>
 
 // The top-level window of the main view: the one the app made in Dart, else, of the views with a window, the one with the lowest id
 // (the runner's own, view 0, where it made one; with none the engine still names a view 0 to Dart, with no window behind it).
-int _mainWindow() {
-  final topLevelOf = _topLevelOf;
-  if (topLevelOf == null) return 0;
-  return mainViewWindow((engine, view) {
-        final window = topLevelOf(engine, view).address;
-        return window == 0 ? null : window;
-      }) ??
-      0;
+int _mainWindow() => mainViewWindow(_windowOf) ?? 0;
+
+int _windowToShow() => mainWindowToShow(_windowOf) ?? 0;
+
+int? _windowOf(int engine, int view) {
+  final window = _topLevelOf?.call(engine, view).address ?? 0;
+  return window == 0 ? null : window;
 }
 
 void _report(Object error, StackTrace stack, String what) {
@@ -940,12 +928,15 @@ final class Win32Toasts implements ToastSystem {
   @visibleForTesting
   int notifierObject(String appId) => _notifiers[appId] ?? 0;
 
+  /// The window a click brings to the front, or 0.
+  @visibleForTesting
+  int Function() clickedWindow = _windowToShow;
+
   @override
   void bringToFront() {
-    final window = Pointer<Void>.fromAddress(_mainWindow());
-    if (window == nullptr) return;
-    if (_isIconic(window) != 0) _showWindow(window, _swRestore);
-    _setForeground(window);
+    // One that is hidden, or was minimised for it, comes back by its keeper, which has to know.
+    if (!isMainLost) appLife.main?.show();
+    raiseAfterClick(clickedWindow());
   }
 }
 

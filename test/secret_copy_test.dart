@@ -33,6 +33,13 @@ Future<T> _soon<T>(WidgetTester tester, Future<T> coming) async {
 final class _Slow extends ClipboardSystem {
   final over = Completer<void>();
   bool takes = true;
+  int writes = 0;
+
+  /// What a write waits for before it is made.
+  Completer<bool>? comes;
+
+  @override
+  Future<bool>? get ready => comes?.future;
 
   @override
   ClipboardOffer? held;
@@ -49,6 +56,7 @@ final class _Slow extends ClipboardSystem {
       const ClipboardRefused();
   @override
   Future<bool> write(ClipboardOffer offer) async {
+    writes++;
     if (takes) held = offer;
     await over.future;
     return takes;
@@ -209,6 +217,20 @@ void main() {
       expect(await _soon(tester, clearSecretCopy()), isTrue);
       expect(files.written, isNull);
       expect(await _soon(tester, copied), isA<SecretNotGiven>());
+    });
+
+    testWidgets('and while its write waits for the system', (tester) async {
+      final slow = _Slow()
+        ..comes = Completer()
+        ..over.complete();
+      final copying = SecretCopying(WholeClipboard(slow), _fetch, null);
+      await tester.pump();
+      final cleared = clearSecretCopy();
+      await tester.pump();
+      slow.comes!.complete(true);
+      expect(await _soon(tester, cleared), isTrue);
+      expect(await _soon(tester, copying.answer), isA<SecretNotGiven>());
+      expect(slow.writes, 0);
     });
 
     testWidgets('and is taken off again when it was there already', (

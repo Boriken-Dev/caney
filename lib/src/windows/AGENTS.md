@@ -23,7 +23,8 @@ abstract interface class AppWindows implements Listenable {
   static AppWindows of(BuildContext context);        // asserts there is one
   static AppWindows? maybeOf(BuildContext context);
   bool get available;                                // can this platform open a window of its own
-  List<AppWindowHandle> get windows;                 // oldest first
+  List<AppWindowHandle> get windows;                 // oldest first, without the main one
+  MainWindowHandle? get main;                        // the main window made in Dart; null for a stock runner's, on a page and a phone: LIFE.md
   WindowRefusal? get lastRefusal;                    // why the last open returned null; null after one that opened
   WebWindowFallback? get webFallback;                // why a browser page's windows are not views; null where they are, and off the web
   ValueListenable<bool> get attended;                // whether any window of the app has the keyboard focus
@@ -46,7 +47,9 @@ abstract final class WindowsHost {
   static Widget wrap(Widget app, {AppWindows? windows, WindowPlaces? places});   // places: not beside windows of the app's own
   static void run(Widget app, {MainWindow? mainWindow, WindowPlaces? places});
 }
-class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed}); }
+class MainWindow { const MainWindow({required Size size, required String title, VoidCallback? onClosed,
+    bool startShown = true, MainClosing closing = MainClosing.quits, Future<void> Function()? lastWork}); }   // the last three: LIFE.md
+Future<bool> quitApp();   // ends the app in good order: LIFE.md
 
 final class WindowPlaces {                          // remembers the windows' size and place; see "Size and place"
   WindowPlaces(LayoutStore store, {void Function(Object error, StackTrace stack)? onError});
@@ -92,9 +95,8 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   - With `wrap`, Windows asks for the runner's window only when it is the last one open: an app that keeps others open beside it makes its main window with `run(mainWindow:)`.
   - Measured on Windows 11 (Arm64) with `tool/desktop_test/close.ps1`: WM_CLOSE posted to a second window and to the main one, the runner's and one made in Dart: 7 points each. On Linux only that a window nothing guards closes (`check_linux.sh --only places`). Not measured: a guard on Linux, macOS (Cmd+Q).
 - On macOS `wrap` offers no windows (`open` gives null, `lastRefusal` `unavailable`): the engine takes a second view only when the
-  runner made none before Dart ran, and throws otherwise. An app with windows there has Flutter's engine-only runner (a
-  `FlutterEngine` run from `applicationDidFinishLaunching`, no `MainFlutterWindow`, as `tool/desktop_test/app/macos/Runner` and
-  Flutter's own windowing example) and calls `run` with `mainWindow`. Such a runner should not end the app when its last window
+  runner made none before Dart ran, and throws otherwise. An app with windows there has a runner that starts the engine alone
+  (`dart run caney runner` makes it of Flutter's own, for Windows too: `tool/new_app/AGENTS.md`) and calls `run` with `mainWindow`. Such a runner should not end the app when its last window
   closes (`applicationShouldTerminateAfterLastWindowClosed`): a hot restart closes the windows Dart made, and the main window's
   closing ends the app itself.
 - On Linux the stock runner serves both: the engine starts when the runner's `FlView` is realized, and with `run(mainWindow:)` that
@@ -119,9 +121,11 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   for an app of several windows.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see `lib/src/files/AGENTS.md`.
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
+- On Windows every window, one made in Dart too, shows the app's icon number 101 (`IDI_APP_ICON` in `windows/runner/Runner.rc`) in its title bar, the taskbar and Alt+Tab. Give the `.ico` a 24 px picture beside 16, 32, 48 and 256: the title bar
+  takes it at 150 %, and the one of Flutter's template has none.
 - **An app that ends itself on Windows** (`ServicesBinding.instance.exitApplication`) closes its other windows as the engine ends, and each `onClosed` runs then, with no time left for what it would await. With Flutter's stock runner that end is a crash
   (0xC000041D) without caney: the runner destroys its view first and goes on handing its window's messages to it. `run` and `wrap` have the runner's window answer nothing from then on; it is known by its class, `FLUTTER_RUNNER_WIN32_WINDOW`,
-  so a runner that renamed it keeps the fault, unless its `~FlutterWindow` sets `flutter_controller_` to null. `exit()` of `dart:io` closes nothing and calls nothing.
+  so a runner whose `kWindowClassName` was changed keeps the fault. There one line in `windows/runner/flutter_window.cpp` mends it, whatever the class is called: `FlutterWindow::~FlutterWindow() { flutter_controller_ = nullptr; }`. `exit()` of `dart:io` closes nothing and calls nothing.
 
 ### Size and place
 
@@ -133,6 +137,8 @@ void main() => WindowsHost.run(
 );
 ```
 
+- A place is written half a second after the last change, and at the end what is not written yet, which the app waits for. **`exitApplication(AppExitType.required)`, and on Windows a person's closing of the stock
+  runner's window with another open, wait for nothing**: a change of the last half second is lost there. `quitApp` and a main window made in Dart keep it.
 - Nothing is remembered without a `WindowPlaces`, and it writes to its store alone. Give it a store of its own, not `ShellLayout`'s: each keeps one text.
   `LayoutStore`, `SyncLayoutStore`, `MemoryLayoutStore` and `fileLayoutStore` are in `windows.dart` too.
 - The main window made in Dart has a place of its own, and opened windows have one for each `WindowRequest.kind`: windows to be told apart (one a computer, say) need kinds of their own.

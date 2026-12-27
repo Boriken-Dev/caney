@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'create.dart' show runCreate;
+import 'runner.dart' show runRunner;
 import 'web.dart' show runWeb;
 
 Future<void> main(List<String> arguments) async {
@@ -12,6 +13,8 @@ Future<void> main(List<String> arguments) async {
   switch (arguments.firstOrNull) {
     case 'create':
       exitCode = await runCreate(rest);
+    case 'runner':
+      exitCode = await runRunner(rest);
     case 'web':
       exitCode = await runWeb(rest);
     default:
@@ -20,6 +23,7 @@ Future<void> main(List<String> arguments) async {
 Usage: caney <command>
 
   create <folder>   makes a new app
+  runner [folder]   makes the runners of `flutter create` start the engine with no window: the app makes its main window in Dart
   web               copies caney's files for the page into the app's web/ (run it where caney is a dependency)''',
       );
       exitCode = 2;

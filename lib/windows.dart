@@ -11,6 +11,7 @@ export 'src/shell/layout.dart'
     show LayoutStore, MemoryLayoutStore, SyncLayoutStore;
 export 'src/windows/app_windows.dart';
 export 'src/windows/close_guard.dart' show CloseGuard;
+export 'src/windows/main_window.dart';
 export 'src/windows/page_address.dart' show pageRouteInformationProvider;
 export 'src/windows/seam.dart' show WebWindowingOwner;
 export 'src/windows/view_backend.dart'

@@ -101,6 +101,9 @@ abstract interface class LinuxSelection implements LinuxClipboardReads {
   /// Whether the system takes a program's clipboard now: on Wayland only while a window of the app has the keyboard.
   bool get mayUseClipboard;
 
+  /// Whether [mayUseClipboard] is about to be true: the keyboard is on its way to a window of the app, as from another one of its own.
+  bool get keyboardComes;
+
   /// Puts [targets] on the clipboard, whose contents [owner] gives; false when the clipboard is not to be had.
   bool own(List<String> targets, LinuxOwner owner);
 

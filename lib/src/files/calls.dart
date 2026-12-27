@@ -24,24 +24,27 @@ Future<PickAnswer> pickFiles(
 /// Call it from the click, with the [context] of what was clicked: a browser reads its clipboard only for the window that has the
 /// click, so await nothing before it. It reads what a `FilePasteArea` reads for a paste, by the same rules, wherever the focus
 /// is: files alone are given; beside text they are given only with [alsoWithText]. It never throws for a refusal: a clipboard
-/// another program holds, one that does not answer, a browser that refuses or has no clipboard to read, each give an empty list.
+/// another program holds, one that does not answer, a browser that refuses or has no clipboard to read, or whose question to the person
+/// is left alone for 30 seconds, each give an empty list.
 Future<List<WindowFile>> clipboardFiles(
   BuildContext context, {
   bool alsoWithText = false,
 }) => calls.clipboardFilesIn(context, alsoWithText: alsoWithText);
 
-/// The text on the clipboard, for a Paste button or a key the app handles itself; always answered within [timeout].
+/// The text on the clipboard, for a Paste button or a key the app handles itself; always answered within [timeout], which is 5 seconds if
+/// none is given, and 30 in a browser.
 ///
 /// Call it from the click or key, with the [context] of what it was in, and await nothing before it. A browser may ask the person
 /// first and never say that they did not answer: after [timeout] the result is [PasteUnanswered], and what comes later is dropped, so
-/// nothing is pasted long after the click. It never throws. A paste made with the platform's own key into a text field needs none of
+/// nothing is pasted long after the click. A question that is closed is a [PasteRefused] at once. It never throws. A paste made with the platform's own key into a text field needs none of
 /// this.
-Future<PasteAnswer> clipboardText(
-  BuildContext context, {
-  Duration timeout = const Duration(seconds: 5),
-}) => calls
-    .clipboardTextIn(context)
-    .timeout(timeout, onTimeout: () => const PasteUnanswered());
+Future<PasteAnswer> clipboardText(BuildContext context, {Duration? timeout}) =>
+    calls
+        .clipboardTextIn(context)
+        .timeout(
+          timeout ?? clipboardPatience,
+          onTimeout: () => const PasteUnanswered(),
+        );
 
 /// Puts [text] on the clipboard, and says whether it is there: false when the platform refused it or did not answer within [timeout], so
 /// that the app shows the text to be selected instead of saying it was copied.

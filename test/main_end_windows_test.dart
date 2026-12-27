@@ -1,10 +1,12 @@
-// A window as a stock runner makes, with a view in it that is destroyed first, as when `exitApplication` ends an app on Windows.
+// A window as a stock runner makes, with a view in it that is destroyed first, as when `exitApplication` ends an app on Windows; and the closing
+// of a main window made in Dart. No window is ever shown.
 @TestOn('windows')
 library;
 
 import 'dart:ffi';
 
 import 'package:caney/src/files/win32_files.dart';
+import 'package:caney/src/windows/win32_procedure.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 typedef _Procedure = IntPtr Function(IntPtr, Uint32, UintPtr, IntPtr);
@@ -45,14 +47,65 @@ void main() {
       procedure.close();
     }
   });
+
+  test('a request to close the main window comes to the app, and the engine '
+      'does not hear it', () {
+    final engine = <int>[];
+    final procedure = NativeCallable<_Procedure>.isolateLocal((
+      int window,
+      int message,
+      int wParam,
+      int lParam,
+    ) {
+      engine.add(message);
+      // The engine answers one to the only window of the process so.
+      return message == _close ? 0 : _default(window, message, wParam, lParam);
+    }, exceptionalReturn: 0);
+    final kind = _wide('FLUTTER_HOST_WINDOW');
+    _register(kind, procedure.nativeFunction);
+    final window = _window(kind, 0, 0);
+    final closes = <bool>[];
+    final hearing = takeCloses(
+      Pointer.fromAddress(window),
+      () => closes.add(_isWindow(window) != 0),
+    );
+    engine.clear();
+    for (var i = 0; i < 2; i++) {
+      expect(_send(window, _close, 0, 0), 0);
+    }
+    expect(closes, [true, true]);
+    expect(engine, isEmpty);
+    // Everything else is the engine's as before, its destroying of the window too.
+    _send(window, _user, 0, 0);
+    expect(engine, [_user]);
+    expect(_isWindow(window), isNot(0));
+
+    hearing.end();
+    _send(window, _close, 0, 0);
+    expect(closes, hasLength(2));
+    expect(engine, [_user, _close]);
+
+    takeCloses(Pointer.fromAddress(window), () => closes.add(false));
+    engine.clear();
+    expect(_destroy(window), isNot(0));
+    expect(engine, contains(_destroyed));
+    expect(closes, hasLength(2));
+    _unregister(kind, 0);
+    procedure.close();
+  });
 }
 
 const _parentNotify = 0x0210, _wsChild = 0x40000000;
+const _close = 0x10, _destroyed = 0x02, _user = 0x0400;
 
 final _user32 = DynamicLibrary.open('user32.dll');
 final _default = _user32
     .lookupFunction<_Procedure, int Function(int, int, int, int)>(
       'DefWindowProcW',
+    );
+final _send = _user32
+    .lookupFunction<_Procedure, int Function(int, int, int, int)>(
+      'SendMessageW',
     );
 final _destroy = _user32
     .lookupFunction<Int32 Function(IntPtr), int Function(int)>('DestroyWindow');

@@ -9,8 +9,9 @@
 # does. No pointer moves and no key is pressed. A run passes when every line of the app's results passes and the app ends with exit
 # code 0.
 #
-# The person's clipboard is left alone: the app's pastes read a stand-in that holds the formats in memory. With -Clipboard they go
-# through the system's clipboard instead (CANEY_DESKTOP_CLIPBOARD=system for the app), and what it held is lost but for text: text
+# The person's clipboard is left alone, neither read nor changed: the app's pastes read a stand-in that holds the formats in memory, and
+# a run fails when the app says it was otherwise. No output says what was pasted. With -Clipboard the pastes go
+# through the system's clipboard instead (CANEY_DESKTOP_PASTES=system for the app), and what it held is lost but for text: text
 # is put back at the end; anything else cannot be, so with a clipboard that holds another format (a picture, files, a spreadsheet's
 # cells, the formatting beside copied text) the script stops before changing it.
 param(
@@ -171,6 +172,8 @@ public static class CaneyCheck {
 }
 '@
 
+# One left by another script stopped halfway could name a check that writes to the clipboard.
+Get-ChildItem Env:CANEY_DESKTOP_* | Remove-Item
 $savedText = $null
 if ($Clipboard) {
     if (-not [CaneyCheck]::OpenTheClipboard()) {
@@ -185,9 +188,9 @@ if ($Clipboard) {
         Write-Output "the clipboard holds $others format(s) other than text, which could not be put back: nothing was changed; run without -Clipboard, or empty the clipboard first"
         exit 2
     }
-    $env:CANEY_DESKTOP_CLIPBOARD = 'system'
+    $env:CANEY_DESKTOP_PASTES = 'system'
 } else {
-    Remove-Item Env:CANEY_DESKTOP_CLIPBOARD -ErrorAction SilentlyContinue
+    Remove-Item Env:CANEY_DESKTOP_PASTES -ErrorAction SilentlyContinue
 }
 $failedRuns = 0
 try {
@@ -223,7 +226,9 @@ try {
         $results = @(Get-Content -Encoding UTF8 (Join-Path $folder 'results.txt') -ErrorAction SilentlyContinue)
         $fails = @($results | Where-Object { $_ -like 'FAIL *' })
         $done = @($results | Where-Object { $_ -like 'DONE *' })
-        $ok = $fails.Count -eq 0 -and $done.Count -eq 1 -and $process.ExitCode -eq 0
+        $ranAsAsked = @($results | Where-Object { $_ -like 'MODE *' }) -join '|' -ceq "MODE $(if ($Clipboard) { 'system' } else { 'stand-in' })"
+        if (-not $ranAsAsked) { Write-Output "run ${run}: the app did not say that it used the clipboard asked for" }
+        $ok = $ranAsAsked -and $fails.Count -eq 0 -and $done.Count -eq 1 -and $process.ExitCode -eq 0
         if (-not $ok) { $failedRuns++ }
         Write-Output ("run {0}: {1}, exit code {2}, {3}" -f $run, ($(if ($done) { $done[0] } else { 'no DONE' })), $process.ExitCode, $(if ($ok) { 'ok' } else { 'FAILED' }))
         if ($run -eq 1 -or -not $ok) { $results | Where-Object { $_ -notlike 'DONE *' } | ForEach-Object { "  $_" } }

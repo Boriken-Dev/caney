@@ -21,9 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - With `Steering.arrows` the arrows go on past a plot and a terminal until OK takes hold of it; OK again, not Enter in a terminal, lets go.
 - With `Steering.arrows` a held OK opens the menu of a row of `ItemTable` and `ItemTree`; where a row has one, a short OK acts as the key comes up.
 - `create`: on Android the system draws no green frame of its own around the whole app when a key is pressed. In an app that is there already the line goes into its theme by hand (`lib/src/shell/ARROWS.md`).
+- An app that lives on with no window: `MainWindow.startShown` and `MainWindow.closing`, `AppWindows.main` with `hide`, `show` and `raise`, whose answer says whether the system let the window come to the
+  front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. The window is minimised for now, and not hidden: nothing brings the app back without it yet. See `lib/src/windows/LIFE.md`.
 - `ShellPanel.leading` and `titleStyle` for the bar the frame draws (a portrait, a name in its own typeface), and `ShellPanel.shortcuts` for the keys in the tooltips of its buttons.
 - `dart run "caney@{git: https://github.com/Boriken-Dev/caney.git}" create my_app` makes a new app: a shell with a list and its detail, settings, the palette, addresses, light and dark
   looks, a sign-in to fill in and a test, for the web, Windows, macOS and Linux. Two tabs of its page follow each other's settings. It writes over nothing.
+- `dart run caney runner`: the runners that `flutter create` made for Windows and macOS start the engine with no window, for an app that makes its main window in Dart. It can be run at every build, and
+  fails with nothing changed where a file is not as Flutter's template: one with something of yours in it is never deleted. It prints the `mainWindow:` the app needs then. `create` does the same, so a new app's main window is made in Dart on Windows too.
 - `create --forms`: the new app's settings drawn from a JSON Schema by guatiao, checked and kept. Building that app needs Rust, and it has no web.
 - `tool/gallery`: an app that shows every widget with the code that makes it, and the pictures of the README drawn by one command.
 - `tool/benchmark/shell.dart`: counts builds and times frames of a shell with a long list.
@@ -317,6 +321,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Closing a main window made in Dart that ends the app now asks every `AppLifecycleListener.onExitRequested` too, after the `CloseGuard`s, as Cmd+Q does: one that refuses keeps the app. An app with a guard and a listener for the
+  same question asks it twice: keep one of them.
+- `AppWindows` has a `main`: a class of the app's own that implements it needs the member (one that extends `AppWindowList` has it).
 - `openLink` and `openLinkWhen` answer `false` for an address with a user name before its host (`https://bank.example@elsewhere.test`), which most people read as another place: show the address then.
 - caney names cabuya 75a62bcd: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.
 - For a pointer (`LookTokens.density`) `SidePane`, `SideRow`, the command palette and `ItemTable` are lower and their text is a step smaller: a pane's title is on a line as
@@ -365,8 +372,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A `TestPersonHere` made in a test's `setUp` told its events to nobody.
+- On Windows the closing of a main window made in Dart ended an app that goes on after it (`MainWindow.onClosed`) where that window was the only one of the process, which differs from computer to computer.
 - On Windows an app on the stock runner that ended by a call (`exitApplication`, or the closing of a main window made in Dart) crashed as it ended, with one window or more: no `onClosed` of an open window ran, and a secret of
   `copySecret` could stay on the clipboard. The secret is cleared at such an end of an app with no window of the runner's too.
+- On Windows a click on a notice left the app's window behind the other programs' windows when Windows refused it the foreground: only its taskbar button flashed. The window is over them now, without the keyboard, unless the person
+  has gone on to another window or the app has a topmost one. A click no longer touches another window of the app while the main one is closing.
+- In a browser that asks the person before a paste, `clipboardFiles` never ended when the question was left alone, and `clipboardText` and `readClipboard` gave a person only 5 seconds to read it: each waits 30 seconds there.
+- On Wayland `writeClipboard` and `readClipboard` were refused when they came just as the keyboard went from one window of the app to another, as from a timer: they wait half a second at most for it, and a write that waited gives way to what the app copied meanwhile.
 - A `ShellFrame` that goes while a dialog or a panel's window it opened is still drawn (a person signs out) no longer throws "Looking up a deactivated widget's ancestor".
 - In a window of a browser page, a key the app handled went on to the text field too: an Enter came twice.
 - A menu opened with the right button on a tab, a row or a `MenuArea` stayed open when the person pressed another one.

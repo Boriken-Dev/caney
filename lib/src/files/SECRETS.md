@@ -102,8 +102,8 @@ What belongs to the field and not to the secret (a label, "weak", when it was ch
   So it does when another window takes the keyboard in the first milliseconds after the press, before those contents are read.
 - Linux: a desktop that keeps the last copy to give it back when a program ends is told of the clearing by an empty copy, which Wayland takes only while a window of the app is in use: it is made within 2 seconds of one being so.
 - Windows: should caney's own clipboard thread fail, the secret is still cleared if the clipboard is certain to be unchanged since; else `place` turns to `stays`.
-- **Windows while the screen is locked** refuses every program the clipboard, caney too, and gives it again at the unlock. A time that is up then, and a `clearSecretCopy()` called as the screen locks (its answer is false), are tried again until
-  they work: the secret is gone within some 2 seconds of the unlock, and what was copied since stays. An app that ends while the screen is locked can clear nothing: the secret is there after the unlock.
+- **Windows while the screen is locked** refuses every program the clipboard, caney too, and gives it again some time before the session is open. A time that is up then, and a `clearSecretCopy()` called as the screen locks (its answer is false), are tried again until
+  they work: the secret is gone within two seconds after the clipboard can be reached again, and what was copied since stays. An app that ends while the screen is locked can clear nothing: the secret is there after the unlock.
 - What is left open between the look at whose copy it is and the clearing: nothing on Windows, where both are done with the clipboard held; on macOS two calls that follow each other at once; on Linux a copy of another program that the desktop has not told
   the app of yet; in Chrome and Edge a program that copies in the background, with the page in use, and of which the browser has not told it.
 - `clearSecretCopy()` in a browser is true only where the time's own clearing would work: call it, but do not count on it, as the app locks itself.
