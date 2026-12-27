@@ -354,7 +354,10 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Its place: sway puts it into the middle of the screen, over X11 too, whatever it asks for. On an X server with no window manager (Xwayland, 1000 by 700) it is in the middle and a fifth down, within a pixel, and grows downwards. Not tried: a window manager of X11, two displays, a
     scale, GNOME and KDE.
   - **The process may be ended by a signal after `main` returned** (Wayland, Mesa's software drawing; exit code -6 or -11), with all work done: Flutter's raster thread goes on drawing (`eglSwapBuffers`) while `exit` takes the libraries down. After a quick window was
-    used it was 19 of 53 ends while its hidden window was still there, and 3 of 67 since it goes before the app ends; with no quick window 1 of 24, and with a plain second window 1 of 60.
+    used it was 19 of 53 ends while its hidden window was still there, and 3 of 67 with that window destroyed before the end; with no quick window 1 of 24, and with a plain second window 1 of 60.
+    Since the process ends as C's `exit` begins (`lib/src/windows/linux_exit.dart`): none of 60 with the main window alone and none of 40 after a quick window, whose hidden window is still there, against 13 of 40 of the same app without it.
+    There (glibc 2.43) `fflush(NULL)`, `fcloseall` and C's `exit` itself never return while another thread waits for a line of the standard input.
+    An app that calls `exitApplication(AppExitType.required)` itself has Flutter's end as it was. Not tried: a real graphics card.
   - Opened as the app starts, before the app's main window had come, it often lost the keyboard to that window and went, and `open` answered `behind`.
 - **macOS**: compiled for release (arm64 and x86-64), never run.
 

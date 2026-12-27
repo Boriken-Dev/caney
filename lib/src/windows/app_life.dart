@@ -176,6 +176,7 @@ final class AppLife with WidgetsBindingObserver {
   Future<void> exit() async {
     // For an app that runs without `WindowsHost`, which has it already.
     guardMainEnd();
+    beforeExit();
     try {
       await (appExitForTesting?.call() ??
           ServicesBinding.instance.exitApplication(AppExitType.required));
@@ -203,7 +204,9 @@ final class AppLife with WidgetsBindingObserver {
     // The system's own end of an app that has no last work is let be.
     if (lastWork == null && stage.value == LifeStage.on) {
       // ignore: invalid_use_of_protected_member
-      return WidgetsBinding.instance.handleRequestAppExit();
+      final answer = await WidgetsBinding.instance.handleRequestAppExit();
+      if (answer == AppExitResponse.exit) beforeExit();
+      return answer;
     }
     unawaited(quit());
     return AppExitResponse.cancel;

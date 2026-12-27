@@ -10,3 +10,5 @@ bool get appsEnd => false;
 void Function()? watchSessionEnd(int view, void Function() ending) => null;
 
 void Function()? hearCloses(int view, void Function() closing) => null;
+
+void beforeExit() {}

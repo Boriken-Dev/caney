@@ -14,10 +14,18 @@ import '../files/win32_files.dart'
         retireRunnerOf,
         topLevelWindowOf;
 import '../main_view.dart';
+import 'linux_exit.dart';
 import 'win32_procedure.dart';
 
 /// Whether an app ends itself here: one of a phone is the system's to end.
 bool get appsEnd => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+/// To be called just before Flutter is asked to end the app: on Linux the process then ends by its exit code and by no signal.
+void beforeExit() {
+  if (Platform.isLinux && !Platform.environment.containsKey('FLUTTER_TEST')) {
+    leaveLibrariesUp();
+  }
+}
 
 /// Calls [ending] as the person signs out or the computer goes off, as far as the system says so and may be heard: by a message to the window
 /// of [view] on Windows, by SIGTERM on Linux. macOS asks the app to end, as for Cmd+Q. The answer stops it.

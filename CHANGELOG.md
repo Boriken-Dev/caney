@@ -422,6 +422,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `ShellFrame` builds nothing while a window has no size yet (Linux draws its first frame at 1x1): no overflow is reported in a debug build, and no section is built in a phone's form first.
+- On Linux an app that ended in good order (`quitApp`, its main window closed) was at times ended by a signal at the very last, on Wayland, and a crash
+  reporter could tell of it. The process now ends before C takes the libraries down; an `atexit` handler of a library does not run.
 - A notice was drawn under what the app draws over a `ShellFrame` (`over`: a picture in full screen, say), and could not be seen or pressed there.
 - `TerminalLook.light`: a program's default text on a coloured block was hard to read, on blue 1.6 to 1. Every colour but the two blacks now reads as text and under the default text, which is
   black now.

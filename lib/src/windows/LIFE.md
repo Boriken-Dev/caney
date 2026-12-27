@@ -68,6 +68,10 @@ void main(List<String> args) => WindowsHost.run(
     away first does not send in time. macOS asks as for Cmd+Q, and is answered no by every Flutter app before it ends: a log out may have to be asked for again.
   - `exitApplication(AppExitType.required)`, `exit` and a kill do not run it. A main window that closes with `onClosed` does not end the app: it runs at the quitting after that.
   - **On Linux `exitApplication(AppExitType.cancelable)` works once in the life of an app**: Flutter's engine throws at every one after a refused one. Call `quitApp`, which works always.
+  - **On Linux the process ends as C's `exit` begins**, after `quitApp`, the closing of the main window, a Quit of the desktop and SIGTERM: Flutter still draws then, and without that an app on Wayland was at times ended by a signal, which a
+    crash reporter tells the person. The runner's `main` returns and GTK's shutdown runs as ever, and the exit code is the runner's. **What a library or a plug-in does in an `atexit` handler or a destructor is not done**: do it in `lastWork`. A
+    tool that writes its report there writes none (native coverage or profiles, a leak checker), and a file of C's own (`fopen`) that is still open loses what was not yet written; the standard output loses nothing. An app
+    that calls `exitApplication(AppExitType.required)` itself ends as Flutter has it; `exit` of `dart:io` runs no handler either.
   - A stock runner's window has no `lastWork`. There `quitApp` asks and exits.
   - **On a phone `quitApp` answers false before anything is done**: the system ends an app there. The same on a page.
 - **A key that works in every program and a quick window are no way back**: the key may be taken by another program, and the quick window goes by itself. An app with either still needs its tray
@@ -81,7 +85,7 @@ void main(List<String> args) => WindowsHost.run(
 | | |
 | --- | --- |
 | Windows | Every closing of the main window does what `closing` or `onClosed` says, also where it is the only window of the process: Flutter's engine makes that one a request to end the app, and caney takes it first. A plug-in of the runner's hears no `WM_CLOSE` of that window |
-| Linux | Run in sway, over Wayland and X11. **On Wayland the process may be ended by a signal after all is done and saved** (seen with Mesa's software drawing, 1 end of 40): Flutter goes on drawing while the process ends. sway has no minimised windows: the window just stays there. A window of X11 comes back where it was, one of Wayland where the compositor puts it |
+| Linux | Run in sway, over Wayland and X11. sway has no minimised windows: the window just stays there. A window of X11 comes back where it was, one of Wayland where the compositor puts it |
 | macOS | Run on macOS 15.7, everything here but a second display and a Mac that sleeps. A window that starts hidden was at no time to be seen. A SIGTERM ends the app at once, with nothing asked and no `lastWork`: a log out does not send it. A press on the Dock's icon shows a hidden window: the app's delegate says so (`applicationShouldHandleReopen` in `tool/new_app/AppDelegate.swift`, which `caney runner` puts there); a delegate of your own needs the same method |
 
 What was run where: `tool/desktop_test/MEASURED.md`, "An app that lives on with no window".
