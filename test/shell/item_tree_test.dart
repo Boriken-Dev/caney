@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
+import 'text_support.dart';
 
 class _Item {
   const _Item(this.id, [this.inside = const []]);
@@ -551,16 +552,7 @@ void main() {
 
   testWidgets('text that can be selected: a mouse selects and copies it, a '
       'press and the keys are the rows\'', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
+    final copies = Copies(tester);
     await tester.pumpWidget(_host(_tree(selectableText: true)));
     Future<void> copy(String from, String to) async {
       final held = await tester.startGesture(
@@ -584,9 +576,9 @@ void main() {
 
     await copy('garden', 'garden');
     expect(_did, isEmpty);
-    expect(copied, 'garden');
+    expect(copies.last, 'garden');
     await copy('home', 'road');
-    expect(copied, 'home\ngarden\nroad');
+    expect(copies.last, 'home\ngarden\nroad');
     await tester.tap(find.text('road'), kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
     expect(_did, ['road']);

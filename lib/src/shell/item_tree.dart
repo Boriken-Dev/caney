@@ -2,15 +2,16 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart'
-    show CustomSemanticsAction, SelectedContent;
+import 'package:flutter/rendering.dart' show CustomSemanticsAction;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../text_marks.dart';
 import 'id_rows.dart';
 import 'reach.dart';
+import 'selectable_text_area.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 import 'side_pane.dart';
@@ -100,13 +101,10 @@ class ItemTree<T> extends StatefulWidget {
     this.searched,
     this.menu,
     this.drag,
-    this.selectableText = false,
+    this.selectableText = true,
     this.padding = EdgeInsets.zero,
     this.scrolls = true,
-  }) : assert(
-         drag == null || !selectableText,
-         'a row that can be dragged has no text to select',
-       );
+  });
 
   final List<T> roots;
 
@@ -160,7 +158,7 @@ class ItemTree<T> extends StatefulWidget {
   /// have an entry in the [menu] for the same.
   final Object? Function(T item)? drag;
 
-  /// Whether a mouse drawn over the rows selects their text.
+  /// Whether the text of the rows can be selected and copied. A drag of a row that [drag] carries stays the row's.
   final bool selectableText;
 
   final EdgeInsets padding;
@@ -239,16 +237,12 @@ class _Walk {
 
 class _ItemTreeState<T> extends State<ItemTree<T>> {
   final _rows = GlobalKey<IdRowsState>();
-  final _region = FocusNode(debugLabel: 'tree text', skipTraversal: true);
 
   TreeController? _own;
   late TreeController _open;
 
   /// The rows as last built, and those before them.
   List<_Shown<T>> _shown = const [], _before = const [];
-
-  /// The rows whose text can be selected, for a copy of several to have a line for each.
-  final _lines = <_LineText>{};
 
   /// What [ItemTree.load] gave, what it is asked for now and why it failed, by the ids of the items.
   final _given = <String, List<T>>{};
@@ -280,11 +274,6 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     super.initState();
     _open = widget.controller ?? (_own = TreeController());
     _open.addListener(_turned);
-    // A press on text gives the focus to what selects it; the keys are the rows'.
-    _region.addListener(() {
-      final at = _region.hasPrimaryFocus ? _rows.currentState : null;
-      at?.focus();
-    });
   }
 
   @override
@@ -305,7 +294,6 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
   void dispose() {
     _open.removeListener(_turned);
     _own?.dispose();
-    _region.dispose();
     _typing?.cancel();
     _pressing?.cancel();
     super.dispose();
@@ -652,8 +640,13 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
         ),
       ),
     );
-    if (!widget.selectableText) return rows;
-    return SelectionArea(focusNode: _region, child: rows);
+    return PartText(
+      selectable: widget.selectableText,
+      child: MetaData(
+        metaData: TakesKeys(() => _rows.currentState?.focus()),
+        child: rows,
+      ),
+    );
   }
 
   Widget _row(
@@ -807,9 +800,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
                 },
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: dense ? 5 : 10),
-                  child: widget.selectableText
-                      ? _Line(all: _lines, child: line)
-                      : line,
+                  child: line,
                 ),
               ),
             ),
@@ -916,60 +907,4 @@ class _RowDrag extends Draggable<Object> {
     supportedDevices: {PointerDeviceKind.mouse, PointerDeviceKind.stylus},
     allowedButtonsFilter: (buttons) => buttons == kPrimaryButton,
   )..onStart = onStart;
-}
-
-/// A row's text, copied on a line of its own.
-class _Line extends StatefulWidget {
-  const _Line({required this.all, required this.child});
-
-  final Set<_LineText> all;
-  final Widget child;
-
-  @override
-  State<_Line> createState() => _LineState();
-}
-
-class _LineState extends State<_Line> {
-  late final _text = _LineText(widget.all, () {
-    final box = context.findRenderObject()! as RenderBox;
-    return box.localToGlobal(Offset.zero).dy;
-  });
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      SelectionContainer(delegate: _text, child: widget.child);
-}
-
-class _LineText extends StaticSelectionContainerDelegate {
-  _LineText(this._all, this._top) {
-    _all.add(this);
-  }
-
-  final Set<_LineText> _all;
-  final double Function() _top;
-
-  SelectedContent? get _own => super.getSelectedContent();
-
-  @override
-  SelectedContent? getSelectedContent() {
-    final own = _own;
-    if (own == null || own.plainText.isEmpty) return own;
-    final follows = _all.any(
-      (each) =>
-          each._top() < _top() && (each._own?.plainText.isNotEmpty ?? false),
-    );
-    return follows ? SelectedContent(plainText: '\n${own.plainText}') : own;
-  }
-
-  @override
-  void dispose() {
-    _all.remove(this);
-    super.dispose();
-  }
 }

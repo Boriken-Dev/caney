@@ -277,7 +277,10 @@ class _CommandPaletteState extends State<CommandPalette> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SelectionContainer.disabled(child: _built(context));
+
+  Widget _built(BuildContext context) {
     final words = ShellWords.of(context);
     final tokens = LookTokens.of(context);
     final look = ShellLook.of(context);

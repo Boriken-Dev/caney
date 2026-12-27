@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../shell/selectable_text_area.dart';
 import 'background.dart';
 import 'model.dart';
 
@@ -83,7 +84,7 @@ class _SignInChromeState extends State<SignInChrome> {
           ),
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: widget.builder(context, theme),
+            child: PartText(child: widget.builder(context, theme)),
           ),
         ),
       ),

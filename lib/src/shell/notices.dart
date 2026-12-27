@@ -6,7 +6,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'line_end.dart';
+import 'selectable_text_area.dart';
 import 'shell_words.dart';
+
+/// [LineEnd], with its words to select. It goes inside the card: a region around that would draw its shadow otherwise.
+Widget _line({
+  required Widget start,
+  required Widget main,
+  Widget? rest,
+  Widget? end,
+  required Widget close,
+}) => PartText(
+  child: LineEnd(
+    start: start,
+    main: main,
+    rest: rest,
+    // What is pressed is not text.
+    end: end == null ? null : SelectionContainer.disabled(child: end),
+    close: close,
+  ),
+);
 
 /// What a notice is about: it sets the icon and its colour, and what a screen reader hears first.
 enum NoticeKind { info, success, warning, error }
@@ -351,7 +370,7 @@ class _NoticeViewState extends State<NoticeView> {
                     container: true,
                     child: FocusTraversalGroup(
                       policy: OrderedTraversalPolicy(),
-                      child: LineEnd(
+                      child: _line(
                         start: Padding(
                           padding: const EdgeInsetsDirectional.only(end: 12),
                           child: Icon(

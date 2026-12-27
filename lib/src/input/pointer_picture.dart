@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../text_marks.dart';
 import 'platform_io.dart' if (dart.library.js_interop) 'platform_web.dart';
 
 /// A picture for the pointer: [width] by [height] pixels of four bytes, red, green, blue and alpha, the colours not multiplied by
@@ -247,7 +248,9 @@ class _PointerPictureAreaState extends State<PointerPictureArea> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NotSelectable(child: _built(context));
+
+  Widget _built(BuildContext context) {
     final picture = widget.picture;
     // Read so that a window moved to a screen of another scale is built again.
     MediaQuery.maybeDevicePixelRatioOf(context);

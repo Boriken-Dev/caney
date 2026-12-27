@@ -66,14 +66,21 @@ class AppSymbol extends StatelessWidget {
       case IconSymbol(:final icon):
         drawn = Icon(icon, size: side, color: color);
       case GlyphSymbol(:final text):
-        drawn = SizedBox.square(
-          dimension: side,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              text,
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(fontSize: side * 0.85, height: 1, color: colour),
+        // A picture that happens to be letters: no text to select or copy.
+        drawn = SelectionContainer.disabled(
+          child: SizedBox.square(
+            dimension: side,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                text,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: side * 0.85,
+                  height: 1,
+                  color: colour,
+                ),
+              ),
             ),
           ),
         );

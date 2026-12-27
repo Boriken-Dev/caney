@@ -25,6 +25,7 @@ import 'panels.dart';
 import 'reach.dart';
 import 'section.dart';
 import 'section_rail.dart';
+import 'selectable_text_area.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 import 'split.dart';
@@ -149,6 +150,7 @@ class ShellFrame extends StatefulWidget {
     this.dividerStep = 16,
     this.drawerIcons = false,
     this.railNames = false,
+    this.selectableText = true,
   }) : assert(
          (section == null) == (onSection == null),
          'give section and onSection together, or neither',
@@ -226,6 +228,10 @@ class ShellFrame extends StatefulWidget {
 
   /// Whether the narrow rail has each section's name under its icon ([SectionRail.named]).
   final bool railNames;
+
+  /// Whether text in the frame can be selected and copied: nowhere in it where false. Where true, in every section and
+  /// panel that does not say otherwise ([AppSection.selectableText], [ShellPanel.selectableText]) and in the bars.
+  final bool selectableText;
 
   /// The keys of the frame's [ResizeDivider]s: beside the side pane, and beside the panel in [slot].
   static const Key sideDividerKey = ValueKey('side divider');
@@ -695,6 +701,7 @@ class _ShellFrameState extends State<ShellFrame>
         title: panel.windowTitle ?? panel.title,
         size: panel.windowSize,
         builder: (_) => PanelWindow(
+          selectable: widget.selectableText,
           panel: () => mounted ? _panelOf(id) : null,
           app: () => _placed ? context : null,
           changes: _changes,
@@ -1112,7 +1119,10 @@ class _ShellFrameState extends State<ShellFrame>
       key: _sideKey,
       child: KeyedSubtree(
         key: ValueKey(current.id),
-        child: Builder(builder: side),
+        child: PartText(
+          selectable: current.selectableText,
+          child: Builder(builder: side),
+        ),
       ),
     );
   }
@@ -1227,7 +1237,7 @@ class _ShellFrameState extends State<ShellFrame>
         shown: false,
         child: KeyedSubtree(
           key: _bodyKey(id),
-          child: Moved(child: Builder(builder: panel.body)),
+          child: Moved(child: panelBody(panel)),
         ),
       ),
     );
@@ -1250,7 +1260,10 @@ class _ShellFrameState extends State<ShellFrame>
     return _build(context);
   }
 
-  Widget _build(BuildContext context) => ShellNoticesScope(
+  Widget _build(BuildContext context) =>
+      PartsOff(off: !widget.selectableText, child: _noticed(context));
+
+  Widget _noticed(BuildContext context) => ShellNoticesScope(
     notices: _notices,
     child: Focus(
       focusNode: _rootNode,
@@ -1399,7 +1412,7 @@ class _ShellFrameState extends State<ShellFrame>
     final bottoms = _bottoms(context);
     final top = [
       if (widget.topBar case final bar?)
-        _region(1, SafeArea(bottom: false, child: bar)),
+        _region(1, SafeArea(bottom: false, child: PartText(child: bar))),
       if (widget.strips.isNotEmpty)
         _region(
           1.5,
@@ -1407,9 +1420,11 @@ class _ShellFrameState extends State<ShellFrame>
             top: widget.topBar != null,
             child: SafeArea(
               bottom: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: widget.strips,
+              child: PartText(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.strips,
+                ),
               ),
             ),
           ),
@@ -1466,8 +1481,15 @@ class _ShellFrameState extends State<ShellFrame>
     final bar = _phoneBar(context);
     final parts = [
       if (widget.dock case final dock?)
-        _region(8, KeyedSubtree(key: _dockKey, child: dock)),
-      if (widget.statusBar case final status?) _region(9, status),
+        _region(
+          8,
+          KeyedSubtree(
+            key: _dockKey,
+            child: PartText(child: dock),
+          ),
+        ),
+      if (widget.statusBar case final status?)
+        _region(9, PartText(child: status)),
       ?bar,
     ];
     return [
@@ -1819,7 +1841,10 @@ class _Sections extends StatelessWidget {
             KeptAlive(
               key: ValueKey(each.id),
               shown: each.id == shown,
-              child: Builder(builder: each.main),
+              child: PartText(
+                selectable: each.selectableText,
+                child: Builder(builder: each.main),
+              ),
             ),
       ],
     );

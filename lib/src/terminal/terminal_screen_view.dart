@@ -26,6 +26,7 @@ import '../shell/focus_ring.dart';
 import '../shell/reach.dart';
 import '../shell/shell_words.dart';
 import '../shell/tool_button.dart';
+import '../text_marks.dart';
 import '../web/browser_menu.dart' show NoBrowserMenu;
 import 'composing_io.dart'
     if (dart.library.js_interop) 'composing_web.dart'
@@ -770,7 +771,9 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => NotSelectable(child: _built(context));
+
+  Widget _built(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([widget.screen, _model.strip, _model.find]),
     builder: (context, _) {
       assert(_saysOfFont());

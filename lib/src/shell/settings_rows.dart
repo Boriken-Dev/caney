@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'edges.dart';
+import 'selectable_text_area.dart';
 import 'tool_button.dart';
 
 /// Rows that belong together, in a card with a line between two, under a title.
@@ -29,7 +30,7 @@ class SettingsGroup extends StatelessWidget {
     final look = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
     final corner = BorderRadius.circular(look.radius);
-    return Column(
+    final group = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -87,6 +88,7 @@ class SettingsGroup extends StatelessWidget {
         ),
       ],
     );
+    return PartText(child: group);
   }
 }
 

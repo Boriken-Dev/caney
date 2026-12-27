@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'menu_back.dart';
+import 'selectable_text_area.dart';
 import 'shell_words.dart';
 import 'tool_button.dart' show compactnessOf;
 
@@ -38,6 +39,8 @@ enum ShellDismissal {
 /// `Navigator.pop` is not asked about.
 ///
 /// [label] is what a screen reader calls it; a [ShellDialog] says its title.
+///
+/// The words of the dialog can be selected and copied, but not its actions; [selectableText] false for none.
 Future<T?> showShellDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -45,12 +48,16 @@ Future<T?> showShellDialog<T>(
   double sheetBelow = 600,
   bool Function(ShellDismissal cause)? dismissible,
   String? label,
+  bool selectableText = true,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final words = ShellWords.of(context);
   return navigator.push(
     _ShellDialogRoute<T>(
-      builder: builder,
+      builder: (_) => PartText(
+        selectable: selectableText,
+        child: Builder(builder: builder),
+      ),
       maxWidth: maxWidth,
       sheetBelow: sheetBelow,
       dismissible: dismissible,
@@ -416,14 +423,16 @@ class ShellDialog extends StatelessWidget {
                 child: SingleChildScrollView(
                   primary: false,
                   padding: sides + const EdgeInsets.only(top: 4, bottom: 16),
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    spacing: 8,
-                    // On lines of their own the main one is first, in view in a low window too.
-                    overflowDirection: VerticalDirection.up,
-                    overflowSpacing: 4,
-                    children: actions,
+                  child: SelectionContainer.disabled(
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      spacing: 8,
+                      // On lines of their own the main one is first, in view in a low window too.
+                      overflowDirection: VerticalDirection.up,
+                      overflowSpacing: 4,
+                      children: actions,
+                    ),
                   ),
                 ),
               ),

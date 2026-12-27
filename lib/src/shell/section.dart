@@ -37,6 +37,7 @@ class AppSection {
     this.listed = true,
     this.badge,
     this.keep = true,
+    this.selectableText = true,
     required this.main,
     this.side,
     this.sideMin = 160,
@@ -83,6 +84,9 @@ class AppSection {
   /// one that must not stay in memory (a secret shown) or is cheap to build again: it is disposed
   /// when another is chosen.
   final bool keep;
+
+  /// Whether the text of [main] and [side] can be selected and copied.
+  final bool selectableText;
 
   /// What the section shows.
   final WidgetBuilder main;

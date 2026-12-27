@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../text_marks.dart';
 import 'platform_io.dart' if (dart.library.js_interop) 'platform_web.dart';
 import 'way_out.dart';
 
@@ -147,7 +148,9 @@ class _SystemKeysAreaState extends State<SystemKeysArea>
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
+  Widget build(BuildContext context) => NotSelectable(child: _built(context));
+
+  Widget _built(BuildContext context) => Listener(
     behavior: HitTestBehavior.translucent,
     onPointerDown: (_) => _back(),
     child: Focus(

@@ -46,6 +46,7 @@ class ShellPanel {
     this.menu,
     this.shortcuts = const {},
     this.windowed = true,
+    this.selectableText = true,
     this.windowTitle,
     this.windowSize = const Size(480, 640),
   }) : assert(maxShare > 0 && maxShare <= 1, 'maxShare is a part of the frame');
@@ -92,6 +93,9 @@ class ShellPanel {
   /// Whether a bottom panel lies under the main view alone, with the section's side pane at its full
   /// height beside both; a right panel ignores it.
   final bool underMain;
+
+  /// Whether the text of [body] can be selected and copied.
+  final bool selectableText;
 
   /// Whether the panel may go out to a window of its own where the app has windows; false leaves the
   /// button out.

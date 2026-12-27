@@ -384,12 +384,14 @@ class _SecretTextState extends State<SecretText> {
                     container: true,
                     label: words.secretHidden(widget.name),
                     excludeSemantics: true,
-                    child: Text(
-                      '•' * 10,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.clip,
-                      style: style.copyWith(color: look.muted),
+                    child: SelectionContainer.disabled(
+                      child: Text(
+                        '•' * 10,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        style: style.copyWith(color: look.muted),
+                      ),
                     ),
                   ),
                 ?message,

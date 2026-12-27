@@ -322,19 +322,17 @@ class _Code extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     children: [
       Positioned.fill(
-        child: SelectionArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(12),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Text(
-                text,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 12.5,
-                  height: 1.5,
-                ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Text(
+              text,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12.5,
+                height: 1.5,
               ),
             ),
           ),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../look.dart';
 import '../shell.dart' show ShellWords;
 import '../window_files.dart' show copyText;
+import 'text_marks.dart';
 
 /// A command the person is to run somewhere else, whole: it wraps between its words and is never cut, can be selected,
 /// and has a button that copies it and says whether it did.
@@ -88,18 +89,21 @@ class _CommandLineState extends State<CommandLine> {
                     label: widget.command,
                     textDirection: TextDirection.ltr,
                     excludeSemantics: true,
-                    child: SelectionArea(
-                      // A command reads from left to right in every language.
-                      child: Wrap(
-                        textDirection: TextDirection.ltr,
-                        children: [
-                          for (final word in _words)
-                            Text(
-                              word,
-                              textDirection: TextDirection.ltr,
-                              style: style,
-                            ),
-                        ],
+                    child: MetaData(
+                      metaData: TextMark.area,
+                      child: SelectionArea(
+                        // A command reads from left to right in every language.
+                        child: Wrap(
+                          textDirection: TextDirection.ltr,
+                          children: [
+                            for (final word in _words)
+                              Text(
+                                word,
+                                textDirection: TextDirection.ltr,
+                                style: style,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

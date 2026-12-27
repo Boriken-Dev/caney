@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +23,7 @@ class IdRows extends StatefulWidget {
     required this.leastRow,
     this.walks = true,
     this.onKey,
+    this.onSelectAll,
     this.onStep,
     this.menu,
     this.instead,
@@ -51,6 +52,9 @@ class IdRows extends StatefulWidget {
 
   /// A key for the row at [index] that is none of the keys which go through the rows.
   final KeyEventResult Function(KeyEvent event, int index)? onKey;
+
+  /// Ctrl+A (Cmd+A) while the keyboard is at a row; without it the key goes on.
+  final VoidCallback? onSelectAll;
 
   /// A key went through the rows.
   final VoidCallback? onStep;
@@ -218,6 +222,19 @@ class IdRowsState extends State<IdRows> {
     }
     if (event is KeyUpEvent || _ids.isEmpty) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
+    final all = widget.onSelectAll;
+    if (all != null &&
+        node.hasPrimaryFocus &&
+        event.logicalKey == LogicalKeyboardKey.keyA &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+                defaultTargetPlatform == TargetPlatform.iOS
+            ? keys.isMetaPressed
+            : keys.isControlPressed) &&
+        !keys.isAltPressed &&
+        !keys.isShiftPressed) {
+      all();
+      return KeyEventResult.handled;
+    }
     if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
       return KeyEventResult.ignored;
     }

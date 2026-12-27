@@ -23,6 +23,7 @@ dependencies:
   caney_core:
     path: packages/caney_core
   clock: ^1.1.1
+  cupertino_ui: ^1.0.0
   flutter:
     sdk: flutter
   dbus: ^0.8.1

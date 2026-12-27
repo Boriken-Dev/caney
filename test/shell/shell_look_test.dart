@@ -1,6 +1,6 @@
 // ShellLook and ShellWords: the theme's own values, the derivation from LookTokens, lerp and equality, the words a scope replaces,
-// and the rule that the shell imports only Flutter, material_ui and caney's own look and windows libraries, and what
-// keeps a browser's menu away from the app's.
+// and the rule that the shell imports only Flutter, material_ui and caney's own look and windows libraries (with what
+// selecting and copying text takes), and what keeps a browser's menu away from the app's.
 import 'dart:io';
 
 import 'package:caney/look.dart';
@@ -179,7 +179,7 @@ void main() {
     'the shell imports only Flutter, material_ui and caney\'s look and windows',
     () {
       final allowed = RegExp(
-        r"^import '(dart:[a-z_]+|package:(flutter|material_ui|caney)/[^']*|[^:']+)'",
+        r"^import '(dart:[a-z_]+|package:(flutter|material_ui|cupertino_ui|caney)/[^']*|[^:']+)'",
       );
       for (final file in Directory('lib/src/shell').listSync(recursive: true)) {
         if (file is! File || !file.path.endsWith('.dart')) continue;
@@ -195,8 +195,9 @@ void main() {
           }
           if (line.contains("'../")) {
             expect(
-              RegExp(r"'\.\./(\.\./(look|windows)|web/browser_menu)\.dart'")
-                  .hasMatch(line),
+              RegExp(
+                r"'\.\./(\.\./(look|windows)|web/browser_menu|files/calls|text_marks)\.dart'",
+              ).hasMatch(line),
               isTrue,
               reason: '${file.path}: $line',
             );

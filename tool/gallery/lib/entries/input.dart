@@ -55,6 +55,13 @@ const inputEntries = [
     size: Size(640, 460),
   ),
   GalleryEntry(
+    'selectable',
+    'Text to select and copy',
+    widgets: {'SelectableTextArea'},
+    builder: selectable,
+    size: Size(560, 160),
+  ),
+  GalleryEntry(
     'command_line',
     'Command to copy',
     widgets: {'CommandLine'},
@@ -334,6 +341,23 @@ Widget palette(BuildContext context) => Align(
           run: () => ShellNotices.maybeOf(context)?.show(label),
         ),
     ],
+  ),
+);
+//<
+
+//> selectable
+// For what is outside the frame and caney's other parts: a route of the app's, a window's `builder`.
+Widget selectable(BuildContext context) => const SelectableTextArea(
+  child: Padding(
+    padding: EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text('Drag over these words and press Ctrl+C.'),
+        SelectionContainer.disabled(child: Text('These are not selected.')),
+      ],
+    ),
   ),
 );
 //<

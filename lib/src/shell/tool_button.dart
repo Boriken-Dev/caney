@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../text_marks.dart';
 import '../web/browser_menu.dart' show NoBrowserMenu, holdBrowserMenu;
 import 'focus_ring.dart';
 import 'menu_back.dart';
@@ -250,7 +251,11 @@ class MenuPress extends StatelessWidget {
       behavior: HitTestBehavior.translucent,
       excludeFromSemantics: true,
       onSecondaryTapUp: (at) => onMenu(at.globalPosition),
-      child: NoBrowserMenu(child: child),
+      child: MetaData(
+        metaData: TextMark.menu,
+        behavior: HitTestBehavior.translucent,
+        child: NoBrowserMenu(child: child),
+      ),
     ),
   );
 }
@@ -441,21 +446,25 @@ class MenuAtState extends State<MenuAt> {
           ],
         );
 
-  Widget _anchor(BuildContext context, WidgetBuilder child) => BackMenuAnchor(
-    controller: _menu,
-    childFocusNode: _node,
-    menuChildren: _children(context),
-    onOpen: () => _shown(true),
-    onClose: () {
-      _shown(false);
-      _asked = null;
-      // An entry that ran, or a press elsewhere, may have put the keyboard where it belongs now.
-      FocusManager.instance.applyFocusChangesIfNeeded();
-      if (_node.hasPrimaryFocus) _return();
-      _before = null;
-    },
-    builder: (context, _, _) => child(context),
-  );
+  Widget _anchor(BuildContext context, WidgetBuilder child) =>
+      SelectionContainer.disabled(child: _menuAnchor(context, child));
+
+  Widget _menuAnchor(BuildContext context, WidgetBuilder child) =>
+      BackMenuAnchor(
+        controller: _menu,
+        childFocusNode: _node,
+        menuChildren: _children(context),
+        onOpen: () => _shown(true),
+        onClose: () {
+          _shown(false);
+          _asked = null;
+          // An entry that ran, or a press elsewhere, may have put the keyboard where it belongs now.
+          FocusManager.instance.applyFocusChangesIfNeeded();
+          if (_node.hasPrimaryFocus) _return();
+          _before = null;
+        },
+        builder: (context, _, _) => child(context),
+      );
 }
 
 /// One [ShellMenuItem] of an open menu. Not a [MenuItemButton], which runs its callback a frame after the click:

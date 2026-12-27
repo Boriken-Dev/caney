@@ -269,7 +269,6 @@ Widget treeViewer(BuildContext context) => Held(
       itemId: (node) => node.path,
       name: (node) => '${node.key}: ${node.text}',
       startsOpen: (_) => true,
-      selectableText: true,
       row: (context, node) => TreeRow(
         title: Text.rich(
           TextSpan(

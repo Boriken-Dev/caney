@@ -93,7 +93,10 @@ class SegmentedChoice<T> extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) =>
+      SelectionContainer.disabled(child: _built(context));
+
+  Widget _built(BuildContext context) => LayoutBuilder(
     builder: (context, box) => Semantics(
       container: true,
       explicitChildNodes: true,

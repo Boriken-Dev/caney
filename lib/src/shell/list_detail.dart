@@ -11,6 +11,7 @@ import 'layout.dart';
 import 'menu_back.dart';
 import 'moved.dart';
 import 'reach.dart';
+import 'selectable_text_area.dart';
 import 'split.dart';
 
 /// A list and what is chosen in it: beside each other where both have the room, else one at a time, the
@@ -229,7 +230,9 @@ class _ListDetailState extends State<ListDetail> {
             shown: !page,
             child: FocusScope.withExternalFocusNode(
               focusScopeNode: _listScope,
-              child: FocusTraversalGroup(child: widget.list),
+              child: FocusTraversalGroup(
+                child: PartText(apart: true, child: widget.list),
+              ),
             ),
           ),
         );
@@ -251,7 +254,9 @@ class _ListDetailState extends State<ListDetail> {
                     },
                     child: FocusScope.withExternalFocusNode(
                       focusScopeNode: _detailScope,
-                      child: FocusTraversalGroup(child: widget.detail!),
+                      child: FocusTraversalGroup(
+                        child: PartText(apart: true, child: widget.detail!),
+                      ),
                     ),
                   ),
                 ),

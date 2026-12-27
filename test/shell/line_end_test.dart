@@ -122,8 +122,13 @@ void main() {
       await show(tester, long);
       final undo = find.text('Undo');
       expect(sameLine(tester, find.text(long), undo), isFalse);
+      // A text that can be selected has a pointer's region above its paragraph.
+      final paragraph = find.descendant(
+        of: find.text(long),
+        matching: find.byType(RichText),
+      );
       expect(
-        tester.renderObject<RenderParagraph>(find.text(long)).didExceedMaxLines,
+        tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
         isFalse,
       );
       await tester.tap(undo);

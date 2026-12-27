@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../presence/flutter_touches.dart'
     if (dart.library.js_interop) '../presence/browser_touches.dart';
+import '../text_marks.dart';
 import 'platform_io.dart' if (dart.library.js_interop) 'platform_web.dart';
 import 'way_out.dart';
 
@@ -133,7 +134,9 @@ class _PointerLockAreaState extends State<PointerLockArea>
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
+  Widget build(BuildContext context) => NotSelectable(child: _built(context));
+
+  Widget _built(BuildContext context) => Focus(
     canRequestFocus: false,
     skipTraversal: true,
     onFocusChange: (has) {

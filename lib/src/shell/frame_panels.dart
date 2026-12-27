@@ -11,9 +11,16 @@ import 'layout.dart';
 import 'moved.dart';
 import 'notices.dart';
 import 'panels.dart';
+import 'selectable_text_area.dart';
 import 'shell_words.dart';
 import 'tab_strip.dart';
 import 'tool_button.dart';
+
+/// The body of [panel], whose text can be selected where the panel says so.
+Widget panelBody(ShellPanel panel) => PartText(
+  selectable: panel.selectableText,
+  child: Builder(builder: panel.body),
+);
 
 /// A panel as the frame draws it: its title and [controls] over its body, which [bodyKey] keeps
 /// between placements.
@@ -47,7 +54,7 @@ class PanelView extends StatelessWidget {
               Expanded(
                 child: KeyedSubtree(
                   key: bodyKey,
-                  child: Moved(child: Builder(builder: panel.body)),
+                  child: Moved(child: panelBody(panel)),
                 ),
               ),
             ],
@@ -243,7 +250,11 @@ class PanelWindow extends StatefulWidget {
     required this.notices,
     required this.bodyKey,
     required this.onBack,
+    this.selectable = true,
   });
+
+  /// The frame's `selectableText`: the window is not below the frame.
+  final bool selectable;
 
   final ShellPanel? Function() panel;
   final BuildContext? Function() app;
@@ -316,7 +327,7 @@ class _PanelWindowState extends State<PanelWindow> {
     final body = Builder(
       builder: (context) => _windowContent(context, panel, words),
     );
-    final content = Shortcuts(
+    Widget content = Shortcuts(
       shortcuts: WidgetsApp.defaultShortcuts,
       child: DefaultTextEditingShortcuts(
         child: Actions(
@@ -333,6 +344,9 @@ class _PanelWindowState extends State<PanelWindow> {
         ),
       ),
     );
+    if (!widget.selectable) {
+      content = PartText(selectable: false, child: content);
+    }
     // The window's view is not under the app's MaterialApp: its theme, localizations, words and
     // direction come from the frame, and the text editing keys and a navigator are its own.
     return _drawn = Localizations.override(
@@ -387,7 +401,7 @@ class _PanelWindowState extends State<PanelWindow> {
               child: switch (widget.bodyKey()) {
                 final key? => KeyedSubtree(
                   key: key,
-                  child: Moved(child: Builder(builder: panel.body)),
+                  child: Moved(child: panelBody(panel)),
                 ),
                 null => const SizedBox.expand(),
               },

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'selectable_text_area.dart';
 
 /// What a place says while it has nothing to show: why, and what to do first.
 ///
@@ -41,7 +42,9 @@ class EmptyState extends StatelessWidget {
   final bool problem;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PartText(child: _built(context));
+
+  Widget _built(BuildContext context) {
     final look = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
     return LayoutBuilder(
@@ -103,11 +106,13 @@ class EmptyState extends StatelessWidget {
                 if (actions.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 16),
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: actions,
+                    child: SelectionContainer.disabled(
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: actions,
+                      ),
                     ),
                   ),
               ],

@@ -24,6 +24,7 @@ export 'src/shell/routes.dart';
 export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';
 export 'src/shell/segmented_choice.dart';
+export 'src/shell/selectable_text_area.dart' show SelectableTextArea;
 export 'src/shell/settings_rows.dart';
 export 'src/shell/shell_look.dart';
 export 'src/shell/shell_words.dart';

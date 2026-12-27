@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import '../shell/arrow_keys.dart';
 import '../shell/focus_ring.dart';
+import '../text_marks.dart';
 import 'grid_raster.dart';
 import 'plot_axis.dart';
 import 'plot_layout.dart';
@@ -394,7 +395,9 @@ class _IntensityGridState extends State<IntensityGrid> implements PlotPointers {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => NotSelectable(child: _built(context));
+
+  Widget _built(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final size = plotSize(box);
       final look = LookTokens.of(context);

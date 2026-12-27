@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import '../text_marks.dart';
 import 'id_rows.dart';
 import 'line_end.dart';
 import 'reach.dart';
+import 'selectable_text_area.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 import 'tool_button.dart';
@@ -195,6 +197,11 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     widget.onSelected!(now);
   }
 
+  void _selectShown() => widget.onSelected!({
+    ...widget.selected!,
+    for (final row in widget.rows) widget.rowId(row),
+  });
+
   void _toggleAll(bool all) {
     final shown = widget.rows.map(widget.rowId);
     widget.onSelected!(
@@ -301,6 +308,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
               chosen: widget.current,
               padding: _around(cards),
               onKey: _key,
+              onSelectAll: _selects ? _selectShown : null,
               menu: widget.menu == null
                   ? null
                   : (index) {
@@ -312,7 +320,13 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
                 return _item(row, widget.rowId(row), columns, cards, focused);
               },
             );
-      return Column(
+      final rows = _walks
+          ? MetaData(
+              metaData: TakesKeys(() => _rows.currentState?.focus()),
+              child: body,
+            )
+          : body;
+      final table = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: widget.scrolls ? MainAxisSize.max : MainAxisSize.min,
         children: [
@@ -320,9 +334,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
             _header(context, columns)
           else if (_selects && widget.rows.isNotEmpty)
             _allRow(context),
-          if (widget.scrolls) Expanded(child: body) else body,
+          if (widget.scrolls) Expanded(child: rows) else rows,
         ],
       );
+      return PartText(child: table);
     },
   );
 
@@ -378,7 +393,9 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         SizedBox(width: _box, child: _checkAll(context)),
         Flexible(
           child: ExcludeSemantics(
-            child: Text(ShellWords.of(context).selectAll),
+            child: SelectionContainer.disabled(
+              child: Text(ShellWords.of(context).selectAll),
+            ),
           ),
         ),
       ],

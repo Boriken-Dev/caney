@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../text_marks.dart';
 import 'host.dart';
 import 'picture.dart';
 import 'stage.dart';
@@ -154,7 +155,9 @@ class _PictureSurfaceState extends State<PictureSurface> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NotSelectable(child: _picture(context));
+
+  Widget _picture(BuildContext context) {
     final placeholder = widget.placeholder ?? const SizedBox.expand();
     final host = widget.host;
     if (host == null || !hostState(host).alive.value) return placeholder;

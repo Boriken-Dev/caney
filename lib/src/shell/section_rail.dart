@@ -223,7 +223,10 @@ class _SectionRailState extends State<SectionRail> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SelectionContainer.disabled(child: _built(context));
+
+  Widget _built(BuildContext context) {
     final look = ShellLook.of(context);
     final words = ShellWords.of(context);
     final padding = look.railPadding.resolve(Directionality.of(context));

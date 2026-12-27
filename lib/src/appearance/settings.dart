@@ -113,21 +113,27 @@ class _Looks extends StatelessWidget {
 
   static const _tile = 148.0;
 
+  // The words of a tile and of the menu are a control's labels: no text to select.
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, room) {
-      final scale = MediaQuery.textScalerOf(context).scale(1);
-      return room.maxWidth < 2 * _tile * scale + 8
-          ? _menu(context)
-          : Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final look in appearance.looks)
-                  SizedBox(width: _tile * scale, child: _tiled(context, look)),
-              ],
-            );
-    },
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: LayoutBuilder(
+      builder: (context, room) {
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        return room.maxWidth < 2 * _tile * scale + 8
+            ? _menu(context)
+            : Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final look in appearance.looks)
+                    SizedBox(
+                      width: _tile * scale,
+                      child: _tiled(context, look),
+                    ),
+                ],
+              );
+      },
+    ),
   );
 
   VoidCallback? _choosing(AppLook look) => appearance.lockedLook == null

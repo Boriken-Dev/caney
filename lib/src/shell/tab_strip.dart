@@ -834,7 +834,10 @@ class _TabStripState extends State<TabStrip> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SelectionContainer.disabled(child: _built(context));
+
+  Widget _built(BuildContext context) {
     final words = ShellWords.of(context);
     final at = _Measures(context);
     final add = widget.addTooltip ?? words.tabAdd;

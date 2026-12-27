@@ -441,16 +441,18 @@ class _SignInScreenState extends State<SignInScreen> {
                               ),
                             ),
                             if (action != null)
-                              TextButton(
-                                key: const ValueKey('sign-in-notice-action'),
-                                onPressed: action.onPressed,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: foreground,
-                                  padding: EdgeInsets.zero,
-                                  minimumSize: const Size(48, 36),
-                                  alignment: Alignment.centerLeft,
+                              SelectionContainer.disabled(
+                                child: TextButton(
+                                  key: const ValueKey('sign-in-notice-action'),
+                                  onPressed: action.onPressed,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: foreground,
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: const Size(48, 36),
+                                    alignment: Alignment.centerLeft,
+                                  ),
+                                  child: Text(action.label),
                                 ),
-                                child: Text(action.label),
                               ),
                           ],
                         ),
@@ -463,7 +465,10 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
-  Widget _selector(BuildContext context, ColorScheme scheme) {
+  Widget _selector(BuildContext context, ColorScheme scheme) =>
+      SelectionContainer.disabled(child: _methodChoice(context, scheme));
+
+  Widget _methodChoice(BuildContext context, ColorScheme scheme) {
     return LayoutBuilder(
       builder: (context, box) {
         final picker =
@@ -520,6 +525,9 @@ class _SignInScreenState extends State<SignInScreen> {
     final strings = widget.strings;
     final kind = _method.kind;
     final children = <Widget>[];
+    // What is pressed is not text.
+    void pressed(Widget button) =>
+        children.add(SelectionContainer.disabled(child: button));
     if (_needsAccount) {
       children.add(
         TextField(
@@ -582,7 +590,7 @@ class _SignInScreenState extends State<SignInScreen> {
       SignInMethodKind.proxy => strings.proxyButton,
       _ => strings.submit,
     };
-    children.add(
+    pressed(
       FilledButton(
         key: const ValueKey('sign-in-submit'),
         onPressed: _busy || _done || _waitLeft > 0 || unavailable || !_filled
@@ -606,7 +614,7 @@ class _SignInScreenState extends State<SignInScreen> {
     );
     if (_step.isNext && widget.callbacks.startAgain != null) {
       children.add(const SizedBox(height: 8));
-      children.add(
+      pressed(
         TextButton(
           key: const ValueKey('sign-in-start-again'),
           onPressed: _busy || _done ? null : _startAgain,
