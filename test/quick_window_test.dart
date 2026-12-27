@@ -1,11 +1,13 @@
 // QuickWindow over the windows of the test's binding, with a stand-in for what the system does.
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:caney/caney.dart';
 import 'package:caney/src/quick_window/quick_show.dart';
 import 'package:caney/src/quick_window/quick_window.dart'
     show quickShowForTesting;
 import 'package:caney/src/windows/app_life.dart';
+import 'package:caney/src/windows/platform_io.dart' show opensBesideStockView;
 import 'package:caney/src/windows/seam.dart';
 import 'package:caney/testing.dart';
 import 'package:flutter/services.dart';
@@ -206,34 +208,37 @@ void main() {
     },
   );
 
-  testWidgets('beside the window of a stock runner nothing of it stays', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      WindowsHost.wrap(
-        Builder(
-          builder: (context) {
-            inside = context;
-            return const SizedBox();
-          },
+  testWidgets(
+    'beside the window of a stock runner nothing of it stays',
+    (tester) async {
+      await tester.pumpWidget(
+        WindowsHost.wrap(
+          Builder(
+            builder: (context) {
+              inside = context;
+              return const SizedBox();
+            },
+          ),
         ),
-      ),
-    );
-    addTearDown(() => tester.pumpWidget(const SizedBox()));
-    final quick = window(keeps: true);
-    await done(tester, quick.open());
-    await done(tester, quick.close());
-    expect(show.view.isGone, isFalse);
-    show.hiddenCounts = true;
-    await done(tester, quick.open());
-    await done(tester, quick.close());
-    expect(show.view.isGone, isTrue, reason: 'it would count as open');
-    show.log.clear();
-    expect(await done(tester, quick.open()), QuickOpening.open);
-    expect(show.log.first, 'prepare');
-    expect(find.byType(_Notes), findsOneWidget);
-    await done(tester, quick.dispose());
-  });
+      );
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      final quick = window(keeps: true);
+      await done(tester, quick.open());
+      await done(tester, quick.close());
+      expect(show.view.isGone, isFalse);
+      show.hiddenCounts = true;
+      await done(tester, quick.open());
+      await done(tester, quick.close());
+      expect(show.view.isGone, isTrue, reason: 'it would count as open');
+      show.log.clear();
+      expect(await done(tester, quick.open()), QuickOpening.open);
+      expect(show.log.first, 'prepare');
+      expect(find.byType(_Notes), findsOneWidget);
+      await done(tester, quick.dispose());
+    },
+    // No window opens beside a stock view there.
+    skip: !opensBesideStockView(Platform.operatingSystem),
+  );
 
   testWidgets('one is open at a time', (tester) async {
     await start(tester);
