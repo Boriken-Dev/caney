@@ -11,12 +11,20 @@
 // An opened file is "PATH?SIZE?LENGTH", the last one of the bytes read back.
 //
 //   shut                    the app closes the second window: "shut"
+//   tray                    `AppTray.show`, with a Quit line: "tray STATE" (`noTray` on a desktop with no taskbar)
+//   hide, show              the main window made in Dart, by its `MainWindowHandle`: "hidden", "shown"
+//   destroy HWND            `DestroyWindow` of it, as a plug-in might, past caney: "destroyed true"
 //   alive N                 "alive N"
 //   end                     `exitApplication(AppExitType.required)`
 //   quit                    `exit(0)`
+//   quitapp                 `quitApp()`: "quitting"
 //   refuse, allow           how the app answers an exit it may refuse: "refusing", "allowing"
 //   ask                     `exitApplication(AppExitType.cancelable)`: "asked exit" or "asked cancel"
+//   code N                  `dart:io`'s `exitCode`, which an app ended by force ends with: "code N"
+//
+// CANEY_DESKTOP_MAIN=kept makes the main window in Dart with an `onClosed` of its own: "main closed". With `hides` its closing hides it.
 import 'dart:async';
+import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:ui' show AppExitResponse, AppExitType;
 
@@ -27,17 +35,27 @@ import 'package:flutter/widgets.dart';
 final _contexts = <String, BuildContext>{};
 final _paints = <String, int>{};
 
-void runFilesCheck(String folder, {required bool dartMain}) {
-  WindowsHost.run(
-    const _Window('main'),
-    mainWindow: dartMain
-        ? const MainWindow(size: Size(900, 600), title: 'caney files main')
-        : null,
-  );
+void runFilesCheck(
+  String folder, {
+  required bool dartMain,
+  bool kept = false,
+  bool hides = false,
+}) {
   final heard = File('$folder/heard.txt')..writeAsStringSync('');
   final commands = File('$folder/commands.txt');
   void say(String line) =>
       heard.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+  WindowsHost.run(
+    const _Window('main'),
+    mainWindow: dartMain
+        ? MainWindow(
+            size: const Size(900, 600),
+            title: 'caney files main',
+            onClosed: kept ? () => say('main closed') : null,
+            closing: hides ? MainClosing.hides : MainClosing.quits,
+          )
+        : null,
+  );
   var done = 0;
   var written = '';
   Timer.periodic(const Duration(milliseconds: 50), (_) {
@@ -57,6 +75,11 @@ void runFilesCheck(String folder, {required bool dartMain}) {
   });
   WidgetsBinding.instance.addPostFrameCallback((_) => say('ready'));
 }
+
+final _destroyWindow = ffi.DynamicLibrary.open('user32.dll')
+    .lookupFunction<ffi.Int32 Function(ffi.IntPtr), int Function(int)>(
+      'DestroyWindow',
+    );
 
 Future<void> _command(List<String> words, void Function(String) say) async {
   final [command, ...rest] = words;
@@ -121,6 +144,27 @@ Future<void> _command(List<String> words, void Function(String) say) async {
     case 'shut':
       _second?.close();
       say('shut');
+    case 'hide' || 'show':
+      final main = _app!.main!;
+      command == 'hide' ? main.hide() : main.show();
+      say(command == 'hide' ? 'hidden' : 'shown');
+    case 'destroy':
+      say('destroyed ${_destroyWindow(int.parse(rest.first)) != 0}');
+    case 'tray':
+      final tray = await AppTray.show(
+        look: TrayLook(
+          tooltip: 'caney files test',
+          paint: (canvas, size, _) => canvas.drawRect(
+            Offset.zero & size,
+            Paint()..color = const Color(0xFFFF0000),
+          ),
+        ),
+        menu: () => const [TrayItem('Quit', onPressed: quitApp)],
+      );
+      say('tray ${tray.state.value.name}');
+    case 'quitapp':
+      say('quitting');
+      await quitApp();
     case 'alive':
       say('alive ${rest.first}');
     case 'end':
@@ -140,6 +184,9 @@ Future<void> _command(List<String> words, void Function(String) say) async {
         AppExitType.cancelable,
       );
       say('asked ${answer.name}');
+    case 'code':
+      exitCode = int.parse(rest.first);
+      say('code $exitCode');
     default:
       say('unknown $command');
   }
@@ -149,6 +196,9 @@ AppWindowHandle? _second;
 
 AppLifecycleListener? _exits;
 var _refuses = false;
+
+// Kept, for a command given with no window left.
+AppWindows? _app;
 
 /// A window that draws ten times a second and counts it.
 final class _Window extends StatefulWidget {
@@ -182,6 +232,7 @@ final class _WindowState extends State<_Window> {
   @override
   Widget build(BuildContext context) {
     _contexts[widget.who] = context;
+    if (widget.who == 'main') _app = AppWindows.of(context);
     return CustomPaint(painter: _Count(widget.who, _tick));
   }
 }

@@ -103,7 +103,16 @@ void main(List<String> args) {
     return;
   }
   final files = Platform.environment['CANEY_DESKTOP_FILES'];
-  if (files != null) return runFilesCheck(files, dartMain: dartMainWindow);
+  if (files != null) {
+    final kept = Platform.environment['CANEY_DESKTOP_MAIN'] == 'kept';
+    final hides = Platform.environment['CANEY_DESKTOP_MAIN'] == 'hides';
+    return runFilesCheck(
+      files,
+      dartMain: dartMainWindow || kept || hides,
+      kept: kept,
+      hides: hides,
+    );
+  }
   final fullscreen = Platform.environment['CANEY_DESKTOP_FULLSCREEN'];
   if (fullscreen != null) {
     WindowsHost.run(

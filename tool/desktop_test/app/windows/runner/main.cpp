@@ -29,11 +29,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  // CANEY_DESKTOP_MAIN=dart: the engine alone, with no view; the app makes its main window in Dart (WindowsHost.run(mainWindow:)).
+  // CANEY_DESKTOP_MAIN=dart (or kept, hides): the engine alone, with no view; the app makes its main window in Dart (WindowsHost.run(mainWindow:)).
   wchar_t main_window[8] = {};
   const DWORD length =
       ::GetEnvironmentVariableW(L"CANEY_DESKTOP_MAIN", main_window, 8);
-  if (length > 0 && length < 8 && std::wstring(main_window) == L"dart") {
+  if (length > 0 && length < 8 && (std::wstring(main_window) == L"dart" || std::wstring(main_window) == L"kept" || std::wstring(main_window) == L"hides")) {
     auto engine = std::make_shared<flutter::FlutterEngine>(project);
     RegisterPlugins(engine.get());
     if (!engine->Run()) {

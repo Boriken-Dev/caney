@@ -1,16 +1,19 @@
 # Drives the test app's open, folder and save dialogs (app/lib/files_check.dart) with each kind of main window, the runner's and one made in
 # Dart: one file and several, a folder and where its dialog starts, save, cancel, names outside ASCII, a path over 260 characters, a network path, the window closed
-# meanwhile, two windows asking at once, the app ended while a dialog is open, an exit refused, and what stays held after many dialogs.
+# meanwhile, two windows asking at once, the app ended while a dialog is open, an exit refused, the main window hidden, a window
+# destroyed past caney, what stays held after many dialogs, and a dialog that answers nothing (its thread suspended): the window it
+# belongs to closed, and the app ended, with windows left and with none, and a dialog that is only slow to close as the app ends.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/files.ps1 [-Hidden] [-Only 'runner'] [-App PATH]
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/files.ps1 [-Hidden] [-Only 'runner'] [-Stuck] [-App PATH]
 #
 # It drives the dialogs by window messages: no pointer, no key, no clipboard. Without -Hidden the windows and dialogs are on the
 # screen, a few minutes; with it they are on a desktop that is never shown. The files are made under the temporary folder, and what
 # Windows notes of them among the recent files is taken away again. The network path is the administrative share of this computer
-# (\\localhost\C$), skipped where the account cannot read it.
+# (\\localhost\C$), skipped where the account cannot read it. -Stuck runs the cases of the dialog that answers nothing alone.
 param(
     [switch]$Hidden,
+    [switch]$Stuck,
     [string]$App,
     [string]$Only = '*'
 )
@@ -36,6 +39,8 @@ public static class CaneyFiles {
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr window, Each each, IntPtr data);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int how);
     [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, int which);
     [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
@@ -78,6 +83,18 @@ public static class CaneyFiles {
             }
             return new int[] { processes, many - processes };
         } finally { Marshal.FreeHGlobal(table); Marshal.FreeHGlobal(type); }
+    }
+
+    [DllImport("kernel32.dll")] static extern IntPtr OpenThread(int access, bool inherit, int thread);
+    [DllImport("kernel32.dll")] static extern int SuspendThread(IntPtr thread);
+    [DllImport("kernel32.dll")] static extern int ResumeThread(IntPtr thread);
+
+    public static int ThreadOf(long window) { int process; return GetWindowThreadProcessId((IntPtr)window, out process); }
+    /// Stops a thread where it is, or lets it go on.
+    public static bool Hold(int thread, bool hold) {
+        IntPtr it = OpenThread(2, false, thread); // THREAD_SUSPEND_RESUME
+        if (it == IntPtr.Zero) return false;
+        try { return (hold ? SuspendThread(it) : ResumeThread(it)) != -1; } finally { CloseHandle(it); }
     }
 
     /// The desktop the app runs on; zero for the one of the script.
@@ -130,6 +147,12 @@ public static class CaneyFiles {
             return seen.ToArray();
         });
     }
+    public static bool Minimised(long window) {
+        return On(delegate { return IsIconic((IntPtr)window); });
+    }
+    public static bool Show(long window, int how) {
+        return On(delegate { return ShowWindowAsync((IntPtr)window, how); });
+    }
     /// EM_GETLIMITTEXT: how much a person may type in an edit box.
     public static long Limit(long window) {
         return On(delegate {
@@ -152,7 +175,7 @@ public static class CaneyFiles {
 }
 '@
 
-$wmClose = 0x10; $wmCommand = 0x111; $taskClick = 0x466; $idOk = 1; $idCancel = 2; $idYes = 6; $idNo = 7
+$wmClose = 0x10; $wmCommand = 0x111; $swMinimize = 6; $swRestore = 9; $taskClick = 0x466; $idOk = 1; $idCancel = 2; $idYes = 6; $idNo = 7
 $started = Get-Date
 $script:passed = 0
 $script:failed = 0
@@ -261,7 +284,7 @@ function Start-App([string]$main) {
     $script:mark = 0
     $env:CANEY_DESKTOP_FILES = $script:folder
     $env:CANEY_DESKTOP_MAIN = $main
-    $script:titles = @{ main = $(if ($main -eq 'dart') { 'caney files main' } else { 'caney_desktop_test' }); second = 'caney files second' }
+    $script:titles = @{ main = $(if ($main -ne 'runner') { 'caney files main' } else { 'caney_desktop_test' }); second = 'caney files second' }
     $script:process = if ($Hidden) { Get-Process -Id ([CaneyDesktop]::Start($App, $desktopName)) } else { Start-Process -FilePath $App -PassThru }
     $null = $script:process.Handle
     if (-not (Wait-Until { @(Read-Heard) -contains 'ready' } 60)) { throw 'the app did not start' }
@@ -285,6 +308,134 @@ function Get-Opened([string]$line, [string]$who) {
 }
 function New-TestFile([string]$path, [string]$text) { [IO.File]::WriteAllText("\\?\$path", $text) }
 function Test-Content([string]$path, [string]$text) { return [IO.File]::Exists("\\?\$path") -and [IO.File]::ReadAllText("\\?\$path") -ceq $text }
+
+# The app's tray icon, whose thread is its own. A desktop that is never shown has no taskbar: the app says `noTray` there.
+function Add-Tray {
+    $asked = [Diagnostics.Stopwatch]::StartNew()
+    Send-Command 'tray'
+    Write-Host "  the app said: $(Wait-Line '^tray ') after $($asked.ElapsedMilliseconds) ms"
+}
+
+# A dialog that answers nothing, as one held by a share that is gone: its thread is stopped. The app's thread waits 3 seconds
+# for it at most, and an app that ends does end.
+function Test-Stuck([string]$main) {
+    foreach ($way in 'by the app', 'as from the taskbar') {
+        Start-App $main
+        $null = Open-Second
+        Send-Command 'open second one'
+        $dialog = Wait-Dialog 'second'
+        $thread = if ($dialog) { [CaneyFiles]::ThreadOf($dialog.Handle) } else { 0 }
+        $stopped = $thread -ne 0 -and [CaneyFiles]::Hold($thread, $true)
+        $since = [Diagnostics.Stopwatch]::StartNew()
+        if ($way -eq 'by the app') { Send-Command 'shut' } else {
+            $script:mark = @(Read-Heard).Count
+            [void][CaneyFiles]::Post((Get-Window 'second').Handle, $wmClose, 0)
+        }
+        $closed = [bool](Wait-Until { -not (Get-Window 'second') } 12)
+        [IO.File]::AppendAllText((Join-Path $script:folder 'commands.txt'), "alive held`n")
+        $answered = (Wait-Line '^alive held$' 12) -ne ''
+        $took = $since.ElapsedMilliseconds
+        # A read that meets the app writing the counts gives none, so both are waited for.
+        $before = Wait-Until { $seen = Get-Paints; if ($seen.main) { $seen } } 5
+        $drawn = $before -and [bool](Wait-Until { (Get-Paints).main -gt $before.main } 5)
+        Check "$main`: a dialog that answers nothing, its window closed $way`: the window goes and the app goes on" ($stopped -and $closed -and $answered -and $drawn) "stopped $stopped, gone $closed, answered $answered after $took ms, draws $drawn"
+        Write-Host "  answered after $took ms; dialogs on the screen then: $(@(Get-Dialogs).Count)"
+        Check "$main`: and another window opens meanwhile" (Open-Second)
+        if ($thread) { $null = [CaneyFiles]::Hold($thread, $false) }
+        $line = Wait-Line '^second (saved|opened|picked|cancelled|refused|threw)'
+        Check "$main`: and once it answers again: cancelled, and nothing stays" ($line -eq 'second cancelled' -and (Wait-NoDialog)) "$line; dialogs left $(@(Get-Dialogs).Count)"
+        Stop-App
+    }
+    # Past caney, as a plug-in might: nothing of the app is ending.
+    foreach ($who in 'main', 'second') {
+        Start-App $main
+        $null = Open-Second
+        $third = Get-Window 'second'
+        Send-Command "open $who one"
+        $dialog = Wait-Dialog $who
+        $thread = if ($dialog) { [CaneyFiles]::ThreadOf($dialog.Handle) } else { 0 }
+        $stopped = $thread -ne 0 -and [CaneyFiles]::Hold($thread, $true)
+        Send-Command "destroy $($third.Handle)"
+        $said = Wait-Line '^destroyed ' 20
+        Start-Sleep -Seconds 2
+        Send-Command 'alive destroyed'
+        $goes = (Wait-Line '^alive destroyed$' 12) -ne ''
+        Check "$main`: a dialog of the $who window answers nothing, the second window destroyed past caney: the app goes on" ($stopped -and $said -eq 'destroyed True' -and $goes -and -not $script:process.HasExited -and -not (Get-Window 'second')) "stopped $stopped, $said, goes on $goes"
+        if ($thread) { $null = [CaneyFiles]::Hold($thread, $false) }
+        Clear-Left
+        Stop-App
+    }
+    # One that is only slow is waited for again as the engine ends: the app ends in its own way, with 0 and not its exit code.
+    foreach ($end in @(
+            @('the app ends itself', { Send-Command 'end' }),
+            @('the main window closed', { [void][CaneyFiles]::Post((Get-Window 'main').Handle, $wmClose, 0) }))) {
+        $what, $do = $end
+        Start-App $main
+        $null = Open-Second
+        Send-Command 'code 7'
+        $null = Wait-Line '^code 7$'
+        Send-Command 'open main one'
+        $dialog = Wait-Dialog 'main'
+        $thread = if ($dialog) { [CaneyFiles]::ThreadOf($dialog.Handle) } else { 0 }
+        $stopped = $thread -ne 0 -and [CaneyFiles]::Hold($thread, $true)
+        & $do
+        # Past the 3 seconds a window that goes waits for its dialog, and short of the 3 the engine's end waits after it.
+        Start-Sleep -Milliseconds 3800
+        if ($thread) { $null = [CaneyFiles]::Hold($thread, $false) }
+        $ended = $script:process.WaitForExit(40000)
+        $code = if ($ended) { '0x{0:X8}' -f $script:process.ExitCode } else { 'did not end' }
+        Check "$main`: a dialog slow to close, $what`: waited for, and the app ends with 0" ($stopped -and $ended -and $script:process.ExitCode -eq 0) "stopped $stopped, $code"
+        if (-not $ended) { $script:process.Kill() }
+    }
+    $ends = @(
+            @('the app ends itself', 'main', { Send-Command 'end' }),
+            @('quitApp()', 'main', { Send-Command 'quitapp' }),
+            @('the main window closed, its own dialog', 'main', { [void][CaneyFiles]::Post((Get-Window 'main').Handle, $wmClose, 0) }),
+            @("the main window closed, the second window's dialog", 'second', { [void][CaneyFiles]::Post((Get-Window 'main').Handle, $wmClose, 0) }),
+            @('the app ends itself, with a tray icon asked for', 'main', { Add-Tray; $since.Restart(); Send-Command 'end' }),
+            @('quitApp(), with a tray icon asked for', 'main', { Add-Tray; $since.Restart(); Send-Command 'quitapp' }),
+            @('exit()', 'main', { Send-Command 'quit' }),
+            @("the second window closed, its dialog given up, then the main one", 'second', {
+                    [void][CaneyFiles]::Post((Get-Window 'second').Handle, $wmClose, 0)
+                    $null = Wait-Until { -not (Get-Window 'second') } 12
+                    [void][CaneyFiles]::Post((Get-Window 'main').Handle, $wmClose, 0)
+                }))
+    # A main window whose closing is the app's own to answer: caney is not told by it that the app ends.
+    if ($main -eq 'dart') {
+        $ends += , @('the app ends itself, its main window with an onClosed', 'second', { Send-Command 'end' }, 'kept')
+        $closeBoth = {
+            [void][CaneyFiles]::Post((Get-Window 'second').Handle, $wmClose, 0)
+            $null = Wait-Until { -not (Get-Window 'second') } 12
+            [void][CaneyFiles]::Post((Get-Window 'main').Handle, $wmClose, 0)
+            $null = Wait-Line '^main closed$' 12
+        }
+        foreach ($how in @(@('quitApp()', 'quitapp'), @('exitApplication', 'end'))) {
+            $ends += , @("$($how[0]) with no window left", 'second', ([scriptblock]::Create("& `$closeBoth; `$script:left = @(Get-Windows | ForEach-Object { `$_.Class }) -join ','; Send-Command '$($how[1])'")), 'kept')
+        }
+    }
+    foreach ($end in $ends) {
+        $what, $who, $do, $as = $end
+        Start-App $(if ($as) { $as } else { $main })
+        $null = Open-Second
+        Send-Command 'code 7'
+        $null = Wait-Line '^code 7$'
+        Send-Command "open $who one"
+        $dialog = Wait-Dialog $who
+        $thread = if ($dialog) { [CaneyFiles]::ThreadOf($dialog.Handle) } else { 0 }
+        $stopped = $thread -ne 0 -and [CaneyFiles]::Hold($thread, $true)
+        $since = [Diagnostics.Stopwatch]::StartNew()
+        $script:left = $null
+        & $do
+        # One held for good never ends, so the wait is long: a busy computer takes many seconds to take a process away.
+        $ended = $script:process.WaitForExit(40000)
+        $code = if ($ended) { '0x{0:X8}' -f $script:process.ExitCode } else { 'did not end' }
+        # `exit` of dart:io gives its own code.
+        $want = if ($what -eq 'exit()') { 0 } else { 7 }
+        Check "$main`: a dialog that answers nothing, $what`: the app ends with $want" ($stopped -and $ended -and $script:process.ExitCode -eq $want) "stopped $stopped, $code after $($since.ElapsedMilliseconds) ms"
+        Write-Host "  ended after $($since.ElapsedMilliseconds) ms$(if ($null -ne $script:left) { "; on the desktop as it was told to end: $script:left" })"
+        if (-not $ended) { $script:process.Kill() }
+    }
+}
 
 # Every file of the test begins `caney-files-`, so what Windows notes of them among the recent files is found again.
 $work = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) "caney-files-$PID"
@@ -321,6 +472,7 @@ try {
             if ($file -notin $prepared) { [IO.File]::Delete($file) }
         }
         Write-Host "--- the main window: $(if ($main -eq 'dart') { 'made in Dart' } else { "the runner's" })"
+        if ($Stuck) { Test-Stuck $main; continue }
         Start-App $main
         Check "$main`: a second window opens" (Open-Second)
 
@@ -566,6 +718,67 @@ try {
         Check "$main`: the window closed with the prompt open: cancelled, the file kept" ([bool]$prompt -and $line -eq 'second cancelled' -and $gone -and (Test-Content $kept 'old')) "$line; dialogs left $(@(Get-Dialogs).Count)"
 
         Clear-Left
+        # Past caney, as a plug-in might.
+        $null = Open-Second
+        $other = Get-Window 'second'
+        Send-Command 'open second one'
+        $ofSecond = Wait-Dialog 'second'
+        Send-Command 'open main one'
+        $ofMain = Wait-Dialog 'main'
+        Send-Command "destroy $($other.Handle)"
+        $line = Wait-Line '^second (saved|opened|cancelled|refused|threw)'
+        Start-Sleep -Seconds 1
+        Check "$main`: the second window destroyed past caney: its dialog is cancelled, the main window's stays" ([bool]$ofSecond -and [bool]$ofMain -and $line -eq 'second cancelled' -and @(Get-Dialogs).Count -eq 1 -and -not $script:process.HasExited) "$line; dialogs $(@(Get-Dialogs).Count)"
+        Send-Command 'alive destroyed'
+        Check "$main`: and the app goes on" ((Wait-Line '^alive destroyed$' 5) -ne '')
+        foreach ($left in @(Get-Dialogs)) { Press $left $idCancel }
+        # Its dialog is off the screen before the answer is in Dart, and the window has one until it is.
+        $null = Wait-Line '^main (opened|cancelled|refused|threw)'
+        $null = Wait-NoDialog
+
+        Clear-Left
+        # Minimising is not hiding: Windows takes the dialog off the screen with its window and brings it back.
+        Send-Command 'open main one'
+        $ofMain = Wait-Dialog 'main'
+        $window = Get-Window 'main'
+        if ($ofMain -and $window) {
+            # As "Show desktop" or the app does it: the window its dialog holds back takes no minimise command.
+            [void][CaneyFiles]::Show($window.Handle, $swMinimize)
+            $away = (Wait-Until { [CaneyFiles]::Minimised($window.Handle) }) -and (Wait-NoDialog)
+            $asked = Wait-Line '^main (opened|cancelled|refused|threw)' 1
+            [void][CaneyFiles]::Show($window.Handle, $swRestore)
+            $back = [bool](Wait-Until { @(Get-Dialogs | Where-Object { $_.Handle -eq $ofMain.Handle }).Count -eq 1 } 10)
+            Check "$main`: minimised with its dialog open: the dialog goes with it, unanswered, and comes back" ($away -and $asked -eq '' -and $back) "away $away, $asked, back $back"
+            Press $ofMain $idCancel
+            $null = Wait-Line '^main (opened|cancelled|refused|threw)'
+        } else { Check "$main`: minimised with its dialog open: the dialog goes with it, unanswered, and comes back" $false "no dialog; $(@(Read-Heard | Select-Object -Skip $script:mark) -join ', ')" }
+        $null = Wait-NoDialog
+
+        if ($main -eq 'dart') {
+            Clear-Left
+            $null = Open-Second
+            Send-Command 'open second one'
+            $ofSecond = Wait-Dialog 'second'
+            Send-Command 'open main one'
+            $ofMain = Wait-Dialog 'main'
+            $window = Get-Window 'main'
+            Send-Command 'hide'
+            $line = Wait-Line '^main (saved|opened|cancelled|refused|threw)'
+            Start-Sleep -Seconds 1
+            $minimised = [CaneyFiles]::Minimised($window.Handle)
+            Check "$main`: the main window hidden with its dialog open: cancelled, the other window's stays" ([bool]$ofMain -and [bool]$ofSecond -and $line -eq 'main cancelled' -and @(Get-Dialogs).Count -eq 1) "$line; dialogs $(@(Get-Dialogs).Count); minimised $minimised"
+            Send-Command 'open main one'
+            $line = Wait-Line '^main (saved|opened|cancelled|refused|threw)' 10
+            Check "$main`: and it asks for none while it is hidden" ($line -eq 'main refused' -and @(Get-Dialogs).Count -eq 1) $line
+            Send-Command 'show'
+            $null = Wait-Line '^shown$'
+            $null = Wait-Until { -not [CaneyFiles]::Minimised($window.Handle) }
+            Send-Command 'open main one'
+            $ofMain = Wait-Dialog 'main'
+            Check "$main`: and shown again it does" ([bool]$ofMain)
+        }
+
+        Clear-Left
         # What is held: the first dialogs load the shell, so the count starts after them.
         $cycle = {
             param([int]$times)
@@ -631,6 +844,25 @@ try {
         $ended = $script:process.WaitForExit(20000)
         $code = if ($ended) { '0x{0:X8}' -f $script:process.ExitCode } else { 'did not end' }
         Check "$main`: and one nobody refuses ends the app with 0" ($ended -and $script:process.ExitCode -eq 0) $code
+        if (-not $ended) { $script:process.Kill() }
+        Test-Stuck $main
+    }
+    # `closing: MainClosing.hides`: the close of the taskbar reaches a window that a dialog holds back.
+    if ('dart' -like $Only -and -not $Stuck) {
+        Write-Host '--- the main window: made in Dart, its closing hides it'
+        Start-App 'hides'
+        Send-Command 'open main one'
+        $ofMain = Wait-Dialog 'main'
+        $window = Get-Window 'main'
+        $script:mark = @(Read-Heard).Count
+        [void][CaneyFiles]::Post($window.Handle, $wmClose, 0)
+        $line = Wait-Line '^main (saved|opened|cancelled|refused|threw)'
+        $gone = Wait-NoDialog
+        $minimised = [CaneyFiles]::Minimised($window.Handle)
+        Check 'hides: closed with its dialog open: cancelled, no dialog stays, the window is away and the app goes on' ([bool]$ofMain -and $line -eq 'main cancelled' -and $gone -and $minimised -and -not $script:process.HasExited) "$line; dialogs left $(@(Get-Dialogs).Count); minimised $minimised"
+        Send-Command 'quitapp'
+        $ended = $script:process.WaitForExit(20000)
+        Check 'hides: and quitApp() ends it with 0' ($ended -and $script:process.ExitCode -eq 0)
         if (-not $ended) { $script:process.Kill() }
     }
 } finally {
