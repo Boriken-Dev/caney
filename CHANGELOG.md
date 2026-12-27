@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   with `Steering.arrows` nothing is selectable. See `lib/src/shell/TEXT.md`. A selectable
   `Text` has a pointer's region above its paragraph, so a test that read `renderObject<RenderParagraph>(find.text(...))` reads its `RichText`. Adds the `cupertino_ui` package as a direct dependency (`material_ui`
   already brought it).
+- `SecretField(builder: (context, menu) => TextField(contextMenuBuilder: menu))` (`package:caney/secret.dart`), around an app's own `TextField` or `TextFormField`: a password that is revealed in the
+  field is copied and cut as `copySecret` does it, private and cleared after a while, by keys, menu, screen reader and the browser. A refused cut leaves the text, and the menu gives it to no other
+  program; on Android and iOS nothing is copied, and iOS keeps the system's own menu. `SignInScreen`'s password and code use it, and Ctrl+Z no longer brings back what that screen cleared. See
+  `lib/src/files/SECRETS.md`, "A field".
 - Ctrl+A (Cmd+A) in the rows of an `ItemTable` that selects rows selects every row shown.
 - `WidgetPicture`, a third `PlayerPicture`: a player that gives only a widget of its own (on Android, a platform view) shows in the newest `PictureSurface` of its host, and moves to another with its
   State and native view. A surface that leaves the tree with none built in its place takes it along, and it is built anew.

@@ -76,6 +76,13 @@ const inputEntries = [
     size: Size(560, 300),
   ),
   GalleryEntry(
+    'secret_field',
+    'Secret to type',
+    widgets: {'SecretField'},
+    builder: secretField,
+    size: Size(420, 120),
+  ),
+  GalleryEntry(
     'link',
     'Link',
     widgets: {'AppLink'},
@@ -404,6 +411,29 @@ Widget secret(BuildContext context) => SingleChildScrollView(
           ),
         ),
     ],
+  ),
+);
+//<
+
+//> secret_field
+Widget secretField(BuildContext context) => Held(
+  () => false,
+  builder: (context, seen, set) => SecretField(
+    builder: (context, menu) => TextFormField(
+      initialValue: 'lO0k-uP 1l!',
+      obscureText: !seen,
+      contextMenuBuilder: menu,
+      decoration: InputDecoration(
+        labelText: 'Password',
+        suffixIcon: IconButton(
+          icon: Icon(
+            seen ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+          ),
+          tooltip: seen ? 'Hide password' : 'Show password',
+          onPressed: () => set(!seen),
+        ),
+      ),
+    ),
   ),
 );
 //<

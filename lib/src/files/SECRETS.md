@@ -86,6 +86,46 @@ What belongs to the field and not to the secret (a label, "weak", when it was ch
 - **What caney cannot do**: a Dart string cannot be wiped from memory, it goes when the collector takes it; anybody can photograph the screen, and a program can record it; a clipboard manager may ignore the mark, and keep what was cleared.
 - **In a test** use `TestDesktopFiles` for the copy, and pump `clearAfter` before the end, or `await clearSecretCopy()`: its timer is pending until then.
 
+## A field
+
+A password the person types and may reveal: what is copied or cut from it goes the way of `copySecret`. `SignInScreen` does this by itself.
+
+```dart
+class SecretField extends StatefulWidget {
+  const SecretField({
+    Key? key,
+    Duration? clearAfter = const Duration(seconds: 30),
+    required Widget Function(BuildContext context, EditableTextContextMenuBuilder menu) builder,
+  });
+}
+
+SecretField(
+  builder: (context, menu) => TextField(
+    controller: password,
+    obscureText: !seen,
+    contextMenuBuilder: menu,
+  ),
+)
+```
+
+- **`builder` returns the field itself**, a `TextField` or a `TextFormField`; anything else throws, in every build. What goes around the field goes around the `SecretField`.
+- **The field's `contextMenuBuilder` is `menu`**, or a builder that includes it. A `TextField` with its stock menu throws at build time, legacy selection controls throw on focus, and a menu without the supplied menu is closed when it opens. `null` is allowed.
+- **Keep other fields and selectable text out of the decoration**. A field outside `SecretField` that shares the controller keeps its own copy behavior.
+- **An `Actions` between the two** could pass a copy on to Flutter's ordinary one, so it is refused with the rest; one around the `SecretField` cannot.
+- **A copy** is private and cleared after `clearAfter`, as the table below says, from the shortcuts (Ctrl+C and X, Ctrl+Insert, Shift+Delete, Cmd+C and X), the menu, a screen reader's actions and a browser's own copy. **A cut** takes the text out once the copy is on the clipboard: refused,
+  or with the text changed meanwhile, it stays in the field.
+- **Dots**: Flutter and caney copy none. The ways of the system's own named below, past both, may copy the password while the field shows dots.
+- **The menu** has Cut, Copy, Paste and Select all, and nothing that gives the text to another program (Look Up, Search Web, Share, Android's text actions).
+- **Nothing is said in the field** as it copies, nor that a copy stays. An app that wants to say it uses `SecretText`, or a button of its own with `copySecret`.
+- **On Android and iOS** the menu has Paste and Select all, using the system menu where iOS supports it. A screen reader still offers Copy and Cut. The field refuses both from shortcuts and screen reader actions. Flutter's clipboard has no way to set Android's `EXTRA_IS_SENSITIVE` mark.
+- **Native text input** may copy unmarked from an Android keyboard's Copy or Cut key or an iOS system copy command. Read in `InputConnectionAdaptor.performContextMenuAction` and `FlutterTextInputPlugin`'s `canPerformAction:`, untried on devices.
+- **On macOS** the Copy and Cut entries of the stock runner's Edit menu, pressed with the mouse, go to the engine's own text view, as the Services menu does. They may copy unmarked, past caney (read in `FlutterTextInputPlugin.updateTextAndSelection`, untried on macOS). Cmd+C and Cmd+X come to Flutter first. An app that shows such a
+  field takes those entries out of `MainMenu.xib`, or has a `PlatformMenuBar` whose entries invoke `CopySelectionTextIntent`.
+- **In a browser** the page's own `copy` and `cut` events are taken, in the page and in a window of the app, so that the browser's menu copies a secret too. That menu may have entries a page cannot take out, as a web search for what is selected; Flutter's own menu shows
+  only where the app calls `BrowserContextMenu.disableContextMenu()`.
+- **On a page that is not secure** (plain http, not this computer's own) the browser has no clipboard for a script: Copy and Cut do nothing, and the field keeps its text.
+- **Selected text is not dragged out** of a Flutter field, and Flutter gives a selection to no primary selection (the middle button's paste) of X11 or Wayland: read in its sources, not tried. What a browser on Linux gives it was not tried.
+
 ## When the time is up, and when the app closes
 
 | | `clearing` | As the time is up | The app closes first |

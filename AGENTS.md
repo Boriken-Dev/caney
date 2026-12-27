@@ -40,7 +40,7 @@ for a program without Flutter.
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `pickFolder`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |
 | `window_files.dart` | `pickFiles`, `pickFolder`, `saveFile` on Windows: one dialog a window, what cancels it, a dialog that answers nothing | `lib/src/files/DIALOGS.md` |
 | `window_files.dart` | `clipboardWatch`, `readClipboard`, `writeClipboard`: every kind at once, changes, contents fetched at the paste, private marks | `lib/src/files/CLIPBOARD.md` |
-| `secret.dart` | `SecretText`, `copySecret`, `clearSecretCopy`: a secret revealed for a while, and copied for a while | `lib/src/files/SECRETS.md` |
+| `secret.dart` | `SecretText`, `copySecret`, `clearSecretCopy`: a secret revealed for a while, and copied for a while; `SecretField`: what is copied from a password's field is one | `lib/src/files/SECRETS.md` |
 | `notify.dart` | `AppNotifier`, `NotifyWhenAway`, `AppNotice` | `lib/src/notify/AGENTS.md` |
 | `person_here.dart` | `personHere`, `WhenAway`: whether the person is at the computer; the time without a touch, a lock, a sleep | `lib/src/presence/AGENTS.md` |
 | `input.dart` | `SystemKeysArea`, `systemKeys`, `PointerPicture`, `PointerPictureArea`, `PointerLock`, `PointerLockArea`: for a view of another computer | `lib/src/input/AGENTS.md` |

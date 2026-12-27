@@ -114,6 +114,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - `tool/browser_test/secret.mjs` (the test app opened with `?secret`), on Linux (Fedora 44, Arm64) with no display and the browser's own clipboard, from the page and from a window: Chromium 156 (18 cases, 1 run) and
   Firefox 162 (19 cases, 1 run), none failed. Chromium clears in time; Firefox clears by the button alone. Another page copied and the first was in front again at once, 60 times in Chromium: what it copied was there each time. On Windows 11 (Arm64) with a
   stand-in for the clipboard, so that nobody's is touched: Chrome 159, Edge 159 and Firefox 162, 10 cases, 1 run each, none failed.
+- A field (`SecretField`), in the same script on Windows 11 (Arm64) with the stand-in: Chrome 159, Edge 159 and Firefox 162, 21 cases, 1 run each, none failed. In the page and in a window, with semantics and without: Ctrl+C, Ctrl+Insert and the browser's copy command copy, Ctrl+X and
+  Shift+Delete cut, a refused cut leaves the text, dots are not copied, and the browser makes no copy of its own. A press counted at the write in each.
+  - The engine leaves the `<input>` of a field that is revealed as it is typed in at `type="password"`, of which Chrome and Edge send no `copy` event: `SecretField` puts it right before the key or the browser's menu acts.
+  - With semantics on, a press on the button in the field that reveals it sometimes ends the field with "Null check operator used on a null value" from the engine (Flutter 3.51.0-1.0.pre-291): seen with a plain `TextField` in Chrome, and with a `SecretField` in Chrome and Firefox. The press takes
+    the browser's focus; that the engine then has no element to configure is read in its source. The script reveals by a key.
+  - Not measured: the browser's own menu pressed by a person, Safari, browsers on phones, the primary selection on Linux.
 - Why a window that was left clears nothing: with an earlier rule, by which `clipboardchange` told of others' copies, Chromium 156 was silent about one three times in some fifteen returns made at once, and it was cleared. Without caney, in a page of nothing else,
   it told of 248 of 248. Why is not known.
 - What a page may write: in Chromium one in front at any time, pressed or not, and one behind never (`NotAllowedError`); in Firefox only just after a press, one behind too. An empty text empties both.

@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../secret_field.dart';
 import 'background.dart';
 import 'chrome.dart';
 import 'countdown.dart';
@@ -69,7 +70,7 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   final _account = TextEditingController();
-  final _secret = TextEditingController();
+  var _secret = TextEditingController();
   final _secretFocus = FocusNode();
   late List<SignInMethod> _methods = widget.methods;
   late SignInStep _step = widget.step;
@@ -132,7 +133,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _methods = widget.methods;
       _step = widget.step;
       _index = 0;
-      _secret.clear();
+      _clearSecret();
       _message = null;
     } else if (!listEquals(old.methods, widget.methods)) {
       // Only the words changed: what was typed, the step and the choice stay.
@@ -163,6 +164,15 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
+  void _clearSecret() {
+    final old = _secret;
+    old.removeListener(_typed);
+    old.clear();
+    // Changing the controller clears undo history and keeps the field's input connection.
+    _secret = TextEditingController.fromValue(old.value)..addListener(_typed);
+    SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
   bool get _needsAccount =>
       _knownAccount == null &&
       switch (_method.kind) {
@@ -178,7 +188,7 @@ class _SignInScreenState extends State<SignInScreen> {
     if (index == _index || _busy) return;
     setState(() {
       _index = index;
-      _secret.clear();
+      _clearSecret();
       if (_waitLeft == 0) _message = null;
     });
   }
@@ -263,7 +273,7 @@ class _SignInScreenState extends State<SignInScreen> {
         _step = const SignInStep.first();
         _index = 0;
       }
-      _secret.clear();
+      _clearSecret();
       // A new sign-in: if the server still holds this person back, its answer to the next attempt says so.
       _endWait();
       _say(null);
@@ -295,7 +305,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _secret.clear();
+        _clearSecret();
         _say(strings.failed);
       });
       _focusSecret();
@@ -307,7 +317,7 @@ class _SignInScreenState extends State<SignInScreen> {
         setState(() {
           _busy = false;
           _done = true;
-          _secret.clear();
+          _clearSecret();
           _say(strings.signedIn, error: false);
         });
         TextInput.finishAutofillContext(shouldSave: true);
@@ -315,14 +325,14 @@ class _SignInScreenState extends State<SignInScreen> {
       case SignInRefused(:final message, :final action):
         setState(() {
           _busy = false;
-          _secret.clear();
+          _clearSecret();
           _say(message, action: action);
         });
         _focusSecret();
       case SignInWait(:final seconds, :final message):
         setState(() {
           _busy = false;
-          _secret.clear();
+          _clearSecret();
           _startWait(seconds, message);
           _message = _waitText;
           _error = true;
@@ -335,7 +345,7 @@ class _SignInScreenState extends State<SignInScreen> {
         ];
         setState(() {
           _busy = false;
-          _secret.clear();
+          _clearSecret();
           if (offered.isEmpty) {
             _say(strings.failed);
           } else {
@@ -637,38 +647,43 @@ class _SignInScreenState extends State<SignInScreen> {
     bool toggle = false,
   }) {
     final strings = widget.strings;
-    return TextField(
-      key: ValueKey('sign-in-secret-${_method.kind.id}'),
-      controller: _secret,
-      focusNode: _secretFocus,
-      enabled: !_busy,
-      obscureText: obscure && !_reveal,
-      autofillHints: hints,
-      keyboardType: keyboard,
-      autocorrect: false,
-      enableSuggestions: false,
-      textInputAction: TextInputAction.done,
-      onSubmitted: (_) => unawaited(_submit()),
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-        suffixIcon: toggle
-            ? IconButton(
-                key: const ValueKey('sign-in-show-password'),
-                tooltip: _reveal ? strings.hidePassword : strings.showPassword,
-                icon: Icon(
-                  _reveal
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  semanticLabel: _reveal
+    return SecretField(
+      builder: (context, menu) => TextField(
+        key: ValueKey('sign-in-secret-${_method.kind.id}'),
+        controller: _secret,
+        contextMenuBuilder: menu,
+        focusNode: _secretFocus,
+        enabled: !_busy,
+        obscureText: obscure && !_reveal,
+        autofillHints: hints,
+        keyboardType: keyboard,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => unawaited(_submit()),
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          suffixIcon: toggle
+              ? IconButton(
+                  key: const ValueKey('sign-in-show-password'),
+                  tooltip: _reveal
                       ? strings.hidePassword
                       : strings.showPassword,
-                ),
-                onPressed: _busy
-                    ? null
-                    : () => setState(() => _reveal = !_reveal),
-              )
-            : null,
+                  icon: Icon(
+                    _reveal
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    semanticLabel: _reveal
+                        ? strings.hidePassword
+                        : strings.showPassword,
+                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _reveal = !_reveal),
+                )
+              : null,
+        ),
       ),
     );
   }

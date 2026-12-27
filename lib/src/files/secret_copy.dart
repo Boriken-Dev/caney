@@ -87,6 +87,10 @@ Future<bool> _clearSecrets(bool asked) async {
   return await (cleared ?? Future.value(true)) && !gone.contains(false);
 }
 
+/// Whether the system takes a secret at all: a phone never does.
+bool takesSecrets(BuildContext context) =>
+    !platform.clipboardOf(context).system.neverTaken.contains(ClipKind.text);
+
 /// [copySecret], which may be called off.
 SecretCopying startSecretCopy(
   BuildContext context,

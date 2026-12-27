@@ -126,7 +126,7 @@ void openRun(BuildContext context, String id) {
 | `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser, Windows, macOS and Linux) |
 | `clipboardFiles` | The files or the picture a paste would give, for a Paste button (in a browser, pictures) |
 | `clipboardWatch`, `readClipboard`, `writeClipboard` | The clipboard as a whole: told when it changes, text, HTML, a picture and files read and written at once, contents fetched only when pasted, a password manager's left alone |
-| `SecretText`, `copySecret` | A password or a key: dots until it is revealed, hidden again by itself, and a copy that is cleared after a while |
+| `SecretText`, `copySecret`, `SecretField` | A password or a key: dots until it is revealed, hidden again by itself, and a copy that is cleared after a while, from a field too |
 | `pickFiles`, `pickFolder`, `openLink`, `openLinkWhen`, `saveFile` | Ask for files or a folder, open a link (also one that comes later), save a file, from the window of a click |
 | `AppNotifier`, `AppNotice`, `NotifyWhenAway`, `NotifyLeave` | Tell the person from outside the window, and only while no window of the app is looked at (the web, Windows, macOS, and Linux over `dbus`; `unavailable` elsewhere) |
 | `PasskeyAuthenticator` | Passkeys through the platform: the browser's WebAuthn, Windows' webauthn.dll, macOS' AuthenticationServices; not available on Linux |

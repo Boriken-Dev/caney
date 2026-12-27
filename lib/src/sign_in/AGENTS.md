@@ -53,6 +53,8 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
   show/hide button (`strings.showPassword`, `hidePassword` as tooltip and semantics label).
+- A revealed password and a code are copied and cut as secrets, private and cleared after 30 seconds, and not at all on a phone: a `SecretField`
+  (`lib/src/files/SECRETS.md`, "A field"). What the screen clears from that field (a refusal, another method, starting again) Ctrl+Z does not bring back.
 - The submit button is off while a field the current method needs is empty (the account where asked, the password or code); it follows
   the controllers, so typing and a password manager's fill both enable it. Nothing says "enter it": the empty case cannot be pressed.
 - **In a browser, a password manager fills both fields only on a Flutter with flutter/flutter#190126** (open; an app builds with it from a fork).

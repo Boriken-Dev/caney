@@ -12,4 +12,5 @@ export 'src/files/secret_copy.dart'
         SecretNotGiven,
         clearSecretCopy,
         copySecret;
+export 'src/secret_field.dart';
 export 'src/secret_text.dart';

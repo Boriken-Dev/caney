@@ -1,4 +1,5 @@
-// A secret revealed, hidden, copied and cleared (`SecretText`, `copySecret`). The page is `app/` with `?secret` (build it first).
+// A secret revealed, hidden, copied and cleared (`SecretText`, `copySecret`), and one copied and cut from a field (`SecretField`). The page is
+// `app/` with `?secret` (build it first).
 //
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node secret.mjs
@@ -40,20 +41,24 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 // A clipboard of the page alone, which tells of changes where the browser's own does.
 const standIn = `
   if (navigator.clipboard) {
-    const held = { text: "nothing" };
+    const held = { text: "nothing", refuses: false };
     const clipboard = new EventTarget();
     if ("onclipboardchange" in navigator.clipboard) clipboard.onclipboardchange = null;
     const put = (text, told = true) => {
       held.text = text;
       if (told) setTimeout(() => clipboard.dispatchEvent(new Event("clipboardchange")), 30);
     };
-    clipboard.write = async ([item]) => put(await (await item.getType("text/plain")).text());
+    clipboard.write = async ([item]) => {
+      held.pressed = navigator.userActivation?.isActive;
+      if (held.refuses) throw new Error("refused");
+      put(await (await item.getType("text/plain")).text());
+    };
     clipboard.writeText = async (text) => put(text);
     clipboard.readText = async () => held.text;
     clipboard.read = async () => { throw new Error("not read here"); };
     Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
     document.execCommand = () => false;
-    window.standIn = { put };
+    window.standIn = { put, held };
   }`;
 
 const work = mkdtempSync(path.join(tmpdir(), "caney-secret-"));
@@ -62,7 +67,7 @@ let exitCode = 1;
 const watchdog = setTimeout(() => {
   console.log("FAILED: the run took too long");
   process.exit(1);
-}, 240_000 + rounds * 8_000);
+}, 360_000 + rounds * 8_000);
 
 const outcomes = [];
 async function check(name, run) {
@@ -227,6 +232,139 @@ try {
       expect((await text(target)) === "hunter2-kept", `it holds "${await text(target)}"`);
     });
   }
+  // A field with a password, typed in by the browser's own keys. [input] is the element Flutter types into.
+  async function fieldCases(where, target, secret, input, turn) {
+    const field = `document.querySelector(${JSON.stringify(input)})`;
+    const typed = () => target.run(`${field}.value`);
+    // A copy that is left to the browser is told, and not made where the clipboard is the person's.
+    await target.run(`(() => {
+      window.left = [];
+      for (const type of ["copy", "cut"]) window.addEventListener(type, (event) => {
+        if (event.defaultPrevented) return;
+        window.left.push(type);
+        ${real ? "" : "event.preventDefault();"}
+      });
+    })()`);
+    const keys = async (key, held) => {
+      await target.front();
+      await target.press(key, held);
+      await sleep(250);
+    };
+    const empty = () => target.run("navigator.clipboard.writeText('nothing')", { gesture: true });
+    const copied = async (what) => {
+      expect((await text(target)) === what, `it holds "${await text(target)}", not "${what}"`);
+      expect((await target.run("window.left.join()")) === "", `the browser was let make its own ${await target.run("window.left.join()")}`);
+    };
+    await check(`${where}: dots are not copied`, async () => {
+      await empty();
+      await keys("a", { ctrl: true });
+      await keys("c", { ctrl: true });
+      await keys("x", { ctrl: true });
+      expect((await text(target)) === "nothing", `it holds "${await text(target)}"`);
+      expect((await typed()) === secret, `the field has "${await typed()}"`);
+    });
+    await check(`${where}: revealed as it is typed in, Ctrl+C copies it, ${told ? "and it is cleared as its time is up" : "to stay"}`, async () => {
+      await turn();
+      await sleep(400);
+      await keys("a", { ctrl: true });
+      await keys("c", { ctrl: true });
+      await copied(secret);
+      if (!real) console.log(`     the element is of type ${await target.run(`${field}.type`)}, a press counts at the write: ${await target.run("standIn.held.pressed")}`);
+      await sleep(4_000);
+      const now = await text(target);
+      expect(told ? !now.includes("zebra") : now === secret, `it holds "${now}"`);
+    });
+    await check(`${where}: Ctrl+Insert, and the browser's copy command, copy it`, async () => {
+      for (const copy of [() => keys("Insert", { ctrl: true }), () => target.run("Document.prototype.execCommand.call(document, 'copy')", { gesture: true })]) {
+        await empty();
+        await keys("a", { ctrl: true });
+        await copy();
+        await sleep(250);
+        await copied(secret);
+      }
+    });
+    if (!real) {
+      await check(`${where}: a cut that is refused leaves the text`, async () => {
+        await empty();
+        await target.run("standIn.held.refuses = true");
+        await keys("a", { ctrl: true });
+        await keys("x", { ctrl: true });
+        await target.run("standIn.held.refuses = false");
+        await copied("nothing");
+        expect((await typed()) === secret, `the field has "${await typed()}"`);
+      });
+    }
+    await check(`${where}: Ctrl+X and Shift+Delete cut it`, async () => {
+      await keys("a", { ctrl: true });
+      await keys("x", { ctrl: true });
+      await copied(secret);
+      expect((await typed()) === "", `the field has "${await typed()}"`);
+      await target.insertText("another");
+      await sleep(250);
+      await keys("a", { ctrl: true });
+      await keys("Delete", { shift: true });
+      await copied("another");
+      expect((await typed()) === "", `the field has "${await typed()}"`);
+    });
+  }
+  // A window opened by [open], with the stand-in where the page has it.
+  async function windowBy(open) {
+    const before = new Set(await chrome.pageIds());
+    await open();
+    const target = await chrome.attach(await waitFor("the window", async () => (await chrome.pageIds()).find((each) => !before.has(each))));
+    if (!real) await target.run(standIn);
+    return target;
+  }
+  const semantic = "input[data-semantics-role='text-field']";
+  const plain = "flt-text-editing-host input";
+  // A press in the field, as a person gives a window the focus: in Chrome and Edge the protocol lets two pages have it at once.
+  const enter = async (target, at) => {
+    const { x, y } = JSON.parse(await waitFor("the field", () => target.run(`JSON.stringify(${at})`)));
+    await target.front();
+    for (const type of ["move", "down", "up"]) await target.pointer(type, Math.round(x), Math.round(y));
+    await sleep(400);
+  };
+  // F9 reveals it, not the button in it: with semantics on, a press there takes the browser's focus off the field, and an error of the
+  // engine's may then end any `TextField` that is revealed, in a `SecretField` or not.
+  const opened = real ? places[1][1] : await windowBy(() => click(page, "Open window"));
+  for (const [where, target, secret] of [["a field in a window", opened, "zebra-window"], ["a field in the page", page, "zebra-page"]]) {
+    await enter(target, `(({ x, y, height }) => ({ x: x + 40, y: y + height / 2 }))(document.querySelector(${JSON.stringify(semantic)}).getBoundingClientRect())`);
+    await fieldCases(where, target, secret, semantic, () => target.press("F9"));
+  }
+  const fieldPage = async () => {
+    const target = await chrome.newPage();
+    if (!real) await target.before(standIn);
+    await target.front();
+    await target.navigate(`${origin}/?secret&field`);
+    await waitFor("the field", () => target.run(`document.activeElement?.matches(${JSON.stringify(plain)}) ?? false`), 60_000);
+    await sleep(400);
+    return target;
+  };
+  const alone = await fieldPage();
+  const aside = await windowBy(() => alone.press("F8"));
+  for (const [where, target, secret] of [["a field in a window", aside, "zebra-window"], ["a field in the page", alone, "zebra-page"]]) {
+    // The field is in the middle; the engine's element is out of sight while another window is typed in.
+    await enter(target, "{ x: innerWidth / 2 - 60, y: innerHeight / 2 }");
+    await fieldCases(`without semantics, ${where}`, target, secret, plain, () => target.press("F9"));
+  }
+  const left = await fieldPage();
+  await check("a revealed field that is come back to from a window, with no press in it, is copied as a secret", async () => {
+    await left.press("F9");
+    await sleep(400);
+    await windowBy(() => left.press("F8"));
+    await sleep(1_000);
+    await left.front();
+    await left.run(`window.addEventListener("copy", (event) => {
+      window.kept = event.defaultPrevented;
+      ${real ? "" : "event.preventDefault();"}
+    })`);
+    await left.press("a", { ctrl: true });
+    await left.press("c", { ctrl: true });
+    await sleep(400);
+    expect((await text(left)) === "zebra-page", `it holds "${await text(left)}"`);
+    expect(await left.run("window.kept"), "the browser was let make its own");
+  });
+  await page.front();
   if (told) {
     await check("one whose page was left stays, is said to, and goes by a press", async () => {
       await click(page, "Copy Password");
@@ -265,7 +403,7 @@ try {
     await page.front();
   }
   await check("nothing was said on the console", async () => {
-    const said = page.logs.filter((line) => !line.startsWith("debug:") && !line.includes("CPU-only rendering"));
+    const said = [...page.logs, ...alone.logs, ...left.logs].filter((line) => !line.startsWith("debug:") && !line.includes("CPU-only rendering"));
     expect(said.length === 0, said.join(" // "));
   });
 

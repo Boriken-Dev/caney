@@ -85,6 +85,10 @@ const NAMED = {
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
   ContextMenu: { key: "ContextMenu", code: "ContextMenu", vk: 93 },
   End: { key: "End", code: "End", vk: 35 },
+  Insert: { key: "Insert", code: "Insert", vk: 45 },
+  Delete: { key: "Delete", code: "Delete", vk: 46 },
+  F8: { key: "F8", code: "F8", vk: 119 },
+  F9: { key: "F9", code: "F9", vk: 120 },
   F10: { key: "F10", code: "F10", vk: 121 },
   F11: { key: "F11", code: "F11", vk: 122 },
 };
