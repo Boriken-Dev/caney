@@ -369,6 +369,48 @@ void main() {
     },
   );
 
+  testWidgets('a scope with arrows alone comes, changes and goes over a screen '
+      'whose buttons are there already', (tester) async {
+    final manager = FocusManager.instance;
+    final before = manager.highlightStrategy;
+    addTearDown(() => manager.highlightStrategy = before);
+    manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+    Widget screen(Steering? steering) => MaterialApp(
+      home: Material(
+        child: Column(
+          children: [
+            ListTile(title: const Text('There'), onTap: () {}),
+            if (steering != null)
+              ShellReachScope(
+                reach: ShellReach(steering: steering),
+                child: ListTile(title: const Text('New'), onTap: () {}),
+              ),
+          ],
+        ),
+      ),
+    );
+    const touch = FocusHighlightMode.touch;
+    const always = FocusHighlightMode.traditional;
+    for (final (steering, mode) in [
+      (null, touch),
+      (Steering.arrows, always),
+      (Steering.pointer, touch),
+      (Steering.arrows, always),
+      (null, touch),
+    ]) {
+      await tester.pumpWidget(screen(steering));
+      expect(tester.takeException(), isNull, reason: '$steering');
+      expect(manager.highlightMode, mode, reason: '$steering');
+    }
+    // One goes as another comes, in one frame.
+    await tester.pumpWidget(screen(Steering.arrows));
+    await tester.pumpWidget(
+      KeyedSubtree(key: UniqueKey(), child: screen(Steering.arrows)),
+    );
+    expect(tester.takeException(), isNull);
+    expect(manager.highlightMode, always);
+  });
+
   group('the settings by arrows', () {
     Widget settings(ShellReach reach) => app(
       reach,
