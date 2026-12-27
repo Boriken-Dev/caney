@@ -34,6 +34,7 @@ final class LookSide {
     this.fontFamilyFallback,
     this.scene,
     this.highContrast,
+    this.strict = false,
   });
 
   final LookTokens tokens;
@@ -49,6 +50,9 @@ final class LookSide {
   final LookScenePainter? scene;
   final LookContrast? highContrast;
 
+  /// Its colours read at 7:1, as those of `contrast` do: a brand's accent and a terminal's colours are held to it.
+  final bool strict;
+
   ShellLook get shellLook => shell ?? ShellLook.fromLook(tokens);
 
   LookSide copyWith({
@@ -59,6 +63,7 @@ final class LookSide {
     List<String>? fontFamilyFallback,
     LookScenePainter? scene,
     LookContrast? highContrast,
+    bool? strict,
   }) => LookSide(
     tokens: tokens ?? this.tokens,
     shell: shell ?? this.shell,
@@ -67,5 +72,6 @@ final class LookSide {
     fontFamilyFallback: fontFamilyFallback ?? this.fontFamilyFallback,
     scene: scene ?? this.scene,
     highContrast: highContrast ?? this.highContrast,
+    strict: strict ?? this.strict,
   );
 }

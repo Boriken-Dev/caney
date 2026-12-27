@@ -19,7 +19,8 @@ class AppLook {
 }
 final class LookSide {
   const LookSide({required LookTokens tokens, ShellLook? shell, List<ThemeExtension> extensions = const [],
-      String? fontFamily, List<String>? fontFamilyFallback, LookScenePainter? scene, LookContrast? highContrast});
+      String? fontFamily, List<String>? fontFamilyFallback, LookScenePainter? scene, LookContrast? highContrast,
+      bool strict = false});
   ShellLook get shellLook;    // shell, else ShellLook.fromLook(tokens)
   LookSide copyWith({...});
 }
@@ -48,6 +49,8 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
 - **High contrast** follows the system (`MaterialApp.highContrastTheme`): `BasicLooks.contrast`'s colours at the look's sizes, with
   the look's extensions, words and fonts, and no scene; a side's `highContrast` changes any of that (an app turns its wallpaper off
   there). A brand does not reach it.
+- **A `strict` side**, as both of `contrast`'s are, is held to 7:1 in its terminal's colours and in what `branded` makes of it;
+  a copy of the side keeps it.
 - **The basic looks**: `neutral` (plain greys, small corners), `paper` (warm), `slate` (cool), `terminal` (monospace, compact,
   square) and `contrast` (everything at 7:1). Each passes `checkLook` on both sides. An app offers the ones it lists, in its order.
 - **`checkLook`**: on each side at `minimum`, and in high contrast on each at 7:1 at least: `checkContrast` with the shell's
@@ -72,12 +75,15 @@ AppLook branded(AppBrand brand);           // on AppLook
 extension BrandWidgets on AppBrand { SignInBrand signIn(); }   // mark: an ImageProvider, or a widget as the wordmark
 ```
 
-- `branded` takes `accent` for the light side and `accentOnDark` for the dark one, with black or white on it, whichever reads. An
-  accent below 4.5:1 on one of the side's grounds, a selected row under the pointer among them, is moved toward black or white, its
-  hue kept, until it reads on all of them, `muted` still reads on the wash it makes, and it is not taken for a `focus` of the
-  side's own. Where no colour reads on all (a light page with a dark rail) the brand's stays as given, and `checkLook` names the
-  ground.
-  `terminal` and `contrast` keep their own (`brandable: false`), as does a look with nothing to change (the same object).
+- `branded` takes `accent` for the light side and `accentOnDark` for the dark one, with black or white on it, whichever reads.
+- **The brand's accent wins.** One at 4.5:1 or better (7:1 on a `strict` side) on every ground of the side, its selected row and
+  that row under the pointer among them, is drawn exactly as given. One that is not is moved toward black or white, its hue kept,
+  no further than it takes; where no colour reads on all (a light page with a dark rail) it stays as given, and `checkLook` names
+  the ground.
+- The side gives way to it: an accent's wash that would leave `muted` below that figure on a selected row is made thinner, and a
+  `focus` of the side's own that could be taken for the accent, or that no longer rings (3:1, on a `strict` side 7:1), is moved,
+  in lightness first and then in hue.
+- `terminal` and `contrast` keep their own (`brandable: false`), as does a look with nothing to change (the same object).
 - `signIn()` leaves the sign-in screen's accent to the theme, which has the moved one.
 
 ## Parts of the app
@@ -95,7 +101,7 @@ SystemUiOverlayStyle systemMarksOver(Color ground);
   `LookSideOf(look: BasicLooks.terminal, child: terminal)` gives one terminal a look of its own.
 - A terminal (`terminal.dart`) takes its colours from the look in force: ground, accent as the cursor, the look's text on a dark
   side and black on a light one, and the sixteen colours moved until they read on the ground at 4.5:1, at 7:1 in high contrast and
-  in `contrast` (black on a dark ground stays black). A program also lays its default text on these colours: on a light side that
+  on a `strict` side (black on a dark ground stays black). A program also lays its default text on these colours: on a light side that
   reads at 4.2:1 or better, in high contrast at about 3:1; on a dark side nothing is promised of it. A change of look or side
   reaches an open session. A side's own `TerminalLook` among its extensions takes their place.
 - `systemMarksOver(ground)`: a telephone's clock and battery follow the ground they stand on, not the mode. `AppBar` does it from

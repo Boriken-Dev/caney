@@ -189,6 +189,7 @@ abstract final class BasicLooks {
     label: 'High contrast',
     brandable: false,
     light: const LookSide(
+      strict: true,
       tokens: LookTokens(
         bg: Color(0xFFFFFFFF),
         surface: Color(0xFFFFFFFF),
@@ -208,6 +209,7 @@ abstract final class BasicLooks {
       ),
     ),
     dark: const LookSide(
+      strict: true,
       tokens: LookTokens(
         bg: Color(0xFF000000),
         surface: Color(0xFF000000),

@@ -38,6 +38,34 @@ class _Wallpaper extends ThemeExtension<_Wallpaper> {
 LookSide _side(Brightness side, {List<ThemeExtension<dynamic>>? extensions}) =>
     BasicLooks.neutral.side(side).copyWith(extensions: extensions);
 
+/// What a brand's [accent] is drawn as: the first of it and the steps from it toward black and white that reads on
+/// every ground of the side, the wash it makes among them.
+Color _nearest(LookSide side, Brightness brightness, Color accent) {
+  final tokens = side.tokens, shell = side.shellLook;
+  final pointer = brightness == Brightness.dark ? Colors.white : Colors.black;
+  bool reads(Color of) {
+    final wash = ShellLook.fromLook(tokens.copyWith(accent: of)).selected;
+    final selected = Color.alphaBlend(wash, shell.rail);
+    return [
+      tokens.bg,
+      tokens.surface,
+      tokens.raised,
+      shell.rail,
+      shell.bar,
+      selected,
+      Color.alphaBlend(pointer.withValues(alpha: .04), selected),
+    ].every((ground) => _ratio(of, ground) >= 4.5);
+  }
+
+  for (var step = 0; step <= 100; step++) {
+    for (final end in [Colors.black, Colors.white]) {
+      final moved = Color(Color.lerp(accent, end, step / 100)!.toARGB32());
+      if (reads(moved)) return moved;
+    }
+  }
+  return accent;
+}
+
 void main() {
   group('the basic looks', () {
     test('are five, each with its own id', () {
@@ -91,6 +119,134 @@ void main() {
         HSLColor.fromColor(dark.accent).hue,
         closeTo(HSLColor.fromColor(const Color(0xFF20306A)).hue, 4),
       );
+    });
+
+    // Each is close to the focus colour. The last is below 4.5:1 on one ground,
+    // the selected row under the pointer, and moves only until it reads there.
+    for (final (look, side, accent, drawn) in [
+      (BasicLooks.neutral, Brightness.dark, 0xFFB454, 0xFFB454),
+      (BasicLooks.neutral, Brightness.dark, 0xD9A066, 0xD9A066),
+      (BasicLooks.paper, Brightness.dark, 0x64B5F6, 0x64B5F6),
+      (BasicLooks.paper, Brightness.light, 0x3F51B5, 0x3C4DAC),
+    ]) {
+      test('draws #${accent.toRadixString(16)} on ${look.id} ${side.name} as '
+          '#${drawn.toRadixString(16)}, and moves the focus colour', () {
+        final branded = look.branded(
+          AppBrand(name: 'x', accent: accent, accentOnDark: accent),
+        );
+        final tokens = branded.side(side).tokens;
+        expect(tokens.accent, Color(0xFF000000 | drawn));
+        final own = look.side(side).tokens.focus;
+        expect(tokens.focus, isNot(own));
+        // Lighter or darker, not another colour.
+        expect(
+          HSLColor.fromColor(tokens.focus).hue,
+          closeTo(HSLColor.fromColor(own).hue, 4),
+        );
+        expect(checkLook(branded), isEmpty);
+      });
+    }
+
+    test('keeps every accent that reads, and moves the rest no further than '
+        'it takes', () {
+      final wrong = <String>[];
+      for (final look in [
+        BasicLooks.neutral,
+        BasicLooks.paper,
+        BasicLooks.slate,
+      ]) {
+        // Seven steps of each channel.
+        for (var n = 0; n < 343; n++) {
+          final accent = Color.fromARGB(
+            255,
+            (n ~/ 49) * 255 ~/ 6,
+            (n ~/ 7 % 7) * 255 ~/ 6,
+            (n % 7) * 255 ~/ 6,
+          );
+          final rgb = accent.toARGB32() & 0xFFFFFF;
+          final branded = look.branded(
+            AppBrand(name: 'x', accent: rgb, accentOnDark: rgb),
+          );
+          for (final side in Brightness.values) {
+            final drawn = branded.side(side).tokens.accent;
+            final expected = _nearest(look.side(side), side, accent);
+            if (drawn != expected) {
+              wrong.add(
+                '${look.id} ${side.name} ${rgb.toRadixString(16)}: drawn '
+                '${drawn.toARGB32().toRadixString(16)}, not '
+                '${expected.toARGB32().toRadixString(16)}',
+              );
+            }
+          }
+          wrong.addAll(checkLook(branded));
+        }
+      }
+      expect(wrong, isEmpty);
+    });
+
+    test(
+      'thins the wash, not the accent, where the quiet text would not read on '
+      'it',
+      () {
+        // It reads everywhere, and its usual wash leaves `muted` at 4.44:1.
+        const accent = Color(0xFFD6FFFF);
+        final branded = BasicLooks.paper.branded(
+          const AppBrand(name: 'x', accentOnDark: '#D6FFFF', accent: '#834711'),
+        );
+        final side = branded.side(Brightness.dark);
+        expect(side.tokens.accent, accent);
+        final usual = ShellLook.fromLook(side.tokens).selected;
+        expect(side.shellLook.selected, isNot(usual));
+        // Still a wash: the row is told from the rail.
+        expect(side.shellLook.selected, isNot(side.shellLook.rail));
+        expect(checkLook(branded), isEmpty);
+      },
+    );
+
+    test('turns the hue of a focus colour that lightness cannot part', () {
+      final light = _side(Brightness.light);
+      // A dark rail: no accent reads on all, and a ring has a narrow band.
+      final look = AppLook(
+        id: 'own',
+        label: 'Own',
+        light: light.copyWith(
+          tokens: light.tokens.copyWith(focus: const Color(0xFFE05A5A)),
+          shell: light.shellLook.copyWith(rail: const Color(0xFF2A2A2A)),
+        ),
+        dark: _side(Brightness.dark),
+      ).branded(const AppBrand(name: 'x', accent: '#E05A5A'));
+      expect(_tokens(look, Brightness.light).accent, const Color(0xFFE05A5A));
+      final lines = checkLook(look);
+      expect(lines, isNot(contains('own light: focus looks like the accent')));
+      expect(
+        lines.where((line) => line.startsWith('own light: focus on')),
+        isEmpty,
+      );
+    });
+
+    test('holds a copy of contrast to 7:1', () {
+      final copy = AppLook(
+        id: 'mine',
+        label: 'Mine',
+        light: BasicLooks.contrast.light.copyWith(fontFamily: 'Mine'),
+        dark: BasicLooks.contrast.dark.copyWith(fontFamily: 'Mine'),
+      );
+      for (final side in Brightness.values) {
+        final terminal = copy.theme(side).extension<TerminalLook>()!;
+        for (final (at, color) in terminal.colors.indexed) {
+          if (at == 0 && side == Brightness.dark) continue;
+          expect(
+            _ratio(color, terminal.background),
+            greaterThanOrEqualTo(7),
+            reason: '${side.name} colour $at',
+          );
+        }
+      }
+      // Accents that read at 4.5:1 and not at 7:1.
+      final branded = copy.branded(
+        const AppBrand(name: 'x', accent: '#2353BE', accentOnDark: '#8A7CFF'),
+      );
+      expect(checkLook(branded, minimum: 7), isEmpty);
     });
 
     test('leaves the terminal and high contrast as they are', () {

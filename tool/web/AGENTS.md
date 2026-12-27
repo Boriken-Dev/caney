@@ -14,7 +14,7 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   as its fill). Colours are the custom properties `--caney-splash-bg`, `-fg`, `-mark`, `-track`, `-bar`, light and dark by
   `prefers-color-scheme`; set them in the page's own stylesheet to take the app's. `prefers-reduced-motion` stops the animation. The text
   (`<p role="status" aria-live="polite">`) is a live region.
-- **The chosen mode.** `Appearance` (`package:caney/appearance.dart`) keeps the mode in the browser's storage under `caney.mode:<the page's
+- **The chosen mode.** The outermost `AppearanceBuilder` (`package:caney/appearance.dart`) keeps the mode in the browser's storage under `caney.mode:<the page's
   path>`, `light` or `dark`, nothing for the system's. `caney_mode.js`, in the head, sets `data-caney-mode` on `<html>` from it before anything is
   drawn, so a dark app does not flash light. Colours of the app's own are set for `:root[data-caney-mode="light"]` and
   `:root[data-caney-mode="dark"]` as well as by `prefers-color-scheme`. The engine's own first frame follows the app's theme. A page that

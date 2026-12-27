@@ -80,10 +80,7 @@ class AppLook {
     var theme = lookTheme(
       drawn,
       brightness,
-      // What the contrast look promises of its own sides too.
-      strict:
-          highContrast ||
-          identical(drawn, BasicLooks.contrast.side(brightness)),
+      strict: highContrast || drawn.strict,
     );
     theme =
         refine?.call(theme, brightness, highContrast: highContrast) ?? theme;
@@ -161,6 +158,7 @@ class AppLook {
   };
 }
 
+/// [side] with the brand's [accent]: as given where it reads, else moved; the side's own colours give way to it.
 LookSide _withAccent(LookSide side, Color accent) {
   final tokens = side.tokens;
   final shell = side.shellLook;
@@ -169,39 +167,87 @@ LookSide _withAccent(LookSide side, Color accent) {
   // A selected ground that was the accent's wash follows the new accent; one of the side's own stays.
   final washed = shell.selected == wash(tokens.accent);
   final brightness = ThemeData.estimateBrightnessForColor(tokens.bg);
+  final minimum = side.strict ? 7.0 : 4.5;
+  final solid = [
+    tokens.bg,
+    tokens.surface,
+    tokens.raised,
+    shell.rail,
+    shell.bar,
+  ];
+  Color row(Color selected) => Color.alphaBlend(selected, shell.rail);
   List<Color> grounds(Color accent) {
-    final selected = Color.alphaBlend(
-      washed ? wash(accent) : shell.selected,
-      shell.rail,
-    );
-    return [
-      tokens.bg,
-      tokens.surface,
-      tokens.raised,
-      shell.rail,
-      shell.bar,
-      selected,
-      underPointer(selected, brightness),
-    ];
+    final selected = row(washed ? wash(accent) : shell.selected);
+    return [...solid, selected, underPointer(selected, brightness)];
   }
 
-  final focus = hasOwnFocus(tokens) ? tokens.focus : null;
-  // The wash of a bright accent can take the quiet text's contrast on a selected row away.
-  bool quiet(Color accent) =>
-      contrastRatio(tokens.muted, grounds(accent).last) >= 4.5;
-  bool apart(Color accent) => focus == null || !lookAlike(accent, focus);
   // Where no colour reads on all of them, the brand's stays and `checkLook` names the ground.
-  final moved =
-      readable(accent, grounds, also: (of) => quiet(of) && apart(of)) ??
-      readable(accent, grounds, also: quiet) ??
-      readable(accent, grounds) ??
-      accent;
+  final moved = readable(accent, grounds, minimum: minimum) ?? accent;
+
+  // A bright accent's wash can take the quiet text's contrast away: then the wash is thinner, not the accent other.
+  bool quiet(Color selected) =>
+      contrastRatio(tokens.muted, underPointer(row(selected), brightness)) >=
+      minimum;
+  var selected = washed ? wash(moved) : shell.selected;
+  if (washed && !quiet(selected)) {
+    selected = [
+      for (var step = 19; step > 0; step--)
+        Color.lerp(tokens.surface, selected, step / 20)!,
+    ].firstWhere(quiet, orElse: () => selected);
+  }
+
+  // Null, for a side with no focus colour of its own or none that can ring, leaves the tokens' as it is.
+  final focus = hasOwnFocus(tokens)
+      ? _ringApart(tokens.focus, moved, [
+          ...solid,
+          row(selected),
+        ], side.strict ? 7 : 3)
+      : null;
   return side.copyWith(
-    tokens: tokens.copyWith(accent: moved, onAccent: readingOn(moved)),
-    shell: side.shell != null && washed
-        ? side.shell!.copyWith(selected: wash(moved))
+    tokens: tokens.copyWith(
+      accent: moved,
+      onAccent: readingOn(moved),
+      focus: focus,
+    ),
+    // A side with no shell of its own gets one only where its wash is not the accent's usual one.
+    shell: washed && (side.shell != null || selected != wash(moved))
+        ? shell.copyWith(selected: selected)
         : side.shell,
   );
+}
+
+/// [focus] where it rings at [minimum] on every one of [grounds] and is not taken for [accent]; else moved until it
+/// does, in lightness first and then in hue; null where no colour does.
+Color? _ringApart(
+  Color focus,
+  Color accent,
+  List<Color> grounds,
+  double minimum,
+) {
+  final own = HSLColor.fromColor(focus);
+  for (final turn in const [
+    0,
+    30,
+    -30,
+    60,
+    -60,
+    90,
+    -90,
+    120,
+    -120,
+    150,
+    -150,
+    180,
+  ]) {
+    final found = readable(
+      turn == 0 ? focus : own.withHue((own.hue + turn) % 360).toColor(),
+      (_) => grounds,
+      minimum: minimum,
+      also: (of) => !lookAlike(of, accent),
+    );
+    if (found != null) return found;
+  }
+  return null;
 }
 
 String _hex(Color colour) {

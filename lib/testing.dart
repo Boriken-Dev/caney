@@ -24,7 +24,7 @@ export 'src/windows/page_address.dart'
 ///
 /// The pairs: `text` and `muted` on `bg`, `surface` and `raised`; `onAccent` on `accent`; and
 /// `success`, `warning` and `danger` as text on `bg` and `surface`. With the [shell]'s grounds too: `text` and `muted`
-/// on `rail` and `bar`; `onSelected` and `muted` (what is disabled there) on `selected`; and `accent` as text on
+/// on `rail` and `bar`; `onSelected` and `muted` on `selected`; and `accent` as text on
 /// `bg`, `surface`, `raised`, `rail`, `bar` and `selected`.
 List<String> checkContrast(
   LookTokens look, {
