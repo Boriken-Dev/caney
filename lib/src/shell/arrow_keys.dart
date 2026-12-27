@@ -410,14 +410,14 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final direction = _directionOf(event.logicalKey);
     final focused = FocusManager.instance.primaryFocus;
     final at = focused?.context;
-    if (!widget.arrows ||
-        event is KeyUpEvent ||
+    if (event is KeyUpEvent ||
         at == null ||
         !at.mounted ||
         ArrowKeys.of(at) != this) {
       return KeyEventResult.ignored;
     }
     if (direction == null) return _unseen(focused!, event);
+    if (!widget.arrows) return KeyEventResult.ignored;
     final upright =
         direction == TraversalDirection.up ||
         direction == TraversalDirection.down;
@@ -441,7 +441,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     return KeyEventResult.handled;
   }
 
-  /// OK presses nothing that is hidden: the keys begin in what is seen, as at an arrow.
+  /// OK presses nothing that is hidden, with a pointer too: the keys begin in what is seen, as at an arrow.
   KeyEventResult _unseen(FocusNode focused, KeyEvent event) {
     final key = event.logicalKey;
     if (!isOk(key) && key != LogicalKeyboardKey.space || !_isGone(focused)) {
@@ -449,7 +449,12 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     }
     // Held on, it does not press what the keys came to either.
     spend(event);
-    if (frames.any((frame) => frame.begins(focused))) _arrived();
+    if (frames.any((frame) => frame.begins(focused))) {
+      _arrived();
+    } else {
+      // The next one is for what is around it, a shortcut of the app's.
+      focused.unfocus();
+    }
     return KeyEventResult.handled;
   }
 

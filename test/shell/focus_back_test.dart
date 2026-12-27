@@ -100,9 +100,10 @@ Widget _switching(
   Widget body, {
   bool keep = true,
   bool keepPanel = true,
+  Steering steering = Steering.arrows,
 }) => MaterialApp(
   builder: (_, child) => ShellReachScope(
-    reach: const ShellReach(steering: Steering.arrows),
+    reach: ShellReach(steering: steering),
     child: child!,
   ),
   home: ShellFrame(
@@ -459,26 +460,38 @@ void main() {
     expect(Focus.of(there).hasPrimaryFocus, isTrue);
   });
 
-  for (final (key, letter, what) in [
-    (LogicalKeyboardKey.select, null, 'OK'),
-    (LogicalKeyboardKey.enter, null, 'Enter'),
-    (LogicalKeyboardKey.space, ' ', 'the space bar'),
+  for (final (steering, key, letter, what) in [
+    for (final steering in Steering.values) ...[
+      (steering, LogicalKeyboardKey.select, null, 'OK'),
+      (steering, LogicalKeyboardKey.enter, null, 'Enter'),
+      (steering, LogicalKeyboardKey.space, ' ', 'the space bar'),
+    ],
   ]) {
     testWidgets(
       '$what presses nothing in what the app left, and the keys begin '
-      'in what is seen',
+      'in what is seen: ${steering.name}',
       (tester) async {
         setSize(tester, 1280, 720);
         final layout = ShellLayout()..setPanelOpen(PanelSlot.right, true);
         var pressed = 0;
         await tester.pumpWidget(
-          _switching(layout, 'own panel', _button('goes', () => pressed++)),
+          _switching(
+            layout,
+            'own panel',
+            _button('goes', () => pressed++),
+            steering: steering,
+          ),
         );
         await tester.pumpAndSettle();
         await _focusIn(tester, 'own panel', find.text('goes'));
         await tester.sendKeyEvent(key, character: letter);
         await tester.pumpAndSettle();
-        expect(pressed, 1);
+        // In a browser Flutter gives OK no use of its own, seen or not.
+        final uses =
+            !kIsWeb ||
+            steering == Steering.arrows ||
+            key != LogicalKeyboardKey.select;
+        expect(pressed, uses ? 1 : 0);
         layout.select('two');
         await tester.pumpAndSettle();
         await tester.sendKeyDownEvent(key, character: letter);
@@ -486,9 +499,60 @@ void main() {
         await tester.sendKeyRepeatEvent(key, character: letter);
         await tester.sendKeyUpEvent(key);
         await tester.pumpAndSettle();
-        expect(pressed, 1);
+        expect(pressed, uses ? 1 : 0);
         final there = tester.element(find.text('there'));
         expect(Focus.of(there).hasPrimaryFocus, isTrue);
+      },
+    );
+  }
+
+  for (final steering in Steering.values) {
+    testWidgets(
+      'with no frame around, a key after the one that pressed nothing '
+      'hidden is the app\'s: ${steering.name}',
+      (tester) async {
+        final shown = ValueNotifier(true);
+        addTearDown(shown.dispose);
+        var pressed = 0, paused = 0;
+        final goes = KeyedSubtree(
+          key: GlobalKey(),
+          child: _button('goes', () => pressed++),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (_, child) => ShellReachScope(
+              reach: ShellReach(steering: steering),
+              child: child!,
+            ),
+            home: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.space): () => paused++,
+              },
+              child: FocusScope(
+                child: Material(
+                  child: ValueListenableBuilder(
+                    valueListenable: shown,
+                    builder: (_, front, _) => Column(
+                      children: [
+                        if (front) goes,
+                        ExcludeFocus(child: front ? const SizedBox() : goes),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        Focus.of(tester.element(find.text('goes'))).requestFocus();
+        await tester.pumpAndSettle();
+        shown.value = false;
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 2; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.space, character: ' ');
+          await tester.pumpAndSettle();
+        }
+        expect((pressed, paused), (0, 1));
       },
     );
   }

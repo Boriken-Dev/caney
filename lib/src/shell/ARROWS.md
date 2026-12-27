@@ -19,8 +19,8 @@ Everything here is with it.
   beside it; the one to its start goes back to the row, then to what of the rail is beside it. Up from a section comes to what is over it. A held arrow stays within its part, and where nothing lies
   that way the focus stays.
 - A divider takes no focus, so a size stays as it is there.
-- Where the focus is left on what is no longer seen (a kept panel behind another section, a panel the app closed), the next arrow begins in the section that is seen. OK
-  does the same and presses nothing.
+- Where the focus is left on what is no longer seen (a kept panel behind another section, a panel the app closed), the next arrow begins in the section that is seen. OK,
+  Enter and the space bar do the same and press nothing, with a pointer too; where no frame is around, the next one is for the app's own shortcuts.
 - Under a drawer, a sheet, a menu, a dialog or a page over the whole app nothing is come to.
 - A section with nothing in it to press sends the first arrow to the rail. Where the app itself switches to such a section while another had the focus, the arrows go on from where the section lies:
   Down reaches the status bar.
