@@ -307,6 +307,8 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   PictureLayers get _layers => widget.layers;
   bool get _inControls => _top.hasFocus || _bottom.hasFocus;
   bool get _hasControls => widget.top != null || widget.bottom != null;
+  // Over the ground they are there whatever the layers say.
+  bool get _barsShown => widget.picture == null || _layers._shown;
   PictureList? get _list => widget.lists[_layers._open];
 
   @override
@@ -747,7 +749,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   }
 
   void _moved(PointerHoverEvent event) {
-    if (event.delta == Offset.zero) return;
+    if (widget.picture == null || event.delta == Offset.zero) return;
     _byKeys = false;
     _layers.showControls();
   }
@@ -756,7 +758,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
 
   void _cover() {
     if (!mounted) return;
-    final shown = _layers._shown;
+    final shown = _barsShown;
     var top = shown && widget.top != null ? _topHeight : 0.0;
     var bottom = shown && widget.bottom != null ? _bottomHeight : 0.0;
     var left = 0.0, right = 0.0;
@@ -821,7 +823,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     }
 
     return _Comes(
-      shown: _layers._shown,
+      shown: _barsShown,
       from: Offset(0, top ? -1 : 1),
       child: _sided(
         _caught(

@@ -2198,6 +2198,49 @@ void main() {
     expect(find.text('before'), findsOneWidget);
   });
 
+  group('over the ground', () {
+    testWidgets('the controls are there, and nothing takes them off', (
+      tester,
+    ) async {
+      final app = _App(ground: (context) => const SizedBox.expand());
+      await _show(tester, app);
+      await _wait(tester, 6);
+      expect(_controls(), isFalse);
+      app.picture = null;
+      app.change();
+      await _wait(tester);
+      expect(_within('Play'), isTrue);
+      expect(_layers.covered.value, const EdgeInsets.only(top: 48, bottom: 48));
+      _layers.showControls();
+      _layers.hideControls();
+      await _wait(tester, 30);
+      await tester.tapAt(_middle);
+      final mouse = await _mouse(tester, _middle);
+      await mouse.moveBy(const Offset(9, 9));
+      await _wait(tester, 30);
+      expect(_within('Play'), isTrue);
+      expect(_within('Leave'), isTrue);
+      // The picture has them as `controlsShown` says, which nothing over the ground turned.
+      app.picture = _picture;
+      app.change();
+      await _wait(tester);
+      expect(_controls(), isFalse);
+    });
+
+    testWidgets('Back leaves them and goes on', (tester) async {
+      for (final picture in [true, false]) {
+        final app = _App(picture: picture ? _picture : null);
+        await _show(tester, app, reach: _remote, pushed: true);
+        app.picture = null;
+        app.change();
+        await _wait(tester);
+        await _back(tester);
+        expect(find.text('before'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
   testWidgets('a screen reader can have the controls back', (tester) async {
     final handle = tester.ensureSemantics();
     _layers.hideControls();
