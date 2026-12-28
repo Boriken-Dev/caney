@@ -12,10 +12,12 @@ import 'words.dart';
 class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   /// The first of [looks] is the app's default, and [defaultMode] its mode. [words] is the app's pack; its languages are
   /// the ones offered, caney's where its tables are all empty, and English alone where it has no table or there is no
-  /// pack. [onChanged] is told what the person chose, to keep.
+  /// pack. [onChanged] is told what the person chose, to keep. [accentFor] is asked once of each look: null for the
+  /// brand's accent, else the one [AppLook.branded] takes in its place, with a [brand] or without.
   Appearance({
     required List<AppLook> looks,
     this.brand,
+    this.accentFor,
     WordPack? words,
     this._choice = const AppearanceChoice(),
     this.onChanged,
@@ -30,6 +32,7 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   final AppBrand? brand;
+  final LookAccent? Function(AppLook look)? accentFor;
   final WordPack? _pack;
   final void Function(AppearanceChoice choice)? onChanged;
 
@@ -50,7 +53,7 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   final _branded = Expando<AppLook>();
   AppWords? _words;
 
-  /// The looks offered, each with the brand's accent.
+  /// The looks offered, each with its accent: the brand's, or what [accentFor] says.
   List<AppLook> get looks => _looks;
 
   /// Other looks, as when a server's arrive; a chosen one among them takes the default's place.
@@ -68,11 +71,15 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
         throw ArgumentError.value(look.id, 'looks', 'two have this id');
       }
     }
-    final brand = this.brand;
     _looks = List.unmodifiable([
-      for (final look in looks)
-        brand == null ? look : _branded[look] ??= look.branded(brand),
+      for (final look in looks) _branded[look] ??= _accented(look),
     ]);
+  }
+
+  AppLook _accented(AppLook look) {
+    final accent = accentFor?.call(look);
+    if (brand == null && accent == null) return look;
+    return look.branded(brand ?? const AppBrand(name: ''), accent: accent);
   }
 
   /// What the person chose.

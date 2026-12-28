@@ -10,6 +10,18 @@ import 'look_json.dart';
 import 'look_side.dart';
 import 'theme.dart';
 
+/// What [AppLook.branded] draws in place of the brand's accent on one look.
+final class LookAccent {
+  /// [light] on the light side, and on the dark one too unless [dark] is given.
+  const LookAccent(Color this.light, {Color? dark}) : dark = dark ?? light;
+
+  /// The look's own accent: none of the brand's.
+  const LookAccent.own() : light = null, dark = null;
+
+  /// Null for the look's own.
+  final Color? light, dark;
+}
+
 /// A look: the app's colours, sizes and words, in a light side and a dark one. Which side is drawn is the mode's.
 class AppLook {
   AppLook({
@@ -85,7 +97,7 @@ class AppLook {
   })?
   refine;
 
-  /// Whether [branded] changes the accent.
+  /// Whether [branded] changes the accent where the app names none for this look.
   final bool brandable;
 
   /// Whether [theme] sets the themes of Flutter's widgets. False for an app that has its own: the theme then has the
@@ -164,19 +176,25 @@ class AppLook {
   }
 
   /// This look with the brand's accent on each side, moved where it would not read; the look itself where there is
-  /// nothing to change.
-  AppLook branded(AppBrand brand) {
-    final onLight = brand.accent, onDark = brand.accentOnDark;
-    if (!brandable || (onLight == null && onDark == null)) return this;
+  /// nothing to change. [accent] is drawn in place of the brand's, on a look that is not [brandable] too.
+  AppLook branded(AppBrand brand, {LookAccent? accent}) {
+    Color? colour(int? value) => value == null ? null : Color(value);
+    final (onLight, onDark) = accent != null
+        ? (accent.light, accent.dark)
+        : brandable
+        ? (colour(brand.accent), colour(brand.accentOnDark))
+        : (null, null);
+    if (onLight == null && onDark == null) return this;
     return AppLook(
       id: id,
       label: label,
       description: description,
       words: words,
       refine: refine,
+      brandable: brandable,
       componentThemes: componentThemes,
-      light: onLight == null ? light : _withAccent(light, Color(onLight)),
-      dark: onDark == null ? dark : _withAccent(dark, Color(onDark)),
+      light: onLight == null ? light : _withAccent(light, onLight),
+      dark: onDark == null ? dark : _withAccent(dark, onDark),
     );
   }
 

@@ -14,7 +14,7 @@ class AppLook {
   factory AppLook.fromSeed(String id, String label, Color seed);
   LookSide side(Brightness brightness);
   ThemeData theme(Brightness brightness, {bool highContrast = false});   // the same object each time it is asked for
-  AppLook branded(AppBrand brand);
+  AppLook branded(AppBrand brand, {LookAccent? accent});
   Map<String, Object?> toJson();
   factory AppLook.fromJson(Object? json, {required AppLook base, String? id, bool trustWords = false,
       void Function(String path, Object? value)? onUnknown});
@@ -119,7 +119,11 @@ the app's own `names` for its words (`{cli}`), and `AppBrand.ofBuild(or:)`, so t
 `{"BRAND_NAME": "Acme Studio", "BRAND_SHORT_NAME": "Acme", "BRAND_ACCENT": "#9A5B1E", "BRAND_ACCENT_ON_DARK": "#D9A066"}`.
 
 ```dart
-AppLook branded(AppBrand brand);           // on AppLook
+AppLook branded(AppBrand brand, {LookAccent? accent});   // on AppLook
+final class LookAccent {
+  const LookAccent(Color light, {Color? dark});           // dark is light where not given
+  const LookAccent.own();                                 // the look's own accent
+}
 extension BrandWidgets on AppBrand { SignInBrand signIn(); }   // mark: an ImageProvider, or a widget as the wordmark
 ```
 
@@ -133,6 +137,19 @@ extension BrandWidgets on AppBrand { SignInBrand signIn(); }   // mark: an Image
   `focus` of the side's own that could be taken for the accent, or that no longer rings (3:1, on a `strict` side 7:1), is moved,
   in lightness first and then in hue.
 - `terminal` and `contrast` keep their own (`brandable: false`), as does a look with nothing to change (the same object).
+- **On some looks only, or one for each**: the app says it where the look is branded, not in the `AppBrand`. `accent` is drawn
+  in place of the brand's, moved until it reads as the brand's is, and on a look that is not `brandable` too;
+  `LookAccent.own()` leaves the look as it is. `Appearance(accentFor:)` is asked once of each look, those that come later too:
+  null is the brand's accent. It needs no `brand`: without one, the looks it answers null for stay as they are.
+
+  ```dart
+  Appearance(looks: BasicLooks.all, brand: brand,
+      accentFor: (look) => switch (look.id) {
+        'neutral' => null,                                                   // the brand's
+        'paper' => const LookAccent(Color(0xFF7A1F1F), dark: Color(0xFFFFB4A8)),
+        _ => const LookAccent.own(),
+      });
+  ```
 - `signIn()` leaves the sign-in screen's accent to the theme, which has the moved one.
 
 ## Parts of the app
@@ -170,10 +187,11 @@ final class AppearanceChoice {
   AppearanceChoice copyWith({String? look, ThemeMode? mode, String? language});   // ThemeMode.system is 'system'
 }
 class Appearance extends ChangeNotifier {
-  Appearance({required List<AppLook> looks, AppBrand? brand, WordPack? words, AppearanceChoice choice = const AppearanceChoice(),
+  Appearance({required List<AppLook> looks, AppBrand? brand, LookAccent? Function(AppLook look)? accentFor,
+      WordPack? words, AppearanceChoice choice = const AppearanceChoice(),
       void Function(AppearanceChoice)? onChanged, String? lockedLook, ThemeMode? lockedMode, String? lockedLanguage,
       ThemeMode defaultMode = ThemeMode.system, bool fade = true});
-  List<AppLook> get looks;   set looks(List<AppLook>);              // branded; throws ArgumentError when empty
+  List<AppLook> get looks;   set looks(List<AppLook>);              // with their accents; throws ArgumentError when empty
   AppearanceChoice get choice;   set choice(AppearanceChoice);      // from outside: onChanged is not told
   void choose({String? look, ThemeMode? mode, String? language});   // the person's: told to onChanged
   String? lockedLook;   ThemeMode? lockedMode;   String? lockedLanguage;   // the organisation's, settable

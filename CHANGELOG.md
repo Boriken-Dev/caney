@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Sign-in by a key alone (`SignInMethodKind.accessKey`: an access key, a token, hidden as a password is) and by a name alone (`SignInMethodKind.account`), in
   `SignInCallbacks`, `SignInBackend` and `SignInFlow`, and further fields of the app's on the first step (`SignInField`, `SignInScreen.fields`), as what a device
   is called. An exhaustive `switch` over `SignInMethodKind` needs the new cases.
+- A brand's accent on some looks only, or one for each: `Appearance(accentFor:)` and `AppLook.branded(accent:)`, with `LookAccent`. The accent is moved
+  until it reads, as the brand's is.
 - `walkWithArrows` and `ArrowWalk` in `package:caney/testing.dart`: a screen walked as a remote does, for an app's test that everything on it is come to and left.
 - `SettingsRow` takes `onTap` (the row is one button), `autofocus`, `after` (buttons at its end, pressed for themselves) and `value` (a short word at its end at every width).
 - `NowPlaying` (`package:caney/playback.dart`), with `PlayingInfo`, `PlayingPicture` and `PlayingKeys`: what plays, its pictures, position and keys on a browser's media session, which goes with a
