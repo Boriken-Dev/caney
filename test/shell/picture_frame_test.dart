@@ -229,6 +229,15 @@ Map<String, PictureList> _channels({
   ),
 };
 
+/// A menu of caney that is no part of the controls, as on a banner of the app's.
+Widget _menuBeside() => Center(
+  child: ToolMenu(
+    icon: Icons.subtitles,
+    tooltip: 'Subtitles',
+    items: () => [ShellMenuItem(label: 'English', onPressed: () {})],
+  ),
+);
+
 /// Keeps what keys the app is told of.
 FocusOnKeyEventCallback _hears(List<LogicalKeyboardKey> heard) =>
     (node, event) {
@@ -1906,6 +1915,171 @@ void main() {
     });
   });
 
+  group("a menu of Flutter's own", () {
+    for (final (name, reach) in [
+      ('opened by a remote', _remote),
+      ('opened by a pointer', const ShellReach()),
+    ]) {
+      testWidgets('$name keeps the controls, and Back closes it first', (
+        tester,
+      ) async {
+        final menu = MenuController();
+        final app = _App(
+          bottom: MenuAnchor(
+            controller: menu,
+            menuChildren: [
+              MenuItemButton(onPressed: () {}, child: const Text('Subtitles')),
+            ],
+            builder: (context, c, _) => _button('Play', c.open),
+          ),
+        );
+        await _show(tester, app, reach: reach, pushed: true);
+        Future<void> open() async {
+          if (reach == _remote) {
+            await _key(tester, LogicalKeyboardKey.arrowRight);
+            await _key(tester, LogicalKeyboardKey.select);
+          } else {
+            await tester.tap(find.text('Play'));
+            await _wait(tester);
+          }
+          expect(menu.isOpen, isTrue);
+        }
+
+        await open();
+        await _wait(tester, 30);
+        expect((menu.isOpen, _layers.controlsShown), (true, true));
+        if (reach == _remote) {
+          await _back(tester);
+          expect((menu.isOpen, _layers.controlsShown), (false, true));
+          await open();
+          await _key(tester, LogicalKeyboardKey.goBack);
+          expect((menu.isOpen, _layers.controlsShown), (false, true));
+        } else {
+          expect(_layers.back(), isTrue);
+          await _wait(tester);
+          expect(menu.isOpen, isFalse);
+          await _wait(tester, 5);
+          expect(_layers.controlsShown, isFalse);
+        }
+      });
+    }
+  });
+
+  group("caney's menus", () {
+    testWidgets('keep the controls, wherever they are over the frame', (
+      tester,
+    ) async {
+      await _show(tester, _App(child: _menuBeside()));
+      await tester.tap(find.byIcon(Icons.subtitles));
+      await _wait(tester, 30);
+      expect(find.text('English'), findsOneWidget);
+      expect(_layers.controlsShown, isTrue);
+    });
+
+    for (final watched in [true, false]) {
+      testWidgets('close at Back before anything of the frame'
+          '${watched ? '' : ', in an app not started by WindowsHost'}', (
+        tester,
+      ) async {
+        if (watched) {
+          watchMenuBack();
+          addTearDown(unwatchMenuBack);
+        }
+        _layers.hideControls();
+        await _show(tester, _App(child: _menuBeside()), reach: _remote);
+        _layers.hideControls();
+        await _wait(tester);
+        await tester.tap(find.byIcon(Icons.subtitles));
+        await _wait(tester);
+        // The controls come while the menu is open: it is still the first that Back closes.
+        _layers.showControls();
+        await _wait(tester);
+        await _back(tester);
+        expect(find.text('English'), findsNothing);
+        expect(_layers.controlsShown, isTrue);
+      });
+    }
+  });
+
+  testWidgets('a panel that takes no keys has no focus, and takes a press', (
+    tester,
+  ) async {
+    for (final reach in [const ShellReach(), _remote]) {
+      _pressed.clear();
+      await _show(
+        tester,
+        _App(lists: _channels(takesKeys: false, edge: PictureEdge.end)),
+        reach: reach,
+      );
+      await _open(tester);
+      for (var i = 0; i < 7; i++) {
+        await _key(
+          tester,
+          reach == _remote
+              ? LogicalKeyboardKey.arrowRight
+              : LogicalKeyboardKey.tab,
+        );
+        expect(
+          [0, 1, 2].any((i) => _focused(tester, 'Channel $i')),
+          isFalse,
+          reason: '${reach.steering} after $i',
+        );
+      }
+      await tester.tap(find.text('Channel 1'));
+      expect(_pressed, ['Channel 1']);
+      _layers.close();
+      await _wait(tester);
+    }
+  });
+
+  for (final watched in [true, false]) {
+    testWidgets('two frames on one route: Back and the timer serve both'
+        '${watched ? '' : ', in an app not started by WindowsHost'}', (
+      tester,
+    ) async {
+      if (watched) {
+        watchMenuBack();
+        addTearDown(unwatchMenuBack);
+      }
+      final other = PictureLayers();
+      addTearDown(other.dispose);
+      await _show(
+        tester,
+        _App(lists: _channels(), start: PictureStart.picture),
+        reach: _remote,
+        pushed: true,
+        around: (frame) => Row(
+          children: [
+            Expanded(child: frame),
+            Expanded(
+              child: PictureFrame(
+                layers: other,
+                picture: _picture,
+                start: PictureStart.picture,
+                bottom: _button('PlayB'),
+              ),
+            ),
+          ],
+        ),
+      );
+      await _wait(tester, 6);
+      expect((_layers.controlsShown, other.controlsShown), (false, false));
+      _layers.showControls();
+      other.showControls();
+      await _wait(tester);
+      await _back(tester);
+      expect([_layers.controlsShown, other.controlsShown]..sort(_off), [
+        false,
+        true,
+      ], reason: 'one a press');
+      await _back(tester);
+      expect((_layers.controlsShown, other.controlsShown), (false, false));
+      expect(find.text('before'), findsNothing);
+      await _back(tester);
+      expect(find.text('before'), findsOneWidget);
+    });
+  }
+
   testWidgets('a bar has what the other leaves, the top one at most half', (
     tester,
   ) async {
@@ -1946,6 +2120,25 @@ void main() {
       _layers.close();
       await _wait(tester);
     }
+  });
+
+  testWidgets('a hidden frame has no Back', (tester) async {
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await _show(
+      tester,
+      _App(lists: _channels()),
+      pushed: true,
+      around: (frame) => ValueListenableBuilder(
+        valueListenable: shown,
+        builder: (context, on, _) => KeptAlive(shown: on, child: frame),
+      ),
+    );
+    await _open(tester);
+    shown.value = false;
+    await _wait(tester);
+    await _back(tester);
+    expect(find.text('before'), findsOneWidget);
   });
 
   testWidgets('a screen reader can have the controls back', (tester) async {
@@ -2006,6 +2199,9 @@ void main() {
     expect((builds, layouts), before);
   });
 }
+
+/// Sorts what is off before what is on.
+int _off(bool a, bool b) => (a ? 1 : 0) - (b ? 1 : 0);
 
 class _Counted extends StatefulWidget {
   const _Counted({required this.onInit, required this.child});

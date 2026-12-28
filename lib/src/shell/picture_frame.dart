@@ -558,9 +558,11 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       _layers._open == null &&
       (widget.mayHide?.value ?? true) &&
       !_reader &&
-      // Under a dialog or a menu, which may have come from a control.
+      // Under a dialog or a menu, which may have come from a control. Another frame is neither.
       inFront(_route) &&
-      !openMenus.any((menu) => menu != this && menu.route == _route) &&
+      !openMenus.any(
+        (menu) => menu is! _PictureFrameState && menu.route == _route,
+      ) &&
       _over.isEmpty &&
       _down.isEmpty &&
       !(kIsWeb && widget.webPointer == WebPointer.picture) &&
@@ -582,9 +584,28 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     } else {
       _timer ??= Timer(widget.hideAfter, () {
         _timer = null;
-        if (mounted && _mayGo) _layers.hideControls();
+        if (!mounted || !_mayGo) return;
+        // A menu of Flutter's own tells nobody that it is open: it is asked again in a while.
+        _menu() == null ? _layers.hideControls() : _settle();
       });
     }
+  }
+
+  /// A menu that is open in the controls or a list, Flutter's own or caney's. None of it need have the focus.
+  MenuController? _menu() {
+    MenuController? open;
+    void look(Element element) {
+      final menu = MenuController.maybeOf(element);
+      if (menu != null && menu.isOpen) open ??= menu;
+      if (open == null) element.visitChildren(look);
+    }
+
+    for (final node in [_top, _bottom, _lists]) {
+      if (node.context case final Element at when at.mounted) {
+        at.visitChildren(look);
+      }
+    }
+    return open;
   }
 
   // Back and the keys.
@@ -599,6 +620,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
               !_layers._held);
 
   bool _back() {
+    if (_menu() case final menu?) {
+      menu.close();
+      return true;
+    }
     final open = _layers._open;
     if (open != null) {
       if (!(_list?.onBack?.call() ?? false)) _layers.close();
@@ -625,10 +650,15 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   @override
   void close() => _back();
 
+  // The last of what takes Back on this route has it: a menu over a frame, one frame of two. It is settled as the route
+  // tells each, and done after.
   void _popRefused(bool popped, Object? result) {
-    if (popped) return;
-    if (openMenus.any((menu) => menu != this && menu.route == _route)) return;
-    _back();
+    final last = openMenus.lastWhere(
+      (menu) => menu.route == _route,
+      orElse: () => this,
+    );
+    if (popped || last != this) return;
+    scheduleMicrotask(() => mounted ? _back() : null);
   }
 
   bool _anyKey(KeyEvent event) {
@@ -944,7 +974,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
           child: panel,
         );
         if (sheet) panel = _Drag(onClose: _layers.close, child: panel);
-        panel = FocusScope(node: _lists, child: panel);
+        panel = ExcludeFocus(
+          excluding: !list.takesKeys,
+          child: FocusScope(node: _lists, child: panel),
+        );
         if (!list.walk) {
           panel = Actions(
             actions: {DirectionalFocusIntent: DoNothingAction()},
