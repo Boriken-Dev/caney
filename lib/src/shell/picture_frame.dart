@@ -744,6 +744,8 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
         case PictureEdge.all:
       }
     }
+    // The lists and the bars stand on a keyboard that is up.
+    if (bottom > 0) bottom += MediaQuery.viewInsetsOf(context).bottom;
     _layers._covered.value = EdgeInsets.fromLTRB(left, top, right, bottom);
   }
 
@@ -833,6 +835,33 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       ),
     );
   }
+
+  // The top one has half the height at most, the bottom one what that leaves.
+  Widget _bars() => LayoutBuilder(
+    builder: (context, room) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
+          child: _bar(
+            widget.top,
+            _top,
+            top: true,
+            onHeight: (height) => _topHeight = height,
+          ),
+        ),
+        Flexible(
+          child: _bar(
+            widget.bottom,
+            _bottom,
+            top: false,
+            onHeight: (height) => _bottomHeight = height,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _pictureLayer(Widget picture) {
     final hidden = !_layers._shown && _hasControls;
@@ -1027,29 +1056,15 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
                     ? const SizedBox.shrink()
                     : _pictureLayer(picture),
                 _Through(child: widget.child ?? const SizedBox.shrink()),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: _bar(
-                        widget.top,
-                        _top,
-                        top: true,
-                        onHeight: (height) => _topHeight = height,
-                      ),
-                    ),
-                    Flexible(
-                      child: _bar(
-                        widget.bottom,
-                        _bottom,
-                        top: false,
-                        onHeight: (height) => _bottomHeight = height,
-                      ),
-                    ),
-                  ],
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [_bars(), _listLayer()],
+                  ),
                 ),
-                _listLayer(),
               ],
             ),
           ),

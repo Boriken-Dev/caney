@@ -1876,6 +1876,76 @@ void main() {
       await _wait(tester, 30);
       expect(_layers.controlsShown, isTrue);
     });
+
+    testWidgets('in a list is clear of a keyboard, and the picture stays', (
+      tester,
+    ) async {
+      const phone = Size(400, 800);
+      await _show(
+        tester,
+        _App(
+          picture: const SizedBox.expand(key: Key('p')),
+          lists: _channels(
+            builder: (context) => const Column(
+              children: [Text('Search'), TextField(autofocus: true)],
+            ),
+          ),
+        ),
+        size: phone,
+      );
+      await _open(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await _wait(tester);
+      expect(tester.getRect(find.byType(TextField)).bottom, lessThan(481));
+      expect(tester.getRect(find.byKey(const Key('p'))), Offset.zero & phone);
+      expect(_layers.covered.value.bottom, greaterThan(320 + 48));
+      _layers.close();
+      await _wait(tester);
+      expect(tester.getRect(find.text('Play')).bottom, lessThan(481));
+      expect(_layers.covered.value.bottom, 320 + 48);
+    });
+  });
+
+  testWidgets('a bar has what the other leaves, the top one at most half', (
+    tester,
+  ) async {
+    const bottom = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [SizedBox(height: 120), SizedBox(height: 90)],
+    );
+    for (final (top, covered) in [
+      (48.0, const EdgeInsets.only(top: 48, bottom: 210)),
+      (400.0, const EdgeInsets.only(top: 180, bottom: 180)),
+    ]) {
+      await _show(
+        tester,
+        _App(
+          top: SizedBox(height: top),
+          bottom: bottom,
+        ),
+        size: const Size(780, 360),
+      );
+      expect(_layers.covered.value, covered);
+    }
+  });
+
+  testWidgets('a list at the top or the bottom is counted in covered', (
+    tester,
+  ) async {
+    for (final edge in [PictureEdge.top, PictureEdge.bottom]) {
+      _layers.hideControls();
+      await _show(tester, _App(lists: _channels(edge: edge)));
+      await _open(tester);
+      final height = _list(tester).height;
+      expect(
+        _layers.covered.value,
+        edge == PictureEdge.top
+            ? EdgeInsets.only(top: height)
+            : EdgeInsets.only(bottom: height),
+      );
+      _layers.close();
+      await _wait(tester);
+    }
   });
 
   testWidgets('a screen reader can have the controls back', (tester) async {
