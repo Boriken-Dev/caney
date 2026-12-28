@@ -21,7 +21,18 @@
 
   var listed = document.querySelector('meta[name="caney-looks"]');
   if (!listed) return;
-  var looks = JSON.parse(listed.content);
+  var looks;
+  try {
+    looks = JSON.parse(listed.content);
+  } catch (error) {
+    return;
+  }
+  var hex = /^#[0-9a-f]{6}$/i;
+  if (!Array.isArray(looks) || !looks.length || !looks.every(function (one) {
+    return Array.isArray(one) && one.length === 3 && typeof one[0] === "string" &&
+      typeof one[1] === "string" && hex.test(one[1]) &&
+      typeof one[2] === "string" && hex.test(one[2]);
+  })) return;
   var id = kept("look");
   // Only a listed look's colours are drawn, and they are the page's: nothing of what is kept reaches the page.
   var look = looks.find(function (one) { return one[0] === id; }) || looks[0];

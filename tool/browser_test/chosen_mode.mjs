@@ -28,20 +28,35 @@ const LOOKS = {
   plain: { light: "rgb(1, 2, 3)", dark: "rgb(4, 5, 6)" },
   paper: { light: "rgb(250, 240, 230)", dark: "rgb(30, 20, 10)" },
 };
-const META = `<meta name="caney-looks" content='[["plain","#010203","#040506"],["paper","#FAF0E6","#1E140A"]]'>`;
+const LISTS = new Map([
+  ["valid", '[["plain","#010203","#040506"],["paper","#FAF0E6","#1E140A"]]'],
+  ["bad JSON", "["],
+  ["empty list", "[]"],
+  ["object", "{}"],
+  ["null", "null"],
+  ["missing colours", '[["paper"]]'],
+  ["invalid colour", '[["paper","red","#1E140A"]]'],
+  ["invalid second entry", '[["paper","#FAF0E6","#1E140A"],null]'],
+]);
 
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://x");
   const name = url.pathname.slice(prefix.length);
   if (url.pathname === prefix) {
     const own = url.searchParams.get("own");
-    const looks = url.searchParams.get("looks") ? META : "";
+    const list = LISTS.get(url.searchParams.get("looks"));
+    const looks = list === undefined ? "" : `<meta name="caney-looks" content='${list}'>`;
     response.writeHead(200, { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": POLICY });
     response.end(`<!doctype html>
 <html lang="en"${own ? ` data-caney-mode="${own}"` : ""}>
-<head><base href="${prefix}"><meta charset="UTF-8">${looks}<script src="caney_mode.js"></script><link rel="stylesheet" href="caney_splash.css"></head>
+<head><base href="${prefix}"><meta charset="UTF-8">${looks}<script src="watch-errors.js"></script><script src="caney_mode.js"></script><link rel="stylesheet" href="caney_splash.css"></head>
 <body><div id="caney-splash"></div></body>
 </html>`);
+    return;
+  }
+  if (name === "watch-errors.js") {
+    response.writeHead(200, { "content-type": TYPES[".js"] });
+    response.end('window.paintErrors = []; window.addEventListener("error", (event) => paintErrors.push(event.message));');
     return;
   }
   if (name !== "caney_mode.js" && name !== "caney_splash.css") {
@@ -67,8 +82,8 @@ try {
   running = await launch({ path: browser, profile: path.join(work, "profile") });
   const page = await running.newPage();
   let visit = 0;
-  async function load(own, looks = false) {
-    const address = `${origin}${prefix}?own=${own ?? ""}&looks=${looks ? 1 : ""}&visit=${++visit}`;
+  async function load(own, looks = "") {
+    const address = `${origin}${prefix}?own=${own ?? ""}&looks=${encodeURIComponent(looks)}&visit=${++visit}`;
     await page.navigate(address);
     const there = `location.href === ${JSON.stringify(address)} && document.readyState === 'complete'`;
     for (let i = 0; i < 100 && !(await page.run(there).catch(() => false)); i++) await sleep(100);
@@ -99,10 +114,10 @@ try {
     page.run(value === null ? `localStorage.removeItem('caney.${name}:${prefix}')` : `localStorage.setItem('caney.${name}:${prefix}', ${JSON.stringify(value)})`);
   const grounds = async () =>
     JSON.parse(await page.run("JSON.stringify([document.getElementById('caney-splash'), document.body].map((of) => getComputedStyle(of).backgroundColor))"));
-  function judge(what, seen, expected) {
-    const ok = seen.every((ground) => ground === expected);
+  function judge(what, seen, expected, errors = []) {
+    const ok = errors.length === 0 && seen.every((ground) => ground === expected);
     ok ? passed++ : failed++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${what}: ${seen.join(" and ")}`);
+    console.log(`${ok ? "ok  " : "FAIL"} ${what}: ${[...seen, ...errors].join(" and ")}`);
   }
   // What is kept as the look, and the listed one it is then drawn as: what is not listed is as nothing.
   const looks = [
@@ -117,7 +132,7 @@ try {
     for (const [kept, look] of looks) {
       await keep("mode", mode);
       await keep("look", kept);
-      await load(null, true);
+      await load(null, "valid");
       judge(`a page that lists its looks, ${mode ?? "no"} mode and ${kept ?? "no"} look kept`, await grounds(), LOOKS[look][mode === "light" || mode === "dark" ? mode : system]);
     }
   }
@@ -125,11 +140,18 @@ try {
   await keep("mode", null);
   await keep("look", "paper");
   for (const own of ["light", "dark"]) {
-    await load(own, true);
+    await load(own, "valid");
     judge(`a listed look on a page whose own mode is ${own}`, await grounds(), LOOKS.paper[own]);
   }
   await load(null);
   judge("a page that lists no looks, a look kept", await grounds(), GROUNDS[system]);
+
+  for (const list of LISTS.keys()) {
+    if (list === "valid") continue;
+    await load("light", list);
+    const errors = JSON.parse(await page.run("JSON.stringify(window.paintErrors)"));
+    judge(list, await grounds(), GROUNDS.light, errors);
+  }
 
   console.log(`\n${passed} ok, ${failed} failed`);
   await page.close();
