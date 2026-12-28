@@ -477,6 +477,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `package:caney/windows.dart` exports `WindowFullscreen`, as its page says; only `caney.dart` did.
+- With `Steering.arrows` a held OK that the app's own keys answered by opening a dialog pressed its button too.
 - Sign in: a password that was revealed is hidden again once the screen clears it (a refusal, another method, another step, starting again), so the next one is not typed in the clear.
 - `ShellReach.steering` changed from `pointer` to `arrows` while an `ItemTable` or a lazy list is shown in a `ShellFrame` no longer
   throws "Null check operator used on a null value".

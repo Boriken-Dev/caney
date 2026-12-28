@@ -1,5 +1,5 @@
-// What caney's shortcuts take of the keys: the presses whose repeats are theirs, and which handler has a key. caney's
-// own: no library exports it.
+// What caney keeps of the keys that are down: the presses whose repeats are a shortcut's, an OK left to the app, and
+// which handler has a key. caney's own: no library exports it.
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -23,6 +23,34 @@ void spendKey(PhysicalKeyboardKey key) {
     ..removeObserver(_back)
     ..addObserver(_back);
 }
+
+/// An OK left to the app or a terminal: its key-down, and what had the focus then.
+(KeyEvent, FocusNode)? _left;
+
+/// [down] is left to what has the focus, where it is a remote's or a pad's OK.
+void leaveOk(KeyEvent down) {
+  final key = down.logicalKey;
+  final node = FocusManager.instance.primaryFocus;
+  if (node == null ||
+      key != LogicalKeyboardKey.select &&
+          key != LogicalKeyboardKey.gameButtonA) {
+    return;
+  }
+  _left = (down, node);
+}
+
+/// Whether [event] is the rest of such a press and the focus has left since: what the press opened, or wherever it
+/// took the focus, hears none of it. Every early key handler is asked, so two may ask this of one event.
+bool isRestOfLeftOk(KeyEvent event) {
+  if (_left case (final down, final node)
+      when event.physicalKey == down.physicalKey && !identical(event, down)) {
+    if (event is! KeyRepeatEvent) _left = null;
+    return event is! KeyDownEvent && FocusManager.instance.primaryFocus != node;
+  }
+  return false;
+}
+
+void forgetLeftOk() => _left = null;
 
 /// [key] was not taken after all.
 void unspendKey(PhysicalKeyboardKey key) => _spent.remove(key);

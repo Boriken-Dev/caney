@@ -158,10 +158,20 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// The press of [key] has marked the focus, and it does nothing else.
   static void takeFirst(PhysicalKeyboardKey key) => _onlyMarks = key;
 
-  static KeyEventResult _marksOnly(KeyEvent event) =>
-      event.physicalKey == _onlyMarks
-      ? KeyEventResult.handled
-      : KeyEventResult.ignored;
+  // Also keeps what an OK opened from hearing the rest of it, where the app or a terminal had the press.
+  static KeyEventResult _marksOnly(KeyEvent event) {
+    final rest = isRestOfLeftOk(event);
+    if (event is KeyDownEvent) {
+      final node = FocusManager.instance.primaryFocus;
+      if ((fieldOf(node) != null || hasOwnKeys(node)) &&
+          (ArrowKeys.of(node!.context!)?.arrows ?? false)) {
+        leaveOk(event);
+      }
+    }
+    return rest || event.physicalKey == _onlyMarks
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
 
   static void _touched(PointerEvent event) {
     if (event is PointerDownEvent && isTouch(event.kind)) {

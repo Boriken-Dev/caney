@@ -43,6 +43,7 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
 - **A key is never taken from a text field, a terminal, or a focus of the app's own that handles keys** (its node has `onKeyEvent`, as that of a `Focus(onKeyEvent:)` has): their first key acts,
   after a touch and at the start too. caney's rows, links and plots are marked first, as a button is. The button of `ShortcutSettings` that records is a button at rest, and keeps its keys while
   it records.
+- Where such a focus has a remote's or a pad's OK and that press moves the focus, as by opening a dialog, the rest of it (its repeats and its up) is heard by nobody: a held OK presses nothing there.
 - The scope answers `DirectionalFocusIntent` itself, so an app's own action for it set above the scope is not asked. With a pointer it is, as anywhere.
 - Every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter of a keyboard, begins to
   type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is closed the field is as it was.

@@ -22,9 +22,6 @@ int _following = 0;
 /// The key whose press turned it, and does nothing else until it comes up.
 PhysicalKeyboardKey? _taken;
 
-/// An OK of a remote or a pad left to the app or a terminal, and what had the focus as it came down.
-(PhysicalKeyboardKey, FocusNode)? _left;
-
 /// The keys that only a remote has, of those Flutter names. No keyboard types one, so one is of a remote wherever it is
 /// pressed. Play, pause and the volume are on keyboards too.
 final _remoteOnly = <LogicalKeyboardKey>{
@@ -126,7 +123,7 @@ void unfollowSteering() {
   // The next scope begins as a pointer, without telling what is being taken away.
   turnedByTouch = false;
   _taken = null;
-  _left = null;
+  forgetLeftOk();
   if (!turnedToArrows.value) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (_following > 0) return;
@@ -152,13 +149,7 @@ KeyEventResult _key(KeyEvent event) {
     }
     _taken = null;
   }
-  if (_left case (final key, final node) when key == event.physicalKey) {
-    if (event is! KeyRepeatEvent) _left = null;
-    // What the press opened, or wherever it took the focus, hears none of the rest of it.
-    if (event is! KeyDownEvent && FocusManager.instance.primaryFocus != node) {
-      return KeyEventResult.handled;
-    }
-  }
+  if (isRestOfLeftOk(event)) return KeyEventResult.handled;
   if (event is! KeyDownEvent) return KeyEventResult.ignored;
   final key = event.logicalKey;
   final direction = switch (key) {
@@ -195,7 +186,7 @@ KeyEventResult _key(KeyEvent event) {
   final theirs = fieldOf(at) != null || ArrowKeysState.hasOwnKeys(at);
   if (theirs) {
     if (!remote) return KeyEventResult.ignored;
-    if (ok) _left = (event.physicalKey, at!);
+    leaveOk(event);
   }
   if (turnedToArrows.value) return KeyEventResult.ignored;
   if (direction != null && context != null && _bindsArrow(context, event)) {

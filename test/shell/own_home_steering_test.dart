@@ -87,6 +87,7 @@ Widget _app(
   Widget home, {
   TextDirection direction = TextDirection.ltr,
   double text = 1,
+  Steering steering = Steering.automatic,
 }) => MaterialApp(
   builder: (context, child) => Directionality(
     textDirection: direction,
@@ -94,7 +95,7 @@ Widget _app(
       data: MediaQuery.of(context)
           .copyWith(textScaler: TextScaler.linear(text)),
       child: ShellReachScope(
-        reach: const ShellReach(steering: Steering.automatic),
+        reach: ShellReach(steering: steering),
         child: Builder(
           builder: (context) {
             _steered = ShellReach.of(context).steering;
@@ -206,58 +207,65 @@ void main() {
     });
   }
 
-  testWidgets('the OK that opens a dialog presses nothing in it, however long '
-      'it is held, the first time and after', (tester) async {
-    _atTouch();
-    await tester.pumpWidget(_app(const _Home()));
-    await tester.pumpAndSettle();
-    for (final turn in ['first', 'second']) {
-      final home = _home(tester);
-      final before = home.pressed.length;
-      await tester.sendKeyDownEvent(_ok, platform: 'android');
-      await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+  for (final steering in [Steering.automatic, Steering.arrows]) {
+    testWidgets(
+      'the OK that opens a dialog presses nothing in it, however long '
+      'it is held, the first time and after (${steering.name})',
+      (tester) async {
+        _atTouch();
+        await tester.pumpWidget(_app(const _Home(), steering: steering));
+        await tester.pumpAndSettle();
+        for (final turn in ['first', 'second']) {
+          final home = _home(tester);
+          final before = home.pressed.length;
+          await tester.sendKeyDownEvent(_ok, platform: 'android');
+          await tester.pumpAndSettle();
+          for (var i = 0; i < 3; i++) {
+            await tester.sendKeyRepeatEvent(_ok, platform: 'android');
+            await tester.pumpAndSettle();
+          }
+          await tester.sendKeyUpEvent(_ok, platform: 'android');
+          await tester.pumpAndSettle();
+          expect(home.pressed.length, before, reason: turn);
+          expect(home.rest, isEmpty, reason: turn);
+          expect(find.byType(ShellDialog), findsOneWidget, reason: turn);
+          // The key after it is one of its own.
+          await _key(tester, _ok);
+          expect(home.pressed.skip(before), ['No'], reason: turn);
+        }
+      },
+    );
+
+    testWidgets(
+      'a dialog that opens on the held OK gets none of the rest of it '
+      '(${steering.name})',
+      (tester) async {
+        _atTouch();
+        await tester.pumpWidget(
+          _app(
+            _Home(
+              onKey: (event, open) {
+                if (event is KeyRepeatEvent) open();
+                return KeyEventResult.handled;
+              },
+            ),
+            steering: steering,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(_ok, platform: 'android');
+        await tester.pumpAndSettle();
         await tester.sendKeyRepeatEvent(_ok, platform: 'android');
         await tester.pumpAndSettle();
-      }
-      await tester.sendKeyUpEvent(_ok, platform: 'android');
-      await tester.pumpAndSettle();
-      expect(home.pressed.length, before, reason: turn);
-      expect(home.rest, isEmpty, reason: turn);
-      expect(find.byType(ShellDialog), findsOneWidget, reason: turn);
-      // The key after it is one of its own.
-      await _key(tester, _ok);
-      expect(home.pressed.skip(before), ['No'], reason: turn);
-    }
-  });
-
-  testWidgets(
-    'a dialog that opens on the held OK gets none of the rest of it',
-    (tester) async {
-      _atTouch();
-      await tester.pumpWidget(
-        _app(
-          _Home(
-            onKey: (event, open) {
-              if (event is KeyRepeatEvent) open();
-              return KeyEventResult.handled;
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.sendKeyDownEvent(_ok, platform: 'android');
-      await tester.pumpAndSettle();
-      await tester.sendKeyRepeatEvent(_ok, platform: 'android');
-      await tester.pumpAndSettle();
-      await tester.sendKeyRepeatEvent(_ok, platform: 'android');
-      await tester.sendKeyUpEvent(_ok, platform: 'android');
-      await tester.pumpAndSettle();
-      expect(_home(tester).opened, 1);
-      expect(_home(tester).pressed, isEmpty);
-      expect(_home(tester).rest, isEmpty);
-    },
-  );
+        await tester.sendKeyRepeatEvent(_ok, platform: 'android');
+        await tester.sendKeyUpEvent(_ok, platform: 'android');
+        await tester.pumpAndSettle();
+        expect(_home(tester).opened, 1);
+        expect(_home(tester).pressed, isEmpty);
+        expect(_home(tester).rest, isEmpty);
+      },
+    );
+  }
 
   testWidgets('a key that stays where it was pressed is heard whole', (
     tester,
