@@ -1212,6 +1212,46 @@ void main() {
       expect(show.log, ['minimize', 'show', 'hide']);
     });
 
+    for (final comes in [true, false]) {
+      testWidgets('minimised by the app as it is hidden while minimised, on a '
+          'system that ${comes ? 'brings it back first' : 'leaves it there'}', (
+        tester,
+      ) async {
+        appLife.reachable.value = true;
+        show
+          ..heard = false
+          ..unminimizesToHide = comes;
+        final main = keeper(startShown: true, minimizeHides: true)
+          ..minimize()
+          ..changed()
+          ..hide()
+          ..minimize()
+          // Something else of it, while it is still where it was.
+          ..changed();
+        show.log.clear();
+        minimized = false;
+        main.changed();
+        if (comes) {
+          // Back from there, and minimised as caney asked.
+          minimized = true;
+          main.changed();
+          expect([show.log, main.shown.value], [isEmpty, true]);
+          minimized = false;
+          main.changed();
+        }
+        // The person had it back: the next minimise is theirs.
+        minimized = true;
+        main.changed();
+        expect(
+          [show.log, main.shown.value],
+          [
+            ['hide'],
+            false,
+          ],
+        );
+      });
+    }
+
     testWidgets('one that only says it is minimised, behind another in a tab, '
         'is left', (tester) async {
       appLife.reachable.value = true;
@@ -1417,6 +1457,10 @@ final class _Show implements MainShow {
   /// Whether this stands for a system whose window's messages tell of the person's minimise; and, where they do not, whether
   /// a window that says it is minimised is so.
   bool heard = true, iconic = true;
+
+  /// Whether this stands for a system that brings a minimised window back before it hides it.
+  @override
+  bool unminimizesToHide = false;
 
   @override
   bool isMinimizedByPerson(int view) => !heard && iconic;

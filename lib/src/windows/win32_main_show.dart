@@ -154,5 +154,8 @@ final class Win32MainShow implements MainShow {
   bool isMinimizedByPerson(int view) => false;
 
   @override
+  bool get unminimizesToHide => false;
+
+  @override
   void dispose() => _release();
 }

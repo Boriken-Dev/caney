@@ -82,6 +82,10 @@ final class MainKeeper implements MainWindowHandle {
   // and whether that was taken for a minimise.
   bool _wasMinimized = false, _seenMinimized = false;
 
+  // Whether caney minimised it while it was still on its way back to be hidden: it is told as no longer minimised before
+  // it is told as minimised by that, and nobody has taken it.
+  bool _onItsWay = false;
+
   // Under way while the system's word that the window is minimised is an old one: of caney's own minimise, or of one from
   // before the window was shown again. The other one waits for a window manager's mark.
   Timer? _owed, _again;
@@ -169,7 +173,7 @@ final class MainKeeper implements MainWindowHandle {
   }
 
   void _back() {
-    _putAway = false;
+    _putAway = _onItsWay = false;
     _shown.value = true;
     _minimized = _saysMinimized = false;
     for (final work in _whenShown.toList()) {
@@ -181,6 +185,8 @@ final class MainKeeper implements MainWindowHandle {
   // What waits in [_whenShown] waits on: maximising would put the window on the screen.
   void _showMinimized() {
     _minimized = true;
+    _onItsWay = _show.unminimizesToHide && isMinimized();
+    if (_onItsWay) _wasMinimized = true;
     _owe();
     _show.show(view, minimized: true);
     _shown.value = true;
@@ -230,11 +236,12 @@ final class MainKeeper implements MainWindowHandle {
       _again?.cancel();
       _again = Timer(_markPatience, changed);
     }
+    if (minimized && !was) _onItsWay = false;
     if (!_shown.value) return;
     if (minimized) {
       _saysMinimized = true;
       if (became && !owed && !_minimized) minimizedByPerson();
-    } else if (_saysMinimized) {
+    } else if (_saysMinimized && !_onItsWay) {
       // The person has it back.
       _taken();
       _back();
@@ -263,6 +270,7 @@ final class MainKeeper implements MainWindowHandle {
     _byPerson = false;
     if (!_shown.value) return;
     _away = _putAway = true;
+    _onItsWay = false;
     if (appLife.reachable.value == true) {
       _show.hide(view);
       _shown.value = false;

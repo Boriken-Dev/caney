@@ -406,6 +406,24 @@ Future<void> _minimizes(
       ..show();
     await wait();
     say('hidden while minimised and shown at once, it comes', back(), seen());
+    main.minimizeHides = true;
+    main.minimize();
+    await wait();
+    main
+      ..hide()
+      ..minimize();
+    await wait(9000);
+    say(
+      'hidden while minimised and minimised at once by the app, it stays minimised',
+      minimised(),
+      seen(),
+    );
+    await show();
+    say('and shown', back(), seen());
+    await person();
+    say('and the person\'s next minimise hides it', gone(), seen());
+    await show();
+    main.minimizeHides = false;
   }
 
   main.closing = MainClosing.hides;

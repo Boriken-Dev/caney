@@ -22,6 +22,9 @@ abstract interface class MainShow {
   /// manager only puts behind another says that it is minimised too.
   bool isMinimizedByPerson(int view);
 
+  /// Whether [hide] of a minimised window brings it back from there first, and the system tells of that as of any other.
+  bool get unminimizesToHide;
+
   void dispose();
 }
 
@@ -49,6 +52,9 @@ final class NoMainShow implements MainShow {
 
   @override
   bool isMinimizedByPerson(int view) => false;
+
+  @override
+  bool get unminimizesToHide => false;
 
   @override
   void dispose() {}

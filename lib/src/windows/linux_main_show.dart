@@ -107,5 +107,8 @@ final class LinuxMainShow implements MainShow {
   }
 
   @override
+  bool get unminimizesToHide => false;
+
+  @override
   void dispose() {}
 }

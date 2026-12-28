@@ -583,3 +583,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   connect again to close them.
 - On macOS a main window hidden while it was minimised could come back while `MainWindowHandle.shown` stayed false: hidden again at once, shown and hidden, or shown or raised from the Dock and hidden at once. On a Mac
   that takes long to bring it back it is now taken off the screen after 3 seconds, unseen, and put away when macOS says that it is back.
+- On macOS, with `minimizeHides`, a window that the app hid while it was minimised and minimised again before it was back could hide at that minimise, or not hide at the person's next one.

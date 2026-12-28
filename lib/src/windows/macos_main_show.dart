@@ -52,6 +52,10 @@ final class MacMainShow implements MainShow {
   @override
   bool isMinimizedByPerson(int view) => true;
 
+  // Ordered out it would stay in the Dock.
+  @override
+  bool get unminimizesToHide => true;
+
   @override
   void dispose() => _channel.setMethodCallHandler(null);
 }

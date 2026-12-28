@@ -298,5 +298,8 @@ final class _Show implements MainShow {
   bool isMinimizedByPerson(int view) => false;
 
   @override
+  bool get unminimizesToHide => false;
+
+  @override
   Object? noSuchMethod(Invocation invocation) => null;
 }
