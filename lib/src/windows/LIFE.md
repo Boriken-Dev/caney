@@ -101,17 +101,19 @@ void main(List<String> args) => WindowsHost.run(
 ### A minimise by the person, with `minimizeHides`
 
 **Windows.** caney takes the command `SC_MINIMIZE` to the window, and a minimise that comes while Win and Down are held. One by `ShowWindow` with neither, as the app's own `minimize`,
-is let be. Microsoft documents that command for the title bar's button and the window's menu. None of this has been seen on a Windows desktop:
+is let be. As seen on Windows Server 2025 (x86-64), with real keys and the pointer; on Windows 11 nobody has pressed them yet:
 
 | What happens | The window |
 | --- | --- |
-| The title bar's minimise button | hides, by what is documented |
-| Minimise in the window's menu (Alt+Space, N) | hides, by what is documented |
-| The taskbar's button of the window in front | not seen |
-| Win+Down | not seen |
-| Win+D (show desktop), Win+M | not seen |
-| Win+Home, a shake of another window's title bar | not seen |
-| A lock, a change of screens | not seen |
+| The title bar's minimise button | hides |
+| Minimise in the window's menu (Alt+Space, N) | hides |
+| The taskbar's button of the window in front | hides |
+| Win+Down, held or tapped | hides; a maximised window is only made smaller, and hides at the second press |
+| Win+D (show desktop), Win+M | is minimised, and its button stays in the taskbar |
+| Win+Home with another window in front | is minimised |
+| A change of the screen's resolution while it is hidden | stays hidden, and comes back on the screen |
+| A shake of another window's title bar | not seen: that Windows did nothing with it |
+| A second display that is taken away | not seen |
 
 **macOS.** Nothing says who minimised a window, so every minimise that is not the app's own is taken for the person's.
 

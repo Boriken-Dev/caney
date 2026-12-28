@@ -324,8 +324,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it)**, `CANEY_DESKTOP_LIFE_START=minimize` with a main window made in Dart: the 18 points it has on macOS held; it leaves out the maximised window there, and does not look whether the window can be seen through. With real input (`=keys`; the machine's own pointer and keyboard): the title bar's yellow button, Cmd+M
   and Option+Cmd+M hid the window, each time it was tried; Cmd+H and Mission Control did not. F11 was pressed and nothing followed: whether it showed the desktop was not seen. The machine tells of a minimise up to 10 seconds after the window is in the
   Dock, and of a large window's up to 40, in a program of AppKit alone too: how long a window is seen in the Dock on a real Mac is not said by this. `orderOut` of a minimised window leaves it in the Dock, which is why it is brought out unseen first.
-- **Not run: the same on Windows.** `test/main_end_windows_test.dart` sends a window the messages, with a stand-in for Windows' own handling. `minimize.ps1` minimises the tray app in each way a person can, with real keys and the pointer, on a computer for tests, and says
-  what became of the window.
+- **Windows Server 2025, x86-64, a virtual machine**, a release build, `minimize.ps1` with real keys and the pointer: 19 cases held and none failed, as in `lib/src/windows/LIFE.md`. Every way that hides sends the window `SC_MINIMIZE`, Win+Down too; Win+D, Win+M, Win+Home, the app's own
+  `minimize` and another program's `ShowWindow` send none. Raised by the tray's icon or a second start it was in front, by a notice it was on the screen and not in front. The script did not find the taskbar's button by its name: clicked by hand, it hid the window. A shake of another window
+  did nothing there. `life.ps1` on the same machine: all seven starts passed. Not run: Windows 11, a second display, a lock while it is hidden.
 
 ## The tray
 
@@ -386,7 +387,11 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   Another window of the app takes over from it: `WM_ACTIVATE` tells the quick window so while Windows still names it the active one, and no more after the message, which is why it is judged a second time. Beside the stock runner's window
   the app has the same windows after a quick window as before the first. **That the runner's window then asks its `CloseGuard` was read in Flutter's engine and not seen**: on that desktop Windows has windows of its own in the app, also with no quick
   window, and the engine asks the last window of a process only.
-  That desktop has no keyboard to give, so **that the window takes it, goes as it loses it, goes on Escape and gives it back was not seen on Windows**; the rules are in `test/quick_window_test.dart`.
+  That desktop has no keyboard to give; the next line is of one that has.
+- **Windows Server 2025, x86-64, a virtual machine**, a release build, real keys and the pointer, Notepad in front: some 25 openings, each with the keyboard and none behind. What is typed goes into it, Escape and a second press give Notepad the keyboard back, and the keys held for 3 seconds open it once.
+  It goes on a click into Notepad, on the app's own window or its button in the taskbar, on Alt+Tab and on a lock. It opens with the app's main window closed, and over Chrome in full screen, which has the keyboard again after it.
+  A letter typed 0.03 seconds after the keys went to Notepad, each of six typed after 0.06 to 0.5 seconds into the quick window. Of letters typed soon after Escape some are in neither window: 5 of 5 after about 0.08 seconds, 1 of 7 after 0.03 to 0.5 seconds.
+  Beside the stock runner's window the first click on its X asks the `CloseGuard`, before any quick window and after one. Not tried: a window of an administrator's in front, a game with the screen to itself, two displays.
 - **Linux** (as above), `tray_linux.py --only anywhere`, 3 runs over Wayland and X11, none failed, 75 checks each. It opens with the focus, floating, 640 by 60, and drawn; what is typed goes into it, and it is empty the next time; it grows; Escape closes it, and the window before has
   the focus; it goes as another window gets it; it opens and closes with the app's main window hidden, and the app goes on. On X11 a second press of the keys closes it, and it stays closed.
   - Its place: sway puts it into the middle of the screen, over X11 too, whatever it asks for. On an X server with no window manager (Xwayland, 1000 by 700) it is in the middle and a fifth down, within a pixel, and grows downwards. Not tried: a window manager of X11, two displays, a
@@ -403,6 +408,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 ## The start at sign-in
 
 - **Windows 11, Arm64**: `test/login_start_windows_test.dart` and `anywhere.ps1`, in registry keys of their own that no sign-in reads. **No real entry was made, and nobody signed in**; what the Task Manager writes was written by the test.
+- **Windows Server 2025, x86-64, a virtual machine**: turned on, the app is in the Task Manager's list of start-up apps; turned off there, `status` and `turnOn` say `offByPerson`; turned on there again, a person signed out and in and the app ran, with `begun` true. Turned off, its entry is gone.
 - **Linux**: `test/login_start_test.dart`, in a folder of its own. No desktop read the entry.
 - **macOS 15.7.7** (as above): `off`, turned on `on`, turned off `off`, each read again. **Nobody signed in**, so neither the start nor what `begun` says of it was seen.
 
