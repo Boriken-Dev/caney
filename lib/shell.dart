@@ -9,6 +9,7 @@ export 'src/shell/dialog.dart'
     show ShellDialog, ShellDismissal, showShellDialog;
 export 'src/shell/edge_bar.dart';
 export 'src/shell/empty_state.dart';
+export 'src/shell/escape_leaves.dart';
 export 'src/shell/file_layout_store_io.dart'
     if (dart.library.js_interop) 'src/shell/file_layout_store_web.dart'
     show fileLayoutStore;

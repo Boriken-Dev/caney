@@ -38,7 +38,7 @@ final class _MenuBack with WidgetsBindingObserver {
   @override
   Future<bool> didPopRoute() async {
     for (final menu in openMenus.reversed) {
-      if (_inFront(menu.route)) {
+      if (inFront(menu.route)) {
         menu.close();
         return true;
       }
@@ -48,7 +48,7 @@ final class _MenuBack with WidgetsBindingObserver {
 }
 
 // Whether nothing covers [route], in its navigator or in one around that.
-bool _inFront(ModalRoute<Object?>? route) {
+bool inFront(ModalRoute<Object?>? route) {
   while (route != null) {
     if (!route.isCurrent) return false;
     final navigator = route.navigator;
