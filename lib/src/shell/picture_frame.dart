@@ -255,6 +255,13 @@ void _later(VoidCallback what) => WidgetsBinding.instance
   ..addPostFrameCallback((_) => what())
   ..ensureVisualUpdate();
 
+final _edits = {
+  LogicalKeyboardKey.backspace,
+  LogicalKeyboardKey.delete,
+  LogicalKeyboardKey.home,
+  LogicalKeyboardKey.end,
+};
+
 class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   // A node with a handler of its own: where steering is not known, the first OK on the picture acts.
   final _picture = FocusNode(
@@ -630,7 +637,24 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     return false;
   }
 
+  /// Whether a field has the focus and a use for the key, so that neither the app nor Back is asked: every key while it
+  /// composes text, else what types or edits, and left and right while it has any.
+  bool _fieldHas(KeyEvent event) {
+    final value = fieldOf(FocusManager.instance.primaryFocus)?.textEditingValue;
+    if (value == null) return false;
+    if (value.composing.isValid && !value.composing.isCollapsed) return true;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
+      return value.text.isNotEmpty;
+    }
+    final types = event.character != null || key.keyLabel.length == 1;
+    return _edits.contains(key) ||
+        types && !isOk(key) && key != LogicalKeyboardKey.escape;
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (_fieldHas(event)) return KeyEventResult.ignored;
     final key = event.logicalKey;
     final onKey = widget.onKey;
     if (onKey != null &&

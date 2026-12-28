@@ -1776,6 +1776,108 @@ void main() {
     });
   });
 
+  group('a text field', () {
+    testWidgets('has the keys that type and edit, before the app', (
+      tester,
+    ) async {
+      for (final reach in [const ShellReach(), _remote]) {
+        final heard = <LogicalKeyboardKey>[];
+        final words = TextEditingController();
+        addTearDown(words.dispose);
+        await _show(
+          tester,
+          _App(
+            lists: _channels(
+              walk: false,
+              builder: (context) =>
+                  TextField(autofocus: true, controller: words),
+            ),
+            onKey: (node, event) {
+              if (event is KeyDownEvent) heard.add(event.logicalKey);
+              return KeyEventResult.handled;
+            },
+          ),
+          reach: reach,
+        );
+        await _open(tester);
+        for (final typed in ['', 'abc']) {
+          words.value = TextEditingValue(
+            text: typed,
+            selection: TextSelection.collapsed(offset: typed.length),
+          );
+          heard.clear();
+          for (final key in [
+            LogicalKeyboardKey.arrowUp,
+            LogicalKeyboardKey.arrowDown,
+            LogicalKeyboardKey.enter,
+            LogicalKeyboardKey.select,
+            LogicalKeyboardKey.channelUp,
+            LogicalKeyboardKey.digit5,
+            LogicalKeyboardKey.space,
+            LogicalKeyboardKey.backspace,
+            LogicalKeyboardKey.delete,
+            LogicalKeyboardKey.home,
+            LogicalKeyboardKey.end,
+            LogicalKeyboardKey.arrowLeft,
+            LogicalKeyboardKey.arrowRight,
+          ]) {
+            await _key(tester, key);
+          }
+          expect(heard, [
+            LogicalKeyboardKey.arrowUp,
+            LogicalKeyboardKey.arrowDown,
+            LogicalKeyboardKey.enter,
+            LogicalKeyboardKey.select,
+            LogicalKeyboardKey.channelUp,
+            // An empty field has no use for these two.
+            if (typed.isEmpty) ...[
+              LogicalKeyboardKey.arrowLeft,
+              LogicalKeyboardKey.arrowRight,
+            ],
+          ], reason: '$typed ${reach.steering}');
+        }
+        await tester.pumpWidget(const SizedBox());
+        _layers.close();
+      }
+    });
+
+    testWidgets('has every key while it composes, Escape too', (tester) async {
+      final heard = <LogicalKeyboardKey>[];
+      await _show(
+        tester,
+        _App(
+          lists: _channels(
+            builder: (context) => const TextField(autofocus: true),
+          ),
+          onKey: _hears(heard),
+        ),
+      );
+      await _open(tester);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'ni',
+          selection: TextSelection.collapsed(offset: 2),
+          composing: TextRange(start: 0, end: 2),
+        ),
+      );
+      await tester.pump();
+      await _key(tester, LogicalKeyboardKey.enter);
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(_layers.openList, 'channels');
+      expect(heard, isEmpty);
+    });
+
+    testWidgets('in the controls keeps them', (tester) async {
+      await _show(
+        tester,
+        _App(bottom: const SizedBox(height: 60, child: TextField())),
+      );
+      await tester.tap(find.byType(TextField));
+      await _wait(tester, 30);
+      expect(_layers.controlsShown, isTrue);
+    });
+  });
+
   testWidgets('a screen reader can have the controls back', (tester) async {
     final handle = tester.ensureSemantics();
     _layers.hideControls();
