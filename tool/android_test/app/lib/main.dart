@@ -35,6 +35,13 @@ class _AppState extends State<App> {
   static const _channel = MethodChannel('lab');
 
   late final _settings = Settings(widget.open('settings'));
+  late final _appearance = Appearance(
+    looks: looks,
+    brand: brand,
+    words: words,
+    choice: _settings.appearance,
+    onChanged: _settings.keepAppearance,
+  );
   final _layout = ShellLayout(store: MemoryLayoutStore());
   final _frame = ShellFrameController();
   late final ShellRoutes _routes = ShellRoutes(home: (context) => _shell());
@@ -155,17 +162,29 @@ class _AppState extends State<App> {
       TasksPage(layout: _layout, routes: _routes),
     ),
     _section('fields', Icons.edit_outlined, const FieldsPage()),
-    _section('settings', Icons.settings_outlined, SettingsPage(_settings)),
+    _section(
+      'settings',
+      Icons.settings_outlined,
+      SettingsPage(_settings, _appearance),
+    ),
   ];
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
-    debugShowCheckedModeBanner: false,
-    theme: lookOf(Brightness.light),
-    routerConfig: _routes.config,
-    builder: (context, child) => ShellReachScope(
-      reach: _television ? const ShellReach.television() : const ShellReach(),
-      child: child!,
+  Widget build(BuildContext context) => AppearanceBuilder(
+    appearance: _appearance,
+    builder: (context, look) => MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      theme: look.theme,
+      darkTheme: look.darkTheme,
+      themeMode: look.themeMode,
+      locale: look.locale,
+      supportedLocales: look.supportedLocales,
+      localizationsDelegates: look.localizationsDelegates,
+      routerConfig: _routes.config,
+      builder: (context, child) => ShellReachScope(
+        reach: _television ? const ShellReach.television() : const ShellReach(),
+        child: look.builder(context, child),
+      ),
     ),
   );
 
