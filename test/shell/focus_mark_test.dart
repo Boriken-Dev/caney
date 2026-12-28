@@ -893,7 +893,8 @@ void main() {
         ),
       ),
     );
-    await _key(tester, LogicalKeyboardKey.tab);
+    // Marks and moves nothing: in a browser Tab would leave the one thing there is.
+    await _key(tester, LogicalKeyboardKey.end);
     expect(_around(tester, find.text('in')), isTrue);
     touch.value = true;
     await tester.pumpAndSettle();
