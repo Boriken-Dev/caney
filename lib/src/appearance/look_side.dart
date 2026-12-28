@@ -13,15 +13,24 @@ typedef LookScenePainter = void Function(
 );
 
 /// What a side of a look changes while the system asks for high contrast. What is null is: caney's high contrast
-/// colours at the side's sizes, the side's own extensions, and no scene.
+/// colours at the side's sizes, the side's own extensions, no scene, and the look's `componentThemes`.
 @immutable
 final class LookContrast {
-  const LookContrast({this.tokens, this.shell, this.extensions, this.scene});
+  const LookContrast({
+    this.tokens,
+    this.shell,
+    this.extensions,
+    this.scene,
+    this.componentThemes,
+  });
 
   final LookTokens? tokens;
   final ShellLook? shell;
   final List<ThemeExtension<dynamic>>? extensions;
   final LookScenePainter? scene;
+
+  /// `AppLook.componentThemes` in high contrast: true for an app with themes of its own that wants caney's there.
+  final bool? componentThemes;
 }
 
 /// One side of a look, its light one or its dark one.

@@ -183,6 +183,72 @@ void main() {
       }
       expect(BasicLooks.neutral.componentThemes, isTrue);
     });
+
+    test('may have caney\'s in high contrast, and one with them may have none '
+        'there, as each side says, with a brand and read from JSON too', () {
+      /// The component themes that a theme has of its own.
+      Set<String> of(ThemeData theme) {
+        final found = _components(theme);
+        return {
+          for (final name in plain.keys)
+            if (found[name] != plain[name]) name,
+        };
+      }
+
+      AppLook look(bool themes, {bool? light, bool? dark}) => AppLook(
+        id: 'own',
+        label: 'Own',
+        componentThemes: themes,
+        light: BasicLooks.paper.light.copyWith(
+          highContrast: LookContrast(componentThemes: light),
+        ),
+        dark: BasicLooks.paper.dark.copyWith(
+          highContrast: LookContrast(componentThemes: dark),
+        ),
+      );
+      final all = of(_own().theme(Brightness.light, highContrast: true));
+      expect(all, containsAll(['dialog', 'filledButton', 'switch']));
+
+      for (final (mine, light, dark) in [
+        (look(false, light: true), true, false),
+        (look(false, dark: true), false, true),
+        (look(true, light: false), false, true),
+        (look(false), false, false),
+        (look(true), true, true),
+      ]) {
+        const brand = AppBrand(name: 'x', accent: '#004D40');
+        for (final each in [
+          mine,
+          mine.branded(brand),
+          AppLook.fromJson('{"light": {}, "dark": {}}', base: mine),
+        ]) {
+          for (final (side, themes) in [
+            (Brightness.light, light),
+            (Brightness.dark, dark),
+          ]) {
+            expect(
+              of(each.theme(side, highContrast: true)),
+              themes ? all : isEmpty,
+              reason: '${mine.componentThemes} $side $themes',
+            );
+            // Outside high contrast it is as the look says.
+            expect(
+              of(each.theme(side)),
+              mine.componentThemes ? all : isEmpty,
+              reason: '${mine.componentThemes} $side',
+            );
+          }
+        }
+      }
+      const off = LookContrast(componentThemes: true);
+      expect(
+        BasicLooks.paper.light
+            .copyWith(highContrast: off)
+            .copyWith(strict: true)
+            .highContrast,
+        same(off),
+      );
+    });
   });
 
   group('a selected row', () {

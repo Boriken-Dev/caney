@@ -101,7 +101,8 @@ class AppLook {
   final bool brandable;
 
   /// Whether [theme] sets the themes of Flutter's widgets. False for an app that has its own: the theme then has the
-  /// colour scheme, the text, the sizes' density and the extensions, and what [refine] adds.
+  /// colour scheme, the text, the sizes' density and the extensions, and what [refine] adds. A side's
+  /// [LookContrast.componentThemes] says it for high contrast.
   final bool componentThemes;
 
   final _themes = <(Brightness, bool), ThemeData>{};
@@ -115,11 +116,14 @@ class AppLook {
 
   ThemeData _theme(Brightness brightness, bool highContrast) {
     final drawn = highContrast ? _inContrast(brightness) : side(brightness);
+    final inContrast = highContrast
+        ? side(brightness).highContrast?.componentThemes
+        : null;
     var theme = lookTheme(
       drawn,
       brightness,
       strict: highContrast || drawn.strict,
-      componentThemes: componentThemes,
+      componentThemes: inContrast ?? componentThemes,
     );
     theme =
         refine?.call(theme, brightness, highContrast: highContrast) ?? theme;
