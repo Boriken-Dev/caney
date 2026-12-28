@@ -75,11 +75,20 @@ public final class CaneyQuickWindow {
     window.setFrame(window.frameRect(forContentRect: content), display: true)
   }
 
-  public func close(_ window: NSWindow, giveBack: Bool) {
+  /// [done] is called once the app is no longer the one in front, where it gave that back: within half a second. A quick window that is
+  /// opened next then sees the program it has to give back to, and the keyboard does not leave it late.
+  public func close(_ window: NSWindow, giveBack: Bool, done: @escaping () -> Void) {
     let before = self.before
     self.before = nil
     if opened === window { opened = nil }
     first.hide(window)
-    if giveBack, let before = before, !before.isTerminated { before.activate(options: []) }
+    guard giveBack, let before = before, !before.isTerminated else { return done() }
+    before.activate(options: [])
+    left(times: 25, done)
+  }
+
+  private func left(times: Int, _ done: @escaping () -> Void) {
+    if !NSApp.isActive || times == 0 { return done() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { self.left(times: times - 1, done) }
   }
 }

@@ -160,7 +160,7 @@ func registerAnywhereKeys(_ messenger: FlutterBinaryMessenger) {
 }
 
 /// The `caney/quick` channel over [CaneyQuickWindow]: `prepare`, `open` (which answers whether the window has the keyboard) and `resize` with a
-/// `width` and a `height`, and `close` with `giveBack`; each with a `window`, the address of an NSWindow. It calls `lost` as the open one loses the
+/// `width` and a `height`, and `close` with `giveBack` (which answers once the app is no longer in front); each with a `window`, the address of an NSWindow. It calls `lost` as the open one loses the
 /// keyboard.
 func registerQuickWindow(_ messenger: FlutterBinaryMessenger) {
   let channel = FlutterMethodChannel(name: "caney/quick", binaryMessenger: messenger)
@@ -182,8 +182,7 @@ func registerQuickWindow(_ messenger: FlutterBinaryMessenger) {
       quick.resize(window, size: size)
       result(nil)
     case "close":
-      quick.close(window, giveBack: arguments["giveBack"] as? Bool ?? false)
-      result(nil)
+      quick.close(window, giveBack: arguments["giveBack"] as? Bool ?? false) { result(nil) }
     default:
       result(FlutterMethodNotImplemented)
     }

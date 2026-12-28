@@ -585,3 +585,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that takes long to bring it back it is now taken off the screen after 3 seconds, unseen, and put away when macOS says that it is back.
 - On macOS, with `minimizeHides`, a window that the app hid while it was minimised and minimised again before it was back could hide at that minimise, or not hide at the person's next one.
 - On macOS a tray icon's menu could open a second time after two clicks that came before it, stay on the icon after an answer that came while it was open, or open for an icon that was taken away. An icon that is taken away closes its menu.
+- On macOS `QuickWindow.close` answered before the program before had the keyboard: a quick window opened right after it gave the keyboard back to nothing.

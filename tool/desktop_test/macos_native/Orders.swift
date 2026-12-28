@@ -1,5 +1,5 @@
-// The rare orders of caney's main window and icon in the menu bar (macos/caney/Sources/caney/Caney{MainWindow,Tray}.swift),
-// made to happen by calling them as the plug-in does, with nothing of Flutter's. It opens windows and the icon's menu.
+// The rare orders of caney's main window, icon in the menu bar and quick window (macos/caney/Sources/caney/Caney{MainWindow,Tray,QuickWindow}.swift),
+// made to happen by calling them as the plug-in does, with nothing of Flutter's. It opens windows and the icon's menu, and puts Finder in front.
 import AppKit
 
 // The app's events, for [seconds] or until [done].
@@ -242,7 +242,46 @@ private func checkTray() {
   tray.remove()
 }
 
+private func checkQuickWindow() {
+  guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
+    return check("Finder runs, to be the program in front", false)
+  }
+  var lost = 0
+  let quick = CaneyQuickWindow(lost: { lost += 1 })
+  let size = NSSize(width: 360, height: 80)
+  let windows = [plainWindow(), plainWindow()]
+  for it in windows {
+    quick.prepare(it)
+    // As Flutter does at a window's first frame.
+    it.orderFront(nil)
+    turn(0.5)
+  }
+  let (first, second) = (windows[0], windows[1])
+
+  finder.activate(options: [])
+  let behind = turn(5) { !app.isActive }
+  var had: Bool?
+  quick.open(first, size: size) { had = $0 }
+  turn(2) { had != nil }
+  check("a quick window opened from behind Finder has the keyboard", behind && had == true, "behind: \(behind), had: \(String(describing: had))")
+
+  var next: Bool?
+  quick.close(first, giveBack: true) { quick.open(second, size: size) { next = $0 } }
+  turn(3)
+  check(
+    "one opened from it has the keyboard, and keeps it", next == true && second.isKeyWindow && lost == 0,
+    "had: \(String(describing: next)), key: \(second.isKeyWindow), lost: \(lost)")
+  quick.close(second, giveBack: true) {}
+  turn(3) { !app.isActive }
+  let front = NSWorkspace.shared.frontmostApplication
+  check(
+    "... and closed, Finder is in front again", !app.isActive && front?.bundleIdentifier == "com.apple.finder",
+    "the app active: \(app.isActive), in front: \(front?.bundleIdentifier ?? "nothing")")
+  windows.forEach { $0.close() }
+}
+
 func checkOrders() {
   checkMainWindow()
   checkTray()
+  checkQuickWindow()
 }
