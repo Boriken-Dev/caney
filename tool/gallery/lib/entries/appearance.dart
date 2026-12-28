@@ -26,7 +26,7 @@ const appearanceEntries = [
   GalleryEntry(
     'scene',
     'A scene behind a place',
-    widgets: {'LookScene'},
+    widgets: {'LookScene', 'LookScenes'},
     builder: scene,
     size: Size(480, 240),
   ),
@@ -127,11 +127,25 @@ void _wave(Canvas canvas, Size size, String place, LookTokens tokens) {
 
 Widget scene(BuildContext context) => LookSideOf(
   look: _waves,
-  child: const Card(
-    child: LookScene(
-      place: 'home',
-      child: SizedBox(height: 140, child: Center(child: Text('Home'))),
-    ),
+  child: const Column(
+    children: [
+      Card(
+        child: LookScene(
+          place: 'home',
+          child: SizedBox(height: 80, child: Center(child: Text('Home'))),
+        ),
+      ),
+      // Nothing is drawn behind a place while this says so.
+      LookScenes(
+        enabled: false,
+        child: Card(
+          child: LookScene(
+            place: 'home',
+            child: SizedBox(height: 80, child: Center(child: Text('Player'))),
+          ),
+        ),
+      ),
+    ],
   ),
 );
 //<
