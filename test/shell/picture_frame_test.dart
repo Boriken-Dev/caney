@@ -1448,30 +1448,32 @@ void main() {
       tester,
     ) async {
       final theme = BasicLooks.neutral.theme(Brightness.light);
+      final dark = BasicLooks.neutral.theme(Brightness.dark);
       final app = _App(ground: (context) => const SizedBox.expand());
-      Rect under(Color color) => tester.getRect(
-        find
-            .ancestor(
-              of: find.text('Play'),
-              matching: find.byWidgetPredicate(
-                (widget) => widget is Material && widget.color == color,
-              ),
-            )
-            .first,
-      );
+      // The words read on it whatever the picture's colours: it is the ground of the theme they are drawn in.
+      void expectGround(ThemeData of) {
+        final color = of.extension<LookTokens>()!.raised;
+        expect(
+          tester.getRect(
+            find
+                .ancestor(
+                  of: find.text('Play'),
+                  matching: find.byWidgetPredicate(
+                    (widget) => widget is Material && widget.color == color,
+                  ),
+                )
+                .first,
+          ),
+          const Rect.fromLTRB(0, 532, 800, 600),
+        );
+      }
+
       await _show(tester, app, media: inset, theme: theme);
-      // The scrim over a picture, which words in any colour are read on.
-      expect(
-        under(theme.extension<LookTokens>()!.scrim),
-        const Rect.fromLTRB(0, 532, 800, 600),
-      );
+      expectGround(dark);
       app.picture = null;
       app.change();
       await _wait(tester);
-      expect(
-        under(theme.extension<LookTokens>()!.raised),
-        const Rect.fromLTRB(0, 532, 800, 600),
-      );
+      expectGround(theme);
     });
 
     testWidgets('covered follows the bars the app gives and takes', (

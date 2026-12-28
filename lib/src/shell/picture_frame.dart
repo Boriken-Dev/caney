@@ -768,21 +768,16 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
                 child: Focus(
                   focusNode: node,
                   includeSemantics: false,
-                  // The bar's ground, to the edges: its words are read over a picture of any colour.
+                  // The bar's ground, to the edges, as a list's: its words are read over a picture of any colour.
                   child: Builder(
-                    builder: (context) {
-                      final look = LookTokens.of(context);
-                      return Material(
-                        color: widget.picture != null
-                            ? look.scrim
-                            : look.raised,
-                        child: SingleChildScrollView(
-                          primary: false,
-                          reverse: !top,
-                          child: SafeArea(top: top, bottom: !top, child: bar),
-                        ),
-                      );
-                    },
+                    builder: (context) => Material(
+                      color: LookTokens.of(context).raised,
+                      child: SingleChildScrollView(
+                        primary: false,
+                        reverse: !top,
+                        child: SafeArea(top: top, bottom: !top, child: bar),
+                      ),
+                    ),
                   ),
                 ),
               ),
