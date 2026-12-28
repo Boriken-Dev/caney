@@ -27,7 +27,8 @@ The part costs what Flutter's own `SelectionArea` costs, for each text on the sc
   `PointerLockArea`. A `TerminalScreenView` has a selection of its own.
 - **Out of sight** is neither selected nor copied: what is offstage, on a page under another, in a child of an `IndexedStack` that is not shown, hidden by `Visibility`, at no opacity, and the
   entries of a menu that is open.
-- **With `Steering.arrows`** nothing is selectable ([ARROWS.md](ARROWS.md)). With `Steering.automatic` text stays selectable while arrows are in force.
+- **With `Steering.arrows`** a new part begins without selection ([ARROWS.md](ARROWS.md)). An existing area stays when steering changes, and with `Steering.automatic` it is always there.
+  A table that began with arrows loses its rows' state the first time it turns to pointer.
 
 ## The hand
 

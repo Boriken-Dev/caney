@@ -465,6 +465,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Sign in: a password that was revealed is hidden again once the screen clears it (a refusal, another method, another step, starting again), so the next one is not typed in the clear.
+- `ShellReach.steering` changed from `pointer` to `arrows` while an `ItemTable` or a lazy list is shown in a `ShellFrame` no longer
+  throws "Null check operator used on a null value".
 - On Windows, `AppWindows.attended` follows the foreground process even when Flutter reports `resumed` after a refused raise. `NotifyWhenAway` can show while another program has the keyboard and withdraws the notice when the app gets it back.
 - `QuickWindow` retries a field's autofocus after layout when a view-focus event leaves the route scope holding focus. A kept window can restore its last focus, and a focus choice made by the contents takes precedence.
 - In a browser with semantics on (a screen reader), a press on the sign-in screen's show-password button could throw in Flutter's web engine ("Null check operator used on a null value") and leave the

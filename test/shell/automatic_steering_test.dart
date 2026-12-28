@@ -93,6 +93,37 @@ Future<TestGesture> _mouse(WidgetTester tester, Offset at) async {
 }
 
 void main() {
+  testWidgets(
+    'a frame with a lazy list turns from pointer to arrows as the app '
+    'says',
+    (tester) async {
+      Widget app(Steering steering) => _app(
+        ShellFrame(
+          layout: ShellLayout(),
+          sections: [
+            AppSection(
+              id: 'runs',
+              label: 'Runs',
+              icon: Icons.play_arrow,
+              main: (context) => ListView.builder(
+                itemCount: 100,
+                itemBuilder: (context, i) => Text('Run $i'),
+              ),
+            ),
+          ],
+        ),
+        reach: ShellReach(steering: steering),
+      );
+      await tester.pumpWidget(app(Steering.pointer));
+      await tester.pumpAndSettle();
+      final row = tester.element(find.text('Run 1'));
+      await tester.pumpWidget(app(Steering.arrows));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.element(find.text('Run 1')), same(row));
+    },
+  );
+
   testWidgets('a page keeps the arrows it binds with CallbackShortcuts', (
     tester,
   ) async {

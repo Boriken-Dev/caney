@@ -9,6 +9,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
 
+Future<void> _changeSteering(WidgetTester tester, Steering steering) =>
+    tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => ShellReachScope(
+          reach: ShellReach(steering: steering),
+          child: child!,
+        ),
+        home: const _Page(count: 100),
+      ),
+    );
+
 /// Rows of many heights: every third is unfolded, and some have a cell of several lines.
 class _Page extends StatefulWidget {
   const _Page({required this.count, this.selects = false});
@@ -113,6 +124,24 @@ Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
 }
 
 void main() {
+  testWidgets(
+    'turning from pointer to arrows keeps the lazy table and its rows',
+    (tester) async {
+      await _changeSteering(tester, Steering.pointer);
+      await tester.pumpAndSettle();
+      _position(tester).jumpTo(1600);
+      await tester.pumpAndSettle();
+      final seen = _seen(tester);
+      expect(seen, isNotEmpty);
+      final row = tester.element(find.text('Run ${seen.keys.first}'));
+      await _changeSteering(tester, Steering.arrows);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.element(find.text('Run ${seen.keys.first}')), same(row));
+      expect(_seen(tester).keys, contains(seen.keys.first));
+    },
+  );
+
   for (final (what, width, scale, direction) in [
     ('in columns', 900.0, 1.0, TextDirection.ltr),
     // Hundreds of frames each, which take minutes in a browser.

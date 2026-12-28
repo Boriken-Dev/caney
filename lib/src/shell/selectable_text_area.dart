@@ -56,6 +56,7 @@ class PartText extends StatefulWidget {
 class _PartTextState extends State<PartText> {
   // Keeps the child's state where a region comes or goes around it.
   final _child = GlobalKey(debugLabel: 'text part');
+  bool _had = false;
 
   @override
   Widget build(BuildContext context) {
@@ -73,8 +74,8 @@ class _PartTextState extends State<PartText> {
       );
     }
     if (above != null && !(above && widget.apart)) return child;
-    // Where a pointer and a remote take turns the area stays: taking it away would take what is in it down.
-    if (byArrows(context) && !steeringTurns(context)) return child;
+    // Lazy rows can still hold the area's selection registrar when steering changes.
+    if (byArrows(context) && !_had && !steeringTurns(context)) return child;
     // Inside an area of the app's own, or one it turned off.
     if (above == null) {
       final around = context
@@ -94,6 +95,7 @@ class _PartTextState extends State<PartText> {
             null) {
       return child;
     }
+    _had = true;
     return _Said(selectable: true, child: _Area(child: child));
   }
 }
