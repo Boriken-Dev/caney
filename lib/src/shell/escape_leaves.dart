@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../windows/window_fullscreen.dart';
+import '../../windows.dart' show WindowFullscreen;
 import 'edges.dart' show fieldOf;
 import 'open_menus.dart' show inFront;
 
