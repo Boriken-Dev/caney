@@ -71,7 +71,9 @@ public final class CaneyTray: NSObject, NSMenuDelegate {
       menu.delegate = self
       // With a menu of its own the item opens it where it belongs; without one again a click comes here.
       item.menu = menu
-      item.button?.performClick(nil)
+      // The menu holds the turn of the run loop it is opened in until it closes. This one is Flutter's own, in which nothing of
+      // the app would go on; nor is it a block of the main queue, which would keep that waiting.
+      RunLoop.main.perform(inModes: [.common]) { item.button?.performClick(nil) }
     }
   }
 
