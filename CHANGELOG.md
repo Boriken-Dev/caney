@@ -72,7 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   do not fit, keeps Flutter's own highlight.
 - One rule says in every piece when the focus is marked: not after a touch, not a focus that a press or a hover brought until a key moves or finds it, and never by a modifier alone. The
   focus rings of an `AppLook`'s theme follow it, so a theme's `side` resolved as focused is null while no key is in use. An app's widget test on Android sends a key before it expects a ring.
-- With `Steering.arrows` a first OK or arrow to a focus nobody sees only marks it: it presses nothing and moves nothing.
+- With `Steering.arrows` a first OK or arrow to a focus nobody sees only marks it: it presses nothing and moves nothing. An app's test that drives a remote sends that key first, or sets
+  `FocusManager.highlightStrategy` to `alwaysTraditional`.
 - caney's menus have the colour and edge of its dialogs (`LookTokens.raised` and `border`), with or without component themes, whatever the app's `menuTheme` says of those two.
 - With `Steering.arrows` the arrows leave a part of `ShellFrame` and of `ListDetail` at its edge, and come back to where it was left; the first one comes to the section's chosen row. Dividers take no focus.
 - A `ListDetail` whose detail closes beside the list gives the focus to the list, and a table or a tree keeps it when the row whose control was pressed is removed.
