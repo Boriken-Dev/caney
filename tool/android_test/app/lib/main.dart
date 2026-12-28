@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'look.dart';
 import 'parts.dart';
 import 'picture.dart';
+import 'remote.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'tasks.dart';
@@ -16,10 +17,12 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final FutureOr<OpenStore> stores = openStores();
   final open = stores is Future<OpenStore> ? await stores : stores;
+  logKeys();
   WindowsHost.run(App(open: open));
 }
 
-/// Built with `--dart-define=TELEVISION=true`: arrows and OK alone, as on a television.
+/// Built with `--dart-define=TELEVISION=true`: arrows and OK alone, as on a television. The command `reach:` changes
+/// the steering of a running app.
 const _television = bool.fromEnvironment('TELEVISION');
 
 class App extends StatefulWidget {
@@ -41,6 +44,9 @@ class _AppState extends State<App> {
     words: words,
     choice: _settings.appearance,
     onChanged: _settings.keepAppearance,
+  );
+  final _reach = ValueNotifier(
+    _television ? const ShellReach.television() : const ShellReach(),
   );
   final _layout = ShellLayout(store: MemoryLayoutStore());
   final _frame = ShellFrameController();
@@ -67,6 +73,26 @@ class _AppState extends State<App> {
     final context = _inside!;
     debugPrint('lab command: $command');
     switch (name) {
+      case 'reach':
+        _reach.value = switch (value) {
+          'television' => const ShellReach.television(),
+          'desk' => const ShellReach(),
+          _ => _reach.value.copyWith(steering: Steering.values.byName(value)),
+        };
+      case 'remote':
+        remoteHome(context);
+      case 'escape':
+        escapePage(context);
+      case 'notice':
+        remoteNotices.show('Notice $value', replace: value != 'first');
+      case 'short':
+        shortRows(context);
+      case 'rows':
+        logRows(context);
+      case 'tray':
+        unawaited(tray());
+      case 'login':
+        unawaited(login());
       case 'composition':
         lab.use(Composition.values.byName(value));
       case 'second':
@@ -181,9 +207,10 @@ class _AppState extends State<App> {
       supportedLocales: look.supportedLocales,
       localizationsDelegates: look.localizationsDelegates,
       routerConfig: _routes.config,
-      builder: (context, child) => ShellReachScope(
-        reach: _television ? const ShellReach.television() : const ShellReach(),
-        child: look.builder(context, child),
+      builder: (context, child) => ValueListenableBuilder(
+        valueListenable: _reach,
+        builder: (context, reach, _) =>
+            ShellReachScope(reach: reach, child: look.builder(context, child)),
       ),
     ),
   );

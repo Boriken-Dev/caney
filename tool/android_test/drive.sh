@@ -10,11 +10,17 @@
 #   tap:X,Y          a press at those pixels
 #   swipe:X1,Y1,X2,Y2,MS   a drag, or a long press where both points are one
 #   key:CODE         a key event (BACK, HOME, APP_SWITCH, ...)
+#   hold:KEY,S       KEY (select, channelup, channeldown, escape, back) held for S seconds on a remote of its own, made with
+#                    Android's `hid` and gone after: Android repeats a held key itself, which `input` does not.
 #   text:WORDS       typed into the field that has the focus (%s for a space)
 #   sleep:S          wait
 #   log              print what the app logged since the last `log`
 set -u
 package=dev.boriken.caneycheck
+# Of `hold`'s remote: a consumer control (report 1, one usage in 16 bits) and a keyboard (report 2, one key).
+remote_descriptor=5,12,9,1,161,1,133,1,21,0,38,255,3,25,0,42,255,3,117,16,149,1,129,0,192
+remote_descriptor=$remote_descriptor,5,1,9,6,161,1,133,2,5,7,25,0,41,101,21,0,37,101,117,8,149,1,129,0,192
+hid() { printf '{"id":1,"command":"%s",%s}\n' "$1" "$2"; }
 out=${1:?drive.sh OUT STEP...}
 shift
 : "${DEVICE:?set DEVICE to the adb serial of the device to drive}"
@@ -53,6 +59,27 @@ for step in "$@"; do
       ;;
     key:*)
       adb shell input keyevent "$value"
+      sleep 1.5
+      ;;
+    hold:*)
+      IFS=, read -r name seconds <<<"$value"
+      up=1,0,0
+      case $name in
+        select) down=1,65,0 ;;
+        channelup) down=1,156,0 ;;
+        channeldown) down=1,157,0 ;;
+        back) down=1,36,2 ;;
+        escape) down=2,41 up=2,0 ;;
+        *) echo "no key $name" >&2; exit 2 ;;
+      esac
+      {
+        hid register '"name":"caney check remote","vid":4660,"pid":22136,"bus":"usb","descriptor":['$remote_descriptor']'
+        hid delay '"duration":1500'
+        hid report "\"report\":[$down]"
+        hid delay "\"duration\":$((seconds * 1000))"
+        hid report "\"report\":[$up]"
+        hid delay '"duration":500'
+      } | adb shell hid - || exit
       sleep 1.5
       ;;
     text:*)

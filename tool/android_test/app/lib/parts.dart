@@ -44,6 +44,24 @@ Future<void> person() async {
   await report('person cancel', events.cancel);
 }
 
+/// An icon in the tray and the start at sign-in, which this system may not have.
+Future<void> tray() => report('tray', () async {
+  final tray = await AppTray.show(
+    look: TrayLook(tooltip: 'Caney check', paint: (canvas, size, bar) {}),
+    menu: () => const [],
+  );
+  final state = tray.state.value;
+  await tray.remove();
+  return state;
+});
+
+Future<void> login() async {
+  final login = LoginStart(app: 'dev.boriken.caneycheck', name: 'Caney check');
+  await report('login state', login.state);
+  await report('login set', () => login.set(true));
+  await report('login set off', () => login.set(false));
+}
+
 Future<void> pick(BuildContext context) =>
     report('pickFiles', () => pickFiles(context));
 
