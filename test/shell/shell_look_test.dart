@@ -1,6 +1,7 @@
 // ShellLook and ShellWords: the theme's own values, the derivation from LookTokens, lerp and equality, the words a scope replaces,
 // and the rule that the shell imports only Flutter, material_ui and caney's own look and windows libraries (with what
-// selecting and copying text takes), and what keeps a browser's menu away from the app's.
+// selecting and copying text takes, and the other side of the look, which `PictureFrame` draws over a picture), and what
+// keeps a browser's menu away from the app's.
 import 'dart:io';
 
 import 'package:caney/look.dart';
@@ -175,36 +176,33 @@ void main() {
     });
   });
 
-  test(
-    'the shell imports only Flutter, material_ui and caney\'s look and windows',
-    () {
-      final allowed = RegExp(
-        r"^import '(dart:[a-z_]+|package:(flutter|material_ui|cupertino_ui|caney)/[^']*|[^:']+)'",
-      );
-      for (final file in Directory('lib/src/shell').listSync(recursive: true)) {
-        if (file is! File || !file.path.endsWith('.dart')) continue;
-        for (final line in file.readAsLinesSync()) {
-          if (!line.startsWith('import ')) continue;
-          expect(allowed.hasMatch(line), isTrue, reason: '${file.path}: $line');
-          if (line.contains("'package:caney/")) {
-            expect(
-              RegExp(r'package:caney/(look|windows)\.dart').hasMatch(line),
-              isTrue,
-              reason: '${file.path}: $line',
-            );
-          }
-          if (line.contains("'../")) {
-            expect(
-              RegExp(
-                r"'\.\./(\.\./(look|windows)|look/contrast|web/browser_menu|files/calls|text_marks)\.dart'",
-              ).hasMatch(line),
-              isTrue,
-              reason: '${file.path}: $line',
-            );
-          }
+  test('the shell imports only Flutter, material_ui and caney\'s look and windows, '
+      'and for a picture\'s frame the look\'s other side and what catches a pointer', () {
+    final allowed = RegExp(
+      r"^import '(dart:[a-z_]+|package:(flutter|material_ui|cupertino_ui|caney)/[^']*|[^:']+)'",
+    );
+    for (final file in Directory('lib/src/shell').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      for (final line in file.readAsLinesSync()) {
+        if (!line.startsWith('import ')) continue;
+        expect(allowed.hasMatch(line), isTrue, reason: '${file.path}: $line');
+        if (line.contains("'package:caney/")) {
+          expect(
+            RegExp(r'package:caney/(look|windows)\.dart').hasMatch(line),
+            isTrue,
+            reason: '${file.path}: $line',
+          );
+        }
+        if (line.contains("'../")) {
+          expect(
+            RegExp(
+              r"'\.\./(\.\./(look|windows)|look/contrast|web/(browser_menu|picture_catch)|files/calls|text_marks|appearance/in_force)\.dart'",
+            ).hasMatch(line),
+            isTrue,
+            reason: '${file.path}: $line',
+          );
         }
       }
-    },
-    testOn: 'vm',
-  );
+    }
+  }, testOn: 'vm');
 }

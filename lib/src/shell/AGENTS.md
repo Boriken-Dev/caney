@@ -78,7 +78,7 @@ class ShellReachScope extends StatefulWidget { const ShellReachScope({required S
 
 `package:caney/shell.dart` (also in `caney.dart`): the pieces a shell is built from, over data and callbacks. Each draws with `material_ui`, takes
 its colours from `LookTokens` and `ShellLook`, says every word through `ShellWords`, works from the keyboard and to a screen reader, and has a
-visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`; to select and copy text,
+visible focus. They import only Flutter, `material_ui` and caney's `look.dart`; the frame also `AppWindows`, a picture's frame the look's other side (`LookSideOf`); to select and copy text,
 `cupertino_ui`'s selection handles and the files' `copyText`. There is no preset and no full
 screen of the window here.
 

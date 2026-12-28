@@ -10,14 +10,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import '../../windows.dart' show WindowFullscreen;
 import '../appearance/in_force.dart' show LookSideOf;
+import '../web/picture_catch.dart';
 import 'breakpoints.dart';
 import 'edges.dart' show fieldOf;
 import 'escape_leaves.dart';
 import 'kept_alive.dart';
 import 'key_claims.dart';
 import 'open_menus.dart';
-import 'picture_catch_stub.dart'
-    if (dart.library.js_interop) 'picture_catch_web.dart';
 import 'reach.dart';
 import 'shell_words.dart';
 
