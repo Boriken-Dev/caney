@@ -1,6 +1,7 @@
 // QuickWindow over the windows of the test's binding, with a stand-in for what the system does.
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:caney/caney.dart';
 import 'package:caney/src/quick_window/macos_quick_show.dart';
@@ -25,6 +26,7 @@ final class _Show implements QuickShow {
   @override
   bool hiddenCounts = false;
   late QuickView view;
+  void Function(QuickView)? onOpen;
 
   @override
   void prepare(QuickView view) {
@@ -36,6 +38,7 @@ final class _Show implements QuickShow {
   Future<bool> open(QuickView view, Size size, String? token) async {
     log.add('open ${size.width}x${size.height} $token');
     if (keyboard) view.activate();
+    onOpen?.call(view);
     return keyboard;
   }
 
@@ -186,14 +189,172 @@ void main() {
     expect(show.log.last, 'close true');
   });
 
-  Future<void> escape(WidgetTester tester) async {
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-  }
+  void sendViewFocus(WidgetTester tester, QuickView view) =>
+      tester.binding.platformDispatcher.notifyViewFocusChanged(
+        ViewFocusEvent(
+          viewId: view.view,
+          state: ViewFocusState.focused,
+          direction: ViewFocusDirection.undefined,
+        ),
+      );
 
   Widget page(Widget child) => material.MaterialApp(
     home: material.Scaffold(body: Center(child: child)),
   );
+
+  final focusContents = <String, Widget Function(Widget)>{
+    'bare field': (field) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Overlay.wrap(child: field),
+    ),
+    'MaterialApp': page,
+    'WidgetsApp': (field) => WidgetsApp(
+      color: const Color(0xFF000000),
+      builder: (_, _) => Overlay.wrap(child: field),
+    ),
+  };
+
+  for (final contents in focusContents.entries) {
+    testWidgets('${contents.key} focuses after a build without layout', (
+      tester,
+    ) async {
+      await start(tester);
+      final focus = FocusNode();
+      final text = TextEditingController();
+      addTearDown(focus.dispose);
+      addTearDown(text.dispose);
+      const black = Color(0xFF000000);
+      final quick = QuickWindow(
+        windows: AppWindows.of(inside),
+        title: 'Find',
+        size: const Size(620, 120),
+        builder: (_) => contents.value(
+          contents.key == 'MaterialApp'
+              ? material.TextField(autofocus: true, focusNode: focus)
+              : EditableText(
+                  controller: text,
+                  focusNode: focus,
+                  autofocus: true,
+                  style: const TextStyle(color: black),
+                  cursorColor: black,
+                  backgroundCursorColor: black,
+                ),
+        ),
+      );
+      final opened = quick.open();
+      for (
+        var frame = 0;
+        frame < 5 && !tester.any(find.byType(EditableText));
+        frame++
+      ) {
+        // EditableText's one post-frame autofocus runs before it has a size.
+        await tester.pump(null, EnginePhase.build);
+      }
+      expect(find.byType(EditableText), findsOneWidget);
+      sendViewFocus(tester, show.view);
+      quick.setSize(const Size(620, 160));
+      tester.binding.scheduleForcedFrame();
+      await done(tester, opened);
+      await tester.pumpAndSettle();
+      expect(focus.hasPrimaryFocus, isTrue, reason: '$primaryFocus');
+      await done(tester, quick.dispose());
+    });
+  }
+
+  testWidgets(
+    'a later page gets its field focused without a second view event',
+    (tester) async {
+      await start(tester);
+      show.onOpen = (view) => sendViewFocus(tester, view);
+      final nav = GlobalKey<NavigatorState>();
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      final quick = window(
+        child: material.MaterialApp(navigatorKey: nav, home: const SizedBox()),
+      );
+      await done(tester, quick.open());
+      await tester.pumpAndSettle();
+      unawaited(
+        nav.currentState!.push<void>(
+          PageRouteBuilder<void>(
+            transitionDuration: Duration.zero,
+            pageBuilder: (_, _, _) => material.Scaffold(
+              body: material.TextField(autofocus: true, focusNode: focus),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(null, EnginePhase.build);
+      tester.binding.scheduleForcedFrame();
+      await tester.pumpAndSettle();
+      expect(focus.hasPrimaryFocus, isTrue, reason: '$primaryFocus');
+      await done(tester, quick.dispose());
+    },
+  );
+
+  testWidgets('a kept window restores the field chosen by its contents', (
+    tester,
+  ) async {
+    await start(tester);
+    show.onOpen = (view) => sendViewFocus(tester, view);
+    final first = FocusNode(), chosen = FocusNode();
+    addTearDown(first.dispose);
+    addTearDown(chosen.dispose);
+    final quick = window(
+      keeps: true,
+      child: page(
+        Column(
+          children: [
+            material.TextField(autofocus: true, focusNode: first),
+            material.TextField(focusNode: chosen),
+          ],
+        ),
+      ),
+    );
+    await done(tester, quick.open());
+    chosen.requestFocus();
+    await tester.pump();
+    expect(chosen.hasPrimaryFocus, isTrue);
+    await done(tester, quick.close());
+    chosen.unfocus();
+    await tester.pump();
+    tester.binding.platformDispatcher.resetFocusedViewTestValues();
+    await tester.pump();
+    await done(tester, quick.open());
+    await tester.pumpAndSettle();
+    expect(chosen.hasPrimaryFocus, isTrue);
+    await done(tester, quick.dispose());
+  });
+
+  testWidgets('a focus request from the contents takes precedence', (
+    tester,
+  ) async {
+    await start(tester);
+    show.onOpen = (view) => sendViewFocus(tester, view);
+    final suggestion = FocusNode(), chosen = FocusNode();
+    addTearDown(suggestion.dispose);
+    addTearDown(chosen.dispose);
+    final quick = window(
+      child: page(
+        Column(
+          children: [
+            material.TextField(autofocus: true, focusNode: suggestion),
+            Focus(autofocus: true, focusNode: chosen, child: const SizedBox()),
+          ],
+        ),
+      ),
+    );
+    await done(tester, quick.open());
+    await tester.pumpAndSettle();
+    expect(chosen.hasPrimaryFocus, isTrue);
+    expect(suggestion.hasPrimaryFocus, isFalse);
+    await done(tester, quick.dispose());
+  });
+
+  Future<void> escape(WidgetTester tester) async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('Escape closes suggestions first, and then it', (tester) async {
     await start(tester);

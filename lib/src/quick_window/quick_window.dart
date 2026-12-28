@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -130,6 +131,7 @@ final class QuickWindow {
     }
     final had = await _show.open(view, _size, token);
     _had = _had || had;
+    if (had) SchedulerBinding.instance.ensureVisualUpdate();
     return had ? QuickOpening.open : QuickOpening.behind;
   }
 
@@ -231,8 +233,9 @@ final class QuickWindow {
               ),
             },
             // Escape is heard with nothing in it that takes the keyboard.
-            child: FocusScope(
-              autofocus: true,
+            child: _QuickFocus(
+              open: _open.value,
+              hasKeyboard: () => _view?.isActive ?? false,
               child: Builder(builder: builder),
             ),
           ),
@@ -266,6 +269,139 @@ final class QuickWindow {
     _current = null;
     _work = null;
   }
+}
+
+/// Gives the contents' autofocus another chance after the window can lay out and take keys.
+final class _QuickFocus extends StatefulWidget {
+  const _QuickFocus({
+    required this.open,
+    required this.hasKeyboard,
+    required this.child,
+  });
+
+  final bool open;
+  final bool Function() hasKeyboard;
+  final Widget child;
+
+  @override
+  State<_QuickFocus> createState() => _QuickFocusState();
+}
+
+final class _QuickFocusState extends State<_QuickFocus>
+    with WidgetsBindingObserver {
+  final _scope = FocusScopeNode(debugLabel: 'Quick window');
+  final _manager = FocusManager.instance;
+  FocusNode? _last;
+  bool _waiting = false, _settled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _manager.addListener(_remember);
+    _afterFrame();
+  }
+
+  @override
+  void didUpdateWidget(_QuickFocus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.open && !oldWidget.open) {
+      _settled = false;
+      _afterFrame();
+    }
+  }
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    if (widget.open &&
+        !_settled &&
+        event.state == ViewFocusState.focused &&
+        event.viewId == View.maybeOf(context)?.viewId) {
+      _afterFrame();
+      SchedulerBinding.instance.ensureVisualUpdate();
+    }
+  }
+
+  void _remember() {
+    final focus = _manager.primaryFocus;
+    if (widget.open &&
+        focus != null &&
+        focus is! FocusScopeNode &&
+        focus.ancestors.contains(_scope)) {
+      _last = focus;
+    }
+  }
+
+  void _afterFrame() {
+    if (_waiting || !widget.open || _settled) return;
+    _waiting = true;
+    // Use natural frames until there is a focus choice, including when a page is built later.
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(_settle),
+    );
+  }
+
+  void _settle() {
+    _waiting = false;
+    if (!mounted || !widget.open || _settled) return;
+    if (widget.hasKeyboard()) {
+      _manager.applyFocusChangesIfNeeded();
+      final focus = _manager.primaryFocus;
+      if (focus == _scope || (focus?.ancestors.contains(_scope) ?? false)) {
+        if (focus is FocusScopeNode) {
+          // A view focus event may select just the route scope. EditableText's
+          // own one-shot autofocus can run before its first layout.
+          final target = _target(focus);
+          if (target != null) {
+            _settled = true;
+            target.requestFocus();
+          }
+        } else {
+          _settled = true;
+        }
+      }
+    }
+    _afterFrame();
+  }
+
+  FocusNode? _target(FocusScopeNode scope) {
+    final last = _last;
+    FocusNode? autofocus;
+    for (final node in scope.traversalDescendants) {
+      if (node.ancestors
+          .takeWhile((ancestor) => ancestor != scope)
+          .any(
+            (ancestor) => ancestor is FocusScopeNode && ancestor.skipTraversal,
+          )) {
+        continue;
+      }
+      if (node == last) return node;
+      if (autofocus != null) continue;
+      final field = node.context?.findAncestorStateOfType<EditableTextState>();
+      if (field != null &&
+          field.widget.focusNode == node &&
+          field.widget.autofocus &&
+          field.renderEditable.hasSize) {
+        autofocus = node;
+      }
+    }
+    return autofocus;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _manager.removeListener(_remember);
+    _scope.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FocusScope.withExternalFocusNode(
+    focusScopeNode: _scope,
+    autofocus: true,
+    child: widget.child,
+  );
 }
 
 /// Hears of an Escape that a text field took and nothing came of. Below a `WidgetsApp` a field answers every `DismissIntent`, so the key counts as
