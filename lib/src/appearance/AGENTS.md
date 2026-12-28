@@ -26,7 +26,8 @@ final class LookSide {
   ShellLook get shellLook;    // shell, else ShellLook.fromLook(tokens)
   LookSide copyWith({...});
 }
-final class LookContrast { const LookContrast({LookTokens? tokens, ShellLook? shell, List<ThemeExtension>? extensions, LookScenePainter? scene}); }
+final class LookContrast { const LookContrast({LookTokens? tokens, ShellLook? shell, List<ThemeExtension>? extensions, LookScenePainter? scene,
+      bool? componentThemes}); }   // componentThemes null: the look's
 typedef LookScenePainter = void Function(Canvas canvas, Size size, String place, LookTokens tokens);
 abstract final class BasicLooks { static final AppLook neutral, paper, slate, terminal, contrast; static final List<AppLook> all; }
 // package:caney/testing.dart
@@ -44,6 +45,9 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
   the density, the extensions and what `refine` adds (where the app puts its own themes), and none of the list above, so Flutter's
   widgets have no ring of caney's either. caney's own pieces read the tokens and look right without them. `branded` and `fromJson`
   (of its `base`) keep it.
+- **High contrast may say otherwise**: a side's `highContrast: LookContrast(componentThemes: true)` gives a look with none of its own caney's component themes while the system asks
+  for high contrast, and `false` takes them from one that has them. `refine` still comes after them there (`highContrast: true`), so it sets none of the app's own themes over them.
+  `LookSide.copyWith`, `branded` and `fromJson` keep it.
 - **What is off** is drawn faint, `muted` at half strength, as a `ToolButton` that is off: it is not meant to read at 4.5:1. The
   text typed in a field that is off, and a slider or chip that is off, are Flutter's own (`text` at 38%).
 - `refine` gets the finished theme, the high contrast ones too: a colour it sets there undoes them. Its extensions carry the look: keep them when adding to them

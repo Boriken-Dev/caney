@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   An app that gives no words of its own is in English, with no language to choose.
 - caney's own words in English and Spanish, under `shell.`, `plot.` and `signin.`, that an app's or a look's pack replaces.
 - `AppLook(componentThemes: false)` for an app with component themes of its own: the colour scheme, the text, the extensions and
-  `refine`, and no themes of Flutter's widgets.
+  `refine`, and no themes of Flutter's widgets. A side's `LookContrast(componentThemes:)` says it apart for high contrast.
 - `LookScenes(enabled: false)`: no `LookScene` below it draws.
 - A `plate` on the light sides of the basic looks, which `checkLook` holds to 3:1 for a white mark and a black one. In the dark,
   `BasicLooks.contrast`'s cards and panels are a step off the ground.
