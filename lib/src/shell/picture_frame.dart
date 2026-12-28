@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../../windows.dart' show WindowFullscreen;
-import '../appearance/in_force.dart' show LookSideOf;
+import '../appearance/in_force.dart' show LookInForce, LookSideOf;
 import '../web/picture_catch.dart';
 import 'breakpoints.dart';
 import 'edges.dart' show fieldOf;
@@ -254,6 +254,11 @@ bool _walks(LogicalKeyboardKey key) =>
 void _later(VoidCallback what) => WidgetsBinding.instance
   ..addPostFrameCallback((_) => what())
   ..ensureVisualUpdate();
+
+/// How much of a dark bar's ground is its own over a picture, and how far beyond the bar it fades. The least that lets
+/// the words of every look of caney's read over white.
+const _veil = .89;
+const _fade = 48.0;
 
 final _edits = {
   LogicalKeyboardKey.backspace,
@@ -849,10 +854,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
                 child: Focus(
                   focusNode: node,
                   includeSemantics: false,
-                  // The bar's ground, to the edges, as a list's: its words are read over a picture of any colour.
                   child: Builder(
-                    builder: (context) => Material(
-                      color: LookTokens.of(context).raised,
+                    builder: (context) => _grounded(
+                      context,
+                      top: top,
                       child: SingleChildScrollView(
                         primary: false,
                         reverse: !top,
@@ -866,6 +871,48 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
           ),
         ),
       ),
+    );
+  }
+
+  /// A bar's ground, to the edges, as a list's: its words are read over a picture of any colour. A dark one lets the
+  /// picture through a little and fades into it beyond the bar, where no contrast is asked for.
+  Widget _grounded(
+    BuildContext context, {
+    required bool top,
+    required Widget child,
+  }) {
+    final theme = Theme.of(context);
+    final veiled =
+        widget.picture != null &&
+        theme.brightness == Brightness.dark &&
+        !MediaQuery.highContrastOf(context) &&
+        !(theme.extension<LookInForce>()?.highContrast ?? false);
+    final raised = LookTokens.of(context).raised;
+    final color = veiled ? raised.withValues(alpha: _veil) : raised;
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        Material(color: color, child: child),
+        // Outside the bar's size, so that no press is taken there and nothing counts it.
+        if (veiled)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: top ? null : -_fade,
+            bottom: top ? -_fade : null,
+            height: _fade,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+                  end: top ? Alignment.bottomCenter : Alignment.topCenter,
+                  colors: [color, color.withValues(alpha: 0)],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 

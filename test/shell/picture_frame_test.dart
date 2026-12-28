@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/sign_in.dart' show contrastRatio;
 import 'package:caney/src/shell/open_menus.dart'
     show unwatchMenuBack, watchMenuBack;
 import 'package:flutter/foundation.dart';
@@ -228,6 +229,22 @@ Map<String, PictureList> _channels({
     scrolls: scrolls,
   ),
 };
+
+/// The ground of the bar that says [words].
+Color _ground(WidgetTester tester, String words) => tester
+    .widgetList<Material>(
+      find.ancestor(of: find.text(words), matching: find.byType(Material)),
+    )
+    .firstWhere((material) => material.type == MaterialType.canvas)
+    .color!;
+
+/// Where a ground fades into the picture.
+final _fades = find.byWidgetPredicate(
+  (widget) =>
+      widget is DecoratedBox &&
+      widget.decoration is BoxDecoration &&
+      (widget.decoration as BoxDecoration).gradient != null,
+);
 
 /// A menu of caney that is no part of the controls, as on a banner of the app's.
 Widget _menuBeside() => Center(
@@ -1491,9 +1508,12 @@ void main() {
       final theme = BasicLooks.neutral.theme(Brightness.light);
       final dark = BasicLooks.neutral.theme(Brightness.dark);
       final app = _App(ground: (context) => const SizedBox.expand());
-      // The words read on it whatever the picture's colours: it is the ground of the theme they are drawn in.
-      void expectGround(ThemeData of) {
-        final color = of.extension<LookTokens>()!.raised;
+      // The words read on it whatever the picture's colours: it is the ground of the theme they are drawn in, and
+      // lets the picture through a little where that theme is dark.
+      void expectGround(ThemeData of, double alpha) {
+        final color = of.extension<LookTokens>()!.raised.withValues(
+          alpha: alpha,
+        );
         expect(
           tester.getRect(
             find
@@ -1510,11 +1530,11 @@ void main() {
       }
 
       await _show(tester, app, media: inset, theme: theme);
-      expectGround(dark);
+      expectGround(dark, .89);
       app.picture = null;
       app.change();
       await _wait(tester);
-      expectGround(theme);
+      expectGround(theme, 1);
     });
 
     testWidgets('covered follows the bars the app gives and takes', (
@@ -2238,6 +2258,88 @@ void main() {
         expect(find.text('before'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       }
+    });
+  });
+
+  group('a bar over a picture', () {
+    MediaQueryData inset(MediaQueryData media) =>
+        media.copyWith(padding: const EdgeInsets.fromLTRB(10, 30, 0, 20));
+
+    testWidgets('fades into it where its side is dark', (tester) async {
+      await _show(
+        tester,
+        _App(),
+        media: inset,
+        theme: BasicLooks.neutral.theme(Brightness.light),
+      );
+      expect(_fades, findsNWidgets(2));
+      expect(
+        tester.getRect(_fades.first),
+        const Rect.fromLTRB(0, 78, 800, 126),
+      );
+      expect(
+        tester.getRect(_fades.last),
+        const Rect.fromLTRB(0, 484, 800, 532),
+      );
+      expect(_layers.covered.value, const EdgeInsets.only(top: 78, bottom: 68));
+      // A press there is the picture's.
+      await tester.tapAt(const Offset(400, 500));
+      await _wait(tester);
+      expect(_controls(), isFalse);
+    });
+
+    testWidgets('lets every look\'s words read over white', (tester) async {
+      for (final look in BasicLooks.all) {
+        await _show(tester, _App(), theme: look.theme(Brightness.light));
+        final theme = Theme.of(tester.element(find.text('Play')));
+        final tokens = theme.extension<LookTokens>()!;
+        final ground = _ground(tester, 'Play');
+        expect(ground.a, lessThan(1), reason: look.id);
+        for (final words in [
+          theme.colorScheme.onSurface,
+          tokens.muted,
+          tokens.accent,
+        ]) {
+          expect(
+            contrastRatio(words, Color.alphaBlend(ground, Colors.white)),
+            greaterThanOrEqualTo(4.5),
+            reason: '${look.id} $words',
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('is solid in high contrast, without a dark side, over the '
+        'ground, and a list is always', (tester) async {
+      Future<void> solid(
+        String why,
+        ThemeData theme, {
+        bool high = false,
+        Widget? picture = _picture,
+      }) async {
+        await _show(
+          tester,
+          _App(picture: picture, lists: _channels()),
+          theme: theme,
+          media: (media) => media.copyWith(highContrast: high),
+        );
+        expect(_ground(tester, 'Play').a, 1, reason: why);
+        expect(_fades, findsNothing, reason: why);
+        await tester.pumpWidget(const SizedBox());
+      }
+
+      final look = BasicLooks.neutral.theme(Brightness.light);
+      await solid('the system asks', look, high: true);
+      await solid(
+        'the look\'s high contrast',
+        BasicLooks.neutral.theme(Brightness.light, highContrast: true),
+      );
+      await solid('no dark side', ThemeData(brightness: Brightness.light));
+      await solid('the ground', look, picture: null);
+      await _show(tester, _App(lists: _channels()), theme: look);
+      await _open(tester);
+      expect(_ground(tester, 'Channel 0').a, 1);
     });
   });
 
