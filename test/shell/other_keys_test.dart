@@ -1,5 +1,6 @@
 // ShortcutSpec.also, keys pressed alone that do what the chord does, and ShortcutSpec.repeats: the table, its bindings and specOf.
 import 'package:caney/shell.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,9 +38,17 @@ KeyEventResult _reached(FocusNode _, KeyEvent event) {
   return KeyEventResult.ignored;
 }
 
-/// The test framework has no physical key of its own for the Guide key.
-PhysicalKeyboardKey? _physical(LogicalKeyboardKey key) =>
-    key == LogicalKeyboardKey.guide ? PhysicalKeyboardKey.f24 : null;
+/// A browser's simulated keyboard has no remote's keys, so a browser is told these are Android's.
+const String? _platform = kIsWeb ? 'android' : null;
+
+/// The test framework has no physical key of its own for some of a remote's keys.
+PhysicalKeyboardKey? _physical(LogicalKeyboardKey key) => switch (key) {
+  LogicalKeyboardKey.guide => PhysicalKeyboardKey.f24,
+  LogicalKeyboardKey.channelUp => PhysicalKeyboardKey.f23,
+  LogicalKeyboardKey.channelDown => PhysicalKeyboardKey.f22,
+  LogicalKeyboardKey.info => PhysicalKeyboardKey.f21,
+  _ => null,
+};
 
 Widget _app(
   Map<ShortcutActivator, VoidCallback> bindings, {
@@ -71,11 +80,15 @@ Future<void> _press(
   List<LogicalKeyboardKey> held = const [],
 }) async {
   for (final modifier in held) {
-    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyDownEvent(modifier, platform: _platform);
   }
-  await tester.sendKeyEvent(key, physicalKey: _physical(key));
+  await tester.sendKeyEvent(
+    key,
+    physicalKey: _physical(key),
+    platform: _platform,
+  );
   for (final modifier in held) {
-    await tester.sendKeyUpEvent(modifier);
+    await tester.sendKeyUpEvent(modifier, platform: _platform);
   }
   await tester.pump();
 }
@@ -85,11 +98,23 @@ Future<void> _hold(
   LogicalKeyboardKey key, {
   int repeats = 3,
 }) async {
-  await tester.sendKeyDownEvent(key);
+  await tester.sendKeyDownEvent(
+    key,
+    platform: _platform,
+    physicalKey: _physical(key),
+  );
   for (var i = 0; i < repeats; i++) {
-    await tester.sendKeyRepeatEvent(key);
+    await tester.sendKeyRepeatEvent(
+      key,
+      platform: _platform,
+      physicalKey: _physical(key),
+    );
   }
-  await tester.sendKeyUpEvent(key);
+  await tester.sendKeyUpEvent(
+    key,
+    platform: _platform,
+    physicalKey: _physical(key),
+  );
   await tester.pump();
 }
 
@@ -417,10 +442,16 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyDownEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
       await tester.pump();
-      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyJ);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyRepeatEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ, platform: _platform);
       expect(ran, ['once']);
       expect(made, 1);
       expect(_around, ['up J']);
@@ -430,12 +461,18 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(_app(ShortcutTable(specs).bindings(actions())));
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyJ);
-      await tester.sendKeyDownEvent(_shift);
+      await tester.sendKeyDownEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
+      await tester.sendKeyDownEvent(_shift, platform: _platform);
       _around.clear();
-      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyJ);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ);
-      await tester.sendKeyUpEvent(_shift);
+      await tester.sendKeyRepeatEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ, platform: _platform);
+      await tester.sendKeyUpEvent(_shift, platform: _platform);
       expect(ran, ['once']);
       expect(_around, ['up J', 'up Shift Left']);
     });
@@ -450,12 +487,18 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('field')));
       await tester.pump();
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyDownEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
       outside.requestFocus();
       await tester.pump();
       _around.clear();
-      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyJ);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyRepeatEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ, platform: _platform);
       expect(ran, isEmpty);
       expect(_around, ['repeat J', 'up J']);
     });
@@ -468,12 +511,18 @@ void main() {
         ShortcutSpec(id: 'once', what: 'Once', keys: 'Ctrl+J', repeats: false),
       ]);
       await tester.pumpWidget(_app(table.bindings(actions())));
-      await tester.sendKeyDownEvent(_control);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyJ);
-      await tester.sendKeyUpEvent(_control);
+      await tester.sendKeyDownEvent(_control, platform: _platform);
+      await tester.sendKeyDownEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
+      await tester.sendKeyUpEvent(_control, platform: _platform);
       _around.clear();
-      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyJ);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyRepeatEvent(
+        LogicalKeyboardKey.keyJ,
+        platform: _platform,
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ, platform: _platform);
       expect(ran, ['once']);
       expect(_around, ['up J']);
     });
@@ -507,14 +556,23 @@ void main() {
           ),
         ),
       );
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyDownEvent(
+        LogicalKeyboardKey.enter,
+        platform: _platform,
+      );
       await tester.pumpAndSettle();
-      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyRepeatEvent(
+        LogicalKeyboardKey.enter,
+        platform: _platform,
+      );
+      await tester.sendKeyUpEvent(
+        LogicalKeyboardKey.enter,
+        platform: _platform,
+      );
       expect(find.text('Yes'), findsOneWidget);
       expect(confirmed, 0);
       // The next press is a press like any other.
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter, platform: _platform);
       expect(confirmed, 1);
     });
 

@@ -8,6 +8,18 @@ import 'package:material_ui/material_ui.dart';
 const _control = LogicalKeyboardKey.controlLeft;
 const _j = LogicalKeyboardKey.keyJ;
 
+/// A browser's simulated keyboard has no remote's keys, so a browser is told these are Android's.
+const String? _platform = kIsWeb ? 'android' : null;
+
+/// The test framework has no physical key of its own for some of a remote's keys.
+PhysicalKeyboardKey? _physical(LogicalKeyboardKey key) => switch (key) {
+  LogicalKeyboardKey.guide => PhysicalKeyboardKey.f24,
+  LogicalKeyboardKey.channelUp => PhysicalKeyboardKey.f23,
+  LogicalKeyboardKey.channelDown => PhysicalKeyboardKey.f22,
+  LogicalKeyboardKey.info => PhysicalKeyboardKey.f21,
+  _ => null,
+};
+
 final _specs = [
   ShortcutSpec(
     id: 'next',
@@ -72,7 +84,11 @@ void main() {
       );
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-    await tester.sendKeyEvent(key);
+    await tester.sendKeyEvent(
+      key,
+      platform: _platform,
+      physicalKey: _physical(key),
+    );
     await tester.pump();
   }
 
@@ -121,10 +137,10 @@ void main() {
     ]) {
       ran.clear();
       around.clear();
-      await tester.sendKeyDownEvent(key);
-      await tester.sendKeyRepeatEvent(key);
-      await tester.sendKeyRepeatEvent(key);
-      await tester.sendKeyUpEvent(key);
+      await tester.sendKeyDownEvent(key, platform: _platform);
+      await tester.sendKeyRepeatEvent(key, platform: _platform);
+      await tester.sendKeyRepeatEvent(key, platform: _platform);
+      await tester.sendKeyUpEvent(key, platform: _platform);
       expect(ran, acts);
       expect(around, ['up ${key.keyLabel}']);
     }
@@ -141,9 +157,9 @@ void main() {
     ]) {
       ran.clear();
       around.clear();
-      await tester.sendKeyDownEvent(key);
-      await tester.sendKeyRepeatEvent(key);
-      await tester.sendKeyUpEvent(key);
+      await tester.sendKeyDownEvent(key, platform: _platform);
+      await tester.sendKeyRepeatEvent(key, platform: _platform);
+      await tester.sendKeyUpEvent(key, platform: _platform);
       expect(ran, acts);
       expect(around, [
         'down ${key.keyLabel}',
@@ -173,10 +189,13 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK, platform: _platform);
     await tester.pump();
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyRepeatEvent(
+      LogicalKeyboardKey.keyK,
+      platform: _platform,
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK, platform: _platform);
     expect(ran, ['once']);
     expect(made, 1);
     expect(around, ['up K']);
