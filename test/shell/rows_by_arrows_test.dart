@@ -288,7 +288,7 @@ void main() {
     await tester.pumpWidget(_app(_table(opens: false, selected: const {})));
     await tester.tap(find.text('one'));
     await tester.pumpAndSettle();
-    // After a touch the first OK only marks the row.
+    // The rows have keys of their own, so OK is theirs straight after a touch too.
     await _press(tester, [_ok]);
     expect(await _here(tester), 'select {one}');
     await tester.pumpWidget(_app(_table(selected: const {})));

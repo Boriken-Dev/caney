@@ -199,6 +199,21 @@ const _remote = <ShortcutActivator, Intent>{
 bool byArrows(BuildContext context) =>
     ShellReach.of(context).steering == Steering.arrows;
 
+/// The keys that do nothing alone.
+final modifierKeys = <LogicalKeyboardKey>{
+  LogicalKeyboardKey.controlLeft,
+  LogicalKeyboardKey.controlRight,
+  LogicalKeyboardKey.metaLeft,
+  LogicalKeyboardKey.metaRight,
+  LogicalKeyboardKey.altLeft,
+  LogicalKeyboardKey.altRight,
+  LogicalKeyboardKey.altGraph,
+  LogicalKeyboardKey.shiftLeft,
+  LogicalKeyboardKey.shiftRight,
+  LogicalKeyboardKey.capsLock,
+  LogicalKeyboardKey.fn,
+};
+
 /// Whether [key] presses what has the focus: Enter, or a remote's or a pad's own.
 bool isOk(LogicalKeyboardKey key) =>
     key == LogicalKeyboardKey.enter ||

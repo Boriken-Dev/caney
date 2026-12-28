@@ -593,7 +593,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     _typing = Timer(const Duration(seconds: 1), () => _typed = '');
     _typed += character;
     // A letter moves the keyboard's place too.
-    focusFound();
+    focusKeyed();
     final same = _typed.split('').every((each) => each == character);
     final sought = same ? character : _typed;
     for (var step = same ? 1 : 0; step <= _shown.length; step++) {

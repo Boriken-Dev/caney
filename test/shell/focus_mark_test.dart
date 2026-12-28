@@ -1,13 +1,19 @@
-// When the focus is marked: while keys are in use, not after a touch, only by a key that moves or finds it, and never
-// by the pointer. A remote's first OK or arrow to a focus nobody sees only marks it.
+// When the focus is marked: while keys are in use, not after a touch, and not where a pointer brought it. A remote's
+// first OK or arrow after a touch, or on a screen not yet keyed, only marks the focus.
+import 'dart:convert';
+
 import 'package:caney/appearance.dart';
 import 'package:caney/command_line.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/terminal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'keys_in_use.dart';
 
 /// A focus colour that nothing else is drawn in.
 const _focus = Color(0xFFFF00FF);
@@ -550,6 +556,280 @@ void main() {
       await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(_ringed(tester, 'Paper'), isTrue);
     });
+  });
+
+  group('a key only marks after a touch, or on a screen not yet keyed', () {
+    testWidgets('a terminal gets Enter and Up straight after a touch', (
+      tester,
+    ) async {
+      var typed = '';
+      final screen = TerminalScreen(
+        onInput: (bytes) => typed += utf8.decode(bytes),
+      );
+      addTearDown(screen.dispose);
+      await tester.pumpWidget(_app(TerminalScreenView(screen), reach: _tv));
+      await tester.pump(const Duration(milliseconds: 50));
+      for (final (key, sent) in [
+        (LogicalKeyboardKey.enter, '\r'),
+        (LogicalKeyboardKey.arrowUp, '\x1b[A'),
+      ]) {
+        typed = '';
+        await tester.tapAt(const Offset(400, 300));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.sendKeyEvent(key);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(typed, sent, reason: '$key');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('a node with keys of its own gets them after a touch', (
+      tester,
+    ) async {
+      final got = <LogicalKeyboardKey>[];
+      await tester.pumpWidget(
+        _app(
+          Center(
+            child: Focus(
+              autofocus: true,
+              onKeyEvent: (_, event) {
+                if (event is KeyDownEvent) got.add(event.logicalKey);
+                return KeyEventResult.handled;
+              },
+              child: const Text('own'),
+            ),
+          ),
+          reach: _tv,
+        ),
+      );
+      await tester.pumpAndSettle();
+      const keys = [
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.arrowUp,
+      ];
+      for (final key in keys) {
+        await _touch(tester);
+        await _key(tester, key);
+      }
+      expect(got, keys);
+    });
+
+    Widget one(List<String> pressed) => Center(
+      child: TextButton(
+        autofocus: true,
+        onPressed: () => pressed.add('one'),
+        child: const Text('one'),
+      ),
+    );
+
+    testWidgets('a letter ends it', (tester) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(_app(one(pressed), reach: _tv));
+      await tester.pumpAndSettle();
+      await _touch(tester);
+      await _key(tester, LogicalKeyboardKey.keyA);
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(pressed, ['one']);
+    });
+
+    testWidgets('a modifier does not, before the first key or after a touch', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(_app(one(pressed), reach: _tv));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await _key(tester, LogicalKeyboardKey.shiftLeft);
+        expect(_ringed(tester, 'one'), isFalse);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(pressed, isEmpty);
+        expect(_ringed(tester, 'one'), isTrue);
+        await _touch(tester);
+      }
+    });
+
+    testWidgets(
+      'not after a mouse press: an OK on the focus it brought acts at '
+      'once, and an arrow moves',
+      (tester) async {
+        keysInUse();
+        final manager = FocusManager.instance;
+        addTearDown(
+          () => manager.highlightStrategy = FocusHighlightStrategy.automatic,
+        );
+        final pressed = <String>[];
+        final first = FocusNode();
+        addTearDown(first.dispose);
+        await tester.pumpWidget(
+          _app(
+            Column(
+              children: [
+                Listener(
+                  onPointerDown: (_) => first.requestFocus(),
+                  child: TextButton(
+                    focusNode: first,
+                    onPressed: () => pressed.add('one'),
+                    child: const Text('one'),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => pressed.add('two'),
+                  child: const Text('two'),
+                ),
+              ],
+            ),
+            reach: _tv,
+          ),
+        );
+        final mouse = await _mouse(tester);
+        await _click(tester, mouse, tester.getCenter(find.text('one')));
+        expect(_ringed(tester, 'one'), isFalse);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(pressed, ['one', 'one']);
+        expect(_ringed(tester, 'one'), isTrue);
+        await _click(tester, mouse, tester.getCenter(find.text('one')));
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        expect(_ringed(tester, 'two'), isTrue);
+      },
+    );
+
+    testWidgets('a focus the app moves after a hover is marked, and pressed at '
+        'once', (tester) async {
+      final pressed = <String>[];
+      final next = FocusNode();
+      addTearDown(next.dispose);
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => pressed.add('one'),
+                child: const Text('one'),
+              ),
+              TextButton(
+                focusNode: next,
+                onPressed: () => pressed.add('two'),
+                child: const Text('two'),
+              ),
+            ],
+          ),
+          reach: _tv,
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The first key only marks. A mouse that is there would have Flutter start as for keys.
+      await _key(tester, LogicalKeyboardKey.select);
+      final mouse = await _mouse(tester);
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.pumpAndSettle();
+      next.requestFocus();
+      await tester.pumpAndSettle();
+      expect(_ringed(tester, 'two'), isTrue);
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(pressed, ['two']);
+    });
+
+    testWidgets('an app that says touch itself after the first key is not '
+        'locked out', (tester) async {
+      final manager = FocusManager.instance;
+      addTearDown(
+        () => manager.highlightStrategy = FocusHighlightStrategy.automatic,
+      );
+      final pressed = <String>[];
+      await tester.pumpWidget(_app(one(pressed), reach: _tv));
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.select);
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 6; i++) {
+        await _key(tester, LogicalKeyboardKey.select);
+      }
+      expect(pressed, List.filled(6, 'one'));
+    });
+  });
+
+  // As on Windows, where the marks are there from the start.
+  group('a focus that no pointer brought stays marked, with a pointer resting '
+      'or moving', () {
+    final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+    Future<(FocusNode, FocusNode)> two(WidgetTester tester) async {
+      final one = FocusNode(), two = FocusNode();
+      addTearDown(one.dispose);
+      addTearDown(two.dispose);
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              for (final (node, name) in [(one, 'one'), (two, 'two')])
+                TextButton(
+                  focusNode: node,
+                  onPressed: () {},
+                  child: Text(name),
+                ),
+            ],
+          ),
+        ),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_ringed(tester, 'one'), isTrue);
+      return (one, two);
+    }
+
+    Future<void> leaveAndReturn(WidgetTester tester, TestGesture? mouse) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      await mouse?.moveTo(const Offset(700, 500));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('moved by the app after a hover', (tester) async {
+      final (_, second) = await two(tester);
+      final mouse = await _mouse(tester);
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.pumpAndSettle();
+      second.requestFocus();
+      await tester.pumpAndSettle();
+      expect(_ringed(tester, 'two'), isTrue);
+    }, variant: windows);
+
+    testWidgets('moved by a screen reader after a hover', (tester) async {
+      final handle = tester.ensureSemantics();
+      await two(tester);
+      final mouse = await _mouse(tester);
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.pumpAndSettle();
+      tester.semantics.performAction(
+        find.semantics.byLabel('two'),
+        SemanticsAction.focus,
+      );
+      await tester.pumpAndSettle();
+      expect(_ringed(tester, 'two'), isTrue);
+      handle.dispose();
+    }, variant: windows);
+
+    testWidgets('in a window left and come back to, a hover between', (
+      tester,
+    ) async {
+      await two(tester);
+      await leaveAndReturn(tester, await _mouse(tester));
+      expect(_ringed(tester, 'one'), isTrue);
+    }, variant: windows);
+
+    testWidgets('in a window left and come back to after a press on nothing', (
+      tester,
+    ) async {
+      await two(tester);
+      final mouse = await _mouse(tester);
+      await _click(tester, mouse, const Offset(700, 500));
+      expect(_ringed(tester, 'one'), isTrue);
+      await leaveAndReturn(tester, null);
+      expect(_ringed(tester, 'one'), isTrue);
+    }, variant: windows);
   });
 
   testWidgets("caney's menu has the dialog's colour and edge without component "

@@ -64,6 +64,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final pointers = GestureBinding.instance.pointerRouter;
     if (!had) {
       watchFocus();
+      _onTouch = null;
       keys.addHandler(_lights);
       pointers.addGlobalRoute(_touched);
       FocusManager.instance.addEarlyKeyEventHandler(_marksOnly);
@@ -83,31 +84,39 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// The key whose press only marked the focus: it does nothing else, however long it is held.
   static PhysicalKeyboardKey? _onlyMarks;
 
+  /// Whether the next key is one on a touched screen: true from a touch to that key, null before the first of either.
+  static bool? _onTouch;
+
   static bool _lights(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     if (event.physicalKey == _onlyMarks) _onlyMarks = null;
+    final manager = FocusManager.instance;
+    // Asked before Flutter counts this key. A modifier leaves the answer for the key after it.
+    final touch = _onTouch ??=
+        manager.highlightMode == FocusHighlightMode.touch;
     final key = event.logicalKey;
+    if (modifierKeys.contains(key)) return false;
+    _onTouch = false;
     final steers = _directionOf(key) != null || isOk(key);
     if (!steers && key != LogicalKeyboardKey.tab) return false;
-    // Asked before this key is counted: what the person saw as they pressed it.
-    if (steers && !focusMarked && _shows(FocusManager.instance.primaryFocus)) {
+    if (steers && touch && _shows(manager.primaryFocus)) {
       _onlyMarks = event.physicalKey;
     }
     if (_before == null) {
-      final manager = FocusManager.instance;
       _before = manager.highlightStrategy;
       manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     }
     return false;
   }
 
-  /// Whether a person can be shown that [node] has the focus, where arrows are all there is. A field shows it by its
-  /// border and its caret.
+  /// Whether a first key at [node] may only mark it, where arrows are all there is. Not at a field, which shows the
+  /// focus by its border and its caret, nor at what has keys of its own, a terminal among them.
   static bool _shows(FocusNode? node) =>
       node != null &&
       node is! FocusScopeNode &&
       !node.skipTraversal &&
       !_isGone(node) &&
+      node.onKeyEvent == null &&
       fieldOf(node) == null &&
       (ArrowKeys.of(node.context!)?.arrows ?? false);
 
@@ -118,6 +127,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   static void _touched(PointerEvent event) {
     if (event is PointerDownEvent && isTouch(event.kind)) {
+      _onTouch = true;
       _putOut();
     }
   }

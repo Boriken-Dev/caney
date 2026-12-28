@@ -267,9 +267,7 @@ void main() {
       );
       await tester.tap(find.text('one'));
       await tester.pumpAndSettle();
-      // After a touch the first arrow only marks the row.
-      await _press(tester, [_right]);
-      expect(_where(tester), 'one');
+      // The rows have keys of their own, so the first arrow after a touch is theirs.
       await _press(tester, [_right]);
       isAt(tester, 'field', keyboard: false);
       await _press(tester, [_right]);
