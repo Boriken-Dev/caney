@@ -20,6 +20,15 @@ String? _decode(String value, {bool query = false}) {
 
 /// An engine's words about [way] with every address and header taken out, also an address written in part.
 String scrub(String words, PlayerWay way) {
+  try {
+    return _scrub(words, way);
+  } on Object {
+    // An address that cannot be inspected may still carry secrets.
+    return '';
+  }
+}
+
+String _scrub(String words, PlayerWay way) {
   var said = words.replaceAllMapped(
     _word,
     (word) => _address.hasMatch(word[0]!) ? '…' : word[0]!,
@@ -32,7 +41,7 @@ String scrub(String words, PlayerWay way) {
       address.host,
       // The name and password an address carries, together and each.
       address.userInfo,
-      if (_decode(address.userInfo) case final decoded?) decoded,
+      ?_decode(address.userInfo),
       for (final part in address.userInfo.split(':')) ...[
         if (part.length > 3) part,
         if (_decode(part) case final decoded? when decoded.length > 3) decoded,

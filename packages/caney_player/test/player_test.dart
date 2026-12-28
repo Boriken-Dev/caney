@@ -32,6 +32,19 @@ PlayerWay way(
 
 const _playing = EngineFacts(phase: StreamPhase.playing);
 
+final class _UnprintableError {
+  @override
+  String toString() => throw StateError('no description');
+}
+
+final class _UninspectableAddress implements Uri {
+  @override
+  String get scheme => 'https';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late FakeEngine engine;
   late EnginePlayer player;
@@ -651,6 +664,86 @@ void main() {
       engine.throwOnClose = false;
       shows(async);
       expect(done.single?.name, 'b');
+    });
+  });
+
+  test(
+    'an engine error without a description still lets the next way open',
+    () {
+      run((async) {
+        final a = way('a'), b = way('b');
+        engine.openError = _UnprintableError();
+        final done = open(async, [a, b]);
+        expect(engine.opening, 'b');
+        shows(async);
+        expect(done, [b]);
+        expect(
+          player.state.value.failures.single.problem,
+          PlayerProblem.broken,
+        );
+      });
+    },
+  );
+
+  test(
+    'an address without a description is safe to report after patience expires',
+    () {
+      run((async) {
+        final a = PlayerWay(
+          name: 'a',
+          address: _UninspectableAddress(),
+          packaging: Packaging.hls,
+        );
+        final done = open(async, [a]);
+        async.elapse(const Duration(seconds: 15));
+        expect(done, [null]);
+        expect(
+          player.state.value.failures.single.problem,
+          PlayerProblem.unreachable,
+        );
+        expect(player.state.value.failures.single.detail, isEmpty);
+      });
+    },
+  );
+
+  test('a refusal to disable engine subtitles leaves the way playing', () {
+    run((async) {
+      final a = way(
+        'a',
+        subtitles: [
+          SubtitleFile(
+            address: Uri.parse('http://media.example/es.srt'),
+            language: 'es',
+          ),
+        ],
+      );
+      engine.whileWithoutSubtitles = () => throw StateError('cannot disable');
+      final done = open(async, [
+        a,
+      ], subtitles: const TrackChoice.language('es'));
+      shows(async);
+      expect(done, [a]);
+      expect(player.state.value.phase, PlayerPhase.playing);
+      expect(player.state.value.failures, isEmpty);
+    });
+  });
+
+  test('a malformed subtitle time leaves the way playing', () {
+    run((async) {
+      final file = SubtitleFile(
+        address: Uri.parse('http://media.example/es.srt'),
+        language: 'es',
+      );
+      final a = way('a', subtitles: [file]);
+      engine.files[file.address.toString()] =
+          '${'9' * 400}:00:00.000 --> 00:00:09.000\nHola\n';
+      final done = open(async, [
+        a,
+      ], subtitles: const TrackChoice.language('es'));
+      shows(async);
+      expect(done, [a]);
+      expect(player.state.value.phase, PlayerPhase.playing);
+      expect(player.subtitles.value, isEmpty);
     });
   });
 

@@ -26,6 +26,7 @@ final class FakeEngine implements PlayerEngine {
 
   /// Ways `open` throws for, by name.
   final Set<String> throwing = {};
+  Object? openError;
 
   /// Whether `close`, `plays`, `use`, `headerReach` or `readText` throws.
   bool throwOnClose = false;
@@ -80,6 +81,10 @@ final class FakeEngine implements PlayerEngine {
   void open(EngineRequest request, EngineReports reports) {
     opened.add(request);
     this.reports = reports;
+    if (openError case final error?) {
+      openError = null;
+      throw error;
+    }
     if (throwing.contains(request.way.name)) throw StateError('no');
   }
 

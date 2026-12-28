@@ -15,6 +15,14 @@ import 'values.dart';
 const _standing = Duration(milliseconds: 500);
 const _tick = Duration(milliseconds: 250);
 
+String _errorDetail(Object error) {
+  try {
+    return error.toString();
+  } on Object {
+    return '';
+  }
+}
+
 /// What is chosen to be heard and read, for every way tried.
 final class _Choices {
   _Choices(this.sound, this.subtitles);
@@ -246,7 +254,7 @@ final class EnginePlayer implements AppPlayer {
           unsupported = await _unsupported(way);
         } on Object catch (error) {
           if (opening != _opening) return;
-          _add(way, PlayerProblem.broken, null, '$error', i);
+          _add(way, PlayerProblem.broken, null, _errorDetail(error), i);
           continue;
         }
         if (opening != _opening) return;
@@ -301,7 +309,7 @@ final class EnginePlayer implements AppPlayer {
         attempt,
       );
     } on Object catch (error) {
-      attempt.failed(PlayerProblem.broken, detail: '$error');
+      attempt.failed(PlayerProblem.broken, detail: _errorDetail(error));
     }
   }
 
@@ -337,9 +345,7 @@ final class EnginePlayer implements AppPlayer {
   }
 
   void _over() {
-    _watch?.cancel();
-    _watch = null;
-    _complete(null);
+    _stop();
     _stoodStill.value = Duration.zero;
     _show(
       PlayerState(
@@ -473,7 +479,11 @@ final class EnginePlayer implements AppPlayer {
     final files = _ways[attempt.index].subtitles;
     final at = files.indexWhere((file) => choice.fits(language: file.language));
     if (at < 0) return;
-    engine.withoutSubtitles();
+    try {
+      engine.withoutSubtitles();
+    } on Object {
+      return;
+    }
     _useFile(attempt, at);
   }
 
@@ -489,28 +499,29 @@ final class EnginePlayer implements AppPlayer {
   }
 
   Future<void> _read(_Attempt attempt, int at) async {
-    final way = _ways[attempt.index];
-    final file = way.subtitles[at];
-    final scheme = file.address.scheme.toLowerCase();
-    if (scheme != 'http' && scheme != 'https') return;
-    String? text;
+    List<Cue>? cues;
     try {
-      text = await engine.readText(
+      final way = _ways[attempt.index];
+      final file = way.subtitles[at];
+      final scheme = file.address.scheme.toLowerCase();
+      if (scheme != 'http' && scheme != 'https') return;
+      final text = await engine.readText(
         file.address,
         headers: sameOrigin('${file.address}', '${way.address}')
             ? way.headers
             : const {},
       );
+      if (text != null && attempt.live) cues = parseCues(text);
     } on Object {
-      text = null;
+      cues = null;
     }
     if (!attempt.live) return;
-    if (text == null) {
+    if (cues == null) {
       // Asked for again when it is chosen again.
       _cues.remove(at);
       return;
     }
-    _cues[at] = parseCues(text);
+    _cues[at] = cues;
     _lines();
   }
 
