@@ -581,3 +581,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - On Windows, a click on a toast that came as `show` was ending was dropped: the id was never given and the window not brought forward.
 - On Linux, `withdraw` and `dispose` did nothing for notices shown before a D-Bus call timed out, until another call reconnected: they now
   connect again to close them.
+- On macOS a main window hidden while it was minimised could come back while `MainWindowHandle.shown` stayed false: hidden again at once, shown and hidden, or shown or raised from the Dock and hidden at once. On a Mac
+  that takes long to bring it back it is now taken off the screen after 3 seconds, unseen, and put away when macOS says that it is back.

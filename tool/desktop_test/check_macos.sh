@@ -1,6 +1,7 @@
 #!/bin/sh
-# Checks caney's drops and pastes on macOS: first the drop view and pasteboard reader in a plain AppKit window (macos_native), then
-# the test app's own checks (app/lib/check_macos.dart) in its two windows, each run a new start of the app.
+# Checks caney's drops and pastes on macOS: first, in plain AppKit (macos_native), the drop view and pasteboard reader, the notices and the
+# rare orders of the main window; then the test app's own checks
+# (app/lib/check_macos.dart) in its two windows, each run a new start of the app.
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
 #   sh tool/desktop_test/check_macos.sh --shown [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
@@ -87,8 +88,9 @@ native_failed=0
 if [ "$native" = 1 ]; then
   sources="$root/macos/caney/Sources/caney"
   if ! xcrun swiftc -O -o "$work/native" "$sources/CaneyFiles.swift" "$sources/CaneyClipboard.swift" "$sources/CaneyNotices.swift" \
+    "$sources/CaneyMainWindow.swift" \
     "$here/macos_native/DraggingStandIn.swift" "$here/macos_native/Clipboard.swift" "$here/macos_native/CentreStandIn.swift" \
-    "$here/macos_native/Notices.swift" "$here/macos_native/main.swift"; then
+    "$here/macos_native/Notices.swift" "$here/macos_native/Orders.swift" "$here/macos_native/main.swift"; then
     echo "the native check did not compile"
     exit 2
   fi

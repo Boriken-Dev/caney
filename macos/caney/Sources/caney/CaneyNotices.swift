@@ -203,11 +203,12 @@ public final class CaneyNotices: NSObject, UNUserNotificationCenterDelegate {
   }
 
   /// Brings [window] forward: the app unhidden and activated, the window deminiaturized, made key and ordered front.
-  public static func bringForward(_ window: NSWindow) {
+  public static func bringForward(_ window: NSWindow, coming: Bool = false) {
     if NSApp.isHidden { NSApp.unhide(nil) }
-    if window.isMiniaturized { window.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
-    window.makeKeyAndOrderFront(nil)
+    // One call brings a window back from the Dock. A second, or one for a window that is [coming] from there already, has AppKit bring
+    // it once more after it has said that it is there.
+    if coming { window.makeKey() } else { window.makeKeyAndOrderFront(nil) }
   }
 
   public func userNotificationCenter(

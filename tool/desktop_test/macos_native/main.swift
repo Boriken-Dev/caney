@@ -2,10 +2,10 @@
 // no Flutter: the view is put over a plain view in an NSWindow, called as AppKit calls a drag destination with a stand-in
 // NSDraggingInfo over a pasteboard of its own, and the pastes read pasteboards of their own. The general pasteboard is not touched.
 // A C function in this file stands in for Dart. Then the clipboard of every kind (Clipboard.swift) and caney's notices over a stand-in
-// centre (Notices.swift).
+// centre (Notices.swift), and the rare orders of the main window (Orders.swift).
 //
-//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/Caney{Files,Clipboard,Notices}.swift \
-//     tool/desktop_test/macos_native/{DraggingStandIn,Clipboard,CentreStandIn,Notices,main}.swift
+//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/Caney{Files,Clipboard,Notices,MainWindow}.swift \
+//     tool/desktop_test/macos_native/{DraggingStandIn,Clipboard,CentreStandIn,Notices,Orders,main}.swift
 //   ./caney_native_check      (in a logged-in session: it opens a window; prints PASS/FAIL lines, DONE, and exits 1 on a failure)
 import AppKit
 
@@ -375,6 +375,7 @@ run()
 clipboardChecks(fileA, fileB)
 for pasteboard in pasteboards { pasteboard.releaseGlobally() }
 noticeChecks()
+checkOrders()
 try? FileManager.default.removeItem(at: folder)
 print("DONE \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

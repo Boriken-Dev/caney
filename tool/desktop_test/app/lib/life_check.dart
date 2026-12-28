@@ -373,6 +373,41 @@ Future<void> _minimizes(
   say('set off again, it is just minimised', minimised(), seen());
   await show();
 
+  // Hidden while minimised a window comes back from the Dock to go: what follows at once finds it on its way.
+  if (Platform.isMacOS) {
+    await person();
+    main.hide();
+    await wait();
+    say('hidden while minimised, it goes', hidden(), seen());
+    await show();
+    say('and shown', back(), seen());
+    await person();
+    main
+      ..hide()
+      ..show()
+      ..hide();
+    await wait();
+    say('hidden, shown and hidden at once, it stays away', hidden(), seen());
+    await show();
+    await person();
+    main
+      ..show()
+      ..hide();
+    await wait();
+    say(
+      'shown from the Dock and hidden at once, it stays away',
+      hidden(),
+      seen(),
+    );
+    await show();
+    await person();
+    main
+      ..hide()
+      ..show();
+    await wait();
+    say('hidden while minimised and shown at once, it comes', back(), seen());
+  }
+
   main.closing = MainClosing.hides;
   native.close();
   await wait();
