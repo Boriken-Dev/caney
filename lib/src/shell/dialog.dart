@@ -401,37 +401,42 @@ class ShellDialog extends StatelessWidget {
                 ],
               ),
             ),
+            // Tab goes by places on the page, and a field scrolled out of sight has one below the actions.
             Flexible(
-              child: scrolls
-                  ? _MoreLines(
-                      child: SingleChildScrollView(
-                        primary: false,
-                        padding:
-                            sides + const EdgeInsets.only(top: 8, bottom: 16),
-                        child: DefaultTextStyle.merge(
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: look.text),
-                          child: body,
+              child: FocusTraversalGroup(
+                child: scrolls
+                    ? _MoreLines(
+                        child: SingleChildScrollView(
+                          primary: false,
+                          padding:
+                              sides + const EdgeInsets.only(top: 8, bottom: 16),
+                          child: DefaultTextStyle.merge(
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: look.text),
+                            child: body,
+                          ),
                         ),
-                      ),
-                    )
-                  : body,
+                      )
+                    : body,
+              ),
             ),
             if (actions.isNotEmpty)
               ConstrainedBox(
                 constraints: part(.4),
-                child: SingleChildScrollView(
-                  primary: false,
-                  padding: sides + const EdgeInsets.only(top: 4, bottom: 16),
-                  child: SelectionContainer.disabled(
-                    child: OverflowBar(
-                      alignment: MainAxisAlignment.end,
-                      overflowAlignment: OverflowBarAlignment.end,
-                      spacing: 8,
-                      // On lines of their own the main one is first, in view in a low window too.
-                      overflowDirection: VerticalDirection.up,
-                      overflowSpacing: 4,
-                      children: actions,
+                child: FocusTraversalGroup(
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: sides + const EdgeInsets.only(top: 4, bottom: 16),
+                    child: SelectionContainer.disabled(
+                      child: OverflowBar(
+                        alignment: MainAxisAlignment.end,
+                        overflowAlignment: OverflowBarAlignment.end,
+                        spacing: 8,
+                        // On lines of their own the main one is first, in view in a low window too.
+                        overflowDirection: VerticalDirection.up,
+                        overflowSpacing: 4,
+                        children: actions,
+                      ),
                     ),
                   ),
                 ),

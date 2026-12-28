@@ -56,6 +56,62 @@ Rect _dialog(WidgetTester tester) => tester.getRect(
 );
 
 void main() {
+  testWidgets('Tab goes through a long body before the actions, and back', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1300, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final nodes = [for (var i = 0; i < 12; i++) FocusNode(debugLabel: '$i')];
+    addTearDown(() {
+      for (final node in nodes) {
+        node.dispose();
+      }
+    });
+    await _open(
+      tester,
+      (context) => showShellDialog<void>(
+        context,
+        maxWidth: 640,
+        builder: (context) => _filters(
+          context,
+          body: Column(
+            children: [
+              for (final node in nodes)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 110),
+                  child: TextField(focusNode: node),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    nodes.first.requestFocus();
+    await tester.pumpAndSettle();
+    String at() {
+      final node = FocusManager.instance.primaryFocus!;
+      return nodes.contains(node) ? node.debugLabel! : 'done';
+    }
+
+    Future<List<String>> walk() async {
+      final seen = [at()];
+      for (var i = 0; i < nodes.length; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        seen.add(at());
+      }
+      return seen;
+    }
+
+    final there = [for (var i = 0; i < nodes.length; i++) '$i', 'done'];
+    expect(await walk(), there);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    expect(await walk(), there.reversed);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+  });
+
   testWidgets('in the middle of a wide window, along the bottom of a narrow '
       'one, with what was typed kept, and its answer given', (tester) async {
     setSize(tester, 1000, 800);
