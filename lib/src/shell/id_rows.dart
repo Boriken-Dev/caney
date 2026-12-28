@@ -566,7 +566,7 @@ class IdRowsState extends State<IdRows> {
     _built.removeWhere((_, each) => !each.mounted);
     _noteRows();
     _cursorIndex();
-    final Widget rows = Focus(
+    final Widget rows = ControlFocus(
       focusNode: _focus,
       canRequestFocus: widget.walks,
       skipTraversal: !widget.walks,

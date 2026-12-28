@@ -172,7 +172,7 @@ class _Recorder extends StatefulWidget {
 }
 
 class _RecorderState extends State<_Recorder> {
-  late final _focus = FocusNode(onKeyEvent: _key);
+  final _focus = FocusNode();
   bool _waits = false;
 
   void _pressedAnywhere(String keys) {
@@ -223,6 +223,8 @@ class _RecorderState extends State<_Recorder> {
   Widget build(BuildContext context) {
     final words = ShellWords.of(context);
     final look = LookTokens.of(context);
+    // Keys of its own only while it waits: at rest it is a button, which a remote's first key only marks.
+    _focus.onKeyEvent = _waits ? _key : null;
     return OutlinedButton(
       focusNode: _focus,
       onFocusChange: (focused) {

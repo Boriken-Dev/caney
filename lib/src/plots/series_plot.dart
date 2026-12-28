@@ -748,7 +748,7 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
       onDecrease: () => _set(node, next(false)),
       child: FocusRing(
         radius: BorderRadius.circular(radius),
-        child: Focus(focusNode: node, onKeyEvent: _key, child: child),
+        child: ControlFocus(focusNode: node, onKeyEvent: _key, child: child),
       ),
     );
   }

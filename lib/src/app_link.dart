@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../look.dart';
 import 'files/calls.dart';
+import 'shell/arrow_keys.dart';
 import 'shell/focus_ring.dart';
 import 'shell/notices.dart';
 import 'shell/shell_words.dart';
@@ -138,7 +139,7 @@ class _AppLinkState extends State<AppLink> {
           radius: corner,
           child: Material(
             type: MaterialType.transparency,
-            child: Focus(
+            child: ControlFocus(
               focusNode: widget.focusNode,
               onKeyEvent: _key,
               child: InkWell(

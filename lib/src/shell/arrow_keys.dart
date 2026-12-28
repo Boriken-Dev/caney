@@ -110,13 +110,13 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   }
 
   /// Whether a first key at [node] may only mark it, where arrows are all there is. Not at a field, which shows the
-  /// focus by its border and its caret, nor at what has keys of its own, a terminal among them.
+  /// focus by its border and its caret, nor at keys that are not caney's: a terminal's, those of an app's own `Focus`.
   static bool _shows(FocusNode? node) =>
       node != null &&
       node is! FocusScopeNode &&
       !node.skipTraversal &&
       !_isGone(node) &&
-      node.onKeyEvent == null &&
+      (node.onKeyEvent == null || node.context!.widget is ControlFocus) &&
       fieldOf(node) == null &&
       (ArrowKeys.of(node.context!)?.arrows ?? false);
 
@@ -684,6 +684,19 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       ),
     ),
   );
+}
+
+/// A [Focus] of caney's whose keys are a control's: a remote's first key only marks it, as it does a button.
+class ControlFocus extends Focus {
+  const ControlFocus({
+    super.key,
+    super.focusNode,
+    super.canRequestFocus,
+    super.skipTraversal,
+    super.includeSemantics,
+    super.onKeyEvent,
+    required super.child,
+  });
 }
 
 /// What knows where the keys begin, once nothing a person sees has the focus.

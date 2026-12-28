@@ -4,7 +4,10 @@ import 'dart:convert';
 
 import 'package:caney/appearance.dart';
 import 'package:caney/command_line.dart';
+import 'package:caney/links.dart';
+import 'package:caney/plots.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/src/plots/plot_layout.dart' show PlotReadout;
 import 'package:caney/src/shell/focus_ring.dart';
 import 'package:caney/terminal.dart';
 import 'package:flutter/foundation.dart';
@@ -139,6 +142,139 @@ const _names = ['One', 'Two', 'Three'];
 
 void _focusOn(WidgetTester tester, String text) =>
     Focus.of(tester.element(find.text(text))).requestFocus();
+
+/// One of caney's that handles keys, for a remote: [acted] collects what was opened or chosen.
+typedef _Own = ({
+  String name,
+  String node,
+  Widget Function(List<String> acted) build,
+  String Function(WidgetTester tester, List<String> acted) done,
+  String? row,
+  LogicalKeyboardKey ok,
+});
+
+String _opened(WidgetTester tester, List<String> acted) => acted.join(' ');
+
+/// A plot says where it is only while OK has hold of it.
+String _readout(WidgetTester tester, List<String> acted) =>
+    tester.widget<PlotReadout>(find.byType(PlotReadout)).text;
+
+/// [plot] with a button under it, to where an arrow would go on.
+Widget _above(Widget plot) => Column(
+  children: [
+    SizedBox(height: 300, child: plot),
+    TextButton(onPressed: () {}, child: const Text('under')),
+  ],
+);
+
+String _whole(double value) => value.toStringAsFixed(0);
+
+final _own = <_Own>[
+  (
+    name: "a table's rows",
+    node: 'rows',
+    build: (acted) => ItemTable<String>(
+      rows: const ['first', 'second'],
+      rowId: (row) => row,
+      columns: [
+        ItemColumn(id: 'name', label: 'Name', cell: (_, row) => Text(row)),
+      ],
+      onOpen: acted.add,
+    ),
+    done: _opened,
+    row: 'first',
+    ok: LogicalKeyboardKey.select,
+  ),
+  (
+    name: "a tree's rows",
+    node: 'rows',
+    build: (acted) => ItemTree<String>(
+      roots: const ['first', 'second'],
+      children: (_) => const [],
+      itemId: (item) => item,
+      name: (item) => item,
+      label: 'Places',
+      onSelect: acted.add,
+    ),
+    done: _opened,
+    row: 'first',
+    ok: LogicalKeyboardKey.select,
+  ),
+  (
+    name: 'a link',
+    node: 'first link',
+    build: (acted) => Column(
+      children: [
+        for (final name in ['first', 'second'])
+          _Link(name: name, onOpen: () => acted.add(name)),
+      ],
+    ),
+    done: _opened,
+    row: null,
+    ok: LogicalKeyboardKey.enter,
+  ),
+  (
+    name: 'a series',
+    node: 'series position',
+    build: (_) => _above(
+      SeriesPlot(
+        label: 'Level',
+        values: [for (var i = 0; i < 50; i++) i.toDouble()],
+        axis: const PlotAxis(format: _whole),
+        valueAxis: const PlotAxis(format: _whole),
+      ),
+    ),
+    done: _readout,
+    row: null,
+    ok: LogicalKeyboardKey.select,
+  ),
+  (
+    name: 'a grid',
+    node: 'grid',
+    build: (_) => _above(
+      IntensityGrid(
+        label: 'Activity',
+        values: [for (var i = 0; i < 200; i++) i.toDouble()],
+        rows: 10,
+        columns: 20,
+        rowAxis: const PlotAxis(format: _whole),
+        columnAxis: const PlotAxis(format: _whole),
+        valueAxis: const PlotAxis(format: _whole),
+      ),
+    ),
+    done: _readout,
+    row: null,
+    ok: LogicalKeyboardKey.select,
+  ),
+];
+
+/// A link whose node has its name, as a label of its own.
+class _Link extends StatefulWidget {
+  const _Link({required this.name, required this.onOpen});
+
+  final String name;
+  final VoidCallback onOpen;
+
+  @override
+  State<_Link> createState() => _LinkState();
+}
+
+class _LinkState extends State<_Link> {
+  late final _node = FocusNode(debugLabel: '${widget.name} link');
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppLink(
+    focusNode: _node,
+    onOpen: widget.onOpen,
+    child: Text(widget.name),
+  );
+}
 
 void main() {
   group('a choice keeps its mark through every build', () {
@@ -750,6 +886,97 @@ void main() {
       }
       expect(pressed, List.filled(6, 'one'));
     });
+  });
+
+  group("caney's own with keys only mark first, as a button does", () {
+    for (final own in _own) {
+      testWidgets(own.name, (tester) async {
+        final acted = <String>[];
+        await tester.pumpWidget(_app(own.build(acted), reach: _tv));
+        await tester.pumpAndSettle();
+        final node = FocusManager.instance.rootScope.descendants.firstWhere(
+          (node) => node.debugLabel == own.node,
+        );
+        node.requestFocus();
+        await tester.pumpAndSettle();
+        // A row draws its own ring; what else has the focus has one around it.
+        bool marked() => _around(
+          tester,
+          own.row == null
+              ? find.byElementPredicate((each) => each == node.context)
+              : find.text(own.row!),
+        );
+        String done() => own.done(tester, acted);
+        var before = done();
+        expect(marked(), isFalse);
+
+        // On a screen still in touch mode.
+        await _key(tester, own.ok);
+        expect(done(), before);
+        expect(marked(), isTrue);
+        await _key(tester, own.ok);
+        expect(done(), isNot(before));
+
+        // An arrow after a touch, which moves nothing either.
+        before = done();
+        await _touch(tester);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        expect(done(), before);
+        expect(FocusManager.instance.primaryFocus, node);
+        expect(marked(), isTrue);
+        await _key(tester, own.ok);
+        expect(done(), isNot(before));
+
+        // And an OK after a touch.
+        before = done();
+        await _touch(tester);
+        await _key(tester, own.ok);
+        expect(done(), before);
+        await _key(tester, own.ok);
+        expect(done(), isNot(before));
+        expect(acted.where((name) => name != 'first'), isEmpty);
+      });
+    }
+
+    testWidgets(
+      'the button that records a shortcut, which keeps its keys while '
+      'it records',
+      (tester) async {
+        final given = <Map<String, String>>[];
+        await tester.pumpWidget(
+          _app(
+            ShortcutSettings(
+              table: ShortcutTable(const [
+                ShortcutSpec(id: 'find', what: 'Find', keys: 'Ctrl+K'),
+              ]),
+              onChanged: given.add,
+            ),
+            reach: _tv,
+          ),
+        );
+        _focusOn(tester, 'Ctrl+K');
+        await tester.pumpAndSettle();
+        final waits = find.text('Press the keys');
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(waits, findsNothing);
+        expect(_ringed(tester, 'Ctrl+K'), isTrue);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(waits, findsOneWidget);
+        // Straight after a touch too.
+        await _touch(tester);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        expect(given, [
+          {'find': 'Down'},
+        ]);
+        expect(waits, findsNothing);
+        // Done with them, it is a button again.
+        await _touch(tester);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(waits, findsNothing);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(waits, findsOneWidget);
+      },
+    );
   });
 
   // As on Windows, where the marks are there from the start.

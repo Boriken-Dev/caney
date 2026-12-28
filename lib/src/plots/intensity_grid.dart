@@ -446,7 +446,7 @@ class _IntensityGridState extends State<IntensityGrid> implements PlotPointers {
                   pointers: this,
                   child: FocusRing(
                     radius: BorderRadius.circular(2),
-                    child: Focus(
+                    child: ControlFocus(
                       focusNode: _focus,
                       canRequestFocus: _rows > 0,
                       // The cell the keyboard is at says it has the focus.
