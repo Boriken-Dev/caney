@@ -562,7 +562,7 @@ try {
         foreach ($case in @(
                 @('with % and other characters of Windows', 'caney-files-100%OS%<a>.txt', '^caney-files-100_OS__a_(\.txt)?$'),
                 @('of 316 characters', "caney-files-$('x' * 300).txt", '^caney-files-x{239}(\.txt)?$'))) {
-            $what, $given, $shown = $case
+            $what, $given, $pattern = $case
             Clear-Left
             Send-Command "save main $([Uri]::EscapeDataString($given))"
             $dialog = Wait-Dialog 'main'
@@ -575,7 +575,7 @@ try {
             }
             $line = Wait-Line '^main (saved|cancelled|refused|threw)'
             $saved = Join-Path $work "$($name -replace '\.txt$').txt"
-            Check "$main`: save: a suggested name $what" ($name -cmatch $shown -and $line -ceq "main saved $saved" -and (Test-Content $saved "saved by main`n")) "$name; $line"
+            Check "$main`: save: a suggested name $what" ($name -cmatch $pattern -and $line -ceq "main saved $saved" -and (Test-Content $saved "saved by main`n")) "$name; $line"
             Write-Host "  the box holds $($name.Length) characters and lets $limit be typed"
         }
         Clear-Left
