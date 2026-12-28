@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ShortcutSpec.also` adds fixed unmodified keys alongside the editable chord, or on their own. `ShortcutSpec.repeats` can make a held key act once. `ShortcutTable.handler` takes boolean
   actions for `Focus.onKeyEvent` so that a shortcut can leave a key to the next focus handler. `ShortcutSettings` names the owner of a fixed key when an edit conflicts, with the new word
   `ShellWords.shortcutKept`.
-- `ShellNotices.show(replace: true)` replaces the current notice and starts its timer again while the queue waits. `NoticeView.plain` shows live-region text in the app's style over a picture,
-  with no controls or focus. See the television example in `lib/src/shell/ARROWS.md` and in the gallery.
+- `ShellNotices.show(replace: true)` replaces the current notice and starts its timer again while the queue waits; a replaced notice that stays until dismissed, or has an action, comes back in
+  front of the queue. `NoticeView.plain` shows live-region text in the app's style over a picture, with no controls or focus. See the television example in `lib/src/shell/ARROWS.md` and in the
+  gallery.
 - `Steering.automatic`, for where an app cannot know what steers it: the pointer's until an arrow, a remote's OK or a pad's button, then as `Steering.arrows` until a mouse moves or a touch.
   `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.
 - Sign-in by a key alone (`SignInMethodKind.accessKey`: an access key, a token, hidden as a password is) and by a name alone (`SignInMethodKind.account`), in
@@ -474,6 +475,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   throws "Null check operator used on a null value".
 - In a release build a `ShortcutTable` bound only one of its shortcuts, `takenBy` answered another shortcut for keys that were free, and `AnywhereKeys.follow` did not see that keys had changed: chords were told
   apart by a text that Flutter writes in debug builds alone.
+- A `NoticeView` stayed held, so that its notice never timed out, after the notice whose button had the keyboard was dismissed.
 - On Windows, `AppWindows.attended` follows the foreground process even when Flutter reports `resumed` after a refused raise. `NotifyWhenAway` can show while another program has the keyboard and withdraws the notice when the app gets it back.
 - `QuickWindow` retries a field's autofocus after layout when a view-focus event leaves the route scope holding focus. A kept window can restore its last focus, and a focus choice made by the contents takes precedence.
 - In a browser with semantics on (a screen reader), a press on the sign-in screen's show-password button could throw in Flutter's web engine ("Null check operator used on a null value") and leave the

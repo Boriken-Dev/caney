@@ -65,7 +65,7 @@ The pointer stays free until the next `request`.
   areas: the one with the focus has them.
 - The keys come as every other key does, through the focus tree and `HardwareKeyboard`. A key that was down as the keys were let go gets its key-up.
 - `systemKeys` is one for the app. Show the person when it is `held`, and with `needsFullScreen` offer full screen (`WindowFullscreen`).
-- A shell's shortcuts above the area: ask `BoundShortcuts.specOf` first, as for any widget that takes every key (`lib/src/shell/PIECES.md`).
+- A shell's shortcuts above the area: ask `BoundShortcuts.specOf` first, as for any widget that takes every key (`lib/src/shell/SHORTCUTS.md`).
 
 | System | The keys | How, and what stays the system's |
 | --- | --- | --- |

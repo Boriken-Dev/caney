@@ -1,7 +1,7 @@
 # Keys that work in every program
 
 `package:caney/anywhere_keys.dart` (also in `caney.dart`): shortcuts of a `ShortcutTable` that work while the person is in another program. The shortcuts themselves, their chord text and
-the settings where a person changes them: `lib/src/shell/PIECES.md`, "Command palette and shortcuts".
+the settings where a person changes them: `lib/src/shell/SHORTCUTS.md`.
 
 ```dart
 const ShortcutSpec.anywhere({required String id, required String what, String? keys});   // in shell.dart

@@ -50,6 +50,9 @@ Keep the table and notice queue in the screen's state and dispose of the queue w
 under it takes the focus, give it `canRequestFocus: false` and `skipTraversal: true` instead of `autofocus`. The action
 returns false at the last channel so the key can go on. The television or browser must deliver the key to Flutter. Page Up gives a keyboard the same action.
 
+With `Steering.automatic`, give `Focus` what `handler` returns, not a function around it: caney then knows which arrows the app has, and the first press of one acts where it would only turn the
+steering.
+
 ```dart
 final notices = ShellNotices();
 final shortcuts = ShortcutTable([
@@ -98,7 +101,7 @@ return ShellReachScope(
 );
 ```
 
-The channel notice leaves on its own. Arrows and Tab pass by it, and presses go to the picture underneath. See [shortcuts and notices](PIECES.md) for the field rules and action notices.
+The channel notice leaves on its own. Arrows and Tab pass by it, and presses go to the picture underneath. See [SHORTCUTS.md](SHORTCUTS.md) for the field rules, and [PIECES.md](PIECES.md), "Notices", for what the plain view does with a notice that has an action or stays.
 
 ## A shell
 

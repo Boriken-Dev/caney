@@ -1,6 +1,6 @@
 # The look and the shell's frame
 
-The other pieces (tabs, tables, dialogs, settings, shortcuts, notices) are in `PIECES.md` beside this file. What can be selected and copied, and how to say not, is in
+The other pieces (tabs, tables, dialogs, settings, the command palette, notices) are in `PIECES.md` beside this file, shortcuts in [SHORTCUTS.md](SHORTCUTS.md). What can be selected and copied, and how to say not, is in
 [TEXT.md](TEXT.md).
 
 ## Look
