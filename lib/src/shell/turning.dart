@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'arrow_keys.dart';
 import 'edges.dart';
 import 'focus_mark.dart';
+import 'key_claims.dart';
 import 'reach.dart';
 
 /// True from a remote's or a pad's key until a mouse moves or a pointer comes down.
@@ -125,6 +126,10 @@ bool _bindsArrow(BuildContext context, KeyEvent event) {
       bound = widget.bindings.keys.any(
         (key) => key.accepts(event, HardwareKeyboard.instance),
       );
+    }
+    // A handler of `ShortcutTable.handler`, given to a `Focus` as it is.
+    if (widget is Focus && widget.onKeyEvent != null) {
+      bound = handlerAnswers[widget.onKeyEvent!]?.call(event) ?? false;
     }
     return !bound;
   });

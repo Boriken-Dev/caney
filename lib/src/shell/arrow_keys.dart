@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'arrow_scroll.dart';
 import 'edges.dart';
 import 'focus_mark.dart';
+import 'key_claims.dart';
 import 'reach.dart';
 
 /// What a remote's arrows do below it, an app's own widgets among them: they go from one thing to the next that lies that way,
@@ -637,6 +638,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final focused = FocusManager.instance.primaryFocus;
     final at = focused?.context;
     if (event is KeyUpEvent ||
+        isSpentRepeat(event) ||
         event.physicalKey == _onlyMarks ||
         at == null ||
         !at.mounted ||

@@ -65,6 +65,7 @@ import 'shell/shell_look_test.dart' as shell_look;
 import 'shell/shortcut_handler_test.dart' as shortcut_handler;
 import 'shell/shortcut_settings_test.dart' as shortcut_settings;
 import 'shell/shortcuts_test.dart' as shortcuts;
+import 'shell/spent_keys_test.dart' as spent_keys;
 import 'shell/split_test.dart' as split;
 import 'shell/tab_strip_test.dart' as tab_strip;
 import 'shell/tool_menu_test.dart' as tool_menu;
@@ -130,6 +131,7 @@ void main() {
   group('shortcut_handler', shortcut_handler.main);
   group('shortcut_settings', shortcut_settings.main);
   group('shortcuts', shortcuts.main);
+  group('spent_keys', spent_keys.main);
   group('split', split.main);
   group('tab_strip', tab_strip.main);
   group('tool_menu', tool_menu.main);

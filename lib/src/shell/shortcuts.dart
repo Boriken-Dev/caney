@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chord_id.dart';
+import 'key_claims.dart';
 
 bool get _onMac => defaultTargetPlatform == TargetPlatform.macOS;
 
@@ -248,18 +249,27 @@ class ShortcutTable {
     return [...byKeys.values];
   }
 
-  // A shortcut without repeats spends the key of the press it takes ([_spend]).
+  // A shortcut without repeats spends the key of the press it takes: as its action runs, not as it is asked about.
   static List<_Bound<VoidCallback>> _pressed(
     List<_Bound<VoidCallback>> bound,
-  ) => [
-    for (final (:activator, :chord, :action, :spec) in bound)
-      (
-        activator: spec.repeats ? activator : _Once(activator),
-        chord: chord,
-        action: action,
-        spec: spec,
-      ),
-  ];
+  ) => [for (final one in bound) one.spec.repeats ? one : _once(one)];
+
+  static _Bound<VoidCallback> _once(_Bound<VoidCallback> bound) {
+    final once = _Once(bound.activator);
+    return (
+      activator: once,
+      chord: bound.chord,
+      action: () {
+        // None where the app calls the action itself.
+        if (once.taken case final key?) {
+          once.taken = null;
+          spendKey(key);
+        }
+        bound.action();
+      },
+      spec: bound.spec,
+    );
+  }
 
   /// What `Focus.onKeyEvent` takes, for actions that answer whether the key was theirs: with true it is
   /// handled, with false it is [KeyEventResult.ignored] and goes on, as an arrow does to the next control.
@@ -273,18 +283,25 @@ class ShortcutTable {
     bool Function(BuildContext focused)? leaveTo,
   }) {
     final bound = _bound(actions, leaveTo);
-    return (node, event) {
+    KeyEventResult handle(FocusNode node, KeyEvent event) {
       if (event is KeyUpEvent) return KeyEventResult.ignored;
       for (final (:activator, chord: _, :action, :spec) in bound) {
         // A repeat that comes here is of a press that was not taken.
         if (event is KeyRepeatEvent && !spec.repeats) continue;
         if (!activator.accepts(event, HardwareKeyboard.instance)) continue;
-        if (!action()) break;
-        if (!spec.repeats) _spend(event.physicalKey);
-        return KeyEventResult.handled;
+        // Spent before the action, which may throw.
+        if (!spec.repeats) spendKey(event.physicalKey);
+        if (action()) return KeyEventResult.handled;
+        if (!spec.repeats) unspendKey(event.physicalKey);
+        break;
       }
       return KeyEventResult.ignored;
-    };
+    }
+
+    handlerAnswers[handle] = (event) => bound.any(
+      (one) => one.activator.accepts(event, HardwareKeyboard.instance),
+    );
+    return handle;
   }
 
   /// Chord text, or a line with some in it, as [keys] shows it on this platform: for keys that are
@@ -378,29 +395,6 @@ typedef _Bound<A> = ({
   A action,
   ShortcutSpec spec,
 });
-
-/// The keys whose press a shortcut without repeats took. Their repeats reach nothing: not a shortcut that the key is
-/// with the modifiers held now, and not what the action gave the focus to.
-final _spent = <PhysicalKeyboardKey>{};
-
-/// The focus manager that asks [_repeatOfSpent].
-FocusManager? _asked;
-
-void _spend(PhysicalKeyboardKey key) {
-  _spent.add(key);
-  final manager = FocusManager.instance;
-  if (identical(_asked, manager)) return;
-  _asked = manager;
-  manager.addEarlyKeyEventHandler(_repeatOfSpent);
-}
-
-KeyEventResult _repeatOfSpent(KeyEvent event) {
-  // A key that comes up, or goes down again after a key-up that was not heard, is spent no more.
-  if (event is! KeyRepeatEvent) _spent.remove(event.physicalKey);
-  return event is KeyRepeatEvent && _spent.contains(event.physicalKey)
-      ? KeyEventResult.handled
-      : KeyEventResult.ignored;
-}
 
 /// A table's shortcuts bound to actions ([ShortcutTable.bind]): the [bindings] for a
 /// `CallbackShortcuts`, and [specOf], which a widget that takes every key asks in its key handler.
@@ -593,11 +587,14 @@ bool _typesWithAltGr(KeyEvent event, HardwareKeyboard state) {
       character.toLowerCase() != event.logicalKey.keyLabel.toLowerCase();
 }
 
-/// The activator of a shortcut without repeats: it takes no repeat, and the press it takes spends its key.
+/// The activator of a shortcut without repeats: it takes no repeat.
 final class _Once implements ShortcutActivator {
-  const _Once(this.inner);
+  _Once(this.inner);
 
   final ShortcutActivator inner;
+
+  /// The key of the press last accepted, which its action spends: being asked takes nothing.
+  PhysicalKeyboardKey? taken;
 
   @override
   Iterable<LogicalKeyboardKey>? get triggers => inner.triggers;
@@ -605,7 +602,7 @@ final class _Once implements ShortcutActivator {
   @override
   bool accepts(KeyEvent event, HardwareKeyboard state) {
     if (event is KeyRepeatEvent || !inner.accepts(event, state)) return false;
-    _spend(event.physicalKey);
+    taken = event.physicalKey;
     return true;
   }
 
