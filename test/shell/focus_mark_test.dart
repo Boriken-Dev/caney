@@ -831,6 +831,34 @@ void main() {
       await leaveAndReturn(tester, null);
       expect(_ringed(tester, 'one'), isTrue);
     }, variant: windows);
+
+    testWidgets('a press that moves a table\'s row takes the mark, and a key '
+        'brings it back', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          ItemTable<String>(
+            rows: const ['first', 'second', 'third'],
+            rowId: (row) => row,
+            columns: [
+              ItemColumn(
+                id: 'name',
+                label: 'Name',
+                cell: (_, row) => Text(row),
+              ),
+            ],
+            onOpen: (_) {},
+          ),
+        ),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_around(tester, find.text('second')), isTrue);
+      final mouse = await _mouse(tester);
+      await _click(tester, mouse, tester.getCenter(find.text('third')));
+      expect(_around(tester, find.text('third')), isFalse);
+      await _key(tester, LogicalKeyboardKey.arrowUp);
+      expect(_around(tester, find.text('second')), isTrue);
+    }, variant: windows);
   });
 
   testWidgets('an app may set the highlight strategy while it builds', (

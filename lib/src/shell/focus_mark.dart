@@ -101,6 +101,9 @@ void focusKeyed({bool marks = true}) {
   if (marks) _withhold(false);
 }
 
+/// A press has moved what is marked within what keeps the focus, as from one row to another.
+void focusPressed() => _withhold(_withheld || _pointing);
+
 void _withhold(bool withheld) {
   if (_withheld == withheld) return;
   _withheld = withheld;

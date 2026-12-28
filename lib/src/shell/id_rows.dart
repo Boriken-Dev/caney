@@ -434,6 +434,7 @@ class IdRowsState extends State<IdRows> {
 
   /// [moveTo], with the focus.
   void takeKeyboard(String id) {
+    if (id != _cursor) focusPressed();
     moveTo(id);
     _byPress = !_focus.hasPrimaryFocus;
     _focus.requestFocus();
