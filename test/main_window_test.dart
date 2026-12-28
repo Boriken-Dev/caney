@@ -745,6 +745,32 @@ void main() {
     expect(show.log.toSet(), {'exit'});
   });
 
+  testWidgets('it is named anew, away too, and not once it is closed', (
+    tester,
+  ) async {
+    appLife.reachable.value = true;
+    final main = await start(
+      tester,
+      onClosed: () {},
+      closing: MainClosing.quits,
+    );
+    expect([main.title, windowTitleOf(inside)], ['Main', 'Main']);
+    main.setTitle('Letter - Main');
+    expect(
+      [main.title, windowTitleOf(inside)],
+      ['Letter - Main', 'Letter - Main'],
+    );
+    main
+      ..hide()
+      ..setTitle('Notes - Main');
+    expect(windowTitleOf(inside), 'Notes - Main');
+    main.show();
+    closeAsPerson(inside);
+    await tester.pump();
+    main.setTitle('Late');
+    expect(main.title, 'Notes - Main');
+  });
+
   testWidgets('a window that is closed with onClosed is not set to hide', (
     tester,
   ) async {

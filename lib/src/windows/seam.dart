@@ -77,6 +77,11 @@ void closeAsPerson(BuildContext context) {
 void destroyAsEngine(BuildContext context) =>
     (WindowScope.of(context) as WindowController).destroy();
 
+/// The title the system has of the window [context] is drawn in.
+@visibleForTesting
+String windowTitleOf(BuildContext context) =>
+    (WindowScope.of(context) as WindowController).title;
+
 /// Gives the window [context] is drawn in another size, as a person dragging its edge does.
 @visibleForTesting
 void resizeAsPerson(BuildContext context, Size size) =>
@@ -590,6 +595,10 @@ final class _ManagedRootState extends State<_ManagedRoot> {
       isMinimized: () => !_main.isDestroyed && _main.isMinimized,
       minimizeWindow: () {
         if (!_main.isDestroyed) _main.setMinimized(true);
+      },
+      title: widget.title,
+      titleWindow: (title) {
+        if (!_main.isDestroyed) _main.setTitle(title);
       },
       startShown: widget.startShown,
       closing: widget.closing,

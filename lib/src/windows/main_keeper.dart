@@ -32,6 +32,8 @@ final class MainKeeper implements MainWindowHandle {
     required this.view,
     required this.isMinimized,
     required this.minimizeWindow,
+    this.titleWindow,
+    this._title = '',
     required bool startShown,
     this._closing = MainClosing.quits,
     this._minimizeHides = false,
@@ -59,10 +61,12 @@ final class MainKeeper implements MainWindowHandle {
   final int view;
   final bool Function() isMinimized;
   final void Function() minimizeWindow;
+  final void Function(String title)? titleWindow;
 
   /// Whether a closing that does not hide it runs `onClosed`, and so it cannot be set to hide.
   final bool closes;
 
+  String _title;
   bool _minimizeHides;
   MainClosing _closing;
   final MainShow _show = mainShowForTesting ?? platform.createMainShow();
@@ -92,6 +96,15 @@ final class MainKeeper implements MainWindowHandle {
 
   @override
   ValueListenable<bool> get shown => _shown;
+
+  @override
+  String get title => _title;
+
+  @override
+  void setTitle(String title) {
+    if (_gone) return;
+    titleWindow?.call(_title = title);
+  }
 
   @override
   bool get minimizeHides => _minimizeHides;

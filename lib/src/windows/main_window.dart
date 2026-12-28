@@ -17,6 +17,13 @@ abstract interface class MainWindowHandle {
   /// False while the window is nowhere, not among the running programs either. A minimised one is shown.
   ValueListenable<bool> get shown;
 
+  /// The title now, or its last one once the window is closed. [MainWindow.title] is its first.
+  String get title;
+
+  /// Names the window anew, where the system shows a window's name and to a screen reader: for what is in it.
+  /// Nothing happens once it is closed.
+  void setTitle(String title);
+
   /// Shows the window where it was, and as large.
   void show();
 

@@ -17,6 +17,7 @@ class MainWindow {
 
 abstract interface class MainWindowHandle {       // AppWindows.of(context).main
   ValueListenable<bool> get shown;                // false while it is nowhere; a minimised window is shown
+  String get title;  void setTitle(String title); // for what is in it: "Letter - My app", in the taskbar and to a screen reader
   void show();
   void hide();                                    // minimised where there is no tray icon; nothing in it ends
   void minimize();                                // and no more, whatever minimizeHides says
