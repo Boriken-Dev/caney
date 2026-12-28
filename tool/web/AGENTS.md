@@ -22,6 +22,14 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   Colours of the app's own are set for `:root[data-caney-mode="light"]` and `:root[data-caney-mode="dark"]` as well as by
   `prefers-color-scheme`. The engine's own first frame follows the app's theme. A page with no `caney_mode.js` is drawn as written.
   `tool/browser_test/chosen_mode.mjs` tries the script and the splash's ground.
+- **The chosen look's ground.** Beside the mode the app keeps `caney.look:<the page's path>`, the look's id. A page that lists its looks, before
+  `caney_mode.js`, as `<meta name="caney-looks" content='[["neutral","#FAFAFA","#121212"], ...]'>` (id, light ground, dark ground; the app's
+  default first) is drawn in the kept look's ground, light or dark by the rules above: the script sets `--caney-look-light` and `-dark` on
+  `<html>`, and the stylesheet draws `--caney-ground` over `--caney-splash-bg`, one of the page's own included. The other splash colours stay.
+  What is kept is only compared with the listed ids: an id that is not listed, and nothing kept, give the first one's ground, and no colour comes
+  from the storage. `pageWithLookGrounds` (`package:caney/testing.dart`) writes the line from the app's looks
+  ([../../lib/src/appearance/AGENTS.md](../../lib/src/appearance/AGENTS.md), "The first paint on the web"). The colours are set through the
+  CSSOM, which the content security policy below allows: `chosen_mode.mjs` serves its pages under it, in Chrome, Edge and Firefox.
 - **Progress.** The hint steps through the stages the loader reports: the app's script has arrived (40%), the engine runs (70%), the app's
   `main()` has run (90%); until the first, the bar sweeps. It is not a fraction of bytes: the loader fetches the main script itself and does
   not report its progress, and a second request for the same file to measure it would download it twice. The bootstrap dispatches

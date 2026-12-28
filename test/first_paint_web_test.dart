@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
-String? _kept() => web.window.localStorage.getItem(
-  'caney.mode:${web.URL(web.document.baseURI).pathname}',
+String? _kept([String name = 'mode']) => web.window.localStorage.getItem(
+  'caney.$name:${web.URL(web.document.baseURI).pathname}',
 );
 
 Appearance _appearance(String mode) {
@@ -45,6 +45,31 @@ void main() {
     appearance.lockedMode = null;
     expect(_kept(), 'system');
   });
+
+  testWidgets(
+    'keeps the look beside it: the chosen one, else the organisation\'s,'
+    ' else the first',
+    (tester) async {
+      final appearance = Appearance(
+        looks: [BasicLooks.neutral, BasicLooks.paper, BasicLooks.slate],
+      );
+      addTearDown(appearance.dispose);
+      await tester.pumpWidget(_app(appearance, const SizedBox()));
+      expect(_kept('look'), 'neutral');
+      appearance.choose(look: 'paper');
+      expect(_kept('look'), 'paper');
+      // One that a document brings for a while is not the next load's.
+      appearance.shownLook = 'slate';
+      expect(_kept('look'), 'paper');
+      appearance.lockedLook = 'slate';
+      expect(_kept('look'), 'slate');
+      appearance.lockedLook = null;
+      expect(_kept('look'), 'paper');
+      // One that nothing has is drawn as the first.
+      appearance.choice = const AppearanceChoice(look: 'gone');
+      expect(_kept('look'), 'neutral');
+    },
+  );
 
   testWidgets("keeps the app's default, so that the next load draws it", (
     tester,

@@ -1,6 +1,7 @@
-// The splash of a page takes the kept mode before anything of the app runs: `tool/web/caney_mode.js` and
+// The splash of a page takes the kept mode and look before anything of the app runs: `tool/web/caney_mode.js` and
 // `caney_splash.css` as they are, on a page with a mode of its own for the first visit and on one with none, over each
-// value the app keeps. No build is needed. The system's mode is the browser's.
+// value the app keeps; then on a page that lists its looks' grounds. Under the content security policy caney gives. No
+// build is needed. The system's mode is the browser's.
 //
 //   CANEY_BROWSER=path/to/chrome node chosen_mode.mjs
 //
@@ -21,16 +22,24 @@ const prefix = "/some/prefix/";
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const TYPES = { ".js": "text/javascript", ".css": "text/css" };
 const GROUNDS = { light: "rgb(246, 248, 248)", dark: "rgb(16, 24, 32)" };
+const POLICY = readFileSync(path.join(web, "content_security_policy.txt"), "utf8").trim();
+// Listed as `pageWithLookGrounds` writes them: the app's default first.
+const LOOKS = {
+  plain: { light: "rgb(1, 2, 3)", dark: "rgb(4, 5, 6)" },
+  paper: { light: "rgb(250, 240, 230)", dark: "rgb(30, 20, 10)" },
+};
+const META = `<meta name="caney-looks" content='[["plain","#010203","#040506"],["paper","#FAF0E6","#1E140A"]]'>`;
 
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://x");
   const name = url.pathname.slice(prefix.length);
   if (url.pathname === prefix) {
     const own = url.searchParams.get("own");
-    response.writeHead(200, { "content-type": "text/html", "cache-control": "no-store" });
+    const looks = url.searchParams.get("looks") ? META : "";
+    response.writeHead(200, { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": POLICY });
     response.end(`<!doctype html>
 <html lang="en"${own ? ` data-caney-mode="${own}"` : ""}>
-<head><base href="${prefix}"><meta charset="UTF-8"><script src="caney_mode.js"></script><link rel="stylesheet" href="caney_splash.css"></head>
+<head><base href="${prefix}"><meta charset="UTF-8">${looks}<script src="caney_mode.js"></script><link rel="stylesheet" href="caney_splash.css"></head>
 <body><div id="caney-splash"></div></body>
 </html>`);
     return;
@@ -52,14 +61,14 @@ let passed = 0;
 const watchdog = setTimeout(() => {
   console.log("FAILED: the run took too long");
   process.exit(1);
-}, 120_000);
+}, 240_000);
 
 try {
   running = await launch({ path: browser, profile: path.join(work, "profile") });
   const page = await running.newPage();
   let visit = 0;
-  async function load(own) {
-    const address = `${origin}${prefix}?own=${own ?? ""}&visit=${++visit}`;
+  async function load(own, looks = false) {
+    const address = `${origin}${prefix}?own=${own ?? ""}&looks=${looks ? 1 : ""}&visit=${++visit}`;
     await page.navigate(address);
     const there = `location.href === ${JSON.stringify(address)} && document.readyState === 'complete'`;
     for (let i = 0; i < 100 && !(await page.run(there).catch(() => false)); i++) await sleep(100);
@@ -86,6 +95,42 @@ try {
       console.log(`${ok ? "ok  " : "FAIL"} a page with ${own ?? "no"} mode of its own, ${kept ?? "nothing"} kept: ${seen.mode} on ${seen.ground}`);
     }
   }
+  const keep = (name, value) =>
+    page.run(value === null ? `localStorage.removeItem('caney.${name}:${prefix}')` : `localStorage.setItem('caney.${name}:${prefix}', ${JSON.stringify(value)})`);
+  const grounds = async () =>
+    JSON.parse(await page.run("JSON.stringify([document.getElementById('caney-splash'), document.body].map((of) => getComputedStyle(of).backgroundColor))"));
+  function judge(what, seen, expected) {
+    const ok = seen.every((ground) => ground === expected);
+    ok ? passed++ : failed++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${what}: ${seen.join(" and ")}`);
+  }
+  // What is kept as the look, and the listed one it is then drawn as: what is not listed is as nothing.
+  const looks = [
+    [null, "plain"],
+    ["plain", "plain"],
+    ["paper", "paper"],
+    ["gone", "plain"],
+    ["#FF0000", "plain"],
+    ["__proto__", "plain"],
+  ];
+  for (const mode of [null, "light", "dark", "system"]) {
+    for (const [kept, look] of looks) {
+      await keep("mode", mode);
+      await keep("look", kept);
+      await load(null, true);
+      judge(`a page that lists its looks, ${mode ?? "no"} mode and ${kept ?? "no"} look kept`, await grounds(), LOOKS[look][mode === "light" || mode === "dark" ? mode : system]);
+    }
+  }
+  // The page's own mode, before anything is kept.
+  await keep("mode", null);
+  await keep("look", "paper");
+  for (const own of ["light", "dark"]) {
+    await load(own, true);
+    judge(`a listed look on a page whose own mode is ${own}`, await grounds(), LOOKS.paper[own]);
+  }
+  await load(null);
+  judge("a page that lists no looks, a look kept", await grounds(), GROUNDS[system]);
+
   console.log(`\n${passed} ok, ${failed} failed`);
   await page.close();
 } catch (error) {

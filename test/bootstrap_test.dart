@@ -130,7 +130,8 @@ void main() {
   test('the kept mode reaches the first paint', () {
     final script = File('tool/web/caney_mode.js').readAsStringSync();
     final style = File('tool/web/caney_splash.css').readAsStringSync();
-    expect(script, contains('"caney.mode:"'));
+    expect(script, contains('caney-looks'));
+    expect(style, contains('var(--caney-ground, var(--caney-splash-bg))'));
     for (final mode in ['light', 'dark']) {
       expect(style, contains(':root[data-caney-mode="$mode"]'), reason: mode);
     }

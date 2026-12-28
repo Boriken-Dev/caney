@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   is called. An exhaustive `switch` over `SignInMethodKind` needs the new cases.
 - A brand's accent on some looks only, or one for each: `Appearance(accentFor:)` and `AppLook.branded(accent:)`, with `LookAccent`. The accent is moved
   until it reads, as the brand's is.
+- The web's first paint in the chosen look's own ground: the app keeps the look beside the mode, and `caney_mode.js` draws the ground the page
+  lists for it. `pageWithLookGrounds` (`package:caney/testing.dart`) writes that list into the app's `index.html`. Run `dart run caney:web`
+  again for the new script and stylesheet.
 - `walkWithArrows` and `ArrowWalk` in `package:caney/testing.dart`: a screen walked as a remote does, for an app's test that everything on it is come to and left.
 - `SettingsRow` takes `onTap` (the row is one button), `autofocus`, `after` (buttons at its end, pressed for themselves) and `value` (a short word at its end at every width).
 - `NowPlaying` (`package:caney/playback.dart`), with `PlayingInfo`, `PlayingPicture` and `PlayingKeys`: what plays, its pictures, position and keys on a browser's media session, which goes with a

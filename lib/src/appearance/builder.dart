@@ -13,7 +13,7 @@ import 'words.dart';
 /// Builds [builder] again at each change of [appearance], with what a `MaterialApp` takes from it. A window of the
 /// app's own, which has a `MaterialApp` of its own, takes another of these.
 ///
-/// The outermost one keeps the mode where a browser page reads it before the app runs.
+/// The outermost one keeps the mode and the look where a browser page reads them before the app runs.
 class AppearanceBuilder extends StatefulWidget {
   const AppearanceBuilder({
     super.key,
@@ -51,11 +51,18 @@ class _AppearanceBuilderState extends State<AppearanceBuilder> {
     super.dispose();
   }
 
-  // One inside another is a part of the page, a preview, whose mode is not the page's.
+  // One inside another is a part of the page, a preview, whose mode and look are not the page's.
   void _keep() {
-    if (context.getElementForInheritedWidgetOfExactType<_Within>() == null) {
-      keepModeForFirstPaint(widget.appearance.mode);
+    if (context.getElementForInheritedWidgetOfExactType<_Within>() != null) {
+      return;
     }
+    final appearance = widget.appearance;
+    // The look of the next load: not one that is shown for a while.
+    final id = appearance.lockedLook ?? appearance.choice.look;
+    final looks = appearance.looks;
+    final kept =
+        looks.where((look) => look.id == id).firstOrNull ?? looks.first;
+    keepForFirstPaint(appearance.mode, kept.id);
   }
 
   @override

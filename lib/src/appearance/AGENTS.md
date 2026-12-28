@@ -347,10 +347,33 @@ read out only with `semanticsLabel`.
 
 ## The first paint on the web
 
-The outermost `AppearanceBuilder` keeps the mode in force in the browser's storage, as it comes and as it changes, and
-`caney_mode.js` in the page's `<head>` marks the page with it before anything is drawn, so a person who chose dark, or an app
-whose `defaultMode` is dark, is not shown a light splash. **The very first visit has nothing kept**: an app with such a default
-writes `<html data-caney-mode="dark">` in its `index.html`, else that visit's splash is in the system's colours.
+The outermost `AppearanceBuilder` keeps the mode in force and the look in the browser's storage, as they come and as they
+change, and `caney_mode.js` in the page's `<head>` marks the page with them before anything is drawn. The look kept is the
+organisation's, else the chosen one, else the first: not one `shownLook` shows for a while.
+
+- **The mode**: a person who chose dark, or an app whose `defaultMode` is dark, is not shown a light splash. **The very first
+  visit has nothing kept**: an app with such a default writes `<html data-caney-mode="dark">` in its `index.html`, else that
+  visit's splash is in the system's colours.
+- **The look's ground**: `caney_mode.js` cannot read a look, so the page lists the grounds (each side's `tokens.bg`) of the
+  looks it offers, and a look whose ground differs from the splash's does not flash. The app's test writes them in and
+  keeps them:
+
+  ```dart
+  import 'package:caney/testing.dart';   // String pageWithLookGrounds(String page, List<AppLook> looks);
+
+  test('the page has the grounds of the looks', () {
+    final page = File('web/index.html');
+    final written = pageWithLookGrounds(page.readAsStringSync(), looks);   // the app's default first
+    if (const bool.fromEnvironment('write')) page.writeAsStringSync(written);
+    expect(page.readAsStringSync(), written);
+  });
+  // once, and after a change of looks: flutter test --dart-define=write=true test/page_test.dart
+  ```
+
+  It puts one `<meta name="caney-looks">` before the script, in place of one that is there, and throws an `ArgumentError`
+  where the page loads no `caney_mode.js` or there is no look. A look the list does not have (one a server sends) is drawn
+  in the first one's ground, as is the first visit. `dart run caney:web` does not write it: the looks are Dart.
+
 [../../../tool/web/AGENTS.md](../../../tool/web/AGENTS.md). An `Appearance` alone writes nothing, nor does a builder inside
 another, as around a preview.
 
