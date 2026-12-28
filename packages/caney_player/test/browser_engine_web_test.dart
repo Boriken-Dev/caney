@@ -1141,6 +1141,11 @@ void main() {
       expect((failure.problem, failure.status), (PlayerProblem.refused, 404));
     }, skip: skip);
 
+    test('a non-UTF-8 address moves on to the next way', () async {
+      final failure = await failed(way('/caf%E9.m3u8'));
+      expect((failure.problem, failure.status), (PlayerProblem.refused, 404));
+    }, skip: skip);
+
     test('what is no list', () async {
       final failure = await failed(way('/broken/list.m3u8'));
       expect(failure.problem, PlayerProblem.broken);

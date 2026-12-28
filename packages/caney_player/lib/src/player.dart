@@ -188,11 +188,20 @@ final class EnginePlayer implements AppPlayer {
     final attempt = _attempt;
     _attempt = null;
     attempt?.over();
-    if (attempt != null) engine.close();
+    if (attempt != null) _closeEngine();
     _watch?.cancel();
     _watch = null;
     _file = null;
     _cues.clear();
+  }
+
+  /// Closes the engine's current stream; an error while tearing down must not stall the next way.
+  void _closeEngine() {
+    try {
+      engine.close();
+    } on Object {
+      // Nothing to recover: the attempt is already gone.
+    }
   }
 
   void _clearPicture() {
@@ -227,26 +236,45 @@ final class EnginePlayer implements AppPlayer {
     Duration? start,
     bool carried,
   ) async {
-    for (var i = index; i < _ways.length; i++) {
-      final way = _ways[i];
-      _show(_stateOf(way, PlayerPhase.opening));
-      final unsupported = await _unsupported(way);
-      if (opening != _opening) return;
-      if (unsupported) {
-        _add(way, PlayerProblem.unsupported, null, '', i);
-        continue;
+    try {
+      for (var i = index; i < _ways.length; i++) {
+        final way = _ways[i];
+        _show(_stateOf(way, PlayerPhase.opening));
+        if (opening != _opening) return;
+        final bool unsupported;
+        try {
+          unsupported = await _unsupported(way);
+        } on Object catch (error) {
+          if (opening != _opening) return;
+          _add(way, PlayerProblem.broken, null, '$error', i);
+          continue;
+        }
+        if (opening != _opening) return;
+        if (unsupported) {
+          _add(way, PlayerProblem.unsupported, null, '', i);
+          continue;
+        }
+        _attempting(opening, i, way, start, carried);
+        return;
       }
-      _attempting(i, way, start, carried);
-      return;
+      if (opening == _opening) _over();
+    } on Object {
+      if (opening == _opening) _over();
     }
-    _over();
   }
 
-  void _attempting(int index, PlayerWay way, Duration? start, bool carried) {
-    final attempt = _attempt = _Attempt(this, index);
+  void _attempting(
+    int opening,
+    int index,
+    PlayerWay way,
+    Duration? start,
+    bool carried,
+  ) {
     _cues.clear();
     _file = null;
     _clearPicture();
+    if (opening != _opening) return;
+    final attempt = _attempt = _Attempt(this, index);
     attempt.patience = Timer(way.patience ?? patience, () {
       attempt.failed(
         PlayerProblem.unreachable,
@@ -344,7 +372,7 @@ final class EnginePlayer implements AppPlayer {
     }
     _add(way, problem, status, detail, attempt.index);
     _attempt = null;
-    engine.close();
+    _closeEngine();
     _watch?.cancel();
     _watch = null;
     if (!carried) _position.value = Duration.zero;
@@ -465,12 +493,17 @@ final class EnginePlayer implements AppPlayer {
     final file = way.subtitles[at];
     final scheme = file.address.scheme.toLowerCase();
     if (scheme != 'http' && scheme != 'https') return;
-    final text = await engine.readText(
-      file.address,
-      headers: sameOrigin('${file.address}', '${way.address}')
-          ? way.headers
-          : const {},
-    );
+    String? text;
+    try {
+      text = await engine.readText(
+        file.address,
+        headers: sameOrigin('${file.address}', '${way.address}')
+            ? way.headers
+            : const {},
+      );
+    } on Object {
+      text = null;
+    }
     if (!attempt.live) return;
     if (text == null) {
       // Asked for again when it is chosen again.

@@ -27,6 +27,13 @@ final class FakeEngine implements PlayerEngine {
   /// Ways `open` throws for, by name.
   final Set<String> throwing = {};
 
+  /// Whether `close`, `plays`, `use`, `headerReach` or `readText` throws.
+  bool throwOnClose = false;
+  bool throwOnPlays = false;
+  bool throwOnUse = false;
+  bool throwOnHeaderReach = false;
+  bool throwOnReadText = false;
+
   /// What an engine does inside `withoutSubtitles`, such as report.
   void Function()? whileWithoutSubtitles;
 
@@ -46,20 +53,28 @@ final class FakeEngine implements PlayerEngine {
   PictureResume? get resume => null;
 
   @override
-  Future<Plays> plays(Packaging packaging, String? codecs) => Future.value(
-    codecs == null
-        ? Plays.unknown
-        : noCodecs.contains(codecs)
-        ? Plays.no
-        : Plays.yes,
-  );
+  Future<Plays> plays(Packaging packaging, String? codecs) {
+    if (throwOnPlays) return Future.error(StateError('plays threw'));
+    return Future.value(
+      codecs == null
+          ? Plays.unknown
+          : noCodecs.contains(codecs)
+          ? Plays.no
+          : Plays.yes,
+    );
+  }
 
   @override
-  PackagingUse use(Packaging packaging) =>
-      PackagingUse(reads: !cannot.contains(packaging));
+  PackagingUse use(Packaging packaging) {
+    if (throwOnUse) throw StateError('use threw');
+    return PackagingUse(reads: !cannot.contains(packaging));
+  }
 
   @override
-  HeaderReach headerReach(PlayerWay way) => reach;
+  HeaderReach headerReach(PlayerWay way) {
+    if (throwOnHeaderReach) throw StateError('headerReach threw');
+    return reach;
+  }
 
   @override
   void open(EngineRequest request, EngineReports reports) {
@@ -101,13 +116,17 @@ final class FakeEngine implements PlayerEngine {
     required Map<String, String> headers,
   }) {
     read.add((address, headers));
+    if (throwOnReadText) return Future.error(StateError('readText threw'));
     final later = reading;
     reading = null;
     return later?.future ?? Future.value(files[address.toString()]);
   }
 
   @override
-  void close() => closed++;
+  void close() {
+    closed++;
+    if (throwOnClose) throw StateError('close threw');
+  }
 
   @override
   void dispose() => disposed = true;

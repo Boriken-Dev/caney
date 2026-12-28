@@ -178,11 +178,17 @@ final class DashSource extends Source {
 
   void _failed(JSObject data) {
     final error = data['error'];
-    final code = error != null && error.isA<JSObject>()
-        ? ((error as JSObject)['code'] as JSNumber?)?.toDartInt
+    final rawCode = error != null && error.isA<JSObject>()
+        ? (error as JSObject)['code']
         : null;
-    final message = error != null && error.isA<JSObject>()
-        ? ((error as JSObject)['message'] as JSString?)?.toDart
+    final code = rawCode != null && rawCode.isA<JSNumber>()
+        ? (rawCode as JSNumber).toDartInt
+        : null;
+    final rawMessage = error != null && error.isA<JSObject>()
+        ? (error as JSObject)['message']
+        : null;
+    final message = rawMessage != null && rawMessage.isA<JSString>()
+        ? (rawMessage as JSString).toDart
         : null;
     final detail = 'dash.js ${code ?? ''}: ${message ?? ''}';
     // Lines that do not come end nothing: the item goes on without them.

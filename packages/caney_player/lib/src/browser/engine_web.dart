@@ -538,20 +538,28 @@ final class BrowserSession {
       target.removeEventListener(type, listener);
     }
     _listening.clear();
-    source?.destroy();
+    try {
+      source?.destroy();
+    } on Object {
+      // Leave the element clean even if the script threw while tearing down.
+    }
     source = null;
     final tracks = video.textTracks;
     for (var i = 0; i < tracks.length; i++) {
       final track = tracks[i];
-      // Cues can be reached only in a track that is not disabled, and an element keeps the tracks a script added.
-      track.mode = 'hidden';
-      final cues = track.cues;
-      for (var j = (cues?.length ?? 0) - 1; j >= 0; j--) {
-        track.removeCue(
-          (cues! as JSObject).getProperty<web.TextTrackCue>(j.toJS),
-        );
+      try {
+        // Cues can be reached only in a track that is not disabled, and an element keeps the tracks a script added.
+        track.mode = 'hidden';
+        final cues = track.cues;
+        for (var j = (cues?.length ?? 0) - 1; j >= 0; j--) {
+          track.removeCue(
+            (cues! as JSObject).getProperty<web.TextTrackCue>(j.toJS),
+          );
+        }
+        track.mode = 'disabled';
+      } on Object {
+        // Ignore browser tracks that refuse cue removal.
       }
-      track.mode = 'disabled';
     }
     video
       ..pause()

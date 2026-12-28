@@ -594,6 +594,111 @@ void main() {
     });
   });
 
+  for (final (label, bad) in [
+    ('non-UTF-8 path', way('a', address: 'http://media.example/caf%E9.m3u8')),
+    (
+      'non-UTF-8 query',
+      way('a', address: 'http://media.example/a.m3u8?t=%E9abc'),
+    ),
+    (
+      'stray percent in query',
+      way('a', address: 'http://media.example/a.m3u8?t=100%'),
+    ),
+    (
+      'truncated escape in path',
+      way('a', address: 'http://media.example/a%2.m3u8'),
+    ),
+    (
+      'non-UTF-8 subtitle address',
+      way(
+        'a',
+        subtitles: [
+          SubtitleFile(address: Uri.parse('http://media.example/caf%E9.srt')),
+        ],
+      ),
+    ),
+  ]) {
+    test('a failing way with $label moves on to the next', () {
+      run((async) {
+        final done = open(async, [bad, way('b')]);
+        report(async, (r) => r.failed(PlayerProblem.refused, status: 404));
+        expect(engine.opening, 'b');
+        shows(async);
+        expect(done.single?.name, 'b');
+      });
+    });
+
+    test('an unsupported way with $label completes open', () {
+      run((async) {
+        engine.cannot.add(Packaging.hls);
+        final done = open(async, [bad]);
+        expect(done, [null]);
+        expect(player.state.value.phase, PlayerPhase.failed);
+        expect(
+          player.state.value.failures.single.problem,
+          PlayerProblem.unsupported,
+        );
+      });
+    });
+  }
+
+  test('an engine whose close throws when a way fails still tries the next and ends open', () {
+    run((async) {
+      engine.throwOnClose = true;
+      final done = open(async, [way('a'), way('b')]);
+      report(async, (r) => r.failed(PlayerProblem.broken));
+      expect(engine.opening, 'b');
+      engine.throwOnClose = false;
+      shows(async);
+      expect(done.single?.name, 'b');
+    });
+  });
+
+  test('an engine whose plays, use or headerReach throws still ends open', () {
+    for (final setup in [
+      (FakeEngine e) => e.throwOnPlays = true,
+      (FakeEngine e) => e.throwOnUse = true,
+      (FakeEngine e) => e.throwOnHeaderReach = true,
+    ]) {
+      run((async) {
+        setup(engine);
+        final done = open(async, [
+          way('a', headers: {'Authorization': 'Bearer x'}),
+        ]);
+        expect(done, [null]);
+        expect(player.state.value.phase, PlayerPhase.failed);
+        expect(
+          player.state.value.failures.single.problem,
+          PlayerProblem.broken,
+        );
+      });
+    }
+  });
+
+  test('a subtitle read that throws does not break playback and retries on re-choose', () {
+    run((async) {
+      final file = SubtitleFile(
+        address: Uri.parse('http://media.example/es.srt'),
+        language: 'es',
+      );
+      engine.throwOnReadText = true;
+      open(async, [
+        way('a', subtitles: [file]),
+      ]);
+      shows(async);
+      player.choose(player.state.value.tracks.single);
+      async.flushMicrotasks();
+      expect(player.subtitles.value, isEmpty);
+      engine.throwOnReadText = false;
+      engine.files[file.address.toString()] =
+          '00:00:00,000 --> 00:00:09,000\nHola\n';
+      player.withoutSubtitles();
+      player.choose(player.state.value.tracks.single);
+      async.flushMicrotasks();
+      expect(player.subtitles.value, ['Hola']);
+    });
+  });
+
   test('lines an engine gives before its way shows are kept till then', () {
     run((async) {
       open(async, [way('a')]);

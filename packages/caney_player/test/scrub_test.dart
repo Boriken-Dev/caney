@@ -55,4 +55,46 @@ void main() {
       'dash.js 28: "…" is not available',
     );
   });
+
+  for (final (name, address, secret) in [
+    (
+      'non-UTF-8 in path',
+      'http://m.example/caf%E9secret.m3u8',
+      'caf%E9secret.m3u8',
+    ),
+    ('non-UTF-8 in query', 'http://m.example/a.m3u8?t=%E9secret', '%E9secret'),
+    ('stray percent in query', 'http://m.example/a.m3u8?t=100%', '100%'),
+    ('truncated escape in path', 'http://m.example/tok%2.m3u8', 'tok%2.m3u8'),
+    (
+      'non-UTF-8 in userInfo',
+      'http://user%E9:pass%E9@m.example/a.m3u8',
+      'pass%E9',
+    ),
+    (
+      'encoded secret in path and query',
+      'http://m.example/my%20secret.m3u8?t=tok%201234',
+      'my secret.m3u8',
+    ),
+  ]) {
+    test('scrub does not throw on $name and still removes the secret', () {
+      final weird = PlayerWay(
+        name: 'w',
+        address: Uri.parse(address),
+        packaging: Packaging.hls,
+      );
+      expect(scrub('failed on $secret here', weird), 'failed on … here');
+    });
+  }
+
+  test('scrub does not throw on a non-UTF-8 subtitle address', () {
+    final weird = PlayerWay(
+      name: 'w',
+      address: Uri.parse('http://m.example/a.m3u8'),
+      packaging: Packaging.hls,
+      subtitles: [
+        SubtitleFile(address: Uri.parse('http://m.example/caf%E9.srt')),
+      ],
+    );
+    expect(scrub('failed on caf%E9.srt here', weird), 'failed on … here');
+  });
 }

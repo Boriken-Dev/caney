@@ -17,10 +17,14 @@ PackagingUse platformUse(Packaging packaging) =>
 
 /// Whether two addresses have one origin.
 bool sameOrigin(String a, String b) {
-  final one = Uri.parse(a), other = Uri.parse(b);
-  return one.scheme == other.scheme &&
-      one.host.toLowerCase() == other.host.toLowerCase() &&
-      one.port == other.port;
+  try {
+    final one = Uri.parse(a), other = Uri.parse(b);
+    return one.scheme == other.scheme &&
+        one.host.toLowerCase() == other.host.toLowerCase() &&
+        one.port == other.port;
+  } on FormatException {
+    return false;
+  }
 }
 
 /// This platform has no engine yet: every way is unsupported.

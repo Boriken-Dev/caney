@@ -9,6 +9,15 @@ final _address = RegExp(
   caseSensitive: false,
 );
 
+/// Decodes a percent-encoded part, or returns null where the encoding is not UTF-8 or is incomplete.
+String? _decode(String value, {bool query = false}) {
+  try {
+    return query ? Uri.decodeQueryComponent(value) : Uri.decodeComponent(value);
+  } on Object {
+    return null;
+  }
+}
+
 /// An engine's words about [way] with every address and header taken out, also an address written in part.
 String scrub(String words, PlayerWay way) {
   var said = words.replaceAllMapped(
@@ -23,14 +32,25 @@ String scrub(String words, PlayerWay way) {
       address.host,
       // The name and password an address carries, together and each.
       address.userInfo,
-      ...address.userInfo.split(':').where((part) => part.length > 3),
+      if (_decode(address.userInfo) case final decoded?) decoded,
+      for (final part in address.userInfo.split(':')) ...[
+        if (part.length > 3) part,
+        if (_decode(part) case final decoded? when decoded.length > 3) decoded,
+      ],
       if (address.path.length > 1) address.path,
       if (address.query.length > 1) address.query,
       // A list's own name, and the ticket an address carries as a part of its path.
-      for (final part in address.pathSegments)
+      for (final part in address.path.split('/')) ...[
         if (part.length > 5) part,
-      for (final value in address.queryParameters.values)
-        if (value.length > 3) value,
+        if (_decode(part) case final decoded? when decoded.length > 5) decoded,
+      ],
+      for (final pair in address.query.split('&'))
+        if (pair.indexOf('=') case final eq when eq >= 0) ...[
+          if (pair.substring(eq + 1) case final raw when raw.length > 3) raw,
+          if (_decode(pair.substring(eq + 1), query: true) case final decoded?
+              when decoded.length > 3)
+            decoded,
+        ],
     ],
     for (final value in way.headers.values) ...[
       value,

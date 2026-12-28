@@ -221,7 +221,7 @@ final class HlsSource extends Source {
     final code = data.response?.code;
     final message = data.error?['message'];
     final detail =
-        '${data.details}: ${message == null ? '' : (message as JSString).toDart}';
+        '${data.details}: ${message != null && message.isA<JSString>() ? (message as JSString).toDart : ''}';
     switch (data.type) {
       case 'networkError':
         if (code != null && code >= 400) {
