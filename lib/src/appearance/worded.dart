@@ -303,6 +303,8 @@ final class _Shell extends ShellWords {
   @override
   String get openMenu => _word('openMenu');
   @override
+  String get showControls => _word('showControls');
+  @override
   String get terminal => _word('terminal');
   @override
   String get terminalCopy => _word('terminalCopy');

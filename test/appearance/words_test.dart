@@ -96,6 +96,7 @@ List<String> _shell(ShellWords words) => [
   words.treeNoMatch,
   words.treePartly,
   words.openMenu,
+  words.showControls,
   words.terminal,
   words.terminalCopy,
   words.terminalPaste,

@@ -228,6 +228,9 @@ class ShellWords {
   String get treeNoMatch => 'Nothing matches';
   String get treePartly => 'Only what was opened before is searched';
 
+  /// What a screen reader calls a picture whose controls are away, to press it and have them.
+  String get showControls => 'Show the controls';
+
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';
 

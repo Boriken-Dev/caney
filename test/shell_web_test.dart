@@ -47,6 +47,7 @@ import 'shell/other_keys_test.dart' as other_keys;
 import 'shell/own_home_steering_test.dart' as own_home_steering;
 import 'shell/panel_held_test.dart' as panel_held;
 import 'shell/panels_test.dart' as panels;
+import 'shell/picture_frame_test.dart' as picture_frame;
 import 'shell/plain_notice_test.dart' as plain_notice;
 import 'shell/pointer_density_test.dart' as pointer_density;
 import 'shell/reach_test.dart' as reach;
@@ -115,6 +116,7 @@ void main() {
   group('own_home_steering', own_home_steering.main);
   group('panel_held', panel_held.main);
   group('panels', panels.main);
+  group('picture_frame', picture_frame.main);
   group('plain_notice', plain_notice.main);
   group('pointer_density', pointer_density.main);
   group('reach', reach.main);
