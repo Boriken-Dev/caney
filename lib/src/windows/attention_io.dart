@@ -1,34 +1,46 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'app_life.dart';
 import 'session_lock.dart';
+import 'win32_foreground.dart';
 
-/// Whether any window of the app has the keyboard focus, from the app's lifecycle, which a desktop engine keeps for all its windows
-/// together, and false while the person's session is locked or no window is on the screen. True until the platform has said anything.
+/// Whether the app has the keyboard, and false while its session is locked or no window is on the screen.
 ValueListenable<bool> get appAttention => _attention;
 
-final _attention = LifecycleAttention(platformSessionLock());
+final _attention = LifecycleAttention(
+  platformSessionLock(),
+  foreground:
+      Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST')
+      ? ownsForegroundWindow
+      : null,
+);
 
-/// The lifecycle's answer, and the session lock's where there is one: read each time [value] is read, and watched by a slow timer
-/// only while somebody listens and a window claims the focus.
+/// Foreground ownership where available, with the lifecycle as a fallback.
 final class LifecycleAttention extends ChangeNotifier
     with WidgetsBindingObserver
     implements ValueListenable<bool> {
-  LifecycleAttention(this._lock, {this.every = const Duration(seconds: 2)}) {
+  LifecycleAttention(
+    this._lock, {
+    this._foreground,
+    this.every = const Duration(seconds: 2),
+  }) {
     _told = value;
     WidgetsBinding.instance.addObserver(this);
-    appLife.unseen.addListener(_tell);
+    appLife.unseen.addListener(_changed);
   }
 
   final SessionLock? _lock;
+  final bool? Function()? _foreground;
 
-  /// How often the lock is looked at while a window claims the focus and somebody listens.
+  /// How often foreground ownership and the session lock are checked while somebody listens.
   final Duration every;
 
   late bool _told;
+  bool? _ownsForeground;
   Timer? _timer;
 
   bool get _resumed =>
@@ -36,17 +48,25 @@ final class LifecycleAttention extends ChangeNotifier
       AppLifecycleState.resumed;
 
   @override
-  bool get value =>
-      _resumed && !appLife.unseen.value && !(_lock?.locked ?? false);
+  bool get value {
+    if (appLife.unseen.value) return false;
+    // Windows may have no foreground window for a moment during a change.
+    _ownsForeground = _foreground?.call() ?? _ownsForeground;
+    return (_ownsForeground ?? _resumed) && !(_lock?.locked ?? false);
+  }
 
   void _tell() {
-    if (value == _told) return;
-    _told = value;
+    final next = value;
+    if (next == _told) return;
+    _told = next;
     notifyListeners();
   }
 
   void _watch() {
-    final wanted = _lock != null && hasListeners && _resumed;
+    final wanted =
+        hasListeners &&
+        !appLife.unseen.value &&
+        (_foreground != null || (_lock != null && _resumed));
     if (!wanted) {
       _timer?.cancel();
       _timer = null;
@@ -57,6 +77,7 @@ final class LifecycleAttention extends ChangeNotifier
 
   @override
   void addListener(VoidCallback listener) {
+    if (!hasListeners) _told = value;
     super.addListener(listener);
     _watch();
   }
@@ -68,7 +89,9 @@ final class LifecycleAttention extends ChangeNotifier
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeAppLifecycleState(AppLifecycleState state) => _changed();
+
+  void _changed() {
     _tell();
     _watch();
   }
@@ -76,7 +99,7 @@ final class LifecycleAttention extends ChangeNotifier
   @override
   void dispose() {
     _timer?.cancel();
-    appLife.unseen.removeListener(_tell);
+    appLife.unseen.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

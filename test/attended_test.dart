@@ -1,11 +1,56 @@
 import 'dart:io';
 
+import 'package:caney/notify.dart';
+import 'package:caney/src/notify/browser_notifier.dart';
 import 'package:caney/src/windows/attention_io.dart';
 import 'package:caney/src/windows/session_lock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'notify_support.dart';
+
 void main() {
+  testWidgets('foreground ownership can change while Flutter stays resumed', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    bool? own = true;
+    final attention = LifecycleAttention(null, foreground: () => own);
+    addTearDown(attention.dispose);
+    final told = <bool>[];
+    void listen() => told.add(attention.value);
+    attention.addListener(listen);
+    addTearDown(() => attention.removeListener(listen));
+    expect(attention.value, isTrue);
+    final browser = FakeBrowser()..permission = 'granted';
+    final notifier = BrowserNotifier(browser, appName: 'App', appId: 'app');
+    final notices = NotifyWhenAway(notifier: notifier, attended: attention);
+    addTearDown(notifier.dispose);
+    addTearDown(notices.dispose);
+    const notice = AppNotice(id: 'a', title: 'Ready', silent: true);
+
+    own = false;
+    expect(attention.value, isFalse);
+    expect(await notices.show(notice), isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    expect(told, [false]);
+    own = null;
+    await tester.pump(const Duration(seconds: 2));
+    expect(attention.value, isFalse);
+    expect(told, [false]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    own = true;
+    await tester.pump(const Duration(seconds: 2));
+    // A native dialog in this process can have the keyboard while Flutter is inactive.
+    expect(attention.value, isTrue);
+    expect(told, [false, true]);
+    expect(browser.shown.single.closed, isTrue);
+    own = null;
+    await tester.pump(const Duration(seconds: 2));
+    expect(attention.value, isTrue);
+    expect(told, [false, true]);
+  });
+
   testWidgets(
     'attended follows the app going to the back and coming to the front, and tells each change once',
     (tester) async {
