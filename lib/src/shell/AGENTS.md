@@ -55,7 +55,7 @@ class ShellReach {                    // equal by value
   static ShellReach of(BuildContext context);   // the default where nothing was said
   ShellReach copyWith({Steering? steering, EdgeInsets? margin, double? text, double? ring});
 }
-class ShellReachScope extends StatelessWidget { const ShellReachScope({required ShellReach reach, required Widget child}); }
+class ShellReachScope extends StatefulWidget { const ShellReachScope({required ShellReach reach, required Widget child}); }
 ```
 
 - The app says it once, above its `Navigator`, so that dialogs, sheets and menus have it too: `MaterialApp(builder: (context, child) => ShellReachScope(reach: ..., child: child!))`.

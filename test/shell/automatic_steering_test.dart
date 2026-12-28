@@ -93,6 +93,89 @@ Future<TestGesture> _mouse(WidgetTester tester, Offset at) async {
 }
 
 void main() {
+  testWidgets('a page keeps the arrows it binds with CallbackShortcuts', (
+    tester,
+  ) async {
+    final heard = <LogicalKeyboardKey>[];
+    const own = [
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowRight,
+    ];
+    await tester.pumpWidget(
+      _app(
+        CallbackShortcuts(
+          bindings: {
+            for (final key in own) SingleActivator(key): () => heard.add(key),
+          },
+          child: const _Two(),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (final key in own) {
+      await _key(tester, key);
+    }
+    expect(heard, own);
+    expect(_steered, Steering.pointer);
+    await _key(tester, _down);
+    expect(_steered, Steering.arrows);
+  });
+
+  for (final scoped in [false, true]) {
+    testWidgets('leaves keys in another app alone (pointer scope: $scoped)', (
+      tester,
+    ) async {
+      final other = FocusNode();
+      final automatic = FocusNode();
+      final listener = FocusNode();
+      addTearDown(other.dispose);
+      addTearDown(automatic.dispose);
+      addTearDown(listener.dispose);
+      var heard = 0;
+      await tester.pumpWidget(
+        Row(
+          textDirection: TextDirection.ltr,
+          children: [
+            Expanded(
+              child: _app(
+                Focus(focusNode: automatic, child: const Text('Remote')),
+              ),
+            ),
+            Expanded(
+              child: MaterialApp(
+                builder: scoped
+                    ? (context, child) => ShellReachScope(
+                        reach: const ShellReach(),
+                        child: child!,
+                      )
+                    : null,
+                home: KeyboardListener(
+                  focusNode: listener,
+                  onKeyEvent: (event) {
+                    if (event is KeyDownEvent && event.logicalKey == _down) {
+                      heard++;
+                    }
+                  },
+                  child: Focus(focusNode: other, child: const Text('Other')),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      other.requestFocus();
+      await tester.pump();
+      await _key(tester, _down);
+      expect(_steered, Steering.pointer);
+      expect(heard, 1);
+      automatic.requestFocus();
+      await tester.pump();
+      await _key(tester, _down);
+      expect(_steered, Steering.arrows);
+    });
+  }
+
   testWidgets(
     'is a pointer until an arrow, whose first press only marks the focus',
     (tester) async {

@@ -9,11 +9,14 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
 `const ShellReach.television().copyWith(steering: Steering.automatic)`.
 
 - It is the pointer's until an arrow, a remote's OK (`select`) or a pad's button, and `Steering.arrows` from then on, until a mouse moves or a pointer comes down (a mouse that rests is nothing).
-  `ShellReach.of` answers the one in force, never `automatic`. Every scope that says it turns together, a window's too, and a new screen with none begins as the pointer's.
+  Scrolling with a wheel or trackpad leaves it as it is. `ShellReach.of` answers the one in force, never `automatic`. Every scope that says it turns together, a window's too, and a new screen with none begins as the pointer's.
+  A key turns it only where the focus is below a scope that says `automatic`, or where nothing has the focus. A window that
+  never asked keeps its keys while something in it has the focus; while nothing in it has, an arrow or OK there is taken too.
 - The key that turns it only marks the focus, held or not: it presses nothing and moves nothing. Where nothing has the focus, an arrow comes to something and marks it. A pad's other buttons
   turn it and keep their use.
-- Nothing turns it where a key has a use of its own: in a text field, a terminal, a `Focus(onKeyEvent:)` of the app's, a divider of a `SplitPane`. Nor do Enter, Tab, Space, a letter, or an arrow
-  with Shift, Ctrl, Alt or Meta. An arrow of a keyboard does.
+- Nothing turns it where a key has a use of its own: in a text field, a terminal, a divider of a `SplitPane`, or at a `Focus(onKeyEvent:)` of the app's that itself has focus.
+  An arrow bound by a `CallbackShortcuts` between the focused widget and the scope's arrow handler stays with that binding. Enter, Tab, Space, letters and arrows
+  with Shift, Ctrl, Alt or Meta leave it as it is.
 - A field that had the focus by arrows is typed into again after a mouse, and not after a touch, which would raise the keyboard on the screen over what was touched.
 - **What looks different, and nothing moves**: the focus ring comes to Flutter's buttons and switches and to a terminal (painted, no room of its own); a `ShellFrame`'s rail of icons opens to its
   names over the section while the keys are in it, and the section stays as wide as it is; a look or a mode changes without fading. `margin`, `text` and `ring` are what was said whichever is in

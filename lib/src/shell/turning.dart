@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'arrow_keys.dart';
 import 'edges.dart';
 import 'focus_mark.dart';
+import 'reach.dart';
 
 /// True from a remote's or a pad's key until a mouse moves or a pointer comes down.
 final turnedToArrows = ValueNotifier(false);
@@ -85,7 +86,17 @@ KeyEventResult _key(KeyEvent event) {
     return KeyEventResult.ignored;
   }
   final at = FocusManager.instance.primaryFocus;
+  final context = at?.context;
+  final scope = context?.findAncestorWidgetOfExactType<ShellReachScope>();
+  if (scope == null
+      ? at is! FocusScopeNode
+      : scope.reach.steering != Steering.automatic) {
+    return KeyEventResult.ignored;
+  }
   if (fieldOf(at) != null || ArrowKeysState.hasOwnKeys(at)) {
+    return KeyEventResult.ignored;
+  }
+  if (direction != null && context != null && _bindsArrow(context, event)) {
     return KeyEventResult.ignored;
   }
   turnedByTouch = false;
@@ -103,4 +114,19 @@ KeyEventResult _key(KeyEvent event) {
   _taken = event.physicalKey;
   ArrowKeysState.takeFirst(event.physicalKey);
   return KeyEventResult.handled;
+}
+
+bool _bindsArrow(BuildContext context, KeyEvent event) {
+  var bound = false;
+  context.visitAncestorElements((ancestor) {
+    final widget = ancestor.widget;
+    if (widget is ArrowKeys) return false;
+    if (widget is CallbackShortcuts) {
+      bound = widget.bindings.keys.any(
+        (key) => key.accepts(event, HardwareKeyboard.instance),
+      );
+    }
+    return !bound;
+  });
+  return bound;
 }
