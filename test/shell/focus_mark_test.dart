@@ -466,4 +466,91 @@ void main() {
       expect(_around(tester, word), isTrue);
     });
   });
+
+  // Without component themes: caney's pieces ring by themselves.
+  group('the menus of narrow choices', () {
+    testWidgets('ring the entry that has the focus', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 90,
+              child: SegmentedChoice<int>(
+                label: 'Narrow',
+                options: const [
+                  SegmentOption(value: 1, label: 'Table'),
+                  SegmentOption(value: 2, label: 'Board'),
+                ],
+                selected: 1,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+          themed: false,
+        ),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.enter);
+      // To the first entry, and on to the second, whose word the button does not have.
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_ringed(tester, 'Board'), isTrue);
+    });
+
+    testWidgets('the looks\' menu among them', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(260, 900);
+      addTearDown(tester.view.reset);
+      final appearance = Appearance(
+        looks: [BasicLooks.neutral, BasicLooks.paper],
+      );
+      addTearDown(appearance.dispose);
+      await tester.pumpWidget(
+        _app(AppearanceSettings(appearance: appearance), themed: false),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.enter);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_ringed(tester, 'Paper'), isTrue);
+    });
+  });
+
+  testWidgets("caney's menu has the dialog's colour and edge without component "
+      'themes', (tester) async {
+    // Colours that no default of Flutter's has.
+    final plain = _theme(themed: false, of: BasicLooks.contrast);
+    final look = plain.extension<LookTokens>()!.copyWith(
+      raised: const Color(0xFFFFEEDD),
+      border: const Color(0xFF334455),
+    );
+    final theme = plain.copyWith(extensions: [look]);
+    await tester.pumpWidget(
+      _app(
+        theme: theme,
+        Center(
+          child: ToolMenu(
+            icon: Icons.more_vert,
+            tooltip: 'More',
+            items: () => [ShellMenuItem(label: 'First', onPressed: () {})],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(ToolMenu));
+    await tester.pumpAndSettle();
+    final menu = tester
+        .widgetList<Material>(
+          find.ancestor(
+            of: find.text('First'),
+            matching: find.byType(Material),
+          ),
+        )
+        .firstWhere((material) => material.elevation > 0);
+    expect(menu.color, look.raised);
+    final edge = (menu.shape! as OutlinedBorder).side;
+    expect((edge.style, edge.color), (BorderStyle.solid, look.border));
+  });
 }

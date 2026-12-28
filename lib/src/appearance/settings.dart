@@ -285,6 +285,7 @@ class _Looks extends StatelessWidget {
       menuChildren: [
         for (final look in appearance.looks)
           RadioMenuButton<String>(
+            style: ButtonStyle(side: ringSide(context)),
             value: look.id,
             groupValue: chosen.id,
             onChanged: (_) => appearance.choose(look: look.id),

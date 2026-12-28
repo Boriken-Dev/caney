@@ -198,6 +198,7 @@ class SegmentedChoice<T> extends StatelessWidget {
           _tipped(
             each.tooltip,
             RadioMenuButton<T>(
+              style: ButtonStyle(side: ringSide(context)),
               value: each.value,
               groupValue: selected,
               onChanged: onChanged == null || !each.enabled

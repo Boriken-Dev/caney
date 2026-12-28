@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../look.dart';
 import 'open_menus.dart';
 
 /// Whether a menu of caney on the route of [context] is open. A Back refused there is that menu's, and whatever else of caney
@@ -89,6 +90,14 @@ class _BackMenuAnchorState extends State<BackMenuAnchor> implements OpenMenu {
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
+    // The dialog's colour and edge, whatever themes the app has.
+    style: MenuStyle(
+      backgroundColor: WidgetStatePropertyAll(LookTokens.of(context).raised),
+      surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+      side: WidgetStatePropertyAll(
+        BorderSide(color: LookTokens.of(context).border),
+      ),
+    ),
     controller: _menu,
     childFocusNode: widget.childFocusNode,
     menuChildren: widget.menuChildren,
