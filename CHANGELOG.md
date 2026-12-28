@@ -15,8 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ShellNotices.show(replace: true)` replaces the current notice and starts its timer again while the queue waits; a replaced notice that stays until dismissed, or has an action, comes back in
   front of the queue. `NoticeView.plain` shows live-region text in the app's style over a picture, with no controls or focus. See the television example in `lib/src/shell/ARROWS.md` and in the
   gallery.
-- `Steering.automatic`, for where an app cannot know what steers it: the pointer's until an arrow, a remote's OK or a pad's button, then as `Steering.arrows` until a mouse moves or a touch.
-  `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.
+- `Steering.automatic`, for where an app cannot know what steers it: the pointer's until an arrow or a key that only a remote or a pad has (OK, a pad's buttons, channel up and down, the guide and
+  the like), then as `Steering.arrows` until a mouse moves or a touch. Such a key turns it also where the app or a terminal has a use for it, and is left to them, so what an app opens from a home
+  of its own comes up as for a remote; an arrow there turns nothing. `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.
 - Sign-in by a key alone (`SignInMethodKind.accessKey`: an access key, a token, hidden as a password is) and by a name alone (`SignInMethodKind.account`), in
   `SignInCallbacks`, `SignInBackend` and `SignInFlow`, and further fields of the app's on the first step (`SignInField`, `SignInScreen.fields`), as what a device
   is called. An exhaustive `switch` over `SignInMethodKind` needs the new cases.

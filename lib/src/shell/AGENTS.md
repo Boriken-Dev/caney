@@ -48,7 +48,7 @@ List<String> checkContrast(LookTokens look, {ShellLook? shell, double minimum = 
 
 ```dart
 enum Steering { pointer, arrows, automatic }   // arrows: a remote or a pad; four arrows, OK and Back, no pointer and no Tab
-                                      // automatic: pointer until such a key, then arrows until a mouse moves or a touch (ARROWS.md)
+                                      // automatic: pointer until an arrow or a key only a remote has, then arrows until a mouse or a touch (ARROWS.md)
 class ShellReach {                    // equal by value
   const ShellReach({Steering steering = Steering.pointer, EdgeInsets margin = EdgeInsets.zero, double text = 1, double ring = 2});
   const ShellReach.television();      // arrows, margin 48 by 27, ring 4
