@@ -112,6 +112,9 @@ SecretField(
 - **The field's `contextMenuBuilder` is `menu`**, or a builder that includes it. A `TextField` with its stock menu throws at build time, legacy selection controls throw on focus, and a menu without the supplied menu is closed when it opens. `null` is allowed.
 - **Keep other fields and selectable text out of the decoration**. A field outside `SecretField` that shares the controller keeps its own copy behavior.
 - **An `Actions` between the two** could pass a copy on to Flutter's ordinary one, so it is refused with the rest; one around the `SecretField` cannot.
+- **A reveal button of the app's** goes in the field's decoration (`suffixIcon`) and needs nothing else. In a browser with semantics on (what a screen reader turns on) Flutter's web engine lets go of a field that loses the browser's focus while Flutter still
+  types there, and throws "Null check operator used on a null value" as that field is revealed or hidden; `SecretField` keeps a mouse's or a finger's press and a screen reader's click on the button from taking that focus. A button outside the `SecretField`,
+  or one of a plain `TextField`, has no such cover: after its press the field may take no typing until it is pressed again. The keyboard needs nothing: Tab moves Flutter's focus along with the browser's.
 - **A copy** is private and cleared after `clearAfter`, as the table below says, from the shortcuts (Ctrl+C and X, Ctrl+Insert, Shift+Delete, Cmd+C and X), the menu, a screen reader's actions and a browser's own copy. **A cut** takes the text out once the copy is on the clipboard: refused,
   or with the text changed meanwhile, it stays in the field.
 - **Dots**: Flutter and caney copy none. The ways of the system's own named below, past both, may copy the password while the field shows dots.

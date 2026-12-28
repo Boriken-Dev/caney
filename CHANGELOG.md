@@ -452,7 +452,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - On Windows, `AppWindows.attended` follows the foreground process even when Flutter reports `resumed` after a refused raise. `NotifyWhenAway` can show while another program has the keyboard and withdraws the notice when the app gets it back.
 - `QuickWindow` retries a field's autofocus after layout when a view-focus event leaves the route scope holding focus. A kept window can restore its last focus, and a focus choice made by the contents takes precedence.
-
+- In a browser with semantics on (a screen reader), a press on the sign-in screen's show-password button could throw in Flutter's web engine ("Null check operator used on a null value") and leave the
+  password field taking no typing until it was pressed again. A press or a screen reader's click on a button in a `SecretField`'s decoration now leaves the typing in the field.
 - In a `ShellDialog` with a long body Tab went to the actions between the fields that were scrolled out of sight, and Enter there answered the dialog.
 - `ShellFrame` builds nothing while a window has no size yet (Linux draws its first frame at 1x1): no overflow is reported in a debug build, and no section is built in a phone's form first.
 - On Linux an app that ended in good order (`quitApp`, its main window closed) was at times ended by a signal at the very last, on Wayland, and a crash
