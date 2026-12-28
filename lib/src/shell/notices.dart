@@ -235,9 +235,8 @@ class NoticeView extends StatefulWidget {
   /// where it should appear. It takes no pointer or keyboard focus and does not
   /// hold the notice. A notice with an action draws nothing and stays in the
   /// queue for its usual duration or until dismissed.
-  const NoticeView.plain({super.key, required this.notices, TextStyle? style})
-    : _plain = true,
-      _style = style;
+  const NoticeView.plain({super.key, required this.notices, this._style})
+    : _plain = true;
 
   final ShellNotices notices;
   final bool _plain;
