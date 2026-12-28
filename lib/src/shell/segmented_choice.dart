@@ -266,7 +266,9 @@ class _Segment<T> extends ButtonSegment<T> {
 }
 
 /// Tells the states of the segment around it whether that has the focus: they do not learn it by themselves where a
-/// build gave them to another segment, as one that changes the options' places does.
+/// build gave them to another segment, as one that changes the options' places does. It finds them by how
+/// `SegmentedButton` builds a segment, which a newer Flutter may change: `test/shell/focus_mark_test.dart`,
+/// "when its options change places", fails then.
 class _SaysFocus extends StatelessWidget {
   const _SaysFocus({required this.child});
 
