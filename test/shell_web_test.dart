@@ -61,6 +61,7 @@ import 'shell/selectable_text_test.dart' as selectable_text;
 import 'shell/semantics_test.dart' as semantics;
 import 'shell/settings_rows_test.dart' as settings_rows;
 import 'shell/shell_look_test.dart' as shell_look;
+import 'shell/shortcut_handler_test.dart' as shortcut_handler;
 import 'shell/shortcut_settings_test.dart' as shortcut_settings;
 import 'shell/shortcuts_test.dart' as shortcuts;
 import 'shell/split_test.dart' as split;
@@ -124,6 +125,7 @@ void main() {
   group('semantics', semantics.main);
   group('settings_rows', settings_rows.main);
   group('shell_look', shell_look.main);
+  group('shortcut_handler', shortcut_handler.main);
   group('shortcut_settings', shortcut_settings.main);
   group('shortcuts', shortcuts.main);
   group('split', split.main);

@@ -275,6 +275,45 @@ class ShortcutTable {
     );
   }
 
+  /// What `Focus.onKeyEvent` takes, for actions that answer whether the key was theirs: with true it is
+  /// handled, with false it is [KeyEventResult.ignored] and goes on, as an arrow does to the next control.
+  /// A key that no action has is ignored, and so is every key-up.
+  ///
+  /// The rules of [bindings] hold, `also` and `leaveTo` included. A shortcut without repeats
+  /// ([ShortcutSpec.repeats]) does not run its action for a repeat, and takes it where the action
+  /// answered true for the press. What is remembered is not the handler's, so it may be made anew at
+  /// each build.
+  FocusOnKeyEventCallback handler(
+    Map<String, bool Function()> actions, {
+    bool Function(BuildContext focused)? leaveTo,
+  }) {
+    final bound = _bound(actions, leaveTo);
+    return (node, event) {
+      final key = event.physicalKey;
+      // A press that comes this far is one that nothing below has taken.
+      if (event is! KeyRepeatEvent) _taken.remove(key);
+      if (event is KeyUpEvent) return KeyEventResult.ignored;
+      if (event is KeyRepeatEvent &&
+          bound.any(
+            (each) =>
+                !each.spec.repeats &&
+                each.chord.trigger == event.logicalKey &&
+                _taken[key] == _press(each.spec, each.chord),
+          )) {
+        return KeyEventResult.handled;
+      }
+      for (final (:activator, :chord, :action, :spec) in bound) {
+        if (!activator.accepts(event, HardwareKeyboard.instance)) continue;
+        // Its press was not taken here.
+        if (event is KeyRepeatEvent && !spec.repeats) break;
+        if (!action()) break;
+        if (!spec.repeats) _taken[key] = _press(spec, chord);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
+  }
+
   /// Chord text, or a line with some in it, as [keys] shows it on this platform: for keys that are
   /// not in a table.
   static String shown(String text) => _label(text);
