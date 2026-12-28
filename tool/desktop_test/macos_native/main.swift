@@ -2,9 +2,9 @@
 // no Flutter: the view is put over a plain view in an NSWindow, called as AppKit calls a drag destination with a stand-in
 // NSDraggingInfo over a pasteboard of its own, and the pastes read pasteboards of their own. The general pasteboard is not touched.
 // A C function in this file stands in for Dart. Then the clipboard of every kind (Clipboard.swift) and caney's notices over a stand-in
-// centre (Notices.swift), and the rare orders of the main window (Orders.swift).
+// centre (Notices.swift), and the rare orders of the main window and the icon in the menu bar (Orders.swift).
 //
-//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/Caney{Files,Clipboard,Notices,MainWindow}.swift \
+//   xcrun swiftc -O -o caney_native_check macos/caney/Sources/caney/Caney{Files,Clipboard,Notices,MainWindow,Tray}.swift \
 //     tool/desktop_test/macos_native/{DraggingStandIn,Clipboard,CentreStandIn,Notices,Orders,main}.swift
 //   ./caney_native_check      (in a logged-in session: it opens a window; prints PASS/FAIL lines, DONE, and exits 1 on a failure)
 import AppKit

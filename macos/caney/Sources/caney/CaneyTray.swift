@@ -8,6 +8,8 @@ public final class CaneyTray: NSObject, NSMenuDelegate {
   private let send: (String, Any?, @escaping (Any?) -> Void) -> Void
   private var item: NSStatusItem?
   private var opens = true
+  // The icon's menu while it is open.
+  private weak var open: NSMenu?
 
   /// [send] carries `opened`, `menu` (which answers with the lines) and `chosen` (a line's number).
   public init(send: @escaping (String, Any?, @escaping (Any?) -> Void) -> Void) {
@@ -57,7 +59,10 @@ public final class CaneyTray: NSObject, NSMenuDelegate {
   }
 
   public func remove() {
-    if let item = item { NSStatusBar.system.removeStatusItem(item) }
+    if let item = item {
+      item.menu?.cancelTracking()
+      NSStatusBar.system.removeStatusItem(item)
+    }
     item = nil
   }
 
@@ -66,18 +71,26 @@ public final class CaneyTray: NSObject, NSMenuDelegate {
     let other = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
     if opens && !other { return send("opened", nil) { _ in } }
     send("menu", nil) { [weak self] answer in
-      guard let self = self, let item = self.item, let lines = answer as? [[String: Any]], !lines.isEmpty else { return }
+      guard let self = self, let item = self.item, self.open == nil, let lines = answer as? [[String: Any]], !lines.isEmpty
+      else { return }
       let menu = self.menu(lines)
       menu.delegate = self
       // With a menu of its own the item opens it where it belongs; without one again a click comes here.
       item.menu = menu
       // The menu holds the turn of the run loop it is opened in until it closes. This one is Flutter's own, in which nothing of
       // the app would go on; nor is it a block of the main queue, which would keep that waiting.
-      RunLoop.main.perform(inModes: [.common]) { item.button?.performClick(nil) }
+      RunLoop.main.perform(inModes: [.common]) { [weak self] in
+        // By then the icon may be gone, a later click's menu in this one's place, or this one open.
+        guard let self = self, self.item === item, item.menu === menu, self.open == nil else { return }
+        item.button?.performClick(nil)
+      }
     }
   }
 
+  public func menuWillOpen(_ menu: NSMenu) { open = menu }
+
   public func menuDidClose(_ menu: NSMenu) {
+    open = nil
     if item?.menu === menu { item?.menu = nil }
   }
 

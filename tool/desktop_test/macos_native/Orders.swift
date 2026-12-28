@@ -1,5 +1,5 @@
-// The rare orders of caney's main window (macos/caney/Sources/caney/CaneyMainWindow.swift),
-// made to happen by calling it as the plug-in does, with nothing of Flutter's. It opens windows.
+// The rare orders of caney's main window and icon in the menu bar (macos/caney/Sources/caney/Caney{MainWindow,Tray}.swift),
+// made to happen by calling them as the plug-in does, with nothing of Flutter's. It opens windows and the icon's menu.
 import AppKit
 
 // The app's events, for [seconds] or until [done].
@@ -164,6 +164,85 @@ private func checkMainWindow() {
   it.close()
 }
 
+private func checkTray() {
+  var calls: [String] = []
+  var answers: [(Any?) -> Void] = []
+  let tray = CaneyTray(send: { method, _, answer in
+    calls.append(method)
+    if method == "menu" { answers.append(answer) }
+  })
+  let lines: [[String: Any]] = [["id": 1, "label": "caney native check"]]
+
+  var menus = 0
+  var menu: NSMenu?
+  // Done inside the menu's own turn of the run loop.
+  var whileOpen: (() -> Void)?
+  var closedByUs = false
+  func later(_ seconds: Double, _ work: @escaping () -> Void) {
+    RunLoop.main.add(Timer(timeInterval: seconds, repeats: false) { _ in work() }, forMode: .common)
+  }
+  let centre = NotificationCenter.default
+  let began = centre.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { news in
+    menus += 1
+    let this = news.object as? NSMenu
+    menu = this
+    later(0.3) { whileOpen?(); whileOpen = nil }
+    later(1.5) {
+      if menu != nil && menu === this {
+        closedByUs = true
+        this?.cancelTracking()
+      }
+    }
+  }
+  let ended = centre.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { _ in menu = nil }
+  defer {
+    centre.removeObserver(began)
+    centre.removeObserver(ended)
+  }
+
+  func item() -> NSStatusItem? { Mirror(reflecting: tray).children.first { $0.label == "item" }?.value as? NSStatusItem }
+  func start() {
+    tray.show(["tooltip": "caney native check", "opens": false, "pictures": []])
+    turn(0.3)
+    calls = []
+    answers = []
+    menus = 0
+    closedByUs = false
+  }
+  func said() -> String { "menus: \(menus), calls: \(calls), a menu left on the icon: \(item()?.menu != nil), closed by the check: \(closedByUs)" }
+
+  start()
+  item()?.button?.performClick(nil)
+  item()?.button?.performClick(nil)
+  answers.forEach { $0(lines) }
+  turn(4)
+  check("two clicks before the menu opens open it once", menus == 1 && calls == ["menu", "menu"] && item()?.menu == nil, said())
+
+  start()
+  item()?.button?.performClick(nil)
+  item()?.button?.performClick(nil)
+  whileOpen = { answers.last?(lines) }
+  answers.first?(lines)
+  turn(4)
+  check("an answer that comes while the menu is open puts none on the icon", menus == 1 && item()?.menu == nil, said())
+
+  start()
+  item()?.button?.performClick(nil)
+  answers.first?(lines)
+  tray.remove()
+  turn(3)
+  check("an icon taken away before its menu opens opens none", menus == 0, said())
+
+  start()
+  item()?.button?.performClick(nil)
+  whileOpen = { tray.remove() }
+  answers.first?(lines)
+  turn(4)
+  check("an icon taken away with its menu open closes it", menus == 1 && menu == nil && !closedByUs, said())
+  tray.remove()
+}
+
 func checkOrders() {
   checkMainWindow()
+  checkTray()
 }
