@@ -1028,19 +1028,17 @@ class _ShellFrameState extends State<ShellFrame>
         direction == TraversalDirection.down) {
       final from = FocusManager.instance.primaryFocus!;
       final work = _under(_workKey).toSet();
+      final beside = _rootNode.traversalDescendants.where(
+        (node) => node != from && !work.contains(node),
+      );
       final to =
-          nearestTo(
-            from.rect,
+          nearestSeen(
+            from,
             _under(_railKey).where((node) => node != from),
             direction,
           ) ??
-          nearestTo(
-            from.rect,
-            _rootNode.traversalDescendants.where(
-              (node) => node != from && !work.contains(node),
-            ),
-            direction,
-          );
+          nearestSeen(from, beside, direction) ??
+          nearestScrolledAway(from, beside, direction);
       to?.requestFocus();
       return to != null;
     }

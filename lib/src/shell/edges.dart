@@ -174,10 +174,122 @@ double _apart(double start, double end, double from, double to) {
   return gap < 0 ? 0 : gap + 1;
 }
 
-/// Whether any of [node] is seen in what it is scrolled in.
-bool isInView(FocusNode node) {
-  if (node.context == null) return false;
-  final view = Scrollable.maybeOf(node.context!)?.context.findRenderObject();
-  if (view is! RenderBox || !view.hasSize) return true;
-  return (view.localToGlobal(Offset.zero) & view.size).overlaps(placeOf(node));
+/// What the scroll views around [context] show, the nearest first: each as far out as one around [from] too, which the
+/// focus takes along.
+List<Rect> _views(BuildContext? context, FocusNode? from) {
+  ScrollableState? around(BuildContext? context) =>
+      context == null || !context.mounted ? null : Scrollable.maybeOf(context);
+  final shared = <ScrollableState>{};
+  for (
+    var view = around(from?.context);
+    view != null;
+    view = around(view.context)
+  ) {
+    shared.add(view);
+  }
+  final shown = <Rect>[];
+  for (
+    var view = around(context);
+    view != null && !shared.contains(view);
+    view = around(view.context)
+  ) {
+    final box = view.context.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      shown.add(
+        MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          Offset.zero & box.size,
+        ),
+      );
+    }
+  }
+  return shown;
+}
+
+/// Where [node] is seen by one who goes to it from [from]: its [place] less what scroll views that are not around [from]
+/// too have scrolled away. Empty where that is all of it.
+Rect seenPlace(
+  FocusNode node, {
+  FocusNode? from,
+  Rect Function(FocusNode) place = placeOf,
+}) {
+  if (!(node.context?.mounted ?? false)) return Rect.zero;
+  final views = _views(node.context, from);
+  Rect cut(Rect at) => views.fold(at, (at, view) => at.intersect(view));
+  final own = cut(placeOf(node));
+  return own.width < .5 || own.height < .5 ? Rect.zero : cut(place(node));
+}
+
+/// Whether a scroll view that is not around [from] too cuts any of [node] off.
+bool isCutOff(FocusNode node, FocusNode from) {
+  if (!(node.context?.mounted ?? false)) return false;
+  final at = placeOf(node);
+  return _views(node.context, from).any(
+    (view) =>
+        at.left < view.left - .5 ||
+        at.top < view.top - .5 ||
+        at.right > view.right + .5 ||
+        at.bottom > view.bottom + .5,
+  );
+}
+
+/// [nearestTo] from [from] of what is seen.
+FocusNode? nearestSeen(
+  FocusNode from,
+  Iterable<FocusNode> nodes,
+  TraversalDirection direction, {
+  Rect? beyond,
+}) => nearestTo(
+  placeOf(from),
+  nodes,
+  direction,
+  beyond: beyond,
+  place: (node) => seenPlace(node, from: from),
+);
+
+/// Of those among [nodes] that are scrolled wholly out of sight, in a view that lies [direction] from [from]: the one that
+/// is the least way from being seen. For where nothing that is seen lies that way.
+FocusNode? nearestScrolledAway(
+  FocusNode from,
+  Iterable<FocusNode> nodes,
+  TraversalDirection direction,
+) {
+  final start = placeOf(from);
+  FocusNode? best;
+  (double, double)? least;
+  for (final node in nodes) {
+    if (entryOf([node]) == null || !seenPlace(node, from: from).isEmpty) {
+      continue;
+    }
+    final at = placeOf(node);
+    if (at.isEmpty) continue;
+    // Where it comes into sight.
+    final edge = _views(node.context, from).fold(
+      at.center,
+      (point, view) => Offset(
+        point.dx.clamp(view.left, view.right),
+        point.dy.clamp(view.top, view.bottom),
+      ),
+    );
+    final (lies, aside) = switch (direction) {
+      TraversalDirection.up => (edge.dy <= start.top, edge.dx),
+      TraversalDirection.down => (edge.dy >= start.bottom, edge.dx),
+      TraversalDirection.left => (edge.dx <= start.left, edge.dy),
+      TraversalDirection.right => (edge.dx >= start.right, edge.dy),
+    };
+    if (!lies) continue;
+    final upright =
+        direction == TraversalDirection.up ||
+        direction == TraversalDirection.down;
+    final key = (
+      (at.center - edge).distance,
+      (aside - (upright ? start.center.dx : start.center.dy)).abs(),
+    );
+    if (least == null ||
+        key.$1 < least.$1 ||
+        key.$1 == least.$1 && key.$2 < least.$2) {
+      (best, least) = (node, key);
+    }
+  }
+  return best;
 }

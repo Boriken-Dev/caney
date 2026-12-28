@@ -31,6 +31,37 @@ bool isFarAway(FocusNode from, TraversalDirection direction) {
       _step(around.position);
 }
 
+/// Notes where the views around [nodes] are scrolled to, and gives what scrolls them back there.
+void Function() holdScrolls(Iterable<FocusNode> nodes) {
+  final held = <ScrollPosition, double>{};
+  for (final node in nodes) {
+    for (
+      var view = Scrollable.maybeOf(node.context!);
+      view != null;
+      view = Scrollable.maybeOf(view.context)
+    ) {
+      if (view.position.hasPixels) held[view.position] = view.position.pixels;
+    }
+  }
+  return () => held.forEach((position, pixels) {
+    if (position.pixels != pixels) position.jumpTo(pixels);
+  });
+}
+
+/// Brings all of [node] into view, a range as one, and the [ArrowRow] it is in. What is larger than a view is shown from
+/// its top, or its left; [node] itself comes last, in view where its row does not fit.
+void reveal(FocusNode node) {
+  for (final context in [ArrowRow.of(node), rangeOf(node) ?? node.context]) {
+    if (context == null || !context.mounted) continue;
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      unawaited(Scrollable.ensureVisible(context, alignmentPolicy: policy));
+    }
+  }
+}
+
 /// Scrolls what [from] is in a step that way, the nearest first. False where none of it goes further.
 bool scrollAround(FocusNode from, TraversalDirection direction) {
   for (

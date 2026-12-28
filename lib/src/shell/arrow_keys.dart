@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -299,7 +297,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     }
     if (_beginIn(scope, direction)) return true;
     final nodes = scope.traversalDescendants.toList();
-    final seen = entryOf(nodes.where(isInView));
+    final seen = entryOf(nodes.where((node) => !seenPlace(node).isEmpty));
     if (seen != null) {
       seen.requestFocus();
       return true;
@@ -318,11 +316,57 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   bool _leave(FocusNode from, TraversalDirection direction) =>
       _atEdge(from, direction, (edge) => edge.before) ||
       isFarAway(from, direction) && scrollAround(from, direction) ||
-      (_byRow(from, direction) ?? from.focusInDirection(direction)) &&
+      (_byRow(from, direction) ?? _byPlace(from, direction)) &&
           _landed(from, direction) ||
       scrollAround(from, direction) ||
       scrollBeside(from, direction) ||
+      _toScrolledAway(from, direction) ||
       _atEdge(from, direction, (edge) => edge.after);
+
+  /// What else than [from] takes the focus in its scope.
+  static Iterable<FocusNode> _others(FocusNode from) =>
+      from.nearestScope!.traversalDescendants.where((node) => node != from);
+
+  /// Else a later arrow the other way goes back to where Flutter's own last move began.
+  static void _forget(FocusNode from) =>
+      FocusTraversalGroup.maybeOf(from.context!)
+          ?.invalidateScopeData(from.nearestScope!);
+
+  /// Flutter's move, which goes by where a thing lies, seen or not: where it came to what a scroll view cut off, what
+  /// is seen that way is taken instead, and the view is put back.
+  bool _byPlace(FocusNode from, TraversalDirection direction) {
+    // All asked before the move, which scrolls to what it comes to. True for what none of was seen.
+    final cut = {
+      for (final node in _others(from))
+        if (isCutOff(node, from)) node: seenPlace(node, from: from).isEmpty,
+    };
+    final seen = cut.isEmpty
+        ? null
+        : nearestSeen(from, _others(from), direction);
+    final putBack = holdScrolls(cut.keys);
+    if (!from.focusInDirection(direction)) return false;
+    final to = _next();
+    final hidden = cut[to];
+    // What is partly seen is taken where nothing else is.
+    if (hidden == null || to == seen || seen == null && !hidden) return true;
+    putBack();
+    if (seen == null) {
+      _forget(from);
+      from.requestFocus();
+      return false;
+    }
+    seen.requestFocus();
+    return true;
+  }
+
+  /// Where nothing that is seen lies that way, to what a scroll view there has out of sight.
+  bool _toScrolledAway(FocusNode from, TraversalDirection direction) {
+    final to = nearestScrolledAway(from, _others(from), direction);
+    if (to == null || _held && _partOf(from) != _partOf(to)) return false;
+    _forget(from);
+    to.requestFocus();
+    return true;
+  }
 
   /// Flutter's move, but to and from an end of a range, which to Flutter is a point at its start: up and down come to a range
   /// where all of it lies, and leave it from there. And to and from an [ArrowRow], in which they come to what is nearest to being
@@ -333,18 +377,28 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       return null;
     }
     final own = rangeOf(from);
-    var to = nearestTo(
+    final others = _others(from)
+        .where((node) => own == null || rangeOf(node) != own);
+    FocusNode? nearest(Iterable<FocusNode> nodes) => nearestTo(
       placeInRow(from),
-      from.nearestScope!.traversalDescendants.where(
-        (node) => node != from && (own == null || rangeOf(node) != own),
-      ),
+      nodes,
       direction,
-      place: placeInRow,
+      place: (node) => seenPlace(node, from: from, place: placeInRow),
     );
+    // As Flutter does: on through the view the focus is in, before what lies beside it.
+    ScrollableState? viewOf(FocusNode node) => node.context?.mounted ?? false
+        ? Scrollable.maybeOf(node.context!, axis: Axis.vertical)
+        : null;
+    final view = viewOf(from);
+    var to =
+        (view == null
+            ? null
+            : nearest(others.where((node) => viewOf(node) == view))) ??
+        nearest(others);
     final row = to == null ? null : ArrowRow.of(to);
     // Within a row the nearest stop is the one: what is level with it there may be where the arrow came from.
     if (row != null && row != ArrowRow.of(from)) {
-      to = _levelIn(row, to!, placeOf(from));
+      to = _levelIn(row, to!, from);
     }
     final range = to == null ? null : rangeOf(to);
     if (own == null &&
@@ -354,33 +408,23 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       return null;
     }
     if (to == null) return false;
-    // Else a later arrow the other way goes back to where Flutter's own last move began.
-    FocusTraversalGroup.maybeOf(from.context!)
-        ?.invalidateScopeData(from.nearestScope!);
+    _forget(from);
     final up = direction == TraversalDirection.up;
     // From below the far end is come to, so that Up passes both too.
     (up && range != null ? _endsOf(to, range).last : to).requestFocus();
-    unawaited(
-      Scrollable.ensureVisible(
-        range ?? to.context!,
-        alignmentPolicy: up
-            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
-            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ),
-    );
     return true;
   }
 
   /// What is most level with [from] of all in [row] that is beside [first].
-  static FocusNode _levelIn(Element row, FocusNode first, Rect from) {
-    final at = placeOf(first);
-    double away(FocusNode node) =>
-        (placeOf(node).center.dx - from.center.dx).abs();
+  static FocusNode _levelIn(Element row, FocusNode first, FocusNode from) {
+    final at = placeOf(first), middle = placeOf(from).center.dx;
+    double away(FocusNode node) => (placeOf(node).center.dx - middle).abs();
     return first.nearestScope!.traversalDescendants
         .where(
           (node) =>
               ArrowRow.of(node) == row &&
               entryOf([node]) != null &&
+              !seenPlace(node, from: from).isEmpty &&
               placeOf(node).top < at.bottom &&
               placeOf(node).bottom > at.top,
         )
@@ -402,14 +446,11 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       final next =
           entryOf(empty.traversalDescendants) ??
           (scrolls(empty.context!) ? empty : null) ??
-          nearestTo(
-            placeOf(from),
-            from.nearestScope!.traversalDescendants.where(
-              (node) =>
-                  node != from &&
-                  node != empty &&
-                  !node.ancestors.contains(empty),
-            ),
+          _nearest(
+            from,
+            _others(
+              from,
+            ).where((node) => node != empty && !node.ancestors.contains(empty)),
             direction,
           );
       if (next == null) {
@@ -420,11 +461,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       to = next;
     } else if (ModalRoute.of(to.context!)?.isCurrent == false) {
       // A page beneath the one that is seen is still there to be found.
-      final next = nearestTo(
-        placeOf(from),
-        from.nearestScope!.traversalDescendants.where((node) => node != from),
-        direction,
-      );
+      final next = _nearest(from, _others(from), direction);
       (next ?? from).requestFocus();
       if (next == null) return false;
       to = next;
@@ -435,6 +472,15 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     }
     return true;
   }
+
+  /// What lies that way, what is seen before what is scrolled away.
+  static FocusNode? _nearest(
+    FocusNode from,
+    Iterable<FocusNode> nodes,
+    TraversalDirection direction,
+  ) =>
+      nearestSeen(from, nodes, direction) ??
+      nearestScrolledAway(from, nodes, direction);
 
   Element? _partOf(FocusNode node) {
     Element? part;
@@ -479,8 +525,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     for (final whole in const [true, false]) {
       for (final (i, scope) in scopes.indexed) {
         final around = i + 1 < scopes.length ? scopes[i + 1] : within;
-        final to = nearestTo(
-          placeOf(from),
+        final to = nearestSeen(
+          from,
           around.traversalDescendants.where(
             (node) => !node.ancestors.contains(scope),
           ),
@@ -488,17 +534,31 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
           beyond: whole ? scope.rect : null,
         );
         if (to == null) continue;
-        // A scope is entered where it was left.
-        final into = to.ancestors
-            .takeWhile((node) => node != around)
-            .whereType<FocusScopeNode>()
-            .lastOrNull;
-        final last = into == null ? null : lastIn(into);
-        (last != null && _isOpen(last) ? last : to).requestFocus();
+        _enterAt(to, around);
         return true;
       }
     }
-    return false;
+    if (scopes.isEmpty) return false;
+    final away = nearestScrolledAway(
+      from,
+      within.traversalDescendants.where(
+        (node) => !node.ancestors.contains(scopes.first),
+      ),
+      direction,
+    );
+    if (away != null) _enterAt(away, within);
+    return away != null;
+  }
+
+  /// Gives [to] the focus, or what had it last in the scope below [around] that [to] is in: a scope is entered where it
+  /// was left.
+  static void _enterAt(FocusNode to, FocusNode around) {
+    final into = to.ancestors
+        .takeWhile((node) => node != around)
+        .whereType<FocusScopeNode>()
+        .lastOrNull;
+    final last = into == null ? null : lastIn(into);
+    (last != null && _isOpen(last) ? last : to).requestFocus();
   }
 
   static bool _isOpen(FocusNode node) => entryOf([node]) != null;
@@ -518,6 +578,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     // Without its token, and with a caret already, what is typed into asks for no keyboard as it gets the focus.
     node.consumeKeyboardToken();
     _resting = node;
+    if (node is! FocusScopeNode) reveal(node);
     final field = fieldOf(node);
     if (field == null) return;
     final value = field.textEditingValue;
