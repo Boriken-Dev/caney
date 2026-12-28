@@ -480,6 +480,13 @@ Future<void> _answer(
   if (path.startsWith('/503/')) return say(503, 'text/plain', 'busy');
   if (path.startsWith('/never/')) return;
   if (path.startsWith('/broken/')) return say(200, list, 'this is no list');
+  // What follows /late, with pieces that come so late that a live list has moved on past its first ones.
+  if (path.startsWith('/late/')) {
+    path = path.substring('/late'.length);
+    if (path.endsWith('.ts')) {
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+  }
   if (path == '/live/list.m3u8') return say(200, list, _live());
   if (path == '/live/reset') {
     _liveFrom = null;
@@ -549,6 +556,21 @@ Future<void> _answer(
       await Future<void>.delayed(const Duration(seconds: 1));
       return say(404, 'text/plain', 'no');
     }
+  }
+  // A list that says its fifth piece (8 to 10 s) is not there.
+  if (path == '/gapped/list.m3u8') {
+    var piece = 0;
+    final own = await File('${media.path}/hls/high/list.m3u8').readAsString();
+    return say(
+      200,
+      _types['m3u8']!,
+      own.replaceAllMapped(
+        RegExp(r'(#EXTINF:[^\n]*\n)([^\n]*)'),
+        (m) => ++piece == 5
+            ? '#EXT-X-GAP\n${m[1]}gone.ts'
+            : '${m[1]}/hls/high/${m[2]}',
+      ),
+    );
   }
   // A link dash.js can measure: it reads a piece's speed between the parts it arrives in, and a small one comes in one.
   var inTwo = false;

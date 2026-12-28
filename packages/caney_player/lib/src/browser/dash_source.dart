@@ -24,6 +24,7 @@ extension type _Player._(JSObject _) implements JSObject {
   external void on(String event, JSFunction heard);
   external bool isDynamic();
   external void seekToOriginalLive();
+  external void seek(double time);
   external double duration();
   external _Window getDvrWindow();
   external JSArray<_Info> getTracksFor(String type);
@@ -72,6 +73,10 @@ final class DashSource extends Source {
   bool _measured = false;
   bool _held = false;
   int _missed = 0;
+
+  /// Whether a missing piece is asked for again only once: while opening at a place, where dash.js's own three times can
+  /// take up the whole patience.
+  bool _brief = false;
   String? _version;
 
   @override
@@ -146,7 +151,9 @@ final class DashSource extends Source {
     on('TRACK_CHANGE_RENDERED', (_) => session.report());
     on('FRAGMENT_LOADING_COMPLETED', (data) {
       if (data['error'] == null) {
-        _missed = 0;
+        // An init segment is read again after a seek: it is no piece that came.
+        final kind = (data['request'] as JSObject?)?['type'] as JSString?;
+        if (kind?.toDart == 'MediaSegment') _missed = 0;
         _measured = true;
         session.report();
       }
@@ -154,6 +161,8 @@ final class DashSource extends Source {
     on('ERROR', _failed);
     on('PLAYBACK_ERROR', _failed);
     final start = session.startAt;
+    if (start != null) _retry(1);
+    _brief = start != null;
     player.initialize(
       video,
       way.address.toString(),
@@ -165,6 +174,18 @@ final class DashSource extends Source {
   }
 
   static const _segment = 27;
+
+  /// dash.js's own number of times it asks for a piece again.
+  static const _retries = 3;
+
+  void _retry(int times) => _player?.updateSettings(
+    {
+          'streaming': {
+            'retryAttempts': {'MediaSegment': times},
+          },
+        }.jsify()!
+        as JSObject,
+  );
 
   /// What [error] tells of the request that failed, where one did: of its `request` or its `response`.
   static JSAny? _about(JSAny? error, String part, String name) {
@@ -196,10 +217,24 @@ final class DashSource extends Source {
         'text') {
       return;
     }
-    // A piece that stays away may be passed over; three in a row are the end.
-    if (code == _segment && session.shown && ++_missed < 3) return;
     final status =
         (_about(error, 'response', 'status') as JSNumber?)?.toDartInt;
+    // A piece that stays away may be passed over; three in a row are the end. Before anything shows, only one that is
+    // not there, on the way to a place asked for.
+    final gone = status == 404 || status == 410;
+    final passes = session.shown || session.startAt != null && gone;
+    if (code == _segment && passes && ++_missed < 3) {
+      // dash.js asks for the piece under the element again and again, and reads none after it.
+      final from = _about(error, 'request', 'startTime') as JSNumber?;
+      final length = _about(error, 'request', 'duration') as JSNumber?;
+      if (from != null && length != null) {
+        session.passOver(
+          from.toDartDouble,
+          from.toDartDouble + length.toDartDouble,
+        );
+      }
+      return;
+    }
     if (status != null && status >= 400) {
       session.fail(PlayerProblem.refused, status: status, detail: detail);
     } else if (code != null && code >= 25 && code <= 29) {
@@ -399,9 +434,22 @@ final class DashSource extends Source {
 
   int _cap = -1;
 
+  /// dash.js hears of no seek of the element's after one of its own, until there is data where that one went: it is
+  /// asked itself. A live item's places it reckons from its window, so there the element is moved.
+  @override
+  void moveTo(double at) {
+    final player = _started;
+    if (player == null || player.isDynamic()) return super.moveTo(at);
+    player.seek(at);
+  }
+
   /// No larger size until there is enough in hand.
   @override
   void tick() {
+    if (_brief && session.shown) {
+      _brief = false;
+      _retry(_retries);
+    }
     final player = _started;
     if (player == null || _held) return;
     var most = double.infinity;

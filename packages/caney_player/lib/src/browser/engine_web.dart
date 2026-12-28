@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:math' as math;
 
 import 'package:caney/playback.dart';
 import 'package:web/web.dart' as web;
@@ -195,6 +196,18 @@ final class BrowserSession {
   /// Loading again, until the element stands at [startAt]: what it says till then is of no place in the item.
   bool _anew = false;
   int _elsewhere = 0;
+
+  /// How often an opening way was asked again for its place and moved from one with nothing at it, and the looks it has
+  /// had nothing where it stands.
+  int _asked = 0, _moved = 0, _bare = 0;
+
+  /// The most of either. A source can put a place of its own over the one asked for, but what still moves the element
+  /// after this many asks will do so again; and a live item's window goes on past a piece that is slow to come.
+  static const _asks = 2;
+
+  /// How far short of its end an item is held, in seconds: at the end itself there is nothing to show.
+  static const _short = 0.25;
+
   EngineFacts _told = const EngineFacts();
   final _listening = <(web.EventTarget, String, JSFunction)>[];
   final _cueTracks = <web.TextTrack>{};
@@ -315,7 +328,8 @@ final class BrowserSession {
       if (video.seeking || video.readyState < 2) return;
       final at = _held(startAt!);
       // A source can still apply its own initial position after a seek.
-      if ((video.currentTime - at).abs() > 0.25) {
+      if ((video.currentTime - at).abs() > 0.25 && _asked < _asks) {
+        _asked++;
         video.currentTime = at;
         return;
       }
@@ -323,10 +337,12 @@ final class BrowserSession {
     }
     if (!playing) {
       if (!wantPaused || video.seeking || video.readyState < 2) return;
+      // One that stays elsewhere for some two seconds is shown where it is.
       final start = startAt;
       if (start != null &&
           !(source?.isLive ?? false) &&
-          (video.currentTime - _held(start)).abs() > 1.5) {
+          (video.currentTime - _held(start)).abs() > 1.5 &&
+          ++_elsewhere <= 8) {
         return;
       }
     }
@@ -336,11 +352,52 @@ final class BrowserSession {
     reports.shown();
   }
 
-  /// [start] in seconds, held within the length where the element knows one.
+  /// [start] in seconds, held short of the end where the element knows a length.
   double _held(Duration start) {
     final at = start.inMicroseconds / 1e6;
     final length = video.duration;
-    return length.isFinite && at > length ? length : at;
+    return length.isFinite && at > length - _short
+        ? math.max(0, length - _short)
+        : at;
+  }
+
+  /// An opening element that has had nothing for two seconds where it was asked to stand is moved to what there is: past
+  /// a gap in the pieces, or up to the oldest a live item keeps. A library does that by itself only while it plays.
+  void _reach() {
+    if (startAt == null ||
+        video.readyState == 0 ||
+        (video.readyState >= 2 && !video.seeking)) {
+      _bare = 0;
+      return;
+    }
+    if (++_bare < 8 || _moved >= _asks) return;
+    final kept = (source?.isLive ?? false) ? source?.seekable() : null;
+    final oldest = kept == null ? 0.0 : kept.from.inMicroseconds / 1e6;
+    var to = video.currentTime;
+    if (to < oldest) to = oldest + 0.5;
+    final read = video.buffered;
+    for (var i = 0; i < read.length; i++) {
+      if (read.end(i) <= to) continue;
+      if (read.start(i) > to) to = read.start(i) + 0.1;
+      break;
+    }
+    if (to == video.currentTime) return;
+    _bare = 0;
+    _moved++;
+    _goOn(to);
+  }
+
+  /// An opening way asked for a place in the piece from [from] to [to], which is not there, goes on after it.
+  void passOver(double from, double to) {
+    final at = video.currentTime;
+    if (!shown && startAt != null && at >= from - 0.1 && at < to) {
+      _goOn(to + 0.1);
+    }
+  }
+
+  void _goOn(double to) {
+    startAt = seconds(to);
+    source?.moveTo(to);
   }
 
   /// Whether the element has data where it was asked to stand. One that cannot be moved there is taken where it is after
@@ -360,6 +417,7 @@ final class BrowserSession {
     if (ended) return;
     source?.tick();
     if (!shown) {
+      _reach();
       _ready(playing: false);
       return;
     }
@@ -479,12 +537,16 @@ final class BrowserSession {
   }
 
   void seek(Duration to) {
-    if (!shown) _openingSeek = true;
+    if (!shown) {
+      _openingSeek = true;
+      _asked = 0;
+      _moved = 0;
+    }
     if (!shown || _anew) {
       startAt = to;
       _elsewhere = 0;
     }
-    video.currentTime = to.inMicroseconds / 1e6;
+    video.currentTime = shown ? to.inMicroseconds / 1e6 : _held(to);
   }
 
   void choose(PlayerTrack track) {

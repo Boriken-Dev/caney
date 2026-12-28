@@ -132,8 +132,9 @@ class Reported implements EngineReports {
   void position(Duration position) => positions.add(position);
   @override
   void buffered(PlayerStretch? stretch) {}
+  PlayerStretch? reach;
   @override
-  void seekable(PlayerStretch? stretch) {}
+  void seekable(PlayerStretch? stretch) => reach = stretch;
   @override
   void subtitles(List<String> lines) {}
 }
@@ -272,6 +273,119 @@ void main() {
             expect(video().paused, paused);
           },
           skip: skip,
+        );
+      }
+    }
+  }
+
+  // Places an element cannot be held at. A way that can play still shows, near the place asked.
+  for (final paused in [false, true]) {
+    for (final bySeek in [true, false]) {
+      final how = 'paused=$paused, ${bySeek ? 'by seek' : 'by start'}';
+      for (final (name, source, asked, least, most) in [
+        (
+          'in a gap of a list',
+          way('/gapped/list.m3u8'),
+          const Duration(milliseconds: 8200),
+          7.9,
+          10.6,
+        ),
+        (
+          'in a gap of a manifest',
+          way('/hole/dash/manifest.mpd', packaging: Packaging.dash),
+          const Duration(milliseconds: 8200),
+          7.9,
+          10.6,
+        ),
+        (
+          'in the last half second of a list',
+          list,
+          const Duration(milliseconds: 11800),
+          11.0,
+          12.2,
+        ),
+        (
+          'in the last half second of a manifest',
+          manifest,
+          const Duration(milliseconds: 11800),
+          11.0,
+          12.2,
+        ),
+        ('at the end of a list', list, const Duration(seconds: 12), 11.0, 12.2),
+        (
+          'at the end of a manifest',
+          manifest,
+          const Duration(seconds: 12),
+          11.0,
+          12.2,
+        ),
+      ]) {
+        test('a place $name shows, $how', () async {
+          Future<void>? move;
+          PlayerPhase? when;
+          // The browser's events call this outside the test's zone, where nothing can be expected.
+          void ask() {
+            if (move != null || player.seekable.value == null) return;
+            when = player.state.value.phase;
+            move = player.seek(asked);
+          }
+
+          if (bySeek) {
+            player.seekable.addListener(ask);
+            addTearDown(() => player.seekable.removeListener(ask));
+          }
+          await opens(source, start: bySeek ? null : asked, paused: paused);
+          final at = player.position.value.inMilliseconds / 1000;
+          await move;
+          expect(when, bySeek ? PlayerPhase.opening : null);
+          expect(at, inInclusiveRange(least, most));
+          expect(player.state.value.failures, isEmpty);
+          if (paused) expect(video().paused, isTrue);
+        }, skip: skip);
+      }
+
+      for (final live in [
+        way('/late/live/list.m3u8'),
+        way('/dlive/live.mpd', packaging: Packaging.dash),
+      ]) {
+        test(
+          'a place a live ${live.packaging.name} no longer keeps shows, $how',
+          () async {
+            // Each list begins when first asked for, and drops its oldest piece every two seconds.
+            await web.window.fetch('$media/live/reset'.toJS).toDart;
+            const gone = Duration(seconds: 1);
+            final said = Reported();
+            engine.open(
+              EngineRequest(
+                way: live,
+                start: bySeek ? null : gone,
+                paused: paused,
+              ),
+              said,
+            );
+            if (bySeek) engine.seek(gone);
+            final end = DateTime.now().add(const Duration(seconds: 15));
+            while (!said.isShown &&
+                said.failure == null &&
+                DateTime.now().isBefore(end)) {
+              await pass(100);
+            }
+            final v = video();
+            expect(
+              said.isShown,
+              isTrue,
+              reason:
+                  '${said.failure}; at ${v.currentTime}, ready ${v.readyState}, '
+                  'seeking ${v.seeking}, paused ${v.paused}, ${said.reach}',
+            );
+            expect(said.failure, isNull);
+            // Where it was asked, while the server still gives that piece, and else no further than the oldest it keeps.
+            final from = said.reach!.from.inMilliseconds / 1000;
+            expect(video().currentTime, inInclusiveRange(0, from + 3));
+            if (paused) expect(video().paused, isTrue);
+          },
+          skip: skip,
+          timeout: long,
         );
       }
     }
@@ -1126,6 +1240,20 @@ void main() {
       closeTo(at.inMilliseconds, 500),
     );
   }, skip: skip);
+
+  test(
+    'a manifest asked for a place where nothing is left is refused',
+    () async {
+      final played = await player.open([
+        way('/gap/dash/manifest.mpd', packaging: Packaging.dash),
+      ], start: const Duration(seconds: 8));
+      expect(played, isNull);
+      final failure = player.state.value.failures.single;
+      expect((failure.problem, failure.status), (PlayerProblem.refused, 404));
+    },
+    skip: skip,
+    timeout: long,
+  );
 
   test(
     'a third missing piece in a row ends a manifest',

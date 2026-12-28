@@ -35,6 +35,9 @@ abstract class Source {
   /// Four times a second.
   void tick() {}
 
+  /// Moves an opening element on from a place with nothing at it to [at], in seconds.
+  void moveTo(double at) => video.currentTime = at;
+
   /// Whether the cues of [track] are lines of the chosen subtitles.
   bool reads(web.TextTrack track) => track.mode != 'disabled';
 
