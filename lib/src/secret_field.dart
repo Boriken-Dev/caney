@@ -12,6 +12,8 @@ import 'files/secret_copy.dart';
 /// reader or by the browser, goes the way of [copySecret], private and taken off the clipboard after a while.
 ///
 /// A cut takes the text out once the copy is on the clipboard. Where the system takes no private copy, as on a phone, nothing is copied.
+///
+/// In a browser with semantics on, a press on a button in the field's decoration leaves the typing in the field.
 class SecretField extends StatefulWidget {
   const SecretField({
     super.key,
@@ -37,6 +39,7 @@ class SecretField extends StatefulWidget {
 class _SecretFieldState extends State<SecretField> {
   int? _view;
   void Function()? _deaf;
+  void Function()? _letGo;
 
   EditableTextState? _watched;
   BuildContext? _shownMenu;
@@ -54,17 +57,28 @@ class _SecretFieldState extends State<SecretField> {
     final view = View.maybeOf(context)?.viewId;
     if (view == _view) return;
     _deaf?.call();
+    _letGo?.call();
     _view = view;
     _deaf = view == null
         ? null
         : hearFieldCopies(view, isSeen: _isSeen, copies: _browserCopies);
+    _letGo = view == null ? null : keepFieldFocus(view, covers: _covers);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusMoved);
     _deaf?.call();
+    _letGo?.call();
     super.dispose();
+  }
+
+  // Whether the point of the view is on the field, the buttons of its decoration with it.
+  bool _covers(double x, double y) {
+    final box = context.findRenderObject();
+    return box is RenderBox &&
+        box.hasSize &&
+        box.size.contains(box.globalToLocal(Offset(x, y)));
   }
 
   void _focusMoved() {

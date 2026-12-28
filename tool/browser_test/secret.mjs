@@ -1,5 +1,5 @@
-// A secret revealed, hidden, copied and cleared (`SecretText`, `copySecret`), and one copied and cut from a field (`SecretField`). The page is
-// `app/` with `?secret` (build it first).
+// A secret revealed, hidden, copied and cleared (`SecretText`, `copySecret`), one copied and cut from a field (`SecretField`), and the button in
+// that field that reveals it, pressed with semantics on. The page is `app/` with `?secret` (build it first).
 //
 //   cd app && flutter build web --release
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node secret.mjs
@@ -67,7 +67,7 @@ let exitCode = 1;
 const watchdog = setTimeout(() => {
   console.log("FAILED: the run took too long");
   process.exit(1);
-}, 360_000 + rounds * 8_000);
+}, 540_000 + rounds * 8_000);
 
 const outcomes = [];
 async function check(name, run) {
@@ -324,12 +324,83 @@ try {
     for (const type of ["move", "down", "up"]) await target.pointer(type, Math.round(x), Math.round(y));
     await sleep(400);
   };
-  // F9 reveals it, not the button in it: with semantics on, a press there takes the browser's focus off the field, and an error of the
-  // engine's may then end any `TextField` that is revealed, in a `SecretField` or not.
+  const inField = `(({ x, y, height }) => ({ x: x + 40, y: y + height / 2 }))(document.querySelector(${JSON.stringify(semantic)}).getBoundingClientRect())`;
+  // The button in the field that reveals it, pressed with semantics on. An error of the engine's ("Null check operator used on a null value")
+  // comes of a field that is revealed while the browser's focus is off it and Flutter's is not.
+  async function pressCases(where, target) {
+    const button = `[...document.querySelectorAll("flt-semantics[role=button]")].find((each) => ((each.getAttribute("aria-label") ?? "") + each.textContent).includes("Turn the field"))`;
+    const at = async () => JSON.parse(await target.run(`(({ x, y, width, height }) => JSON.stringify({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) }))(${button}.getBoundingClientRect())`));
+    const type = () => target.run(`document.querySelector(${JSON.stringify(semantic)}).type`);
+    const holds = () => target.run(`[...document.querySelectorAll("flt-semantics")].map((each) => (each.getAttribute("aria-label") ?? "") + (each.querySelector("flt-semantics") === null ? each.textContent : "")).find((said) => said.includes("Holds ["))`);
+    // Flutter says the first in full and each later one as "Another exception".
+    const errors = () => (page === target ? page.logs : [...page.logs, ...target.logs]).filter((line) => /Null check|Another exception/.test(line)).length;
+    // Turns the field with [press] and, with [typing], types on with no press in the field.
+    const turns = async (press, { typing = true } = {}) => {
+      const [was, before] = [await type(), errors()];
+      await press();
+      await waitFor("the field to turn", async () => (await type()) !== was, 3_000).catch(() => {});
+      await sleep(200);
+      expect(errors() === before, "the engine's error");
+      expect((await type()) !== was, `the field is still of type ${was}`);
+      if (!typing) return;
+      const held = await holds();
+      await target.press("k");
+      await waitFor("the key", async () => (await holds()) !== held, 2_000).catch(() => {});
+      expect((await holds()) !== held, `the field no longer has the typing: ${held}`);
+    };
+    // The pointer comes from elsewhere. Pressing at once, the button's tooltip is just drawn, over all of the view; after a [rest] it is not.
+    const mouse = async (held, rest) => {
+      await target.pointer("move", 2, 2);
+      await sleep(200);
+      const { x, y } = await at();
+      await target.pointer("move", x, y);
+      await sleep(rest);
+      await target.pointer("down", x, y);
+      await sleep(held);
+      await target.pointer("up", x, y);
+    };
+    const tap = async () => {
+      const { x, y } = await at();
+      if (chrome.name === "firefox") {
+        const actions = [{ type: "pointerMove", x, y, origin: "viewport" }, { type: "pointerDown", button: 0 }, { type: "pause", duration: 60 }, { type: "pointerUp", button: 0 }];
+        await target.send("input.performActions", { context: target.id, actions: [{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions }] });
+      } else {
+        await target.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        await sleep(60);
+        await target.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      }
+    };
+    await check(`${where}: 20 presses of a mouse on its button, with semantics on, turn it with no error, and the typing stays`, async () => {
+      await enter(target, inField);
+      const failed = [];
+      for (let i = 1; i <= 20; i++) {
+        await turns(() => mouse([0, 50, 100][i % 3], i % 2 ? 600 : 0)).catch(async (error) => {
+          failed.push(`press ${i}: ${error.message}`);
+          await enter(target, inField);
+        });
+      }
+      expect(failed.length === 0, `${failed.length} of 20, ${errors()} errors; ${failed[0]}`);
+    });
+    await check(`${where}: a touch on the button turns it, and the typing stays`, async () => {
+      await enter(target, inField);
+      for (let i = 0; i < 4; i++) await turns(tap);
+    });
+    await check(`${where}: a screen reader's click on the button turns it, and the typing stays`, async () => {
+      await enter(target, inField);
+      for (let i = 0; i < 4; i++) await turns(() => target.run(`${button}.click()`));
+    });
+    await check(`${where}: Tab to the button, Enter and Space turn it`, async () => {
+      await enter(target, inField);
+      await target.press("Tab");
+      await sleep(400);
+      for (const key of ["Enter", " ", "Enter", " "]) await turns(() => target.press(key), { typing: false });
+    });
+  }
   const opened = real ? places[1][1] : await windowBy(() => click(page, "Open window"));
   for (const [where, target, secret] of [["a field in a window", opened, "zebra-window"], ["a field in the page", page, "zebra-page"]]) {
-    await enter(target, `(({ x, y, height }) => ({ x: x + 40, y: y + height / 2 }))(document.querySelector(${JSON.stringify(semantic)}).getBoundingClientRect())`);
+    await enter(target, inField);
     await fieldCases(where, target, secret, semantic, () => target.press("F9"));
+    await pressCases(where, target);
   }
   const fieldPage = async () => {
     const target = await chrome.newPage();

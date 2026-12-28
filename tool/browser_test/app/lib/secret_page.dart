@@ -99,35 +99,48 @@ class _FieldState extends State<_Field> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 300,
-    child: CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.f9): _turn,
-        const SingleActivator(LogicalKeyboardKey.f8): () =>
-            AppWindows.of(context).open(
-              WindowRequest(
-                kind: 'field',
-                title: 'field',
-                size: const Size(500, 400),
-                builder: (_) => const _FieldApp(where: 'window'),
-              ),
+  Widget build(BuildContext context) =>
+      SizedBox(width: 300, child: _holding(context));
+
+  // Under the field, what Flutter holds of it: the engine's element may differ.
+  Widget _holding(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _keys(context),
+      ValueListenableBuilder(
+        valueListenable: _text,
+        builder: (context, value, _) => Text('Holds [${value.text}]'),
+      ),
+    ],
+  );
+
+  Widget _keys(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.f9): _turn,
+      const SingleActivator(LogicalKeyboardKey.f8): () =>
+          AppWindows.of(context).open(
+            WindowRequest(
+              kind: 'field',
+              title: 'field',
+              size: const Size(500, 400),
+              builder: (_) => const _FieldApp(where: 'window'),
             ),
-      },
-      child: SecretField(
-        clearAfter: const Duration(seconds: 3),
-        builder: (context, menu) => TextField(
-          controller: _text,
-          autofocus: widget.autofocus,
-          obscureText: !_seen,
-          contextMenuBuilder: menu,
-          decoration: InputDecoration(
-            labelText: 'Typed',
-            suffixIcon: IconButton(
-              tooltip: 'Turn the field',
-              icon: const Icon(Icons.visibility_outlined),
-              onPressed: _turn,
-            ),
+          ),
+    },
+    child: SecretField(
+      clearAfter: const Duration(seconds: 3),
+      builder: (context, menu) => TextField(
+        controller: _text,
+        autofocus: widget.autofocus,
+        obscureText: !_seen,
+        contextMenuBuilder: menu,
+        decoration: InputDecoration(
+          labelText: 'Typed',
+          suffixIcon: IconButton(
+            tooltip: 'Turn the field',
+            icon: const Icon(Icons.visibility_outlined),
+            onPressed: _turn,
           ),
         ),
       ),

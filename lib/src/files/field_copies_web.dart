@@ -52,6 +52,67 @@ void Function() hearFieldCopies(
   });
 }
 
+/// Keeps the browser's focus in the field being typed in, in the view [viewId], through a press or a click on whatever else [covers] says is
+/// on the field: a button in it. With semantics on, the engine lets go of a field's element that loses the focus while Flutter may still type
+/// there, and throws as that field is then revealed or hidden. What is returned stops it.
+void Function() keepFieldFocus(
+  int viewId, {
+  required bool Function(double x, double y) covers,
+}) {
+  final document = documentOfView(viewId);
+  final window = document?.defaultView;
+  if (document == null || window == null) return () {};
+  // Whether [target], met at this point, is on the field being typed in and is not the field's own element, which takes the focus.
+  bool isOnField(web.Element? target, num x, num y) {
+    if (target == null ||
+        const ['input', 'textarea'].contains(target.localName)) {
+      return false;
+    }
+    // Only the engine's elements for semantics have the mark.
+    if (document.querySelector('[data-semantics-role="text-field"]:focus') ==
+        null) {
+      return false;
+    }
+    final view = target.closest('flutter-view')?.getBoundingClientRect();
+    return view != null && covers(x - view.x, y - view.y);
+  }
+
+  // Against the browser's own focus, which goes to what is pressed.
+  final pressed = ((web.MouseEvent event) {
+    final target = event.target as web.Element?;
+    if (isOnField(target, event.clientX, event.clientY)) event.preventDefault();
+  }).toJS;
+  // Against the engine's: a click on a button at whole coordinates, or in the page's corner, it takes for a screen reader's, and gives that
+  // button the focus. It hears this one after the window does, with coordinates that are neither.
+  final clicked = ((web.MouseEvent event) {
+    final target = event.target as web.Element?;
+    // A screen reader's click may be nowhere: where its element is counts.
+    final box = target?.getBoundingClientRect();
+    if (box == null ||
+        !isOnField(target, box.x + box.width / 2, box.y + box.height / 2)) {
+      return;
+    }
+    final elsewhere =
+        {'value': -1.5, 'configurable': true}.jsify()! as JSObject;
+    _defineProperty(event, 'clientX', elsewhere);
+    _defineProperty(event, 'clientY', elsewhere);
+  }).toJS;
+  final capture = web.EventListenerOptions(capture: true);
+  document.addEventListener('mousedown', pressed, capture);
+  window.addEventListener('click', clicked, capture);
+  return () {
+    document.removeEventListener('mousedown', pressed, capture);
+    window.removeEventListener('click', clicked, capture);
+  };
+}
+
+@JS('Object.defineProperty')
+external void _defineProperty(
+  JSObject object,
+  String name,
+  JSObject descriptor,
+);
+
 // Not one that a script makes to copy a text from.
 bool _isEngines(web.Element? element) =>
     element?.closest('flt-text-editing-host, flt-semantics-host') != null;
