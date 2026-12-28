@@ -781,6 +781,29 @@ void main() {
       expect(_focused(tester, 'Channels'), isTrue);
     });
 
+    testWidgets('takes it where it asks to', (tester) async {
+      await _show(
+        tester,
+        _App(
+          lists: _channels(
+            builder: (context) => Column(
+              children: [
+                _button('Channel 0'),
+                TextButton(
+                  autofocus: true,
+                  onPressed: () {},
+                  child: const Text('Channel 1'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        reach: _remote,
+      );
+      await _open(tester);
+      expect(_focused(tester, 'Channel 1'), isTrue);
+    });
+
     testWidgets('gives it back to the picture', (tester) async {
       var page = 0;
       await _show(
