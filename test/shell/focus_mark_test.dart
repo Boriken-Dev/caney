@@ -139,7 +139,11 @@ void main() {
       await tester.pumpWidget(_app(const _Choice()));
       await _key(tester, LogicalKeyboardKey.tab);
       expect(_filled(tester, _names), ['One']);
-      await _key(tester, LogicalKeyboardKey.arrowRight);
+      // In a browser the arrows of a keyboard scroll, and Tab goes on to the next part.
+      await _key(
+        tester,
+        kIsWeb ? LogicalKeyboardKey.tab : LogicalKeyboardKey.arrowRight,
+      );
       expect(_filled(tester, _names), ['Two']);
       await _key(tester, LogicalKeyboardKey.space);
       expect(tester.state<_ChoiceState>(find.byType(_Choice)).chosen, 2);
@@ -296,6 +300,36 @@ void main() {
         expect(_around(tester, find.byIcon(Icons.tv)), isTrue);
       });
     }
+
+    testWidgets(
+      'a letter leaves the mark where an app has keys in use from the '
+      'start',
+      (tester) async {
+        final manager = FocusManager.instance;
+        final before = manager.highlightStrategy;
+        addTearDown(() => manager.highlightStrategy = before);
+        await tester.pumpWidget(
+          _app(
+            Center(
+              child: ToolButton(
+                icon: Icons.tv,
+                tooltip: 'Watch',
+                onPressed: () {},
+              ),
+            ),
+          ),
+        );
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        Focus.of(tester.element(find.byIcon(Icons.tv))).requestFocus();
+        await tester.pumpAndSettle();
+        expect(_around(tester, find.byIcon(Icons.tv)), isTrue);
+        await _key(tester, LogicalKeyboardKey.keyA);
+        // And at the next build of it, which anything may ask for.
+        tester.element(find.byType(ToolButton)).markNeedsBuild();
+        await tester.pump();
+        expect(_around(tester, find.byIcon(Icons.tv)), isTrue);
+      },
+    );
 
     testWidgets('a modifier alone marks nothing on an untouched screen', (
       tester,

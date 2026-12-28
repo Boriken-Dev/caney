@@ -140,7 +140,10 @@ void _pointer(PointerEvent event) {
 }
 
 void _turns(FocusHighlightMode mode) {
-  _turned = mode == FocusHighlightMode.traditional;
+  // Only what Flutter took for itself: a strategy that says keys was set, not typed.
+  _turned =
+      mode == FocusHighlightMode.traditional &&
+      _watched!.highlightStrategy == FocusHighlightStrategy.automatic;
   _again();
 }
 
