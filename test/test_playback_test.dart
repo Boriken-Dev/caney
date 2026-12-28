@@ -45,6 +45,14 @@ void main() {
     test('is one at a time', () {
       expect(TestKeepAwake.new, throwsStateError);
     });
+
+    test('takes away only itself, however often', () {
+      awake.dispose();
+      final newer = TestKeepAwake();
+      awake.dispose();
+      expect(TestKeepAwake.new, throwsStateError);
+      awake = newer;
+    });
   });
 
   group('TestNowPlaying', () {
@@ -135,6 +143,14 @@ void main() {
 
     test('is one at a time', () {
       expect(TestNowPlaying.new, throwsStateError);
+    });
+
+    test('takes away only itself, however often', () {
+      system.dispose();
+      final newer = TestNowPlaying();
+      system.dispose();
+      expect(TestNowPlaying.new, throwsStateError);
+      system = newer;
     });
   });
 }

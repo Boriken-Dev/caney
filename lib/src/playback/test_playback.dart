@@ -28,7 +28,10 @@ final class TestKeepAwake {
     }
   }
 
-  void dispose() => debugAwakeSystem = null;
+  /// Takes this stand-in away, and no newer one.
+  void dispose() {
+    if (identical(debugAwakeSystem, _system)) debugAwakeSystem = null;
+  }
 }
 
 final class _TestAwake implements AwakeSystem {
@@ -105,7 +108,10 @@ final class TestNowPlaying {
   T _offered<T>(T? key, String name) =>
       key ?? (throw StateError('The app offers no $name key.'));
 
-  void dispose() => debugMediaSystem = null;
+  /// Takes this stand-in away, and no newer one.
+  void dispose() {
+    if (identical(debugMediaSystem, _system)) debugMediaSystem = null;
+  }
 }
 
 final class _TestMedia implements MediaSystem {
