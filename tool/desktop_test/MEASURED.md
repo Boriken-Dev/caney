@@ -321,7 +321,10 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Under i3 4.x with `workspace_layout tabbed`, a second Xwayland (`tabs`): behind another tab GTK called the window minimised, and it was left; so on another workspace and in the scratchpad. With the system's word alone for a minimise, another tab hid it. `window` and
     `none` there fail one point, "and shown", with and without what is said above: GTK goes on calling a window minimised that was shown after being minimised, as i3 minimises nothing.
   - Over Wayland nothing tells of a minimise, so nothing was hidden.
-- **Not run: the same on Windows and on macOS.** `test/main_end_windows_test.dart` sends a window the messages, with a stand-in for Windows' own handling. `minimize.ps1` minimises the tray app in each way a person can, with real keys and the pointer, on a computer for tests, and says
+- **macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it)**, `CANEY_DESKTOP_LIFE_START=minimize` with a main window made in Dart: the 18 points it has on macOS held; it leaves out the maximised window there, and does not look whether the window can be seen through. With real input (`=keys`; the machine's own pointer and keyboard): the title bar's yellow button, Cmd+M
+  and Option+Cmd+M hid the window, each time it was tried; Cmd+H and Mission Control did not. F11 was pressed and nothing followed: whether it showed the desktop was not seen. The machine tells of a minimise up to 10 seconds after the window is in the
+  Dock, and of a large window's up to 40, in a program of AppKit alone too: how long a window is seen in the Dock on a real Mac is not said by this. `orderOut` of a minimised window leaves it in the Dock, which is why it is brought out unseen first.
+- **Not run: the same on Windows.** `test/main_end_windows_test.dart` sends a window the messages, with a stand-in for Windows' own handling. `minimize.ps1` minimises the tray app in each way a person can, with real keys and the pointer, on a computer for tests, and says
   what became of the window.
 
 ## The tray
@@ -341,6 +344,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   there too, also while the window was hidden. A click brought the window up, in front; the other button opened the menu, its divider and the arrow of the menu beside it there, and a line did what it says. After Cmd+Q the icon was gone.
   **Not seen: the icon's picture**, a place of 38 points that looked empty, where that machine draws nothing through Metal. Not tried: the Quit of the menu and of the Dock, the lines of the menu beside it, a light and a dark bar, a menu open
   while `update` comes, VoiceOver. Not run together with the main window as it is now, above.
+  Later: with the menu open the app hears a second start within 0.03 seconds; when the menu was opened from the button's own click it heard nothing until the menu closed. Quit from the menu ended it.
 
 ## One running app
 
@@ -372,7 +376,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     Typed while the chord was held for 1.5 seconds, and so repeating, one or both letters were lost in 5 of 69 holds: X gives the app the whole keyboard at each repeat until it answers.
     With the keyboard kept until the letter is let go, none of the letters typed meanwhile arrived. With Ctrl and Alt let go first the letter alone repeats, and typed itself into the program in front until the app took it with fewer modifiers as well.
 - **Linux, Wayland**: sway has no GlobalShortcuts portal, and the app says `notHere`. The portal itself is a stand-in on a bus of its own in `test/anywhere_keys_linux_test.dart`: **no real one was asked**, neither KDE's nor GNOME's.
-- **macOS**: compiled for release in an earlier state (arm64 and x86-64); as it is now never compiled, and never run. `test/anywhere_keys_macos_test.dart` is over a stand-in for the plug-in.
+- **macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it)**, `CANEY_DESKTOP_ANYWHERE` with Ctrl+Alt+Shift+K on the machine's own keyboard, an American one, Finder in front: each of some 20 presses came once. Not tried: a chord that is taken, another layout, a key held down. The refusals are in
+  `test/anywhere_keys_macos_test.dart`, over a stand-in for the plug-in.
 
 ## The quick window
 
@@ -392,13 +397,14 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     There (glibc 2.43) `fflush(NULL)`, `fcloseall` and C's `exit` itself never return while another thread waits for a line of the standard input.
     An app that calls `exitApplication(AppExitType.required)` itself has Flutter's end as it was. Not tried: a real graphics card.
   - Opened as the app starts, before the app's main window had come, it often lost the keyboard to that window and went, and `open` answered `behind`.
-- **macOS**: compiled for release (arm64 and x86-64), never run.
+- **macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it)**, opened by the key as above with Finder in front, 9 times: it is over the others, in the middle and a fifth down, has the keyboard, what is typed goes into it, and it is empty the next time. Escape closes it, and Finder is in front again; so does a second press.
+  It goes on a click on the desktop, on the app's own window, and as Spotlight opens. Not tried: a program in full screen, a lock, a sleep, two displays, Stage Manager.
 
 ## The start at sign-in
 
 - **Windows 11, Arm64**: `test/login_start_windows_test.dart` and `anywhere.ps1`, in registry keys of their own that no sign-in reads. **No real entry was made, and nobody signed in**; what the Task Manager writes was written by the test.
 - **Linux**: `test/login_start_test.dart`, in a folder of its own. No desktop read the entry.
-- **macOS**: compiled for release (arm64 and x86-64), never run.
+- **macOS 15.7.7** (as above): `off`, turned on `on`, turned off `off`, each read again. **Nobody signed in**, so neither the start nor what `begun` says of it was seen.
 
 ## Size and place
 

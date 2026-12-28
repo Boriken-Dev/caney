@@ -40,7 +40,7 @@ SettingsSwitch(title: 'Start when I sign in', value: state == LoginStartState.on
 | --- | --- |
 | Windows | A value of the person's `Run` key; what the Task Manager says of it is read from beside it. `notHere` in a package (MSIX), whose manifest says it |
 | Linux | `~/.config/autostart/APP.desktop` (`XDG_CONFIG_HOME`), written whole or not at all. KDE, GNOME and others read it; **sway and other small desktops read none by themselves**: it says `on` and nothing starts. An AppImage starts as such. `notHere` in a Flatpak or a Snap. An app that was only started from one of these is none itself |
-| macOS | **Not tried: compiled, for arm64 and x86-64, and never run.** `SMAppService`, of macOS 13; `notHere` before. The app is started with no arguments, so the word is not there and `begun` asks the system: it needs caney's plug-in, and Flutter's binding |
+| macOS | **Nobody signed in with it yet**; turned on, off and read on macOS 15.7. `SMAppService`, of macOS 13; `notHere` before. The app is started with no arguments, so the word is not there and `begun` asks the system: it needs caney's plug-in, and Flutter's binding |
 
 ## Tests
 

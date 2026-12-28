@@ -69,14 +69,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - One running app (`package:caney/one_app.dart`): `OneApp.claim` says whether this start is the first and hands a later start's words over to it; `TestOneApp` for an app's tests. See
   `lib/src/one_app/AGENTS.md`.
 - Shortcuts that work in every program (`package:caney/anywhere_keys.dart`): `ShortcutSpec.anywhere` in the app's table and `AnywhereKeys.follow`, on Windows, X11, Wayland desktops with the
-  GlobalShortcuts portal and, never tried yet, macOS. `ShortcutSettings` shows them with the rest, takes their keys away and says what the system answered: had, another program's, the person's own
+  GlobalShortcuts portal and macOS. `ShortcutSettings` shows them with the rest, takes their keys away and says what the system answered: had, another program's, the person's own
   choice. `TestAnywhereKeys` for an app's tests. See `lib/src/anywhere_keys/AGENTS.md`.
 - `ShortcutTable.none`: the override of a shortcut that the person took the keys from.
 - Chord text has `F13` to `F24`.
-- A small window over the others for a moment (`package:caney/quick_window.dart`): `QuickWindow` takes the keyboard, goes on Escape and as it loses it, and gives it back. Never tried yet on macOS. See
+- A small window over the others for a moment (`package:caney/quick_window.dart`): `QuickWindow` takes the keyboard, goes on Escape and as it loses it, and gives it back. See
   `lib/src/quick_window/AGENTS.md`.
 - The app started as the person signs in (`package:caney/login_start.dart`): `LoginStart` turns it on and off, says what the system holds, and leaves what the person turned off there;
-  `TestLoginStart` for an app's tests. Never tried yet on macOS. See `lib/src/login_start/AGENTS.md`.
+  `TestLoginStart` for an app's tests. No sign-in was tried on macOS. See `lib/src/login_start/AGENTS.md`.
 - `HandOverOffer.outcome`: what a hand-over came to, true as soon as it was taken for good.
 - An app that lives on with no window: `MainWindow.startShown` and `MainWindow.closing`, `AppWindows.main` with `hide`, `show` and `raise`, whose answer says whether the system let the window come to the
   front, `MainWindow.lastWork`, done once however the app is quit (Cmd+Q, the closing of the window, `quitApp`), and `quitApp`. Without an icon in the tray the window is minimised and never hidden. See `lib/src/windows/LIFE.md`.

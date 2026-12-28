@@ -35,6 +35,8 @@ void main() {
       for (final entity in Directory(root).listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
         final path = entity.path.replaceAll(r'\', '/');
+        // A build's copy of a file is not one of its own.
+        if (path.contains('/build/')) continue;
         // This file names what it looks for.
         if (path == 'test/window_seam_test.dart') continue;
         if (RegExp(
