@@ -65,9 +65,12 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
   `text` multiplies the size the person chose in the system.
 - `ring` is the width of the ring around what has the focus, in every piece.
 - **When the focus is marked** (by that ring, by the fill of a `SegmentedChoice`'s option, and by the focus ring of an `AppLook`'s theme): while Flutter's `FocusManager.highlightMode` says keys
-  are in use (after a key, or from the start on a computer with a mouse, and not after a touch), and not a focus that a press or a hover brought. Tab, an arrow, Home, End, Page Up and Down, OK,
-  Enter, Space, Escape and the menu key mark the focus that is there, and so does a letter that moves to a row of an `ItemTree`. A modifier alone and the pointer mark nothing. With
-  `Steering.arrows` the first key of a remote counts, whatever it comes from, and only marks ([ARROWS.md](ARROWS.md)); a keyboard with a pointer acts at once.
+  are in use (after a key, or from the start on a computer with a mouse, and not after a touch). Not a focus that moved after a press and before the next key (in a dialog that a click opened,
+  too), that a hover brought in its own event, or that came to a touched screen. A press on another row of a table or a tree takes the mark, though the rows keep the focus. A focus that the app,
+  a route or a screen reader moves otherwise is marked, wherever the pointer rests, and a window that is left and come back to has its mark as before. Tab, an arrow, Home, End, Page Up and Down,
+  OK, Enter, Space, Escape and the menu key mark the focus that is there, and so does a letter that moves to a row of an `ItemTree`. A modifier alone and the pointer mark nothing. With
+  `Steering.arrows` a remote's keys count, whatever they come from; the first after a touch or on a screen not yet keyed only marks, but not at what has keys of its own, the rows of a table
+  among them ([ARROWS.md](ARROWS.md)). A keyboard with a pointer acts at once.
 - In an app's widget test on Android, where Flutter starts as for touch, send a key before expecting a ring.
 
 ## Shell

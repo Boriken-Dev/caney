@@ -11,9 +11,12 @@ Everything here is with it.
   where Flutter starts as for keys (a computer with a mouse) the marks are there from the start. For this, while a scope with arrows is there, such a key sets `FocusManager.highlightStrategy` to
   `alwaysTraditional`, and a touch or a stylus, or the last scope's going, sets it back: on Android Flutter takes a key that comes from no device (one sent by `adb`, for instance) for an on-screen
   keyboard's, and would mark nothing.
-- **A first OK or arrow to a focus nobody sees only marks it**: it presses nothing and moves nothing, however long it is held, since nobody steers from a place they do not see. So at the start
-  on a touched screen, and after each touch. The key after it acts. Where nothing has the focus, the first arrow comes to something and marks it. A field shows its focus by its border and caret,
-  and its first key is its own. Tab acts at once.
+- **The first key after a touch, and the first on a screen not yet keyed, only marks the focus** when it is an OK or an arrow: it presses nothing and moves nothing, however long it is held,
+  since nobody steers from a place they do not see. A screen is not yet keyed while Flutter's `FocusManager.highlightMode` says touch and no key has come; a modifier is no key here. The key after it
+  acts. A letter ends this too, and a mouse press or a hover never begins it. An app that sets `highlightStrategy` itself has this one key taken and no more.
+  Where nothing has the focus, the first arrow comes to something and marks it. Tab acts at once.
+- **A key is never taken from a text field, nor from what handles keys of its own** (its `FocusNode` has `onKeyEvent`): a terminal, a plot, the rows of an `ItemTable` or an `ItemTree`, an
+  `AppLink`, the button of `ShortcutSettings` that records, an app's own `Focus(onKeyEvent:)`. Their first key acts, after a touch and at the start too, before the focus was marked there.
 - The scope answers `DirectionalFocusIntent` itself, so an app's own action for it set above the scope is not asked. With a pointer it is, as anywhere.
 - Every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter of a keyboard, begins to
   type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is closed the field is as it was.
