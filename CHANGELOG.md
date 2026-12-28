@@ -73,8 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - One rule says in every piece when the focus is marked: not after a touch; not a focus that moved after a press and before the next key, that a hover brought in its own event or that came
   to a touched screen, until a key moves or finds it; and never by a modifier alone. A press on another row of a table or a tree takes the mark. The
   focus rings of an `AppLook`'s theme follow it, so a theme's `side` resolved as focused is null while no key is in use. An app's widget test on Android sends a key before it expects a ring.
-- With `Steering.arrows` the first OK or arrow after a touch, and the first on a screen not yet keyed, only marks the focus: it presses nothing and moves nothing. A text field and what has keys
-  of its own (a terminal, a plot, a table's or a tree's rows, an `AppLink`, an app's `Focus` with `onKeyEvent`) get that key. An app's test that drives a remote sends it first, or sets
+- With `Steering.arrows` the first OK or arrow after a touch, and the first on a screen not yet keyed, only marks the focus: it presses nothing and moves nothing. A text field, a terminal and an app's
+  own `Focus` with `onKeyEvent` get that key; a table's and a tree's rows, an `AppLink` and a plot are marked first, as a button is. An app's test that drives a remote sends it first, or sets
   `FocusManager.highlightStrategy` to `alwaysTraditional`.
 - caney's menus have the colour and edge of its dialogs (`LookTokens.raised` and `border`), with or without component themes, whatever the app's `menuTheme` says of those two.
 - With `Steering.arrows` the arrows leave a part of `ShellFrame` and of `ListDetail` at its edge, and come back to where it was left; the first one comes to the section's chosen row. Dividers take no focus.

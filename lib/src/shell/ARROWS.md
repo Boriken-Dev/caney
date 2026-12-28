@@ -15,8 +15,9 @@ Everything here is with it.
   since nobody steers from a place they do not see. A screen is not yet keyed while Flutter's `FocusManager.highlightMode` says touch and no key has come; a modifier is no key here. The key after it
   acts. A letter ends this too, and a mouse press or a hover never begins it. An app that sets `highlightStrategy` itself has this one key taken and no more.
   Where nothing has the focus, the first arrow comes to something and marks it. Tab acts at once.
-- **A key is never taken from a text field, nor from what handles keys of its own** (its `FocusNode` has `onKeyEvent`): a terminal, a plot, the rows of an `ItemTable` or an `ItemTree`, an
-  `AppLink`, the button of `ShortcutSettings` that records, an app's own `Focus(onKeyEvent:)`. Their first key acts, after a touch and at the start too, before the focus was marked there.
+- **A key is never taken from a text field, a terminal, or a focus of the app's own that handles keys** (its node has `onKeyEvent`, as that of a `Focus(onKeyEvent:)` has): their first key acts,
+  after a touch and at the start too. caney's rows, links and plots are marked first, as a button is. The button of `ShortcutSettings` that records is a button at rest, and keeps its keys while
+  it records.
 - The scope answers `DirectionalFocusIntent` itself, so an app's own action for it set above the scope is not asked. With a pointer it is, as anywhere.
 - Every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter of a keyboard, begins to
   type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is closed the field is as it was.
@@ -67,5 +68,6 @@ The system draws a frame of its own around the whole Flutter view at the first k
 ## Known limits
 
 - In an `Autocomplete` with its options open and in a `DropdownMenu` on a desktop system, up and down are the options', and it is Enter that chooses, not `select`.
+- An `AppLink` opens by Enter, and not by a remote's `select` or a pad's A.
 - A field the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
 - With two `ShellFrame`s side by side, Right never goes from the first to the second.

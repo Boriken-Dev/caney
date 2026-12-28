@@ -69,8 +69,8 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
   too), that a hover brought in its own event, or that came to a touched screen. A press on another row of a table or a tree takes the mark, though the rows keep the focus. A focus that the app,
   a route or a screen reader moves otherwise is marked, wherever the pointer rests, and a window that is left and come back to has its mark as before. Tab, an arrow, Home, End, Page Up and Down,
   OK, Enter, Space, Escape and the menu key mark the focus that is there, and so does a letter that moves to a row of an `ItemTree`. A modifier alone and the pointer mark nothing. With
-  `Steering.arrows` a remote's keys count, whatever they come from; the first after a touch or on a screen not yet keyed only marks, but not at what has keys of its own, the rows of a table
-  among them ([ARROWS.md](ARROWS.md)). A keyboard with a pointer acts at once.
+  `Steering.arrows` a remote's keys count, whatever they come from; the first after a touch or on a screen not yet keyed only marks, but not at a text field, a terminal or a focus of the app's
+  own that handles keys ([ARROWS.md](ARROWS.md)). A keyboard with a pointer acts at once.
 - In an app's widget test on Android, where Flutter starts as for touch, send a key before expecting a ring.
 
 ## Shell
