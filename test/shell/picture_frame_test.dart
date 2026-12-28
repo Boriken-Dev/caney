@@ -1,4 +1,6 @@
 // PictureFrame: a picture that fills the window, controls that go by themselves, lists over it, and one Back.
+import 'dart:async';
+
 import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
 import 'package:caney/src/shell/open_menus.dart'
@@ -226,6 +228,13 @@ Map<String, PictureList> _channels({
     scrolls: scrolls,
   ),
 };
+
+/// Keeps what keys the app is told of.
+FocusOnKeyEventCallback _hears(List<LogicalKeyboardKey> heard) =>
+    (node, event) {
+      if (event is KeyDownEvent) heard.add(event.logicalKey);
+      return KeyEventResult.ignored;
+    };
 
 /// The box of the open list: its ground, which reaches the edges it comes from.
 Rect _list(WidgetTester tester) => tester.getRect(
@@ -1585,6 +1594,185 @@ void main() {
         _layers.close();
         await _wait(tester);
       }
+    });
+  });
+
+  group('the focus stays in the frame', () {
+    for (final how in ['removed', 'disabled']) {
+      testWidgets('where the control that had it is $how', (tester) async {
+        final heard = <LogicalKeyboardKey>[];
+        var gone = false;
+        Widget bar() => Row(
+          children: [
+            if (!gone || how == 'disabled')
+              TextButton(
+                key: const Key('play'),
+                onPressed: gone ? null : () => _pressed.add('Play'),
+                child: const Text('Play'),
+              ),
+            TextButton(
+              key: const Key('next'),
+              onPressed: () => _pressed.add('Next'),
+              child: const Text('Next'),
+            ),
+          ],
+        );
+        final app = _App(bottom: bar(), onKey: _hears(heard));
+        await _show(tester, app, reach: _remote);
+        expect(_focused(tester, 'Play'), isTrue);
+        gone = true;
+        app.bottom = bar();
+        app.change();
+        await _wait(tester);
+        expect(_focused(tester, 'Next'), isTrue);
+        await _key(tester, LogicalKeyboardKey.channelUp);
+        expect(heard, [LogicalKeyboardKey.channelUp]);
+      });
+    }
+
+    testWidgets(
+      'and starts there as a dialog closes over a picture that came',
+      (tester) async {
+        for (final (reach, nested) in [
+          (_remote, false),
+          (_remote, true),
+          (const ShellReach(), false),
+        ]) {
+          late BuildContext context;
+          final app = _App(
+            picture: null,
+            top: const SizedBox(),
+            bottom: Row(children: [_button('Play')]),
+            ground: (inner) {
+              context = inner;
+              return _button('Home');
+            },
+          );
+          await _show(
+            tester,
+            app,
+            reach: reach,
+            around: nested
+                ? (frame) => Navigator(
+                    onGenerateRoute: (_) =>
+                        MaterialPageRoute<void>(builder: (_) => frame),
+                  )
+                : null,
+          );
+          if (reach == _remote) {
+            await _key(tester, LogicalKeyboardKey.arrowDown);
+            await _key(tester, LogicalKeyboardKey.arrowDown);
+          }
+          unawaited(
+            showDialog<void>(
+              context: context,
+              useRootNavigator: true,
+              builder: (context) => AlertDialog(actions: [_button('Cancel')]),
+            ),
+          );
+          await _wait(tester);
+          _layers.hideControls();
+          app.picture = _picture;
+          app.change();
+          await _wait(tester);
+          expect(
+            _focused(tester, 'Play'),
+            isFalse,
+            reason: 'the dialog keeps the focus: $nested',
+          );
+          Navigator.of(context, rootNavigator: true).pop();
+          await _wait(tester);
+          if (reach == _remote) {
+            expect(_layers.controlsShown, isTrue, reason: 'nested $nested');
+            expect(_focused(tester, 'Play'), isTrue, reason: 'nested $nested');
+          } else {
+            await _key(tester, LogicalKeyboardKey.enter);
+            expect(_focused(tester, 'Play'), isTrue);
+          }
+          await tester.pumpWidget(const SizedBox());
+          _layers.showControls();
+        }
+      },
+    );
+
+    testWidgets('and is back with a hidden tab', (tester) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      final heard = <LogicalKeyboardKey>[];
+      final app = _App(start: PictureStart.picture, onKey: _hears(heard));
+      _layers.hideControls();
+      await _show(
+        tester,
+        app,
+        reach: _remote,
+        around: (frame) => ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (context, on, _) => Stack(
+            children: [
+              KeptAlive(shown: on, child: frame),
+              KeptAlive(shown: !on, child: _button('Other tab')),
+            ],
+          ),
+        ),
+      );
+      for (final value in [false, true]) {
+        shown.value = value;
+        await _wait(tester);
+      }
+      await _key(tester, LogicalKeyboardKey.channelUp);
+      expect(heard, [LogicalKeyboardKey.channelUp]);
+    });
+
+    testWidgets('and after a section of a ShellFrame and back', (tester) async {
+      final heard = <LogicalKeyboardKey>[];
+      final layout = ShellLayout();
+      addTearDown(layout.dispose);
+      final app = _App(start: PictureStart.picture, onKey: _hears(heard));
+      _layers.hideControls();
+      await _show(
+        tester,
+        app,
+        reach: _remote,
+        around: (frame) => ShellFrame(
+          layout: layout,
+          sections: [
+            AppSection(
+              id: 'film',
+              label: 'Film',
+              icon: Icons.movie,
+              main: (context) => frame,
+            ),
+            AppSection(
+              id: 'other',
+              label: 'Other',
+              icon: Icons.list,
+              main: (context) => _button('Other thing'),
+            ),
+          ],
+        ),
+      );
+      layout.select('other');
+      await _wait(tester);
+      layout.select('film');
+      await _wait(tester);
+      await _key(tester, LogicalKeyboardKey.channelUp);
+      expect(heard, [LogicalKeyboardKey.channelUp]);
+    });
+
+    testWidgets('and not in controls that have gone with their list', (
+      tester,
+    ) async {
+      await _show(tester, _App(lists: _channels()), reach: _remote);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      await _key(tester, LogicalKeyboardKey.select);
+      _layers.hideControls();
+      _layers.close();
+      await _wait(tester);
+      expect(_controls(), isFalse);
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(_focused(tester, 'Channels'), isTrue, reason: 'as it was left');
+      expect(_pressed, ['Channels']);
     });
   });
 

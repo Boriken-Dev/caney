@@ -282,6 +282,9 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   final _over = <FocusNode>{};
   final _down = <int>{};
 
+  /// Whether the focus has had a place in the frame, and whether a start found it covered or hidden.
+  var _had = false, _missed = false;
+
   FocusNode? _lastControl, _before, _groundFocus;
   String? _wasOpen;
 
@@ -333,6 +336,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       _began = true;
       _byKeys = _arrows;
     }
+    if (_front) _later(_regain);
     final reader = MediaQuery.accessibleNavigationOf(context);
     if (reader && !_reader) _later(_showIfThere);
     _reader = reader;
@@ -395,7 +399,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   // Focus.
 
   void _begin() {
-    if (!mounted || !(_route?.isCurrent ?? true)) return;
+    if (!mounted) return;
+    // Under a dialog or in a hidden tab the start waits: `_regain` comes to it.
+    _missed = !_front || !inFront(_route);
+    if (_missed) return;
     if (_layers._open != null) return _takeList();
     if (widget.picture == null) return;
     final start =
@@ -450,14 +457,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     final to = _before;
     if (!keep) _before = null;
     if (!_lists.hasFocus) return;
-    final there =
-        to != null &&
-        (to.context?.mounted ?? false) &&
-        to.canRequestFocus &&
-        // Controls that have gone meanwhile take no focus.
-        (_layers._shown ||
-            !(to.ancestors.contains(_top) || to.ancestors.contains(_bottom)));
-    if (there) {
+    if (to != null && (to.context?.mounted ?? false) && to.canRequestFocus) {
       to.requestFocus();
     } else if (widget.picture != null) {
       _picture.requestFocus();
@@ -470,7 +470,30 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
 
   void _focusMoved() {
     if (_inControls) _lastControl = FocusManager.instance.primaryFocus;
+    _had |=
+        _inControls || _picture.hasFocus || _lists.hasFocus || _ground.hasFocus;
     _count();
+    _later(_regain);
+  }
+
+  /// Makes up a start that was missed, and takes the focus back where what had it in the frame has gone: on a scope
+  /// around the frame no key reaches it.
+  void _regain() {
+    if (!mounted || widget.picture == null || !_front || !inFront(_route)) {
+      return;
+    }
+    if (_missed) return _begin();
+    final now = FocusManager.instance.primaryFocus;
+    if (!_had || now is! FocusScopeNode || !_picture.ancestors.contains(now)) {
+      return;
+    }
+    if (_list?.takesKeys ?? false) {
+      _takeList();
+    } else if (_arrows && _layers._shown && _lastControl != null) {
+      _enterControls();
+    } else {
+      _picture.requestFocus();
+    }
   }
 
   // The layers.
