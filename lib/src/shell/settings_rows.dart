@@ -181,6 +181,9 @@ class SettingsRow extends StatelessWidget {
 
   final bool _merged;
 
+  /// The least height of a row where arrows may steer.
+  static const _leastByArrows = 56.0;
+
   static Widget _off(Widget child, double opacity) => Opacity(
     opacity: opacity,
     child: IgnorePointer(child: ExcludeFocus(child: child)),
@@ -263,55 +266,64 @@ class SettingsRow extends StatelessWidget {
         ],
       );
     }
-    Widget row = Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        indented ? 40 : 16,
-        12 - 3 * compact,
-        16,
-        12 - 3 * compact,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (control case final control?)
-            LayoutBuilder(
-              builder: (context, room) {
-                final narrow =
-                    !_merged &&
-                    room.maxWidth <
-                        MediaQuery.textScalerOf(context).scale(1) * 380;
-                // One shape for both, so that a field in the control keeps its state as the row gets narrow.
-                return Flex(
-                  direction: narrow ? Axis.vertical : Axis.horizontal,
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: narrow
-                      ? CrossAxisAlignment.start
-                      : CrossAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      flex: narrow ? 0 : 1,
-                      fit: narrow ? FlexFit.loose : FlexFit.tight,
-                      child: words,
-                    ),
-                    SizedBox(width: narrow ? 0 : 16, height: narrow ? 8 : 0),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: narrow
-                            ? room.maxWidth
-                            : math.max(0, room.maxWidth * 0.6),
+    // Where a remote steers. Where it may take turns with a pointer, by either, so that nothing moves as they change over.
+    final tall = byArrows(context) || steeringTurns(context);
+    Widget row = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: tall ? _leastByArrows : 0),
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          indented ? 40 : 16,
+          12 - 3 * compact,
+          16,
+          12 - 3 * compact,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (control case final control?)
+              LayoutBuilder(
+                builder: (context, room) {
+                  final narrow =
+                      !_merged &&
+                      room.maxWidth <
+                          MediaQuery.textScalerOf(context).scale(1) * 380;
+                  // One shape for both, so that a field in the control keeps its state as the row gets narrow.
+                  return Flex(
+                    direction: narrow ? Axis.vertical : Axis.horizontal,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: narrow
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        flex: narrow ? 0 : 1,
+                        fit: narrow ? FlexFit.loose : FlexFit.tight,
+                        child: words,
                       ),
-                      child: held(control),
-                    ),
-                  ],
-                );
-              },
-            )
-          else
-            words,
-          if (below case final below?)
-            Padding(padding: const EdgeInsets.only(top: 8), child: held(below)),
-        ],
+                      SizedBox(width: narrow ? 0 : 16, height: narrow ? 8 : 0),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: narrow
+                              ? room.maxWidth
+                              : math.max(0, room.maxWidth * 0.6),
+                        ),
+                        child: held(control),
+                      ),
+                    ],
+                  );
+                },
+              )
+            else
+              words,
+            if (below case final below?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: held(below),
+              ),
+          ],
+        ),
       ),
     );
     if (_merged) row = MergeSemantics(child: row);

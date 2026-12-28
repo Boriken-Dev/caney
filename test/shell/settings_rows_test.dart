@@ -507,6 +507,98 @@ void main() {
     handle.dispose();
   });
 
+  for (final (name, direction, scale) in [
+    ('left to right', TextDirection.ltr, 1.0),
+    ('right to left, large text', TextDirection.rtl, 2.0),
+  ]) {
+    testWidgets(
+      'where arrows may steer a row is at least 56 high, its words in '
+      'the middle, and nothing moves as a remote turns it ($name)',
+      (tester) async {
+        var pressed = 0;
+        Widget rows(Steering steering) => host(
+          ShellReachScope(
+            reach: ShellReach(steering: steering),
+            child: Material(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 600,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SettingsRow(title: 'Version'),
+                      SettingsRow(title: 'Account', onTap: () => pressed++),
+                      SettingsSwitch(
+                        title: 'Notices',
+                        value: false,
+                        onChanged: (_) {},
+                      ),
+                      SettingsRow(
+                        title: 'Devices',
+                        after: [
+                          TextButton(
+                            onPressed: () {},
+                            child: const Text('Add'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          textScale: scale,
+          direction: direction,
+        );
+        const titles = ['Version', 'Account', 'Notices', 'Devices'];
+        List<Rect> places() => [
+          for (final row in tester.widgetList(find.byType(SettingsRow)))
+            tester.getRect(find.byWidget(row)),
+        ];
+
+        await tester.pumpWidget(rows(Steering.pointer));
+        await tester.pumpAndSettle();
+        final byPointer = places();
+        if (scale == 1) {
+          expect(byPointer.first.height, lessThan(56));
+        }
+
+        for (final steering in [Steering.arrows, Steering.automatic]) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(rows(steering));
+          await tester.pumpAndSettle();
+          final said = places();
+          for (final (i, row) in said.indexed) {
+            expect(
+              row.height,
+              greaterThanOrEqualTo(56),
+              reason: '$steering $i',
+            );
+            expect(
+              tester.getCenter(find.text(titles[i])).dy,
+              closeTo(row.center.dy, .5),
+              reason: '$steering $i',
+            );
+          }
+          // Pressed anywhere in its height, and marked all over it.
+          await tester.tapAt(Offset(said[1].center.dx, said[1].bottom - 2));
+          await tester.pumpAndSettle();
+        }
+        expect(pressed, 2);
+        final automatic = places();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(places(), automatic);
+        await tester.tapAt(const Offset(700, 500));
+        await tester.pumpAndSettle();
+        expect(places(), automatic);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('a problem is said as it appears, emptiness is not', (
     tester,
   ) async {
