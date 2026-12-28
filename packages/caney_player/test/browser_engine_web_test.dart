@@ -298,6 +298,20 @@ void main() {
           10.6,
         ),
         (
+          'in two missing pieces of a list',
+          way('/gapped/two.m3u8'),
+          const Duration(milliseconds: 4200),
+          3.9,
+          8.6,
+        ),
+        (
+          'in two missing pieces of a manifest',
+          way('/holes/dash/manifest.mpd', packaging: Packaging.dash),
+          const Duration(milliseconds: 4200),
+          3.9,
+          8.6,
+        ),
+        (
           'in the last half second of a list',
           list,
           const Duration(milliseconds: 11800),

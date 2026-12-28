@@ -153,7 +153,8 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   tried. A way that fails before it showed anything gives its `start` to the next; one that fails later gives the position it had, where the next is
   no live item. A failure ends that way for this `open`; the app opens again to try it anew.
 - **A place with nothing at it.** A way opened in a gap of its pieces, at the very end, or where a live item no longer keeps it shows at a
-  place near that it has. A manifest passes over a missing piece then, as it does once it shows; three in a row end the way.
+  place near that it has. A manifest passes over a missing piece then, as it does once it shows; a third in a row, of the picture or of the
+  sound, ends the way.
 - **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
   player changes no way because of it. Counting starts again when a look was missed. An engine that gives up says `stalled`.

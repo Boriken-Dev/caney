@@ -557,8 +557,17 @@ Future<void> _answer(
       return say(404, 'text/plain', 'no');
     }
   }
-  // A list that says its fifth piece (8 to 10 s) is not there.
-  if (path == '/gapped/list.m3u8') {
+  // Two pieces in a row (4 to 8 s) are not there.
+  if (path.startsWith('/holes/')) {
+    path = path.substring('/holes'.length);
+    if (RegExp(r'chunk-stream\d+-0*[34]\.m4s$').hasMatch(path)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      return say(404, 'text/plain', 'no');
+    }
+  }
+  // A list that says pieces are not there: its fifth (8 to 10 s), or its third and fourth (4 to 8 s).
+  if (path == '/gapped/list.m3u8' || path == '/gapped/two.m3u8') {
+    final gone = path == '/gapped/list.m3u8' ? const {5} : const {3, 4};
     var piece = 0;
     final own = await File('${media.path}/hls/high/list.m3u8').readAsString();
     return say(
@@ -566,7 +575,7 @@ Future<void> _answer(
       _types['m3u8']!,
       own.replaceAllMapped(
         RegExp(r'(#EXTINF:[^\n]*\n)([^\n]*)'),
-        (m) => ++piece == 5
+        (m) => gone.contains(++piece)
             ? '#EXT-X-GAP\n${m[1]}gone.ts'
             : '${m[1]}/hls/high/${m[2]}',
       ),

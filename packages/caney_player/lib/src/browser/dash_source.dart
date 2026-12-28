@@ -72,7 +72,9 @@ final class DashSource extends Source {
   bool _ready = false;
   bool _measured = false;
   bool _held = false;
-  int _missed = 0;
+
+  /// The pieces missing in a row, of the picture and of the sound each: a gap is missing in both.
+  final _missed = <String?, int>{};
 
   /// Whether a missing piece is asked for again only once: while opening at a place, where dash.js's own three times can
   /// take up the whole patience.
@@ -152,8 +154,10 @@ final class DashSource extends Source {
     on('FRAGMENT_LOADING_COMPLETED', (data) {
       if (data['error'] == null) {
         // An init segment is read again after a seek: it is no piece that came.
-        final kind = (data['request'] as JSObject?)?['type'] as JSString?;
-        if (kind?.toDart == 'MediaSegment') _missed = 0;
+        final request = data['request'] as JSObject?;
+        if ((request?['type'] as JSString?)?.toDart == 'MediaSegment') {
+          _missed.remove((request?['mediaType'] as JSString?)?.toDart);
+        }
         _measured = true;
         session.report();
       }
@@ -212,28 +216,32 @@ final class DashSource extends Source {
         ? (rawMessage as JSString).toDart
         : null;
     final detail = 'dash.js ${code ?? ''}: ${message ?? ''}';
+    final kind = (_about(error, 'request', 'mediaType') as JSString?)?.toDart;
     // Lines that do not come end nothing: the item goes on without them.
-    if ((_about(error, 'request', 'mediaType') as JSString?)?.toDart ==
-        'text') {
-      return;
-    }
+    if (kind == 'text') return;
     final status =
         (_about(error, 'response', 'status') as JSNumber?)?.toDartInt;
     // A piece that stays away may be passed over; three in a row are the end. Before anything shows, only one that is
-    // not there, on the way to a place asked for.
-    final gone = status == 404 || status == 410;
-    final passes = session.shown || session.startAt != null && gone;
-    if (code == _segment && passes && ++_missed < 3) {
-      // dash.js asks for the piece under the element again and again, and reads none after it.
-      final from = _about(error, 'request', 'startTime') as JSNumber?;
-      final length = _about(error, 'request', 'duration') as JSNumber?;
-      if (from != null && length != null) {
-        session.passOver(
-          from.toDartDouble,
-          from.toDartDouble + length.toDartDouble,
-        );
+    // not there, on the way to a place asked for, with more of the item after it.
+    if (code == _segment) {
+      final from =
+          (_about(error, 'request', 'startTime') as JSNumber?)?.toDartDouble;
+      final lasts =
+          (_about(error, 'request', 'duration') as JSNumber?)?.toDartDouble;
+      final end = from == null || lasts == null ? null : from + lasts;
+      final whole = length;
+      final gone = status == 404 || status == 410;
+      final more =
+          end != null &&
+          (whole == null || end < whole.inMicroseconds / 1e6 - 0.5);
+      if (session.shown || session.startAt != null && gone && more) {
+        final missed = _missed[kind] = (_missed[kind] ?? 0) + 1;
+        if (missed < 3) {
+          // dash.js asks for the piece under the element again and again, and reads none after it.
+          if (from != null && end != null) session.passOver(from, end);
+          return;
+        }
       }
-      return;
     }
     if (status != null && status >= 400) {
       session.fail(PlayerProblem.refused, status: status, detail: detail);

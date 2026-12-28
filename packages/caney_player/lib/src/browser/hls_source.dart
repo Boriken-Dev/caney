@@ -59,6 +59,8 @@ extension type _Details._(JSObject _) implements JSObject {
 
 extension type _Fragment._(JSObject _) implements JSObject {
   external double get start;
+  external double get duration;
+  external bool? get gap;
 }
 
 extension type _ErrorData._(JSObject _) implements JSObject {
@@ -166,22 +168,34 @@ final class HlsSource extends Source {
   /// How far within its end a list is begun that was asked to begin at or past it.
   static const _within = 0.5;
 
-  /// Once the list is read: a place carried to a live item gives way to its newest, and one at or past the end of another
-  /// item is held within it.
+  /// Once the list is read: a place carried to a live item gives way to its newest, one in pieces the list says are not
+  /// there goes on after them, and one at or past the end of an item that is not live is held within it.
   void _place() {
     final hls = _hls, details = _details;
     if (_placed || hls == null || details == null) return;
     _placed = true;
     final start = session.startAt;
     if (start == null) return;
-    if (details.live) {
-      if (!session.request.carried) return;
+    if (details.live && session.request.carried) {
       session.startAt = null;
       hls.startLoad(hls.liveSyncPosition ?? -1);
-    } else if (start.inMicroseconds / 1e6 > details.totalduration - _within) {
-      final last = math.max(0.0, details.totalduration - _within);
-      session.startAt = seconds(last);
-      hls.startLoad(last);
+      return;
+    }
+    // hls.js asks for no piece at all where it begins in two or more that are not there.
+    final asked = start.inMicroseconds / 1e6;
+    var at = asked;
+    for (final piece in details.fragments.toDart) {
+      final end = piece.start + piece.duration;
+      if ((piece.gap ?? false) && piece.start <= at + 0.01 && at < end) {
+        at = end;
+      }
+    }
+    if (!details.live) {
+      at = math.min(at, math.max(0, details.totalduration - _within));
+    }
+    if (at != asked) {
+      session.startAt = seconds(at);
+      hls.startLoad(at);
     }
   }
 
