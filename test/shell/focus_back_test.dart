@@ -315,7 +315,7 @@ void main() {
     });
   }
 
-  for (final steering in Steering.values) {
+  for (final steering in [Steering.pointer, Steering.arrows]) {
     testWidgets('a control in a row has it again once the dialog it opened is '
         'closed with Back: ${steering.name}', (tester) async {
       await start(tester, steering: steering);
@@ -464,7 +464,7 @@ void main() {
   });
 
   for (final (steering, key, letter, what) in [
-    for (final steering in Steering.values) ...[
+    for (final steering in [Steering.pointer, Steering.arrows]) ...[
       (steering, LogicalKeyboardKey.select, null, 'OK'),
       (steering, LogicalKeyboardKey.enter, null, 'Enter'),
       (steering, LogicalKeyboardKey.space, ' ', 'the space bar'),
@@ -509,7 +509,7 @@ void main() {
     );
   }
 
-  for (final steering in Steering.values) {
+  for (final steering in [Steering.pointer, Steering.arrows]) {
     testWidgets(
       'with no frame around, a key after the one that pressed nothing '
       'hidden is the app\'s: ${steering.name}',
@@ -620,7 +620,7 @@ void main() {
     expect(Focus.of(stays).hasPrimaryFocus, isTrue);
   });
 
-  for (final steering in Steering.values) {
+  for (final steering in [Steering.pointer, Steering.arrows]) {
     testWidgets('closing a detail beside its list brings no keyboard: '
         '${steering.name}', (tester) async {
       var open = true;

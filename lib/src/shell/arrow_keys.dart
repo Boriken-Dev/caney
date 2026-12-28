@@ -16,10 +16,19 @@ import 'reach.dart';
 ///
 /// What arrows move something within (a plot, a terminal) rests the same way until OK, and OK lets go of it: [keyAt].
 class ArrowKeys extends StatefulWidget {
-  const ArrowKeys({super.key, required this.arrows, required this.child});
+  const ArrowKeys({
+    super.key,
+    required this.arrows,
+    this.opensField = true,
+    required this.child,
+  });
 
   /// Whether arrows are all there is. Otherwise nothing here is different.
   final bool arrows;
+
+  /// Whether a field that has the focus is typed into as [arrows] ends. Not after a touch, which would raise the
+  /// keyboard on the screen over what was touched.
+  final bool opensField;
   final Widget child;
 
   static ArrowKeysState? of(BuildContext context) =>
@@ -110,13 +119,43 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// Whether a first key at [node] may only mark it, where arrows are all there is. Not at a field, which shows the
   /// focus by its border and its caret, nor at keys that are not caney's: a terminal's, those of an app's own `Focus`.
   static bool _shows(FocusNode? node) =>
+      isSeen(node) &&
+      !hasOwnKeys(node) &&
+      fieldOf(node) == null &&
+      (ArrowKeys.of(node!.context!)?.arrows ?? false);
+
+  /// Whether [node], which has the focus, is something a person sees it at.
+  static bool isSeen(FocusNode? node) =>
       node != null &&
       node is! FocusScopeNode &&
       !node.skipTraversal &&
-      !_isGone(node) &&
-      (node.onKeyEvent == null || node.context!.widget is ControlFocus) &&
-      fieldOf(node) == null &&
-      (ArrowKeys.of(node.context!)?.arrows ?? false);
+      !_isGone(node);
+
+  /// Whether keys at [node] have a use of their own there: a terminal's, those of an app's own `Focus`. Not those of
+  /// caney's controls.
+  static bool hasOwnKeys(FocusNode? node) =>
+      node != null &&
+      node is! FocusScopeNode &&
+      node.onKeyEvent != null &&
+      (node.context?.mounted ?? false) &&
+      node.context!.widget is! ControlFocus;
+
+  /// Marks the focus from this key on, as the keys of arrows alone do, before there is a state of arrows to.
+  static void light() {
+    _onTouch = false;
+    if (_before != null) return;
+    final manager = FocusManager.instance;
+    _before = manager.highlightStrategy;
+    manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+  }
+
+  /// Undoes [light], unless a state of arrows is there.
+  static void unlight() {
+    if (_shown.isEmpty) _putOut();
+  }
+
+  /// The press of [key] has marked the focus, and it does nothing else.
+  static void takeFirst(PhysicalKeyboardKey key) => _onlyMarks = key;
 
   static KeyEventResult _marksOnly(KeyEvent event) =>
       event.physicalKey == _onlyMarks
@@ -151,7 +190,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   void didUpdateWidget(ArrowKeys oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.arrows != widget.arrows) _showFocus(widget.arrows);
-    if (!oldWidget.arrows || widget.arrows || _resting == null) return;
+    if (!oldWidget.arrows || widget.arrows || !widget.opensField) return;
+    if (_resting == null) return;
     // Nothing else would open it: a field that has the focus is typed into where there is more than arrows.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final field = fieldOf(_resting);

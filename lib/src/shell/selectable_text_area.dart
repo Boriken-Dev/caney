@@ -73,7 +73,8 @@ class _PartTextState extends State<PartText> {
       );
     }
     if (above != null && !(above && widget.apart)) return child;
-    if (byArrows(context)) return child;
+    // Where a pointer and a remote take turns the area stays: taking it away would take what is in it down.
+    if (byArrows(context) && !steeringTurns(context)) return child;
     // Inside an area of the app's own, or one it turned off.
     if (above == null) {
       final around = context

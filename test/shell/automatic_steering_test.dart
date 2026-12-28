@@ -1,0 +1,461 @@
+// Steering.automatic: a pointer until a remote's or a pad's key, then arrows, and a pointer again at a moved mouse or a touch.
+import 'package:caney/shell.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'frame_support.dart';
+
+const _down = LogicalKeyboardKey.arrowDown;
+const _ok = LogicalKeyboardKey.select;
+
+/// What the app is told it is steered with.
+Steering _steered = Steering.pointer;
+
+Widget _app(
+  Widget home, {
+  TextDirection direction = TextDirection.ltr,
+  double text = 1,
+  ShellReach? reach,
+}) => MaterialApp(
+  builder: (context, child) => Directionality(
+    textDirection: direction,
+    child: MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(text)),
+      child: ShellReachScope(
+        reach: reach ?? const ShellReach(steering: Steering.automatic),
+        child: Builder(
+          builder: (context) {
+            _steered = ShellReach.of(context).steering;
+            return child!;
+          },
+        ),
+      ),
+    ),
+  ),
+  home: Material(child: home),
+);
+
+/// Two buttons in a column, the first of which has the focus, and what each was pressed.
+class _Two extends StatefulWidget {
+  const _Two();
+
+  @override
+  State<_Two> createState() => _TwoState();
+}
+
+class _TwoState extends State<_Two> {
+  int first = 0, second = 0;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      TextButton(
+        autofocus: true,
+        onPressed: () => first++,
+        child: const Text('first'),
+      ),
+      TextButton(onPressed: () => second++, child: const Text('second')),
+    ],
+  );
+}
+
+_TwoState _two(WidgetTester tester) => tester.state(find.byType(_Two));
+
+/// The label of the button that has the focus.
+String? _focused(WidgetTester tester) {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context == null) return null;
+  String? label;
+  void look(Element element) {
+    if (element.widget case Text(:final data)) label ??= data;
+    element.visitChildren(look);
+  }
+
+  (context as Element).visitChildren(look);
+  return label;
+}
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pump();
+  await tester.pump();
+}
+
+Future<TestGesture> _mouse(WidgetTester tester, Offset at) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: at);
+  addTearDown(mouse.removePointer);
+  await tester.pump();
+  return mouse;
+}
+
+void main() {
+  testWidgets(
+    'is a pointer until an arrow, whose first press only marks the focus',
+    (tester) async {
+      await tester.pumpWidget(_app(const _Two()));
+      await tester.pump();
+      expect(_steered, Steering.pointer);
+      await _key(tester, _down);
+      expect(_steered, Steering.arrows);
+      expect(_focused(tester), 'first');
+      await _key(tester, _down);
+      expect(_focused(tester), 'second');
+    },
+  );
+
+  testWidgets(
+    'the first OK of a remote only marks, held or not, and the next presses',
+    (tester) async {
+      await tester.pumpWidget(_app(const _Two()));
+      await tester.pump();
+      await tester.sendKeyDownEvent(_ok);
+      await tester.pump();
+      await tester.sendKeyRepeatEvent(_ok);
+      await tester.sendKeyUpEvent(_ok);
+      await tester.pump();
+      expect(_steered, Steering.arrows);
+      expect(_two(tester).first, 0);
+      await _key(tester, _ok);
+      expect(_two(tester).first, 1);
+    },
+  );
+
+  testWidgets(
+    'a pad\'s A turns it and only marks; another button turns it and keeps its use',
+    (tester) async {
+      var back = 0;
+      Widget home() => CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.gameButtonB): () => back++,
+        },
+        child: const _Two(),
+      );
+      await tester.pumpWidget(_app(home()));
+      await tester.pump();
+      await _key(tester, LogicalKeyboardKey.gameButtonA);
+      expect(_steered, Steering.arrows);
+      expect(_two(tester).first, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(home()));
+      await tester.pump();
+      expect(
+        _steered,
+        Steering.pointer,
+        reason: 'a new screen begins as a pointer',
+      );
+      await _key(tester, LogicalKeyboardKey.gameButtonB);
+      expect(_steered, Steering.arrows);
+      expect(back, 1);
+    },
+  );
+
+  testWidgets(
+    'keys that a keyboard has, and arrows with a modifier, leave it a pointer',
+    (tester) async {
+      await tester.pumpWidget(_app(const _Two()));
+      await tester.pump();
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.enter);
+      await _key(tester, LogicalKeyboardKey.keyA);
+      await _key(tester, LogicalKeyboardKey.space);
+      for (final modifier in [
+        LogicalKeyboardKey.shiftLeft,
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.altLeft,
+        LogicalKeyboardKey.metaLeft,
+      ]) {
+        await tester.sendKeyDownEvent(modifier);
+        await tester.sendKeyEvent(_down);
+        await tester.sendKeyUpEvent(modifier);
+        await tester.pump();
+      }
+      expect(_steered, Steering.pointer);
+    },
+  );
+
+  testWidgets(
+    'an arrow in a text field is the caret\'s, and at keys of the app\'s own the app\'s',
+    (tester) async {
+      final text = TextEditingController(text: 'ab');
+      addTearDown(text.dispose);
+      final heard = <LogicalKeyboardKey>[];
+      final own = FocusNode();
+      addTearDown(own.dispose);
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              TextField(autofocus: true, controller: text),
+              Focus(
+                focusNode: own,
+                onKeyEvent: (_, event) {
+                  if (event is KeyDownEvent) heard.add(event.logicalKey);
+                  return KeyEventResult.handled;
+                },
+                child: const Text('a view of another computer'),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(_steered, Steering.pointer);
+      expect(text.selection.baseOffset, 1);
+      own.requestFocus();
+      await tester.pump();
+      await _key(tester, _down);
+      await _key(tester, _ok);
+      expect(_steered, Steering.pointer);
+      expect(heard, [_down, _ok]);
+    },
+  );
+
+  testWidgets(
+    'a mouse that moves makes it a pointer again, one that rests does not',
+    (tester) async {
+      await tester.pumpWidget(_app(const _Two()));
+      await tester.pump();
+      final mouse = await _mouse(tester, const Offset(300, 300));
+      await _key(tester, _down);
+      expect(_steered, Steering.arrows);
+      await mouse.moveTo(const Offset(300, 300));
+      await tester.pump();
+      expect(_steered, Steering.arrows);
+      await mouse.moveTo(const Offset(320, 300));
+      await tester.pump();
+      expect(_steered, Steering.pointer);
+      // And the key after that only marks again.
+      await _key(tester, _down);
+      expect(_steered, Steering.arrows);
+      expect(_focused(tester), 'first');
+    },
+  );
+
+  testWidgets('a touch and a press of the mouse make it a pointer again', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const _Two()));
+    await tester.pump();
+    for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+      await _key(tester, _down);
+      expect(_steered, Steering.arrows, reason: kind.name);
+      await tester.tapAt(const Offset(500, 500), kind: kind);
+      await tester.pump();
+      expect(_steered, Steering.pointer, reason: kind.name);
+    }
+  });
+
+  testWidgets('a steering that is said stays as said', (tester) async {
+    for (final steering in [Steering.pointer, Steering.arrows]) {
+      await tester.pumpWidget(
+        _app(const _Two(), reach: ShellReach(steering: steering)),
+      );
+      await tester.pump();
+      await _key(tester, _down);
+      expect(_steered, steering);
+      await tester.tapAt(const Offset(500, 500));
+      await tester.pump();
+      expect(_steered, steering);
+    }
+  });
+
+  testWidgets(
+    'with nothing that has the focus, the first arrow comes to something',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              TextButton(onPressed: () {}, child: const Text('one')),
+              TextButton(onPressed: () {}, child: const Text('two')),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      await _key(tester, _down);
+      expect(_steered, Steering.arrows);
+      expect(_focused(tester), 'one');
+    },
+  );
+
+  testWidgets('what turns keeps the focus, what was typed and every State', (
+    tester,
+  ) async {
+    final text = TextEditingController();
+    addTearDown(text.dispose);
+    await tester.pumpWidget(
+      _app(
+        SelectableTextArea(
+          child: Column(
+            children: [
+              TextField(controller: text),
+              const _Two(),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'kept');
+    _focusOn(tester, 'first');
+    await tester.pump();
+    final state = _two(tester);
+    await _key(tester, _down);
+    expect(_steered, Steering.arrows);
+    expect(_two(tester), same(state));
+    expect(_focused(tester), 'first');
+    expect(text.text, 'kept');
+    await tester.tapAt(const Offset(700, 500));
+    await tester.pump();
+    expect(_two(tester), same(state));
+    expect(text.text, 'kept');
+  });
+
+  for (final (name, width, scale, direction) in [
+    ('wide', 1400.0, 1.0, TextDirection.ltr),
+    ('rail of icons, right to left', 1000.0, 1.0, TextDirection.rtl),
+    ('rail of icons, large text', 1000.0, 2.0, TextDirection.ltr),
+    ('drawer', 700.0, 1.0, TextDirection.ltr),
+    ('phone, large text, right to left', 390.0, 2.0, TextDirection.rtl),
+  ]) {
+    testWidgets('a frame does not move as it turns ($name)', (tester) async {
+      setSize(tester, width);
+      final layout = ShellLayout();
+      addTearDown(layout.dispose);
+      await tester.pumpWidget(
+        _app(
+          ShellFrame(sections: threeSections(), layout: layout),
+          text: scale,
+          direction: direction,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final before = _places(tester);
+      final state = counter(tester, 'a');
+      await _key(tester, _down);
+      await tester.pumpAndSettle();
+      expect(_steered, Steering.arrows);
+      expect(_places(tester), before);
+      expect(counter(tester, 'a'), same(state));
+      await tester.tapAt(Offset(width - 5, 790));
+      await tester.pumpAndSettle();
+      expect(_steered, Steering.pointer);
+      expect(_places(tester), before);
+    });
+  }
+
+  testWidgets(
+    'the rail of icons opens over the section, which stays where it is',
+    (tester) async {
+      setSize(tester, 1000);
+      final layout = ShellLayout();
+      addTearDown(layout.dispose);
+      await tester.pumpWidget(
+        _app(ShellFrame(sections: threeSections(), layout: layout)),
+      );
+      await tester.pumpAndSettle();
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byKey(SectionRail.entryKey('a')),
+            matching: find.byType(Icon),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      final before = _places(tester);
+      final rail = tester.getSize(find.byType(SectionRail)).width;
+      await _key(tester, _down);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(SectionRail)).width, greaterThan(rail));
+      expect(_places(tester), before);
+      // The focus is still the entry's, and the next arrow goes to the one below.
+      expect(_focusedIn(tester, SectionRail.entryKey('a')), isTrue);
+      await _key(tester, _down);
+      await tester.pumpAndSettle();
+      expect(_focusedIn(tester, SectionRail.entryKey('b')), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a field that had the focus by arrows is typed into after a mouse, not after a touch',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              TextButton(
+                autofocus: true,
+                onPressed: () {},
+                child: const Text('above'),
+              ),
+              const TextField(),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      final mouse = await _mouse(tester, const Offset(300, 500));
+      for (final byMouse in [true, false]) {
+        _focusOn(tester, 'above');
+        await tester.pump();
+        await _key(tester, _down);
+        await _key(tester, _down);
+        expect(_steered, Steering.arrows);
+        expect(
+          FocusManager.instance.primaryFocus?.context?.widget,
+          isNot(isA<TextButton>()),
+        );
+        tester.testTextInput.log.clear();
+        tester.testTextInput.hide();
+        if (byMouse) {
+          await mouse.moveTo(const Offset(320, 500));
+        } else {
+          await tester.tapAt(const Offset(500, 500));
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(_steered, Steering.pointer);
+        expect(
+          tester.testTextInput.isVisible,
+          byMouse,
+          reason: 'mouse $byMouse',
+        );
+      }
+    },
+  );
+}
+
+/// Whether what has the focus is inside what has [key].
+bool _focusedIn(WidgetTester tester, Key key) {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context is! Element) return false;
+  final at = tester.element(find.byKey(key));
+  var inside = identical(context, at);
+  context.visitAncestorElements((element) {
+    inside |= identical(element, at);
+    return !inside;
+  });
+  return inside;
+}
+
+/// Gives the focus to the button that says [label], or to what is inside [inside].
+void _focusOn(WidgetTester tester, String label) =>
+    Focus.of(tester.element(find.text(label))).requestFocus();
+
+/// Where each part of the frame is.
+Map<String, Rect> _places(WidgetTester tester) => {
+  for (final (name, finder) in [
+    ('main', find.byType(Counter)),
+    ('button', find.byKey(const ValueKey('a button'))),
+    ('side', find.byType(SidePane)),
+    ('row', find.byKey(const ValueKey('side a 0'))),
+  ])
+    if (finder.evaluate().isNotEmpty) name: tester.getRect(finder.first),
+};

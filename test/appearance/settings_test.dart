@@ -245,7 +245,7 @@ void main() {
     semantics.dispose();
   });
 
-  for (final steering in Steering.values) {
+  for (final steering in [Steering.pointer, Steering.arrows]) {
     testWidgets('is used by keys alone (${steering.name})', (tester) async {
       final appearance = _appearance();
       await _pump(tester, appearance, reach: ShellReach(steering: steering));
@@ -288,7 +288,7 @@ void main() {
     });
   }
 
-  for (final steering in Steering.values) {
+  for (final steering in [Steering.pointer, Steering.arrows]) {
     testWidgets('is entered at the chosen tile and the chosen parts '
         '(${steering.name})', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -528,7 +528,7 @@ void main() {
     }
   });
 
-  for (final steering in Steering.values) {
+  for (final steering in [Steering.pointer, Steering.arrows]) {
     testWidgets("reaches a note's button by keys (${steering.name})", (
       tester,
     ) async {

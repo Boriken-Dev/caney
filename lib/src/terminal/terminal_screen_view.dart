@@ -961,9 +961,12 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
   );
 
   /// Nothing else says that a terminal has the focus while it rests.
-  Widget _ringed(Widget terminal) => byArrows(context)
-      ? FocusRing(radius: BorderRadius.zero, child: terminal)
-      : terminal;
+  Widget _ringed(Widget terminal) {
+    final arrows = byArrows(context);
+    return arrows || steeringTurns(context)
+        ? FocusRing(radius: BorderRadius.zero, shown: arrows, child: terminal)
+        : terminal;
+  }
 
   Widget _xtermView(double size, bool sizes) => TerminalView(
     _model.terminal,

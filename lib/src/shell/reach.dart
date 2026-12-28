@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'arrow_keys.dart';
 import 'focus_mark.dart';
+import 'turning.dart';
 
 /// What a person steers a screen with.
 enum Steering {
@@ -12,6 +13,11 @@ enum Steering {
 
   /// A remote or a pad: four arrows, OK and Back, with no pointer and no Tab.
   arrows,
+
+  /// Not known, as of a television reached by a cable: as [pointer] until an arrow, a remote's OK or a pad's button
+  /// is pressed where nothing has a use of its own for it, then as [arrows] until a mouse moves or a pointer comes
+  /// down. [ShellReach.of] answers the one in force, never this.
+  automatic,
 }
 
 /// From where a person sees a screen and what they steer it with: said once for an app, in a
@@ -78,18 +84,70 @@ final class ShellReach {
 
 /// Says a [ShellReach] to everything below it. It goes above the app's `Navigator` (the app's `builder`), so
 /// that dialogs, sheets and menus have it too, and once.
-class ShellReachScope extends StatelessWidget {
+class ShellReachScope extends StatefulWidget {
   const ShellReachScope({super.key, required this.reach, required this.child});
 
   final ShellReach reach;
   final Widget child;
 
   @override
+  State<ShellReachScope> createState() => _ShellReachScopeState();
+}
+
+class _ShellReachScopeState extends State<ShellReachScope> {
+  bool _follows = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(ShellReachScope old) {
+    super.didUpdateWidget(old);
+    _follow();
+  }
+
+  @override
+  void dispose() {
+    if (_follows) {
+      turnedToArrows.removeListener(_turned);
+      unfollowSteering();
+    }
+    super.dispose();
+  }
+
+  void _follow() {
+    final automatic = widget.reach.steering == Steering.automatic;
+    if (automatic == _follows) return;
+    _follows = automatic;
+    if (automatic) {
+      followSteering();
+      turnedToArrows.addListener(_turned);
+    } else {
+      turnedToArrows.removeListener(_turned);
+      unfollowSteering();
+    }
+  }
+
+  void _turned() => setState(() {});
+
+  /// What was said, with the steering that is in force in place of [Steering.automatic].
+  ShellReach get _inForce => _follows
+      ? widget.reach.copyWith(
+          steering: turnedToArrows.value ? Steering.arrows : Steering.pointer,
+        )
+      : widget.reach;
+
+  @override
   Widget build(BuildContext context) {
     watchFocus();
     final media = MediaQuery.of(context);
+    final reach = _inForce;
     return _Reach(
       reach: reach,
+      turns: _follows,
       // The tree is the same whatever is said, so nothing below loses its state when that changes.
       child: MediaQuery(
         data: media.copyWith(
@@ -106,11 +164,12 @@ class ShellReachScope extends StatelessWidget {
           child: DefaultTextEditingShortcuts(
             child: ArrowKeys(
               arrows: reach.steering == Steering.arrows,
+              opensField: !(_follows && turnedByTouch),
               child: Theme(
                 data: reach.steering == Steering.arrows
                     ? _ringed(context, reach.ring)
                     : Theme.of(context),
-                child: child,
+                child: widget.child,
               ),
             ),
           ),
@@ -199,6 +258,11 @@ const _remote = <ShortcutActivator, Intent>{
 bool byArrows(BuildContext context) =>
     ShellReach.of(context).steering == Steering.arrows;
 
+/// Whether a pointer and a remote take turns here ([Steering.automatic]): what would change the tree with the one in
+/// force stays as it is for both, so that nothing is taken down as they change over.
+bool steeringTurns(BuildContext context) =>
+    context.dependOnInheritedWidgetOfExactType<_Reach>()?.turns ?? false;
+
 /// The keys that do nothing alone.
 final modifierKeys = <LogicalKeyboardKey>{
   LogicalKeyboardKey.controlLeft,
@@ -222,12 +286,20 @@ bool isOk(LogicalKeyboardKey key) =>
     key == LogicalKeyboardKey.gameButtonA;
 
 class _Reach extends InheritedWidget {
-  const _Reach({required this.reach, required super.child});
+  const _Reach({
+    required this.reach,
+    required this.turns,
+    required super.child,
+  });
 
   final ShellReach reach;
 
+  /// The steering said is [Steering.automatic].
+  final bool turns;
+
   @override
-  bool updateShouldNotify(_Reach old) => old.reach != reach;
+  bool updateShouldNotify(_Reach old) =>
+      old.reach != reach || old.turns != turns;
 }
 
 /// The person's own scaler, whose sizes are then [by] times as large.

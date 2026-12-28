@@ -47,7 +47,8 @@ List<String> checkContrast(LookTokens look, {ShellLook? shell, double minimum = 
 ## A screen across the room: `ShellReach`
 
 ```dart
-enum Steering { pointer, arrows }     // arrows: a remote or a pad; four arrows, OK and Back, no pointer and no Tab
+enum Steering { pointer, arrows, automatic }   // arrows: a remote or a pad; four arrows, OK and Back, no pointer and no Tab
+                                      // automatic: pointer until such a key, then arrows until a mouse moves or a touch (ARROWS.md)
 class ShellReach {                    // equal by value
   const ShellReach({Steering steering = Steering.pointer, EdgeInsets margin = EdgeInsets.zero, double text = 1, double ring = 2});
   const ShellReach.television();      // arrows, margin 48 by 27, ring 4
@@ -58,7 +59,7 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
 ```
 
 - The app says it once, above its `Navigator`, so that dialogs, sheets and menus have it too: `MaterialApp(builder: (context, child) => ShellReachScope(reach: ..., child: child!))`.
-  It decides that it is on a television (on Android the feature `android.software.leanback`); caney does not guess.
+  It decides that it is on a television (on Android the feature `android.software.leanback`); caney does not guess. Where it cannot know, `Steering.automatic` turns by what is pressed.
   A window's own `builder` runs above that `MaterialApp`: a window needs a scope of its own.
 - **With `Steering.arrows`, read [ARROWS.md](ARROWS.md)**: what the arrows and OK do in a field, the frame, rows, sliders, plots and long text, and the known limits.
 - `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.

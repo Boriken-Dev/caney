@@ -3,6 +3,23 @@
 `ShellReach(steering: Steering.arrows)`, said through a `ShellReachScope` ([AGENTS.md](AGENTS.md), "A screen across the room"), is a remote or a pad: four arrows, OK and Back, no pointer and no Tab.
 Everything here is with it.
 
+## Where the app cannot know: `Steering.automatic`
+
+For a television reached by a cable, or a desktop with a remote: `ShellReach(steering: Steering.automatic)`, or
+`const ShellReach.television().copyWith(steering: Steering.automatic)`.
+
+- It is the pointer's until an arrow, a remote's OK (`select`) or a pad's button, and `Steering.arrows` from then on, until a mouse moves or a pointer comes down (a mouse that rests is nothing).
+  `ShellReach.of` answers the one in force, never `automatic`. Every scope that says it turns together, a window's too, and a new screen with none begins as the pointer's.
+- The key that turns it only marks the focus, held or not: it presses nothing and moves nothing. Where nothing has the focus, an arrow comes to something and marks it. A pad's other buttons
+  turn it and keep their use.
+- Nothing turns it where a key has a use of its own: in a text field, a terminal, a `Focus(onKeyEvent:)` of the app's, a divider of a `SplitPane`. Nor do Enter, Tab, Space, a letter, or an arrow
+  with Shift, Ctrl, Alt or Meta. An arrow of a keyboard does.
+- A field that had the focus by arrows is typed into again after a mouse, and not after a touch, which would raise the keyboard on the screen over what was touched.
+- **What looks different, and nothing moves**: the focus ring comes to Flutter's buttons and switches and to a terminal (painted, no room of its own); a `ShellFrame`'s rail of icons opens to its
+  names over the section while the keys are in it, and the section stays as wide as it is; a look or a mode changes without fading. `margin`, `text` and `ring` are what was said whichever is in
+  force. Text stays selectable, and a selection stays, while arrows are in force, since taking the areas away would take down what is in them; a selection is only made with a pointer.
+- An app's test walks it with `walkWithArrows`: its first arrow turns it.
+
 ## Keys and fields
 
 - The scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.

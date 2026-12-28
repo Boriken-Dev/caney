@@ -35,9 +35,17 @@ WidgetStateProperty<BorderSide?> ringSide(
 /// A ring in [LookTokens.focus], [ShellReach.ring] wide, around [child] while it, or anything in it, has the
 /// keyboard focus and that is marked ([focusMarked]).
 class FocusRing extends StatefulWidget implements ShowsFocusMark {
-  const FocusRing({super.key, required this.radius, required this.child});
+  const FocusRing({
+    super.key,
+    required this.radius,
+    this.shown = true,
+    required this.child,
+  });
 
   final BorderRadius radius;
+
+  /// False to draw none, and keep what is inside where it is.
+  final bool shown;
   final Widget child;
 
   @override
@@ -77,7 +85,7 @@ class _FocusRingState extends State<FocusRing> {
   @override
   Widget build(BuildContext context) {
     final ring = focusSide(
-      {if (_focused) WidgetState.focused},
+      {if (_focused && widget.shown) WidgetState.focused},
       LookTokens.of(context).focus,
       ShellReach.of(context).ring,
     );
