@@ -223,6 +223,9 @@ final _allowForeground = _user32
     );
 
 const _denied = 5, _allBusy = 231;
+
+/// What a failed call is told with where GetLastError reads 0 after it: no code of Windows', to be asked again.
+const _unsaid = 1 << 32;
 final _connected = 0xC00000B2.toSigned(32);
 const _overlapped = 0x40000000, _firstInstance = 0x80000;
 // As many as one wait has room for: two events each, and one to be woken.
@@ -339,13 +342,26 @@ DateTime? _begun(int id) {
 String _rights(Self self) =>
     'O:${self.person}D:P(A;;GA;;;${self.person})S:(ML;;NWNR;;;${self.level})';
 
+/// Why the call before failed, negative.
+int _failure(int Function()? lastError) {
+  final code = (lastError ?? _lastError)();
+  return -(code == 0 ? _unsaid : code);
+}
+
 /// An instance of the pipe [name] with [rights], as an address; the error, negative, when Windows makes none.
-int _makePipe(String name, String rights, {required bool first}) => withText(
+int _makePipe(
+  String name,
+  String rights, {
+  required bool first,
+  int Function()? lastError,
+}) => withText(
   rights,
   (words) => withFixed(32, (memory) {
     final descriptor = memory.cast<_Handle>();
     // SDDL_REVISION_1.
-    if (_descriptor(words, 1, descriptor, nullptr) == 0) return -_lastError();
+    if (_descriptor(words, 1, descriptor, nullptr) == 0) {
+      return _failure(lastError);
+    }
     // SECURITY_ATTRIBUTES.
     final attributes = _at(memory, 8);
     attributes.cast<Uint32>().value = 24;
@@ -364,7 +380,7 @@ int _makePipe(String name, String rights, {required bool first}) => withText(
           attributes,
         );
         // Before the memory is freed, which sets it too.
-        return pipe.address == _invalid ? -_lastError() : pipe.address;
+        return pipe.address == _invalid ? _failure(lastError) : pipe.address;
       });
     } finally {
       _localFree(descriptor.value);
@@ -373,12 +389,15 @@ int _makePipe(String name, String rights, {required bool first}) => withText(
 );
 
 final class Win32Place implements AppPlace {
-  Win32Place(this._name, [this._self]);
+  Win32Place(this._name, [this._self, this._error]);
 
   final String _name;
 
   /// Who this start is, where a test says it.
   final Self? _self;
+
+  /// `GetLastError`, where a test answers for it.
+  final int Function()? _error;
 
   @override
   Future<Attempt> attempt() async {
@@ -388,7 +407,7 @@ final class Win32Place implements AppPlace {
     if (self == null) return const PlaceMissing('No person of the process.');
     final name = '\\\\.\\pipe\\caney-${self.person}-${_session()}-$_name';
     final rights = _rights(self);
-    final made = _makePipe(name, rights, first: true);
+    final made = _makePipe(name, rights, first: true, lastError: _error);
     if (made > 0) {
       final pipes = await _Pipes.start(made, serve: (name, rights));
       return pipes == null
@@ -406,12 +425,13 @@ final class Win32Place implements AppPlace {
         _overlapped | 0x110000,
         nullptr,
       );
-      return pipe.address == _invalid ? -_lastError() : pipe.address;
+      return pipe.address == _invalid ? _failure(_error) : pipe.address;
     });
     if (opened == -_denied) return const PlaceDenied();
     if (opened < 0) {
       // Every instance has somebody, or the one that had the name has just gone.
-      return opened == -_allBusy || made == -_denied || made == -_allBusy
+      const again = {-_allBusy, -_unsaid};
+      return again.contains(opened) || again.contains(made) || made == -_denied
           ? const PlaceBusy()
           : PlaceMissing('Windows made no pipe: error ${-made}.');
     }

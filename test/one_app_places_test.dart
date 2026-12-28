@@ -216,6 +216,21 @@ void main() {
     expect(await Win32Place('x' * 300).attempt(), isA<PlaceMissing>());
   }, testOn: 'windows');
 
+  test('a failure that Windows gives no reason for is asked again', () async {
+    // Nobody has such a name: both calls fail, and the reasons are the test's.
+    for (final reasons in [
+      [0, 2],
+      [123, 0],
+    ]) {
+      final given = reasons.iterator;
+      final place = Win32Place('x' * 300, null, () {
+        given.moveNext();
+        return given.current;
+      });
+      expect(await place.attempt(), isA<PlaceBusy>(), reason: '$reasons');
+    }
+  }, testOn: 'windows');
+
   test(
     'what was sent is read, though the first gives the place up at once',
     () async {
