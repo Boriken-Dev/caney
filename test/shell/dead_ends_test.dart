@@ -1,11 +1,11 @@
 // Screens walked with arrows alone: everything a person can press is come to from everything else, and under a sheet, a menu or a
 // dialog everything in it and nothing beneath.
 import 'package:caney/caney.dart';
+import 'package:caney/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'arrow_walk.dart';
 import 'frame_support.dart';
 import 'keys_in_use.dart';
 

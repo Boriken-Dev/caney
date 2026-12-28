@@ -1,11 +1,12 @@
-// The walk the tests of this folder go over a screen with, as a remote does.
+// A walk over a screen as a remote goes over it, for a test: `testing.dart` gives it out.
 import 'dart:math' as math;
 
-import 'package:caney/src/shell/arrow_keys.dart';
-import 'package:caney/src/shell/arrow_scroll.dart';
-import 'package:caney/src/shell/edges.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+import 'arrow_keys.dart';
+import 'arrow_scroll.dart';
+import 'edges.dart';
 
 /// What [walkWithArrows] found. Each place is told by its focus node's label, or by the widget and the words in it, as they
 /// were when it was found.

@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'package:caney/caney.dart';
 import 'package:caney/src/plots/plot_layout.dart' show PlotReadout;
 import 'package:caney/terminal.dart';
+import 'package:caney/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'arrow_walk.dart';
 import 'keys_in_use.dart';
 
 const _up = LogicalKeyboardKey.arrowUp;

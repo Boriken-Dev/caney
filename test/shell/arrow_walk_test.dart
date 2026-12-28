@@ -1,11 +1,10 @@
 // The walk the tests of this folder go over a screen with: what it finds, and that it ends on any screen.
 import 'package:caney/caney.dart';
+import 'package:caney/testing.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'arrow_walk.dart';
 
 Widget _button(String name) =>
     TextButton(autofocus: name == 'first', onPressed: () {}, child: Text(name));
