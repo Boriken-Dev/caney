@@ -224,14 +224,19 @@ class ShellRoutes extends RouterDelegate<Uri> with ChangeNotifier {
   ShellRoutes({required WidgetBuilder home, PlatformRouteInformationProvider? information});   // information: pageRouteInformationProvider()
   RouterConfig<Uri> get config;                       // for MaterialApp.router
   String? get section, item;                          // /tasks/2: 'tasks' and '2'; null for none
-  void go(String section, [String? item]);            // tells its listeners; an entry of the page's history in a browser
+  Map<String, String> get query;                      // /tasks?sort=age: {'sort': 'age'}; empty for none
+  void go(String section, [String? item]);            // goTo(section, item: item)
+  void goTo(String section, {String? item, Map<String, String> query = const {}, bool replace = false});
+                                                      // tells its listeners; an entry of the page's history in a browser
 }
 ```
 
 - `home` draws the app at every address, under one `Navigator`, so nothing loses its `State` as the address changes. Give `section` and `go` to `ShellFrame(section:, onSection:)`,
   and put what draws them under a `ListenableBuilder` of the routes. Off the web the address is kept in memory alone, and starts at `/`.
-- An id may be any text: it is escaped. An address a person typed that is no text reads as null, and one that names nothing is the app's to answer: `ShellFrame` shows its first section.
-- For addresses of another form (a query, more parts) write the app's own `RouterDelegate` over `pageRouteInformationProvider`. `dispose` it with the app.
+- An id, a query's name and its value may be any text: they are escaped. An address a person typed that is no text reads as null, its query as empty, and one that names nothing is the app's to answer: `ShellFrame` shows its first section.
+- The query is kept by a link to the address (`pageLink('/tasks?sort=age')` with `AppLink`), over a reload and by Back. Each call says the whole address: `go` and `ShellFrame`'s choices drop the query. Another query is another entry of the history; the same one in another order is not. Of a name written twice the last counts.
+- `replace: true` puts the address in the place of the entry shown, so Back does not come to what was there: for a filter as it is typed, or an address that was only a way to another. It needs no `BuildContext`.
+- For addresses of another form (more parts, a name more than once) write the app's own `RouterDelegate` over `pageRouteInformationProvider`. `dispose` it with the app.
 
 ### Frame and panels
 
