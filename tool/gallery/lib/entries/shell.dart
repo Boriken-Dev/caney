@@ -53,6 +53,14 @@ const shellEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'picture_frame',
+    'Picture that fills the window',
+    widgets: {'PictureFrame'},
+    builder: pictureFrame,
+    size: Size(640, 360),
+    padded: false,
+  ),
+  GalleryEntry(
     'kept_alive',
     'Kept alive',
     widgets: {'KeptAlive'},
@@ -411,4 +419,54 @@ class SpanishWords extends ShellWords {
   String get copied => 'Copiada';
 }
 
+//<
+
+//> picture_frame
+/// A made-up film. While it plays the controls go by themselves; a tap or the mouse brings them back.
+Widget pictureFrame(BuildContext context) => Held(
+  () => (layers: PictureLayers(), playing: ValueNotifier(true)),
+  builder: (context, film, _) => PictureFrame(
+    layers: film.layers,
+    mayHide: film.playing,
+    picture: const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF16213E), Color(0xFF8A4F7D), Color(0xFFF2A65A)],
+        ),
+      ),
+      child: SizedBox.expand(),
+    ),
+    top: const ListTile(title: Text("The Lighthouse Keeper's Goat")),
+    bottom: Row(
+      children: [
+        ValueListenableBuilder(
+          valueListenable: film.playing,
+          builder: (context, playing, _) => IconButton(
+            tooltip: playing ? 'Pause' : 'Play',
+            icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+            onPressed: () => film.playing.value = !playing,
+          ),
+        ),
+        const Spacer(),
+        TextButton(
+          onPressed: () => film.layers.open('chapters'),
+          child: const Text('Chapters'),
+        ),
+      ],
+    ),
+    lists: {
+      'chapters': PictureList(
+        edge: PictureEdge.end,
+        builder: (context) => Column(
+          children: [
+            for (final chapter in ['The ferry', 'Low tide', 'The lamp'])
+              ListTile(title: Text(chapter), onTap: film.layers.close),
+          ],
+        ),
+      ),
+    },
+  ),
+);
 //<
