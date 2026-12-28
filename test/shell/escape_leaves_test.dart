@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:caney/shell.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -377,9 +379,11 @@ void main() {
 
   testWidgets('a dialog over the page is closed, not the page', (tester) async {
     await _open(tester, _framed(_button('here', autofocus: true)));
-    showShellDialog<void>(
-      tester.element(find.text('here')),
-      builder: (_) => const ShellDialog(title: 'Over', body: Text('words')),
+    unawaited(
+      showShellDialog<void>(
+        tester.element(find.text('here')),
+        builder: (_) => const ShellDialog(title: 'Over', body: Text('words')),
+      ),
     );
     await tester.pumpAndSettle();
     await _escape(tester);
