@@ -604,6 +604,41 @@ void main() {
     expect(_navigator.currentState!.canPop(), isFalse);
   });
 
+  testWidgets('a release lost with the app does not cost the next press', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      _framed(
+        Builder(
+          builder: (context) => PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (popped, _) {
+              if (popped) return;
+              showShellDialog<void>(
+                context,
+                builder: (_) => const ShellDialog(
+                  title: 'Discard?',
+                  body: Text('what was typed'),
+                ),
+              );
+            },
+            child: _button('here', autofocus: true),
+          ),
+        ),
+      ),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    // Let go in another program: the next press is told as a repeat.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Discard?'), findsNothing);
+  });
+
   testWidgets('with no page under it Escape is nobody\'s', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: _framed(_button('here', autofocus: true))),

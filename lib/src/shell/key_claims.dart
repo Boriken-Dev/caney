@@ -19,10 +19,21 @@ void spendKey(PhysicalKeyboardKey key) {
   if (identical(_asked, manager)) return;
   _asked = manager;
   manager.addEarlyKeyEventHandler(_repeatOfSpent);
-  WidgetsBinding.instance
-    ..removeObserver(_back)
-    ..addObserver(_back);
+  _watchApp();
 }
+
+/// What is forgotten as the app is back.
+final _forgets = <VoidCallback>{_spent.clear, forgetLeftOk};
+
+/// [forget] is called as the app is back: what is kept of a key that is down may have outlived it.
+void forgetAsAppReturns(VoidCallback forget) {
+  _forgets.add(forget);
+  _watchApp();
+}
+
+void _watchApp() => WidgetsBinding.instance
+  ..removeObserver(_back)
+  ..addObserver(_back);
 
 /// An OK left to the app or a terminal: its key-down, and what had the focus then.
 (KeyEvent, FocusNode)? _left;
@@ -37,6 +48,7 @@ void leaveOk(KeyEvent down) {
     return;
   }
   _left = (down, node);
+  _watchApp();
 }
 
 /// Whether [event] is the rest of such a press and the focus has left since: what the press opened, or wherever it
@@ -65,12 +77,16 @@ KeyEventResult _repeatOfSpent(KeyEvent event) {
   return isSpentRepeat(event) ? KeyEventResult.handled : KeyEventResult.ignored;
 }
 
-/// A key let go in another program is not heard, and its next press may be told as a repeat. Forgotten as the app is
+/// A key let go in another program is not heard, and its next press may be told as a repeat. What is kept of one is
+/// forgotten as the app is
 /// back, not as it is left: a window of the app's own may be heard as the app left, with the key still held.
 class _Back with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _spent.clear();
+    if (state != AppLifecycleState.resumed) return;
+    for (final forget in _forgets) {
+      forget();
+    }
   }
 }
 

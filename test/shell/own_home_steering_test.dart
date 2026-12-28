@@ -121,6 +121,12 @@ Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
+/// The app goes to another program and is back.
+void _away(WidgetTester tester) {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+}
+
 /// The label of the button that has the focus.
 String? _focused(WidgetTester tester) {
   for (final label in ['No', 'Yes']) {
@@ -265,6 +271,21 @@ void main() {
         expect(_home(tester).rest, isEmpty);
       },
     );
+
+    testWidgets('a release lost with the app costs no press, after an OK the '
+        'app took (${steering.name})', (tester) async {
+      _atTouch();
+      await tester.pumpWidget(_app(const _Home(), steering: steering));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(_ok, platform: 'android');
+      await tester.pumpAndSettle();
+      _away(tester);
+      // Let go in the other program: the next press is told as a repeat.
+      await tester.sendKeyRepeatEvent(_ok, platform: 'android');
+      await tester.sendKeyUpEvent(_ok, platform: 'android');
+      await tester.pumpAndSettle();
+      expect(_home(tester).pressed, ['No']);
+    });
   }
 
   testWidgets('a key that stays where it was pressed is heard whole', (
@@ -299,6 +320,31 @@ void main() {
         (KeyUpEvent, key),
       ]);
     }
+  });
+
+  testWidgets('a release lost with the app costs no press, after the key that '
+      'turned it', (tester) async {
+    var pressed = 0;
+    await tester.pumpWidget(
+      _app(
+        Center(
+          child: TextButton(
+            autofocus: true,
+            onPressed: () => pressed++,
+            child: const Text('go'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(_ok, platform: 'android');
+    await tester.pumpAndSettle();
+    expect(pressed, 0);
+    _away(tester);
+    await tester.sendKeyRepeatEvent(_ok, platform: 'android');
+    await tester.sendKeyUpEvent(_ok, platform: 'android');
+    await tester.pumpAndSettle();
+    expect(pressed, 1);
   });
 
   testWidgets('keys only a remote or a pad has turn it at keys of the app\'s '

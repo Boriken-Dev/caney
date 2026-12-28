@@ -72,6 +72,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final pointers = GestureBinding.instance.pointerRouter;
     if (!had) {
       watchFocus();
+      forgetAsAppReturns(_forgetMark);
       _onTouch = null;
       keys.addHandler(_lights);
       pointers.addGlobalRoute(_touched);
@@ -157,6 +158,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   /// The press of [key] has marked the focus, and it does nothing else.
   static void takeFirst(PhysicalKeyboardKey key) => _onlyMarks = key;
+
+  static void _forgetMark() => _onlyMarks = null;
 
   // Also keeps what an OK opened from hearing the rest of it, where the app or a terminal had the press.
   static KeyEventResult _marksOnly(KeyEvent event) {

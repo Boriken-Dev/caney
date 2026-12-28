@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../windows.dart' show WindowFullscreen;
 import 'edges.dart' show fieldOf;
 import 'kept_alive.dart';
+import 'key_claims.dart';
 import 'open_menus.dart' show inFront;
 
 /// Escape leaves the page [child] is, as Back does: for a whole page over another, which is no dialog and so has
@@ -289,11 +290,14 @@ class _EscapeLeavesState extends State<EscapeLeaves> {
   void _leave(PhysicalKeyboardKey key) {
     // What comes into view, a question or the page under, hears nothing more of this press.
     _held = key;
+    forgetAsAppReturns(_forgetHeld);
     FocusManager.instance
       ..removeEarlyKeyEventHandler(_rest)
       ..addEarlyKeyEventHandler(_rest);
     _route!.navigator!.maybePop();
   }
+
+  static void _forgetHeld() => _held = null;
 
   static KeyEventResult _rest(KeyEvent event) {
     if (event.physicalKey != _held) return KeyEventResult.ignored;

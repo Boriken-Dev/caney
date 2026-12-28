@@ -112,6 +112,7 @@ final _remoteOnly = <LogicalKeyboardKey>{
 void followSteering() {
   if (_following++ > 0) return;
   watchFocus();
+  forgetAsAppReturns(_forgetTaken);
   FocusManager.instance.addEarlyKeyEventHandler(_key);
   GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
 }
@@ -122,7 +123,7 @@ void unfollowSteering() {
   GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
   // The next scope begins as a pointer, without telling what is being taken away.
   turnedByTouch = false;
-  _taken = null;
+  _forgetTaken();
   forgetLeftOk();
   if (!turnedToArrows.value) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -131,6 +132,8 @@ void unfollowSteering() {
     ArrowKeysState.unlight();
   });
 }
+
+void _forgetTaken() => _taken = null;
 
 void _pointer(PointerEvent event) {
   if (!turnedToArrows.value) return;
