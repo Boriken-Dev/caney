@@ -22,8 +22,9 @@ int _following = 0;
 /// The key whose press turned it, and does nothing else until it comes up.
 PhysicalKeyboardKey? _taken;
 
-/// The keys that only a remote has, of those Flutter names. No keyboard types one, so one is of a remote wherever it is
-/// pressed. Play, pause and the volume are on keyboards too.
+/// The keys of a remote, of those Flutter names, each taken for one's wherever it is pressed: on Android a keyboard can
+/// type `select` (its number pad's 5 with Num Lock off) and `settings` (its settings key); a mouse or a touch ends that.
+/// Play, pause and the volume are on keyboards too, so they are not here.
 final _remoteOnly = <LogicalKeyboardKey>{
   LogicalKeyboardKey.select,
   LogicalKeyboardKey.channelUp,
@@ -164,7 +165,6 @@ KeyEventResult _key(KeyEvent event) {
   };
   final ok =
       key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.gameButtonA;
-  // A remote's or a pad's alone: no keyboard types it.
   final remote =
       _remoteOnly.contains(key) ||
       key.keyId >= LogicalKeyboardKey.gameButton1.keyId &&

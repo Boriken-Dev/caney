@@ -13,7 +13,8 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
   A key turns it only where the focus is below a scope that says `automatic`, or where nothing has the focus. A window that
   never asked keeps its keys while something in it has the focus; while nothing in it has, an arrow or OK there is taken too.
 - The keys only a remote or a pad has: OK (`select`), a pad's buttons, channel up and down, the guide, info and settings keys, the coloured ones, and the others of a remote that Flutter names (the
-  list is in `turning.dart`). Play, pause and the volume are on keyboards too, so they are not.
+  list is in `turning.dart`). Play, pause and the volume are on keyboards too, so they are not. Some keyboards type two of them on Android: `select` (the number pad's 5 with Num Lock off) and
+  `settings` (a keyboard's settings key). Either turns it there as a remote's would, and a mouse or a touch turns it back.
 - OK, a pad's A or an arrow that turns it only marks the focus, held or not: it presses nothing and moves nothing. Where nothing has the focus, an arrow comes to something and marks it. A pad's
   other buttons and a remote's other keys turn it and keep their use.
 - **Where the app or a terminal has a use for a key** (at a `Focus(onKeyEvent:)` of the app's that itself has focus, a terminal, a text field, a divider of a `SplitPane`), a key that only a remote
