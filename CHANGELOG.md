@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   gallery.
 - `ShellRoutes.query`, what the address says after its `?` by name, and `ShellRoutes.goTo(section, item:, query:, replace:)`, which writes it and
   can put an address in the place of the entry shown, with no `BuildContext`. `go` is as it was.
-- `EscapeLeaves` (`package:caney/shell.dart`): Escape leaves a whole page over another, as Back does, after everything in it that has a use for
-  the key, and once a press. See `lib/src/shell/PIECES.md`.
+- `EscapeLeaves` (`package:caney/shell.dart`): Escape leaves a whole page over another, as Back does, while it is shown and the focus is on it or on
+  nothing, after everything in it that has a use for the key, and once a press. See `lib/src/shell/PIECES.md`.
 - `Steering.automatic`, for where an app cannot know what steers it: the pointer's until an arrow or a key that only a remote or a pad has (OK, a pad's buttons, channel up and down, the guide and
   the like), then as `Steering.arrows` until a mouse moves or a touch. Such a key turns it also where the app or a terminal has a use for it, and is left to them, so what an app opens from a home
   of its own comes up as for a remote; an arrow there turns nothing. `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.

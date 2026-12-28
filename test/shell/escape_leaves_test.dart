@@ -46,6 +46,21 @@ class _Own extends Intent {
   const _Own();
 }
 
+/// A page to push that has nothing to take the focus.
+Route<void> _editor() => MaterialPageRoute<void>(
+  builder: (_) => const Material(child: EscapeLeaves(child: Text('editor'))),
+);
+
+/// A navigator of its own, with a button on its first page.
+Widget _pane(GlobalKey<NavigatorState> navigator, String words) => Navigator(
+  key: navigator,
+  onGenerateRoute: (_) =>
+      MaterialPageRoute<void>(builder: (_) => Material(child: _button(words))),
+);
+
+void _focus(WidgetTester tester, String words) =>
+    Focus.of(tester.element(find.text(words))).requestFocus();
+
 void main() {
   testWidgets('Escape leaves the page, from what has the focus in it', (
     tester,
@@ -425,6 +440,168 @@ void main() {
     // The inner navigator has nothing left to leave: the page around it is left.
     await _escape(tester);
     expect(_shown, findsNothing);
+  });
+
+  for (final (name, around) in <(String, Widget Function(int, List<Widget>))>[
+    ('an IndexedStack', (at, of) => IndexedStack(index: at, children: of)),
+    (
+      'a KeptAlive',
+      (at, of) => Stack(
+        children: [
+          for (final (i, child) in of.indexed)
+            KeptAlive(shown: i == at, child: child),
+        ],
+      ),
+    ),
+    (
+      'an Offstage',
+      (at, of) => Stack(
+        children: [
+          for (final (i, child) in of.indexed)
+            Offstage(offstage: i != at, child: child),
+        ],
+      ),
+    ),
+  ]) {
+    testWidgets('a page $name hides is not left', (tester) async {
+      final inner = GlobalKey<NavigatorState>();
+      final shown = ValueNotifier(0);
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (_, at, _) => around(at, [
+                _pane(inner, 'first'),
+                Center(child: _button('elsewhere')),
+              ]),
+            ),
+          ),
+        ),
+      );
+      inner.currentState!.push(_editor());
+      await tester.pumpAndSettle();
+      shown.value = 1;
+      await tester.pumpAndSettle();
+      _focus(tester, 'elsewhere');
+      await tester.pump();
+      await _escape(tester);
+      expect(inner.currentState!.canPop(), isTrue, reason: 'from a button');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pump();
+      await _escape(tester);
+      expect(inner.currentState!.canPop(), isTrue, reason: 'from nothing');
+      // Shown again, it is left.
+      shown.value = 0;
+      await tester.pumpAndSettle();
+      await _escape(tester);
+      expect(inner.currentState!.canPop(), isFalse);
+    });
+  }
+
+  testWidgets('Escape in one pane leaves no page of another', (tester) async {
+    final left = GlobalKey<NavigatorState>();
+    final right = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Row(
+          children: [
+            Expanded(child: _pane(left, 'left')),
+            Expanded(child: _pane(right, 'right')),
+          ],
+        ),
+      ),
+    );
+    right.currentState!.push(_editor());
+    await tester.pumpAndSettle();
+    _focus(tester, 'left');
+    await tester.pump();
+    expect(await _escape(tester), isFalse);
+    expect(right.currentState!.canPop(), isTrue);
+  });
+
+  for (final (name, beside) in [('around it', false), ('beside it', true)]) {
+    testWidgets(
+      'a dialog that must be answered, on a navigator $name, is not gone past',
+      (tester) async {
+        final inner = GlobalKey<NavigatorState>();
+        final pane = _pane(inner, 'ask');
+        await _open(
+          tester,
+          beside
+              ? Scaffold(
+                  body: Column(
+                    children: [
+                      const EscapeLeaves(child: Text('page')),
+                      Expanded(child: pane),
+                    ],
+                  ),
+                )
+              : _framed(pane),
+        );
+        unawaited(
+          showDialog<void>(
+            context: tester.element(find.text('ask')),
+            useRootNavigator: false,
+            barrierDismissible: false,
+            builder: (_) =>
+                AlertDialog(actions: [_button('answer', autofocus: true)]),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _escape(tester);
+        expect(_navigator.currentState!.canPop(), isTrue);
+        expect(inner.currentState!.canPop(), isTrue);
+      },
+    );
+  }
+
+  testWidgets('a page on a navigator in it, with no EscapeLeaves of its own, '
+      'is not gone past', (tester) async {
+    final inner = GlobalKey<NavigatorState>();
+    await _open(tester, _framed(_pane(inner, 'first')));
+    inner.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Material(child: _button('second', autofocus: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _escape(tester);
+    expect(_navigator.currentState!.canPop(), isTrue);
+    expect(inner.currentState!.canPop(), isTrue);
+  });
+
+  testWidgets('at a shut dropdown an open tooltip is closed before the page', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      _framed(
+        const Column(
+          children: [
+            Tooltip(message: 'help', child: Text('what')),
+            DropdownMenu<int>(
+              requestFocusOnTap: true,
+              dropdownMenuEntries: [DropdownMenuEntry(value: 1, label: 'one')],
+            ),
+          ],
+        ),
+      ),
+    );
+    tester
+        .widget<EditableText>(find.byType(EditableText))
+        .focusNode
+        .requestFocus();
+    await tester.pump();
+    tester.state<TooltipState>(find.byType(Tooltip)).ensureTooltipVisible();
+    await tester.pumpAndSettle();
+    expect(find.text('help'), findsOneWidget);
+    await _escape(tester);
+    expect(find.text('help'), findsNothing);
+    expect(_navigator.currentState!.canPop(), isTrue);
+    await _escape(tester);
+    expect(_navigator.currentState!.canPop(), isFalse);
   });
 
   testWidgets('with no page under it Escape is nobody\'s', (tester) async {

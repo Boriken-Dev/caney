@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../windows.dart' show WindowFullscreen;
 import 'edges.dart' show fieldOf;
+import 'kept_alive.dart';
 import 'open_menus.dart' show inFront;
 
 /// Escape leaves the page [child] is, as Back does: for a whole page over another, which is no dialog and so has
@@ -13,7 +14,11 @@ import 'open_menus.dart' show inFront;
 /// MaterialPageRoute<void>(builder: (context) => Scaffold(body: EscapeLeaves(child: ...)))
 /// ```
 ///
-/// It is the last to have Escape. What is in [child] and has a use for it goes first: a key binding of the app's, a
+/// It asks first that the page is shown (no `KeptAlive`, `IndexedStack`, `Visibility` or `Offstage` above hides it) and
+/// that the focus is on its route, in it or beside it, or in nothing: not in another pane's navigator, nor under a
+/// dialog or a page that a navigator within it has over that.
+///
+/// It is then the last to have Escape. What is in [child] and has a use for it goes first: a key binding of the app's, a
 /// field being composed in, an open menu, dropdown, drawer or list of offered words, the menu of a selection.
 /// Otherwise the route is asked to pop (`Navigator.maybePop`, so a `PopScope` is heard), also where nothing in the
 /// page has the focus. Where there is nothing to pop, and in a browser's full screen, nothing is taken. One press
@@ -73,18 +78,53 @@ class _EscapeLeavesState extends State<EscapeLeaves> {
         !keys.isMetaPressed;
   }
 
-  // Whether there is something to go back to, or a question before going.
+  // Whether there is something to go back to, or a question before going, in a page that is shown.
   bool get _leaves {
     final route = _route;
     return route != null &&
         inFront(route) &&
+        _shown &&
         route.popDisposition != RoutePopDisposition.bubble &&
         !(kIsWeb && (WindowFullscreen.of(context)?.value ?? false));
+  }
+
+  // A `KeptAlive` and an `IndexedStack` say so to those below; an `Offstage` says nothing of itself.
+  bool get _shown {
+    if (!Visibility.of(context) || !KeptAlive.shownOf(context)) return false;
+    var offstage = false;
+    context.visitAncestorElements((element) {
+      if (element.widget case Offstage(offstage: true)) offstage = true;
+      return !offstage;
+    });
+    return !offstage;
+  }
+
+  // The route of [at], and then of each navigator around it.
+  static Iterable<ModalRoute<Object?>> _routes(BuildContext at) sync* {
+    for (var route = ModalRoute.of(at); route != null;) {
+      yield route;
+      final navigator = route.navigator;
+      route = navigator == null ? null : ModalRoute.of(navigator.context);
+    }
+  }
+
+  // Whether what has to go first lies between [focus] and this page's route: a dialog, or a page of a navigator
+  // within that has no `EscapeLeaves` of its own.
+  bool _covered(FocusNode? focus) {
+    final at = focus?.context;
+    if (at == null || !at.mounted) return false;
+    final routes = _routes(at).toList();
+    final here = routes.indexOf(_route!);
+    return here > 0 &&
+        routes
+            .take(here)
+            .any((route) => route.popDisposition != RoutePopDisposition.bubble);
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (!_isEscape(event) ||
         !_leaves ||
+        _covered(FocusManager.instance.primaryFocus) ||
         _used(FocusManager.instance.primaryFocus, context)) {
       return KeyEventResult.ignored;
     }
@@ -108,9 +148,11 @@ class _EscapeLeavesState extends State<EscapeLeaves> {
       }
       return page == null;
     });
-    if (page == null || _used(focus, page!.context)) {
+    if (page == null || page!._covered(focus) || _used(focus, page!.context)) {
       return KeyEventResult.ignored;
     }
+    // A tooltip that is open closes first; its own handler may have been asked already.
+    if (RawTooltip.dismissAllToolTips()) return KeyEventResult.handled;
     page!._leave(event.physicalKey);
     return KeyEventResult.handled;
   }
@@ -148,7 +190,10 @@ class _EscapeLeavesState extends State<EscapeLeaves> {
     var depth = -1;
     for (final each in _here) {
       final at = (each.context as Element).depth;
-      if (at > depth && each._leaves && each._isBeside(focus?.context)) {
+      if (at > depth &&
+          each._leaves &&
+          each._isBeside(focus?.context) &&
+          !each._covered(focus)) {
         page = each;
         depth = at;
       }
@@ -158,17 +203,32 @@ class _EscapeLeavesState extends State<EscapeLeaves> {
     return KeyEventResult.handled;
   }
 
-  // Whether [focus] is in this page's window and not in the page, whose own node has then been asked.
+  // Whether [focus] is on this page's route or one within it, and not in the page, whose own node has then been
+  // asked; or nothing in particular has the focus.
   bool _isBeside(BuildContext? focus) {
     if (focus == null || !focus.mounted) return true;
     final view = View.maybeOf(focus);
     if (view != null && view.viewId != View.of(context).viewId) return false;
+    if (!_routes(focus).contains(_route) && !_isScopeAround(focus)) {
+      return false;
+    }
     var within = false;
     focus.visitAncestorElements((element) {
       within = identical(element, context);
       return !within;
     });
     return !within;
+  }
+
+  // Whether the focus is a scope's own, around this page: nothing on the way to it has it.
+  bool _isScopeAround(BuildContext focus) {
+    if (FocusManager.instance.primaryFocus is! FocusScopeNode) return false;
+    var around = false;
+    context.visitAncestorElements((element) {
+      around = identical(element, focus);
+      return !around;
+    });
+    return around;
   }
 
   // Whether Escape has a use where the focus is, below [until].

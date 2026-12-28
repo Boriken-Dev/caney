@@ -164,11 +164,15 @@ MaterialPageRoute<void>(builder: (context) => Scaffold(body: EscapeLeaves(child:
 
 A route of the app's own, no dialog, has nothing for Escape. Wrapped, Escape pops it as Back does (`Navigator.maybePop`):
 
+- First of all the page has to be shown (no `KeptAlive`, `IndexedStack`, `Visibility` or `Offstage` above hides it) and the focus on its route, in it or beside it, or on nothing: not in
+  another pane's `Navigator`, nor on a dialog or a page that a `Navigator` within it has over that.
 - What is in `child` and has a use for the key has it first: the app's own bindings (`CallbackShortcuts`, a `Focus(onKeyEvent:)`, a `Shortcuts` with an action), a field being composed in,
-  an open `MenuAnchor` or `DropdownMenu`, an open drawer, the offered words of an `Autocomplete`, the menu of a field's or a `SelectionArea`'s selection, a menu or a panel of caney's. A shut
-  menu and a field with none of these have no use, though Flutter keeps the key in them.
+  an open `MenuAnchor` or `DropdownMenu`, an open drawer, the offered words of an `Autocomplete`, the menu of a field's or a `SelectionArea`'s selection, a menu or a panel of caney's, an open
+  tooltip. A shut menu and a field with none of these have no use, though Flutter keeps the key in them; a field with an `onKeyEvent` of its own inside a shut `MenuAnchor` does keep it, and
+  the page is not left from there.
 - A `PopScope` is heard: a guarded form is asked, and what it opens then (a "Discard?") is not closed by the same press.
-- Also with nothing in the page focused, or with the focus elsewhere on its route. Of a page inside another (a nested `Navigator`) the inner is left, and the outer once that has nothing to pop.
+- Of a page inside another (a nested `Navigator`) the inner is left, and the outer once that has nothing to pop. A page on a nested `Navigator` is not left while a control outside that
+  `Navigator` has the focus.
 - One press leaves one page: its repeats and its release reach nobody. With Shift, Control, Alt or Meta held it is not this key.
 - Where there is nothing to pop (the first route) nothing is taken. In a browser's full screen Escape is the browser's.
 - Put it around the page's content, not around the `Navigator`; a drawer or a bar of the `Scaffold` outside it is still on its route.
