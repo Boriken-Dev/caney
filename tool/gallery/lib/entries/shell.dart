@@ -60,6 +60,14 @@ const shellEntries = [
     size: Size(480, 200),
   ),
   GalleryEntry(
+    'escape_leaves',
+    'Page that Escape leaves',
+    widgets: {'EscapeLeaves'},
+    builder: escapeLeaves,
+    size: Size(480, 240),
+    padded: false,
+  ),
+  GalleryEntry(
     'reach',
     'Across the room',
     widgets: {'ShellReachScope'},
@@ -339,6 +347,45 @@ Widget keptAlive(BuildContext context) => Held(
     ],
   ),
 );
+//<
+
+//> escape_leaves
+Widget escapeLeaves(BuildContext context) => Navigator(
+  onGenerateInitialRoutes: (_, _) => [
+    MaterialPageRoute<void>(builder: (_) => const RunsPage()),
+    MaterialPageRoute<void>(builder: (_) => const RunPage()),
+  ],
+);
+
+class RunsPage extends StatelessWidget {
+  const RunsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: FilledButton(
+        autofocus: true,
+        onPressed: () =>
+            Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const RunPage())),
+        child: const Text('Open the run'),
+      ),
+    ),
+  );
+}
+
+class RunPage extends StatelessWidget {
+  const RunPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Run 128')),
+    body: const EscapeLeaves(
+      child: Center(child: Text('Escape goes back, as the arrow does.')),
+    ),
+  );
+}
+
 //<
 
 //> reach
