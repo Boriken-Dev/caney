@@ -12,7 +12,8 @@ import 'words.dart';
 class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   /// The first of [looks] is the app's default, and [defaultMode] its mode. [words] is the app's pack; its languages are
   /// the ones offered, caney's where its tables are all empty, and English alone where it has no table or there is no
-  /// pack. [onChanged] is told what the person chose, to keep. [accentFor] is asked once of each look: null for the
+  /// pack. [onChanged] is told what the person chose, to keep, and [onChangedFrom] that with the choice before it, for
+  /// an app that keeps each of the three by itself. [accentFor] is asked once of each look: null for the
   /// brand's accent, else the one [AppLook.branded] takes in its place, with a [brand] or without.
   Appearance({
     required List<AppLook> looks,
@@ -21,6 +22,7 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
     WordPack? words,
     this._choice = const AppearanceChoice(),
     this.onChanged,
+    this.onChangedFrom,
     this._lockedLook,
     this._lockedMode,
     this._lockedLanguage,
@@ -35,6 +37,8 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   final LookAccent? Function(AppLook look)? accentFor;
   final WordPack? _pack;
   final void Function(AppearanceChoice choice)? onChanged;
+  final void Function(AppearanceChoice choice, AppearanceChoice before)?
+  onChangedFrom;
 
   /// The mode while the person has chosen none.
   final ThemeMode defaultMode;
@@ -85,23 +89,25 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   /// What the person chose.
   AppearanceChoice get choice => _choice;
 
-  /// A choice made elsewhere, as one read from a file or another window: [onChanged] is not told of it.
+  /// A choice made elsewhere, as one read from a file or another window: neither callback is told of it.
   set choice(AppearanceChoice choice) {
     if (choice == _choice) return;
     _choice = choice;
     _changed();
   }
 
-  /// The person's choice, told to [onChanged]. What the organisation set is not changed.
+  /// The person's choice, told to [onChanged] and [onChangedFrom]. What the organisation set is not changed.
   void choose({String? look, ThemeMode? mode, String? language}) {
     final next = _choice.copyWith(
       look: _lockedLook == null ? look : null,
       mode: _lockedMode == null ? mode : null,
       language: _lockedLanguage == null ? language : null,
     );
-    if (next == _choice) return;
+    final before = _choice;
+    if (next == before) return;
     choice = next;
     onChanged?.call(next);
+    onChangedFrom?.call(next, before);
   }
 
   /// The id of the look the organisation set, which the person sees and cannot change; null for none.

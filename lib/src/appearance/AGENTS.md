@@ -189,11 +189,12 @@ final class AppearanceChoice {
 class Appearance extends ChangeNotifier {
   Appearance({required List<AppLook> looks, AppBrand? brand, LookAccent? Function(AppLook look)? accentFor,
       WordPack? words, AppearanceChoice choice = const AppearanceChoice(),
-      void Function(AppearanceChoice)? onChanged, String? lockedLook, ThemeMode? lockedMode, String? lockedLanguage,
+      void Function(AppearanceChoice)? onChanged, void Function(AppearanceChoice choice, AppearanceChoice before)? onChangedFrom,
+      String? lockedLook, ThemeMode? lockedMode, String? lockedLanguage,
       ThemeMode defaultMode = ThemeMode.system, bool fade = true});
   List<AppLook> get looks;   set looks(List<AppLook>);              // with their accents; throws ArgumentError when empty
-  AppearanceChoice get choice;   set choice(AppearanceChoice);      // from outside: onChanged is not told
-  void choose({String? look, ThemeMode? mode, String? language});   // the person's: told to onChanged
+  AppearanceChoice get choice;   set choice(AppearanceChoice);      // from outside: neither callback is told
+  void choose({String? look, ThemeMode? mode, String? language});   // the person's: told to onChanged and onChangedFrom
   String? lockedLook;   ThemeMode? lockedMode;   String? lockedLanguage;   // the organisation's, settable
   String? shownLook;                                                // in force over the chosen one, settable
   AppLook get look;   ThemeMode get mode;   String get language;    // in force
@@ -206,6 +207,18 @@ class Appearance extends ChangeNotifier {
   `pt-BR`), each `''` where nothing was chosen. The app keeps them in its own configuration in `onChanged`, as three values
   or under one key of its own, never joined. What it does not know is kept as written and shown as the default, never an
   error.
+- **Which of the three changed**: `onChangedFrom` is told the choice and the one before it, after `onChanged` where both
+  are given. An app that keeps each by itself writes what differs, and two may differ at once:
+
+  ```dart
+  onChangedFrom: (choice, before) {
+    if (choice.look != before.look) store.look = choice.look;
+    if (choice.mode != before.mode) store.mode = choice.mode;
+    if (choice.language != before.language) store.language = choice.language;
+  },
+  ```
+
+  The one before is what was in `choice`, one set from outside included.
 - **The defaults** are the first of `looks`, `defaultMode` and the system's language: what there is before anybody is signed
   in, with nothing stored and no `onChanged`. A person who chooses System has `system` stored, whatever `defaultMode` is.
   A press on the segment that is marked stores nothing: **an app that changes its `defaultMode` later writes `system`
