@@ -618,6 +618,30 @@ void main() {
       expect(notices.current, isNull);
     });
 
+    testWidgets('the keyboard on a button that went holds nothing', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      for (final replace in [true, false]) {
+        notices.show(
+          'Deleted',
+          action: NoticeAction(label: 'Undo', onPressed: () {}),
+        );
+        if (!replace) notices.show('Saved');
+        await tester.pump();
+        Focus.of(tester.element(find.text('Undo'))).requestFocus();
+        await tester.pump();
+        replace
+            ? notices.show('Channel 6', replace: true)
+            : notices.dismiss();
+        await tester.pump();
+        await tester.pump();
+        expect(notices.held, isFalse, reason: 'replace: $replace');
+        await tester.pump(const Duration(minutes: 5));
+        expect(notices.current, isNull, reason: 'replace: $replace');
+      }
+    });
+
     testWidgets('under the pointer it stays held', (tester) async {
       final notices = await _show(tester);
       notices.show('Channel 4');

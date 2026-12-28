@@ -249,10 +249,12 @@ class NoticeView extends StatefulWidget {
 class _NoticeViewState extends State<NoticeView> {
   bool _hover = false, _focus = false;
   ShellNotice? _shown;
+  final _card = FocusNode(canRequestFocus: false, skipTraversal: true);
 
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addListener(_focused);
     _attach(widget.notices);
     widget.notices.addListener(_changed);
     _shown = widget.notices.current;
@@ -307,11 +309,20 @@ class _NoticeViewState extends State<NoticeView> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_focused);
     _detach(widget.notices);
     widget.notices.removeListener(_changed);
     // A view that goes tells nobody that the pointer left it.
     if (_hover || _focus) widget.notices.held = false;
+    _card.dispose();
     super.dispose();
+  }
+
+  // Not by the card's `onFocusChange`: a button that goes with its notice tells nobody that it had the focus.
+  void _focused() {
+    if (_focus == _card.hasFocus) return;
+    _focus = _card.hasFocus;
+    _hold();
   }
 
   void _changed() {
@@ -388,12 +399,7 @@ class _NoticeViewState extends State<NoticeView> {
               _hold();
             },
             child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onFocusChange: (focused) {
-                _focus = focused;
-                _hold();
-              },
+              focusNode: _card,
               child: Material(
                 color: tokens.raised,
                 elevation: 3,
