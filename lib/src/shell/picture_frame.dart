@@ -736,6 +736,11 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     required ValueChanged<double> onHeight,
   }) {
     if (bar == null) return const SizedBox.shrink();
+    void press(PointerEvent event, {required bool down}) {
+      down ? _down.add(event.pointer) : _down.remove(event.pointer);
+      _count();
+    }
+
     return _Comes(
       shown: _layers._shown,
       from: Offset(0, top ? -1 : 1),
@@ -748,18 +753,9 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
             },
             child: Listener(
               behavior: HitTestBehavior.opaque,
-              onPointerDown: (event) {
-                _down.add(event.pointer);
-                _count();
-              },
-              onPointerUp: (event) {
-                _down.remove(event.pointer);
-                _count();
-              },
-              onPointerCancel: (event) {
-                _down.remove(event.pointer);
-                _count();
-              },
+              onPointerDown: (event) => press(event, down: true),
+              onPointerUp: (event) => press(event, down: false),
+              onPointerCancel: (event) => press(event, down: false),
               child: MouseRegion(
                 onEnter: (_) {
                   _over.add(node);
@@ -772,10 +768,21 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
                 child: Focus(
                   focusNode: node,
                   includeSemantics: false,
-                  child: SingleChildScrollView(
-                    primary: false,
-                    reverse: !top,
-                    child: SafeArea(top: top, bottom: !top, child: bar),
+                  // The bar's ground, to the edges: its words are read over a picture of any colour.
+                  child: Builder(
+                    builder: (context) {
+                      final look = LookTokens.of(context);
+                      return Material(
+                        color: widget.picture != null
+                            ? look.scrim
+                            : look.raised,
+                        child: SingleChildScrollView(
+                          primary: false,
+                          reverse: !top,
+                          child: SafeArea(top: top, bottom: !top, child: bar),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

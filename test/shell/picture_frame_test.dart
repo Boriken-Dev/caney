@@ -1444,6 +1444,36 @@ void main() {
       expect(_layers.covered.value, const EdgeInsets.only(right: 360));
     });
 
+    testWidgets('each bar lies on a ground that reaches its edges', (
+      tester,
+    ) async {
+      final theme = BasicLooks.neutral.theme(Brightness.light);
+      final app = _App(ground: (context) => const SizedBox.expand());
+      Rect under(Color color) => tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Play'),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is Material && widget.color == color,
+              ),
+            )
+            .first,
+      );
+      await _show(tester, app, media: inset, theme: theme);
+      // The scrim over a picture, which words in any colour are read on.
+      expect(
+        under(theme.extension<LookTokens>()!.scrim),
+        const Rect.fromLTRB(0, 532, 800, 600),
+      );
+      app.picture = null;
+      app.change();
+      await _wait(tester);
+      expect(
+        under(theme.extension<LookTokens>()!.raised),
+        const Rect.fromLTRB(0, 532, 800, 600),
+      );
+    });
+
     testWidgets('covered follows the bars the app gives and takes', (
       tester,
     ) async {
