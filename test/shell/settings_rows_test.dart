@@ -1,10 +1,12 @@
 // Rows of settings and a place with nothing in it: where the control goes, what is heard, what is off, and little room.
 import 'package:caney/shell.dart';
+import 'package:caney/src/shell/focus_ring.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
+import 'keys_in_use.dart';
 
 Widget _in(double width, Widget child, {double textScale = 1}) => host(
   Material(
@@ -268,6 +270,241 @@ void main() {
         true,
       ], reason: 'up at $width');
     }
+  });
+
+  testWidgets('a row the app gives onTap is pressed anywhere, by OK too, and '
+      'heard as one button', (tester) async {
+    final handle = tester.ensureSemantics();
+    var pressed = 0;
+    await tester.pumpWidget(
+      _in(
+        500,
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              title: 'Account',
+              description: 'Signed in',
+              value: const Text('Ana'),
+              autofocus: true,
+              onTap: () => pressed++,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final row = tester.getRect(find.byType(SettingsRow));
+    await tester.tapAt(row.topLeft + const Offset(20, 3));
+    await tester.tapAt(row.bottomRight - const Offset(20, 3));
+    await tester.tap(find.text('Account'));
+    await tester.tap(find.text('Ana'));
+    expect(pressed, 4);
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+    expect(pressed, 6);
+    expect(
+      tester.getSemantics(find.text('Account')),
+      isSemantics(
+        label: 'Account\nSigned in\nAna',
+        isButton: true,
+        hasTapAction: true,
+        isFocusable: true,
+        isFocused: true,
+        isEnabled: true,
+        hasEnabledState: true,
+      ),
+    );
+    // Marked, after a key.
+    final ring = tester.widget<DecoratedBox>(
+      find
+          .descendant(
+            of: find.byType(FocusRing),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    expect((ring.decoration as BoxDecoration).border, isNotNull);
+    handle.dispose();
+  });
+
+  testWidgets('a pressed row that is off takes no press and no focus', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    var pressed = 0;
+    await tester.pumpWidget(
+      _in(
+        500,
+        SettingsRow(
+          title: 'Account',
+          enabled: false,
+          onTap: () => pressed++,
+          after: [
+            IconButton(
+              tooltip: 'Forget',
+              onPressed: () => pressed++,
+              icon: const Icon(Icons.delete),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.text('Account'), warnIfMissed: false);
+    await tester.tap(find.byIcon(Icons.delete), warnIfMissed: false);
+    expect(pressed, 0);
+    for (final of in [find.text('Account'), find.byIcon(Icons.delete)]) {
+      expect(Focus.of(tester.element(of)).canRequestFocus, isFalse);
+    }
+    expect(
+      tester.getSemantics(find.text('Account')),
+      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+    );
+    handle.dispose();
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('arrows go from a row to the buttons after it, and on to the '
+        'next row, ${direction.name}', (tester) async {
+      final handle = tester.ensureSemantics();
+      final did = <String>[];
+      Widget row(String name) => SettingsRow(
+        title: name,
+        onTap: () => did.add(name),
+        after: [
+          IconButton(
+            tooltip: 'edit $name',
+            onPressed: () => did.add('edit $name'),
+            icon: Icon(Icons.edit, semanticLabel: null, key: Key('edit $name')),
+          ),
+          IconButton(
+            tooltip: 'drop $name',
+            onPressed: () => did.add('drop $name'),
+            icon: Icon(Icons.delete, key: Key('drop $name')),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => Directionality(
+            textDirection: direction,
+            child: ShellReachScope(
+              reach: const ShellReach(steering: Steering.arrows),
+              child: child!,
+            ),
+          ),
+          home: Material(
+            child: Column(
+              children: [
+                SettingsGroup(children: [row('one'), row('two')]),
+              ],
+            ),
+          ),
+        ),
+      );
+      keysInUse();
+      final toEnd = direction == TextDirection.ltr
+          ? LogicalKeyboardKey.arrowRight
+          : LogicalKeyboardKey.arrowLeft;
+      final toStart = direction == TextDirection.ltr
+          ? LogicalKeyboardKey.arrowLeft
+          : LogicalKeyboardKey.arrowRight;
+      // What a press of OK does once the arrows got there.
+      Future<String> at(List<LogicalKeyboardKey> keys) async {
+        for (final key in [...keys, LogicalKeyboardKey.select]) {
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+        }
+        return did.last;
+      }
+
+      const down = LogicalKeyboardKey.arrowDown,
+          up = LogicalKeyboardKey.arrowUp;
+      expect(await at([down]), 'one');
+      expect(await at([toEnd]), 'edit one');
+      expect(await at([toEnd]), 'drop one');
+      expect(await at([down]), 'drop two');
+      expect(await at([toStart]), 'edit two');
+      expect(await at([toStart]), 'two');
+      expect(await at([up]), 'one');
+      expect(await at([down]), 'two');
+
+      // Each is its own to a screen reader, and the row says no more than it is.
+      expect(
+        tester.getSemantics(find.text('one')),
+        isSemantics(label: 'one', isButton: true, hasTapAction: true),
+      );
+      expect(
+        tester.getSemantics(find.byKey(const Key('drop one'))),
+        isSemantics(tooltip: 'drop one', isButton: true, hasTapAction: true),
+      );
+      // At the end of the row, which a press on them leaves alone.
+      final title = tester.getCenter(find.text('one')).dx;
+      final edit = tester.getCenter(find.byKey(const Key('edit one'))).dx;
+      expect(edit > title, direction == TextDirection.ltr);
+      did.clear();
+      await tester.tap(find.byKey(const Key('edit one')));
+      expect(did, ['edit one']);
+      handle.dispose();
+    });
+
+    testWidgets('a value stays at the end of its row however narrow, '
+        '${direction.name}', (tester) async {
+      for (final (width, scale) in [(600.0, 1.0), (240.0, 1.0), (240.0, 2.0)]) {
+        await tester.pumpWidget(
+          host(
+            Material(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  child: const SettingsRow(
+                    title: 'Language of the pages',
+                    value: Text('Spanish'),
+                  ),
+                ),
+              ),
+            ),
+            textScale: scale,
+            direction: direction,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final row = tester.getRect(find.byType(SettingsRow));
+        final value = tester.getRect(find.text('Spanish'));
+        final title = tester.getRect(find.text('Language of the pages'));
+        if (direction == TextDirection.ltr) {
+          expect(value.right, row.right - 16, reason: '$width');
+          expect(title.right, lessThanOrEqualTo(value.left));
+        } else {
+          expect(value.left, row.left + 16, reason: '$width');
+          expect(title.left, greaterThanOrEqualTo(value.right));
+        }
+        expect(value.center.dy, closeTo(title.center.dy, .5));
+      }
+    });
+  }
+
+  testWidgets('a row nothing presses takes no focus, and is heard with its '
+      'value', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _in(500, const SettingsRow(title: 'Version', value: Text('1.2'))),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SettingsRow),
+        matching: find.byType(Focus),
+      ),
+      findsNothing,
+    );
+    expect(find.byType(InkWell), findsNothing);
+    expect(
+      tester.getSemantics(find.text('Version')),
+      isSemantics(label: 'Version\n1.2', isButton: false),
+    );
+    handle.dispose();
   });
 
   testWidgets('a problem is said as it appears, emptiness is not', (

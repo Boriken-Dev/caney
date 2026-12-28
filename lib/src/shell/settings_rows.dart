@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'edges.dart';
 import 'focus_mark.dart';
+import 'focus_ring.dart';
 import 'reach.dart';
 import 'selectable_text_area.dart';
 import 'tool_button.dart';
@@ -95,6 +96,7 @@ class SettingsGroup extends StatelessWidget {
 }
 
 /// One setting: a title and what it does at the start, its control at the end, or under them where the row is narrow.
+/// With [onTap] the row is one button, pressed anywhere on it.
 class SettingsRow extends StatelessWidget {
   const SettingsRow({
     super.key,
@@ -109,8 +111,13 @@ class SettingsRow extends StatelessWidget {
     this.enabled = true,
     this.controlEnabled = true,
     this.controlSaysTitle = false,
-  }) : _onTap = null,
-       _merged = false;
+    this.value,
+    this.onTap,
+    this.autofocus = false,
+    this.after = const [],
+  }) : _merged = false,
+       assert(onTap == null || control == null),
+       assert(!autofocus || onTap != null);
 
   const SettingsRow._switch({
     required this.title,
@@ -120,9 +127,12 @@ class SettingsRow extends StatelessWidget {
     this.control,
     this.indented = false,
     this.enabled = true,
-    this._onTap,
+    this.onTap,
   }) : content = null,
        below = null,
+       value = null,
+       autofocus = false,
+       after = const [],
        controlEnabled = true,
        controlSaysTitle = false,
        _merged = true;
@@ -130,7 +140,7 @@ class SettingsRow extends StatelessWidget {
   final String title;
   final String? description;
 
-  /// Drawn in place of [description]: prose with a link in it.
+  /// Drawn in place of [description]: prose with a link in it, or a line in a style of its own.
   final Widget? content;
 
   final Widget? leading;
@@ -156,7 +166,19 @@ class SettingsRow extends StatelessWidget {
   /// The control says the title to a screen reader itself, as a `SegmentedChoice` with this title as its label does.
   final bool controlSaysTitle;
 
-  final VoidCallback? _onTap;
+  /// A word or a mark at the end of the row, there at every width: at most half of it. Heard with the title.
+  final Widget? value;
+
+  /// The row is pressed: anywhere on it, by Enter and by a remote's OK. What is in it is then part of the press, so a row
+  /// with this has no [control], and its buttons and links are in [after].
+  final VoidCallback? onTap;
+
+  /// The row has the focus as it comes up. Only with [onTap].
+  final bool autofocus;
+
+  /// Buttons at the end of the row, each pressed for itself.
+  final List<Widget> after;
+
   final bool _merged;
 
   static Widget _off(Widget child, double opacity) => Opacity(
@@ -205,10 +227,31 @@ class SettingsRow extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 2), child: said),
       ],
     );
-    if (controlSaysTitle) {
-      words = ExcludeSemantics(child: words);
-    } else if (content != null) {
-      // The title and what is under it are heard as one; a button or a link there stays its own.
+    if (controlSaysTitle) words = ExcludeSemantics(child: words);
+    if (value case final value?) {
+      final beside = words;
+      words = LayoutBuilder(
+        builder: (context, room) => Row(
+          children: [
+            Expanded(child: beside),
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room.maxWidth / 2),
+              child: DefaultTextStyle.merge(
+                style: text.bodyMedium?.copyWith(color: look.muted),
+                textAlign: TextAlign.end,
+                child: IconTheme.merge(
+                  data: IconThemeData(color: look.muted),
+                  child: value,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (content != null || value != null || after.isNotEmpty) {
+      // What the row says is heard as one; a button or a link there stays its own.
       words = Semantics(container: true, child: words);
     }
     if (leading case final leading?) {
@@ -272,8 +315,35 @@ class SettingsRow extends StatelessWidget {
       ),
     );
     if (_merged) row = MergeSemantics(child: row);
-    if (_onTap case final onTap?) {
-      row = InkWell(onTap: onTap, canRequestFocus: false, child: row);
+    if (onTap case final onTap?) {
+      // A switch has the focus itself, and its row only takes the press.
+      row = InkWell(
+        onTap: onTap,
+        canRequestFocus: !_merged,
+        autofocus: autofocus,
+        child: row,
+      );
+      if (!_merged) {
+        row = MergeSemantics(
+          child: Semantics(
+            button: true,
+            enabled: enabled,
+            child: FocusRing(
+              radius: BorderRadius.circular(look.radius),
+              child: row,
+            ),
+          ),
+        );
+      }
+    }
+    if (after.isNotEmpty) {
+      row = Row(
+        children: [
+          Expanded(child: row),
+          ...after,
+          const SizedBox(width: 8),
+        ],
+      );
     }
     return ArrowRow(child: enabled ? row : _off(row, 0.45));
   }
