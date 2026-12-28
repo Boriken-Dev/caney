@@ -225,7 +225,8 @@ class ItemTable<T> extends StatefulWidget {
 class SettingsGroup extends StatelessWidget { const SettingsGroup({String? title, String? description, Widget? trailing, required List<Widget> children}); }
 class SettingsRow extends StatelessWidget {
   const SettingsRow({required String title, String? description, Widget? content, leading, note, control, below, bool indented = false, bool enabled = true,
-      bool controlEnabled = true, bool controlSaysTitle = false});
+      bool controlEnabled = true, bool controlSaysTitle = false,
+      Widget? value, VoidCallback? onTap, bool autofocus = false, List<Widget> after = const []});   // onTap: no control; autofocus: only with onTap
 }
 class SettingsSwitch extends StatelessWidget {   // onChanged null: off
   const SettingsSwitch({required String title, String? description, Widget? leading, note, required bool value, required ValueChanged<bool>? onChanged, bool indented = false});
@@ -239,7 +240,12 @@ class QrPicture extends StatefulWidget { const QrPicture(String data, {required 
 - A `SettingsRow` has its control at the end, and under its words where it is narrower than 380 (more with larger text); the control keeps its state between the two. It has at most 6 tenths of
   the row, so a `SegmentedChoice` there is a menu where it is too wide. `note` is beside the title ("Set by your organisation"), `content` in place of the description, `below` in the
   whole width. `enabled: false` makes all of it faint and dead, `controlEnabled: false` the control alone.
-  A screen reader hears the title and `content` as one, and a button or a link there on its own.
+  A screen reader hears the title, `content` and `value` as one, and a button or a link there on its own.
+- `value` is a short word or mark, drawn in `muted`, beside the words at every width, at most half the row.
+- `onTap` makes the row one button, for a press anywhere on it, Enter, Space and a remote's OK, heard with all it says. No `control` with it (an assertion): buttons and links go in `after`. `autofocus`
+  only with it (an assertion). It needs a `Material` above, as a `SettingsGroup` gives.
+- `after`: buttons at the row's end, each pressed for itself and off with the row. The arrow to the row's end goes along them, the one to its start back to the row.
+- A second line in a colour (a fault, a state) is `content`: a `Text` with its whole style, `bodySmall` in `LookTokens.danger`, say.
 - A control that says the title itself (a `SegmentedChoice` with the title as its `label`) gets `controlSaysTitle: true`, or a screen reader hears it twice. `SettingsSwitch` is one switch to
   it, and a press anywhere on the row changes it.
 - `EmptyState` is in the middle of its room, scrolls where that is low, and leaves its picture out below a height of 200. `problem: true` is for what failed: said as it appears, its icon in

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `walkWithArrows` and `ArrowWalk` in `package:caney/testing.dart`: a screen walked as a remote does, for an app's test that everything on it is come to and left.
+- `SettingsRow` takes `onTap` (the row is one button), `autofocus`, `after` (buttons at its end, pressed for themselves) and `value` (a short word at its end at every width).
 - `NowPlaying` (`package:caney/playback.dart`), with `PlayingInfo`, `PlayingPicture` and `PlayingKeys`: what plays, its pictures, position and keys on a browser's media session, which goes with a
   `PictureHost`'s element to a window of the app; and on Android's, for a headset, a television's panel and an assistant. On the desktops and iOS it is not available and does nothing.
 - `KeepAwake` (`package:caney/playback.dart`): the screen stays on while anything holds it, in a browser (by each window of the app that shows), on Windows, on macOS and on Android (by a plug-in class,
@@ -454,6 +456,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `QuickWindow` retries a field's autofocus after layout when a view-focus event leaves the route scope holding focus. A kept window can restore its last focus, and a focus choice made by the contents takes precedence.
 - In a browser with semantics on (a screen reader), a press on the sign-in screen's show-password button could throw in Flutter's web engine ("Null check operator used on a null value") and leave the
   password field taking no typing until it was pressed again. A press or a screen reader's click on a button in a `SecretField`'s decoration now leaves the typing in the field.
+- With `Steering.arrows` an arrow no longer leaves the focus out of sight: Left from a dialog's buttons came to a row below what is seen of its body. What a scroll view has clipped away is not level
+  with a focus outside it, is come to only where nothing seen lies that way, and what a move comes to is brought into view.
+- With `Steering.arrows` Down from the last settings row in view of a long list went to what lies below the list, past the rows after it.
 - In a `ShellDialog` with a long body Tab went to the actions between the fields that were scrolled out of sight, and Enter there answered the dialog.
 - `ShellFrame` builds nothing while a window has no size yet (Linux draws its first frame at 1x1): no overflow is reported in a debug build, and no section is built in a phone's form first.
 - On Linux an app that ended in good order (`quitApp`, its main window closed) was at times ended by a signal at the very last, on Wayland, and a crash

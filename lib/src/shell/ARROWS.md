@@ -46,6 +46,16 @@ item; the one to its start comes back, in a tree then closes and goes to the par
 selects where a table's rows only select. Where rows have a `menu`, a held OK opens it, and a short one acts as the key comes up. An arrow the rows have no use for (at the first and last row, at a
 row's start and end) is left unhandled for what is around them; a held one is not, so it stops at the edge.
 
+## What is out of sight
+
+No arrow leaves the focus on what cannot be seen, in any scroll view, a dialog's body or a row that scrolls sideways.
+
+- What a scroll view has clipped away is not level with a focus outside that view: a row below what is seen of a dialog's body is not beside the buttons under it. From outside, an arrow goes to what is
+  seen of a view.
+- Where nothing that is seen lies that way, it comes to what is scrolled away, the one the least way from being seen, and scrolls to it.
+- Within the view the focus is in, the arrows go on past its edge, to what is next in it.
+- What a move comes to is brought into view, whole where it fits, a `SettingsRow` with all its words. What is larger than the view is shown from its top or its left.
+
 ## What has a use of its own for arrows
 
 - A plot, a grid and a terminal rest when the focus comes to them: every arrow goes on, a grid and a position show no readout, and a terminal opens no keyboard on the screen. OK takes hold, and the
@@ -60,6 +70,30 @@ row's start and end) is left unhandled for what is around them; a held one is no
 Text is scrolled by arrows, a third of what is seen at a time: around what has the focus where nothing more lies that way, or only far off; beside it where the text has nothing in it to press; and in
 a section of text alone, which takes the focus itself. A `PageView` is not turned.
 
+## A test
+
+```dart
+// package:caney/testing.dart, not in caney.dart
+Future<ArrowWalk> walkWithArrows(Future<void> Function(LogicalKeyboardKey key) press, {int within = 8, int limit = 5000});
+final class ArrowWalk { final List<String> reached, missed, traps, lost; }
+```
+
+It walks a screen as a remote does, from where the first arrow comes to, and never presses OK. `reached` is what an arrow comes to, `missed` what takes the focus and no arrow comes to, `traps` what
+the arrows do not get away from, and `lost` the arrows that left the focus on nothing, each as the place and the key.
+
+```dart
+final walk = await walkWithArrows((key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+});
+expect(walk.missed, isEmpty);
+expect(walk.traps, isEmpty);
+expect(walk.lost, isEmpty);
+```
+
+- The screen stands below a `ShellReachScope` with `Steering.arrows`.
+- An arrow is pressed again up to `within` times where the focus stays, as along the rows of a table: a long table wants more. After `limit` presses in all it throws a `StateError`.
+
 ## On Android
 
 The system draws a frame of its own around the whole Flutter view at the first key. `<item name="android:defaultFocusHighlightEnabled">false</item>` in `NormalTheme` (`values/styles.xml` and
@@ -71,3 +105,4 @@ The system draws a frame of its own around the whole Flutter view at the first k
 - An `AppLink` opens by Enter, and not by a remote's `select` or a pad's A.
 - A field the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
 - With two `ShellFrame`s side by side, Right never goes from the first to the second.
+- Only a scroll view is taken to hide what is in it: what another widget clips or covers counts as seen, and a scroll view with `clipBehavior: Clip.none` as one that clips.
