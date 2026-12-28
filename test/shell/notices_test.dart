@@ -567,4 +567,124 @@ void main() {
       );
     }
   });
+
+  group('in place of the one shown', () {
+    testWidgets('at once, and what waits goes on waiting', (tester) async {
+      final notices = await _show(tester);
+      notices
+        ..show('Channel 4')
+        ..show('Recording saved')
+        ..show('Channel 5', replace: true);
+      await tester.pump();
+      expect(find.text('Channel 4'), findsNothing);
+      expect(find.text('Channel 5'), findsOneWidget);
+      expect(notices.waiting, 1);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Recording saved'), findsOneWidget);
+    });
+
+    testWidgets('with its time begun again, for the same words too', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      notices.show('Volume 8');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+      notices.show('Volume 8', replace: true);
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('Volume 8'), findsOneWidget);
+      expect(notices.waiting, 0);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(find.text('Volume 8'), findsNothing);
+    });
+
+    testWidgets('with nothing shown it is shown', (tester) async {
+      final notices = await _show(tester);
+      notices.show('Channel 4', replace: true);
+      await tester.pump();
+      expect(find.text('Channel 4'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Channel 4'), findsNothing);
+    });
+
+    testWidgets('one that stays gives way, and its place takes its own time', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      notices.show('No signal', kind: NoticeKind.error);
+      await tester.pump();
+      notices.show('Signal back', replace: true);
+      await tester.pump(const Duration(seconds: 6));
+      expect(notices.current, isNull);
+    });
+
+    testWidgets('under the pointer it stays held', (tester) async {
+      final notices = await _show(tester);
+      notices.show('Channel 4');
+      await tester.pump();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(1, 1));
+      await mouse.moveTo(tester.getCenter(find.text('Channel 4')));
+      await tester.pump();
+      notices.show('Channel 5', replace: true);
+      await tester.pump(const Duration(seconds: 30));
+      expect(find.text('Channel 5'), findsOneWidget);
+      await mouse.moveTo(const Offset(5, 5));
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Channel 5'), findsNothing);
+    });
+
+    testWidgets(
+      'is read out again for other words, and not anew for the same, right to left and large',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final notices = await _show(
+          tester,
+          direction: TextDirection.rtl,
+          scale: 3,
+        );
+        notices.show('Channel 4');
+        await tester.pump();
+        final node = tester.getSemantics(find.text('Channel 4'));
+        final id = node.id;
+        notices.show('Channel 4', replace: true);
+        await tester.pump();
+        final same = tester.getSemantics(find.text('Channel 4'));
+        expect((same.id, same.label), (id, 'Channel 4'));
+        notices.show('Channel 5', replace: true);
+        await tester.pump();
+        final other = tester.getSemantics(find.text('Channel 5'));
+        expect(other.id, id, reason: 'one live region, whose words change');
+        expect(other.label, 'Channel 5');
+        expect(other.flagsCollection.isLiveRegion, isTrue);
+        expect(tester.takeException(), isNull);
+        handle.dispose();
+      },
+    );
+
+    testWidgets('by a remote the focus on the close button stays there', (
+      tester,
+    ) async {
+      final notices = ShellNotices();
+      addTearDown(notices.dispose);
+      await tester.pumpWidget(
+        ShellReachScope(
+          reach: const ShellReach.television(),
+          child: _host(notices),
+        ),
+      );
+      notices.show('Channel 4');
+      await tester.pump();
+      Focus.of(tester.element(find.byIcon(Icons.close))).requestFocus();
+      await tester.pump();
+      final at = FocusManager.instance.primaryFocus;
+      notices.show('Channel 5', replace: true);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, same(at));
+      // Held by the focus, as the one before was.
+      await tester.pump(const Duration(seconds: 30));
+      expect(find.text('Channel 5'), findsOneWidget);
+    });
+  });
 }

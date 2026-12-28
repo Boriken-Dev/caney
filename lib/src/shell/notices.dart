@@ -69,7 +69,8 @@ class ShellNotice {
 /// has an action; a kind given null, or left out, stays until it is dismissed (an error, by
 /// default). It is held while [held] is true, the time starting again when it is let go. The
 /// next notice waits behind one that stays, and the [NoticeView] shows how many wait. The same
-/// notice shown again right behind itself is not queued twice.
+/// notice shown again right behind itself is not queued twice. What is only true until it
+/// changes (a channel, a volume) takes the place of the one shown (`show(replace: true)`).
 class ShellNotices extends ChangeNotifier {
   ShellNotices({
     this.durations = defaultDurations,
@@ -131,11 +132,15 @@ class ShellNotices extends ChangeNotifier {
 
   /// Shows [text] now, or after the ones before it, for [duration] ([stays]: until it is dismissed;
   /// null: as long as its [kind] does).
+  ///
+  /// With [replace] it takes the place of the one shown, at once and with its time begun, also for the
+  /// same words; what waits goes on waiting. A screen reader hears it where the words changed.
   void show(
     String text, {
     NoticeKind kind = NoticeKind.info,
     NoticeAction? action,
     Duration? duration,
+    bool replace = false,
   }) {
     if (_disposed) return;
     final notice = ShellNotice(
@@ -145,8 +150,8 @@ class ShellNotices extends ChangeNotifier {
       duration: duration,
     );
     final last = _waiting.isNotEmpty ? _waiting.last : _current;
-    if (last != null && last._same(notice)) return;
-    if (_current == null) {
+    if (!replace && last != null && last._same(notice)) return;
+    if (_current == null || replace) {
       _current = notice;
       notifyListeners();
       _arm();
