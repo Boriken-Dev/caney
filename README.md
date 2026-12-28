@@ -1,7 +1,7 @@
 # caney
 
 [![Version](https://img.shields.io/badge/version-0.0.0--alpha.0-blue.svg)](https://github.com/Boriken-Dev/caney/blob/main/CHANGELOG.md#unreleased)
-[![Flutter](https://img.shields.io/badge/flutter-main%203.51.0--1.0.pre--291-blue.svg)](https://github.com/Boriken-Dev/caney/blob/main/tool/flutter.lock)
+[![Flutter](https://img.shields.io/badge/flutter-main%203.52.0--1.0.pre--438-blue.svg)](https://github.com/Boriken-Dev/caney/blob/main/tool/flutter.lock)
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/caney/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/caney/test.yml)](https://github.com/Boriken-Dev/caney/actions/workflows/test.yml)
 

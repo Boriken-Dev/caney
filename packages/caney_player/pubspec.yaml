@@ -7,7 +7,7 @@ publish_to: none
 # Flutter main, at the commit caney's tool/flutter.lock names.
 environment:
   sdk: ">=3.15.0-173.0.dev <4.0.0"
-  flutter: ">=3.51.0-1.0.pre-291"
+  flutter: ">=3.52.0-1.0.pre-438"
 
 dependencies:
   # An app names caney and this package by the same git url and ref, and this path is then caney's in that checkout.

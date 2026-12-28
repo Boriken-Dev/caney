@@ -425,6 +425,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Flutter 3.52.0-1.0.pre-438 or later is needed. `tool/flutter.lock` names a commit of Boriken-Dev/flutter over it, with patches of the web engine that its `flutter` command fetches by
+  itself: password managers fill a sign-in's fields, a field goes on hearing the keyboard as its panel moves to another window or a button in it is pressed, and lists keep their place for a
+  screen reader. On Wayland an app no longer stops for good as a window opens or is resized (flutter/flutter#196945).
 - Closing a main window made in Dart that ends the app now asks every `AppLifecycleListener.onExitRequested` too, after the `CloseGuard`s, as Cmd+Q does: one that refuses keeps the app. An app with a guard and a listener for the
   same question asks it twice: keep one of them.
 - `AppWindows` has a `main`: a class of the app's own that implements it needs the member (one that extends `AppWindowList` has it).

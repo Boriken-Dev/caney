@@ -12,6 +12,8 @@ analyzer:
     - packages/*/test/**
     # Analyzed in its own folder: it has dependencies this one has not.
     - packages/caney_player/**
+    - android/**
+    - macos/**
 
 linter:
   rules:
