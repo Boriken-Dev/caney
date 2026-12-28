@@ -291,7 +291,9 @@ void main() {
         await tester.pumpWidget(_app(table.bindings(actions())));
         await tester.tap(find.byKey(const Key('field')));
         await tester.pump();
+        // A browser's simulated keyboard has no key named by its place.
         for (final key in table.specs.first.also) {
+          if (kIsWeb && key.keyLabel.startsWith('Intl ')) continue;
           await _press(tester, key);
         }
         expect(ran, isEmpty);

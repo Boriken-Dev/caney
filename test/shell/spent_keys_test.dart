@@ -158,9 +158,7 @@ void main() {
   ) async {
     _keyed();
     final heard = <LogicalKeyboardKey>[];
-    final handler = _once(_right).handler({
-      'a': () => true,
-    });
+    final handler = _once(_right).handler({'a': () => true});
     await tester.pumpWidget(
       _app(
         steering: Steering.automatic,
@@ -237,10 +235,7 @@ void main() {
     // A second window of the app reads as this where only the first is watched: the key is still held.
     testWidgets('keeps them spent while it is away', (tester) async {
       await held(tester);
-      expect(
-        await tester.sendKeyRepeatEvent(_r, platform: _platform),
-        isTrue,
-      );
+      expect(await tester.sendKeyRepeatEvent(_r, platform: _platform), isTrue);
       await tester.sendKeyUpEvent(_r, platform: _platform);
     });
 
@@ -250,10 +245,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       field.requestFocus();
       await tester.pump();
-      expect(
-        await tester.sendKeyRepeatEvent(_r, platform: _platform),
-        isFalse,
-      );
+      expect(await tester.sendKeyRepeatEvent(_r, platform: _platform), isFalse);
       await tester.sendKeyUpEvent(_r, platform: _platform);
     });
   });

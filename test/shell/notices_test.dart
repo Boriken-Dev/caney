@@ -751,9 +751,7 @@ void main() {
         await tester.pump();
         Focus.of(tester.element(find.text('Undo'))).requestFocus();
         await tester.pump();
-        replace
-            ? notices.show('Channel 6', replace: true)
-            : notices.dismiss();
+        replace ? notices.show('Channel 6', replace: true) : notices.dismiss();
         await tester.pump();
         await tester.pump();
         expect(notices.held, isFalse, reason: 'replace: $replace');
