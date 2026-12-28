@@ -227,9 +227,21 @@ class ShellNoticesScope extends InheritedTheme {
 /// The text is a live region, so a screen reader announces it with its kind. The pointer or the
 /// focus on the card holds it. One queue has one view at a time: a second is an assertion.
 class NoticeView extends StatefulWidget {
-  const NoticeView({super.key, required this.notices});
+  const NoticeView({super.key, required this.notices})
+    : _plain = false,
+      _style = null;
+
+  /// Shows only the text, in [style] over the inherited text style. Place it
+  /// where it should appear. It takes no pointer or keyboard focus and does not
+  /// hold the notice. A notice with an action draws nothing and stays in the
+  /// queue for its usual duration or until dismissed.
+  const NoticeView.plain({super.key, required this.notices, TextStyle? style})
+    : _plain = true,
+      _style = style;
 
   final ShellNotices notices;
+  final bool _plain;
+  final TextStyle? _style;
 
   @override
   State<NoticeView> createState() => _NoticeViewState();
@@ -269,6 +281,11 @@ class _NoticeViewState extends State<NoticeView> {
   @override
   void didUpdateWidget(NoticeView old) {
     super.didUpdateWidget(old);
+    if (old.notices != widget.notices || old._plain != widget._plain) {
+      if (_hover || _focus) old.notices.held = false;
+      _hover = _focus = false;
+      _shown = widget.notices.current;
+    }
     if (old.notices != widget.notices) {
       _detach(old.notices);
       _attach(widget.notices);
@@ -331,8 +348,24 @@ class _NoticeViewState extends State<NoticeView> {
   Widget build(BuildContext context) {
     final notice = widget.notices.current;
     if (notice == null) return const SizedBox.shrink();
-    final tokens = LookTokens.of(context);
     final words = ShellWords.of(context);
+    final prefix = words.noticeKind(notice.kind);
+    final label = prefix.isEmpty ? notice.text : '$prefix: ${notice.text}';
+    if (widget._plain) {
+      if (notice.action != null) return const SizedBox.shrink();
+      return IgnorePointer(
+        child: SelectionContainer.disabled(
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            label: label,
+            excludeSemantics: true,
+            child: Text(notice.text, style: widget._style),
+          ),
+        ),
+      );
+    }
+    final tokens = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
     final accent = switch (notice.kind) {
       NoticeKind.info => tokens.accent,
@@ -340,7 +373,6 @@ class _NoticeViewState extends State<NoticeView> {
       NoticeKind.warning => tokens.warning,
       NoticeKind.error => tokens.danger,
     };
-    final prefix = words.noticeKind(notice.kind);
     final action = notice.action;
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -391,9 +423,7 @@ class _NoticeViewState extends State<NoticeView> {
                             container: true,
                             sortKey: const OrdinalSortKey(0),
                             liveRegion: true,
-                            label: prefix.isEmpty
-                                ? notice.text
-                                : '$prefix: ${notice.text}',
+                            label: label,
                             excludeSemantics: true,
                             child: Text(
                               notice.text,

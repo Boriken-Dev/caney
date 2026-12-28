@@ -45,6 +45,7 @@ import 'shell/notices_test.dart' as notices;
 import 'shell/other_keys_test.dart' as other_keys;
 import 'shell/panel_held_test.dart' as panel_held;
 import 'shell/panels_test.dart' as panels;
+import 'shell/plain_notice_test.dart' as plain_notice;
 import 'shell/pointer_density_test.dart' as pointer_density;
 import 'shell/reach_test.dart' as reach;
 import 'shell/reserved_shortcuts_test.dart' as reserved_shortcuts;
@@ -109,6 +110,7 @@ void main() {
   group('other_keys', other_keys.main);
   group('panel_held', panel_held.main);
   group('panels', panels.main);
+  group('plain_notice', plain_notice.main);
   group('pointer_density', pointer_density.main);
   group('reach', reach.main);
   group('reserved_shortcuts', reserved_shortcuts.main);
