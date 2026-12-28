@@ -268,9 +268,22 @@ void main() {
     await tester.pumpAndSettle();
     for (final key in [_ok, LogicalKeyboardKey.channelUp]) {
       _home(tester).heard.clear();
-      await tester.sendKeyDownEvent(key, platform: 'android');
-      await tester.sendKeyRepeatEvent(key, platform: 'android');
-      await tester.sendKeyUpEvent(key, platform: 'android');
+      // A place of its own on the keyboard: Flutter's simulation knows none for Channel Up in a browser.
+      await tester.sendKeyDownEvent(
+        key,
+        platform: 'android',
+        physicalKey: PhysicalKeyboardKey.f1,
+      );
+      await tester.sendKeyRepeatEvent(
+        key,
+        platform: 'android',
+        physicalKey: PhysicalKeyboardKey.f1,
+      );
+      await tester.sendKeyUpEvent(
+        key,
+        platform: 'android',
+        physicalKey: PhysicalKeyboardKey.f1,
+      );
       await tester.pumpAndSettle();
       expect(_home(tester).heard, [
         (KeyDownEvent, key),
