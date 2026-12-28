@@ -166,6 +166,7 @@ final class NotifyWhenAway {
   never for one the person is in or for an undocked window that has the focus. When `attended` turns true it withdraws what it showed. An
   `attended` that turns true while `show` is still under way leaves nothing on the screen (`show` answers false and withdraws). After
   `dispose` it shows nothing and no listener is left. It listens to `attended` from its first `show`.
+  On Windows a window left behind another program after a refused raise is unattended. A foreground file dialog of the app counts as attended.
 - Not in it: push from a server, scheduled notices, buttons in a notice, a badge on the app's icon, sounds of the app's own.
   Android and iOS answer `unavailable` for now.
 - What was measured, and where: `tool/browser_test/MEASURED.md`, "Notices when no window is looked at".

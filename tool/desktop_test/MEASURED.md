@@ -295,6 +295,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     keyboard to give.
   - Out of reach: with none, and a place kept as maximised, the window is minimised after 10 seconds, and maximised only as it is restored; one hidden before its first frame is minimised and was at no time on the screen.
   - Asked for its end by `exitApplication(cancelable)` and refused by an `AppLifecycleListener` it goes on, its last work not done and the listener asked once; asked again the same; then `quitApp` ends it.
+- **Windows 11, Arm64**, `life.ps1` with foreground ownership checked by caney: seven starts, 69 passing checks, exit code 0 each.
+  None appeared on the shown desktop or got its keyboard.
 - **Windows Server 2025, x86-64, a virtual machine**, `life.ps1` (a release build): 3 of 3, every point of the six starts held. Before caney took a close of the main window first it was 0 of 6: closed as a person closes it, the
   app did its last work and ended, where the window had to be hidden. Flutter's engine makes a close of the only window of the process a request to end the app (`windows_lifecycle_manager.cc`), and counts every window without a parent or
   an owner. There the app's was the only one, looked at from outside; on the Windows 11 above Windows had put one of its own into the process (`CicLoaderWndClass`), so it was never seen there.
@@ -382,12 +384,17 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## The quick window
 
+- `test/quick_window_test.dart`, with a hidden build before layout, a resize and one view-focus event: a bare field, a `MaterialApp`
+  and a `WidgetsApp` get their autofocus field. A later Navigator route gets its field with no new view-focus event. A kept window
+  restores the last field, and a focus choice made by the contents is kept. The `MaterialApp` test app mode is for a run with real keys.
 - **Windows 11, Arm64**, `anywhere.ps1` as above: 6 runs, none failed. The press opens it three times and the same press raises it where it has no keyboard: with no title and no border, over the others, in no list of windows, in the middle and a fifth down on the display the pointer is on, within a pixel, drawn to its edges, and never
   on the screen of the person. It grows downwards, its contents are new each time, and closed it is off the desktop. The app was told that nobody has the computer locked.
   Another window of the app takes over from it: `WM_ACTIVATE` tells the quick window so while Windows still names it the active one, and no more after the message, which is why it is judged a second time. Beside the stock runner's window
   the app has the same windows after a quick window as before the first. **That the runner's window then asks its `CloseGuard` was read in Flutter's engine and not seen**: on that desktop Windows has windows of its own in the app, also with no quick
   window, and the engine asks the last window of a process only.
   That desktop has no keyboard to give; the next line is of one that has.
+- **Windows 11, Arm64**, `anywhere.ps1 -NoHotkeyMessage`: three starts, 39 passing checks, exit code 0 each. The shortcut calls the app
+  directly. No quick window appeared before its opening, and none of the starts appeared on the shown desktop or got its keyboard.
 - **Windows Server 2025, x86-64, a virtual machine**, a release build, real keys and the pointer, Notepad in front: some 25 openings, each with the keyboard and none behind. What is typed goes into it, Escape and a second press give Notepad the keyboard back, and the keys held for 3 seconds open it once.
   It goes on a click into Notepad, on the app's own window or its button in the taskbar, on Alt+Tab and on a lock. It opens with the app's main window closed, and over Chrome in full screen, which has the keyboard again after it.
   A letter typed 0.03 seconds after the keys went to Notepad, each of six typed after 0.06 to 0.5 seconds into the quick window. Of letters typed soon after Escape some are in neither window: 5 of 5 after about 0.08 seconds, 1 of 7 after 0.03 to 0.5 seconds.
@@ -468,6 +475,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## Notices when no window is looked at
 
+- `test/attended_test.dart`, with foreground ownership supplied by the test: another process in front makes the app unattended even
+  while Flutter is resumed. A missing foreground window keeps the answer. A window of the app's process withdraws the notice within
+  one poll, even while Flutter is inactive. This check uses a stand-in notice centre.
 - Measured on Windows 11 (Arm64): `tool/desktop_test/notify.ps1` runs the app with the runner's main window and with one made in Dart
   (a runner with no view), 27 checks each, exit code 0: leave and ask write nothing, the first show registers the id, Windows' history
   (`GetHistoryWithId`) holds the toast, the same id replaces it, text of any kind is shown, withdraw and dispose take each away, a click

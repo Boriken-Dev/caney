@@ -122,6 +122,11 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   for an app of several windows.
 - `wrap` and `run` also answer every drag of files over the page and over each browser window of the app, with or without a `FileDropArea` there: see `lib/src/files/AGENTS.md`.
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
+- **`AppWindows.attended` on a desktop** follows Flutter's lifecycle (`resumed`). On Windows, the process that owns the foreground
+  window decides once Windows names one. A file dialog of the process counts as the app. A moment with no foreground window keeps
+  the last ownership answer. A locked session or an app with every window hidden is unattended. Each read checks Windows, and while
+  listened to with a window shown, the foreground and session lock are checked every 2 seconds. The lock comes from
+  `WTSQuerySessionInformationW(WTSSessionInfoEx)` and a failed lock query says unlocked.
 - On Windows every window, one made in Dart too, shows the app's icon number 101 (`IDI_APP_ICON` in `windows/runner/Runner.rc`) in its title bar, the taskbar and Alt+Tab. Give the `.ico` a 24 px picture beside 16, 32, 48 and 256: the title bar
   takes it at 150 %, and the one of Flutter's template has none.
 - **An app that ends itself on Windows** (`ServicesBinding.instance.exitApplication`) closes its other windows as the engine ends, and each `onClosed` runs then, with no time left for what it would await. With Flutter's stock runner that end is a crash
@@ -226,12 +231,7 @@ abstract interface class PageAddress {
 - `AppWindows.attended` answers for the page and every window it opened, where `document.hasFocus()` answers for one document: read it
   to decide whether to notify the person. A gain of the focus is told at once, a loss 60 ms later, so going from one window of the app to
   another tells nothing. **The app's other tabs count**: those of the same browser, origin and base address, so a notice is not shown, and is withdrawn, in every tab
-  while one is looked at. The tab in front holds a shared Web Lock (`caney:attended:<base path>`), which the browser takes back however the tab ends; a page that is not secure has no locks and counts itself alone. On a desktop it is the app's lifecycle (`resumed`), which the engine keeps for all its windows together (read
-  in the engine's source for Windows, not run in an app of two windows on any desktop). **On Windows it is false while the session is
-  locked** (a window made there keeps the focus): each read asks `WTSQuerySessionInformationW(WTSSessionInfoEx)` for `SessionFlags`, with no
-  window procedure or hook, and while a listener is there and a window claims the focus a timer looks every 2 seconds, so a lock or an unlock
-  is told within that. A failed call says unlocked. Read on Windows 11 (Arm64) in an unlocked and in a locked session, each answered right; a change while a window listens was not watched. Nothing
-  of it is in the web build, Linux or macOS.
+  while one is looked at. The tab in front holds a shared Web Lock (`caney:attended:<base path>`), which the browser takes back however the tab ends; a page that is not secure has no locks and counts itself alone.
 - `AppWindows.webFallback` says why a browser page has no views; null where its windows are views, and off the web. What an app may do:
   - `app`: the app's `viewsReason` refused views on this page (for example `"app"`). Show content inline.
   - `engine`: the browser's engine is not on the list. The app shows content inline, or passes `engines` to `caneyStart` after

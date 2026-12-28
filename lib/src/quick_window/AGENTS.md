@@ -37,12 +37,13 @@ AnywhereKeys.follow(table, {'find': quick.toggle});
 - **Whoever had the keyboard has it again** after `close`, Escape and `toggle`, once `close` completes on Windows. After a click elsewhere it stays there.
 - **Built anew each time**: as it closes its contents leave the tree, so nothing that was typed stays, and the next opening shows nothing of the last. With `keeps: true` it comes back as it was, its
   animations at rest meanwhile.
+- When the window gets the keyboard, its contents keep their focus choice. A field with `autofocus: true` can take focus once it is laid out, whether it is bare, inside an app of its own, or on a page that arrives later. A kept window can return focus to its last field.
 - **On the screen the pointer is on**, in the middle and a fifth down. `setSize` keeps its top edge and its middle, so it grows downwards; larger than the screen it is made smaller. The person cannot move or
   resize it, and nothing keeps its place. There is no size by the contents: say it.
 - **One is open at a time** in an app: opening another closes it.
 - **`behind`**: it is there and the system kept the keyboard where it was. It stays until the person clicks it, or the key raises it. **`locked`** (Windows): nothing was opened. **`notHere`**: a page, a phone,
   an app built without Flutter's windows, one that is ending; show the same in the app's own window there.
-- **It is no window of the app's lists**: not in `AppWindows.windows`, not told to `closed`, not counted as a window that is looked at (`AppWindows.attended`), and **no way back to the app**: an app with
+- **It is no window of the app's lists**: it is out of `AppWindows.windows` and its closing is private to `QuickWindow`. It is **no way back to the app**: an app with
   no other window still needs its tray icon (`lib/src/windows/LIFE.md`), and its Quit is not in here. Nothing asks a `CloseGuard` in it.
 - **Not as the app starts**: a main window that is still coming takes the keyboard from it, and it goes at once (seen on Wayland; `open` answers `behind` then too, and `isOpen` is false). Open it once the main window is there.
 - It draws below none of the app's own widgets, as every window (`lib/src/windows/AGENTS.md`): bring the theme, the direction and the words in `builder`, and fill it with a colour.
@@ -74,5 +75,8 @@ await tester.pump();
 ```
 
 The test's windows are told as they gain the keyboard and not as they lose it, so there it does not go by a click elsewhere: call `close`.
+
+In the desktop test app, set `CANEY_DESKTOP_ANYWHERE` to the output folder, `CANEY_DESKTOP_ANYWHERE_HOW=person` and
+`CANEY_DESKTOP_ANYWHERE_CONTENT=material` to try a `MaterialApp` with an autofocus field and a resize after its first frame.
 
 What was run where: `tool/desktop_test/MEASURED.md`, "The quick window".
