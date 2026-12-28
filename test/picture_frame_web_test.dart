@@ -142,9 +142,6 @@ void main() {
       final over = _topAt(video);
       expect(over.getAttribute('data-caney'), 'picture-catch');
 
-      debugPrint(
-        'PROBE at ${over.getBoundingClientRect().left},${over.getBoundingClientRect().top},${over.getBoundingClientRect().width},${over.getBoundingClientRect().height} dpr ${tester.view.devicePixelRatio}',
-      );
       await _click(tester, over);
       expect(layers.controlsShown, isFalse, reason: 'a tap takes them off');
       await _click(tester, over);
