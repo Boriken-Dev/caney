@@ -260,13 +260,17 @@ Future<void> _minimizes(
     );
   }
   String seen() =>
-      'visible: ${native.visible}, minimised: ${native.minimized}, shown: ${main.shown.value}';
+      'visible: ${native.visible}, minimised: ${native.minimized}, shown: ${main.shown.value}'
+      '${native.opaque ? '' : ', seen through'}';
   bool minimised() =>
       native.visible && (native.minimized ?? true) && main.shown.value;
   bool hidden() => !native.visible && !main.shown.value;
   bool gone() => told ? hidden() : minimised();
   bool back() =>
-      native.visible && !(native.minimized ?? false) && main.shown.value;
+      native.visible &&
+      !(native.minimized ?? false) &&
+      native.opaque &&
+      main.shown.value;
   Future<void> person() async {
     native.minimizeAsPerson();
     await wait();

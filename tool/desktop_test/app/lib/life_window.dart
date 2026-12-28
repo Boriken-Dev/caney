@@ -22,6 +22,9 @@ abstract interface class LifeWindow {
 
   bool get maximized;
 
+  /// Whether it can be seen; asked on macOS alone, where a window may be on the screen with an alpha of 0.
+  bool get opaque;
+
   /// Takes it from the running programs back to the screen, as the person does.
   void restore();
 
@@ -90,6 +93,9 @@ final class _Win32 implements LifeWindow {
 
   @override
   bool get maximized => _zoomed(_window) != 0;
+
+  @override
+  bool get opaque => true;
 
   // SW_RESTORE.
   @override
@@ -161,6 +167,9 @@ final class _Gtk implements LifeWindow {
   bool get maximized => _isMaximized(_window) != 0;
 
   @override
+  bool get opaque => true;
+
+  @override
   void restore() => throw UnsupportedError('Only asked on Windows.');
 
   @override
@@ -200,6 +209,11 @@ final class _Mac implements LifeWindow {
         Uint8 Function(Pointer<Void>, Pointer<Void>),
         int Function(Pointer<Void>, Pointer<Void>)
       >('objc_msgSend');
+  static final _number = _process
+      .lookupFunction<
+        Double Function(Pointer<Void>, Pointer<Void>),
+        double Function(Pointer<Void>, Pointer<Void>)
+      >('objc_msgSend');
   static final _tell = _process
       .lookupFunction<
         Void Function(Pointer<Void>, Pointer<Void>, Pointer<Void>),
@@ -230,6 +244,9 @@ final class _Mac implements LifeWindow {
 
   @override
   bool get maximized => _is('isZoomed');
+
+  @override
+  bool get opaque => _number(_window, _selector('alphaValue')) == 1;
 
   @override
   void restore() => _do('deminiaturize:');
