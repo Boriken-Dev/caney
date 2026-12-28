@@ -514,6 +514,11 @@ final _editing = <LogicalKeyboardKey>{
   LogicalKeyboardKey.paste,
   LogicalKeyboardKey.undo,
   LogicalKeyboardKey.redo,
+  LogicalKeyboardKey.clear,
+  // They type a character, and are named by their place.
+  LogicalKeyboardKey.intlBackslash,
+  LogicalKeyboardKey.intlRo,
+  LogicalKeyboardKey.intlYen,
   LogicalKeyboardKey.numpad0,
   LogicalKeyboardKey.numpad1,
   LogicalKeyboardKey.numpad2,

@@ -47,6 +47,10 @@ PhysicalKeyboardKey? _physical(LogicalKeyboardKey key) => switch (key) {
   LogicalKeyboardKey.channelUp => PhysicalKeyboardKey.f23,
   LogicalKeyboardKey.channelDown => PhysicalKeyboardKey.f22,
   LogicalKeyboardKey.info => PhysicalKeyboardKey.f21,
+  LogicalKeyboardKey.clear => PhysicalKeyboardKey.f20,
+  LogicalKeyboardKey.intlBackslash => PhysicalKeyboardKey.intlBackslash,
+  LogicalKeyboardKey.intlRo => PhysicalKeyboardKey.intlRo,
+  LogicalKeyboardKey.intlYen => PhysicalKeyboardKey.intlYen,
   _ => null,
 };
 
@@ -85,7 +89,8 @@ Future<void> _press(
   await tester.sendKeyEvent(
     key,
     physicalKey: _physical(key),
-    platform: _platform,
+    // Of the simulated keyboards, only Fuchsia's has this one.
+    platform: key == LogicalKeyboardKey.intlBackslash ? 'fuchsia' : _platform,
   );
   for (final modifier in held) {
     await tester.sendKeyUpEvent(modifier, platform: _platform);
@@ -263,6 +268,11 @@ void main() {
               LogicalKeyboardKey.contextMenu,
               LogicalKeyboardKey.paste,
               LogicalKeyboardKey.convert,
+              LogicalKeyboardKey.clear,
+              // They type a character, and are named by their place.
+              LogicalKeyboardKey.intlBackslash,
+              LogicalKeyboardKey.intlRo,
+              LogicalKeyboardKey.intlYen,
               _pageDown,
               LogicalKeyboardKey.end,
             },
