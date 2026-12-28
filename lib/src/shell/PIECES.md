@@ -155,6 +155,24 @@ class ShellDialog extends StatelessWidget {
 - A screen reader hears it as a dialog named by its title (`label` for content of the app's own); in a browser the title is an `<h2>` in it as well; the ground and the handle are `ShellWords.closeDialog`.
 - **A form with text to select above it** (a page or a dialog) needs nothing: caney's parts are no stop for the focus ([TEXT.md](TEXT.md)). A `SelectableText` or a `SelectionArea` of the app's own does take it, so `FocusScope.of(context).nextFocus()` gives the keyboard to that text and what is typed goes nowhere: leave them out of a form, or give the first field a `FocusNode` and ask it for the focus.
 
+### A page that Escape leaves
+
+```dart
+class EscapeLeaves extends StatefulWidget { const EscapeLeaves({required Widget child}); }
+MaterialPageRoute<void>(builder: (context) => Scaffold(body: EscapeLeaves(child: const Editor())));
+```
+
+A route of the app's own, no dialog, has nothing for Escape. Wrapped, Escape pops it as Back does (`Navigator.maybePop`):
+
+- What is in `child` and has a use for the key has it first: the app's own bindings (`CallbackShortcuts`, a `Focus(onKeyEvent:)`, a `Shortcuts` with an action), a field being composed in,
+  an open `MenuAnchor` or `DropdownMenu`, an open drawer, the offered words of an `Autocomplete`, the menu of a field's or a `SelectionArea`'s selection, a menu or a panel of caney's. A shut
+  menu and a field with none of these have no use, though Flutter keeps the key in them.
+- A `PopScope` is heard: a guarded form is asked, and what it opens then (a "Discard?") is not closed by the same press.
+- Also with nothing in the page focused, or with the focus elsewhere on its route. Of a page inside another (a nested `Navigator`) the inner is left, and the outer once that has nothing to pop.
+- One press leaves one page: its repeats and its release reach nobody. With Shift, Control, Alt or Meta held it is not this key.
+- Where there is nothing to pop (the first route) nothing is taken. In a browser's full screen Escape is the browser's.
+- Put it around the page's content, not around the `Navigator`; a drawer or a bar of the `Scaffold` outside it is still on its route.
+
 ### A choice out of a few, and a command to copy
 
 ```dart

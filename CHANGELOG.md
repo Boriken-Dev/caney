@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ShellNotices.show(replace: true)` replaces the current notice and starts its timer again while the queue waits; a replaced notice that stays until dismissed, or has an action, comes back in
   front of the queue. `NoticeView.plain` shows live-region text in the app's style over a picture, with no controls or focus. See the television example in `lib/src/shell/ARROWS.md` and in the
   gallery.
+- `EscapeLeaves` (`package:caney/shell.dart`): Escape leaves a whole page over another, as Back does, after everything in it that has a use for
+  the key, and once a press. See `lib/src/shell/PIECES.md`.
 - `Steering.automatic`, for where an app cannot know what steers it: the pointer's until an arrow or a key that only a remote or a pad has (OK, a pad's buttons, channel up and down, the guide and
   the like), then as `Steering.arrows` until a mouse moves or a touch. Such a key turns it also where the app or a terminal has a use for it, and is left to them, so what an app opens from a home
   of its own comes up as for a remote; an arrow there turns nothing. `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.
