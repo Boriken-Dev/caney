@@ -359,7 +359,7 @@ void main() {
     });
   });
 
-  group('a remote that finds the focus unmarked only marks it', () {
+  group('a remote\'s first key only marks what has the focus', () {
     Widget two(List<String> pressed) => Column(
       children: [
         TextButton(
