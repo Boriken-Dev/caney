@@ -52,6 +52,22 @@ void main() {
   });
 
   testWidgets(
+    'an app whose windows are all minimized is not attended, though the system still names one of them the window in front',
+    (tester) async {
+      final attention = LifecycleAttention(null, foreground: () => true);
+      addTearDown(attention.dispose);
+      expect(attention.value, isTrue);
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(attention.value, isFalse);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(attention.value, isTrue);
+    },
+  );
+
+  testWidgets(
     'attended follows the app going to the back and coming to the front, and tells each change once',
     (tester) async {
       // Not the machine's own session, which may be locked as the test runs.

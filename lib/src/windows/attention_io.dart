@@ -43,13 +43,18 @@ final class LifecycleAttention extends ChangeNotifier
   bool? _ownsForeground;
   Timer? _timer;
 
-  bool get _resumed =>
-      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
-      AppLifecycleState.resumed;
+  AppLifecycleState get _state =>
+      WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+
+  bool get _resumed => _state == AppLifecycleState.resumed;
 
   @override
   bool get value {
-    if (appLife.unseen.value) return false;
+    // A minimized window may stay the one in front. Behind a file dialog of the app the state is `inactive`.
+    if (appLife.unseen.value ||
+        !(_resumed || _state == AppLifecycleState.inactive)) {
+      return false;
+    }
     // Windows may have no foreground window for a moment during a change.
     _ownsForeground = _foreground?.call() ?? _ownsForeground;
     return (_ownsForeground ?? _resumed) && !(_lock?.locked ?? false);

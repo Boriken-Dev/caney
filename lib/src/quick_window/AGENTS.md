@@ -43,7 +43,7 @@ AnywhereKeys.follow(table, {'find': quick.toggle});
 - **One is open at a time** in an app: opening another closes it.
 - **`behind`**: it is there and the system kept the keyboard where it was. It stays until the person clicks it, or the key raises it. **`locked`** (Windows): nothing was opened. **`notHere`**: a page, a phone,
   an app built without Flutter's windows, one that is ending; show the same in the app's own window there.
-- **It is no window of the app's lists**: it is out of `AppWindows.windows` and its closing is private to `QuickWindow`. It is **no way back to the app**: an app with
+- **It is no window of the app's lists**: not in `AppWindows.windows` and not told to `closed`; in an app with no window on the screen `AppWindows.attended` stays false while it is open. It is **no way back to the app**: an app with
   no other window still needs its tray icon (`lib/src/windows/LIFE.md`), and its Quit is not in here. Nothing asks a `CloseGuard` in it.
 - **Not as the app starts**: a main window that is still coming takes the keyboard from it, and it goes at once (seen on Wayland; `open` answers `behind` then too, and `isOpen` is false). Open it once the main window is there.
 - It draws below none of the app's own widgets, as every window (`lib/src/windows/AGENTS.md`): bring the theme, the direction and the words in `builder`, and fill it with a colour.

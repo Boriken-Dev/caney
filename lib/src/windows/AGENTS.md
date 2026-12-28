@@ -124,7 +124,7 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
 - Closing the main window of a `wrap`ped app is the platform's business; closing any other closes only that window.
 - **`AppWindows.attended` on a desktop** follows Flutter's lifecycle (`resumed`). On Windows, the process that owns the foreground
   window decides once Windows names one. A file dialog of the process counts as the app. A moment with no foreground window keeps
-  the last ownership answer. A locked session or an app with every window hidden is unattended. Each read checks Windows, and while
+  the last ownership answer. A locked session or an app with every window hidden or minimized is unattended. Each read checks Windows, and while
   listened to with a window shown, the foreground and session lock are checked every 2 seconds. The lock comes from
   `WTSQuerySessionInformationW(WTSSessionInfoEx)` and a failed lock query says unlocked.
 - On Windows every window, one made in Dart too, shows the app's icon number 101 (`IDI_APP_ICON` in `windows/runner/Runner.rc`) in its title bar, the taskbar and Alt+Tab. Give the `.ico` a 24 px picture beside 16, 32, 48 and 256: the title bar
