@@ -55,13 +55,8 @@ final class LookSide {
   /// Its colours read at 7:1, as those of `contrast` do: a brand's accent and a terminal's colours are held to it.
   final bool strict;
 
-  ShellLook get shellLook {
-    if (shell case final given?) return given;
-    final derived = ShellLook.fromLook(tokens);
-    return strict
-        ? derived.copyWith(selected: readingWash(tokens, minimum: 7))
-        : derived;
-  }
+  ShellLook get shellLook =>
+      shell ?? (strict ? strictShell(tokens) : ShellLook.fromLook(tokens));
 
   LookSide copyWith({
     LookTokens? tokens,

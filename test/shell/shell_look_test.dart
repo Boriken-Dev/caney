@@ -196,7 +196,7 @@ void main() {
           if (line.contains("'../")) {
             expect(
               RegExp(
-                r"'\.\./(\.\./(look|windows)|web/browser_menu|files/calls|text_marks)\.dart'",
+                r"'\.\./(\.\./(look|windows)|look/contrast|web/browser_menu|files/calls|text_marks)\.dart'",
               ).hasMatch(line),
               isTrue,
               reason: '${file.path}: $line',

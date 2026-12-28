@@ -234,17 +234,22 @@ final class LookTokens extends ThemeExtension<LookTokens> {
 VisualDensity? ownDensity(LookTokens tokens) => tokens._density;
 
 /// [tokens] with no focus colour of their own, so that the ring is the accent's: what `copyWith` cannot give.
-LookTokens followingAccent(LookTokens tokens) =>
-    _rebuilt(tokens, focus: null, density: tokens._density);
+LookTokens followingAccent(LookTokens tokens) => _rebuilt(tokens, focus: null);
 
 /// [tokens] with this [density], null for the platform's, which `copyWith` cannot give either.
 LookTokens withDensity(LookTokens tokens, VisualDensity? density) =>
-    _rebuilt(tokens, focus: tokens._focus, density: density);
+    _rebuilt(tokens, focus: tokens._focus, density: () => density);
 
+/// [tokens] with [plate], or with none for a null one: what `copyWith` cannot give. caney's own.
+LookTokens platedAs(LookTokens tokens, Color? plate) =>
+    _rebuilt(tokens, focus: tokens._focus, plate: () => plate);
+
+/// A [density] or a [plate] not given stays as it is.
 LookTokens _rebuilt(
   LookTokens tokens, {
   required Color? focus,
-  required VisualDensity? density,
+  ValueGetter<VisualDensity?>? density,
+  ValueGetter<Color?>? plate,
 }) => LookTokens(
   bg: tokens.bg,
   surface: tokens.surface,
@@ -261,33 +266,9 @@ LookTokens _rebuilt(
   controlRadius: tokens.controlRadius,
   gap: tokens.gap,
   padding: tokens.padding,
-  density: density,
+  density: density == null ? tokens._density : density(),
   focus: focus,
   scrim: tokens._scrim,
   onScrim: tokens._onScrim,
-  plate: tokens.plate,
-);
-
-/// [tokens] with [plate], or with none for a null one: what `copyWith` cannot give. caney's own.
-LookTokens platedAs(LookTokens tokens, Color? plate) => LookTokens(
-  bg: tokens.bg,
-  surface: tokens.surface,
-  raised: tokens.raised,
-  border: tokens.border,
-  text: tokens.text,
-  muted: tokens.muted,
-  accent: tokens.accent,
-  onAccent: tokens.onAccent,
-  success: tokens.success,
-  warning: tokens.warning,
-  danger: tokens.danger,
-  radius: tokens.radius,
-  controlRadius: tokens.controlRadius,
-  gap: tokens.gap,
-  padding: tokens.padding,
-  density: tokens._density,
-  focus: tokens._focus,
-  scrim: tokens._scrim,
-  onScrim: tokens._onScrim,
-  plate: plate,
+  plate: plate == null ? tokens.plate : plate(),
 );

@@ -2,16 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../look/contrast.dart';
 import 'svg.dart';
 
-/// Contrast ratio of two opaque colours, as WCAG 2 defines it (1 to 21).
-double contrastRatio(Color a, Color b) {
-  final la = a.computeLuminance();
-  final lb = b.computeLuminance();
-  final hi = math.max(la, lb);
-  final lo = math.min(la, lb);
-  return (hi + 0.05) / (lo + 0.05);
-}
+export '../look/contrast.dart' show contrastRatio;
 
 /// Text over a panel of [surface] at [opacity] stays at [minimum] contrast whatever the background below is, from black to
 /// white; the smallest opacity at or above [opacity] that does so (1 at most).

@@ -2,7 +2,6 @@ import 'package:caney_core/caney_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../look/look_tokens.dart';
-import '../shell/shell_look.dart';
 import '../shell/wash.dart';
 import 'basic_looks.dart';
 import 'colors.dart';
@@ -142,8 +141,7 @@ class AppLook {
     if (shell == null) {
       final colours = change?.tokens == null
           ? plain.shellLook
-          : ShellLook.fromLook(tokens)
-                .copyWith(selected: readingWash(tokens, minimum: 7));
+          : strictShell(tokens);
       final sizes = own.shellLook;
       shell = colours.copyWith(
         iconRailWidth: sizes.iconRailWidth,
