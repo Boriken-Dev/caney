@@ -248,6 +248,35 @@ void main() {
     expect(player.stoodStill.value, Duration.zero);
   }, skip: skip);
 
+  for (final source in [film, list, manifest]) {
+    for (final paused in [false, true]) {
+      for (final start in [null, const Duration(seconds: 2)]) {
+        test(
+          'opening seek ${source.packaging.name}, paused=$paused, start=$start',
+          () async {
+            const target = Duration(seconds: 9);
+            Future<void>? move;
+            PlayerPhase? when;
+            void seekWhenPossible() {
+              if (move != null || player.seekable.value == null) return;
+              when = player.state.value.phase;
+              move = player.seek(target);
+            }
+
+            player.seekable.addListener(seekWhenPossible);
+            addTearDown(() => player.seekable.removeListener(seekWhenPossible));
+            await opens(source, start: start, paused: paused);
+            expect(when, PlayerPhase.opening);
+            await move;
+            expect(player.position.value.inMilliseconds, closeTo(9000, 450));
+            expect(video().paused, paused);
+          },
+          skip: skip,
+        );
+      }
+    }
+  }
+
   test(
     'a list with its sound apart plays, sounds, and lists sizes and tracks',
     () async {

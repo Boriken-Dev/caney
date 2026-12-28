@@ -51,7 +51,7 @@ abstract interface class AppPlayer {
       int? linkBitsPerSecond});                    // to begin with, where the app knows it
   Future<void> play();
   Future<void> pause();
-  Future<void> seek(Duration to);                  // held within [seekable]
+  Future<void> seek(Duration to);                  // held within [seekable]; an opening way starts at the last seek it accepted
   Future<void> setSpeed(double speed);             // above 0; an engine holds it to what it takes (a browser: 0.0625 to 16)
   Future<void> setVolume(double volume);           // 0 to 1
   Future<void> choose(PlayerTrack track);          // sound or subtitles inside what is open; another address is another [open]

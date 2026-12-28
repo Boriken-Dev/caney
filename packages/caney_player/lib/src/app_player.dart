@@ -88,7 +88,7 @@ abstract interface class AppPlayer {
   Future<void> play();
   Future<void> pause();
 
-  /// Held within [seekable].
+  /// Held within [seekable]. An opening way starts at the last seek it accepted.
   Future<void> seek(Duration to);
   Future<void> setSpeed(double speed);
 

@@ -184,6 +184,8 @@ final class BrowserSession {
   bool ended = false;
   bool silenced = false;
   bool _waiting = false;
+  bool _played = false;
+  bool _openingSeek = false;
   Source? source;
   Timer? _tick;
 
@@ -308,6 +310,17 @@ final class BrowserSession {
   /// Says once that the way shows: playing, or held where it was asked to stand.
   void _ready({required bool playing}) {
     if (shown) return;
+    if (playing) _played = true;
+    if (_openingSeek && startAt != null) {
+      if (video.seeking || video.readyState < 2) return;
+      final at = _held(startAt!);
+      // A source can still apply its own initial position after a seek.
+      if ((video.currentTime - at).abs() > 0.25) {
+        video.currentTime = at;
+        return;
+      }
+      playing = _played && !wantPaused && !video.paused;
+    }
     if (!playing) {
       if (!wantPaused || video.seeking || video.readyState < 2) return;
       final start = startAt;
@@ -466,7 +479,8 @@ final class BrowserSession {
   }
 
   void seek(Duration to) {
-    if (_anew) {
+    if (!shown) _openingSeek = true;
+    if (!shown || _anew) {
       startAt = to;
       _elsewhere = 0;
     }
@@ -510,6 +524,7 @@ final class BrowserSession {
     final old = source;
     if (ended || old == null) return;
     wantPaused = !playing;
+    _played = false;
     _loadingAgain(at);
     source = old.anew();
     old.destroy();
