@@ -14,9 +14,9 @@ enum Steering {
   /// A remote or a pad: four arrows, OK and Back, with no pointer and no Tab.
   arrows,
 
-  /// Not known, as of a television reached by a cable: as [pointer] until an arrow, a remote's OK or a pad's button
-  /// is pressed where nothing has a use of its own for it, then as [arrows] until a mouse moves or a pointer comes
-  /// down. [ShellReach.of] answers the one in force, never this.
+  /// Not known, as of a television reached by a cable: as [pointer] until an arrow where nothing has a use of its own
+  /// for it, or a key that only a remote or a pad has (OK, a pad's button, a channel key) wherever it is, then as
+  /// [arrows] until a mouse moves or a pointer comes down. [ShellReach.of] answers the one in force, never this.
   automatic,
 }
 

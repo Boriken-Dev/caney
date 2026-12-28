@@ -295,7 +295,7 @@ void main() {
   );
 
   testWidgets(
-    'an arrow in a text field is the caret\'s, and at keys of the app\'s own the app\'s',
+    'an arrow in a text field is the caret\'s, and at keys of the app\'s own the app\'s, where OK is heard too',
     (tester) async {
       final text = TextEditingController(text: 'ab');
       addTearDown(text.dispose);
@@ -327,8 +327,9 @@ void main() {
       own.requestFocus();
       await tester.pump();
       await _key(tester, _down);
-      await _key(tester, _ok);
       expect(_steered, Steering.pointer);
+      await _key(tester, _ok);
+      expect(_steered, Steering.arrows);
       expect(heard, [_down, _ok]);
     },
   );

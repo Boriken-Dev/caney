@@ -43,6 +43,7 @@ import 'shell/narrow_rail_test.dart' as narrow_rail;
 import 'shell/notice_over_test.dart' as notice_over;
 import 'shell/notices_test.dart' as notices;
 import 'shell/other_keys_test.dart' as other_keys;
+import 'shell/own_home_steering_test.dart' as own_home_steering;
 import 'shell/panel_held_test.dart' as panel_held;
 import 'shell/panels_test.dart' as panels;
 import 'shell/plain_notice_test.dart' as plain_notice;
@@ -109,6 +110,7 @@ void main() {
   group('notice_over', notice_over.main);
   group('notices', notices.main);
   group('other_keys', other_keys.main);
+  group('own_home_steering', own_home_steering.main);
   group('panel_held', panel_held.main);
   group('panels', panels.main);
   group('plain_notice', plain_notice.main);

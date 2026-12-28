@@ -22,6 +22,95 @@ int _following = 0;
 /// The key whose press turned it, and does nothing else until it comes up.
 PhysicalKeyboardKey? _taken;
 
+/// An OK of a remote or a pad left to the app or a terminal, and what had the focus as it came down.
+(PhysicalKeyboardKey, FocusNode)? _left;
+
+/// The keys that only a remote has, of those Flutter names. No keyboard types one, so one is of a remote wherever it is
+/// pressed. Play, pause and the volume are on keyboards too.
+final _remoteOnly = <LogicalKeyboardKey>{
+  LogicalKeyboardKey.select,
+  LogicalKeyboardKey.channelUp,
+  LogicalKeyboardKey.channelDown,
+  LogicalKeyboardKey.nextFavoriteChannel,
+  LogicalKeyboardKey.mediaLast,
+  LogicalKeyboardKey.guide,
+  LogicalKeyboardKey.guideNextDay,
+  LogicalKeyboardKey.guidePreviousDay,
+  LogicalKeyboardKey.info,
+  LogicalKeyboardKey.settings,
+  LogicalKeyboardKey.listProgram,
+  LogicalKeyboardKey.liveContent,
+  LogicalKeyboardKey.onDemand,
+  LogicalKeyboardKey.instantReplay,
+  LogicalKeyboardKey.dvr,
+  LogicalKeyboardKey.teletext,
+  LogicalKeyboardKey.subtitle,
+  LogicalKeyboardKey.closedCaptionToggle,
+  LogicalKeyboardKey.mediaAudioTrack,
+  LogicalKeyboardKey.mediaTopMenu,
+  LogicalKeyboardKey.scanChannelsToggle,
+  LogicalKeyboardKey.pInPToggle,
+  LogicalKeyboardKey.pInPUp,
+  LogicalKeyboardKey.pInPDown,
+  LogicalKeyboardKey.pInPMove,
+  LogicalKeyboardKey.navigatePrevious,
+  LogicalKeyboardKey.navigateNext,
+  LogicalKeyboardKey.navigateIn,
+  LogicalKeyboardKey.navigateOut,
+  LogicalKeyboardKey.colorF0Red,
+  LogicalKeyboardKey.colorF1Green,
+  LogicalKeyboardKey.colorF2Yellow,
+  LogicalKeyboardKey.colorF3Blue,
+  LogicalKeyboardKey.colorF4Grey,
+  LogicalKeyboardKey.colorF5Brown,
+  LogicalKeyboardKey.favoriteClear0,
+  LogicalKeyboardKey.favoriteClear1,
+  LogicalKeyboardKey.favoriteClear2,
+  LogicalKeyboardKey.favoriteClear3,
+  LogicalKeyboardKey.favoriteRecall0,
+  LogicalKeyboardKey.favoriteRecall1,
+  LogicalKeyboardKey.favoriteRecall2,
+  LogicalKeyboardKey.favoriteRecall3,
+  LogicalKeyboardKey.favoriteStore0,
+  LogicalKeyboardKey.favoriteStore1,
+  LogicalKeyboardKey.favoriteStore2,
+  LogicalKeyboardKey.favoriteStore3,
+  LogicalKeyboardKey.stbInput,
+  LogicalKeyboardKey.stbPower,
+  LogicalKeyboardKey.avrInput,
+  LogicalKeyboardKey.avrPower,
+  LogicalKeyboardKey.tv,
+  LogicalKeyboardKey.tv3DMode,
+  LogicalKeyboardKey.tvAntennaCable,
+  LogicalKeyboardKey.tvAudioDescription,
+  LogicalKeyboardKey.tvAudioDescriptionMixDown,
+  LogicalKeyboardKey.tvAudioDescriptionMixUp,
+  LogicalKeyboardKey.tvContentsMenu,
+  LogicalKeyboardKey.tvDataService,
+  LogicalKeyboardKey.tvInput,
+  LogicalKeyboardKey.tvInputComponent1,
+  LogicalKeyboardKey.tvInputComponent2,
+  LogicalKeyboardKey.tvInputComposite1,
+  LogicalKeyboardKey.tvInputComposite2,
+  LogicalKeyboardKey.tvInputHDMI1,
+  LogicalKeyboardKey.tvInputHDMI2,
+  LogicalKeyboardKey.tvInputHDMI3,
+  LogicalKeyboardKey.tvInputHDMI4,
+  LogicalKeyboardKey.tvInputVGA1,
+  LogicalKeyboardKey.tvMediaContext,
+  LogicalKeyboardKey.tvNetwork,
+  LogicalKeyboardKey.tvNumberEntry,
+  LogicalKeyboardKey.tvPower,
+  LogicalKeyboardKey.tvRadioService,
+  LogicalKeyboardKey.tvSatellite,
+  LogicalKeyboardKey.tvSatelliteBS,
+  LogicalKeyboardKey.tvSatelliteCS,
+  LogicalKeyboardKey.tvSatelliteToggle,
+  LogicalKeyboardKey.tvTerrestrialAnalog,
+  LogicalKeyboardKey.tvTerrestrialDigital,
+  LogicalKeyboardKey.tvTimer,
+};
+
 /// Listens while a scope asks, from the first to the last of them.
 void followSteering() {
   if (_following++ > 0) return;
@@ -37,6 +126,7 @@ void unfollowSteering() {
   // The next scope begins as a pointer, without telling what is being taken away.
   turnedByTouch = false;
   _taken = null;
+  _left = null;
   if (!turnedToArrows.value) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (_following > 0) return;
@@ -62,9 +152,14 @@ KeyEventResult _key(KeyEvent event) {
     }
     _taken = null;
   }
-  if (turnedToArrows.value || event is! KeyDownEvent) {
-    return KeyEventResult.ignored;
+  if (_left case (final key, final node) when key == event.physicalKey) {
+    if (event is! KeyRepeatEvent) _left = null;
+    // What the press opened, or wherever it took the focus, hears none of the rest of it.
+    if (event is! KeyDownEvent && FocusManager.instance.primaryFocus != node) {
+      return KeyEventResult.handled;
+    }
   }
+  if (event is! KeyDownEvent) return KeyEventResult.ignored;
   final key = event.logicalKey;
   final direction = switch (key) {
     LogicalKeyboardKey.arrowUp => TraversalDirection.up,
@@ -75,10 +170,12 @@ KeyEventResult _key(KeyEvent event) {
   };
   final ok =
       key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.gameButtonA;
-  final pad =
+  // A remote's or a pad's alone: no keyboard types it.
+  final remote =
+      _remoteOnly.contains(key) ||
       key.keyId >= LogicalKeyboardKey.gameButton1.keyId &&
-      key.keyId <= LogicalKeyboardKey.gameButtonZ.keyId;
-  if (direction == null && !ok && !pad) return KeyEventResult.ignored;
+          key.keyId <= LogicalKeyboardKey.gameButtonZ.keyId;
+  if (direction == null && !remote) return KeyEventResult.ignored;
   final keys = HardwareKeyboard.instance;
   if (keys.isShiftPressed ||
       keys.isControlPressed ||
@@ -94,17 +191,21 @@ KeyEventResult _key(KeyEvent event) {
       : scope.reach.steering != Steering.automatic) {
     return KeyEventResult.ignored;
   }
-  if (fieldOf(at) != null || ArrowKeysState.hasOwnKeys(at)) {
-    return KeyEventResult.ignored;
+  // What the app or a terminal has a use for. A keyboard has arrows too, so one there says nothing.
+  final theirs = fieldOf(at) != null || ArrowKeysState.hasOwnKeys(at);
+  if (theirs) {
+    if (!remote) return KeyEventResult.ignored;
+    if (ok) _left = (event.physicalKey, at!);
   }
+  if (turnedToArrows.value) return KeyEventResult.ignored;
   if (direction != null && context != null && _bindsArrow(context, event)) {
     return KeyEventResult.ignored;
   }
   turnedByTouch = false;
   turnedToArrows.value = true;
   ArrowKeysState.light();
-  // Another button of a pad has its own use, as Back has.
-  if (direction == null && !ok) return KeyEventResult.ignored;
+  // It is left to what has a use for it, and another button of a pad or a remote keeps its use, as Back has.
+  if (theirs || direction == null && !ok) return KeyEventResult.ignored;
   // Where nothing has the focus, an arrow comes to something, once the scope below is one of arrows.
   if (direction != null && !ArrowKeysState.isSeen(at)) {
     SchedulerBinding.instance.addPostFrameCallback((_) {
