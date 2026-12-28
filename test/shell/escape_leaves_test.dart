@@ -632,7 +632,10 @@ void main() {
     await tester.pumpAndSettle();
     // Let go in another program: the next press is told as a repeat.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    // In a browser the focus is gone meanwhile, and back a frame later.
+    await tester.pumpAndSettle();
     await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();

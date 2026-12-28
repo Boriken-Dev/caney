@@ -121,10 +121,12 @@ Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
-/// The app goes to another program and is back.
-void _away(WidgetTester tester) {
+/// The app goes to another program and is back. In a browser the focus is gone meanwhile, and back a frame later.
+Future<void> _away(WidgetTester tester) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  await tester.pump();
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pumpAndSettle();
 }
 
 /// The label of the button that has the focus.
@@ -279,7 +281,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.sendKeyDownEvent(_ok, platform: 'android');
       await tester.pumpAndSettle();
-      _away(tester);
+      await _away(tester);
       // Let go in the other program: the next press is told as a repeat.
       await tester.sendKeyRepeatEvent(_ok, platform: 'android');
       await tester.sendKeyUpEvent(_ok, platform: 'android');
@@ -340,7 +342,7 @@ void main() {
     await tester.sendKeyDownEvent(_ok, platform: 'android');
     await tester.pumpAndSettle();
     expect(pressed, 0);
-    _away(tester);
+    await _away(tester);
     await tester.sendKeyRepeatEvent(_ok, platform: 'android');
     await tester.sendKeyUpEvent(_ok, platform: 'android');
     await tester.pumpAndSettle();
