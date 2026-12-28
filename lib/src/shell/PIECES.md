@@ -245,6 +245,7 @@ class QrPicture extends StatefulWidget { const QrPicture(String data, {required 
 - `onTap` makes the row one button, for a press anywhere on it, Enter, Space and a remote's OK, heard with all it says. No `control` with it (an assertion): buttons and links go in `after`. `autofocus`
   only with it (an assertion). It needs a `Material` above, as a `SettingsGroup` gives.
 - `after`: buttons at the row's end, each pressed for itself and off with the row. The arrow to the row's end goes along them, the one to its start back to the row.
+- With `Steering.arrows` a row is at least 56 high, its words in the middle. With `Steering.automatic` it is by the pointer too, so that nothing moves as a remote or a mouse takes over.
 - A second line in a colour (a fault, a state) is `content`: a `Text` with its whole style, `bodySmall` in `LookTokens.danger`, say.
 - A control that says the title itself (a `SegmentedChoice` with the title as its `label`) gets `controlSaysTitle: true`, or a screen reader hears it twice. `SettingsSwitch` is one switch to
   it, and a press anywhere on the row changes it.

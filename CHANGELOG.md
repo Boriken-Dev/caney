@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `Appearance.onChangedFrom`: the person's choice with the one before it, so that the app's store knows which of look, mode and language changed.
   `onChanged` is as it was.
 - `walkWithArrows` and `ArrowWalk` in `package:caney/testing.dart`: a screen walked as a remote does, for an app's test that everything on it is come to and left.
-- `SettingsRow` takes `onTap` (the row is one button), `autofocus`, `after` (buttons at its end, pressed for themselves) and `value` (a short word at its end at every width).
+- `SettingsRow` takes `onTap` (the row is one button), `autofocus`, `after` (buttons at its end, pressed for themselves) and `value` (a short word at its end at every width). With
+  `Steering.arrows` or `Steering.automatic` it is at least 56 high.
 - `NowPlaying` (`package:caney/playback.dart`), with `PlayingInfo`, `PlayingPicture` and `PlayingKeys`: what plays, its pictures, position and keys on a browser's media session, which goes with a
   `PictureHost`'s element to a window of the app; and on Android's, for a headset, a television's panel and an assistant. On the desktops and iOS it is not available and does nothing.
 - `KeepAwake` (`package:caney/playback.dart`): the screen stays on while anything holds it, in a browser (by each window of the app that shows), on Windows, on macOS and on Android (by a plug-in class,
