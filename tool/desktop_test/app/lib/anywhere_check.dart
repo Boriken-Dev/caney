@@ -2,7 +2,8 @@
 // app heard. The key opens and closes the quick window; `CANEY_DESKTOP_ANYWHERE_KEY` is its chord, else Ctrl+Alt+Shift+F24, which no keyboard here
 // has. On Windows the app checks itself, with the press put into the queue of the keys' thread, and ends: with a main window made in Dart, with
 // the runner's own (CANEY_DESKTOP_MAIN=runner), and at once with the keys still its own (CANEY_DESKTOP_ANYWHERE_HOW=atonce). With `person` there
-// it is for a person at the screen, with the lines written into `orders.txt` in the folder. On Linux it does what the lines on its
+// it is for a person at the screen, with the lines written into `orders.txt` in the folder. Set `CANEY_DESKTOP_ANYWHERE_CONTENT=material`
+// in that mode to open a MaterialApp with a TextField. On Linux it does what the lines on its
 // standard input say: `open`, `close`, `size WIDTH HEIGHT`, `where`, `hide` and `quit` (`tray_linux.py`). On macOS a person writes them, `later`, which opens
 // it after 3 seconds, and `login`, `login on` and `login off`, which are of the person's real sign-in.
 // ignore_for_file: implementation_imports
@@ -30,6 +31,7 @@ import 'package:caney/src/windows/win32_procedure.dart';
 import 'package:caney/src/windows/x11_places.dart';
 import 'package:caney/testing.dart' show TestPersonHere;
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' as material;
 
 const anywhereTitle = 'caney anywhere main',
     quickTitle = 'caney anywhere quick';
@@ -43,9 +45,11 @@ bool _mayClose = true;
 
 /// What the person types; it says each text.
 final class _Line extends StatefulWidget {
-  const _Line(this.say);
+  const _Line(this.say, {this.materialField = false, this.afterFirstFrame});
 
   final void Function(String line) say;
+  final bool materialField;
+  final VoidCallback? afterFirstFrame;
 
   @override
   State<_Line> createState() => _LineState();
@@ -60,6 +64,12 @@ final class _LineState extends State<_Line> {
     super.initState();
     _built++;
     _text.addListener(() => widget.say('typed ${_text.text}'));
+    if (widget.materialField) {
+      _focus.addListener(() => widget.say('field focused ${_focus.hasFocus}'));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.afterFirstFrame?.call();
+      });
+    }
   }
 
   @override
@@ -72,6 +82,13 @@ final class _LineState extends State<_Line> {
   @override
   Widget build(BuildContext context) {
     _view = View.of(context);
+    if (widget.materialField) {
+      return material.TextField(
+        controller: _text,
+        focusNode: _focus,
+        autofocus: true,
+      );
+    }
     return ColoredBox(
       color: const Color(0xFF0000FF),
       child: EditableText(
@@ -141,19 +158,42 @@ Future<void> runAnywhereCheck(String folder, List<String> arguments) async {
   final windows = await built.future;
   if (windows32 != null) TestPersonHere();
   appLife.reachable.value = true;
-  final quick = QuickWindow(
+  final materialContent =
+      person &&
+      Platform.environment['CANEY_DESKTOP_ANYWHERE_CONTENT'] == 'material';
+  const materialSize = Size(620, 120);
+  late final QuickWindow quick;
+  quick = QuickWindow(
     windows: windows,
     title: quickTitle,
-    size: const Size(640, 60),
-    builder: (_) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: MediaQuery(data: const MediaQueryData(), child: _Line(say)),
-    ),
+    size: materialContent ? materialSize : const Size(640, 60),
+    builder: (_) => materialContent
+        ? material.MaterialApp(
+            home: material.Scaffold(
+              body: _Line(
+                say,
+                materialField: true,
+                afterFirstFrame: () => quick.setSize(const Size(620, 160)),
+              ),
+            ),
+          )
+        : Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(data: const MediaQueryData(), child: _Line(say)),
+          ),
   );
-  quick.isOpen.addListener(() => say('quick ${quick.isOpen.value}'));
+  quick.isOpen.addListener(() {
+    if (materialContent && !quick.isOpen.value) quick.setSize(materialSize);
+    say('quick ${quick.isOpen.value}');
+  });
   AnywhereKeys.states.addListener(
     () => say('key ${AnywhereKeys.states.value['quick']?.state.name}'),
   );
+  void pressed() {
+    say('pressed');
+    unawaited(quick.toggle());
+  }
+
   await AnywhereKeys.follow(
     ShortcutTable([
       ShortcutSpec.anywhere(
@@ -164,12 +204,7 @@ Future<void> runAnywhereCheck(String folder, List<String> arguments) async {
             'Ctrl+Alt+Shift+F24',
       ),
     ]),
-    {
-      'quick': () {
-        say('pressed');
-        unawaited(quick.toggle());
-      },
-    },
+    {'quick': pressed},
   );
   if (windows32 != null) {
     // A press would come to nobody: a session with no desktop has no keys, and another program may have these.
@@ -181,9 +216,13 @@ Future<void> runAnywhereCheck(String folder, List<String> arguments) async {
     }
     say('ok: Windows gives the keys');
     if (how == 'atonce') return _endAtOnce(say);
+    final press =
+        Platform.environment['CANEY_DESKTOP_ANYWHERE_NO_HOTKEY_MESSAGE'] == '1'
+        ? pressed
+        : () => _pressIn(windows32);
     return runner
-        ? _checkRunner(say, quick, windows32)
-        : _checkWindows(say, windows, quick, windows32);
+        ? _checkRunner(say, quick, press)
+        : _checkWindows(say, windows, quick, windows32, press);
   }
   final login = LoginStart(app: 'dev.caney.desktop_test', name: 'caney test');
   if (person) say('begun at sign-in: ${await login.begun(arguments)}');
@@ -320,7 +359,7 @@ List<String> _windowsOfApp() {
 Future<void> _checkRunner(
   void Function(String line) say,
   QuickWindow quick,
-  Win32AnywhereKeys keys,
+  VoidCallback press,
 ) async {
   final check = _checks(say);
   await _wait(2000);
@@ -329,7 +368,7 @@ Future<void> _checkRunner(
   );
   final before = _windowsOfApp();
   for (var i = 1; i <= 2; i++) {
-    _pressIn(keys);
+    press();
     await _wait(1500);
     check('the press opens the quick window, $i', quick.isOpen.value);
     final window = topLevelWindowOf(_view.viewId);
@@ -377,6 +416,7 @@ Future<void> _checkWindows(
   AppWindows windows,
   QuickWindow quick,
   Win32AnywhereKeys keys,
+  VoidCallback press,
 ) async {
   final check = _checks(say);
   const wait = _wait;
@@ -395,7 +435,6 @@ Future<void> _checkWindows(
   );
   await other.stop();
 
-  void press() => _pressIn(keys);
   final numbers = _allocate(8);
   final places = Win32Places();
   Rect at(Size size) {

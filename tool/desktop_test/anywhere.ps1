@@ -7,12 +7,14 @@
 # Passes when every point holds and each ends by itself.
 #
 #   flutter build windows        (in tool/desktop_test/app, with windowing on)
-#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/anywhere.ps1
-param([string]$App)
+#   powershell -ExecutionPolicy Bypass -File tool/desktop_test/anywhere.ps1 [-NoHotkeyMessage]
+#   -NoHotkeyMessage runs the shortcut's callback directly, with no key message sent.
+param([string]$App, [switch]$NoHotkeyMessage)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\built_app.ps1"
 . "$PSScriptRoot\own_desktop.ps1"
 $ok = $true
+$env:CANEY_DESKTOP_ANYWHERE_NO_HOTKEY_MESSAGE = if ($NoHotkeyMessage) { '1' } else { $null }
 foreach ($mode in 'dart', 'runner', 'atonce') {
     "--- $mode"
     $folder = Join-Path $env:TEMP "caney-desktop-anywhere-$mode-$PID"
