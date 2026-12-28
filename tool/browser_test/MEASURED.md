@@ -278,6 +278,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
     Weaker than a device: text is put in by the browser's editing command (`execCommand`), since the driver's keys type nothing in a plain page's field there
     either; every WebGL context is lost there, in a plain page too, and the app drew about 3 frames a second. Not measured: a real iPhone or iPad, the software
     keyboard and an input method, two pages side by side on an iPad, another browser there, a page iOS has put to sleep.
+  - Again on 2026-12-28 with the page built on Flutter 3.52.0-1.0.pre-438 (`--no-web-resources-cdn`), Safari 18.6 and the simulators' 18.5: none failed. `popup_view.mjs` 29 of 29 measurable (16 not), `views_reason.mjs` 8 of 8 (2), `first_paint.mjs` 1 of 1 (5),
+    `chosen_mode.mjs` 49, `mac_paste.mjs` 12, and `ios_views.mjs` on the iPhone and the iPad with the same answers as above.
   - The first window as a tab, which hides the page (`popup_view.mjs`, `?tab`): the app goes on drawing in Chrome 159, Edge 159 and Firefox 162 on Windows,
     headless, and in Chrome, Firefox and Safari on the Mac with windows. In these but Edge, where it was not tried, it does so too with the frames ahead of the first window not followed; `test/shims_web_test.dart` holds that case.
   - Calls from a click in a view (`tool/browser_test/window_calls.mjs`; Chrome 159, Edge 159 and Firefox 162.0.2, each started with its

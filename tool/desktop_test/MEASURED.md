@@ -323,9 +323,16 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Under i3 4.x with `workspace_layout tabbed`, a second Xwayland (`tabs`): behind another tab GTK called the window minimised, and it was left; so on another workspace and in the scratchpad. With the system's word alone for a minimise, another tab hid it. `window` and
     `none` there fail one point, "and shown", with and without what is said above: GTK goes on calling a window minimised that was shown after being minimised, as i3 minimises nothing.
   - Over Wayland nothing tells of a minimise, so nothing was hidden.
-- **macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it)**, `CANEY_DESKTOP_LIFE_START=minimize` with a main window made in Dart: the 18 points it has on macOS held; it leaves out the maximised window there, and does not look whether the window can be seen through. With real input (`=keys`; the machine's own pointer and keyboard): the title bar's yellow button, Cmd+M
+- **macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it)**, `CANEY_DESKTOP_LIFE_START=minimize` with a main window made in Dart: the 18 points it had on macOS held; it leaves out the maximised window there, and did not yet look whether the window can be seen through. With real input (`=keys`; the machine's own pointer and keyboard): the title bar's yellow button, Cmd+M
   and Option+Cmd+M hid the window, each time it was tried; Cmd+H and Mission Control did not. F11 was pressed and nothing followed: whether it showed the desktop was not seen. The machine tells of a minimise up to 10 seconds after the window is in the
   Dock, and of a large window's up to 40, in a program of AppKit alone too: how long a window is seen in the Dock on a real Mac is not said by this. `orderOut` of a minimised window leaves it in the Dock, which is why it is brought out unseen first.
+- **macOS 15.7.7 (as above), what follows a hide or a show of a minimised window at once**, 2026-12-28, the same start of the life check, which now has these orders and reads the window's alpha, and `macos_native/Orders.swift` (`check_macos.sh`), which calls `CaneyMainWindow` with real windows.
+  - AppKit alone: a minimised window says `isMiniaturized` until `didDeminiaturize`, some 0.6 s after it was asked back. Asked twice (`deminiaturize` twice, or with `makeKeyAndOrderFront` or `orderFront`), it says once that the window is there and shows it once more some 2 s
+    later, undoing an `orderOut` done meanwhile; asked once, the window stays as it was left. So caney asks once.
+  - Hidden while minimised, then hidden again, or shown and hidden, or shown or raised from the Dock and hidden, all at once: the window stays away. Over the code before, it came back with `shown` false. What no Mac here does (AppKit done only after the 3 s patience, or never
+    saying) is seen with a window that stands in for it, **not on a Mac that is slow in itself**.
+  - The life check, 25 points: on Flutter 3.52.0-1.0.pre-438 all held; on 3.52.0-0.2.pre 24, `raised at once after the person's minimise` being left in the Dock, and all of its then 26 in the run before. Over the code before these mends 4 failed.
+  - **A hide, show or raise that comes while macOS is still putting the window into the Dock can leave it there.** This is as AppKit does: in a program of AppKit alone, one `makeKeyAndOrderFront` 1.3 s after `miniaturize` left the window minimised 3 times in 10, and `deminiaturize` with it 6 times in 10.
 - **Windows Server 2025, x86-64, a virtual machine**, a release build, `minimize.ps1` with real keys and the pointer: 19 cases held and none failed, as in `lib/src/windows/LIFE.md`. Every way that hides sends the window `SC_MINIMIZE`, Win+Down too; Win+D, Win+M, Win+Home, the app's own
   `minimize` and another program's `ShowWindow` send none. Raised by the tray's icon or a second start it was in front, by a notice it was on the screen and not in front. The script did not find the taskbar's button by its name: clicked by hand, it hid the window. A shake of another window
   did nothing there. `life.ps1` on the same machine: all seven starts passed. Not run: Windows 11, a second display, a lock while it is hidden.
@@ -348,6 +355,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   **Not seen: the icon's picture**, a place of 38 points that looked empty, where that machine draws nothing through Metal. Not tried: the Quit of the menu and of the Dock, the lines of the menu beside it, a light and a dark bar, a menu open
   while `update` comes, VoiceOver. Not run together with the main window as it is now, above.
   Later: with the menu open the app hears a second start within 0.03 seconds; when the menu was opened from the button's own click it heard nothing until the menu closed. Quit from the menu ended it.
+- **macOS 15.7.7** (as above), `macos_native/Orders.swift`, 2026-12-28, the real item in the menu bar, its button clicked by the check (`performClick`, **no pointer**): two clicks before the menu opens open it once; an answer that comes while it is open leaves no menu on the icon; an icon taken away before
+  its menu opens opens none, and one taken away with its menu open closes it. Over the code before, each of the four failed.
 
 ## One running app
 
@@ -411,6 +420,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   - Opened as the app starts, before the app's main window had come, it often lost the keyboard to that window and went, and `open` answered `behind`.
 - **macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it)**, opened by the key as above with Finder in front, 9 times: it is over the others, in the middle and a fifth down, has the keyboard, what is typed goes into it, and it is empty the next time. Escape closes it, and Finder is in front again; so does a second press.
   It goes on a click on the desktop, on the app's own window, and as Spotlight opens. Not tried: a program in full screen, a lock, a sleep, two displays, Stage Manager.
+- **macOS 15.7.7** (as above), `macos_native/Orders.swift`, 2026-12-28, Finder put in front: a quick window opened from another, as that one is closed giving the keyboard back, has the keyboard and keeps it, and closed in its turn Finder is in front again. Over the code before, the app stayed in front.
 
 ## The start at sign-in
 
@@ -553,3 +563,13 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 macOS 15.7.7 (x86_64, a virtual machine), `flutter test test/keep_awake_macos_test.dart`, 2026-12-27: while `KeepAwake` holds, `pmset -g assertions` lists `PreventUserIdleDisplaySleep` of the
 process with the reason, and after `release` it is gone. `pmset` prints a letter outside ASCII in the reason wrong. Not seen: a screen that would have gone dark.
+The same held on 2026-12-28 with Flutter 3.52.0-0.2.pre and 3.52.0-1.0.pre-438.
+
+## A newer Flutter on macOS
+
+macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it), 2026-12-28: Flutter 3.52.0-1.0.pre-438 (commit `1077695f12`, engine `2ebd4b405d`) beside the one in `tool/flutter.lock`, the same sources on both.
+
+- `flutter analyze` found nothing, and `flutter test` had 3208 passed and 27 skipped, on each.
+- The test app built. `check_macos.sh --shown --runs 2`, `--only fullscreen`, `--only places` and `--only clipboard`: none failed, on either; 128 native points, 19 of the places and 25 of the clipboard on both, and on the newer one 86 of the app in each run and 54 in full screen.
+- That Flutter says that a later one will require a Mac of Apple silicon to build apps.
+- Safari, with the page built on the newer one: `tool/browser_test/MEASURED.md`.
