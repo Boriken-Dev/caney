@@ -1,3 +1,3 @@
 import 'quick_show.dart';
 
-QuickShow createQuickShow() => const NoQuickShow();
+QuickShow createQuickShow(void Function() lost) => const NoQuickShow();

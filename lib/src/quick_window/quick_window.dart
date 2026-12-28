@@ -60,7 +60,7 @@ final class QuickWindow {
   static QuickWindow? _current;
   static Future<void>? _work;
 
-  static final QuickShow _system = createQuickShow();
+  static final QuickShow _system = createQuickShow(() => _current?._lost());
   static QuickShow get _show => quickShowForTesting ?? _system;
 
   // What the contents are built for; 0: nothing.
@@ -74,6 +74,7 @@ final class QuickWindow {
   // Whether it had the keyboard since it was opened: only then can it lose it.
   bool _had = false;
   bool _disposed = false;
+  late final _escape = _UnusedEscape(() => unawaited(close()));
 
   /// Whether it is on the screen.
   ValueListenable<bool> get isOpen => _open;
@@ -158,6 +159,11 @@ final class QuickWindow {
     if (had && _had) Timer.run(_judge);
   }
 
+  // The system says so itself, also of one that opened without the keyboard and was clicked since.
+  void _lost() {
+    if (_open.value) unawaited(_next(() => _closed(giveBack: false)));
+  }
+
   void _judge() {
     if (!_open.value) return;
     final active = _view?.isActive ?? false;
@@ -213,8 +219,23 @@ final class QuickWindow {
         final times => TickerMode(
           key: ValueKey(times),
           enabled: _open.value,
-          // Escape is heard with nothing in it that takes the keyboard.
-          child: FocusScope(autofocus: true, child: Builder(builder: builder)),
+          child: Actions(
+            dispatcher: _escape,
+            actions: {
+              // A field asks this where no page is between, and throws where nobody answers.
+              DismissIntent: CallbackAction<DismissIntent>(
+                onInvoke: (_) {
+                  unawaited(close());
+                  return null;
+                },
+              ),
+            },
+            // Escape is heard with nothing in it that takes the keyboard.
+            child: FocusScope(
+              autofocus: true,
+              child: Builder(builder: builder),
+            ),
+          ),
         ),
       },
     ),
@@ -245,4 +266,81 @@ final class QuickWindow {
     _current = null;
     _work = null;
   }
+}
+
+/// Hears of an Escape that a text field took and nothing came of. Below a `WidgetsApp` a field answers every `DismissIntent`, so the key counts as
+/// used; with no toolbar to hide it asks what is around it, which comes by here as well: suggestions, a menu, a dialog.
+final class _UnusedEscape extends ActionDispatcher {
+  _UnusedEscape(this.unused);
+
+  final VoidCallback unused;
+  EditableTextState? _asking;
+  bool _used = false;
+
+  T _watch<T>(
+    Action<Intent> action,
+    Intent intent,
+    BuildContext? context,
+    T Function() invoke,
+  ) {
+    if (intent is! DismissIntent) return invoke();
+    if (_asking case final field?) {
+      _used |= _closes(action, field);
+      return invoke();
+    }
+    final field = (context ?? primaryFocus?.context)
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (field == null ||
+        // An input method's, where the key comes here before it.
+        field.textEditingValue.isComposingRangeValid ||
+        // ignore: invalid_use_of_visible_for_testing_member, nothing else says whether the toolbar is there.
+        (field.selectionOverlay?.toolbarIsVisible ?? false)) {
+      return invoke();
+    }
+    _asking = field;
+    _used = false;
+    try {
+      return invoke();
+    } finally {
+      _asking = null;
+      if (!_used) unused();
+    }
+  }
+
+  // The suggestions of a field and a field's menu answer while they are closed too.
+  bool _closes(Action<Intent> action, EditableTextState field) =>
+      switch (action) {
+        DismissMenuAction(:final controller) => controller.isOpen,
+        DismissAction() => true,
+        _ =>
+          field.context
+                  .findAncestorWidgetOfExactType<OverlayPortal>()
+                  ?.controller
+                  .isShowing ??
+              true,
+      };
+
+  @override
+  Object? invokeAction(
+    covariant Action<Intent> action,
+    covariant Intent intent, [
+    BuildContext? context,
+  ]) => _watch(
+    action,
+    intent,
+    context,
+    () => super.invokeAction(action, intent, context),
+  );
+
+  @override
+  (bool, Object?) invokeActionIfEnabled(
+    covariant Action<Intent> action,
+    covariant Intent intent, [
+    BuildContext? context,
+  ]) => _watch(
+    action,
+    intent,
+    context,
+    () => super.invokeActionIfEnabled(action, intent, context),
+  );
 }

@@ -33,7 +33,7 @@ AnywhereKeys.follow(table, {'find': quick.toggle});
 ```
 
 - **It goes** on Escape, as it loses the keyboard (a click elsewhere, another window), as the session is locked or the computer sleeps, and by `close`. Escape is heard after the widgets inside: one that
-  handles it, such as an open menu, has it to itself. A file chooser or another window opened from it takes the keyboard, and it goes.
+  handles it, such as an open menu, a dialog or a text field's toolbar, has it to itself. A text field below a `MaterialApp` of the contents does not keep it; nor do its suggestions (`Autocomplete`) or its menu (`DropdownMenu`) while they are closed. Text that is only selectable keeps it (`SelectionArea`), and so do contents with an `ActionDispatcher` of their own. A file chooser or another window opened from it takes the keyboard, and it goes.
 - **Whoever had the keyboard has it again** after `close`, Escape and `toggle`, once `close` completes on Windows. After a click elsewhere it stays there.
 - **Built anew each time**: as it closes its contents leave the tree, so nothing that was typed stays, and the next opening shows nothing of the last. With `keeps: true` it comes back as it was, its
   animations at rest meanwhile.
@@ -58,7 +58,7 @@ AnywhereKeys.follow(table, {'find': quick.toggle});
 | Windows | Over the others, in neither the taskbar nor Alt+Tab, with round corners on Windows 11 |
 | Linux, X11 | Over the others and in no list, as far as the window manager follows the hints. Not tried under a window manager of X11 |
 | Linux, Wayland | **No program may choose where its window is, put it over the others, or leave it out of the lists.** It is a window without a border that nobody can resize, where the desktop puts it (most: the middle of the screen in use; sway lets it float), and it still goes as it loses the keyboard. It gets the keyboard by the token of the key, of a click in the tray or of a later start; opened from a timer it may be `behind` |
-| macOS | **Not tried: compiled, for arm64 and x86-64, and never run.** Meant to be over the others, a program in full screen too, and in no list, and to make the program before active again |
+| macOS | Over the others, and the program before is active again. Run on macOS 15.7. Meant to be over a program in full screen too, in no list, and to go at a lock or a sleep: not tried |
 
 ## Tests
 

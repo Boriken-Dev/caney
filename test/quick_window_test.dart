@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:caney/caney.dart';
+import 'package:caney/src/quick_window/macos_quick_show.dart';
 import 'package:caney/src/quick_window/quick_show.dart';
 import 'package:caney/src/quick_window/quick_window.dart'
     show quickShowForTesting;
@@ -13,6 +14,7 @@ import 'package:caney/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' as material;
 
 /// Says what is asked of the system. [keyboard] is whether a window that opens gets it.
 final class _Show implements QuickShow {
@@ -133,6 +135,187 @@ void main() {
     expect(quick.isOpen.value, isFalse);
     expect(find.text('taps 0'), findsNothing);
     expect(show.log, ['prepare', 'open 640.0x60.0 token', 'close true']);
+  });
+
+  testWidgets('a text field in an app of its own leaves Escape to it', (
+    tester,
+  ) async {
+    await start(tester);
+    late BuildContext field;
+    final quick = window(
+      child: material.MaterialApp(
+        home: material.Scaffold(
+          body: Builder(
+            builder: (context) {
+              field = context;
+              return const material.TextField(autofocus: true);
+            },
+          ),
+        ),
+      ),
+    );
+    await done(tester, quick.open());
+    await tester.pumpAndSettle();
+    unawaited(
+      material.showDialog<void>(
+        context: field,
+        builder: (_) => const material.AlertDialog(content: Text('Sure?')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Sure?'), findsNothing);
+    expect(quick.isOpen.value, isTrue);
+    // The menu of the field, and then the window.
+    await tester.enterText(find.byType(EditableText), 'word');
+    final text = tester.state<EditableTextState>(find.byType(EditableText));
+    text.renderEditable.selectWordsInRange(
+      from: Offset.zero,
+      cause: SelectionChangedCause.longPress,
+    );
+    expect(text.showToolbar(), isTrue);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(text.selectionOverlay?.toolbarIsVisible, isNot(true));
+    expect(quick.isOpen.value, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(quick.isOpen.value, isFalse);
+    expect(show.log.last, 'close true');
+  });
+
+  Future<void> escape(WidgetTester tester) async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  }
+
+  Widget page(Widget child) => material.MaterialApp(
+    home: material.Scaffold(body: Center(child: child)),
+  );
+
+  testWidgets('Escape closes suggestions first, and then it', (tester) async {
+    await start(tester);
+    final quick = window(
+      child: page(
+        material.Autocomplete<String>(
+          optionsBuilder: (value) =>
+              value.text.isEmpty ? const [] : const ['one', 'two'],
+          fieldViewBuilder: (_, text, focus, _) => material.TextField(
+            controller: text,
+            focusNode: focus,
+            autofocus: true,
+          ),
+        ),
+      ),
+    );
+    await done(tester, quick.open());
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'o');
+    await tester.pumpAndSettle();
+    expect(find.text('two'), findsOneWidget);
+    await escape(tester);
+    expect(find.text('two'), findsNothing);
+    expect(quick.isOpen.value, isTrue);
+    await escape(tester);
+    expect(quick.isOpen.value, isFalse);
+  });
+
+  testWidgets('Escape closes the menu of a field first, and then it', (
+    tester,
+  ) async {
+    await start(tester);
+    final quick = window(
+      child: page(
+        const material.DropdownMenu<int>(
+          requestFocusOnTap: true,
+          dropdownMenuEntries: [
+            material.DropdownMenuEntry(value: 1, label: 'one'),
+          ],
+        ),
+      ),
+    );
+    await done(tester, quick.open());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(EditableText));
+    await tester.pumpAndSettle();
+    final menu = tester
+        .widget<material.MenuAnchor>(find.byType(material.MenuAnchor))
+        .controller!;
+    expect(menu.isOpen, isTrue);
+    await escape(tester);
+    expect([menu.isOpen, quick.isOpen.value], [false, true]);
+    await escape(tester);
+    expect(quick.isOpen.value, isFalse);
+  });
+
+  testWidgets('Escape is an input method\'s while it composes', (tester) async {
+    await start(tester);
+    final quick = window(
+      child: page(const material.TextField(autofocus: true)),
+    );
+    await done(tester, quick.open());
+    await tester.pumpAndSettle();
+    final field = tester.state<EditableTextState>(find.byType(EditableText));
+    const text = 'ni', all = TextRange(start: 0, end: 2);
+    field.updateEditingValue(
+      const TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: 2),
+        composing: all,
+      ),
+    );
+    await escape(tester);
+    expect(quick.isOpen.value, isTrue);
+    field.updateEditingValue(
+      const TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: 2),
+      ),
+    );
+    await escape(tester);
+    expect(quick.isOpen.value, isFalse);
+  });
+
+  testWidgets('a field in an app with no page leaves Escape to it', (
+    tester,
+  ) async {
+    await start(tester);
+    final text = TextEditingController(), focus = FocusNode();
+    addTearDown(text.dispose);
+    addTearDown(focus.dispose);
+    const black = Color(0xFF000000);
+    final quick = window(
+      child: WidgetsApp(
+        color: black,
+        builder: (_, _) => Overlay.wrap(
+          child: EditableText(
+            controller: text,
+            focusNode: focus,
+            autofocus: true,
+            style: const TextStyle(color: black),
+            cursorColor: black,
+            backgroundCursorColor: black,
+          ),
+        ),
+      ),
+    );
+    await done(tester, quick.open());
+    await tester.pumpAndSettle();
+    await escape(tester);
+    expect(quick.isOpen.value, isFalse);
+  });
+
+  testWidgets('macOS says that it lost the keyboard', (tester) async {
+    var lost = 0;
+    MacQuickShow(() => lost++);
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'caney/quick',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('lost')),
+      (_) {},
+    );
+    expect(lost, 1);
   });
 
   testWidgets('nothing of what was done in it stays, unless it is kept', (

@@ -10,7 +10,23 @@ public final class CaneyQuickWindow {
   // The program that was in front as it opened.
   private var before: NSRunningApplication?
 
-  public init() {}
+  // The one that is open.
+  private weak var opened: NSWindow?
+  private let lost: () -> Void
+  private var watch: NSObjectProtocol?
+
+  /// [lost] is called as the one that is open loses the keyboard: Flutter tells its app nothing of that.
+  public init(lost: @escaping () -> Void) {
+    self.lost = lost
+    watch = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: nil) { [weak self] news in
+      guard let self = self, let window = self.opened, news.object as? NSWindow === window else { return }
+      self.lost()
+    }
+  }
+
+  deinit {
+    if let watch = watch { NotificationCenter.default.removeObserver(watch) }
+  }
 
   public func prepare(_ window: NSWindow) {
     // Still one with a title: AppKit gives the keyboard to no other. Nothing of it is drawn.
@@ -39,6 +55,7 @@ public final class CaneyQuickWindow {
     let pointer = NSEvent.mouseLocation
     let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main
     place(window, size: size, on: screen)
+    opened = window
     first.raise(window, done: done)
   }
 
@@ -61,6 +78,7 @@ public final class CaneyQuickWindow {
   public func close(_ window: NSWindow, giveBack: Bool) {
     let before = self.before
     self.before = nil
+    if opened === window { opened = nil }
     first.hide(window)
     if giveBack, let before = before, !before.isTerminated { before.activate(options: []) }
   }
