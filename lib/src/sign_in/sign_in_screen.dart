@@ -182,8 +182,18 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  /// Enter in a field: sends, or goes to the first of the app's fields that is still wanted.
-  void _enter() {
+  /// Enter sends or goes to a missing field. From an app field, check the method's own fields first.
+  void _enter({bool fromExtra = false}) {
+    if (fromExtra) {
+      if (_needsAccount && _accountName.isEmpty) {
+        _accountFocus.requestFocus();
+        return;
+      }
+      if (_asksSecret(_method.kind) && _secret.text.isEmpty) {
+        _secretFocus.requestFocus();
+        return;
+      }
+    }
     if (_wanted case final field?) {
       _extra[field.id]!.focus.requestFocus();
       return;
@@ -253,6 +263,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   void _clearSecret() {
+    _reveal = false;
     final old = _secret;
     old.removeListener(_typed);
     old.clear();
@@ -277,11 +288,6 @@ class _SignInScreenState extends State<SignInScreen> {
   void _select(int index) {
     if (index == _index || _busy) return;
     setState(() {
-      // A key that was revealed, or a password revealed before a key is asked, is hidden again.
-      if (_method.kind == SignInMethodKind.accessKey ||
-          _methods[index].kind == SignInMethodKind.accessKey) {
-        _reveal = false;
-      }
       _index = index;
       _clearSecret();
       if (_waitLeft == 0) _message = null;
@@ -794,7 +800,7 @@ class _SignInScreenState extends State<SignInScreen> {
       enableSuggestions: false,
       textInputAction: TextInputAction.done,
       onChanged: field.onChanged,
-      onSubmitted: (_) => _enter(),
+      onSubmitted: (_) => _enter(fromExtra: true),
       decoration: InputDecoration(
         labelText: field.label,
         border: const OutlineInputBorder(),

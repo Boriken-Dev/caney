@@ -62,14 +62,16 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   account), and no method asked a name without a proof.
 - **The app's fields** (`fields`) are asked on the first step, below the method's own, in order. `value` is what the field holds at first, and a later `value`
   takes its place while the person has not typed. `onChanged` is told what was typed: the app keeps it and reads it in the callback. One that is not
-  `optional` keeps the button off while it is empty, and Enter in a field goes to it. `autofillHints` is what a password manager is told: none, and it is
+  `optional` keeps the button off while it is empty, and Enter in a field goes to it. Enter in an app field goes to an empty account or secret field first.
+  `autofillHints` is what a password manager is told: none, and it is
   told nothing (a device's name). What was typed stays when a secret is cleared.
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
-  `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
+  `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code, recovery code and name alone. The password field has a
   show/hide button (`strings.showPassword`, `hidePassword` as tooltip and semantics label).
-- A revealed password and a code are copied and cut as secrets, private and cleared after 30 seconds, and not at all on a phone: a `SecretField`
-  (`lib/src/files/SECRETS.md`, "A field"). What the screen clears from that field (a refusal, another method, starting again) Ctrl+Z does not bring back.
+- A revealed key or password and a code are copied and cut as secrets, private and cleared after 30 seconds, and not at all on a phone: a `SecretField`
+  (`lib/src/files/SECRETS.md`, "A field"). When the screen clears a secret (a refusal, another method, another step, starting again), it resets the reveal.
+  Ctrl+Z does not bring back the cleared secret.
 - The submit button is off while a field the current method needs is empty (the account where asked, the password or code); it follows
   the controllers, so typing and a password manager's fill both enable it. Nothing says "enter it": the empty case cannot be pressed.
 - **In a browser, a password manager fills both fields only on a Flutter with flutter/flutter#190126** (open; an app builds with it from a fork).
