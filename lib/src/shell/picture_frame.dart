@@ -362,6 +362,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     if (old.mayHide != widget.mayHide) {
       old.mayHide?.removeListener(_may);
       widget.mayHide?.addListener(_may);
+      if (widget.mayHide?.value == false) _later(_showIfThere);
     }
     if ((old.picture == null) != (widget.picture == null)) {
       if (widget.picture != null) {
@@ -973,7 +974,9 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
           },
           child: panel,
         );
-        if (sheet) panel = _Drag(onClose: _layers.close, child: panel);
+        if (sheet) {
+          panel = _Drag(shown: shown, onClose: _layers.close, child: panel);
+        }
         panel = ExcludeFocus(
           excluding: !list.takesKeys,
           child: FocusScope(node: _lists, child: panel),
@@ -1231,8 +1234,13 @@ class _Pulled extends StatelessWidget {
 
 /// Follows a finger that pulls [child] down, and closes it once pulled far or fast.
 class _Drag extends StatefulWidget {
-  const _Drag({required this.onClose, required this.child});
+  const _Drag({
+    required this.shown,
+    required this.onClose,
+    required this.child,
+  });
 
+  final bool shown;
   final VoidCallback onClose;
   final Widget child;
 
@@ -1242,6 +1250,13 @@ class _Drag extends StatefulWidget {
 
 class _DragState extends State<_Drag> {
   var _pulled = 0.0;
+
+  @override
+  void didUpdateWidget(_Drag old) {
+    super.didUpdateWidget(old);
+    // Opened again as it went: it comes back to its place.
+    if (widget.shown && !old.shown) _pulled = 0;
+  }
 
   @override
   Widget build(BuildContext context) => GestureDetector(

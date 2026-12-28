@@ -67,7 +67,7 @@ class _App {
   PictureStart? start;
   Duration hideAfter;
 
-  final mayHide = ValueNotifier(true);
+  var mayHide = ValueNotifier(true);
   final _changed = ValueNotifier(0);
 
   /// Has the frame built again with what is here now.
@@ -2101,6 +2101,63 @@ void main() {
       );
       expect(_layers.covered.value, covered);
     }
+  });
+
+  testWidgets('a sheet opened again as it goes is where it was', (
+    tester,
+  ) async {
+    await _show(tester, _App(lists: _channels()), size: const Size(400, 800));
+    await _open(tester);
+    final at = tester.getTopLeft(find.text('Channel 0'));
+    await tester.drag(find.text('Channel 0'), const Offset(0, 120));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(_layers.openList, isNull);
+    await _open(tester);
+    expect(tester.getTopLeft(find.text('Channel 0')), at);
+  });
+
+  testWidgets('another mayHide is heard, and the one before no more', (
+    tester,
+  ) async {
+    final app = _App();
+    final first = app.mayHide;
+    await _show(tester, app);
+    await _wait(tester, 5);
+    expect(_controls(), isFalse);
+    app.mayHide = ValueNotifier(false);
+    app.change();
+    await _wait(tester);
+    expect(_controls(), isTrue, reason: 'as it turns false');
+    app.mayHide.value = true;
+    await _wait(tester);
+    await _wait(tester, 5);
+    expect(_controls(), isFalse);
+    first.value = false;
+    await _wait(tester);
+    expect(_controls(), isFalse, reason: 'nobody hears it');
+  });
+
+  testWidgets('other layers are the frame\'s, and the ones before no more', (
+    tester,
+  ) async {
+    final app = _App(lists: _channels());
+    await _show(tester, app);
+    final before = _layers;
+    _App.layers = PictureLayers();
+    addTearDown(_App.layers.dispose);
+    app.change();
+    await _wait(tester);
+    _layers.hideControls();
+    await _wait(tester);
+    expect(_controls(), isFalse);
+    before.open('channels');
+    await _wait(tester);
+    expect(find.text('Channel 0'), findsNothing);
+    await _open(tester);
+    expect(find.text('Channel 0'), findsOneWidget);
+    expect(before.back(), isTrue, reason: 'its own list, and no frame\'s');
+    await _wait(tester);
+    expect(_layers.openList, 'channels');
   });
 
   testWidgets('a list at the top or the bottom is counted in covered', (
