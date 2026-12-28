@@ -238,3 +238,6 @@ addTearDown(awake.dispose);
 awake.held;                                       // the reason of each hold that is on, oldest first
 awake.keeps = false;                              // the system lets go of all and takes none: active is false; true takes again
 ```
+
+  A hold of `TestKeepAwake` is `active` at once. A browser and Android say false first and true once the system has taken it: to try that, set
+  `keeps = false` before the app holds and `true` later.

@@ -38,7 +38,7 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
 - `theme` gives a whole `ThemeData`: a `ColorScheme` from the tokens and the themes of fields, buttons, segmented buttons, tabs,
   menus, dialogs, sheets, drawers, cards, list tiles, switches, checkboxes, radios, chips, tooltips, progress, sliders, selection,
   scrollbars, app bars, dividers, date and time pickers, snack bars and data tables. A button with the keyboard focus has a ring
-  in `focus`. Its extensions: `LookTokens`, `ShellLook`, `TerminalLook`, then the side's own (one of the same type takes caney's
+  in `focus`, while the focus is marked ([../shell/AGENTS.md](../shell/AGENTS.md), `ring`). Its extensions: `LookTokens`, `ShellLook`, `TerminalLook`, then the side's own (one of the same type takes caney's
   place).
 - **An app with component themes of its own** gives `componentThemes: false`: the theme has the `ColorScheme`, the text theme,
   the density, the extensions and what `refine` adds (where the app puts its own themes), and none of the list above, so Flutter's

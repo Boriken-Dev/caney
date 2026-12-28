@@ -63,8 +63,12 @@ class ShellReachScope extends StatelessWidget { const ShellReachScope({required 
 - **With `Steering.arrows`, read [ARROWS.md](ARROWS.md)**: what the arrows and OK do in a field, the frame, rows, sliders, plots and long text, and the known limits.
 - `margin` is added to `MediaQuery.padding` and `viewPadding`: what respects the safe area keeps clear of the edges a television may cut off, and grounds and pictures still reach them.
   `text` multiplies the size the person chose in the system.
-- `ring` is the width of the ring around what has the focus, in every piece. A ring, or the fill of a `SegmentedChoice`'s option, is drawn while Flutter's `FocusManager.highlightMode`
-  says keys are in use: after a key, or from the start on a computer with a mouse, and not after a touch. With `Steering.arrows` the first key of a remote counts, whatever it comes from.
+- `ring` is the width of the ring around what has the focus, in every piece.
+- **When the focus is marked** (by that ring, by the fill of a `SegmentedChoice`'s option, and by the focus ring of an `AppLook`'s theme): while Flutter's `FocusManager.highlightMode` says keys
+  are in use (after a key, or from the start on a computer with a mouse, and not after a touch), and not a focus that a press or a hover brought. Tab, an arrow, Home, End, Page Up and Down, OK,
+  Enter, Space, Escape and the menu key mark the focus that is there, and so does a letter that moves to a row of an `ItemTree`. A modifier alone and the pointer mark nothing. With
+  `Steering.arrows` the first key of a remote counts, whatever it comes from, and only marks ([ARROWS.md](ARROWS.md)); a keyboard with a pointer acts at once.
+- In an app's widget test on Android, where Flutter starts as for touch, send a key before expecting a ring.
 
 ## Shell
 

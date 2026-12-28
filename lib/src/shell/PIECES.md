@@ -2,7 +2,7 @@
 
 The look, the words, the sections, the layout and the frame are in `AGENTS.md` beside this file.
 
-Every control of these pieces shows the focus while keys are in use, with a pointer too: a ring in `LookTokens.focus`, `ShellReach.ring` wide, or a fill ("A screen across the room" there). A button
+Every control of these pieces shows the focus while it is marked (`AGENTS.md`, `ring`), with a pointer too: a ring in `LookTokens.focus`, `ShellReach.ring` wide, or a fill ("A screen across the room" there). A button
 whose theme already draws another side when focused keeps that one.
 
 ### Tabs, tool buttons and their menus

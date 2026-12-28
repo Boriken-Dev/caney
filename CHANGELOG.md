@@ -67,7 +67,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `CommandPalette`: a remote's OK runs what is chosen.
 - With `Steering.arrows` Flutter's buttons and `Switch` have the ring too, an option of a `SegmentedChoice` is filled, and up and down pass by no `SettingsRow` whose control lies aside.
 - The focus is seen wherever keys are in use, with a pointer too: a `SegmentedChoice` fills the option that has it, and a switch row, a table's checkboxes and sort headings, the buttons of `ShortcutSettings`,
-  notices, `SecretText`, `CommandLine` (its button and its text) and the sign-in screen, its method tabs too, have a ring. With `Steering.arrows` on a touched screen nothing is marked before a remote's first key, and nothing after the next touch.
+  notices, `SecretText`, `CommandLine` (its button and its text) and the sign-in screen, its method tabs too, have a ring. So have the entries of caney's menus, and, where a `SegmentedChoice` or
+  the looks of `AppearanceSettings` are too narrow to lie beside each other, the button and the entries of their menu. The sign-in screen's method picker, which stands for its tabs where they
+  do not fit, keeps Flutter's own highlight.
+- One rule says in every piece when the focus is marked: not after a touch, not a focus that a press or a hover brought until a key moves or finds it, and never by a modifier alone. The
+  focus rings of an `AppLook`'s theme follow it, so a theme's `side` resolved as focused is null while no key is in use. An app's widget test on Android sends a key before it expects a ring.
+- With `Steering.arrows` a first OK or arrow to a focus nobody sees only marks it: it presses nothing and moves nothing.
+- caney's menus have the colour and edge of its dialogs (`LookTokens.raised` and `border`), with or without component themes, whatever the app's `menuTheme` says of those two.
 - With `Steering.arrows` the arrows leave a part of `ShellFrame` and of `ListDetail` at its edge, and come back to where it was left; the first one comes to the section's chosen row. Dividers take no focus.
 - A `ListDetail` whose detail closes beside the list gives the focus to the list, and a table or a tree keeps it when the row whose control was pressed is removed.
 - With `Steering.arrows` text with nothing in it to press is scrolled by the arrows. Up and down go past a `Slider` and a `RangeSlider`, and every arrow past a radio of a `RadioGroup`, changing nothing.
