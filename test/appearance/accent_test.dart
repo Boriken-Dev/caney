@@ -32,6 +32,15 @@ Appearance _appearance(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('a named accent is opaque on both sides before contrast correction', () {
+    final look = BasicLooks.neutral.branded(
+      _brand,
+      accent: const LookAccent(Color(0x002353BE), dark: Color(0x448AB4FF)),
+    );
+    expect(_accent(look), const Color(0xFF2353BE));
+    expect(_accent(look, Brightness.dark), const Color(0xFF8AB4FF));
+  });
+
   test('branded takes an accent in place of the brand\'s, moved until it '
       'reads', () {
     final look = BasicLooks.neutral.branded(

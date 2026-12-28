@@ -138,7 +138,7 @@ extension BrandWidgets on AppBrand { SignInBrand signIn(); }   // mark: an Image
   in lightness first and then in hue.
 - `terminal` and `contrast` keep their own (`brandable: false`), as does a look with nothing to change (the same object).
 - **On some looks only, or one for each**: the app says it where the look is branded, not in the `AppBrand`. `accent` is drawn
-  in place of the brand's, moved until it reads as the brand's is, and on a look that is not `brandable` too;
+  in place of the brand's, opaque and moved until it reads as the brand's is, and on a look that is not `brandable` too;
   `LookAccent.own()` leaves the look as it is. `Appearance(accentFor:)` is asked once of each look, those that come later too:
   null is the brand's accent. It needs no `brand`: without one, the looks it answers null for stay as they are.
 
@@ -218,7 +218,8 @@ class Appearance extends ChangeNotifier {
   },
   ```
 
-  The one before is what was in `choice`, one set from outside included.
+  The one before is what was in `choice`, one set from outside included. If a listener or callback chooses again, both
+  callbacks finish hearing about the earlier choice before they hear about the later one.
 - **The defaults** are the first of `looks`, `defaultMode` and the system's language: what there is before anybody is signed
   in, with nothing stored and no `onChanged`. A person who chooses System has `system` stored, whatever `defaultMode` is.
   A press on the segment that is marked stores nothing: **an app that changes its `defaultMode` later writes `system`
@@ -387,8 +388,8 @@ organisation's, else the chosen one, else the first: not one `shownLook` shows f
   where the page loads no `caney_mode.js` or there is no look. A look the list does not have (one a server sends) is drawn
   in the first one's ground, as is the first visit. `dart run caney:web` does not write it: the looks are Dart.
 
-[../../../tool/web/AGENTS.md](../../../tool/web/AGENTS.md). An `Appearance` alone writes nothing, nor does a builder inside
-another, as around a preview.
+An `Appearance` alone writes nothing, nor does a builder inside another, as around a preview. See [the web page's
+settings](../../../tool/web/AGENTS.md).
 
 ## Moving from a theme setting of the app's own
 

@@ -180,7 +180,10 @@ class AppLook {
   AppLook branded(AppBrand brand, {LookAccent? accent}) {
     Color? colour(int? value) => value == null ? null : Color(value);
     final (onLight, onDark) = accent != null
-        ? (accent.light, accent.dark)
+        ? (
+            accent.light?.withValues(alpha: 1),
+            accent.dark?.withValues(alpha: 1),
+          )
         : brandable
         ? (colour(brand.accent), colour(brand.accentOnDark))
         : (null, null);

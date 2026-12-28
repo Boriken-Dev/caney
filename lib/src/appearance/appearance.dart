@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:caney_core/caney_core.dart'
     show AppBrand, WordPack, languageFallbacks, languageTag;
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +49,7 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
   final bool fade;
 
   AppearanceChoice _choice;
+  final _pendingChoices = Queue<(AppearanceChoice, AppearanceChoice)>();
   String? _lockedLook;
   ThemeMode? _lockedMode;
   String? _lockedLanguage;
@@ -105,9 +108,21 @@ class Appearance extends ChangeNotifier with WidgetsBindingObserver {
     );
     final before = _choice;
     if (next == before) return;
-    choice = next;
-    onChanged?.call(next);
-    onChangedFrom?.call(next, before);
+    final first = _pendingChoices.isEmpty;
+    _pendingChoices.addLast((next, before));
+    try {
+      choice = next;
+      if (!first) return;
+      // A listener can choose again before the first choice reaches the store.
+      while (_pendingChoices.isNotEmpty) {
+        final (choice, before) = _pendingChoices.first;
+        onChanged?.call(choice);
+        onChangedFrom?.call(choice, before);
+        _pendingChoices.removeFirst();
+      }
+    } finally {
+      if (first) _pendingChoices.clear();
+    }
   }
 
   /// The id of the look the organisation set, which the person sees and cannot change; null for none.

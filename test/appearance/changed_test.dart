@@ -8,6 +8,38 @@ typedef _Told = (AppearanceChoice choice, AppearanceChoice before);
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  for (final fromListener in [true, false]) {
+    test(
+      'a nested choice reaches both stores in order (listener: $fromListener)',
+      () {
+        final events = <Object>[];
+        const first = AppearanceChoice();
+        const second = AppearanceChoice(look: 'paper');
+        const third = AppearanceChoice(look: 'paper', mode: 'dark');
+        late final Appearance it;
+        it = Appearance(
+          looks: BasicLooks.all,
+          onChanged: (choice) {
+            events.add(choice);
+            if (!fromListener && choice == second) {
+              it.choose(mode: ThemeMode.dark);
+            }
+          },
+          onChangedFrom: (choice, before) => events.add((choice, before)),
+        );
+        addTearDown(it.dispose);
+        if (fromListener) {
+          it.addListener(() {
+            if (it.choice == second) it.choose(mode: ThemeMode.dark);
+          });
+        }
+        it.choose(look: 'paper');
+        expect(it.choice, third);
+        expect(events, [second, (second, first), third, (third, second)]);
+      },
+    );
+  }
+
   Appearance appearance(
     List<_Told> told, {
     List<AppearanceChoice>? plain,
