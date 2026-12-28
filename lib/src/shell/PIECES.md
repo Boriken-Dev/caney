@@ -269,7 +269,8 @@ class CommandPalette extends StatefulWidget {
 Future<void> showCommandPalette(BuildContext context, {List<CommandItem>? items, CommandSource? source, Listenable? refresh, int limit = 100});
 
 SingleActivator chord(LogicalKeyboardKey key, {bool shift = false, bool alt = false});   // Cmd on macOS, Ctrl elsewhere
-class ShortcutSpec { const ShortcutSpec({required String id, required String what, required String keys, bool reserved = false});
+class ShortcutSpec { const ShortcutSpec({required String id, required String what, String? keys,
+                        Set<LogicalKeyboardKey> also = const {}, bool repeats = true, bool reserved = false});
                      const ShortcutSpec.note({required String id, required String what, required String shown});
                      const ShortcutSpec.anywhere({required String id, required String what, String? keys}); }   // in every program: anywhere_keys/AGENTS.md
 class ShortcutTable {
@@ -278,6 +279,7 @@ class ShortcutTable {
   SingleActivator? activator(String id);  String? keys(String id);  List<({String keys, String what})> get help;
   Map<ShortcutActivator, VoidCallback> bindings(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
   BoundShortcuts bind(Map<String, VoidCallback> actions, {bool Function(BuildContext focused)? leaveTo});
+  FocusOnKeyEventCallback handler(Map<String, bool Function()> actions, {bool Function(BuildContext focused)? leaveTo});
   Map<String, String> get overrides;                                    // the person's own, without those rejected: what the app keeps
   static const none = 'none';                                           // the override that leaves a shortcut without keys
   ShortcutSpec? takenBy(String keys, {String? except});   static String? chordOf(KeyEvent event);   // the chord a key-down says
@@ -309,11 +311,21 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
 - `ShortcutSettings` gives `onChanged` all the person's keys; keep them and give a new table with them. Keys another shortcut has are refused and it says which; Escape or leaving changes nothing. Keys the
   system or the browser keeps (Ctrl+W, Alt+F4) never reach the app, so they cannot be pressed there; say so where that matters. A `ShortcutSpec.anywhere` may have no keys: "None", until the person
   presses some; one with standard keys has a button that takes them away. What the system says of them stands under it.
-- `bindings` is for a `CallbackShortcuts`: only the specs that have an action. Two specs with the same keys are bound once, to the later. A shortcut with no Ctrl, Cmd or Alt
-  (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire while a text field has the focus, so typing and editing are not taken; chords, `Esc` and function keys fire there. A chord with Ctrl and Alt does not
+- `also` adds logical keys pressed alone, without Ctrl, Cmd, Alt or Shift. These keys stay fixed when `keys` is changed or removed. `keys(id)` and `activator(id)` describe the editable chord only.
+  Leave `keys` out for a remote-only shortcut. It is left out of help and settings, and overrides for it are rejected. The set can be built at run time and can be empty on systems with no such keys.
+  If two specs claim one of these keys, including through an unmodified default chord, the table asserts. An override that takes another spec's `also` is rejected, `takenBy` answers for these keys
+  too, and settings names their owner (`ShellWords.shortcutKept`). A `Set` of keys cannot be a constant, so a spec with `also` is not `const`, nor is a list with one.
+- `bindings` is for a `CallbackShortcuts` and uses only specs with an action. If two specs have the same editable chord, the later action takes it. By default a held key repeats. With `repeats: false`
+  the press acts once, and until the key comes up its repeats reach nothing: not another shortcut that the key is with the modifiers held by then, and not what the action gave the focus to (the
+  button of a dialog it opened). This holds for `also` too.
+- A key without Ctrl, Cmd or Alt is left to a focused text field if its logical key types, edits, moves the caret, or belongs to an input method. That includes letters, punctuation, arrows, Tab,
+  Enter, Page Up, End and a remote's OK. Chords, `Esc`, function keys, and non-editing keys such as Channel Up and Guide can fire in a field. The rule uses the logical key, not whether this event
+  carries a character. A chord with Ctrl and Alt does not
   fire for a character typed with AltGr, which Windows reports as those two. `leaveTo` is told the
   context of the widget that has the focus; when it answers true, no shortcut of the table fires and the key goes on to that widget (a terminal that takes `Ctrl+K`),
   but one marked `reserved`, which fires all the same.
+- `handler` goes in `Focus.onKeyEvent` and uses the same rules. A true result handles the press, and a false result leaves it to the next focus handler without running another action in the table.
+  Key-up is ignored. For a shortcut without repeats, the repeats reach nothing only where its press was accepted. See [the television example](ARROWS.md#channel-keys-and-a-notice-over-the-picture).
 - **A widget that takes every key** (a view of another computer) keeps the shell's shortcuts above it from firing, since a key it handles goes no further. `bind` gives the same
   bindings as an object to ask: in its key handler the widget answers `ignored` when `specOf(event)` is not null, and takes the key otherwise.
 
@@ -329,7 +341,7 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
 
   **Answer `ignored` and run nothing**: the `CallbackShortcuts` above hears the key next and runs the shortcut. A handler that calls the spec's action as well runs it twice.
 
-  `specOf` decides at the key-down by the rules of `bindings`, and gives the same answer for that key's repeats and its key-up, whatever the modifiers did since: with Ctrl let go
+  `specOf` decides at the key-down by the rules of `bindings`, and gives the same answer for that key's repeats (a shortcut without repeats has none: they reach no widget) and its key-up, whatever the modifiers did since: with Ctrl let go
   before F11, the widget does not see an F11 come up that it never saw go down. Every key event has to be asked about. Only a chord's last key is kept: its modifiers went to the
   widget as they were pressed, and their key-ups follow, so the other side sees `Ctrl+Shift` go down and up with nothing between. What else such a widget does is its own: send
   with a key-up what its key-down sent (the character has changed when Shift is up first), let everything go when the focus or the window's focus leaves (Flutter's focus stays
@@ -358,11 +370,15 @@ class ShellNotices extends ChangeNotifier {
   static ShellNotices of(BuildContext context);   static ShellNotices? maybeOf(BuildContext context);   // the queue of the context's window
   Duration? durationOf(ShellNotice notice);
   static const Duration stays;                                // a duration: until it is dismissed
-  void show(String text, {NoticeKind kind = NoticeKind.info, NoticeAction? action, Duration? duration});   void dismiss();
+  void show(String text, {NoticeKind kind = NoticeKind.info, NoticeAction? action, Duration? duration, bool replace = false});
+  void dismiss();
   ShellNotice? get current;  int get waiting;  bool held;   // set by NoticeView
 }
 class ShellNoticesScope extends InheritedWidget { const ShellNoticesScope({required ShellNotices notices, required Widget child}); }
-class NoticeView extends StatefulWidget { const NoticeView({required ShellNotices notices}); }
+class NoticeView extends StatefulWidget {
+  const NoticeView({required ShellNotices notices});
+  const NoticeView.plain({required ShellNotices notices, TextStyle? style});
+}
 ```
 
 - One queue, one notice at a time, in order. A notice stays as long as `durations` gives its kind, and at least `actionDuration` with an action; a kind given null,
@@ -372,6 +388,11 @@ class NoticeView extends StatefulWidget { const NoticeView({required ShellNotice
   button dismisses. `NoticeView` draws the current notice as a card at most 480 wide on `LookTokens.raised`, its icon in the kind's colour (`accent`, `success`, `warning`, `danger`); the text is a live
   region whose label is `ShellWords.noticeKind(kind)` and the text. The action is on the line of the text where the text is as well beside it, and under it otherwise; a screen reader
   and Tab find the text, how many wait, the action and the close button in this order in both. The frame places it; it draws nothing when there is no notice.
+- `show(replace: true)` replaces the current notice immediately and leaves the waiting queue in order. It starts the new notice's full time even when the words match. A held card stays held,
+  with the full time starting on release. A screen reader's live region updates when its announcement changes and stays the same for identical words and kind.
+- `NoticeView.plain` draws just the current notice's text in the supplied `style` over the inherited text style. Place it over a picture or wherever the app wants it. It takes no presses or focus,
+  never holds the timer and still exposes a live region with the notice's kind and text. An action notice is hidden in this view and stays current for its usual duration or until dismissed.
+  Nothing here closes one: a notice that stays (an error, by default) stays until `dismiss()` or a `replace`, so give it a `duration` where it is to leave by itself. Use a separate queue when the frame already has its own view. See [the television example](ARROWS.md#channel-keys-and-a-notice-over-the-picture).
 - A window shows its own notices: `ShellNotices.of(context)` finds the queue of the `ShellNoticesScope` above, which the frame gives its window and each window a
   panel goes out to, each with its `NoticeView`, so a notice is shown and read out once, where the person is. Two `NoticeView`s over one queue at the end of a
   frame are an assertion. A panel's window keeps the frame's `durations` and `actionDuration`.

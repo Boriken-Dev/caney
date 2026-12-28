@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ShortcutSpec.also` adds fixed unmodified keys alongside the editable chord, or on their own. `ShortcutSpec.repeats` can make a held key act once. `ShortcutTable.handler` takes boolean
+  actions for `Focus.onKeyEvent` so that a shortcut can leave a key to the next focus handler. `ShortcutSettings` names the owner of a fixed key when an edit conflicts, with the new word
+  `ShellWords.shortcutKept`.
+- `ShellNotices.show(replace: true)` replaces the current notice and starts its timer again while the queue waits. `NoticeView.plain` shows live-region text in the app's style over a picture,
+  with no controls or focus. See the television example in `lib/src/shell/ARROWS.md` and in the gallery.
 - `Steering.automatic`, for where an app cannot know what steers it: the pointer's until an arrow, a remote's OK or a pad's button, then as `Steering.arrows` until a mouse moves or a touch.
   `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.
 - Sign-in by a key alone (`SignInMethodKind.accessKey`: an access key, a token, hidden as a password is) and by a name alone (`SignInMethodKind.account`), in

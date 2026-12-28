@@ -44,6 +44,62 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
   A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed. In a browser the page's own field has the focus as soon as the app's has
   it, and whether a keyboard comes is the browser's.
 
+## Channel keys and a notice over the picture
+
+Keep the table and notice queue in the screen's state and dispose of the queue with the screen. Put the `Focus` inside the reach scope and around the picture and its controls; where a control
+under it takes the focus, give it `canRequestFocus: false` and `skipTraversal: true` instead of `autofocus`. The action
+returns false at the last channel so the key can go on. The television or browser must deliver the key to Flutter. Page Up gives a keyboard the same action.
+
+```dart
+final notices = ShellNotices();
+final shortcuts = ShortcutTable([
+  ShortcutSpec(
+    id: 'next',
+    what: 'Next channel',
+    keys: 'Mod+J',
+    also: {LogicalKeyboardKey.channelUp, LogicalKeyboardKey.pageUp},
+    repeats: false,
+  ),
+]);
+
+// In build, with the app's picture and any controls.
+return ShellReachScope(
+  reach: const ShellReach.television(),
+  child: Focus(
+    autofocus: true,
+    onKeyEvent: shortcuts.handler({
+      'next': () {
+        final channel = changeChannel(); // The app returns the new name, or null at the end.
+        if (channel == null) return false;
+        notices.show(channel, replace: true);
+        return true;
+      },
+    }),
+    // A Material above the words, or they are drawn underlined.
+    child: Material(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          picture,
+          SafeArea(
+            child: Align(
+              alignment: AlignmentDirectional.bottomCenter,
+              child: NoticeView.plain(
+                notices: notices,
+                style: const TextStyle(color: Colors.white, fontSize: 32),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+```
+
+The channel notice leaves on its own. Arrows and Tab pass by it, and presses go to the picture underneath. See [shortcuts and notices](PIECES.md) for the field rules and action notices.
+
 ## A shell
 
 - The parts of a `ShellFrame` are left at their edges. The first arrow, while nothing has the focus, comes to the section: to the row that is chosen (`ItemTable.current`, `ItemTree.selected`), else

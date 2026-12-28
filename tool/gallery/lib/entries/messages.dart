@@ -1,4 +1,5 @@
 import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../entry.dart';
@@ -17,6 +18,13 @@ const messageEntries = [
     widgets: {'ShellNoticesScope', 'NoticeView'},
     builder: notices,
     size: Size(560, 460),
+  ),
+  GalleryEntry(
+    'television_notice',
+    'Television notices',
+    widgets: {'NoticeView'},
+    builder: televisionNotice,
+    size: Size(640, 340),
   ),
   GalleryEntry(
     'away',
@@ -81,6 +89,78 @@ Widget notices(BuildContext context) => ListView(
   ],
 );
 
+//<
+
+//> television_notice
+Widget televisionNotice(BuildContext context) => const _Television();
+
+class _Television extends StatefulWidget {
+  const _Television();
+
+  @override
+  State<_Television> createState() => _TelevisionState();
+}
+
+class _TelevisionState extends State<_Television> {
+  final notices = ShellNotices();
+  final keys = ShortcutTable([
+    ShortcutSpec(
+      id: 'next',
+      what: 'Next channel',
+      keys: 'Mod+J',
+      also: {LogicalKeyboardKey.channelUp, LogicalKeyboardKey.pageUp},
+      repeats: false,
+    ),
+  ]);
+  int channel = 1;
+
+  bool next() {
+    channel = channel % 9 + 1;
+    notices.show('Channel $channel', replace: true);
+    return true;
+  }
+
+  @override
+  void dispose() {
+    notices.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ShellReachScope(
+    reach: const ShellReach(steering: Steering.arrows),
+    // It only listens: the button under it has the focus.
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: keys.handler({'next': next}),
+      child: ColoredBox(
+        color: Colors.black,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Icon(Icons.live_tv, color: Colors.white24, size: 104),
+            Align(
+              alignment: Alignment.topCenter,
+              child: FilledButton(
+                autofocus: true,
+                onPressed: next,
+                child: Text('Next channel · ${keys.keys('next')}'),
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: NoticeView.plain(
+                notices: notices,
+                style: const TextStyle(color: Colors.white, fontSize: 32),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 //<
 
 //> away
