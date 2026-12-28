@@ -1043,6 +1043,61 @@ void main() {
     expect(player.state.value.failures.single.problem, PlayerProblem.broken);
   }, skip: skip);
 
+  test('HLS recovery keeps its position for the next way', () async {
+    final library = await loadScript(
+      PlayerScript.hls,
+      address: engine.scriptAddress,
+    );
+    final prototype = library['prototype'] as JSObject;
+    final real = prototype['loadSource'] as JSFunction;
+    addTearDown(() => prototype['loadSource'] = real);
+    late JSObject hls;
+    prototype['loadSource'] = ((JSObject self, JSString address) {
+      hls = self;
+      real.callAsFunction(self, address);
+    }).toJSCaptureThis;
+    void breaks() => hls.callMethod(
+      'trigger'.toJS,
+      'hlsError'.toJS,
+      {
+        'type': 'mediaError',
+        'details': 'bufferAppendError',
+        'fatal': true,
+      }.jsify(),
+    );
+
+    expect(
+      await player.open([list, film], start: const Duration(seconds: 6)),
+      list,
+    );
+    await until(
+      () => player.position.value > const Duration(milliseconds: 6500),
+    );
+    final at = player.position.value;
+    final changes = <Duration>[];
+    void record() => changes.add(player.position.value);
+    player.position.addListener(record);
+    addTearDown(() => player.position.removeListener(record));
+    final restore = sourceOpensLate(const Duration(seconds: 2));
+    addTearDown(restore);
+
+    breaks();
+    await pass(800);
+    expect(changes, isEmpty);
+    expect(player.position.value, at);
+    expect(player.state.value.phase, PlayerPhase.waiting);
+    breaks();
+    await until(
+      () =>
+          player.state.value.way == film &&
+          player.state.value.phase == PlayerPhase.playing,
+    );
+    expect(
+      player.position.value.inMilliseconds,
+      closeTo(at.inMilliseconds, 500),
+    );
+  }, skip: skip);
+
   test(
     'a third missing piece in a row ends a manifest',
     () async {

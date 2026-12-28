@@ -152,6 +152,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **Which way.** A way whose packaging or codecs this device does not play is `unsupported` without being asked for; one with no codecs is
   tried. A way that fails before it showed anything gives its `start` to the next; one that fails later gives the position it had, where the next is
   no live item. A failure ends that way for this `open`; the app opens again to try it anew.
+- **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
   player changes no way because of it. An engine that gives up says `stalled`.
 - **A live item** has `isLive`, a `position` on the item's own clock and `seekable` where the server keeps some of it. After a pause longer than the

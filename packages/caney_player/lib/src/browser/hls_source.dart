@@ -236,11 +236,16 @@ final class HlsSource extends Source {
         }
       case 'mediaError' when !_recovered:
         _recovered = true;
+        session.recovering();
         // A fatal error has stopped the loading, so hls.js starts none again after it.
-        final at = session.video.currentTime;
-        _hls
-          ?..recoverMediaError()
-          ..startLoad(at > 0 ? at : -1);
+        final at = session.startAt;
+        try {
+          _hls
+            ?..recoverMediaError()
+            ..startLoad(at == null ? -1 : at.inMicroseconds / 1e6);
+        } on Object {
+          session.fail(PlayerProblem.broken, detail: detail);
+        }
       default:
         session.fail(PlayerProblem.broken, detail: detail);
     }

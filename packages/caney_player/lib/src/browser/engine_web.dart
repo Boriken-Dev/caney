@@ -510,13 +510,20 @@ final class BrowserSession {
     final old = source;
     if (ended || old == null) return;
     wantPaused = !playing;
-    // Before anything showed, and while loading again already, the element's place is not the item's.
-    if (shown && !_anew) startAt = old.isLive ? null : at;
-    _anew = shown;
-    _elsewhere = 0;
+    _loadingAgain(at);
     source = old.anew();
     old.destroy();
     unawaited(_attach(source!));
+  }
+
+  /// The source retakes the same element after a media error.
+  void recovering() => _loadingAgain(_now);
+
+  void _loadingAgain(Duration at) {
+    // Before anything showed, and while loading again already, the element's place is not the item's.
+    if (shown && !_anew) startAt = (source?.isLive ?? false) ? null : at;
+    _anew = shown;
+    _elsewhere = 0;
   }
 
   Map<PlayerDetail, String> details() {

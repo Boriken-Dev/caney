@@ -14,3 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `package:caney_player/testing.dart`: `StandInPlayer`, and `standIn`, which returns the function that takes it away.
 - The licences of hls.js and dash.js are on an app's licence page.
 - Off the web every way is `unsupported`: there is no engine there yet.
+
+### Fixed
+
+- HLS keeps the reported position during media recovery and uses it if the next way must take over.
