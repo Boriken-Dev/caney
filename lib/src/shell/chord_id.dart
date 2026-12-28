@@ -9,3 +9,7 @@ import 'package:flutter/widgets.dart';
   activator.alt,
   activator.meta,
 );
+
+/// Whether it is a key pressed alone, with none of Control, Shift, Alt and Meta.
+bool chordAlone(SingleActivator activator) =>
+    !activator.control && !activator.shift && !activator.alt && !activator.meta;

@@ -40,6 +40,7 @@ List<String> _shell(ShellWords words) => [
   words.shortcutReset('Ctrl+F'),
   words.shortcutUnusable,
   words.shortcutTaken('Ctrl+F', 'Find'),
+  words.shortcutKept('PageDown', 'Find'),
   words.shortcutTakeAway('Ctrl+F'),
   words.shortcutNone,
   for (final state in AnywhereKeyState.values)
@@ -294,6 +295,10 @@ void main() {
       expect(
         spanish.shell.shortcutTaken('Ctrl+K', 'Buscar'),
         'Ctrl+K es “Buscar”. Cambia ese atajo primero.',
+      );
+      expect(
+        spanish.shell.shortcutKept('PageDown', 'Buscar'),
+        'PageDown siempre es “Buscar”. Elige otras teclas.',
       );
       expect(spanish('shell.panelRestore'), 'Restaurar la disposición');
       // Of a feminine name as of a masculine one.

@@ -27,13 +27,18 @@ SingleActivator chord(
 /// digits, `,` `.` `/` `` ` `` `=` `-`, and the names `Esc`, `Tab`, `Space`, `Enter`,
 /// `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`
 /// and `F1` to `F24`.
+///
+/// [also] are keys pressed alone that do the same as the chord, any keys, as a television's remote
+/// has them. A `Set` of keys cannot be a constant, so a spec with it is none either.
 @immutable
 class ShortcutSpec {
-  /// A shortcut with chord text [keys] that an app binds to an action.
+  /// A shortcut with chord text [keys], with [also], or with both, that an app binds to an action.
   const ShortcutSpec({
     required this.id,
     required this.what,
-    required String this.keys,
+    this.keys,
+    this.also = const {},
+    this.repeats = true,
     this.reserved = false,
   }) : shown = null,
        anywhere = false;
@@ -45,6 +50,8 @@ class ShortcutSpec {
     required this.what,
     required String this.shown,
   }) : keys = null,
+       also = const {},
+       repeats = true,
        reserved = false,
        anywhere = false;
 
@@ -52,6 +59,8 @@ class ShortcutSpec {
   /// keys from every program, so give no [keys] and let the person choose them ([ShortcutSettings]), or keys that nobody else uses.
   const ShortcutSpec.anywhere({required this.id, required this.what, this.keys})
     : shown = null,
+      also = const {},
+      repeats = true,
       reserved = false,
       anywhere = true;
 
@@ -61,8 +70,16 @@ class ShortcutSpec {
   /// What it does, in the words the help sheet shows.
   final String what;
 
-  /// The default chord text; null for a note, and for one that has none until the person gives it some.
+  /// The default chord text; null for a note, for one that has [also] alone or nothing, and for one that works in every
+  /// program and has none until the person gives it some.
   final String? keys;
+
+  /// Keys pressed with no Control, Shift, Alt or Meta that do the same, whatever the person makes of [keys]. They are not
+  /// shown to the person, nor changed by them, and no other shortcut may have one.
+  final Set<LogicalKeyboardKey> also;
+
+  /// Whether a held key acts again and again. With false it acts once, and its repeats are taken where its first press was.
+  final bool repeats;
 
   /// The text of a note; null for a binding.
   final String? shown;
@@ -79,8 +96,10 @@ class ShortcutSpec {
 /// settings, with the person's own keys over the defaults.
 ///
 /// [overrides] map a shortcut's id to chord text (`palette: Ctrl+Shift+K`), or to [none]. One that is blank
-/// is the default; one that is not a chord, names no shortcut, or names a note is skipped and
-/// listed in [rejected], and the default stays.
+/// is the default; one that is not a chord, names no shortcut, names a note or one the person sees no keys of,
+/// or takes a key that is in another's [ShortcutSpec.also] is skipped and listed in [rejected], and the default stays.
+///
+/// Two shortcuts that claim one key, one of them by its `also`, are an assertion.
 class ShortcutTable {
   /// The override of a shortcut that the person took the keys from: it has none, whatever its default is.
   static const none = 'none';
@@ -104,9 +123,28 @@ class ShortcutTable {
       );
       _entries[spec.id] = _Entry(activator, _label(keys));
     }
+    assert(() {
+      for (final spec in this.specs) {
+        for (final key in spec.also) {
+          for (final other in this.specs) {
+            final held = _entries[other.id]!.activator;
+            if (other.id != spec.id &&
+                (other.also.contains(key) ||
+                    (held != null &&
+                        chordAlone(held) &&
+                        held.trigger == key))) {
+              throw AssertionError(
+                '"${spec.id}" and "${other.id}" both claim the key ${key.keyLabel}',
+              );
+            }
+          }
+        }
+      }
+      return true;
+    }());
     final bindable = {
       for (final spec in this.specs)
-        if (spec.shown == null) spec.id,
+        if (spec.shown == null && (spec.keys != null || spec.anywhere)) spec.id,
     };
     for (final MapEntry(:key, :value) in overrides.entries) {
       final text = value.trim();
@@ -117,7 +155,7 @@ class ShortcutTable {
         if (text == none) {
           _entries[key] = const _Entry(null, '');
           _overrides[key] = none;
-        } else if (activator == null) {
+        } else if (activator == null || _alsoHolder(activator, key) != null) {
           _rejected.add(key);
         } else {
           _entries[key] = _Entry(activator, _label(text));
@@ -155,11 +193,12 @@ class ShortcutTable {
   ];
 
   /// The bindings for a `CallbackShortcuts` of the shortcuts that have an action in [actions]
-  /// (by id). Two shortcuts with the same keys are bound once, to the later one.
+  /// (by id), each by its chord and by the keys of its [ShortcutSpec.also]. Two shortcuts with the same
+  /// keys are bound once, to the later one.
   ///
-  /// A shortcut with no Control, Command or Alt (`J`, `?`, `Enter`, `Tab`, an arrow) does not fire
-  /// while a text field has the focus, so typing and editing are not taken. Chords, `Esc` and the
-  /// function keys fire there.
+  /// A key with no Control, Command or Alt that types or edits (`J`, `?`, `Enter`, `Tab`, an arrow, a
+  /// remote's OK) does not fire while a text field has the focus, so typing and editing are not taken.
+  /// Chords, `Esc`, the function keys and keys such as Channel Up or Guide fire there.
   ///
   /// A chord with Control and Alt does not fire for a character typed with AltGr, which Windows
   /// reports as Control and Alt (`@` on a German keyboard).
@@ -170,10 +209,7 @@ class ShortcutTable {
   Map<ShortcutActivator, VoidCallback> bindings(
     Map<String, VoidCallback> actions, {
     bool Function(BuildContext focused)? leaveTo,
-  }) => {
-    for (final (:activator, :action, spec: _) in _bound(actions, leaveTo))
-      activator: action,
-  };
+  }) => _callbacks(_pressed(_bound(actions, leaveTo)));
 
   /// The [bindings] of [actions], and which of them a key event is ([BoundShortcuts.specOf]).
   ///
@@ -182,38 +218,82 @@ class ShortcutTable {
   BoundShortcuts bind(
     Map<String, VoidCallback> actions, {
     bool Function(BuildContext focused)? leaveTo,
-  }) => BoundShortcuts._(_bound(actions, leaveTo));
+  }) => BoundShortcuts._(_pressed(_bound(actions, leaveTo)));
 
-  List<_Bound> _bound(
-    Map<String, VoidCallback> actions,
+  List<_Bound<A>> _bound<A>(
+    Map<String, A> actions,
     bool Function(BuildContext focused)? leaveTo,
   ) {
-    final byKeys = <Object, _Bound>{};
+    final byKeys = <Object, _Bound<A>>{};
     for (final spec in specs) {
-      final activator = _entries[spec.id]!.activator;
       final action = actions[spec.id];
-      if (activator == null || action == null) continue;
-      final typed = _isTyped(activator);
-      final kept = spec.reserved ? null : leaveTo;
-      byKeys[chordId(activator)] = (
-        activator: typed || kept != null || (activator.control && activator.alt)
-            ? _Guarded(activator, outsideFields: typed, leaveTo: kept)
-            : activator,
-        action: action,
-        spec: spec,
-      );
+      if (action == null) continue;
+      for (final chord in [
+        ?_entries[spec.id]!.activator,
+        for (final key in spec.also) SingleActivator(key),
+      ]) {
+        final typed = _isTyped(chord);
+        final kept = spec.reserved ? null : leaveTo;
+        byKeys[chordId(chord)] = (
+          activator: typed || kept != null || (chord.control && chord.alt)
+              ? _Guarded(chord, outsideFields: typed, leaveTo: kept)
+              : chord,
+          chord: chord,
+          action: action,
+          spec: spec,
+        );
+      }
     }
     return [...byKeys.values];
+  }
+
+  // For what only answers whether it takes a key, a shortcut without repeats remembers which press it took.
+  static List<_Bound<VoidCallback>> _pressed(
+    List<_Bound<VoidCallback>> bound,
+  ) => [
+    for (final (:activator, :chord, :action, :spec) in bound)
+      if (spec.repeats)
+        (activator: activator, chord: chord, action: action, spec: spec)
+      else
+        _once(activator, chord, action, spec),
+  ];
+
+  static _Bound<VoidCallback> _once(
+    ShortcutActivator activator,
+    SingleActivator chord,
+    VoidCallback action,
+    ShortcutSpec spec,
+  ) {
+    final once = _Once(activator, _press(spec, chord));
+    return (
+      activator: once,
+      chord: chord,
+      action: () {
+        if (!once.repeating) action();
+      },
+      spec: spec,
+    );
   }
 
   /// Chord text, or a line with some in it, as [keys] shows it on this platform: for keys that are
   /// not in a table.
   static String shown(String text) => _label(text);
 
-  /// The shortcut that has the keys of the chord text [keys], other than [except]; null when they are free.
+  // The shortcut, other than [except], that has the chord's key in its `also`.
+  ShortcutSpec? _alsoHolder(SingleActivator chord, String? except) {
+    if (!chordAlone(chord)) return null;
+    for (final spec in specs) {
+      if (spec.id != except && spec.also.contains(chord.trigger)) return spec;
+    }
+    return null;
+  }
+
+  /// The shortcut that has the keys of the chord text [keys], as its chord or in its [ShortcutSpec.also], other than
+  /// [except]; null when they are free.
   ShortcutSpec? takenBy(String keys, {String? except}) {
     final wanted = parse(keys);
     if (wanted == null) return null;
+    if (_alsoHolder(wanted, except) case final holder?) return holder;
     for (final spec in specs) {
       final held = _entries[spec.id]!.activator;
       if (spec.id != except &&
@@ -280,21 +360,27 @@ class ShortcutTable {
   }
 }
 
-typedef _Bound = ({
+typedef _Bound<A> = ({
   ShortcutActivator activator,
-  VoidCallback action,
+  SingleActivator chord,
+  A action,
   ShortcutSpec spec,
 });
+
+/// The presses that shortcuts without repeats took, by the key held, so that their repeats are taken where the press was.
+/// One for every table: an action often has the app make the table or its bindings anew while the key is down.
+final _taken = <PhysicalKeyboardKey, Object>{};
+
+Object _press(ShortcutSpec spec, SingleActivator chord) =>
+    (spec.id, chordId(chord));
 
 /// A table's shortcuts bound to actions ([ShortcutTable.bind]): the [bindings] for a
 /// `CallbackShortcuts`, and [specOf], which a widget that takes every key asks in its key handler.
 final class BoundShortcuts {
   BoundShortcuts._(this._bound)
-    : bindings = Map.unmodifiable({
-        for (final (:activator, :action, spec: _) in _bound) activator: action,
-      });
+    : bindings = Map.unmodifiable(_callbacks(_bound));
 
-  final List<_Bound> _bound;
+  final List<_Bound<VoidCallback>> _bound;
 
   /// The activators and actions, for a `CallbackShortcuts` above the widgets.
   final Map<ShortcutActivator, VoidCallback> bindings;
@@ -319,7 +405,7 @@ final class BoundShortcuts {
   }
 
   ShortcutSpec? _match(KeyEvent event) {
-    for (final (:activator, action: _, :spec) in _bound) {
+    for (final (:activator, chord: _, action: _, :spec) in _bound) {
       final triggers = activator.triggers;
       if (triggers != null && !triggers.contains(event.logicalKey)) continue;
       if (activator.accepts(event, HardwareKeyboard.instance)) return spec;
@@ -327,6 +413,13 @@ final class BoundShortcuts {
     return null;
   }
 }
+
+Map<ShortcutActivator, VoidCallback> _callbacks(
+  List<_Bound<VoidCallback>> bound,
+) => {
+  for (final (:activator, chord: _, :action, spec: _) in bound)
+    activator: action,
+};
 
 class _Entry {
   const _Entry(this.activator, this.label);
@@ -360,14 +453,95 @@ String _apple(String text) => text.replaceAllMapped(_chordIn, (found) {
   ].join();
 });
 
-/// Whether a text field uses the key itself: with no Control, Command or Alt, everything but Escape
-/// and the function keys.
+/// Whether a text field uses the key itself: with no Control, Command or Alt, one that types, edits, moves the
+/// caret or speaks to an input method. Escape, the function keys, and a remote's Channel Up or Guide do not.
 bool _isTyped(SingleActivator a) =>
     !a.control &&
     !a.meta &&
     !a.alt &&
-    a.trigger != LogicalKeyboardKey.escape &&
-    !RegExp(r'^F\d+$').hasMatch(a.trigger.keyLabel);
+    // A key that types a character is named by it.
+    (a.trigger.keyLabel.runes.length == 1 || _editing.contains(a.trigger));
+
+final _editing = <LogicalKeyboardKey>{
+  LogicalKeyboardKey.tab,
+  LogicalKeyboardKey.enter,
+  LogicalKeyboardKey.backspace,
+  LogicalKeyboardKey.delete,
+  LogicalKeyboardKey.insert,
+  LogicalKeyboardKey.home,
+  LogicalKeyboardKey.end,
+  LogicalKeyboardKey.pageUp,
+  LogicalKeyboardKey.pageDown,
+  LogicalKeyboardKey.arrowUp,
+  LogicalKeyboardKey.arrowDown,
+  LogicalKeyboardKey.arrowLeft,
+  LogicalKeyboardKey.arrowRight,
+  // A remote's OK and a pad's A begin to type in a field.
+  LogicalKeyboardKey.select,
+  LogicalKeyboardKey.gameButtonA,
+  LogicalKeyboardKey.contextMenu,
+  LogicalKeyboardKey.copy,
+  LogicalKeyboardKey.cut,
+  LogicalKeyboardKey.paste,
+  LogicalKeyboardKey.undo,
+  LogicalKeyboardKey.redo,
+  LogicalKeyboardKey.numpad0,
+  LogicalKeyboardKey.numpad1,
+  LogicalKeyboardKey.numpad2,
+  LogicalKeyboardKey.numpad3,
+  LogicalKeyboardKey.numpad4,
+  LogicalKeyboardKey.numpad5,
+  LogicalKeyboardKey.numpad6,
+  LogicalKeyboardKey.numpad7,
+  LogicalKeyboardKey.numpad8,
+  LogicalKeyboardKey.numpad9,
+  LogicalKeyboardKey.numpadAdd,
+  LogicalKeyboardKey.numpadSubtract,
+  LogicalKeyboardKey.numpadMultiply,
+  LogicalKeyboardKey.numpadDivide,
+  LogicalKeyboardKey.numpadDecimal,
+  LogicalKeyboardKey.numpadComma,
+  LogicalKeyboardKey.numpadEqual,
+  LogicalKeyboardKey.numpadEnter,
+  LogicalKeyboardKey.numpadParenLeft,
+  LogicalKeyboardKey.numpadParenRight,
+  // An input method's own.
+  LogicalKeyboardKey.process,
+  LogicalKeyboardKey.compose,
+  LogicalKeyboardKey.convert,
+  LogicalKeyboardKey.nonConvert,
+  LogicalKeyboardKey.accept,
+  LogicalKeyboardKey.modeChange,
+  LogicalKeyboardKey.finalMode,
+  LogicalKeyboardKey.codeInput,
+  LogicalKeyboardKey.allCandidates,
+  LogicalKeyboardKey.singleCandidate,
+  LogicalKeyboardKey.nextCandidate,
+  LogicalKeyboardKey.previousCandidate,
+  LogicalKeyboardKey.groupFirst,
+  LogicalKeyboardKey.groupLast,
+  LogicalKeyboardKey.groupNext,
+  LogicalKeyboardKey.groupPrevious,
+  LogicalKeyboardKey.alphanumeric,
+  LogicalKeyboardKey.kanaMode,
+  LogicalKeyboardKey.kanjiMode,
+  LogicalKeyboardKey.hiragana,
+  LogicalKeyboardKey.katakana,
+  LogicalKeyboardKey.hiraganaKatakana,
+  LogicalKeyboardKey.romaji,
+  LogicalKeyboardKey.hankaku,
+  LogicalKeyboardKey.zenkaku,
+  LogicalKeyboardKey.zenkakuHankaku,
+  LogicalKeyboardKey.eisu,
+  LogicalKeyboardKey.hangulMode,
+  LogicalKeyboardKey.hanjaMode,
+  LogicalKeyboardKey.junjaMode,
+  LogicalKeyboardKey.lang1,
+  LogicalKeyboardKey.lang2,
+  LogicalKeyboardKey.lang3,
+  LogicalKeyboardKey.lang4,
+  LogicalKeyboardKey.lang5,
+};
 
 bool _isField(BuildContext context) =>
     context.widget is EditableText ||
@@ -383,6 +557,41 @@ bool _typesWithAltGr(KeyEvent event, HardwareKeyboard state) {
       character.isNotEmpty &&
       character.codeUnitAt(0) >= 0x20 &&
       character.toLowerCase() != event.logicalKey.keyLabel.toLowerCase();
+}
+
+/// A shortcut without repeats: it takes the repeats of a press it took, whatever is held or has the focus by then,
+/// and its callback runs nothing for them.
+final class _Once implements ShortcutActivator {
+  _Once(this.inner, this.press);
+
+  final ShortcutActivator inner;
+  final Object press;
+
+  /// Whether what it was last asked of is a repeat.
+  bool repeating = false;
+
+  @override
+  Iterable<LogicalKeyboardKey>? get triggers => inner.triggers;
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) {
+    repeating = event is KeyRepeatEvent;
+    final key = event.physicalKey;
+    if (repeating) {
+      return _taken[key] == press &&
+          (inner.triggers?.contains(event.logicalKey) ?? true);
+    }
+    final takes = inner.accepts(event, state);
+    if (takes) {
+      _taken[key] = press;
+    } else if (_taken[key] == press) {
+      _taken.remove(key);
+    }
+    return takes;
+  }
+
+  @override
+  String debugDescribeKeys() => inner.debugDescribeKeys();
 }
 
 /// An activator that does not accept a key event while a text field has the focus

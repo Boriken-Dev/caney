@@ -14,7 +14,8 @@ import 'tool_button.dart';
 /// The shortcuts of [table], each with its keys, which the person changes by pressing others.
 ///
 /// [onChanged] is given all the person's own keys ([ShortcutTable.overrides]) after a change: the app keeps them, and gives a table
-/// made with them. Keys that another shortcut has are refused, and it is said which. One that is to work in every program has a button that
+/// made with them. Keys that another shortcut has are refused, and it is said which. A shortcut's [ShortcutSpec.also] is not shown and not
+/// changed here, and one with that alone is not listed. One that is to work in every program has a button that
 /// takes its keys away, so that other programs have them again, and under it stands what the system says of it.
 class ShortcutSettings extends StatefulWidget {
   const ShortcutSettings({
@@ -44,15 +45,20 @@ class _ShortcutSettingsState extends State<ShortcutSettings> {
         ? null
         : widget.table.takenBy(wanted, except: spec.id);
     setState(() {
-      _problem = other == null
-          ? null
-          : (
-              id: spec.id,
-              text: words.shortcutTaken(
-                ShortcutTable.shown(wanted!),
-                other.what,
-              ),
-            );
+      if (other == null) {
+        _problem = null;
+        return;
+      }
+      final shown = ShortcutTable.shown(wanted!);
+      // A key of the other's `also` cannot be had by changing that one.
+      final chord = ShortcutTable.parse(wanted)!;
+      final kept = chordAlone(chord) && other.also.contains(chord.trigger);
+      _problem = (
+        id: spec.id,
+        text: kept
+            ? words.shortcutKept(shown, other.what)
+            : words.shortcutTaken(shown, other.what),
+      );
     });
     if (other != null) return;
     final overrides = {...widget.table.overrides}..remove(spec.id);
@@ -80,7 +86,8 @@ class _ShortcutSettingsState extends State<ShortcutSettings> {
         title: widget.title,
         children: [
           for (final spec in widget.table.specs)
-            if (spec.shown == null)
+            // One with `also` alone, or with nothing, has no keys that are the person's.
+            if (spec.shown == null && (spec.keys != null || spec.anywhere))
               SettingsRow(
                 key: ValueKey(spec.id),
                 title: spec.what,

@@ -42,6 +42,7 @@ import 'shell/menu_back_test.dart' as menu_back;
 import 'shell/narrow_rail_test.dart' as narrow_rail;
 import 'shell/notice_over_test.dart' as notice_over;
 import 'shell/notices_test.dart' as notices;
+import 'shell/other_keys_test.dart' as other_keys;
 import 'shell/panel_held_test.dart' as panel_held;
 import 'shell/panels_test.dart' as panels;
 import 'shell/pointer_density_test.dart' as pointer_density;
@@ -104,6 +105,7 @@ void main() {
   group('narrow_rail', narrow_rail.main);
   group('notice_over', notice_over.main);
   group('notices', notices.main);
+  group('other_keys', other_keys.main);
   group('panel_held', panel_held.main);
   group('panels', panels.main);
   group('pointer_density', pointer_density.main);

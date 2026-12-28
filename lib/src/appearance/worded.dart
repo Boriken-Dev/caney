@@ -169,6 +169,9 @@ final class _Shell extends ShellWords {
   @override
   String get shortcutUnusable => _word('shortcutUnusable');
   @override
+  String shortcutKept(String keys, String what) =>
+      _word('shortcutKept', {'keys': keys, 'what': what});
+  @override
   String shortcutTaken(String keys, String what) =>
       _word('shortcutTaken', {'keys': keys, 'what': what});
   @override

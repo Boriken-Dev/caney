@@ -98,6 +98,78 @@ void main() {
     expect(find.textContaining('Change that'), findsNothing);
   });
 
+  testWidgets(
+    'a key that another has in its also is refused, and it is said whose',
+    (tester) async {
+      final specs = [
+        const ShortcutSpec(
+          id: 'palette',
+          what: 'Open the palette',
+          keys: 'Mod+K',
+        ),
+        ShortcutSpec(
+          id: 'side',
+          what: 'Show the side pane',
+          keys: 'Ctrl+B',
+          also: {LogicalKeyboardKey.pageDown},
+        ),
+        ShortcutSpec(
+          id: 'guide',
+          what: 'The guide',
+          also: {LogicalKeyboardKey.f9},
+        ),
+      ];
+      var table = ShortcutTable(specs);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(3)),
+              child: child!,
+            ),
+          ),
+          home: Material(
+            child: StatefulBuilder(
+              builder: (context, setState) => SingleChildScrollView(
+                child: ShortcutSettings(
+                  table: table,
+                  onChanged: (overrides) => setState(
+                    () => table = ShortcutTable(specs, overrides: overrides),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('The guide'), findsNothing);
+      for (final (key, said) in const [
+        (
+          LogicalKeyboardKey.pageDown,
+          'PageDown is always “Show the side pane”.',
+        ),
+        (LogicalKeyboardKey.f9, 'F9 is always “The guide”.'),
+      ]) {
+        await tester.tap(find.text('Ctrl+K'));
+        await tester.pump();
+        await press(tester, [key]);
+        expect(table.overrides, isEmpty);
+        expect(find.text('$said Choose other keys.'), findsOneWidget);
+      }
+      // The chord of the same one is another matter: it can be changed there.
+      await tester.tap(find.text('Ctrl+K'));
+      await tester.pump();
+      await press(tester, [control, LogicalKeyboardKey.keyB]);
+      expect(
+        find.text('Ctrl+B is “Show the side pane”. Change that one first.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Escape and going away change nothing', (tester) async {
     await pump(tester);
     await tester.tap(find.text('Ctrl+K'));

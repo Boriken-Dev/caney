@@ -107,6 +107,10 @@ class ShellWords {
   String shortcutTakeAway(String keys) => 'Take $keys away';
 
   String get shortcutUnusable => 'These keys cannot be used.';
+
+  /// A key that another shortcut has in its `also`, which nothing takes from it.
+  String shortcutKept(String keys, String what) =>
+      '$keys is always “$what”. Choose other keys.';
   String shortcutTaken(String keys, String what) =>
       '$keys is “$what”. Change that one first.';
 
