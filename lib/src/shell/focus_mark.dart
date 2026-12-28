@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -87,7 +88,7 @@ void watchFocus() {
   }
   _watched = manager
     ..addListener(_follow)
-    ..addHighlightModeListener((_) => _again())
+    ..addHighlightModeListener(_turns)
     ..addEarlyKeyEventHandler(_key);
   _at = null;
   _withheld = _pointing = _hovering = false;
@@ -129,6 +130,14 @@ void _pointer(PointerEvent event) {
     _pointing = true;
     if (isTouch(event.kind)) _withhold(true);
   }
+}
+
+// Flutter tells of a new highlight mode where it is changed, in a build too, where nothing may be marked dirty.
+void _turns(FocusHighlightMode _) {
+  final scheduler = SchedulerBinding.instance;
+  scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks
+      ? scheduler.addPostFrameCallback((_) => _again())
+      : _again();
 }
 
 KeyEventResult _key(KeyEvent event) {

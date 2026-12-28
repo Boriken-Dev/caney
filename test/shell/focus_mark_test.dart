@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:caney/appearance.dart';
 import 'package:caney/command_line.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/src/shell/focus_ring.dart';
 import 'package:caney/terminal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -830,6 +831,46 @@ void main() {
       await leaveAndReturn(tester, null);
       expect(_ringed(tester, 'one'), isTrue);
     }, variant: windows);
+  });
+
+  testWidgets('an app may set the highlight strategy while it builds', (
+    tester,
+  ) async {
+    final manager = FocusManager.instance;
+    addTearDown(
+      () => manager.highlightStrategy = FocusHighlightStrategy.automatic,
+    );
+    final touch = ValueNotifier(false);
+    addTearDown(touch.dispose);
+    await tester.pumpWidget(
+      _app(
+        Column(
+          children: [
+            // Nothing of Flutter's here that would itself be marked dirty.
+            const FocusRing(
+              radius: BorderRadius.zero,
+              child: Focus(autofocus: true, child: Text('in')),
+            ),
+            ValueListenableBuilder(
+              valueListenable: touch,
+              builder: (_, touch, _) {
+                if (touch) {
+                  manager.highlightStrategy =
+                      FocusHighlightStrategy.alwaysTouch;
+                }
+                return const SizedBox();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+    await _key(tester, LogicalKeyboardKey.tab);
+    expect(_around(tester, find.text('in')), isTrue);
+    touch.value = true;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_around(tester, find.text('in')), isFalse);
   });
 
   testWidgets("caney's menu has the dialog's colour and edge without component "
