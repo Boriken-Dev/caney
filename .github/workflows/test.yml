@@ -91,7 +91,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           flutter pub get
-          dart tool/browser_tests.dart -- flutter test --platform chrome test/browser_engine_web_test.dart
+          dart tool/browser_tests.dart -- flutter test --platform chrome test/*_web_test.dart
       - name: Build the page
         working-directory: tool/browser_test/app
         run: |

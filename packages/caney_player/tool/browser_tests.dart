@@ -434,6 +434,18 @@ Future<void> _answer(
     return response.close();
   }
   var path = request.uri.path;
+  if (path == '/player-policy') {
+    final readme = await File.fromUri(Platform.script.resolve('../README.md'))
+        .readAsString();
+    final policy = RegExp(r'```csp\s+([\s\S]+?)```').firstMatch(readme)?[1];
+    if (policy == null) {
+      response.statusCode = HttpStatus.notFound;
+      return response.close();
+    }
+    response.headers.contentType = ContentType.text;
+    response.write(policy);
+    return response.close();
+  }
   if (path == '/log') {
     response.headers.contentType = ContentType.json;
     response.write(jsonEncode(_log));

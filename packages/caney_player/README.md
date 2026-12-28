@@ -40,10 +40,6 @@ unless `standIn` answers for it. It returns the function that takes it away: `ad
 
 ## The web
 
-- **Content security policy.** caney's policy has no `media-src` and lets the page fetch from itself alone. Add
-  `media-src 'self' blob:` (hls.js and dash.js feed the element through a `blob:` address, and `PictureHost` asks the browser one thing with
-  a silent clip of its own), and put the origins the media comes from in both `media-src` and `connect-src`. Without it nothing plays: a way
-  fails as `broken` or `unreachable`.
 - **The media's server** answers with CORS headers: the scripts fetch every list and piece, and ask first (`OPTIONS`) where a way has headers.
 - **Headers.** An element sends none, so a `file` or `stream` with headers is `unsupported`. A browser follows a redirect by itself and
   strips `Authorization` alone, so a list or manifest with any other header is `unsupported` unless its way says `allAtOrigin`.
@@ -52,6 +48,24 @@ unless `standIn` answers for it. It returns the function that takes it away: `ad
 - **A file from another origin** plays, and the page cannot read its samples (no analyser, no capture): that is the browser's rule.
 - **Sound before a press.** A browser that refuses it gets the item muted: `PlayerState.silenced`, and `hear()` inside the press.
 - **Not offered:** captions inside the picture (CEA-608/708), and TTML subtitles that are pictures.
+
+### Content security policy
+
+Merge these sources into the page's policy. Replace `MEDIA_ORIGINS` with the origins that serve the item and its lists, manifests,
+segments, keys, and subtitle files, including any redirect destinations. Include any clock server named by a DASH manifest in `connect-src`.
+
+```csp
+script-src 'self';
+connect-src 'self' MEDIA_ORIGINS;
+media-src 'self' blob: data: MEDIA_ORIGINS;
+worker-src 'self' blob:;
+style-src-elem 'self' 'unsafe-inline';
+```
+
+The app serves both scripts from its own origin. Both libraries feed the video through `blob:` URLs, which `PictureHost` also uses
+for its silent capability check. hls.js uses `data:` for subtitle tracks and `blob:` for its worker. dash.js inserts a `<style>` element.
+If the page sets `script-src-elem`, allow `'self'` there for the player scripts. With caney's policy, add `media-src` and the media origins
+to `connect-src`. A page also needs the sources required by its own code and Flutter renderer.
 
 ## The two scripts
 
@@ -91,19 +105,19 @@ version:
 
 ```sh
 flutter test                                        # the player's logic and the stand-in, no browser
-dart tool/browser_tests.dart -- flutter test --platform chrome test/browser_engine_web_test.dart
+dart tool/browser_tests.dart -- flutter test --platform chrome test/*_web_test.dart
 ```
 
 The second makes its media with ffmpeg (`CANEY_PLAYER_FFMPEG`, else the one on the path; with none the tests skip and say so), serves it on
 127.0.0.1 and lets the test's Chrome sound without a press, with nothing through the speakers.
 `CHROME_EXECUTABLE` names another Chromium browser to run them in, such as Edge's `msedge.exe`.
 
-**Run in**, headless on Windows 11 (Arm64), every test passing:
+The media-engine tests have run headless on Windows 11 (Arm64) in:
 
 - Chrome 159.0.8154.113
 - Edge 159.0.4402.78
 
-Firefox 162.0 ran the same file, every test passing three times over. `flutter test` does not drive it, so the file was built as a page
+Firefox 162.0 ran the media-engine tests three times. `flutter test` does not drive it, so the file was built as a page
 (`flutter build web --debug`) and driven over WebDriver BiDi, with autoplay allowed. No script for that is in the package.
 
 **Not run in:** Safari, any browser on Linux, macOS, Android, iOS or a television, and any browser with a window on a screen.
