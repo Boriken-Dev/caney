@@ -10,6 +10,7 @@ import 'shell/app_edges_test.dart' as app_edges;
 import 'shell/app_panels_test.dart' as app_panels;
 import 'shell/app_wishes_test.dart' as app_wishes;
 import 'shell/arrow_walk_test.dart' as arrow_walk;
+import 'shell/automatic_steering_test.dart' as automatic_steering;
 import 'shell/breakpoints_test.dart' as breakpoints;
 import 'shell/carried_test.dart' as carried;
 import 'shell/command_palette_test.dart' as command_palette;
@@ -71,6 +72,7 @@ void main() {
   group('app_panels', app_panels.main);
   group('app_wishes', app_wishes.main);
   group('arrow_walk', arrow_walk.main);
+  group('automatic_steering', automatic_steering.main);
   group('breakpoints', breakpoints.main);
   group('carried', carried.main);
   group('command_palette', command_palette.main);

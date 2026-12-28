@@ -1,5 +1,6 @@
 // Steering.automatic: a pointer until a remote's or a pad's key, then arrows, and a pointer again at a moved mouse or a touch.
 import 'package:caney/shell.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,6 +266,8 @@ void main() {
       expect(_steered, Steering.arrows);
       expect(back, 1);
     },
+    // A browser's simulated keyboard has no pad.
+    skip: kIsWeb,
   );
 
   testWidgets(
@@ -319,7 +322,8 @@ void main() {
       await tester.pump();
       await _key(tester, LogicalKeyboardKey.arrowLeft);
       expect(_steered, Steering.pointer);
-      expect(text.selection.baseOffset, 1);
+      // In a browser the caret is moved by its own input, which a simulated key does not reach.
+      if (!kIsWeb) expect(text.selection.baseOffset, 1);
       own.requestFocus();
       await tester.pump();
       await _key(tester, _down);
