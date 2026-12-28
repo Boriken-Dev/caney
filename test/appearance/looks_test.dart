@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../shell/keys_in_use.dart';
+
 /// Accents that read badly on a light ground, a dark one, or both.
 const _hard = {
   'yellow': '#FFFF00',
@@ -311,6 +313,12 @@ void main() {
     });
 
     test('draws what Flutter draws from the tokens', () {
+      // A ring is drawn while keys are in use.
+      keysInUse();
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
       for (final side in Brightness.values) {
         final theme = BasicLooks.paper.theme(side);
         final tokens = theme.extension<LookTokens>()!;

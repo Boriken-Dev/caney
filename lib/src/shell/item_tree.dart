@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../text_marks.dart';
+import 'focus_mark.dart';
 import 'id_rows.dart';
 import 'reach.dart';
 import 'selectable_text_area.dart';
@@ -591,6 +592,8 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     _typing?.cancel();
     _typing = Timer(const Duration(seconds: 1), () => _typed = '');
     _typed += character;
+    // A letter moves the keyboard's place too.
+    focusFound();
     final same = _typed.split('').every((each) => each == character);
     final sought = same ? character : _typed;
     for (var step = same ? 1 : 0; step <= _shown.length; step++) {
@@ -657,7 +660,7 @@ class _ItemTreeState<T> extends State<ItemTree<T>> {
     required double most,
   }) {
     final selected = widget.selected == row.id;
-    final ring = focused && marksFocus(context);
+    final ring = focused && focusMarked;
     final around = EdgeInsetsDirectional.only(
       // Deep items keep two thirds of the width for what they show.
       start: 4 + math.min((row.level - 1) * 16, most),

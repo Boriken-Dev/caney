@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'anywhere_key.dart';
+import 'focus_mark.dart';
 import 'reach.dart';
 import 'settings_rows.dart';
 import 'shell_words.dart';
@@ -206,7 +207,7 @@ class _RecorderState extends State<_Recorder> {
     if (!_waits) return KeyEventResult.ignored;
     final chord = ShortcutTable.chordOf(event);
     if (chord == 'Tab' || chord == 'Shift+Tab') return KeyEventResult.ignored;
-    if (event is! KeyDownEvent || _modifiers.contains(event.logicalKey)) {
+    if (event is! KeyDownEvent || modifierKeys.contains(event.logicalKey)) {
       return KeyEventResult.handled;
     }
     _wait(false);
@@ -218,25 +219,10 @@ class _RecorderState extends State<_Recorder> {
     return KeyEventResult.handled;
   }
 
-  static final _modifiers = {
-    LogicalKeyboardKey.controlLeft,
-    LogicalKeyboardKey.controlRight,
-    LogicalKeyboardKey.metaLeft,
-    LogicalKeyboardKey.metaRight,
-    LogicalKeyboardKey.altLeft,
-    LogicalKeyboardKey.altRight,
-    LogicalKeyboardKey.altGraph,
-    LogicalKeyboardKey.shiftLeft,
-    LogicalKeyboardKey.shiftRight,
-    LogicalKeyboardKey.capsLock,
-    LogicalKeyboardKey.fn,
-  };
-
   @override
   Widget build(BuildContext context) {
     final words = ShellWords.of(context);
     final look = LookTokens.of(context);
-    marksFocus(context);
     return OutlinedButton(
       focusNode: _focus,
       onFocusChange: (focused) {
@@ -259,12 +245,9 @@ class _RecorderState extends State<_Recorder> {
             ),
           ).copyWith(
             side: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.focused) && keysInUse
-                  ? BorderSide(
-                      color: look.focus,
-                      width: ShellReach.of(context).ring,
-                    )
-                  : BorderSide(color: _waits ? look.accent : look.border),
+              (states) =>
+                  focusSide(states, look.focus, ShellReach.of(context).ring) ??
+                  BorderSide(color: _waits ? look.accent : look.border),
             ),
           ),
       child: Semantics(

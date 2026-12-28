@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../text_marks.dart';
+import 'focus_mark.dart';
 import 'focus_ring.dart';
 import 'id_rows.dart';
 import 'line_end.dart';
@@ -497,7 +498,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       final shell = ShellLook.of(context);
       final selected = widget.selected?.contains(id) ?? false;
       final current = id == widget.current;
-      final ring = focused && marksFocus(context);
+      final ring = focused && focusMarked;
       final radius = BorderRadius.circular(cards ? look.controlRadius : 0);
       final below = widget.below?.call(context, row);
       final line = Border(bottom: BorderSide(color: look.border));

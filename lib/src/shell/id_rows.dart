@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import '../web/browser_menu.dart' show holdBrowserMenu;
 import 'arrow_keys.dart';
 import 'far_rows.dart';
+import 'focus_mark.dart';
 import 'reach.dart';
 import 'tool_button.dart';
 
@@ -106,11 +107,15 @@ class IdRowsState extends State<IdRows> {
   @override
   void initState() {
     super.initState();
+    // Before a press on a row brings the focus.
+    watchFocus();
     _focus.addListener(_focusChanged);
+    focusMarkChanges.addListener(_marks.tell);
   }
 
   @override
   void dispose() {
+    focusMarkChanges.removeListener(_marks.tell);
     _focus.dispose();
     _scroll.dispose();
     _marks.dispose();
@@ -631,9 +636,11 @@ class IdRowsState extends State<IdRows> {
       marks: _marks,
       mark: () => _cursor != id
           ? _Mark.none
-          : _focus.hasPrimaryFocus
-          ? _Mark.focused
-          : _Mark.at,
+          : !_focus.hasPrimaryFocus
+          ? _Mark.at
+          : focusMarked
+          ? _Mark.marked
+          : _Mark.focused,
       gone: (context) {
         if (identical(_built[id], context)) _built.remove(id);
       },
@@ -648,7 +655,11 @@ class IdRowsState extends State<IdRows> {
           onFocusChange: (has) {
             if (has && widget.walks && _cursor != id) moveTo(id);
           },
-          child: widget.row(context, index, focused: mark == _Mark.focused),
+          child: widget.row(
+            context,
+            index,
+            focused: mark == _Mark.focused || mark == _Mark.marked,
+          ),
         );
       },
     );
@@ -673,8 +684,8 @@ class _Places {
   }
 }
 
-/// Whether the keyboard's place is at a row, and has the focus.
-enum _Mark { none, at, focused }
+/// Whether the keyboard's place is at a row, has the focus, and is [focusMarked] there.
+enum _Mark { none, at, focused, marked }
 
 class _Marks extends ChangeNotifier {
   void tell() => notifyListeners();

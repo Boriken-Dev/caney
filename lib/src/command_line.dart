@@ -86,7 +86,6 @@ class _CommandLineState extends State<CommandLine> {
               Expanded(
                 child: FocusRing(
                   radius: BorderRadius.circular(look.controlRadius),
-                  fromKeys: true,
                   child: Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 0, 8),
                     child: Semantics(

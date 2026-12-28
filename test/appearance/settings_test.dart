@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../shell/keys_in_use.dart';
+
 const _words = WordPack(
   strings: {
     'en': {'look.paper.note': 'Warm, like a notebook'},
@@ -76,6 +78,8 @@ Future<void> _pump(
 void _nothing() {}
 
 void main() {
+  setUp(keysInUse);
+
   testWidgets('has a row for the look, the mode and the language', (
     tester,
   ) async {

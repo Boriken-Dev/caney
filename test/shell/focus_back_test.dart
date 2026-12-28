@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
+import 'keys_in_use.dart';
 
 Widget _button(String name, VoidCallback press) =>
     TextButton(onPressed: press, child: Text(name));
@@ -250,6 +251,8 @@ class _RunsState extends State<_Runs> {
 }
 
 void main() {
+  setUp(keysInUse);
+
   Future<_RunsState> start(
     WidgetTester tester, {
     Steering steering = Steering.pointer,

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
+import 'keys_in_use.dart';
 
 const _up = LogicalKeyboardKey.arrowUp, _down = LogicalKeyboardKey.arrowDown;
 const _left = LogicalKeyboardKey.arrowLeft,
@@ -59,6 +60,8 @@ String? _where(WidgetTester tester) {
 }
 
 void main() {
+  setUp(keysInUse);
+
   late TextEditingController text;
   setUp(() => text = TextEditingController(text: 'abc'));
   tearDown(() => text.dispose());
@@ -264,6 +267,9 @@ void main() {
       );
       await tester.tap(find.text('one'));
       await tester.pumpAndSettle();
+      // After a touch the first arrow only marks the row.
+      await _press(tester, [_right]);
+      expect(_where(tester), 'one');
       await _press(tester, [_right]);
       isAt(tester, 'field', keyboard: false);
       await _press(tester, [_right]);

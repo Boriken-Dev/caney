@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'arrow_scroll.dart';
 import 'edges.dart';
+import 'focus_mark.dart';
 import 'reach.dart';
 
 /// What a remote's arrows do below it, an app's own widgets among them: they go from one thing to the next that lies that way,
@@ -62,11 +63,14 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final keys = HardwareKeyboard.instance;
     final pointers = GestureBinding.instance.pointerRouter;
     if (!had) {
+      watchFocus();
       keys.addHandler(_lights);
       pointers.addGlobalRoute(_touched);
+      FocusManager.instance.addEarlyKeyEventHandler(_marksOnly);
       return;
     }
     keys.removeHandler(_lights);
+    FocusManager.instance.removeEarlyKeyEventHandler(_marksOnly);
     pointers.removeGlobalRoute(_touched);
     // Each button on the screen hears it and calls setState, which it may not while this one is being built or taken away.
     WidgetsBinding.instance
@@ -76,13 +80,20 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       ..ensureVisualUpdate();
   }
 
+  /// The key whose press only marked the focus: it does nothing else, however long it is held.
+  static PhysicalKeyboardKey? _onlyMarks;
+
   static bool _lights(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (event.physicalKey == _onlyMarks) _onlyMarks = null;
     final key = event.logicalKey;
-    if (_before == null &&
-        event is KeyDownEvent &&
-        (_directionOf(key) != null ||
-            isOk(key) ||
-            key == LogicalKeyboardKey.tab)) {
+    final steers = _directionOf(key) != null || isOk(key);
+    if (!steers && key != LogicalKeyboardKey.tab) return false;
+    // Asked before this key is counted: what the person saw as they pressed it.
+    if (steers && !focusMarked && _shows(FocusManager.instance.primaryFocus)) {
+      _onlyMarks = event.physicalKey;
+    }
+    if (_before == null) {
       final manager = FocusManager.instance;
       _before = manager.highlightStrategy;
       manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
@@ -90,13 +101,23 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     return false;
   }
 
+  /// Whether a person can be shown that [node] has the focus, where arrows are all there is. A field shows it by its
+  /// border and its caret.
+  static bool _shows(FocusNode? node) =>
+      node != null &&
+      node is! FocusScopeNode &&
+      !node.skipTraversal &&
+      !_isGone(node) &&
+      fieldOf(node) == null &&
+      (ArrowKeys.of(node.context!)?.arrows ?? false);
+
+  static KeyEventResult _marksOnly(KeyEvent event) =>
+      event.physicalKey == _onlyMarks
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+
   static void _touched(PointerEvent event) {
-    if (event is PointerDownEvent &&
-        const {
-          PointerDeviceKind.touch,
-          PointerDeviceKind.stylus,
-          PointerDeviceKind.invertedStylus,
-        }.contains(event.kind)) {
+    if (event is PointerDownEvent && isTouch(event.kind)) {
       _putOut();
     }
   }
@@ -505,6 +526,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final focused = FocusManager.instance.primaryFocus;
     final at = focused?.context;
     if (event is KeyUpEvent ||
+        event.physicalKey == _onlyMarks ||
         at == null ||
         !at.mounted ||
         ArrowKeys.of(at) != this) {

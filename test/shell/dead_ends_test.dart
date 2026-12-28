@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'arrow_walk.dart';
 import 'frame_support.dart';
+import 'keys_in_use.dart';
 
 const _down = LogicalKeyboardKey.arrowDown;
 
@@ -153,6 +154,8 @@ Future<void> _whole(
 }
 
 void main() {
+  setUp(keysInUse);
+
   for (final (:size, :direction) in _shapes) {
     final shape = '${size.width.round()} wide, ${direction.name}';
 

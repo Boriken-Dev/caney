@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
+import 'keys_in_use.dart';
 
 const _up = LogicalKeyboardKey.arrowUp, _down = LogicalKeyboardKey.arrowDown;
 const _left = LogicalKeyboardKey.arrowLeft,
@@ -132,6 +133,8 @@ Future<void> _at(WidgetTester tester, String name) async {
 }
 
 void main() {
+  setUp(keysInUse);
+
   setUp(_did.clear);
 
   for (final (name, rows, did) in [
@@ -285,6 +288,8 @@ void main() {
     await tester.pumpWidget(_app(_table(opens: false, selected: const {})));
     await tester.tap(find.text('one'));
     await tester.pumpAndSettle();
+    // After a touch the first OK only marks the row.
+    await _press(tester, [_ok]);
     expect(await _here(tester), 'select {one}');
     await tester.pumpWidget(_app(_table(selected: const {})));
     expect(await _here(tester), 'open one');

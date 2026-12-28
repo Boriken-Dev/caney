@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'enters_chosen.dart';
+import 'focus_mark.dart';
 import 'focus_ring.dart';
 import 'menu_back.dart';
-import 'reach.dart';
 import 'shell_look.dart';
 import 'tool_button.dart' show compactnessOf;
 
@@ -125,9 +125,8 @@ class SegmentedChoice<T> extends StatelessWidget {
     final look = ShellLook.of(context);
     final has = options.any((each) => each.value == selected);
     // One option takes no ring of its own from Flutter: the one with the focus is filled.
-    marksFocus(context);
     bool focused(Set<WidgetState> states) =>
-        states.contains(WidgetState.focused) && keysInUse;
+        focusMarked && states.contains(WidgetState.focused);
     final segments = SegmentedButton<T>(
       showSelectedIcon: false,
       emptySelectionAllowed: !has,
@@ -168,11 +167,13 @@ class SegmentedChoice<T> extends StatelessWidget {
       ),
       segments: [
         for (final each in options)
-          ButtonSegment(
+          _Segment(
             value: each.value,
-            label: Chosen(
-              each.value == selected,
-              child: Text(each.label, maxLines: 1, softWrap: false),
+            label: _SaysFocus(
+              child: Chosen(
+                each.value == selected,
+                child: Text(each.label, maxLines: 1, softWrap: false),
+              ),
             ),
             icon: each.icon == null ? null : Icon(each.icon),
             tooltip: each.tooltip,
@@ -242,4 +243,45 @@ class SegmentedChoice<T> extends StatelessWidget {
 
   static Widget _tipped(String? tip, Widget child) =>
       tip == null ? child : Tooltip(message: tip, child: child);
+}
+
+/// Equal by its value: `SegmentedButton` keeps a segment's states by its object, and so a build keeps them, the focus
+/// among them.
+class _Segment<T> extends ButtonSegment<T> {
+  const _Segment({
+    required super.value,
+    super.label,
+    super.icon,
+    super.tooltip,
+    super.enabled,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Segment<T> && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+}
+
+/// Tells the states of the segment around it whether that has the focus: they do not learn it by themselves where a
+/// build gave them to another segment, as one that changes the options' places does.
+class _SaysFocus extends StatelessWidget {
+  const _SaysFocus({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final node = Focus.of(context);
+    final states = context
+        .findAncestorWidgetOfExactType<TextButton>()
+        ?.statesController;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) {
+        states?.update(WidgetState.focused, node.hasPrimaryFocus);
+      }
+    });
+    return child;
+  }
 }

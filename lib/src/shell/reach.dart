@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'arrow_keys.dart';
+import 'focus_mark.dart';
 
 /// What a person steers a screen with.
 enum Steering {
@@ -77,41 +78,18 @@ final class ShellReach {
 
 /// Says a [ShellReach] to everything below it. It goes above the app's `Navigator` (the app's `builder`), so
 /// that dialogs, sheets and menus have it too, and once.
-class ShellReachScope extends StatefulWidget {
+class ShellReachScope extends StatelessWidget {
   const ShellReachScope({super.key, required this.reach, required this.child});
 
   final ShellReach reach;
   final Widget child;
 
   @override
-  State<ShellReachScope> createState() => _ShellReachScopeState();
-}
-
-class _ShellReachScopeState extends State<ShellReachScope> {
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_mode);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance.removeHighlightModeListener(_mode);
-    super.dispose();
-  }
-
-  void _mode(FocusHighlightMode _) {
-    if (widget.reach.steering == Steering.arrows) setState(() {});
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final reach = widget.reach, child = widget.child;
+    watchFocus();
     final media = MediaQuery.of(context);
-    final lit = reach.steering == Steering.arrows && keysInUse;
     return _Reach(
       reach: reach,
-      lit: lit,
       // The tree is the same whatever is said, so nothing below loses its state when that changes.
       child: MediaQuery(
         data: media.copyWith(
@@ -129,7 +107,9 @@ class _ShellReachScopeState extends State<ShellReachScope> {
             child: ArrowKeys(
               arrows: reach.steering == Steering.arrows,
               child: Theme(
-                data: lit ? _ringed(context, reach.ring) : Theme.of(context),
+                data: reach.steering == Steering.arrows
+                    ? _ringed(context, reach.ring)
+                    : Theme.of(context),
                 child: child,
               ),
             ),
@@ -143,23 +123,21 @@ class _ShellReachScopeState extends State<ShellReachScope> {
 /// The app's theme with a ring around a button or a switch that has the focus, whose tint alone is not seen from across a room.
 ThemeData _ringed(BuildContext context, double width) {
   final theme = Theme.of(context), look = LookTokens.of(context);
-  // On a ground that may be the accent colour itself: with no focus colour of the look's own, that of text.
-  final over = look.focus == look.accent ? look.text : look.focus;
+  final over = focusOnAccent(look);
   // Where the theme's own ring is in the focus colour and stands off the button by a gap, as around a filled one,
   // this one stands there too. Any other outline has the ring inside it.
   BorderSide? ring(Set<WidgetState> states, Color color, [BorderSide? own]) =>
-      width > 0 && states.contains(WidgetState.focused)
-      ? BorderSide(
-          color: color,
-          width: width,
-          strokeAlign:
-              own != null &&
-                  own.color == look.focus &&
-                  own.strokeAlign > BorderSide.strokeAlignOutside
-              ? own.strokeAlign
-              : BorderSide.strokeAlignInside,
-        )
-      : null;
+      focusSide(
+        states,
+        color,
+        width,
+        strokeAlign:
+            own != null &&
+                own.color == look.focus &&
+                own.strokeAlign > BorderSide.strokeAlignOutside
+            ? own.strokeAlign
+            : BorderSide.strokeAlignInside,
+      );
   ButtonStyle button(ButtonStyle? style, Color color) =>
       (style ?? const ButtonStyle()).copyWith(
         side: WidgetStateProperty.resolveWith((states) {
@@ -217,17 +195,6 @@ const _remote = <ShortcutActivator, Intent>{
   SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
 };
 
-/// Whether what has the focus is to be marked: while the person uses keys, as Flutter's highlight mode says. Under a
-/// scope with arrows that is from the first key until a touch. What asks is built again as that changes there.
-bool marksFocus(BuildContext context) {
-  context.dependOnInheritedWidgetOfExactType<_Reach>();
-  return keysInUse;
-}
-
-/// [marksFocus] for a style that is resolved later, whose widget asked that as it was built.
-bool get keysInUse =>
-    FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-
 /// Whether arrows are all a person has here.
 bool byArrows(BuildContext context) =>
     ShellReach.of(context).steering == Steering.arrows;
@@ -240,15 +207,12 @@ bool isOk(LogicalKeyboardKey key) =>
     key == LogicalKeyboardKey.gameButtonA;
 
 class _Reach extends InheritedWidget {
-  const _Reach({required this.reach, required this.lit, required super.child});
+  const _Reach({required this.reach, required super.child});
 
   final ShellReach reach;
 
-  /// Whether a scope with arrows marks the focus now.
-  final bool lit;
-
   @override
-  bool updateShouldNotify(_Reach old) => old.reach != reach || old.lit != lit;
+  bool updateShouldNotify(_Reach old) => old.reach != reach;
 }
 
 /// The person's own scaler, whose sizes are then [by] times as large.

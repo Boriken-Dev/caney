@@ -1,52 +1,43 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'focus_mark.dart';
 import 'reach.dart';
 
 /// For the `side` of a button of caney's: a ring in [LookTokens.focus], [ShellReach.ring] wide, while it has the focus
-/// and keys are in use. Null, which leaves the side to [themed], at rest and where that theme marks the focus itself.
-/// A [filled] button has the ring apart from it, so that it is not lost against the fill.
+/// and that is marked ([focusMarked]). Null, which leaves the side to [themed], at rest and where that theme marks the
+/// focus itself. A [filled] button has the ring apart from it, so that it is not lost against the fill.
 WidgetStateProperty<BorderSide?> ringSide(
   BuildContext context, {
   ButtonStyle? themed,
   bool filled = false,
 }) {
   final look = LookTokens.of(context), width = ShellReach.of(context).ring;
-  // On a ground that may be the accent itself, that of text.
-  final color = filled && look.focus == look.accent ? look.text : look.focus;
+  final color = filled ? focusOnAccent(look) : look.focus;
   return WidgetStateProperty.resolveWith((states) {
-    if (width == 0 || !states.contains(WidgetState.focused) || !keysInUse) {
-      return null;
-    }
+    final ring = focusSide(
+      states,
+      color,
+      width,
+      strokeAlign: filled ? 3 : BorderSide.strokeAlignInside,
+    );
     final own = themed?.side;
-    if (own != null &&
+    if (ring != null &&
+        own != null &&
         own.resolve(states) !=
             own.resolve({...states}..remove(WidgetState.focused))) {
       return null;
     }
-    return BorderSide(
-      color: color,
-      width: width,
-      strokeAlign: filled ? 3 : BorderSide.strokeAlignInside,
-    );
+    return ring;
   });
 }
 
 /// A ring in [LookTokens.focus], [ShellReach.ring] wide, around [child] while it, or anything in it, has the
-/// keyboard focus and the person is using a keyboard or a remote.
-class FocusRing extends StatefulWidget {
-  const FocusRing({
-    super.key,
-    required this.radius,
-    this.fromKeys = false,
-    required this.child,
-  });
+/// keyboard focus and that is marked ([focusMarked]).
+class FocusRing extends StatefulWidget implements ShowsFocusMark {
+  const FocusRing({super.key, required this.radius, required this.child});
 
   final BorderRadius radius;
-
-  /// Only for a focus that a key brought: around what takes the focus at a press too, as text that is selected does.
-  final bool fromKeys;
   final Widget child;
 
   @override
@@ -62,12 +53,11 @@ class _FocusRingState extends State<FocusRing> {
   );
   bool _focused = false;
 
-  /// A key was down as the focus came.
-  bool _keyed = false;
-
   @override
   void initState() {
     super.initState();
+    // Before a press on what is inside brings it the focus.
+    watchFocus();
     // What is inside may come with the focus, from another place in the tree, and nothing tells of that.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _follow(_node.hasFocus);
@@ -81,17 +71,16 @@ class _FocusRingState extends State<FocusRing> {
   }
 
   void _follow(bool focused) {
-    if (focused == _focused) return;
-    setState(() {
-      _focused = focused;
-      _keyed = HardwareKeyboard.instance.logicalKeysPressed.isNotEmpty;
-    });
+    if (focused != _focused) setState(() => _focused = focused);
   }
 
   @override
   Widget build(BuildContext context) {
-    final ring =
-        _focused && marksFocus(context) && (_keyed || !widget.fromKeys);
+    final ring = focusSide(
+      {if (_focused) WidgetState.focused},
+      LookTokens.of(context).focus,
+      ShellReach.of(context).ring,
+    );
     return Focus(
       focusNode: _node,
       // The focusable node inside reports its own.
@@ -101,12 +90,7 @@ class _FocusRingState extends State<FocusRing> {
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: widget.radius,
-          border: ring
-              ? Border.all(
-                  color: LookTokens.of(context).focus,
-                  width: ShellReach.of(context).ring,
-                )
-              : null,
+          border: ring == null ? null : Border.fromBorderSide(ring),
         ),
         child: widget.child,
       ),

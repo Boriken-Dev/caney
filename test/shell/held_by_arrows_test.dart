@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'arrow_walk.dart';
+import 'keys_in_use.dart';
 
 const _up = LogicalKeyboardKey.arrowUp;
 const _left = LogicalKeyboardKey.arrowLeft,
@@ -80,6 +81,8 @@ String _said(WidgetTester tester) =>
     tester.widget<PlotReadout>(find.byType(PlotReadout)).text;
 
 void main() {
+  setUp(keysInUse);
+
   for (final (name, plot) in [
     ('grid', _grid()),
     (
@@ -108,6 +111,8 @@ void main() {
       await tester.tap(find.text('before'));
       Focus.of(tester.element(find.text('before'))).requestFocus();
       await tester.pump();
+      // After a touch the first arrow only marks what has the focus.
+      await walk([_right], 'before');
       await walk([_right], null);
       expect(_said(tester), isEmpty, reason: 'nobody reads it yet');
       await walk([_right], 'after');

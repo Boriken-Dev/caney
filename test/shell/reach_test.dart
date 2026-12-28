@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'keys_in_use.dart';
+
 /// The width of the ring around [inside], or null for none.
 double? _ringAround(WidgetTester tester, Finder inside) {
   final accent = LookTokens.of(tester.element(inside)).accent;
@@ -183,6 +185,8 @@ void main() {
       );
       await tester.pump();
       for (final key in [
+        // The first only marks the button that has the focus.
+        LogicalKeyboardKey.select,
         LogicalKeyboardKey.select,
         LogicalKeyboardKey.arrowDown,
         // A browser tells no such key to a test.
@@ -316,6 +320,7 @@ void main() {
     });
 
     testWidgets('is around an entry of a menu', (tester) async {
+      keysInUse();
       await tester.pumpWidget(
         app(
           const ShellReach.television(),
@@ -517,6 +522,7 @@ void main() {
     }
 
     testWidgets('no row is passed by, wherever its control is', (tester) async {
+      keysInUse();
       await tester.pumpWidget(settings(const ShellReach.television()));
       Focus.of(tester.element(find.text('System'))).requestFocus();
       await tester.pump();

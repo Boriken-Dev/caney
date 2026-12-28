@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
+import 'keys_in_use.dart';
 
 const _options = [
   SegmentOption(value: 1, label: 'Table', icon: Icons.table_rows),
@@ -59,6 +60,8 @@ Finder get _segments => find.byType(SegmentedButton<int>);
 Finder get _button => find.byType(OutlinedButton);
 
 void main() {
+  setUp(keysInUse);
+
   testWidgets('a press chooses, the one chosen tells nothing again, and one '
       'that is off is not chosen', (tester) async {
     await tester.pumpWidget(host(const _Page()));

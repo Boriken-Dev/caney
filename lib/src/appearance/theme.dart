@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../look/look_tokens.dart';
+import '../shell/focus_mark.dart';
 import '../shell/shell_look.dart';
 import 'colors.dart';
 import 'in_force.dart';
@@ -109,13 +110,14 @@ ThemeData lookTheme(
     BorderSide? rest, {
     bool apart = false,
   }) => WidgetStateProperty.resolveWith(
-    (now) => now.contains(WidgetState.focused)
-        ? BorderSide(
-            color: look.focus,
-            width: 2,
-            strokeAlign: apart ? 3 : BorderSide.strokeAlignInside,
-          )
-        : rest,
+    (now) =>
+        focusSide(
+          now,
+          look.focus,
+          2,
+          strokeAlign: apart ? 3 : BorderSide.strokeAlignInside,
+        ) ??
+        rest,
   );
 
   ButtonStyle button({
