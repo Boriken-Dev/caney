@@ -1243,7 +1243,16 @@ void main() {
     expect(SignInMethodKind.fromId('sms'), isNull);
     expect(
       [for (final k in SignInMethodKind.values) k.id],
-      ['password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy'],
+      [
+        'password',
+        'certificate',
+        'totp',
+        'recovery_code',
+        'passkey',
+        'proxy',
+        'access_key',
+        'account',
+      ],
     );
   });
 

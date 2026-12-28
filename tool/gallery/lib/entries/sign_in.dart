@@ -13,6 +13,14 @@ const signInEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'key',
+    'A key alone',
+    widgets: {'SignInScreen'},
+    builder: keyAlone,
+    size: Size(900, 640),
+    padded: false,
+  ),
+  GalleryEntry(
     'flow',
     'Flow over a server',
     widgets: {'SignInFlow'},
@@ -50,6 +58,29 @@ Widget screen(BuildContext context) => SignInScreen(
 const dusk = SignInGradient(
   light: [Color(0xFFDCE8F5), Color(0xFF9DB9D6)],
   dark: [Color(0xFF14202E), Color(0xFF2B4A69)],
+);
+//<
+
+//> key
+Widget keyAlone(BuildContext context) => SignInScreen(
+  brand: const SignInBrand(name: 'Observatory'),
+  background: const SignInBackground.gradient(dusk),
+  methods: const [
+    SignInMethod(SignInMethodKind.accessKey, 'Access key'),
+    SignInMethod(SignInMethodKind.account, 'Name only'),
+  ],
+  fields: [
+    SignInField(
+      id: 'device',
+      label: 'What this device is called',
+      value: 'This computer',
+      onChanged: (name) {},
+    ),
+  ],
+  callbacks: SignInCallbacks(
+    accessKey: (account, key) => const SignInRefused('That key is not right.'),
+    account: (account) => const SignedIn(),
+  ),
 );
 //<
 

@@ -47,6 +47,7 @@ class SignInFlow extends StatefulWidget {
     this.notice,
     this.passkeys,
     this.accountHints = const [AutofillHints.username],
+    this.fields = const [],
     this.frame,
     super.key,
   });
@@ -79,6 +80,9 @@ class SignInFlow extends StatefulWidget {
   /// The [AutofillHints] of the account field.
   final List<String> accountHints;
 
+  /// Further fields of the app's on the first step; what was typed in them is kept from one screen to the next.
+  final List<SignInField> fields;
+
   /// Wraps every panel (loading and unreachable included), so an app's own way back is always there.
   final Widget Function(BuildContext context, Widget panel)? frame;
 
@@ -109,6 +113,24 @@ class _SignInFlowState extends State<SignInFlow> {
   int _held = 0;
   int _heldSeconds = 0;
   Timer? _holds;
+
+  /// What the person typed in each of the app's fields.
+  final _typed = <String, String>{};
+
+  List<SignInField> get _fields => [
+    for (final field in widget.fields)
+      SignInField(
+        id: field.id,
+        label: field.label,
+        value: _typed[field.id] ?? field.value,
+        optional: field.optional,
+        autofillHints: field.autofillHints,
+        onChanged: (value) {
+          _typed[field.id] = value;
+          field.onChanged(value);
+        },
+      ),
+  ];
 
   @override
   void initState() {
@@ -269,6 +291,8 @@ class _SignInFlowState extends State<SignInFlow> {
           SignInMethodKind.certificate => strings.certificateMethod,
           SignInMethodKind.proxy => strings.proxyMethod,
           SignInMethodKind.passkey => strings.passkeyMethod,
+          SignInMethodKind.accessKey => strings.accessKey,
+          SignInMethodKind.account => strings.accountMethod,
         };
     return SignInMethod(kind, label);
   }
@@ -282,6 +306,7 @@ class _SignInFlowState extends State<SignInFlow> {
           offer.passwordLabel ??
           widget.labels[SignInMethodKind.password] ??
           strings.password,
+      accessKey: widget.labels[SignInMethodKind.accessKey] ?? strings.accessKey,
       signingInAs: (account) =>
           account.isEmpty ? strings.continuing : strings.signingInAs(account),
     );
@@ -410,6 +435,10 @@ class _SignInFlowState extends State<SignInFlow> {
     certificate: (account) =>
         _call(SignInMethodKind.certificate, (b) => b.certificate()),
     proxy: (account) => _call(SignInMethodKind.proxy, (b) => b.proxy()),
+    accessKey: (account, key) =>
+        _call(SignInMethodKind.accessKey, (b) => b.accessKey(key)),
+    account: (account) =>
+        _call(SignInMethodKind.account, (b) => b.account(account)),
     passkey: (account, authenticator) =>
         _call(SignInMethodKind.passkey, (b) => b.passkey(authenticator)),
     startAgain: _startAgain,
@@ -428,6 +457,7 @@ class _SignInFlowState extends State<SignInFlow> {
       background: widget.background,
       strings: _stringsFor(latest),
       accountHints: widget.accountHints,
+      fields: _fields,
       // The notice of the app is for the first step.
       notice:
           _setupNotice(latest) ??

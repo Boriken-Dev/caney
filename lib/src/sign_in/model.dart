@@ -11,7 +11,13 @@ enum SignInMethodKind {
   totp('totp'),
   recoveryCode('recovery_code'),
   passkey('passkey'),
-  proxy('proxy');
+  proxy('proxy'),
+
+  /// One secret and nothing else: an access key, a token.
+  accessKey('access_key'),
+
+  /// A name and no secret.
+  account('account');
 
   const SignInMethodKind(this.id);
 
@@ -62,6 +68,35 @@ class SignInStep {
 
   @override
   int get hashCode => account.hashCode;
+}
+
+/// A further field of the app's on the first step, below the method's own: what this device is called.
+@immutable
+class SignInField {
+  const SignInField({
+    required this.id,
+    required this.label,
+    required this.onChanged,
+    this.value = '',
+    this.optional = false,
+    this.autofillHints = const [],
+  });
+
+  /// Its own among the fields: what keeps what was typed as the fields are given again.
+  final String id;
+  final String label;
+
+  /// What the field holds at first. A new one takes its place while the person has not typed.
+  final String value;
+
+  /// Whether it may be left empty; else the button is off while it is.
+  final bool optional;
+
+  /// What a password manager is told of it; none, and it is told nothing.
+  final List<String> autofillHints;
+
+  /// Told what the field holds each time that changes. Read it where the method's callback is answered.
+  final ValueChanged<String> onChanged;
 }
 
 /// The name, mark and colour of the product being signed in to.
@@ -176,6 +211,8 @@ class SignInCallbacks {
     this.certificate,
     this.passkey,
     this.proxy,
+    this.accessKey,
+    this.account,
     this.startAgain,
   });
 
@@ -208,6 +245,12 @@ class SignInCallbacks {
   /// step's account, if one is named.
   final FutureOr<SignInResult> Function(String? account)? proxy;
 
+  /// `(account, key)`: the step's account, if one is named, and the one secret asked for.
+  final FutureOr<SignInResult> Function(String? account, String key)? accessKey;
+
+  /// The name alone: no secret is asked.
+  final FutureOr<SignInResult> Function(String account)? account;
+
   bool offers(SignInMethodKind kind) => switch (kind) {
     SignInMethodKind.password => password != null,
     SignInMethodKind.totp => totp != null,
@@ -215,6 +258,8 @@ class SignInCallbacks {
     SignInMethodKind.certificate => certificate != null,
     SignInMethodKind.passkey => passkey != null,
     SignInMethodKind.proxy => proxy != null,
+    SignInMethodKind.accessKey => accessKey != null,
+    SignInMethodKind.account => account != null,
   };
 }
 
@@ -264,6 +309,10 @@ class SignInStrings {
     this.unknownReason = 'Sign in was refused.',
     this.continuing = 'Continuing your sign-in',
     this.certificateMissing = 'This connection did not present a certificate.',
+    this.accessKey = 'Access key',
+    this.accountMethod = 'Name only',
+    this.showAccessKey = 'Show key',
+    this.hideAccessKey = 'Hide key',
     this.refusal = _refusal,
   });
 
@@ -329,6 +378,14 @@ class SignInStrings {
   /// Why a certificate is shown that the request did not carry.
   final String certificateMissing;
 
+  /// The field of a [SignInMethodKind.accessKey], its tab where the app labels none, and the button that reveals it.
+  final String accessKey;
+  final String showAccessKey;
+  final String hideAccessKey;
+
+  /// What the tab of a [SignInMethodKind.account] says when the app gives no label.
+  final String accountMethod;
+
   /// The words for a refusal reason (`failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`,
   /// `no_certificate`, `certificate_expired`, `certificate_not_enrolled`, `disabled`) of the method just tried; null for a
   /// reason it does not know, which [unknownReason] then says.
@@ -336,6 +393,7 @@ class SignInStrings {
 
   SignInStrings copyWith({
     String? password,
+    String? accessKey,
     String? loading,
     String? Function(String reason, SignInMethodKind? method)? refusal,
     String Function(String account)? signingInAs,
@@ -379,6 +437,10 @@ class SignInStrings {
     unknownReason: unknownReason,
     continuing: continuing,
     certificateMissing: certificateMissing,
+    accessKey: accessKey ?? this.accessKey,
+    accountMethod: accountMethod,
+    showAccessKey: showAccessKey,
+    hideAccessKey: hideAccessKey,
     refusal: refusal ?? this.refusal,
   );
 
@@ -401,6 +463,8 @@ class SignInStrings {
       SignInMethodKind.certificate => 'That certificate was not accepted.',
       SignInMethodKind.proxy =>
         'Your organisation\'s sign-in was not accepted.',
+      SignInMethodKind.accessKey => 'That key was not accepted.',
+      SignInMethodKind.account => 'That account was not accepted.',
       null => 'Sign in failed. Try again.',
     },
     'ended' => 'This sign in has ended. Start again.',

@@ -60,6 +60,10 @@ extension CaneyWords on AppWords {
       unknownReason: word('unknownReason'),
       continuing: word('continuing'),
       certificateMissing: word('certificateMissing'),
+      accessKey: word('accessKey'),
+      accountMethod: word('accountMethod'),
+      showAccessKey: word('showAccessKey'),
+      hideAccessKey: word('hideAccessKey'),
       refusal: (reason, method) => switch (reason) {
         'failed' => switch (method) {
           null => word('failed'),
@@ -69,6 +73,8 @@ extension CaneyWords on AppWords {
           SignInMethodKind.passkey => word('refused.passkey'),
           SignInMethodKind.certificate => word('refused.certificate'),
           SignInMethodKind.proxy => word('refused.proxy'),
+          SignInMethodKind.accessKey => word('refused.accessKey'),
+          SignInMethodKind.account => word('refused.account'),
         },
         'ended' ||
         'not_offered' ||

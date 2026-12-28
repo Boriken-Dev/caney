@@ -24,8 +24,8 @@ const int signInMostTabs = 4;
 ///
 /// [methods] are offered in order (one tab each, or a picker when the screen is narrow or there are more than
 /// [signInMostTabs]); [callbacks] answers the selected one with what the person entered, and the screen shows the
-/// [SignInResult]. A [SignInNextStep] result moves the screen to [SignInStep.next] with the methods it names. Light or
-/// dark follows the surrounding [Theme].
+/// [SignInResult]. A [SignInNextStep] result moves the screen to [SignInStep.next] with the methods it names. [fields]
+/// are asked below the first step's own. Light or dark follows the surrounding [Theme].
 class SignInScreen extends StatefulWidget {
   SignInScreen({
     required this.methods,
@@ -38,8 +38,13 @@ class SignInScreen extends StatefulWidget {
     this.notice,
     this.onSignedIn,
     this.passkeys,
+    this.fields = const [],
     super.key,
   }) : assert(methods.isNotEmpty, 'a sign-in offers at least one method'),
+       assert(
+         {for (final field in fields) field.id}.length == fields.length,
+         'each field has an id of its own',
+       ),
        assert(
          methods.every((m) => callbacks.offers(m.kind)),
          'every method offered has a callback',
@@ -65,6 +70,9 @@ class SignInScreen extends StatefulWidget {
   /// The passkey authenticator; [PasskeyAuthenticator.platform] when null.
   final PasskeyAuthenticator? passkeys;
 
+  /// Further fields of the app's on the first step, below the method's own, in order. Each has an id of its own.
+  final List<SignInField> fields;
+
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
@@ -73,6 +81,10 @@ class _SignInScreenState extends State<SignInScreen> {
   final _account = TextEditingController();
   var _secret = TextEditingController();
   final _secretFocus = FocusNode();
+  final _accountFocus = FocusNode();
+
+  /// What each of the app's fields holds, and its focus, by id.
+  final _extra = <String, ({TextEditingController text, FocusNode focus})>{};
   late List<SignInMethod> _methods = widget.methods;
   late SignInStep _step = widget.step;
   int _index = 0;
@@ -97,6 +109,7 @@ class _SignInScreenState extends State<SignInScreen> {
     super.initState();
     _account.addListener(_typed);
     _secret.addListener(_typed);
+    _keepFields();
   }
 
   // Fires for typing and for a password manager's fill alike: both change a controller.
@@ -110,22 +123,94 @@ class _SignInScreenState extends State<SignInScreen> {
     setState(() {});
   }
 
+  static bool _asksSecret(SignInMethodKind kind) => switch (kind) {
+    SignInMethodKind.password ||
+    SignInMethodKind.totp ||
+    SignInMethodKind.recoveryCode ||
+    SignInMethodKind.accessKey => true,
+    SignInMethodKind.certificate ||
+    SignInMethodKind.passkey ||
+    SignInMethodKind.proxy ||
+    SignInMethodKind.account => false,
+  };
+
+  /// The app's fields are the first step's, as the account is.
+  List<SignInField> get _shownFields => _step.isNext ? const [] : widget.fields;
+
+  /// The first of the app's fields that may not be empty and is.
+  SignInField? get _wanted {
+    for (final field in _shownFields) {
+      if (!field.optional && _extra[field.id]!.text.text.trim().isEmpty) {
+        return field;
+      }
+    }
+    return null;
+  }
+
+  /// Makes a controller for each field that has none, drops those of fields that went, and gives an untouched one the
+  /// first value that is new.
+  void _keepFields([List<SignInField> before = const []]) {
+    final ids = {for (final field in widget.fields) field.id};
+    for (final id in _extra.keys.toList()) {
+      if (!ids.contains(id)) _dropField(id);
+    }
+    for (final field in widget.fields) {
+      final kept = _extra[field.id];
+      if (kept == null) {
+        _extra[field.id] = (
+          text: TextEditingController(text: field.value)..addListener(_typed),
+          focus: FocusNode(),
+        );
+        continue;
+      }
+      for (final old in before) {
+        if (old.id == field.id &&
+            old.value != field.value &&
+            kept.text.text == old.value) {
+          kept.text.text = field.value;
+        }
+      }
+    }
+  }
+
+  // After the frame that draws the form without it.
+  void _dropField(String id) {
+    final gone = _extra.remove(id)!;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      gone.text.dispose();
+      gone.focus.dispose();
+    });
+  }
+
+  /// Enter in a field: sends, or goes to the first of the app's fields that is still wanted.
+  void _enter() {
+    if (_wanted case final field?) {
+      _extra[field.id]!.focus.requestFocus();
+      return;
+    }
+    unawaited(_submit());
+  }
+
   /// Whether what the current method needs from the person is entered.
   bool get _filled {
     if (_needsAccount && _account.text.trim().isEmpty) return false;
+    if (_wanted != null) return false;
     return switch (_method.kind) {
       SignInMethodKind.password ||
       SignInMethodKind.totp ||
-      SignInMethodKind.recoveryCode => _secret.text.isNotEmpty,
+      SignInMethodKind.recoveryCode ||
+      SignInMethodKind.accessKey => _secret.text.isNotEmpty,
       SignInMethodKind.certificate ||
       SignInMethodKind.passkey ||
-      SignInMethodKind.proxy => true,
+      SignInMethodKind.proxy ||
+      SignInMethodKind.account => true,
     };
   }
 
   @override
   void didUpdateWidget(SignInScreen old) {
     super.didUpdateWidget(old);
+    _keepFields(old.fields);
     final sameKinds = listEquals(
       [for (final m in old.methods) m.kind],
       [for (final m in widget.methods) m.kind],
@@ -162,6 +247,8 @@ class _SignInScreenState extends State<SignInScreen> {
     _account.dispose();
     _secret.dispose();
     _secretFocus.dispose();
+    _accountFocus.dispose();
+    _extra.keys.toList().forEach(_dropField);
     super.dispose();
   }
 
@@ -179,15 +266,22 @@ class _SignInScreenState extends State<SignInScreen> {
       switch (_method.kind) {
         SignInMethodKind.password ||
         SignInMethodKind.totp ||
-        SignInMethodKind.recoveryCode => true,
+        SignInMethodKind.recoveryCode ||
+        SignInMethodKind.account => true,
         SignInMethodKind.certificate ||
         SignInMethodKind.passkey ||
-        SignInMethodKind.proxy => false,
+        SignInMethodKind.proxy ||
+        SignInMethodKind.accessKey => false,
       };
 
   void _select(int index) {
     if (index == _index || _busy) return;
     setState(() {
+      // A key that was revealed, or a password revealed before a key is asked, is hidden again.
+      if (_method.kind == SignInMethodKind.accessKey ||
+          _methods[index].kind == SignInMethodKind.accessKey) {
+        _reveal = false;
+      }
       _index = index;
       _clearSecret();
       if (_waitLeft == 0) _message = null;
@@ -224,15 +318,19 @@ class _SignInScreenState extends State<SignInScreen> {
     _waitLeft = 0;
   }
 
-  /// Back in the field once it is enabled again: the frame that ends the answer's wait draws it so.
+  /// Back in the field once it is enabled again: the frame that ends the answer's wait draws it so. The secret's,
+  /// or the account's where the name is all that is asked.
   void _focusSecret() {
-    if (_method.kind != SignInMethodKind.password &&
-        _method.kind != SignInMethodKind.totp &&
-        _method.kind != SignInMethodKind.recoveryCode) {
+    final FocusNode field;
+    if (_asksSecret(_method.kind)) {
+      field = _secretFocus;
+    } else if (_method.kind == SignInMethodKind.account && _needsAccount) {
+      field = _accountFocus;
+    } else {
       return;
     }
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_busy) _secretFocus.requestFocus();
+      if (mounted && !_busy) field.requestFocus();
     });
   }
 
@@ -261,6 +359,10 @@ class _SignInScreenState extends State<SignInScreen> {
           return callbacks.passkey!(_knownAccount, _passkeys);
         case SignInMethodKind.proxy:
           return callbacks.proxy!(_knownAccount);
+        case SignInMethodKind.accessKey:
+          return callbacks.accessKey!(_knownAccount, secret);
+        case SignInMethodKind.account:
+          return callbacks.account!(account);
       }
     }, account: account);
   }
@@ -541,6 +643,8 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget _form(BuildContext context, ThemeData theme) {
     final strings = widget.strings;
     final kind = _method.kind;
+    // The name is all there is to type: Enter in it sends.
+    final nameAlone = kind == SignInMethodKind.account;
     final children = <Widget>[];
     // What is pressed is not text.
     void pressed(Widget button) =>
@@ -550,10 +654,14 @@ class _SignInScreenState extends State<SignInScreen> {
         TextField(
           key: const ValueKey('sign-in-account'),
           controller: _account,
+          focusNode: _accountFocus,
           enabled: !_busy,
           autofillHints: widget.accountHints,
           keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
+          textInputAction: nameAlone
+              ? TextInputAction.done
+              : TextInputAction.next,
+          onSubmitted: nameAlone ? (_) => _enter() : null,
           autocorrect: false,
           enableSuggestions: false,
           decoration: InputDecoration(
@@ -562,7 +670,7 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
         ),
       );
-      children.add(const SizedBox(height: 12));
+      if (!nameAlone) children.add(const SizedBox(height: 12));
     }
     switch (kind) {
       case SignInMethodKind.password:
@@ -590,12 +698,29 @@ class _SignInScreenState extends State<SignInScreen> {
         );
       case SignInMethodKind.proxy:
         children.add(Text(strings.proxyNote, textAlign: TextAlign.center));
+      case SignInMethodKind.accessKey:
+        children.add(
+          _secretField(
+            strings.accessKey,
+            obscure: true,
+            hints: const [AutofillHints.password],
+            toggle: true,
+            show: strings.showAccessKey,
+            hide: strings.hideAccessKey,
+          ),
+        );
+      case SignInMethodKind.account:
+        break;
       case SignInMethodKind.passkey:
         if (!_passkeys.available) {
           children.add(
             Text(strings.passkeyUnavailable, textAlign: TextAlign.center),
           );
         }
+    }
+    for (final field in _shownFields) {
+      if (children.isNotEmpty) children.add(const SizedBox(height: 12));
+      children.add(_extraField(field));
     }
     children.add(const SizedBox(height: 16));
     children.add(_notice(theme));
@@ -656,14 +781,39 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
+  Widget _extraField(SignInField field) {
+    final kept = _extra[field.id]!;
+    return TextField(
+      key: ValueKey('sign-in-field-${field.id}'),
+      controller: kept.text,
+      focusNode: kept.focus,
+      enabled: !_busy,
+      // Null, not empty: no password manager is told of the field at all.
+      autofillHints: field.autofillHints.isEmpty ? null : field.autofillHints,
+      autocorrect: false,
+      enableSuggestions: false,
+      textInputAction: TextInputAction.done,
+      onChanged: field.onChanged,
+      onSubmitted: (_) => _enter(),
+      decoration: InputDecoration(
+        labelText: field.label,
+        border: const OutlineInputBorder(),
+      ),
+    );
+  }
+
   Widget _secretField(
     String label, {
     bool obscure = false,
     List<String>? hints,
     TextInputType? keyboard,
     bool toggle = false,
+    String? show,
+    String? hide,
   }) {
     final strings = widget.strings;
+    final showWords = show ?? strings.showPassword;
+    final hideWords = hide ?? strings.hidePassword;
     return SecretField(
       builder: (context, menu) => TextField(
         key: ValueKey('sign-in-secret-${_method.kind.id}'),
@@ -677,7 +827,7 @@ class _SignInScreenState extends State<SignInScreen> {
         autocorrect: false,
         enableSuggestions: false,
         textInputAction: TextInputAction.done,
-        onSubmitted: (_) => unawaited(_submit()),
+        onSubmitted: (_) => _enter(),
         decoration: InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
@@ -690,16 +840,12 @@ class _SignInScreenState extends State<SignInScreen> {
                       themed: Theme.of(context).iconButtonTheme.style,
                     ),
                   ),
-                  tooltip: _reveal
-                      ? strings.hidePassword
-                      : strings.showPassword,
+                  tooltip: _reveal ? hideWords : showWords,
                   icon: Icon(
                     _reveal
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,
-                    semanticLabel: _reveal
-                        ? strings.hidePassword
-                        : strings.showPassword,
+                    semanticLabel: _reveal ? hideWords : showWords,
                   ),
                   onPressed: _busy
                       ? null

@@ -111,6 +111,14 @@ abstract class SignInBackend {
 
   Future<SignInAnswer> certificate() async => const SignInDenied('not_offered');
 
+  /// The one secret of a [SignInMethodKind.accessKey].
+  Future<SignInAnswer> accessKey(String key) async =>
+      const SignInDenied('not_offered');
+
+  /// The name of a [SignInMethodKind.account], with no secret.
+  Future<SignInAnswer> account(String account) async =>
+      const SignInDenied('not_offered');
+
   /// "Continue as who your organisation says".
   Future<SignInAnswer> proxy() async => const SignInDenied('not_offered');
 

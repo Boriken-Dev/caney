@@ -18,9 +18,14 @@ class SignInScreen extends StatefulWidget {
     SignInNotice? notice,                            // shown above the button at the start (a refusal reason learned earlier); a new value replaces it
     VoidCallback? onSignedIn,                        // after SignedIn and finishAutofillContext
     PasskeyAuthenticator? passkeys,                  // PasskeyAuthenticator.platform when null
+    List<SignInField> fields = const [],             // further fields of the app's, first step only; ids all different
   });
 }
-enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey, proxy }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy'; static fromId(String) -> kind or null
+enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey, proxy, accessKey, account }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy', 'access_key', 'account'; static fromId(String) -> kind or null
+class SignInField {
+  const SignInField({required String id, required String label, required ValueChanged<String> onChanged,
+      String value = '', bool optional = false, List<String> autofillHints = const []});
+}
 class SignInMethod { const SignInMethod(SignInMethodKind kind, String label); }
 class SignInStep { const SignInStep.first(); const SignInStep.next({required String account}); }
 class SignInBrand { const SignInBrand({required String name, ImageProvider? mark, Widget? wordmark, Color? accent}); }
@@ -35,6 +40,8 @@ class SignInCallbacks {   // one per method; each returns (or Futures) a SignInR
     FutureOr<SignInResult> Function(String? account)? certificate,                      // "try again": nothing is entered
     FutureOr<SignInResult> Function(String? account, PasskeyAuthenticator auth)? passkey,
     FutureOr<SignInResult> Function(String? account)? proxy,                            // "continue as who your organisation says": nothing is entered; shown as certificate is
+    FutureOr<SignInResult> Function(String? account, String key)? accessKey,            // one secret alone: an access key, a token
+    FutureOr<SignInResult> Function(String account)? account,                           // a name alone, no secret
     VoidCallback? startAgain,   // when set, a "start again" action shows on a SignInStep.next step
   });
 }
@@ -49,6 +56,14 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 
 - Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
   A tab is one semantics node (a tab and a button, its label, `selected`), focusable and focused as the keyboard's focus is, under a tab bar.
+- **A key alone, a name alone.** `accessKey` shows one secret field and no account (`strings.accessKey`; hidden, shown by a button of its own words,
+  `showAccessKey` and `hideAccessKey`; `AutofillHints.password`; a `SecretField` as the password is). `account` shows the account field and no secret: Enter in it sends.
+  Before these, a secret alone could be asked only of a named account, on `SignInStep.next` (there `password`, under `SignInOffer.passwordLabel`, asks no
+  account), and no method asked a name without a proof.
+- **The app's fields** (`fields`) are asked on the first step, below the method's own, in order. `value` is what the field holds at first, and a later `value`
+  takes its place while the person has not typed. `onChanged` is told what was typed: the app keeps it and reads it in the callback. One that is not
+  `optional` keeps the button off while it is empty, and Enter in a field goes to it. `autofillHints` is what a password manager is told: none, and it is
+  told nothing (a device's name). What was typed stays when a secret is cleared.
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code and recovery code. The password field has a
@@ -150,6 +165,8 @@ abstract class SignInBackend {        // what fails throws; only `offer` must be
   Future<SignInAnswer> certificate();
   Future<SignInAnswer> proxy();
   Future<SignInAnswer> passkey(PasskeyAuthenticator authenticator);   // asks its server, then the device, then posts
+  Future<SignInAnswer> accessKey(String key);
+  Future<SignInAnswer> account(String account);
   Future<void> startAgain();
 }
 sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason), SignInHeld(int seconds, {String? reason})
@@ -158,7 +175,7 @@ class SignInFlow extends StatefulWidget {
   const SignInFlow({required SignInBackend backend, required SignInBrand brand, required VoidCallback onSignedIn,
       SignInStrings strings, SignInBackground? background, String Function(String reason, SignInMethodKind? method)? reasonText,
       Map<SignInMethodKind, String> labels, VoidCallback? onSetUp, SignInNotice? notice, PasskeyAuthenticator? passkeys,
-      List<String> accountHints, Widget Function(BuildContext, Widget panel)? frame});
+      List<String> accountHints, Widget Function(BuildContext, Widget panel)? frame, List<SignInField> fields});
 }
 ```
 
@@ -172,7 +189,8 @@ class SignInFlow extends StatefulWidget {
 - Methods: ids the app does not know are dropped; an offer with none left for that reason shows `notUsable`, an offer with none at all
   `nothingSetUp`. A passkey this device cannot use, and a certificate when `certificate` is false, are left out unless nothing else
   remains, when they are shown and the screen says why. The password tab and field take `passwordLabel`, else `labels`, else
-  `strings.password`; the other tabs take `labels`, else `strings`' method words. `proxy` is shown as `certificate` is.
+  `strings.password`; the other tabs take `labels`, else `strings`' method words (`accessKey`, `accountMethod`; the key's field takes `labels` too).
+  `proxy` is shown as `certificate` is. What was typed in the app's `fields` is kept from one screen of the flow to the next.
 - A later step (`next`) opens at it, the account not asked, under `strings.continuing`; `SignInMore` after a password moves on with the
   account typed (after a certificate, passkey or proxy, with none: the step does not name an account nobody gave). `notice` is the first
   step's alone. New `strings` or `labels` reach the screen shown, which keeps its step and what was typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
