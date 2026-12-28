@@ -78,7 +78,8 @@ class ShortcutSpec {
   /// shown to the person, nor changed by them, and no other shortcut may have one.
   final Set<LogicalKeyboardKey> also;
 
-  /// Whether a held key acts again and again. With false it acts once, and its repeats are taken where its first press was.
+  /// Whether a held key acts again and again. With false it acts once, and the repeats of a press it took reach nothing,
+  /// wherever the focus goes meanwhile.
   final bool repeats;
 
   /// The text of a note; null for a binding.
@@ -247,67 +248,39 @@ class ShortcutTable {
     return [...byKeys.values];
   }
 
-  // For what only answers whether it takes a key, a shortcut without repeats remembers which press it took.
+  // A shortcut without repeats spends the key of the press it takes ([_spend]).
   static List<_Bound<VoidCallback>> _pressed(
     List<_Bound<VoidCallback>> bound,
   ) => [
     for (final (:activator, :chord, :action, :spec) in bound)
-      if (spec.repeats)
-        (activator: activator, chord: chord, action: action, spec: spec)
-      else
-        _once(activator, chord, action, spec),
+      (
+        activator: spec.repeats ? activator : _Once(activator),
+        chord: chord,
+        action: action,
+        spec: spec,
+      ),
   ];
-
-  static _Bound<VoidCallback> _once(
-    ShortcutActivator activator,
-    SingleActivator chord,
-    VoidCallback action,
-    ShortcutSpec spec,
-  ) {
-    final once = _Once(activator, _press(spec, chord));
-    return (
-      activator: once,
-      chord: chord,
-      action: () {
-        if (!once.repeating) action();
-      },
-      spec: spec,
-    );
-  }
 
   /// What `Focus.onKeyEvent` takes, for actions that answer whether the key was theirs: with true it is
   /// handled, with false it is [KeyEventResult.ignored] and goes on, as an arrow does to the next control.
   /// A key that no action has is ignored, and so is every key-up.
   ///
   /// The rules of [bindings] hold, `also` and `leaveTo` included. A shortcut without repeats
-  /// ([ShortcutSpec.repeats]) does not run its action for a repeat, and takes it where the action
-  /// answered true for the press. What is remembered is not the handler's, so it may be made anew at
-  /// each build.
+  /// ([ShortcutSpec.repeats]) does not run its action for a repeat, and where the action answered true
+  /// for the press, its repeats reach nothing. The handler may be made anew at each build.
   FocusOnKeyEventCallback handler(
     Map<String, bool Function()> actions, {
     bool Function(BuildContext focused)? leaveTo,
   }) {
     final bound = _bound(actions, leaveTo);
     return (node, event) {
-      final key = event.physicalKey;
-      // A press that comes this far is one that nothing below has taken.
-      if (event is! KeyRepeatEvent) _taken.remove(key);
       if (event is KeyUpEvent) return KeyEventResult.ignored;
-      if (event is KeyRepeatEvent &&
-          bound.any(
-            (each) =>
-                !each.spec.repeats &&
-                each.chord.trigger == event.logicalKey &&
-                _taken[key] == _press(each.spec, each.chord),
-          )) {
-        return KeyEventResult.handled;
-      }
-      for (final (:activator, :chord, :action, :spec) in bound) {
+      for (final (:activator, chord: _, :action, :spec) in bound) {
+        // A repeat that comes here is of a press that was not taken.
+        if (event is KeyRepeatEvent && !spec.repeats) continue;
         if (!activator.accepts(event, HardwareKeyboard.instance)) continue;
-        // Its press was not taken here.
-        if (event is KeyRepeatEvent && !spec.repeats) break;
         if (!action()) break;
-        if (!spec.repeats) _taken[key] = _press(spec, chord);
+        if (!spec.repeats) _spend(event.physicalKey);
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -406,12 +379,28 @@ typedef _Bound<A> = ({
   ShortcutSpec spec,
 });
 
-/// The presses that shortcuts without repeats took, by the key held, so that their repeats are taken where the press was.
-/// One for every table: an action often has the app make the table or its bindings anew while the key is down.
-final _taken = <PhysicalKeyboardKey, Object>{};
+/// The keys whose press a shortcut without repeats took. Their repeats reach nothing: not a shortcut that the key is
+/// with the modifiers held now, and not what the action gave the focus to.
+final _spent = <PhysicalKeyboardKey>{};
 
-Object _press(ShortcutSpec spec, SingleActivator chord) =>
-    (spec.id, chordId(chord));
+/// The focus manager that asks [_repeatOfSpent].
+FocusManager? _asked;
+
+void _spend(PhysicalKeyboardKey key) {
+  _spent.add(key);
+  final manager = FocusManager.instance;
+  if (identical(_asked, manager)) return;
+  _asked = manager;
+  manager.addEarlyKeyEventHandler(_repeatOfSpent);
+}
+
+KeyEventResult _repeatOfSpent(KeyEvent event) {
+  // A key that comes up, or goes down again after a key-up that was not heard, is spent no more.
+  if (event is! KeyRepeatEvent) _spent.remove(event.physicalKey);
+  return event is KeyRepeatEvent && _spent.contains(event.physicalKey)
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+}
 
 /// A table's shortcuts bound to actions ([ShortcutTable.bind]): the [bindings] for a
 /// `CallbackShortcuts`, and [specOf], which a widget that takes every key asks in its key handler.
@@ -431,7 +420,8 @@ final class BoundShortcuts {
   ///
   /// The answer is given at the key-down by the rules of [bindings] (AltGr, a typed key in a text
   /// field, `leaveTo`, [ShortcutSpec.reserved], the person's keys), kept by the physical key, and
-  /// given again for its repeats and its key-up, whatever the modifiers did since. Each key-down is
+  /// given again for its repeats and its key-up, whatever the modifiers did since. The repeats of a
+  /// shortcut without repeats reach no widget, so none is asked about. Each key-down is
   /// judged anew, so a key let go in another window leaves nothing behind. A key-up whose key-down
   /// was not asked about is null.
   ShortcutSpec? specOf(KeyEvent event) {
@@ -598,35 +588,20 @@ bool _typesWithAltGr(KeyEvent event, HardwareKeyboard state) {
       character.toLowerCase() != event.logicalKey.keyLabel.toLowerCase();
 }
 
-/// A shortcut without repeats: it takes the repeats of a press it took, whatever is held or has the focus by then,
-/// and its callback runs nothing for them.
+/// The activator of a shortcut without repeats: it takes no repeat, and the press it takes spends its key.
 final class _Once implements ShortcutActivator {
-  _Once(this.inner, this.press);
+  const _Once(this.inner);
 
   final ShortcutActivator inner;
-  final Object press;
-
-  /// Whether what it was last asked of is a repeat.
-  bool repeating = false;
 
   @override
   Iterable<LogicalKeyboardKey>? get triggers => inner.triggers;
 
   @override
   bool accepts(KeyEvent event, HardwareKeyboard state) {
-    repeating = event is KeyRepeatEvent;
-    final key = event.physicalKey;
-    if (repeating) {
-      return _taken[key] == press &&
-          (inner.triggers?.contains(event.logicalKey) ?? true);
-    }
-    final takes = inner.accepts(event, state);
-    if (takes) {
-      _taken[key] = press;
-    } else if (_taken[key] == press) {
-      _taken.remove(key);
-    }
-    return takes;
+    if (event is KeyRepeatEvent || !inner.accepts(event, state)) return false;
+    _spend(event.physicalKey);
+    return true;
   }
 
   @override

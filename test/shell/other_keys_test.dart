@@ -460,27 +460,88 @@ void main() {
       expect(_around, ['repeat J', 'up J']);
     });
 
-    testWidgets('specOf says it for the repeats too', (tester) async {
-      final bound = ShortcutTable(specs).bind(actions());
-      final asked = <String?>[];
+    testWidgets('a held shortcut cannot switch to another chord on repeat', (
+      tester,
+    ) async {
+      final table = ShortcutTable(const [
+        ShortcutSpec(id: 'next', what: 'Next', keys: 'J'),
+        ShortcutSpec(id: 'once', what: 'Once', keys: 'Ctrl+J', repeats: false),
+      ]);
+      await tester.pumpWidget(_app(table.bindings(actions())));
+      await tester.sendKeyDownEvent(_control);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyUpEvent(_control);
+      _around.clear();
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyJ);
+      expect(ran, ['once']);
+      expect(_around, ['up J']);
+    });
+
+    testWidgets('a held key does not press what its action opened', (
+      tester,
+    ) async {
+      late BuildContext at;
+      var confirmed = 0;
+      final table = ShortcutTable(const [
+        ShortcutSpec(id: 'ask', what: 'Ask', keys: 'Enter', repeats: false),
+      ]);
+      void ask() => showDialog<void>(
+        context: at,
+        builder: (context) => TextButton(
+          autofocus: true,
+          onPressed: () => confirmed++,
+          child: const Text('Yes'),
+        ),
+      );
       await tester.pumpWidget(
         MaterialApp(
-          home: CallbackShortcuts(
-            bindings: bound.bindings,
-            child: Focus(
-              autofocus: true,
-              onKeyEvent: (_, event) {
-                asked.add(bound.specOf(event)?.id);
-                return KeyEventResult.ignored;
-              },
-              child: const SizedBox(),
-            ),
+          home: Builder(
+            builder: (context) {
+              at = context;
+              return CallbackShortcuts(
+                bindings: table.bindings({'ask': ask}),
+                child: const Focus(autofocus: true, child: SizedBox()),
+              );
+            },
           ),
         ),
       );
-      await _hold(tester, LogicalKeyboardKey.keyJ, repeats: 2);
-      expect(asked, ['once', 'once', 'once', 'once']);
-      expect(ran, ['once']);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      expect(find.text('Yes'), findsOneWidget);
+      expect(confirmed, 0);
+      // The next press is a press like any other.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(confirmed, 1);
     });
+
+    testWidgets(
+      'specOf says it for the press and the key-up, no repeat comes',
+      (tester) async {
+        final bound = ShortcutTable(specs).bind(actions());
+        final asked = <String?>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CallbackShortcuts(
+              bindings: bound.bindings,
+              child: Focus(
+                autofocus: true,
+                onKeyEvent: (_, event) {
+                  asked.add(bound.specOf(event)?.id);
+                  return KeyEventResult.ignored;
+                },
+                child: const SizedBox(),
+              ),
+            ),
+          ),
+        );
+        await _hold(tester, LogicalKeyboardKey.keyJ, repeats: 2);
+        expect(asked, ['once', 'once']);
+        expect(ran, ['once']);
+      },
+    );
   });
 }
