@@ -65,6 +65,7 @@ abstract interface class AppPlayer {
   ValueListenable<PlayerStretch?> get seekable;
 
   /// How long a picture once shown has not moved, and was not paused; zero when it moves.
+  /// Counting starts again when a look was missed.
   ValueListenable<Duration> get stoodStill;
 
   /// The lines of the chosen subtitles now, plain text, for the app to draw.

@@ -20,3 +20,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Opening completes and fallback continues when an address or an engine error cannot be read. Optional subtitle errors leave playback running.
 - File, HLS and DASH honor a seek made while opening, with or without an initial position.
 - HLS keeps the reported position during media recovery and uses it if the next way must take over.
+- `stoodStill` starts counting again after a gap in playback observations.

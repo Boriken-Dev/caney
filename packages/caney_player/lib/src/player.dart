@@ -138,6 +138,8 @@ final class EnginePlayer implements AppPlayer {
 
   Timer? _watch;
   DateTime _movedAt = clock.now();
+  late DateTime _lastLookAt;
+  bool _missedLook = false;
 
   @override
   Future<PlayerWay?> open(
@@ -392,7 +394,8 @@ final class EnginePlayer implements AppPlayer {
     if (attempt.began) return;
     attempt.began = true;
     attempt.over();
-    _movedAt = clock.now();
+    _movedAt = _lastLookAt = clock.now();
+    _missedLook = false;
     // Before any listener can put another `open` in this one's place.
     _complete(_ways[attempt.index]);
     _watch ??= Timer.periodic(_tick, (_) => _look());
@@ -551,9 +554,24 @@ final class EnginePlayer implements AppPlayer {
   void _look() {
     final attempt = _attempt;
     if (attempt == null || !attempt.began) return;
+    final now = clock.now();
+    final gap = now.difference(_lastLookAt);
+    // Overdue callbacks can arrive together. Wait for a separate observation to restart.
+    if (_missedLook && gap >= Duration.zero && gap < _tick ~/ 2) return;
+    _lastLookAt = now;
+    // A missed look breaks the run of observations.
+    if (gap < Duration.zero || gap >= _tick * 2) {
+      _missedLook = true;
+      _stoodStill.value = Duration.zero;
+      return;
+    }
+    if (_missedLook) {
+      _missedLook = false;
+      _movedAt = now;
+    }
     final phase = attempt.known?.phase;
     if (phase == StreamPhase.paused || phase == StreamPhase.ended) return;
-    final stood = clock.now().difference(_movedAt);
+    final stood = now.difference(_movedAt);
     _stoodStill.value = stood < _standing ? Duration.zero : stood;
   }
 

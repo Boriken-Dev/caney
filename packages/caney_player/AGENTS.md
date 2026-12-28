@@ -154,7 +154,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   no live item. A failure ends that way for this `open`; the app opens again to try it anew.
 - **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
-  player changes no way because of it. An engine that gives up says `stalled`.
+  player changes no way because of it. Counting starts again when a look was missed. An engine that gives up says `stalled`.
 - **A live item** has `isLive`, a `position` on the item's own clock and `seekable` where the server keeps some of it. After a pause longer than the
   server keeps, `play` goes on at the oldest there is.
 - **Subtitles.** Text is given in `subtitles`, on every engine, and never drawn into the picture, so that it is as large and as placed as the app wants

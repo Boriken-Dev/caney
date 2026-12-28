@@ -951,6 +951,45 @@ void main() {
         expect(player.stoodStill.value, Duration.zero);
       });
     });
+
+    test('timers held back while it plays on do not report standing', () {
+      run((async) {
+        open(async, [way('a')]);
+        final seen = <Duration>[];
+        player.stoodStill.addListener(() => seen.add(player.stoodStill.value));
+        final start = async.elapsed;
+        shows(async);
+        // The engine's own look runs a little after the player's in each round.
+        async.elapse(const Duration(milliseconds: 100));
+        final ticker = Timer.periodic(
+          const Duration(milliseconds: 250),
+          (_) => engine.reports!.position(async.elapsed - start),
+        );
+        async.elapse(const Duration(seconds: 2));
+        expect(seen, isEmpty);
+        async.elapseBlocking(const Duration(minutes: 1));
+        async.elapse(const Duration(seconds: 1));
+        expect(seen, isEmpty);
+        async.elapseBlocking(const Duration(seconds: 1));
+        async.elapse(const Duration(seconds: 1));
+        expect(seen, isEmpty);
+        ticker.cancel();
+      });
+    });
+
+    test('a gap while standing starts counting anew', () {
+      run((async) {
+        stood(async);
+        final seen = <Duration>[];
+        player.stoodStill.addListener(() => seen.add(player.stoodStill.value));
+        async.elapseBlocking(const Duration(minutes: 1));
+        async.elapse(const Duration(milliseconds: 250));
+        expect(seen, [Duration.zero]);
+        expect(player.stoodStill.value, Duration.zero);
+        async.elapse(const Duration(seconds: 1));
+        expect(player.stoodStill.value, const Duration(seconds: 1));
+      });
+    });
   });
 
   group('tracks', () {
