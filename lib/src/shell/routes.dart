@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../windows.dart' show pageRouteInformationProvider;
 
-/// Where the person is, as an address: `/tasks/2` is the section `tasks` with the item `2` open.
+/// Where the person is, as an address: `/tasks/2?sort=age` is the section `tasks` with the item `2` open and the query
+/// `{'sort': 'age'}`.
 ///
 /// In a browser it is the page's address, with back and forward; elsewhere it is kept in memory. Give [config] to
 /// `MaterialApp.router`, and [section] and [go] to a `ShellFrame`'s `section` and `onSection`.
@@ -41,9 +42,40 @@ class ShellRoutes extends RouterDelegate<Uri>
     }
   }
 
-  /// Shows [section], with [item] open in it. In a browser it is an entry in the page's history.
-  void go(String section, [String? item]) {
-    _at = Uri(pathSegments: ['', section, ?item]);
+  /// What the address says after its `?`, by name; empty for none, and for one a person typed that is no text.
+  Map<String, String> get query {
+    try {
+      return _at.queryParameters;
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// Shows [section], with [item] open in it: [goTo] with no query.
+  void go(String section, [String? item]) => goTo(section, item: item);
+
+  /// Shows [section], with [item] open in it and [query] after it. In a browser it is an entry in the page's history,
+  /// or with [replace] takes the place of the one shown.
+  void goTo(
+    String section, {
+    String? item,
+    Map<String, String> query = const {},
+    bool replace = false,
+  }) {
+    // A page not yet in the history, from a call in this same frame, is the one a replacement is for: the router
+    // then writes the last of the two.
+    final written = _at == _information.value.uri;
+    _at = Uri(
+      pathSegments: ['', section, ?item],
+      queryParameters: query.isEmpty ? null : query,
+    );
+    // The router writes after the frame, and as a new entry; said here first, it finds nothing left to write.
+    if (replace && written) {
+      _information.routerReportsNewRouteInformation(
+        RouteInformation(uri: _at),
+        type: RouteInformationReportingType.neglect,
+      );
+    }
     notifyListeners();
   }
 
