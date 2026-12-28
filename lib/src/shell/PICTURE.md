@@ -33,16 +33,24 @@ enum WebPointer { flutter, frame, picture }
 
 - `picture` fills the frame. No layer builds, moves or resizes it: give it no padding for the controls, and put captions clear of them by `layers.covered`.
 - `ground` is what stands where `picture` is null. Under a picture it is kept built, not drawn, out of reach of touch, keys and a screen reader, and has its focus again as the picture goes.
+- **Where there is no picture, the controls the app gives are always shown.** No time, tap or `hideControls()` takes them off, and Back leaves them; an app that wants none over its ground gives
+  null. `controlsShown`, `showControls()` and `hideControls()` are about the controls over a picture: a picture that comes has them as `controlsShown` says.
 - `child` is the app's own over the picture and under the controls (a banner, captions). A press goes through it to the picture, which hears it too; its buttons take their own.
 
 ## The controls
 
-`top` and `bottom` come and go together, at once with reduced motion. Each lies on a ground of the theme's `raised` that reaches the window's edges, keeps clear of the safe area, and scrolls
-where there is no room for it.
+`top` and `bottom` come and go together, at once with reduced motion. Each lies on a ground of the theme's `raised` that reaches the window's edges, keeps clear of the safe area and of a
+keyboard on the screen, and scrolls where there is no room for it: `top` has half the height at most, `bottom` what that leaves.
+
+**Over a picture a dark ground lets it through.** Where the bar's theme is dark (an `AppLook`'s dark side, or a dark theme), the ground is `raised` at 0.89 and fades to nothing over 48 more
+pixels beyond the bar's inner edge. The fade takes no press, is no part of the bar's size and is not in `covered`. 0.89 is the least at which `onSurface`, `muted` and `accent` of every one of
+`BasicLooks` read at 4.5:1 over white; a look of the app's own is its own to check. The ground is solid over `ground`, with a theme that has no dark side, in high contrast (the system's or the
+look's), and under a list always.
 
 - After `hideAfter` they go by themselves, and the time is counted anew at each key, tap, move of the mouse and change of the focus. They stay:
   - while `mayHide` is false (give the player's "playing"); as it turns false they come back;
-  - while held, while a list is open, under a dialog or a menu, and while a screen reader is on, which also brings them back;
+  - while held, while a list is open, under a dialog or a menu, and while a screen reader is on, which also brings them back. A menu is caney's anywhere over the frame, or Flutter's own
+    (`MenuAnchor`, `DropdownMenu`) in the controls or a list, with the focus in it or not; one of Flutter's own on `picture` or `child` is not seen;
   - while a mouse is over them or a finger down on them;
   - while the focus of a keyboard or a remote is in them, or of a text field.
 - A tap on the picture shows or hides them, a move of the mouse shows them. A tap, drag or double tap that the picture has a use for (its own button, a page turned at its edge) is the picture's
@@ -59,6 +67,10 @@ where there is no room for it.
   The rest of that press is nobody's: a held OK presses nothing.
 - `onKey` is asked before that, and hears the other keys wherever the focus is in the frame. A focused control or a list that walks has the arrows, OK, Space and Tab before it.
 - As everywhere in caney, with a remote the first arrow or OK on a screen nobody has keyed only marks what has the focus ([ARROWS.md](ARROWS.md)).
+- **A text field** that has the focus keeps the keys that type and edit (letters, digits, Space, Backspace, Delete, Home, End), and Left and Right while it has any text: neither `onKey` nor the
+  frame hears them. Up, Down, OK and the other keys go on as above. While it composes text (an input method) it keeps every key, Escape too.
+- **The focus does not leave the frame for nowhere.** Where what had it goes (a control the app removes or disables, a tab that is hidden and comes back), it goes to the open list, else with a
+  remote to the controls, else to the picture. A `start` that a dialog over the frame or a hidden tab kept from happening is made as the frame is in front again.
 
 ## Lists
 
@@ -72,15 +84,20 @@ open closes.
 - `scrolls`: the frame scrolls what `builder` gives. False for a body that scrolls itself (a `ListView`, a grid), which then has the height that there is.
 - `onBack`: asked first by Back; true where the list took a step of its own.
 - `walk: false`: the focus takes the list as one thing. No arrow is moved by the walk, and what the list leaves goes to `onKey`.
-- `takesKeys: false`: a panel that stands while the keys go on to the app. No focus, a tap outside goes to the picture, and it goes by Back or `close()`.
+- `takesKeys: false`: a panel that stands while the keys go on to the app. No focus, by Tab and arrows neither (a mouse or a finger still presses its buttons), a tap outside goes to the
+  picture, and it goes by Back or `close()`.
+- A long list on a phone closes by the handle at its top: a pull on a row scrolls it. A list that is `all` has no outside to tap: where there is no Back (by touch, in a browser) give it a close
+  button of its own.
 - `side`: `overPicture` is drawn in the look's dark side over a picture and the viewer's own over the ground, as the controls are; `viewer` in the viewer's own always. A theme that is not an
   `AppLook`'s has no other side, and is drawn as it is ([LookSideOf](../appearance/AGENTS.md)).
 
 ## Back
 
 The system's Back, a remote's key and Escape do one thing each press: the open list (its `onBack` first); else, where arrows steer, the controls if they are shown and not held; else the app's or the
-route's turn, as anywhere. With a pointer or touch the controls are not taken off first. A dialog or a menu over the frame closes before any of it.
+route's turn, as anywhere. With a pointer or touch the controls are not taken off first. A dialog or a menu over the frame closes before any of it, and so does a menu of Flutter's own in the
+controls or a list, where arrows steer or a list is open; else the system's Back passes such a menu by, as Flutter's does anywhere, and `layers.back()` closes it.
 
+- Of two frames on one route each Back serves one, in no order to count on: a list of one may wait while Back takes the controls of the other.
 - A route's `PopScope` hears the Back that the frame leaves. In an app not started by `WindowsHost.run`, it is also told of one the frame takes (`didPop` false), as for caney's menus.
 - **An arrow in a title bar leaves by itself and does not ask the frame**: call `Navigator.pop`. `maybePop` is a Back, and would close the list or hide the controls first.
 - In a browser's full screen Escape is the browser's, and a browser's own Back changes the address and is not asked.
