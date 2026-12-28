@@ -10,6 +10,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   reload and the address typed are the driver's (`Page.navigateToHistoryEntry`, `browsingContext.traverseHistory`); clicks are the
   browser's own pointer input. Not measured: Safari.
 
+## Shortcuts in a release build
+
+- `tool/browser_test/shortcuts.mjs` (the test app opened with `?shortcuts`; 7 cases) in Chrome, Edge and Firefox, headless on Windows 11
+  (Arm64). With chords told apart by `debugDescribeKeys`, which is empty in a release build, 5 of the 7 fail in Chrome: of the shortcuts
+  bound together one is left, and `takenBy` says a free chord is taken. Not measured: Safari, a Mac's Command chords.
+
 ## A window that asks before it closes
 
 - Measured with `tool/browser_test/close_guard.mjs` (the test app opened with `?guard`; 5 cases) in Chrome 159, Edge 159 and Firefox 162, headless: the browser's question comes for a window that holds something, which
