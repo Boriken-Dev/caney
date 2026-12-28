@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'chord_id.dart';
+
 bool get _onMac => defaultTargetPlatform == TargetPlatform.macOS;
 
 /// A shortcut with the modifier this platform uses: Command on a Mac, Control elsewhere.
@@ -186,14 +188,14 @@ class ShortcutTable {
     Map<String, VoidCallback> actions,
     bool Function(BuildContext focused)? leaveTo,
   ) {
-    final byKeys = <String, _Bound>{};
+    final byKeys = <Object, _Bound>{};
     for (final spec in specs) {
       final activator = _entries[spec.id]!.activator;
       final action = actions[spec.id];
       if (activator == null || action == null) continue;
       final typed = _isTyped(activator);
       final kept = spec.reserved ? null : leaveTo;
-      byKeys[activator.debugDescribeKeys()] = (
+      byKeys[chordId(activator)] = (
         activator: typed || kept != null || (activator.control && activator.alt)
             ? _Guarded(activator, outsideFields: typed, leaveTo: kept)
             : activator,
@@ -210,11 +212,13 @@ class ShortcutTable {
 
   /// The shortcut that has the keys of the chord text [keys], other than [except]; null when they are free.
   ShortcutSpec? takenBy(String keys, {String? except}) {
-    final wanted = parse(keys)?.debugDescribeKeys();
+    final wanted = parse(keys);
     if (wanted == null) return null;
     for (final spec in specs) {
+      final held = _entries[spec.id]!.activator;
       if (spec.id != except &&
-          _entries[spec.id]!.activator?.debugDescribeKeys() == wanted) {
+          held != null &&
+          chordId(held) == chordId(wanted)) {
         return spec;
       }
     }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../shell/anywhere_key.dart';
+import '../shell/chord_id.dart';
 import '../shell/shortcuts.dart';
 import '../windows/app_life.dart';
 import 'anywhere_system.dart';
@@ -76,7 +77,7 @@ final class _Keeper implements AnywhereHost {
         for (final (at, wish) in a.indexed)
           wish.id == b[at].id &&
               wish.what == b[at].what &&
-              wish.keys.debugDescribeKeys() == b[at].keys.debugDescribeKeys(),
+              chordId(wish.keys) == chordId(b[at].keys),
       ].every((same) => same);
 
   // One after another.

@@ -1,4 +1,5 @@
 import '../shell/anywhere_key.dart';
+import '../shell/chord_id.dart';
 import '../shell/shortcuts.dart';
 import 'anywhere_keys.dart';
 import 'anywhere_system.dart';
@@ -25,13 +26,14 @@ final class TestAnywhereKeys {
   AnywhereHost get _there =>
       _host ?? (throw StateError('The app asked for no keys.'));
 
-  static String _chord(String text) =>
-      ShortcutTable.parse(text)?.debugDescribeKeys() ??
-      (throw ArgumentError.value(text, 'keys', 'not chord text'));
+  static Object _chord(String text) => chordId(
+    ShortcutTable.parse(text) ??
+        (throw ArgumentError.value(text, 'keys', 'not chord text')),
+  );
 
   AnywhereKey _answer(AnywhereWish wish) => answers.entries
       .firstWhere(
-        (each) => _chord(each.key) == wish.keys.debugDescribeKeys(),
+        (each) => _chord(each.key) == chordId(wish.keys),
         orElse: () => const MapEntry('', AnywhereKey(AnywhereKeyState.on)),
       )
       .value;
@@ -39,7 +41,7 @@ final class TestAnywhereKeys {
   /// The person presses [keys] in another program; nothing happens where the app does not have them.
   void press(String keys, {String? token}) {
     for (final wish in _wishes) {
-      if (wish.keys.debugDescribeKeys() == _chord(keys) &&
+      if (chordId(wish.keys) == _chord(keys) &&
           _answer(wish).state == AnywhereKeyState.on) {
         _there.pressed(wish.id, token: token);
       }

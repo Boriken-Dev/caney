@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'anywhere_key.dart';
+import 'chord_id.dart';
 import 'focus_mark.dart';
 import 'reach.dart';
 import 'settings_rows.dart';
@@ -62,9 +63,12 @@ class _ShortcutSettingsState extends State<ShortcutSettings> {
     widget.onChanged(overrides);
   }
 
-  static bool _same(String a, String b) =>
-      ShortcutTable.parse(a)?.debugDescribeKeys() ==
-      ShortcutTable.parse(b)?.debugDescribeKeys();
+  static bool _same(String a, String b) => _chord(a) == _chord(b);
+
+  static Object? _chord(String keys) => switch (ShortcutTable.parse(keys)) {
+    final activator? => chordId(activator),
+    null => null,
+  };
 
   @override
   Widget build(BuildContext context) {
