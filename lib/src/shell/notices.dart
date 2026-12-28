@@ -70,7 +70,8 @@ class ShellNotice {
 /// default). It is held while [held] is true, the time starting again when it is let go. The
 /// next notice waits behind one that stays, and the [NoticeView] shows how many wait. The same
 /// notice shown again right behind itself is not queued twice. What is only true until it
-/// changes (a channel, a volume) takes the place of the one shown (`show(replace: true)`).
+/// changes (a channel, a volume) takes the place of the one shown (`show(replace: true)`): one
+/// that stays or has an action is then next again, and any other is gone.
 class ShellNotices extends ChangeNotifier {
   ShellNotices({
     this.durations = defaultDurations,
@@ -123,6 +124,8 @@ class ShellNotices extends ChangeNotifier {
   ShellNotice? _current;
   Timer? _timer;
   bool _held = false, _disposed = false;
+  // Whether the one shown came by `replace`, to be gone when another takes its place.
+  bool _passing = false;
 
   /// The notice being shown, or null.
   ShellNotice? get current => _current;
@@ -134,7 +137,10 @@ class ShellNotices extends ChangeNotifier {
   /// null: as long as its [kind] does).
   ///
   /// With [replace] it takes the place of the one shown, at once and with its time begun, also for the
-  /// same words; what waits goes on waiting. A screen reader hears it where the words changed.
+  /// same words; what waits goes on waiting. A screen reader hears it where the words changed. A
+  /// notice replaced that stays until dismissed, or has an action, comes back in front of what waits,
+  /// with its full time, once what took its place has gone; but one that was itself shown with
+  /// [replace] is gone, as any other.
   void show(
     String text, {
     NoticeKind kind = NoticeKind.info,
@@ -149,16 +155,44 @@ class ShellNotices extends ChangeNotifier {
       action: action,
       duration: duration,
     );
-    final last = _waiting.isNotEmpty ? _waiting.last : _current;
-    if (!replace && last != null && last._same(notice)) return;
-    if (_current == null || replace) {
-      _current = notice;
-      notifyListeners();
-      _arm();
+    if (replace) {
+      _passing = _makeWay(notice);
     } else {
-      _waiting.add(notice);
-      notifyListeners();
+      final last = _waiting.isNotEmpty ? _waiting.last : _current;
+      if (last != null && last._same(notice)) return;
+      if (_current != null) {
+        _waiting.add(notice);
+        notifyListeners();
+        return;
+      }
+      _passing = false;
     }
+    _current = notice;
+    notifyListeners();
+    _arm();
+  }
+
+  // Whether [notice] may be lost when replaced.
+  bool _mayGo(ShellNotice notice) =>
+      notice.action == null && durationOf(notice) != null;
+
+  // Puts the one shown back in front of the queue where it is not to be lost, before [notice] takes its
+  // place; false where [notice] is that same one again, and no more to be lost than it was.
+  bool _makeWay(ShellNotice notice) {
+    var again = false;
+    if (_current case final old? when !_passing && !_mayGo(old)) {
+      if (old._same(notice)) {
+        again = true;
+      } else {
+        _waiting.addFirst(old);
+      }
+    }
+    if (_waiting.firstOrNull case final next?
+        when !_mayGo(next) && next._same(notice)) {
+      _waiting.removeFirst();
+      again = true;
+    }
+    return !again;
   }
 
   /// Ends the notice being shown and starts the next one, if any.
@@ -166,9 +200,19 @@ class ShellNotices extends ChangeNotifier {
     if (_disposed || _current == null) return;
     _timer?.cancel();
     _held = false;
+    _passing = false;
     _current = _waiting.isEmpty ? null : _waiting.removeFirst();
     notifyListeners();
     _arm();
+  }
+
+  // The action of [notice] was pressed: it goes, also where it has given its place meanwhile.
+  void _done(ShellNotice notice) {
+    if (_disposed) return;
+    if (identical(_current, notice)) return dismiss();
+    final before = _waiting.length;
+    _waiting.removeWhere((one) => identical(one, notice));
+    if (_waiting.length != before) notifyListeners();
   }
 
   /// Whether the person has the pointer or the keyboard focus on the notice; a [NoticeView] sets
@@ -475,12 +519,7 @@ class _NoticeViewState extends State<NoticeView> {
                                   ),
                                   onPressed: () {
                                     action.onPressed();
-                                    if (identical(
-                                      widget.notices.current,
-                                      notice,
-                                    )) {
-                                      widget.notices.dismiss();
-                                    }
+                                    widget.notices._done(notice);
                                   },
                                   child: Text(
                                     action.label,

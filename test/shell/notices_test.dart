@@ -607,13 +607,133 @@ void main() {
       expect(find.text('Channel 4'), findsNothing);
     });
 
-    testWidgets('one that stays gives way, and its place takes its own time', (
+    testWidgets('one that stays gives its place, and is next again', (
       tester,
     ) async {
       final notices = await _show(tester);
-      notices.show('No signal', kind: NoticeKind.error);
+      notices
+        ..show('Recording failed', kind: NoticeKind.error)
+        ..show('Saved')
+        ..show('Channel 5', replace: true);
       await tester.pump();
-      notices.show('Signal back', replace: true);
+      expect(find.text('Channel 5'), findsOneWidget);
+      expect(notices.waiting, 2);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Recording failed'), findsOneWidget);
+      expect(notices.waiting, 1, reason: 'in front of what waited');
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Recording failed'), findsOneWidget);
+      notices.dismiss();
+      await tester.pump();
+      expect(find.text('Saved'), findsOneWidget);
+    });
+
+    testWidgets('one with an action comes back with its full time', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      notices.show(
+        'Deleted',
+        action: NoticeAction(label: 'Undo', onPressed: () {}),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 8));
+      notices.show('Channel 5', replace: true);
+      await tester.pump(const Duration(milliseconds: 5100));
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 9));
+      expect(find.text('Deleted'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(notices.current, isNull);
+    });
+
+    testWidgets('several in a row keep it once', (tester) async {
+      final notices = await _show(tester);
+      notices
+        ..show('Recording failed', kind: NoticeKind.error)
+        ..show('Channel 4', replace: true)
+        ..show('Channel 5', replace: true)
+        ..show('Channel 6', replace: true);
+      expect(notices.waiting, 1);
+      await tester.pump(const Duration(seconds: 6));
+      expect(notices.current?.text, 'Recording failed');
+      notices.dismiss();
+      expect(notices.current, isNull);
+    });
+
+    testWidgets('one that replaced and is replaced is gone, whatever it is', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      notices
+        ..show('No tuner', kind: NoticeKind.error, replace: true)
+        ..show('Channel 4', replace: true);
+      expect(notices.waiting, 0);
+      notices.dismiss();
+      notices
+        ..show('Recording failed', kind: NoticeKind.error)
+        ..show('No signal', duration: ShellNotices.stays, replace: true)
+        ..show('Channel 5', replace: true);
+      expect(notices.waiting, 1);
+      notices.dismiss();
+      expect(notices.current?.text, 'Recording failed');
+      notices.dismiss();
+      expect(notices.current, isNull);
+    });
+
+    testWidgets('dismiss takes away what is shown', (tester) async {
+      final notices = await _show(tester);
+      notices
+        ..show('Recording failed', kind: NoticeKind.error)
+        ..show('Channel 4', replace: true)
+        ..dismiss();
+      expect(notices.current?.text, 'Recording failed');
+      expect(notices.waiting, 0);
+      notices.dismiss();
+      expect(notices.current, isNull);
+    });
+
+    testWidgets('the same words again are the same notice, once', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      void failed({bool replace = false}) => notices.show(
+        'Recording failed',
+        kind: NoticeKind.error,
+        replace: replace,
+      );
+      // Over itself, and over another while it waits.
+      failed();
+      failed(replace: true);
+      expect(notices.waiting, 0);
+      notices.show('Channel 4', replace: true);
+      expect(notices.waiting, 1);
+      failed(replace: true);
+      expect(notices.current?.text, 'Recording failed');
+      expect(notices.waiting, 0);
+      // And it is still one that is not lost.
+      notices.show('Channel 5', replace: true);
+      expect(notices.waiting, 1);
+      notices.dismiss();
+      expect(notices.current?.text, 'Recording failed');
+    });
+
+    testWidgets('an action that replaces its own notice takes it along', (
+      tester,
+    ) async {
+      final notices = await _show(tester);
+      notices.show(
+        'Deleted',
+        action: NoticeAction(
+          label: 'Undo',
+          onPressed: () => notices.show('Restored', replace: true),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(find.text('Restored'), findsOneWidget);
+      expect(notices.waiting, 0);
       await tester.pump(const Duration(seconds: 6));
       expect(notices.current, isNull);
     });
