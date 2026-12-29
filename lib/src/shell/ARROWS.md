@@ -124,6 +124,8 @@ The channel notice leaves on its own. Arrows and Tab pass by it, and presses go 
   to the first thing in it. The arrow to a line's end goes from the rail into the section or the open panel beside it, whichever had the focus last, and in a `ListDetail` from the list to the detail
   beside it; the one to its start goes back to the row, then to what of the rail is beside it. Up from a section comes to what is over it. A held arrow stays within its part, and where nothing lies
   that way the focus stays.
+- caney puts the focus on nothing as a page opens, so OK does nothing there until an arrow has been pressed. Give the control a person wants first `autofocus`: a button or a row, not a text
+  field, which opens the keyboard.
 - A divider takes no focus, so a size stays as it is there.
 - Where the focus is left on what is no longer seen (a kept panel behind another section, a panel the app closed), the next arrow begins in the section that is seen. OK,
   Enter and the space bar do the same and press nothing, with a pointer too; where no frame is around, the next one is for the app's own shortcuts.
