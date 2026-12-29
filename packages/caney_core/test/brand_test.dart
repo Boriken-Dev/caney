@@ -10,8 +10,21 @@ const _own = AppBrand(
   accentOnDark: 0xD9A066,
 );
 
+/// The `dart` that runs this. Under `flutter test` that is flutter_tester, in `bin/cache/artifacts/engine/PLATFORM`, which takes
+/// no `run` and never ends: then the one of the same Flutter.
+String get _dart {
+  final running = File(Platform.resolvedExecutable);
+  if (!running.uri.pathSegments.last.startsWith('flutter_tester')) {
+    return running.path;
+  }
+  final cache = running.parent.parent.parent.parent.uri;
+  return cache
+      .resolve('dart-sdk/bin/dart${Platform.isWindows ? '.exe' : ''}')
+      .toFilePath();
+}
+
 Future<String> _built(List<String> definitions) async {
-  final ran = await Process.run(Platform.resolvedExecutable, [
+  final ran = await Process.run(_dart, [
     'run',
     for (final definition in definitions) '--define=$definition',
     'test/brand_of_build.dart',
