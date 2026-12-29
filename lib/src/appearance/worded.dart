@@ -226,6 +226,10 @@ final class _Shell extends ShellWords {
   @override
   String get reloadPage => _word('reloadPage');
   @override
+  String get search => _word('search');
+  @override
+  String get clearSearch => _word('clearSearch');
+  @override
   String get addressNotOpened => _word('addressNotOpened');
   @override
   String get addressNotWeb => _word('addressNotWeb');

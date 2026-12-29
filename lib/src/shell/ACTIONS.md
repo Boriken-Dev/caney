@@ -1,7 +1,7 @@
-# What a person does with one press
+# What a person does: copy, open, remove, search
 
 `package:caney/shell.dart` (also in `caney.dart`). Words are `ShellWords`' (`copy`, `copied`, `notCopied`, `copyRefused`,
-`closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`, `keepIt`).
+`closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`, `keepIt`, `search`, `clearSearch`).
 
 ## Copy and say so
 
@@ -67,3 +67,21 @@ if (!await confirmRemoval(context, title: 'Delete the run?', body: 'Its 14 frame
 - `content` for more than words (what depends on it, a list); it scrolls. It is shown in place of `body`.
 - A `showShellDialog`: a sheet at the bottom of a narrow window, its words selectable, in the window of `context`. It needs a
   `Navigator` above it.
+
+## A search field
+
+```dart
+SearchField({TextEditingController? controller, FocusNode? focusNode, ValueChanged<String>? onChanged,
+    ValueChanged<String>? onSubmitted, String? hint, InputBorder? border, bool autofocus = false, bool enabled = true});
+```
+
+```dart
+SearchField(hint: 'Find a run', onChanged: (text) => setState(() => query = text))
+```
+
+- A magnifier, the text and, once there is some, a button that clears it and leaves the keys in the field. `onChanged` is told
+  of that too. `hint` (else `ShellWords.search`) is what a screen reader calls it.
+- **Escape clears first and goes on next**: with text it empties the field, one press once, however long it is held; empty, the
+  key is whoever's above, so a dialog closes and a page in an [EscapeLeaves](PIECES.md) is left. A word being composed and the
+  field's own menu have it before that.
+- By arrows it is a field as any other ([ARROWS.md](ARROWS.md)): they pass it, OK or a letter begins to type.

@@ -88,6 +88,8 @@ const _english = <String, String>{
   'shell.partFailed': 'This part could not be loaded.',
   'shell.partUpdated': 'If the app has been updated, load the page again.',
   'shell.reloadPage': 'Load the page again',
+  'shell.search': 'Search',
+  'shell.clearSearch': 'Clear the search',
   'shell.addressNotOpened': 'This address is not opened',
   'shell.addressNotWeb': 'Only http and https addresses are opened.',
   'shell.addressNamesUser':
@@ -368,6 +370,8 @@ const _spanish = <String, String>{
   'shell.partUpdated':
       'Si la aplicación se actualizó, vuelve a cargar la página.',
   'shell.reloadPage': 'Volver a cargar la página',
+  'shell.search': 'Buscar',
+  'shell.clearSearch': 'Borrar la búsqueda',
   'shell.addressNotOpened': 'Esta dirección no se abre',
   'shell.addressNotWeb': 'Solo se abren direcciones http y https.',
   'shell.addressNamesUser':

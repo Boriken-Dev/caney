@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
+- `SearchField` (`package:caney/shell.dart`): a magnifier, the text and a button that clears; Escape clears first and goes on
+  next. With `ShellWords.search` and `clearSearch`.
 - `ClockTimer` and `LongTimer` (`package:caney/timers.dart`): waits of any length, past the 24.8 days a browser's timer counts,
   by the time of day (the computer's sleep counted, `until` a moment too) or by elapsed time.
 - `DeferredPart` and `DeferredView` (`package:caney/shell.dart`): a part of the app loaded when it is first asked for, one load

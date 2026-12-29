@@ -167,6 +167,10 @@ class ShellWords {
   String get partFailed => 'This part could not be loaded.';
   String get partUpdated => 'If the app has been updated, load the page again.';
   String get reloadPage => 'Load the page again';
+
+  /// A field that searches, while empty, and its button that empties it.
+  String get search => 'Search';
+  String get clearSearch => 'Clear the search';
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 

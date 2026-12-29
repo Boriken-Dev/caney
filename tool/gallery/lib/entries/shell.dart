@@ -97,6 +97,13 @@ const shellEntries = [
     builder: later,
     size: Size(560, 160),
   ),
+  GalleryEntry(
+    'search',
+    'A search field',
+    widgets: {'SearchField'},
+    builder: search,
+    size: Size(480, 280),
+  ),
 ];
 
 //> frame
@@ -485,6 +492,26 @@ Widget later(BuildContext context) => Held(
   builder: (context, part, _) => DeferredView(
     part: part,
     builder: (context) => const Center(child: Text('The reports are here.')),
+  ),
+);
+//<
+
+//> search
+Widget search(BuildContext context) => Held(
+  () => '',
+  builder: (context, query, set) => Column(
+    children: [
+      SearchField(hint: 'Find a star', onChanged: set),
+      Expanded(
+        child: ListView(
+          children: [
+            for (final name in const ['Vega', 'Deneb', 'Altair', 'Sirius'])
+              if (name.toLowerCase().contains(query.toLowerCase()))
+                ListTile(title: Text(name)),
+          ],
+        ),
+      ),
+    ],
   ),
 );
 //<

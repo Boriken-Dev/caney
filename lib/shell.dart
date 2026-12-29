@@ -28,6 +28,7 @@ export 'src/shell/panels.dart';
 export 'src/shell/picture_frame.dart';
 export 'src/shell/reach.dart';
 export 'src/shell/routes.dart';
+export 'src/shell/search_field.dart';
 export 'src/shell/section.dart';
 export 'src/shell/section_rail.dart';
 export 'src/shell/segmented_choice.dart';
