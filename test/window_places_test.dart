@@ -132,8 +132,12 @@ final class _Window extends ChangeNotifier implements PlacedWindow {
       : Size(frame.width / scale, frame.height / scale - _bar);
   @override
   bool isMaximized = false, isMinimized = false, isFullscreen = false;
+
+  /// Where it goes as it is maximised.
+  Rect? fills;
+
   @override
-  void maximize() => change(maximized: true);
+  void maximize() => change(to: fills, maximized: true);
 
   void change({Rect? to, bool? maximized, bool? minimized, bool? fullscreen}) {
     frame = to ?? frame;
@@ -582,6 +586,91 @@ void main() {
       await settle(keeper, false);
       expect(store.main!['size'], [700, 500]);
       open.end();
+    });
+
+    // An opened window of the kind `run`, its open windows remembered.
+    (PlaceKeeper, _Window, KeptWindow, OpenNote) remembered({
+      bool hidden = false,
+      Rect? fills,
+    }) {
+      final keeper = PlaceKeeper(
+        store,
+        rememberOpen: true,
+        system: desktop,
+        largest: () => null,
+      );
+      final window = _Window(desktop, size: const Size(500, 400))
+        ..hidden = hidden
+        ..fills = fills;
+      final note = keeper.note(
+        WindowRequest(
+          kind: 'run',
+          title: 'Run 1',
+          builder: (_) => const SizedBox(),
+        ),
+        'Run 1',
+        tab: false,
+      )!;
+      return (keeper, window, keeper.add('run', window, note: note), note);
+    }
+
+    Map<String, Object?> open() =>
+        (store.json['open']! as List).single as Map<String, Object?>;
+
+    const maximisedRun =
+        '{"windows":{"run":{"size":[500,400],"at":[100,80],'
+        '"maximized":true}}}';
+
+    testWidgets('maximised as it is made keeps where it goes back to', (
+      tester,
+    ) async {
+      store.kept = maximisedRun;
+      final (_, window, kept, note) = remembered(fills: _left.area);
+      await tester.pump(placesQuiet);
+      expect(window.isMaximized, isTrue);
+      expect(open()['size'], [500, 400]);
+      expect(open()['at'], [100, 80]);
+      expect(open()['maximized'], isTrue);
+      kept.end();
+      note.forget();
+      await tester.pump();
+    });
+
+    testWidgets('that was never shown to be maximised is not written so', (
+      tester,
+    ) async {
+      desktop = _Desktop([_left], showsPlain: true);
+      store.kept = maximisedRun;
+      final (_, window, kept, note) = remembered();
+      // Longer than a window is waited for.
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump(placesQuiet);
+      expect(window.isMaximized, isFalse);
+      expect(open()['maximized'], isNull);
+      expect(store.of('run')!['maximized'], isTrue);
+      // Nor is its kind made plain by looks that follow.
+      window.change();
+      await tester.pump(placesQuiet);
+      expect(store.of('run')!['maximized'], isTrue);
+      kept.end();
+      note.forget();
+      await tester.pump();
+    });
+
+    testWidgets('whose first frame comes later is read then, with nothing told '
+        'of it', (tester) async {
+      desktop.tells = false;
+      final (_, window, kept, note) = remembered();
+      await tester.pump(placesQuiet);
+      expect(open()['at'], isNull);
+      window
+        ..frame = const Offset(7, 7) & window.frame.size
+        ..shown = true;
+      await tester.pump(placesQuiet);
+      expect(open()['at'], [7, 7]);
+      kept.end();
+      note.forget();
+      await tester.pump();
     });
 
     testWidgets('is kept as the system ends the app', (tester) async {

@@ -169,7 +169,10 @@ void main() => WindowsHost.run(
   `mainWindow`) is the runner's.
 - The size asked for stands until the window is changed, so an app may ask for another in a later version. A change is written half a second after the last one, and as the window closes;
   the app does not end by its main window's closing or `Cmd+Q` before it is written (2 seconds at most). A window that is maximised keeps the size and place it goes back to; one that is
-  minimised or full screen keeps what it had, and opens plain.
+  minimised or full screen keeps what it had, and opens plain. One whose first frame has not come 10 seconds after it opened stays plain and is written
+  as that; what its kind keeps stays.
+- A kind is kept field by field: a window only moved changes the kind's place and leaves the size that was kept, one only sized changes the size and leaves
+  the place, also where the window's own differ, as one opened again does.
 - **A window asked for in a place**: `WindowRequest.place` as it opens, `AppWindowHandle.setPlace` later, with `WindowPlaces` or
   without. `at` is measured from the top left of the display's work area, in that display's logical pixels, to the window's top left
   corner, its title bar with it, so the same `WindowPlace` is the same spot at any scale. With no `display`, a new window goes to the one
@@ -231,7 +234,8 @@ places.openAgain(windows, (last) => switch (last.kind) {
   `last.placement` to the request for a tab to be a tab again.
 - A window stays in `lastOpen`, in this run and the next, until `openAgain` opens it, its function answers null, `forgetLastOpen` is called,
   or the app itself opens one of the same kind and `args`, while the store is still being read too and closed again or not. The newest 32 are kept.
-- Those open as their host goes, or being opened again then, are in `lastOpen` for the next host of the same `WindowPlaces`.
+- One opened again that nobody moves or sizes stays written with the size and place it had, whatever of them the displays there are could show.
+  Those open as their host goes, or being opened again then, are in `lastOpen` for the next host of the same `WindowPlaces`.
 - A browser opens a window only for a click, and as a rule one window a click: show `lastOpen` with a button and call `openAgain` from it.
   What it returns was refused (`lastRefusal` `blocked`), stays in `lastOpen`, and opens at the next click. `lastRefusal` is that of the last one
   `openAgain` tried: null where that one opened, whatever was refused before. A browser is not told a window's

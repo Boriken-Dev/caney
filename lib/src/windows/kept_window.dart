@@ -39,6 +39,10 @@ final class KeptWindow {
   final _Kept? _opened;
   final bool _first;
 
+  // What it was put back to, whatever of that the displays there are cannot show: kept for it while nobody changes it.
+  Size? _wantedSize;
+  Offset? _wantedAt;
+
   // As it was once open: what nobody changed since stays as it was kept. [_seen]: the corner was read with the window on the screen.
   late final Size _firstSize;
   Offset? _firstCorner;
@@ -60,6 +64,8 @@ final class KeptWindow {
   // A place asked for wins over the one kept, and such a window opens plain; that it was maximised stays kept. A window
   // opened again goes as it was itself, not as the last of its kind.
   void _restore(_Kept? kept, Spot? asked, _Kept? again) {
+    _wantedSize = (again ?? kept)?.size;
+    if (asked == null) _wantedAt = again?.at ?? (_first ? kept?.at : null);
     final system = _system;
     final view = _window.view;
     final areas = system?.areas ?? const [];
@@ -96,7 +102,6 @@ final class KeptWindow {
         _againMaximized = false;
       } else {
         _owed = _stands = true;
-        _window.whenShown(_maximize);
       }
     }
   }
@@ -119,7 +124,14 @@ final class KeptWindow {
       if (!shown && !_window.isGone && timer.tick < 600) return;
       timer.cancel();
       _maximizing = null;
-      if (!shown) return;
+      if (_window.isGone) return;
+      // It stays plain, and is written so; its kind keeps what it had.
+      if (!shown) {
+        _owed = _againMaximized = false;
+        _noteNow();
+        unawaited(_keeper._write());
+        return;
+      }
       // Read before it is maximised: the place it goes back to.
       _readShown();
       _window.maximize();
@@ -130,26 +142,36 @@ final class KeptWindow {
     // Closed by a frame that placing it drew: nothing is asked of a window that is gone.
     if (_window.isGone) return;
     _firstSize = _window.size;
-    _window.addListener(_changed);
     final frame = _system?.frameOf(_window.view);
     _firstCorner = frame?.area.topLeft;
-    // One not on the screen yet is read again once it is: a system may put it elsewhere as it shows it, which is nobody's
-    // move. One that tells no frame before that is read at the first look, and one still to be maximised by [_maximize].
-    if (!_owed && frame != null && !_system!.shown(_window.view)) {
+    // One not on the screen yet, or with no frame to tell, is read again once it has one: a system may put it elsewhere as it
+    // shows it, which is nobody's move. One still to be maximised is read by [_maximize].
+    final system = _system;
+    if (!_owed &&
+        system != null &&
+        (frame == null || !system.shown(_window.view))) {
       _window.whenShown(_readOnceShown);
     }
     _noteNow();
+    // After what it goes back to is read, since maximising may be done at once; and before it is listened to, so that doing
+    // so is nobody's change.
+    if (_owed) _window.whenShown(_maximize);
+    if (!_window.isGone) _window.addListener(_changed);
   }
 
   void _readOnceShown() {
     if (_ended) return;
     final system = _system!;
     final view = _window.view;
+    // A frame never told before is not read the moment there is one: a window manager may not have placed the window yet.
+    var settling = _firstCorner == null ? 16 : 0;
     _showing = Timer.periodic(const Duration(milliseconds: 16), (timer) {
-      final shown = !_window.isGone && system.shown(view);
-      if (!shown && !_window.isGone && timer.tick < 600) return;
+      final read =
+          !_window.isGone && system.shown(view) && system.frameOf(view) != null;
+      if (read && settling-- > 0) return;
+      if (!read && !_window.isGone && timer.tick < 600) return;
       timer.cancel();
-      if (!shown) return;
+      if (!read) return;
       _readShown();
       _noteNow();
       unawaited(_keeper._write());
@@ -168,16 +190,26 @@ final class KeptWindow {
     if (note == null) return;
     final frame = _system?.frameOf(_window.view);
     final before = note._place;
-    note._keep(
-      _window.isMaximized || _owed
-          ? (
-              size: before?.size ?? _firstSize,
-              at: _onSameDisplay(before?.at ?? _firstCorner, frame),
-              maximized: true,
-            )
-          : (size: _window.size, at: frame?.area.topLeft, maximized: false),
-    );
+    if (_window.isMaximized || _owed) {
+      note._keep((
+        size: before?.size ?? _firstSize,
+        at: _onSameDisplay(before?.at ?? _firstCorner, frame),
+        maximized: true,
+      ));
+      return;
+    }
+    final size = _window.size;
+    final corner = frame?.area.topLeft;
+    note._keep((
+      size: _sameSize(size) ? _wantedSize ?? size : size,
+      at: !_sent && corner == _firstCorner ? _wantedAt ?? corner : corner,
+      maximized: false,
+    ));
   }
+
+  bool _sameSize(Size size) =>
+      (size.width - _firstSize.width).abs() < 1 &&
+      (size.height - _firstSize.height).abs() < 1;
 
   /// The app moved the window itself: kept as a change the window told of is, and it is not to be maximised any more.
   void moved() {
@@ -228,9 +260,7 @@ final class KeptWindow {
     // One opened again maximised that is not now was made plain.
     if (_againMaximized && !_owed) _againMaximized = _stands = false;
     final size = _window.size;
-    final sameSize =
-        (size.width - _firstSize.width).abs() < 1 &&
-        (size.height - _firstSize.height).abs() < 1;
+    final sameSize = _sameSize(size);
     final samePlace = !_sent && corner == _firstCorner;
     if (sameSize && samePlace && (before == null || !_first || _stands)) return;
     _owed = _stands = _againMaximized = false;
@@ -241,12 +271,18 @@ final class KeptWindow {
     ));
   }
 
-  // Where a maximised window goes back to: [at], or a corner of the display it is on when that is another.
+  // Where a maximised window goes back to: [at] while it is on the display of that, or still on the one it was brought to
+  // because no display there is has [at]; else a corner of the display it is on now.
   Offset? _onSameDisplay(Offset? at, WorkArea? frame) {
     final areas = _system?.areas ?? const [];
     if (frame == null || areas.isEmpty) return at;
     final home = homeOf(frame.area, areas);
-    return at != null && home.area.contains(at)
+    final first = _firstCorner;
+    final stayed =
+        at == _wantedAt &&
+        !_sent &&
+        (first == null || home.area.contains(first));
+    return at != null && (home.area.contains(at) || stayed)
         ? at
         : home.area.topLeft + const Offset(48, 48) * home.scale;
   }

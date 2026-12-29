@@ -415,12 +415,14 @@ void main() {
       desktop
         ..toldOnceShown = true
         ..onScreen = false;
-      await open(
+      final window = await open(
         tester,
         const WindowPlace(Offset(40, 50), display: _Screen(2)),
       );
       // The kept 500 by 400 logical pixels, at twice the scale.
       expect(desktop.moves.first, const Rect.fromLTWH(2000, 140, 1000, 800));
+      // Never on the screen, it is waited for while it is open.
+      window.close();
     });
 
     testWidgets('moved before it is on the screen is not maximised after all', (

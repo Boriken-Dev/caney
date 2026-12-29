@@ -839,6 +839,29 @@ void main() {
       expect(appLife.placesKept, isEmpty);
     });
 
+    for (final maximized in [false, true]) {
+      testWidgets('keep a place on a display that is not there while nobody '
+          'changes it${maximized ? ', maximised' : ''}', (tester) async {
+        start(
+          '{"open":[{"kind":"run","title":"Run 1","size":[400,300],'
+          '"at":[3000,300]${maximized ? ',"maximized":true' : ''}}]}',
+        );
+        await draw(tester);
+        places.openAgain(windows, byKind);
+        await tester.pump(placesQuiet);
+        final view = View.of(contexts['Run 1']!).viewId;
+        expect(desktop.frames[view]!.topLeft, const Offset(1520, 300));
+        windows.windows.single.setTitle('Run 1, done');
+        await tester.pump(placesQuiet);
+        await settleAll();
+        expect(store.open.single['at'], [3000.0, 300.0]);
+        if (maximized) return;
+        windows.windows.single.setPlace(const WindowPlace(Offset(40, 50)));
+        await tester.pump(placesQuiet);
+        expect(store.open.single['at'], [40.0, 50.0]);
+      });
+    }
+
     testWidgets('leave no timer once their host is gone, retitled or just '
         'moved', (tester) async {
       late AppWindows app;
