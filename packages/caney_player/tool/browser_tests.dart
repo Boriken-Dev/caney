@@ -39,10 +39,17 @@ DateTime? _goneUntil;
 /// Next instant each server's shaped link is free to send more bytes, so concurrent requests share one bottleneck.
 final _linkFree = <String, DateTime>{};
 
-Future<void> _pace(String server, int bytes, int bytesPerSecond) async {
+/// Waits until the link of [server] has carried [bytes] more. After the [first] of an answer the time goes on from
+/// where it was, though a timer came late: lateness added up would make the link a third slower than it is said to be.
+Future<void> _pace(
+  String server,
+  int bytes,
+  int bytesPerSecond, {
+  required bool first,
+}) async {
   final now = DateTime.now();
   final free = _linkFree[server];
-  final start = free != null && free.isAfter(now) ? free : now;
+  final start = free != null && (!first || free.isAfter(now)) ? free : now;
   final span = Duration(microseconds: (bytes * 1000000) ~/ bytesPerSecond);
   final done = start.add(span);
   _linkFree[server] = done;
@@ -679,7 +686,7 @@ Future<void> _answer(
       await response.flush();
       while (offset < bytes.length) {
         final end = min(offset + 4096, bytes.length);
-        await _pace(name, end - offset, shapeBytesPerSec);
+        await _pace(name, end - offset, shapeBytesPerSec, first: offset <= 512);
         response.add(bytes.sublist(offset, end));
         await response.flush();
         offset = end;
@@ -915,7 +922,7 @@ Future<void> _answer(
     await response.flush();
     while (offset < data.length) {
       final end = min(offset + 4096, data.length);
-      await _pace(name, end - offset, shapeBytesPerSec);
+      await _pace(name, end - offset, shapeBytesPerSec, first: offset <= 512);
       response.add(data.sublist(offset, end));
       await response.flush();
       offset = end;
