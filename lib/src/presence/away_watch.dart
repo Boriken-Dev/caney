@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../wall_timer.dart';
+import '../timers/clock_timer.dart';
 import 'app_touches.dart';
 import 'away_rule.dart';
 import 'person_here.dart';
@@ -43,7 +43,7 @@ final class AwayWatch {
 
   // The last that was known: one failed answer does not change what the system can tell.
   IdleReach _reach = IdleReach.none;
-  WallTimer? _timer;
+  ClockTimer? _timer;
   // A question counts as failed until it is answered.
   int _failed = 0;
   // An answer to an earlier question is dropped.
@@ -148,7 +148,7 @@ final class AwayWatch {
     final time = _ended ? null : _pause();
     _timer = time == null
         ? null
-        : WallTimer(time, () {
+        : ClockTimer(time, () {
             _stood();
             _untouched();
             unawaited(_ask());

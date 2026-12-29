@@ -11,7 +11,7 @@ import 'files/secret_clearing.dart';
 import 'files/secret_copy.dart';
 import 'secret_ink.dart';
 import 'shell/focus_ring.dart';
-import 'wall_timer.dart';
+import 'timers/clock_timer.dart';
 import 'windows/attention_io.dart'
     if (dart.library.js_interop) 'windows/attention_web.dart'
     show appAttention;
@@ -180,7 +180,7 @@ class _SecretTextState extends State<SecretText> {
 
   void _attended() {
     _away?.cancel();
-    _away = _attention.value ? null : WallTimer(SecretText.awayAfter, _leave);
+    _away = _attention.value ? null : ClockTimer(SecretText.awayAfter, _leave);
   }
 
   void _hide() {
@@ -267,7 +267,7 @@ class _SecretTextState extends State<SecretText> {
       for (final route in _routes) {
         route.secondaryAnimation?.addStatusListener(_covers);
       }
-      _watch(_hides = WallTimer(widget.hideAfter, _leave));
+      _watch(_hides = ClockTimer(widget.hideAfter, _leave));
       _attention.addListener(_attended);
       // Nobody may be here any more as it comes.
       _attended();

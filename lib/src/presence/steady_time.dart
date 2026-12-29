@@ -1,6 +1,6 @@
 import 'package:clock/clock.dart';
 
-import '../wall_timer.dart' show timeOfDay;
+import '../timers/clock_timer.dart' show timeOfDay;
 
 /// Time that goes on while the computer sleeps, which a [Stopwatch] does not on every system, and never goes back, which the time of day
 /// does as somebody sets it. A clock that is set forward counts as time that passed.

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../wall_timer.dart' show timeOfDay;
+import '../timers/clock_timer.dart' show timeOfDay;
 import 'person_here.dart';
 
 /// What one system says of the person. A call may throw: [SystemPersonHere] contains it.

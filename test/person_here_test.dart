@@ -5,7 +5,7 @@ import 'package:caney/caney.dart';
 import 'package:caney/src/presence/app_touches.dart';
 import 'package:caney/src/presence/flutter_touches.dart';
 import 'package:caney/src/presence/system_person.dart';
-import 'package:caney/src/wall_timer.dart' show timeOfDay;
+import 'package:caney/src/timers/clock_timer.dart' show timeOfDay;
 import 'package:caney/testing.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';

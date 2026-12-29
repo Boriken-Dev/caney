@@ -29,6 +29,7 @@ for a program without Flutter.
 | `language_names.dart` | `languageName`: the name of a language by its code | `packages/caney_core/AGENTS.md` |
 | `text.dart` | `showHidden`, `oneLine`: somebody else's text with what hides in it shown, or made one line for a name | `packages/caney_core/AGENTS.md` |
 | `measures.dart` | `clockText`, `ago`, `span`, `dayTime`, `byteSize`, `compactCount` on `AppWords`; `AgeText`, `ElapsedText`, `CountingText`: texts that count on | `lib/src/measures/AGENTS.md` |
+| `timers.dart` | `ClockTimer`, `LongTimer`: waits of any length, past a browser's 24.8 days, by the time of day or by elapsed time | `lib/src/timers/AGENTS.md` |
 | `package:caney_core/links.dart`, plain Dart | `LinkMeasure`, `PlayerLink`, `PieceLength`, `pieceLength`: what a link carries, and how long a piece should be | `packages/caney_core/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellReach`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | with `Steering.arrows`, a remote: arrows and OK, the known limits, and a television example with `ShortcutTable.handler` and `NoticeView.plain` | `lib/src/shell/ARROWS.md` |

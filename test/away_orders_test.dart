@@ -9,7 +9,7 @@ import 'package:caney/person_here.dart';
 import 'package:caney/src/presence/app_touches.dart';
 import 'package:caney/src/presence/away_watch.dart';
 import 'package:caney/src/presence/system_person.dart';
-import 'package:caney/src/wall_timer.dart' show timeOfDay;
+import 'package:caney/src/timers/clock_timer.dart' show timeOfDay;
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -8,7 +8,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:caney/secret.dart';
 import 'package:caney/src/files/clipboard_system.dart';
 import 'package:caney/src/files/secret_copy.dart' show SecretCopying;
-import 'package:caney/src/wall_timer.dart' show timeOfDay;
+import 'package:caney/src/timers/clock_timer.dart' show timeOfDay;
 import 'package:caney/testing.dart';
 import 'package:caney/window_files.dart';
 import 'package:flutter_test/flutter_test.dart';

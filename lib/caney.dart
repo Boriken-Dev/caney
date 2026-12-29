@@ -9,6 +9,9 @@
 ///
 /// Look: [LookTokens], the semantic colours and sizes a shell, widgets and an app's theme share. See `look.dart`.
 ///
+/// Waits of any length, past a browser's 24.8 days: [ClockTimer] by the time of day, [LongTimer] by elapsed time. See
+/// `timers.dart`.
+///
 /// Ages, spans, sizes and counts in words, and texts that count on: [AgeText], [ElapsedText], [CountingText]. See
 /// `measures.dart`.
 ///
@@ -88,6 +91,7 @@ export 'src/windows/window_fullscreen.dart';
 export 'src/windows/window_places.dart' show WindowPlaces;
 export 'src/windows/windows_host.dart';
 export 'text.dart';
+export 'timers.dart';
 export 'tray.dart';
 export 'web.dart';
 export 'window_files.dart';

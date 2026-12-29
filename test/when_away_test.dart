@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:caney/caney.dart';
 import 'package:caney/src/presence/person_here.dart' show personHereForTesting;
-import 'package:caney/src/wall_timer.dart' show timeOfDay;
+import 'package:caney/src/timers/clock_timer.dart' show timeOfDay;
 import 'package:caney/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

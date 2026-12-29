@@ -1,7 +1,7 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
-import '../wall_timer.dart' show timeOfDay;
+import '../timers/clock_timer.dart' show timeOfDay;
 
 /// Runs an app's callback; an error of its is reported as Flutter reports one, and keeps nobody else from being told.
 void contained(void Function() callback, String when) {

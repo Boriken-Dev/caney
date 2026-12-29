@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../wall_timer.dart';
+import '../timers/clock_timer.dart';
 import '../windows/app_end.dart';
 import 'clipboard_platform_io.dart'
     if (dart.library.js_interop) 'clipboard_platform_web.dart'
@@ -202,7 +202,7 @@ final class _Copy {
     : place = ValueNotifier(SecretPlace.stays) {
     if (after == null) return;
     _goes();
-    _next = WallTimer(after, now);
+    _next = ClockTimer(after, now);
   }
 
   final ValueNotifier<SecretPlace> place;
