@@ -194,11 +194,14 @@ void noteHandledArrow(FocusNode node, FocusNode before, KeyEvent event) {
   }
   // An action that opens a dialog or rebuilds moves the focus in the frame, after its own post-frame autofocus.
   final mark = _pointerEvents;
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    scheduleMicrotask(() {
-      if (_pointerEvents == mark && moved()) turnToArrows();
-    });
-  });
+  WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      scheduleMicrotask(() {
+        if (_pointerEvents == mark && moved()) turnToArrows();
+      });
+    })
+    // A frame now, so that a move made later is not taken for the arrow's.
+    ..ensureVisualUpdate();
 }
 
 TraversalDirection? _arrowDirection(LogicalKeyboardKey key) => switch (key) {

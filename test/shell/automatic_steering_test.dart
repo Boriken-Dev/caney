@@ -770,6 +770,59 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a focus that moves after an arrow of ShortcutTable.handler left it where '
+    'it was turns nothing',
+    (tester) async {
+      final first = FocusNode(), second = FocusNode();
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      final table = ShortcutTable([
+        ShortcutSpec(
+          id: 'vol',
+          what: 'Volume',
+          also: {LogicalKeyboardKey.arrowUp},
+        ),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          Focus(
+            canRequestFocus: false,
+            // Nothing is built again for it, as for a player's volume.
+            onKeyEvent: table.handler({'vol': () => true}),
+            child: Column(
+              children: [
+                TextButton(
+                  focusNode: first,
+                  autofocus: true,
+                  onPressed: () {},
+                  child: const Text('first'),
+                ),
+                TextButton(
+                  focusNode: second,
+                  onPressed: () {},
+                  child: const Text('second'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The first may change how Flutter shows the focus; at the second
+      // nothing is drawn.
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+      }
+      // The app's own move, later.
+      second.requestFocus();
+      await tester.pumpAndSettle();
+      expect(second.hasPrimaryFocus, isTrue);
+      expect(_steered, Steering.pointer);
+    },
+  );
+
   for (final direction in TextDirection.values) {
     testWidgets(
       'on Android up and down leave a single-line field, turn it and mark '
