@@ -45,9 +45,6 @@ final class _Desktop implements PlaceSystem {
   bool get showsPlain => false;
 
   @override
-  bool get restoresSlowly => false;
-
-  @override
   bool shown(int view) => true;
 }
 
@@ -393,10 +390,10 @@ void main() {
       places.openAgain(windows, byKind);
       await tester.pump();
       expect(asked, isTrue);
-      expect(
-        [for (final it in windows.windows) it.title]..sort(),
-        ['Log', 'Run 1'],
-      );
+      expect([for (final it in windows.windows) it.title]..sort(), [
+        'Log',
+        'Run 1',
+      ]);
       expect(places.lastOpen, isEmpty);
     });
 
@@ -475,24 +472,27 @@ void main() {
       });
     });
 
-    testWidgets('opened again maximised and closed untouched leave a plain kind '
-        'plain', (tester) async {
-      start(
-        '{"windows":{"log":{"size":[450,350],"at":[20,30]}},'
-        '"open":[{"kind":"log","title":"Log","size":[600,300],"at":[300,200],'
-        '"maximized":true}]}',
-      );
-      await draw(tester);
-      places.openAgain(windows, byKind);
-      await tester.pump(placesQuiet);
-      expect(isMaximizedOf(contexts['Log']!), isTrue);
-      windows.windows.single.close();
-      await tester.pump(placesQuiet);
-      expect(store.of('log'), {
-        'size': [450.0, 350.0],
-        'at': [20.0, 30.0],
-      });
-    });
+    testWidgets(
+      'opened again maximised and closed untouched leave a plain kind '
+      'plain',
+      (tester) async {
+        start(
+          '{"windows":{"log":{"size":[450,350],"at":[20,30]}},'
+          '"open":[{"kind":"log","title":"Log","size":[600,300],"at":[300,200],'
+          '"maximized":true}]}',
+        );
+        await draw(tester);
+        places.openAgain(windows, byKind);
+        await tester.pump(placesQuiet);
+        expect(isMaximizedOf(contexts['Log']!), isTrue);
+        windows.windows.single.close();
+        await tester.pump(placesQuiet);
+        expect(store.of('log'), {
+          'size': [450.0, 350.0],
+          'at': [20.0, 30.0],
+        });
+      },
+    );
 
     testWidgets('open in the place the app asks for rather than the last one', (
       tester,
@@ -502,7 +502,11 @@ void main() {
       places.openAgain(
         windows,
         (it) => it.kind == 'run'
-            ? request(it.kind, it.title, place: const WindowPlace(Offset(40, 50)))
+            ? request(
+                it.kind,
+                it.title,
+                place: const WindowPlace(Offset(40, 50)),
+              )
             : null,
       );
       await tester.pump();
@@ -510,7 +514,9 @@ void main() {
       expect(desktop.frames[view]!.topLeft, const Offset(40, 50));
     });
 
-    testWidgets('are not said aloud by what is offered of them', (tester) async {
+    testWidgets('are not said aloud by what is offered of them', (
+      tester,
+    ) async {
       start(_two);
       expect('${places.lastOpen.first}', 'LastWindow(run, window)');
     });

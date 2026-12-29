@@ -231,10 +231,6 @@ final class _FlutterWindow implements AppWindowHandle {
   Size? _asked;
   WindowPlace? _askedPlace;
   KeptWindow? _kept;
-
-  // Where it goes once the system has done restoring it, while it is at that.
-  WindowPlace? _after;
-  Timer? _restoring;
   final _closed = Completer<void>();
 
   /// Makes the window the system shows. A native one draws a frame meanwhile, in which this handle may be used, closed too.
@@ -394,39 +390,10 @@ final class _FlutterWindow implements AppWindowHandle {
       return true;
     }
     _askedPlace = null;
-    // Still being restored: it goes to the newest place.
-    if (_restoring != null) {
-      _after = place;
-      return true;
-    }
     // A move leaves a maximised window maximised. The restore draws a frame, in which it may be closed.
-    if (live.isMaximized) {
-      live.setMaximized(false);
-      if (_live == null) return true;
-      if (system.restoresSlowly) {
-        _after = place;
-        _moveOnceStill(system, live);
-        return true;
-      }
-    }
+    if (live.isMaximized) live.setMaximized(false);
+    if (_live == null) return true;
     return _move(system, live, place);
-  }
-
-  // Moves it once it is maximised no more and has been still for half a second: at most ten seconds.
-  void _moveOnceStill(PlaceSystem system, WindowController live) {
-    final view = _Placed(live).view;
-    Rect? last;
-    var still = 0;
-    _restoring = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-      if (_live == null) return timer.cancel();
-      final now = system.frameOf(view)?.area;
-      still = now == last && !live.isMaximized ? still + 1 : 0;
-      last = now;
-      if (still < 5 && timer.tick < 100) return;
-      timer.cancel();
-      _restoring = null;
-      _move(system, live, _after!);
-    });
   }
 
   bool _move(PlaceSystem system, WindowController live, WindowPlace place) {

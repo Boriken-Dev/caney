@@ -77,10 +77,6 @@ final class _Desktop implements PlaceSystem {
   @override
   bool showsPlain = false;
 
-  /// Whether a maximised window goes on changing after it was told not to be, as on macOS.
-  @override
-  bool restoresSlowly = false;
-
   @override
   bool shown(int view) => onScreen;
 }
@@ -190,7 +186,9 @@ void main() {
         ..frames[first] = const Rect.fromLTWH(2000, 100, 800, 600)
         ..scales[first] = 2
         ..active = first;
-      windows.open(request(kind: 'other', place: const WindowPlace(Offset.zero)));
+      windows.open(
+        request(kind: 'other', place: const WindowPlace(Offset.zero)),
+      );
       await tester.pump();
       expect(View.of(inside!).viewId, isNot(first));
       expect(
@@ -206,22 +204,6 @@ void main() {
         ..frames[0] = const Rect.fromLTWH(-32000, -32000, 160, 28);
       await open(tester, const WindowPlace(Offset.zero));
       expect(desktop.moved.topLeft, const Offset(1920, 40));
-    });
-
-    testWidgets('maximised on a system that restores it over time moves once '
-        'it has', (tester) async {
-      final window = await open(tester);
-      final view = View.of(inside!).viewId;
-      desktop.restoresSlowly = true;
-      changeAsPerson(inside!, maximized: true);
-      expect(window.setPlace(const WindowPlace(Offset(100, 100))), isTrue);
-      // The system goes on restoring it, and has the last word until it is done.
-      for (var i = 1; i <= 5; i++) {
-        desktop.frames[view] = Rect.fromLTWH(10.0 * i, 10, 500, 400);
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      await tester.pump(const Duration(seconds: 2));
-      expect(desktop.frames[view]!.topLeft, const Offset(100, 100));
     });
 
     testWidgets('opens on the display of the first window with none in use', (
@@ -456,6 +438,31 @@ void main() {
       window.close();
       await tester.pump(placesQuiet);
       expect(store.kept, isNull);
+    });
+
+    testWidgets('kept hanging over the bottom and brought in as it is shown '
+        'keeps the place it had', (tester) async {
+      const hanging = {
+        'windows': {
+          'doc': {
+            'size': [500.0, 400.0],
+            'at': [300.0, 900.0],
+          },
+        },
+      };
+      store.kept = jsonEncode(hanging);
+      windows = FlutterWindows(WindowPlaces(store));
+      desktop.onScreen = false;
+      final window = await open(tester);
+      final view = View.of(inside!).viewId;
+      expect(desktop.frames[view]!.top, 900);
+      desktop
+        ..frames[view] = desktop.frames[view]!.shift(const Offset(0, -260))
+        ..onScreen = true;
+      await tester.pump(const Duration(milliseconds: 100));
+      window.close();
+      await tester.pump(placesQuiet);
+      expect(store.of('doc'), hanging['windows']!['doc']);
     });
 
     testWidgets('keeps where the app moves it', (tester) async {

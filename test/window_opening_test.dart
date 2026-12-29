@@ -158,9 +158,6 @@ final class _Places implements PlaceSystem {
   }
 
   @override
-  bool get restoresSlowly => false;
-
-  @override
   bool shown(int view) => true;
 
   @override

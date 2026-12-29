@@ -115,9 +115,6 @@ final class Win32Places implements PlaceSystem {
   bool get showsPlain => true;
 
   @override
-  bool get restoresSlowly => false;
-
-  @override
   WorkArea? frameOf(int view) {
     final window = topLevelWindowOf(view);
     if (window == 0) return null;
