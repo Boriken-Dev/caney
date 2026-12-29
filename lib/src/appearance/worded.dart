@@ -218,6 +218,14 @@ final class _Shell extends ShellWords {
   @override
   String get keepIt => _word('keepIt');
   @override
+  String get partLoading => _word('partLoading');
+  @override
+  String get partFailed => _word('partFailed');
+  @override
+  String get partUpdated => _word('partUpdated');
+  @override
+  String get reloadPage => _word('reloadPage');
+  @override
   String get addressNotOpened => _word('addressNotOpened');
   @override
   String get addressNotWeb => _word('addressNotWeb');

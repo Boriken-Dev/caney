@@ -32,7 +32,7 @@ for a program without Flutter.
 | `package:caney_core/links.dart`, plain Dart | `LinkMeasure`, `PlayerLink`, `PieceLength`, `pieceLength`: what a link carries, and how long a piece should be | `packages/caney_core/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellReach`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | with `Steering.arrows`, a remote: arrows and OK, the known limits, and a television example with `ShortcutTable.handler` and `NoticeView.plain` | `lib/src/shell/ARROWS.md` |
-| `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `EscapeLeaves`, `CommandPalette`, `EdgeBar`, `ShellNotices`, `NoticeView` | `lib/src/shell/PIECES.md` |
+| `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `DeferredPart`, `DeferredView`, `EscapeLeaves`, `CommandPalette`, `EdgeBar`, `ShellNotices`, `NoticeView` | `lib/src/shell/PIECES.md` |
 | `shell.dart` | `confirmRemoval`, `openAddress`, `CopyButton`, `CopyableText`, `copyAndSay`: ask before removing; show another's address before opening it; copy and say so, and keep the text selected where refused | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `ShortcutTable`, `ShortcutSpec`, `ShortcutSettings`, `BoundShortcuts`, `chord`: the app's keys in one table | `lib/src/shell/SHORTCUTS.md` |
 | `shell.dart` | `ItemTree`, `TreeRow`, `TreeController` | `lib/src/shell/TREE.md` |

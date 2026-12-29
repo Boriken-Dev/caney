@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
+- `DeferredPart` and `DeferredView` (`package:caney/shell.dart`): a part of the app loaded when it is first asked for, one load
+  for all who ask, nothing drawn for 250 ms, a retry where it failed and in a browser the page loaded again. With
+  `ShellWords.partLoading`, `partFailed`, `partUpdated` and `reloadPage`.
 - `confirmRemoval` (`package:caney/shell.dart`): asks before something is taken away, the keys on keeping, the removing button
   named and in the colour of danger. With `ShellWords.keepIt`.
 - `openAddress` (`package:caney/shell.dart`): another's address shown whole, its host set off and in both forms where it is in

@@ -90,6 +90,13 @@ const shellEntries = [
     builder: words,
     size: Size(560, 120),
   ),
+  GalleryEntry(
+    'later',
+    'A part loaded later',
+    widgets: {'DeferredView'},
+    builder: later,
+    size: Size(560, 160),
+  ),
 ];
 
 //> frame
@@ -467,6 +474,17 @@ Widget pictureFrame(BuildContext context) => Held(
         ),
       ),
     },
+  ),
+);
+//<
+
+//> later
+Widget later(BuildContext context) => Held(
+  // In an app, one for each part: DeferredPart(reports.loadLibrary).
+  () => DeferredPart(() => Future<void>.delayed(const Duration(seconds: 2))),
+  builder: (context, part, _) => DeferredView(
+    part: part,
+    builder: (context) => const Center(child: Text('The reports are here.')),
   ),
 );
 //<

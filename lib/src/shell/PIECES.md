@@ -277,6 +277,27 @@ class QrPicture extends StatefulWidget { const QrPicture(String data, {required 
 - `QrPicture` is black on white in every theme, in whole pixels of the screen, with an edge of 4 modules (error correction M). A screen reader hears `label` and never the data, which may be a
   secret. Above 2,331 bytes `tooLong` is shown.
 
+### A part loaded later
+
+```dart
+class DeferredPart extends ChangeNotifier { DeferredPart(Future<void> Function() load);
+    bool get isReady; Object? get error; Future<void> load(); }
+class DeferredView extends StatefulWidget { const DeferredView({required DeferredPart part, required WidgetBuilder builder}); }
+```
+
+```dart
+import 'reports.dart' deferred as reports;
+final reportsPart = DeferredPart(reports.loadLibrary);          // one for each part
+DeferredView(part: reportsPart, builder: (context) => reports.Reports())
+```
+
+- Nothing is drawn for the first 250 ms, then a spinner a screen reader calls `ShellWords.partLoading`, then `builder`'s. A part
+  that is here is drawn at once. It fills its room.
+- **One load** for all who ask; `load()` also fetches ahead of need. A failed one is reported to `FlutterError`, is told to
+  every view of the part, and is started again by Try again or by the next who asks.
+- **In a browser** a failure also offers to load the page again (`partUpdated`, `reloadPage`), at the address it has: a server
+  updated under an open page no longer has the old part. What the person had not saved is lost, so it is theirs to press.
+
 ### Command palette
 
 ```dart

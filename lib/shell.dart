@@ -7,6 +7,7 @@ export 'src/shell/breakpoints.dart';
 export 'src/shell/command_palette.dart';
 export 'src/shell/confirm.dart';
 export 'src/shell/copy.dart';
+export 'src/shell/deferred.dart';
 export 'src/shell/dialog.dart'
     show ShellDialog, ShellDismissal, showShellDialog;
 export 'src/shell/edge_bar.dart';

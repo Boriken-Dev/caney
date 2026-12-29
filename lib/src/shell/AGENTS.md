@@ -110,7 +110,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
   `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `paletteFirst(shown, count)`, `withKeys(what, keys)`, `dismissNotice`, `noticeKind(kind)`,
-  `noticesWaiting(count)`, `showControls` (a [picture](PICTURE.md) whose controls are away), `copyCommand`, `copy`, `copied`, `notCopied`, `copyRefused`, `openAddressAsk`, `open`, `cancel`, `address...`, `keepIt`, `secret...` (of a `SecretText`, [SECRETS.md](../files/SECRETS.md)), `selectAll`, `selectRow(name)`,
+  `noticesWaiting(count)`, `showControls` (a [picture](PICTURE.md) whose controls are away), `copyCommand`, `copy`, `copied`, `notCopied`, `copyRefused`, `openAddressAsk`, `open`, `cancel`, `address...`, `keepIt`, `part...`, `reloadPage`, `secret...` (of a `SecretText`, [SECRETS.md](../files/SECRETS.md)), `selectAll`, `selectRow(name)`,
   `sortedBy(label, ascending:)`.
 
 ### Sections and the rail

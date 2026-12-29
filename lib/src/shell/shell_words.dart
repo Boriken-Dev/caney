@@ -161,6 +161,12 @@ class ShellWords {
 
   /// The answer that keeps what was about to be removed.
   String get keepIt => 'Keep it';
+
+  /// A part loaded later: on its way, not come, and the offer of a browser's page loaded again.
+  String get partLoading => 'Loading';
+  String get partFailed => 'This part could not be loaded.';
+  String get partUpdated => 'If the app has been updated, load the page again.';
+  String get reloadPage => 'Load the page again';
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 
