@@ -31,6 +31,7 @@ class ToolButton extends StatelessWidget {
     this.keys,
     this.selected,
     this.focusNode,
+    this.autofocus = false,
   });
 
   final IconData icon;
@@ -49,6 +50,9 @@ class ToolButton extends StatelessWidget {
 
   final FocusNode? focusNode;
 
+  /// Whether it has the focus where nothing else has it yet, as [Focus.autofocus].
+  final bool autofocus;
+
   /// The side of one where [context] is.
   static double sizeOf(BuildContext context) =>
       40 - 12 * compactnessOf(context);
@@ -62,6 +66,7 @@ class ToolButton extends StatelessWidget {
       radius: radius,
       child: IconButton(
         focusNode: focusNode,
+        autofocus: autofocus,
         tooltip: keys == null
             ? tooltip
             : ShellWords.of(context).withKeys(tooltip, keys!),

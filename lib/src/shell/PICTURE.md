@@ -17,7 +17,7 @@ class PictureLayers extends ChangeNotifier {       // the app keeps one, one fra
   String? get openList;
   void open(String id);  void close();             // one list at a time
   bool back();                                     // what Back does here; false where it had nothing to do
-  ValueListenable<EdgeInsets> get covered;         // how far the controls and the open list reach in from each edge
+  ValueListenable<EdgeInsets> get covered;         // how far the controls, their fade and the open list reach in from each edge
 }
 class PictureList {
   const PictureList({required PictureEdge edge, required WidgetBuilder builder, bool Function()? onBack, bool walk = true,
@@ -45,7 +45,7 @@ enum WebPointer { flutter, frame, picture }
 keyboard on the screen, and scrolls where there is no room for it: `top` has half the height at most, `bottom` what that leaves.
 
 **Over a picture a dark ground lets it through.** Where the bar's theme is dark (an `AppLook`'s dark side, or a dark theme), the ground is `raised` at 0.89 and fades to nothing over 48 more
-pixels beyond the bar's inner edge. The fade takes no press, is no part of the bar's size and is not in `covered`. 0.89 is the least at which `onSurface`, `muted` and `accent` of every one of
+pixels beyond the bar's inner edge. The fade takes no press, is no part of the bar's size, and is counted in `covered`, where there is one. 0.89 is the least at which `onSurface`, `muted` and `accent` of every one of
 `BasicLooks` read at 4.5:1 over white; a look of the app's own is its own to check. The ground is solid over `ground`, with a theme that has no dark side, in high contrast (the system's or the
 look's), and under a list always.
 

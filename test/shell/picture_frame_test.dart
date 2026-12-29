@@ -2177,6 +2177,28 @@ void main() {
       expect(_focused(tester, 'Subtitles'), isTrue);
     });
 
+    testWidgets('has it where it is a ToolButton', (tester) async {
+      await _show(
+        tester,
+        _App(
+          bottom: Row(
+            children: [
+              _button('Back'),
+              ToolButton(
+                icon: Icons.play_arrow,
+                tooltip: 'Play',
+                autofocus: true,
+                onPressed: () => _pressed.add('Play'),
+              ),
+            ],
+          ),
+        ),
+        reach: _remote,
+      );
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(_pressed, ['Play']);
+    });
+
     testWidgets('has it each time a key shows them', (tester) async {
       await _show(tester, _App(bottom: row()), reach: _remote);
       await _key(tester, LogicalKeyboardKey.arrowLeft);
@@ -2738,11 +2760,32 @@ void main() {
         tester.getRect(_fades.last),
         const Rect.fromLTRB(0, 484, 800, 532),
       );
-      expect(_layers.covered.value, const EdgeInsets.only(top: 78, bottom: 68));
+      // What stands clear of the bars stands clear of their fade.
+      expect(
+        _layers.covered.value,
+        const EdgeInsets.only(top: 126, bottom: 116),
+      );
       // A press there is the picture's.
       await tester.tapAt(const Offset(400, 500));
       await _wait(tester);
       expect(_controls(), isFalse);
+    });
+
+    testWidgets('counts no fade in covered once high contrast takes it', (
+      tester,
+    ) async {
+      final app = _App();
+      final theme = BasicLooks.neutral.theme(Brightness.light);
+      await _show(tester, app, theme: theme);
+      expect(_layers.covered.value, const EdgeInsets.only(top: 96, bottom: 96));
+      await _show(
+        tester,
+        app,
+        theme: theme,
+        media: (media) => media.copyWith(highContrast: true),
+      );
+      expect(_fades, findsNothing);
+      expect(_layers.covered.value, const EdgeInsets.only(top: 48, bottom: 48));
     });
 
     testWidgets('lets every look\'s words read over white', (tester) async {

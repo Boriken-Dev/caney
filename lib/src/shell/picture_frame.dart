@@ -120,8 +120,8 @@ class PictureLayers extends ChangeNotifier {
   /// The key of the list that is open, or that is to open as soon as the frame has it.
   String? get openList => _open;
 
-  /// How far the controls and the open list reach into the frame from each edge, the safe area with them; a list over
-  /// the whole window is not counted. For what the app draws on the picture, as captions.
+  /// How far the controls and the open list reach into the frame from each edge, the safe area and the fade beyond a
+  /// bar with them; a list over the whole window is not counted. For what the app draws on the picture, as captions.
   ValueListenable<EdgeInsets> get covered => _covered;
 
   /// Shows the controls, which then go by themselves as they may; shown, their time is counted anew.
@@ -323,6 +323,9 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   /// The list drawn, which stays while it goes away.
   String? _drawn;
   double _topHeight = 0, _bottomHeight = 0;
+
+  /// How far each bar's ground fades on beyond it, as last built.
+  double _topFade = 0, _bottomFade = 0;
   Size _listSize = Size.zero;
 
   PictureLayers get _layers => widget.layers;
@@ -803,8 +806,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   void _cover() {
     if (!mounted) return;
     final shown = _barsShown;
-    var top = shown && widget.top != null ? _topHeight : 0.0;
-    var bottom = shown && widget.bottom != null ? _bottomHeight : 0.0;
+    var top = shown && widget.top != null ? _topHeight + _topFade : 0.0;
+    var bottom = shown && widget.bottom != null
+        ? _bottomHeight + _bottomFade
+        : 0.0;
     var left = 0.0, right = 0.0;
     final list = _list;
     if (list != null && list.edge != PictureEdge.all) {
@@ -942,6 +947,11 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
         theme.brightness == Brightness.dark &&
         !MediaQuery.highContrastOf(context) &&
         !(theme.extension<LookInForce>()?.highContrast ?? false);
+    final fade = veiled ? _fade : 0.0;
+    if (fade != (top ? _topFade : _bottomFade)) {
+      top ? _topFade = fade : _bottomFade = fade;
+      _later(_cover);
+    }
     final raised = LookTokens.of(context).raised;
     final color = veiled ? raised.withValues(alpha: _veil) : raised;
     return Stack(
@@ -949,7 +959,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       fit: StackFit.passthrough,
       children: [
         Material(color: color, child: child),
-        // Outside the bar's size, so that no press is taken there and nothing counts it.
+        // Outside the bar's size, so that no press is taken there.
         if (veiled)
           Positioned(
             left: 0,
