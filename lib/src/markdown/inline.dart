@@ -2,42 +2,9 @@
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
-import 'calls.dart';
 import 'hidden.dart';
+import 'prepare.dart' show joinedLines;
 import 'scope.dart';
-
-/// The most links one block has to press. Those after are words with their address: each link is a stop for the keys
-/// and a node for a screen reader, and thousands take seconds to lay out.
-const mostLinks = 500;
-
-/// [block] with no more than [mostLinks] links in it, the ones after written as their words and address. The same object
-/// where it has no more.
-md.Node fewLinks(md.Node block) {
-  var links = 0;
-  List<md.Node> within(md.Node node) {
-    if (node is! md.Element) return [node];
-    final children = node.children;
-    // A footnote's number is no link to press.
-    if (children == null || node.attributes['class'] == 'footnote-ref') {
-      return [node];
-    }
-    final over = node.tag == 'a' && ++links > mostLinks;
-    var changed = false;
-    final read = <md.Node>[];
-    for (final child in children) {
-      final found = within(child);
-      changed = changed || found.length != 1 || !identical(found.single, child);
-      read.addAll(found);
-    }
-    if (over) {
-      return [...read, md.Text(' <${node.attributes['href'] ?? ''}>')];
-    }
-    if (!changed) return [node];
-    return [md.Element(node.tag, read)..attributes.addAll(node.attributes)];
-  }
-
-  return within(block).firstOrNull ?? block;
-}
 
 /// A stretch of the words in one style, or a picture of the app's in their line.
 class Piece {
@@ -72,7 +39,6 @@ class Run {
 /// Reads inline nodes into [runs].
 class Inline {
   Inline({
-    required this.words,
     required this.lineBreaks,
     required this.showHidden,
     required this.inlineCode,
@@ -80,7 +46,6 @@ class Inline {
     required this.pictureWord,
     required this.footnoteWord,
     this.picture,
-    this.pressed = true,
   });
 
   /// The words as the reader of [scope] shows them.
@@ -92,7 +57,6 @@ class Inline {
     required String pictureWord,
     required String Function(int number) footnoteWord,
   }) => Inline(
-    words: scope.words,
     lineBreaks: literal || scope.lineBreaks,
     showHidden: scope.showHidden,
     inlineCode: sheet.inlineCode,
@@ -104,20 +68,13 @@ class Inline {
         : (address, alt) => scope.picture!(context, address, alt),
   );
 
-  final List<MarkdownWords> words;
   final bool lineBreaks, showHidden;
   final TextStyle Function(TextStyle around) inlineCode, link;
   final String pictureWord;
   final String Function(int number) footnoteWord;
   final Widget? Function(String address, String alt)? picture;
 
-  /// Whether its links are pressed: then the app's words make at most [mostLinks] of them.
-  final bool pressed;
-
   final List<Run> runs = [];
-  int _links = 0;
-
-  bool get _full => pressed && _links >= mostLinks;
 
   /// The text as it was written, which says which way it runs.
   final StringBuffer written = StringBuffer();
@@ -165,44 +122,11 @@ class Inline {
   }
 
   void _text(String text, TextStyle style) {
-    if (!lineBreaks) text = text.replaceAll(_softBreak, ' ');
-    var at = 0;
-    if (_link == null) {
-      while (at < text.length && !_full) {
-        final found = _firstWords(text, at);
-        if (found == null) break;
-        final (match, address) = found;
-        _write(text.substring(at, match.start), style);
-        _open(Run(address: address, own: true), () {
-          _write(match[0]!, link(style));
-        });
-        at = match.end;
-      }
-    }
-    _write(text.substring(at), _link == null ? style : link(style));
-  }
-
-  static final _softBreak = RegExp(r'[ \t]*\n[ \t]*');
-
-  /// The first of the app's words at or after [from], and where they lead.
-  (Match, String)? _firstWords(String text, int from) {
-    (Match, String)? first;
-    for (final each in words) {
-      if (each.asCode) continue;
-      for (final match in each.pattern.allMatches(text, from)) {
-        if (first != null && match.start >= first.$1.start) break;
-        if (match.end == match.start) continue;
-        final address = each.address(match);
-        if (address == null) continue;
-        first = (match, address);
-        break;
-      }
-    }
-    return first;
+    if (!lineBreaks) text = joinedLines(text);
+    _write(text, _link == null ? style : link(style));
   }
 
   void _open(Run run, void Function() read) {
-    _links++;
     runs.add(run);
     _link = run;
     read();
@@ -231,13 +155,19 @@ class Inline {
           ),
         );
       case 'code':
-        _code(element.textContent, style);
+        _write(
+          element.textContent,
+          inlineCode(_link == null ? style : link(style)),
+        );
       case 'a':
         final address = element.attributes['href'] ?? '';
         if (_link != null) {
           read(children, style);
         } else {
-          _open(Run(address: address), () => read(children, style));
+          _open(
+            Run(address: address, own: element.attributes['data-own'] != null),
+            () => read(children, style),
+          );
         }
       case 'img':
         _image(element, style);
@@ -261,25 +191,6 @@ class Inline {
       default:
         read(children, style);
     }
-  }
-
-  void _code(String text, TextStyle style) {
-    final written = inlineCode(_link == null ? style : link(style));
-    if (_link == null && !_full) {
-      for (final each in words) {
-        if (!each.asCode) continue;
-        final match = each.pattern.matchAsPrefix(text);
-        if (match == null || match.end != text.length || text.isEmpty) continue;
-        final address = each.address(match);
-        if (address == null) continue;
-        _open(
-          Run(address: address, own: true),
-          () => _write(text, inlineCode(link(style))),
-        );
-        return;
-      }
-    }
-    _write(text, written);
   }
 
   void _image(md.Element element, TextStyle style) {

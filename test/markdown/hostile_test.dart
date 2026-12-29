@@ -1,7 +1,8 @@
 // Texts made to hurt: each is drawn with no error and in bounded time, which is printed.
 import 'package:caney/code.dart';
 import 'package:caney/markdown.dart';
-import 'package:flutter/foundation.dart';
+import 'package:caney/src/markdown/address.dart' show barred;
+import 'package:caney/src/markdown/growing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +33,109 @@ final _hostile = <String, String>{
   'characters that make no text': 'a\u0000b \ud800 \udc00 &#xd800; &#0;',
 };
 
+/// Each runs at a size and at twice it: what takes the square of the size fails at the second.
+final _timed = <String, (int, void Function(int n))>{
+  'spaces between words': (20000, (n) => plainMarkdown('a${' ' * n}b')),
+  'tabs between words': (20000, (n) => plainMarkdown('a${'\t' * n}b')),
+  'line ends in HTML': (20000, (n) => plainMarkdown('<a>\n\n${'<b>\n' * n}')),
+  'braces after a fence': (10000, (n) => languageForInfo('${'}' * n}x')),
+  'dots before a fence name': (10000, (n) => languageForInfo('${'{.' * n}x')),
+  'spaces in a fence name': (10000, (n) => languageForInfo('a${' ,' * n}x')),
+  'digits after a name in a script line': (
+    10000,
+    (n) => sniffLanguage('#!python${'1' * n}x'),
+  ),
+  'spaces after a brace': (10000, (n) => sniffLanguage('{${' ' * n}x')),
+  'the start of a diff': (10000, (n) => sniffLanguage('--- ${'a' * n}')),
+  'footnote marks with no end': (
+    20000,
+    (n) => GrowingDocument().update('[^${' ' * n}x [^a${'[^' * n}'),
+  ),
+  'coded characters in an address': (10000, (n) => barred('a${'%41' * n}%')),
+  'short paragraphs': (17000, (n) => GrowingDocument().update('a\n\n' * n)),
+  'the app\'s words, one of them never there': (
+    20000,
+    (n) => GrowingDocument().update('M-1 ' * n),
+  ),
+};
+
 void main() {
+  for (final MapEntry(key: name, value: (size, run)) in _timed.entries) {
+    test('$name takes time as it grows', () {
+      for (final n in [size, size * 2]) {
+        final watch = Stopwatch()..start();
+        run(n);
+        debugPrint('$name, $n: ${watch.elapsedMilliseconds} ms');
+        expect(
+          watch.elapsed,
+          lessThan(const Duration(seconds: 3)),
+          reason: '$n',
+        );
+      }
+    });
+  }
+
+  testWidgets('the app\'s words take time as the text grows', (tester) async {
+    final words = [
+      MarkdownWords(pattern: RegExp(r'M-\d'), address: (m) => 'app:${m[0]}'),
+      MarkdownWords(pattern: RegExp('NEVER'), address: (_) => 'app:never'),
+    ];
+    for (final n in [5000, 10000]) {
+      final watch = Stopwatch()..start();
+      await tester.pumpWidget(
+        page(
+          MarkdownView('M-1 ' * n, words: words, scrolls: true),
+          key: ValueKey(n),
+          bare: true,
+        ),
+      );
+      debugPrint('the app\'s words, $n: ${watch.elapsedMilliseconds} ms');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 6)), reason: '$n');
+    }
+  });
+
+  for (final (name, make) in <(String, String Function(int))>[
+    ('a list', (n) => '- an [item](https://example.org)\n' * n),
+    ('a list in one item', (n) => '- one\n${'  - below\n' * n}'),
+    ('a quote', (n) => '> a paragraph\n>\n' * n),
+    (
+      'the footnotes',
+      (n) {
+        final marks = [for (var i = 0; i < n; i++) '[^$i]'].join(' ');
+        final notes = [for (var i = 0; i < n; i++) '[^$i]: note $i'].join('\n');
+        return '$marks\n\n$notes';
+      },
+    ),
+    ('a table of many rows', (n) => '| h |\n|---|\n${'| c |\n' * n}'),
+  ]) {
+    testWidgets('$name, however long, is built only where it is seen', (
+      tester,
+    ) async {
+      for (final n in [5000, 10000]) {
+        final watch = Stopwatch()..start();
+        await tester.pumpWidget(
+          page(
+            MarkdownView(make(n), scrolls: true),
+            key: ValueKey(n),
+            bare: true,
+          ),
+        );
+        debugPrint('$name, $n: ${watch.elapsedMilliseconds} ms');
+        expect(
+          watch.elapsed,
+          lessThan(const Duration(seconds: 4)),
+          reason: '$n',
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byType(RichText).evaluate().length,
+          lessThan(name == 'the footnotes' ? 2000 : 600),
+          reason: '$n',
+        );
+      }
+    });
+  }
+
   for (final MapEntry(key: name, value: text) in _hostile.entries) {
     testWidgets(name, (tester) async {
       final handle = tester.ensureSemantics();

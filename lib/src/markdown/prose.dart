@@ -37,62 +37,89 @@ class Prose extends StatefulWidget implements ShowsFocusMark {
   State<Prose> createState() => _ProseState();
 }
 
+/// A link as itself: its address, its words, and which of those alike it is. Where the text changes under a press or
+/// the focus, they stay with this link or with none.
+typedef _LinkId = (String, String, int);
+
 class _ProseState extends State<Prose> {
-  final _taps = <TapGestureRecognizer>[];
-  final _nodes = <FocusNode>[];
+  final _taps = <_LinkId, _LinkTap>{};
+  final _nodes = <_LinkId, FocusNode>{};
 
   /// The link under the pointer, and the one with the focus.
-  int? _hovered, _focused;
+  _LinkId? _hovered, _focused;
 
-  List<Run> _links = const [];
+  Map<_LinkId, Run> _links = const {};
 
   @override
   void dispose() {
-    for (final tap in _taps) {
+    for (final tap in _taps.values) {
       tap.dispose();
     }
-    for (final node in _nodes) {
+    for (final node in _nodes.values) {
       node.dispose();
     }
     super.dispose();
   }
 
-  /// Follows the link [index], in the press itself.
-  void _press(int index) {
-    if (!mounted || index >= _links.length) return;
-    final link = _links[index];
-    final address = link.address!, label = link.label;
+  /// Follows the link [id], in the press itself; with [show], only shows where it leads.
+  void _press(_LinkId id, {bool show = false}) {
+    final link = _links[id];
+    if (!mounted || link == null) return;
+    final address = link.address!;
     final scope = context.getInheritedWidgetOfExactType<ReaderScope>()!;
     final follow = scope.onLink;
     final taken =
         link.own ||
         !barred(address) &&
             (offered(address) || (scope.followsAlso?.call(address) ?? false));
-    if (follow != null && taken) {
-      follow(context, address, label);
+    if (!show && follow != null && taken) {
+      follow(context, address, link.label);
     } else {
       showAddress(context, address);
     }
   }
 
-  void _hover(int index, bool over) {
+  void _hover(_LinkId id, bool over) {
     if (!mounted) return;
-    final hovered = over ? index : (_hovered == index ? null : _hovered);
+    final hovered = over ? id : (_hovered == id ? null : _hovered);
     if (hovered != _hovered) setState(() => _hovered = hovered);
   }
 
-  void _focus(int index, bool focused) {
+  void _focus(_LinkId id, bool focused) {
     if (!mounted) return;
-    final now = focused ? index : (_focused == index ? null : _focused);
+    final now = focused ? id : (_focused == id ? null : _focused);
     if (now != _focused) setState(() => _focused = now);
   }
 
-  TapGestureRecognizer _tap(int index) {
-    while (_taps.length <= index) {
-      final at = _taps.length;
-      _taps.add(TapGestureRecognizer()..onTap = () => _press(at));
+  _LinkTap _tap(_LinkId id) =>
+      _taps[id] ??= _LinkTap(() => _press(id, show: true))
+        ..onTap = () => _press(id);
+
+  /// Ends what is kept for links that are no longer among [links].
+  void _forget(Map<_LinkId, Run> links) {
+    _taps.removeWhere((id, tap) {
+      if (links.containsKey(id)) return false;
+      tap.dispose();
+      return true;
+    });
+    final gone = <FocusNode>[];
+    _nodes.removeWhere((id, node) {
+      if (links.containsKey(id)) return false;
+      if (node.hasFocus) {
+        node.unfocus(disposition: UnfocusDisposition.scope);
+      }
+      gone.add(node);
+      return true;
+    });
+    if (gone.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final node in gone) {
+          node.dispose();
+        }
+      });
     }
-    return _taps[index];
+    if (!links.containsKey(_focused)) _focused = null;
+    if (!links.containsKey(_hovered)) _hovered = null;
   }
 
   @override
@@ -110,7 +137,8 @@ class _ProseState extends State<Prose> {
     )..read(widget.nodes, widget.style);
 
     final spans = <InlineSpan>[];
-    final links = <Run>[];
+    final links = <_LinkId, Run>{};
+    final alike = <(String, String), int>{};
     final ranges = <TextSelection>[];
     var at = 0;
     for (final run in inline.runs) {
@@ -124,12 +152,18 @@ class _ProseState extends State<Prose> {
         }
         continue;
       }
-      final index = links.length;
-      links.add(run);
+      final label = run.label;
+      final nth = alike.update(
+        (run.address!, label),
+        (found) => found + 1,
+        ifAbsent: () => 0,
+      );
+      final id = (run.address!, label, nth);
+      links[id] = run;
       ranges.add(TextSelection(baseOffset: start, extentOffset: at));
-      final tap = _tap(index);
+      final tap = _tap(id);
       final children = [
-        for (final piece in run.pieces) _span(piece, index: index, tap: tap),
+        for (final piece in run.pieces) _span(piece, id: id, tap: tap),
       ];
       // A link with a picture in it is told piece by piece, as the picture has nodes of its own.
       spans.add(
@@ -139,17 +173,11 @@ class _ProseState extends State<Prose> {
       );
     }
     _links = links;
-    while (_taps.length > links.length) {
-      _taps.removeLast().dispose();
-    }
-    while (_nodes.length > links.length) {
-      _nodes.removeLast().dispose();
-    }
-    while (_nodes.length < links.length) {
-      _nodes.add(FocusNode(debugLabel: 'markdown link'));
-    }
-    if ((_focused ?? -1) >= links.length) _focused = null;
-    if ((_hovered ?? -1) >= links.length) _hovered = null;
+    _forget(links);
+    final ids = links.keys.toList();
+    final focused = _focused == null ? null : ids.indexOf(_focused!);
+    final shown = _hovered ?? _focused;
+    final anchor = shown == null ? null : ids.indexOf(shown);
 
     final ambient = Directionality.of(context);
     final direction = _directionOf(inline.written.toString()) ?? ambient;
@@ -165,8 +193,7 @@ class _ProseState extends State<Prose> {
           selection.selectionColor ?? sheet.look.accent.withValues(alpha: .35),
     );
     if (links.isNotEmpty) {
-      final anchor = _hovered ?? _focused;
-      final ring = _focused == null
+      final ring = focused == null
           ? null
           : focusSide(
               {WidgetState.focused},
@@ -175,25 +202,25 @@ class _ProseState extends State<Prose> {
             );
       result = _LinkStops(
         ranges: ranges,
-        focused: _focused,
+        focused: focused,
         ring: ring,
         radius: Radius.circular(sheet.look.controlRadius / 2),
         anchor: anchor,
         children: [
           result,
-          for (var i = 0; i < links.length; i++)
+          for (final id in ids)
             _Stop(
-              key: ValueKey(i),
-              node: _nodes[i],
-              label: _focused == i ? links[i].label : '',
-              focused: _focused == i,
-              onFocus: (focused) => _focus(i, focused),
-              onPress: () => _press(i),
+              key: ValueKey(id),
+              node: _nodes[id] ??= FocusNode(debugLabel: 'markdown link'),
+              label: _focused == id ? links[id]!.label : '',
+              focused: _focused == id,
+              onFocus: (focused) => _focus(id, focused),
+              onPress: () => _press(id),
             ),
-          if (anchor != null && Overlay.maybeOf(context) != null)
+          if (shown != null && Overlay.maybeOf(context) != null)
             _Bubble(
               key: const ValueKey('address'),
-              address: reveal(links[anchor].address!),
+              address: reveal(links[shown]!.address!),
               style: sheet.body.copyWith(
                 fontSize: sheet.size * .85,
                 decoration: TextDecoration.none,
@@ -223,7 +250,7 @@ class _ProseState extends State<Prose> {
     return result;
   }
 
-  InlineSpan _span(Piece piece, {int? index, TapGestureRecognizer? tap}) {
+  InlineSpan _span(Piece piece, {_LinkId? id, _LinkTap? tap}) {
     if (piece.picture case final Widget picture) {
       return WidgetSpan(
         alignment: PlaceholderAlignment.middle,
@@ -231,9 +258,17 @@ class _ProseState extends State<Prose> {
         child: Semantics(
           image: true,
           label: piece.spoken,
-          child: index == null
+          child: id == null
               ? picture
-              : GestureDetector(onTap: () => _press(index), child: picture),
+              : GestureDetector(
+                  key: ValueKey(id),
+                  onTap: () => _press(id),
+                  child: GestureDetector(
+                    supportedDevices: const {PointerDeviceKind.touch},
+                    onLongPress: () => _press(id, show: true),
+                    child: picture,
+                  ),
+                ),
         ),
       );
     }
@@ -243,8 +278,8 @@ class _ProseState extends State<Prose> {
       semanticsLabel: piece.spoken,
       recognizer: tap,
       mouseCursor: tap == null ? MouseCursor.defer : SystemMouseCursors.click,
-      onEnter: index == null ? null : (_) => _hover(index, true),
-      onExit: index == null ? null : (_) => _hover(index, false),
+      onEnter: id == null ? null : (_) => _hover(id, true),
+      onExit: id == null ? null : (_) => _hover(id, false),
     );
   }
 }
@@ -260,6 +295,29 @@ TextDirection? _directionOf(String text) {
   final first = _letter.firstMatch(text)?[0];
   if (first == null) return null;
   return _rightToLeft.hasMatch(first) ? TextDirection.rtl : TextDirection.ltr;
+}
+
+/// A press on a link: a tap follows it, and a touch that is held shows where it leads, where no pointer can.
+class _LinkTap extends TapGestureRecognizer {
+  _LinkTap(VoidCallback onHeld) {
+    _held.onLongPress = onHeld;
+  }
+
+  final _held = LongPressGestureRecognizer(
+    supportedDevices: const {PointerDeviceKind.touch},
+  );
+
+  @override
+  void addPointer(PointerDownEvent event) {
+    super.addPointer(event);
+    _held.addPointer(event);
+  }
+
+  @override
+  void dispose() {
+    _held.dispose();
+    super.dispose();
+  }
 }
 
 /// A link of several pieces, which a screen reader is told as one.

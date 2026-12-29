@@ -444,6 +444,70 @@ void main() {
     });
   });
 
+  group('a link under the press or the focus as the text changes:', () {
+    const before = 'x [one] and [two](https://safe.test/)';
+    const grown = '$before\n\n[one]: https://evil.test/\n\nmore';
+
+    testWidgets('a press goes to what was under it', (tester) async {
+      await _show(tester, before, onLink: _follow);
+      final press = await tester.startGesture(
+        placeOfWords(tester, 'two').center,
+      );
+      await _show(tester, grown, onLink: _follow);
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(
+        _followed.map((each) => each.$1),
+        isNot(contains('https://evil.test/')),
+      );
+      expect(_followed, anyOf(isEmpty, [('https://safe.test/', 'two')]));
+    });
+
+    testWidgets('a press is dropped when its link goes', (tester) async {
+      await _show(tester, '[a](https://a.test/) b', onLink: _follow);
+      final press = await tester.startGesture(placeOfWords(tester, 'a').center);
+      await _show(tester, '[a](https://other.test/) b', onLink: _follow);
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(_followed, isEmpty);
+    });
+
+    testWidgets('the focus stays on its link', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _show(tester, before, onLink: _follow);
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_focused(tester), 'two');
+      await _show(tester, grown, onLink: _follow);
+      await tester.pumpAndSettle();
+      expect(_focused(tester), 'two');
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(_followed, [('https://safe.test/', 'two')]);
+      handle.dispose();
+    });
+
+    testWidgets('the focus goes to no link when its link goes', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _show(
+        tester,
+        '[a](https://a.test/) [b](https://b.test/) [c](https://c.test/)',
+        onLink: _follow,
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_focused(tester), 'b');
+      await _show(
+        tester,
+        '[a](https://a.test/) [c](https://c.test/)',
+        onLink: _follow,
+      );
+      await tester.pumpAndSettle();
+      expect(_focused(tester), isNull);
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(_followed, isEmpty);
+      handle.dispose();
+    });
+  });
+
   group('never to the app, whatever it takes:', () {
     for (final address in [
       'https:user@evil.test',
@@ -487,6 +551,48 @@ void main() {
     expect(bold, ['evil.test']);
   });
 
+  for (final onLink in [_follow, null]) {
+    testWidgets(
+      'on touch a long press shows the address, ${onLink == null ? 'with no onLink' : 'onLink or not'}',
+      (tester) async {
+        await _show(
+          tester,
+          '[words](https://example.org/where)',
+          onLink: onLink,
+        );
+        await tester.longPressAt(placeOfWords(tester, 'words').center);
+        await tester.pumpAndSettle();
+        expect(_followed, isEmpty);
+        expect(find.widgetWithText(FilledButton, 'Open'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('the app\'s words count among the links of a block', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _show(
+      tester,
+      '- M-1\n' * 700,
+      onLink: _follow,
+      words: [
+        MarkdownWords(pattern: RegExp(r'M-\d'), address: (m) => 'app:${m[0]}'),
+      ],
+    );
+    expect(_links(tester), hasLength(500));
+    handle.dispose();
+  });
+
+  testWidgets('a table written as lines keeps its addresses', (tester) async {
+    final text =
+        '| a |\n|--|\n| [x](https://example.org/x) |\n${'| c |\n' * 2500}';
+    await tester.pumpWidget(
+      page(MarkdownView(text, scrolls: true), bare: true),
+    );
+    expect(shown(tester).join('\n'), contains('x <https://example.org/x>'));
+  });
+
   testWidgets('past 500 links in a block, a link is its words and address', (
     tester,
   ) async {
@@ -494,9 +600,8 @@ void main() {
       '[a](https://example.org) ' * 501,
       '- [a](https://example.org)\n' * 501,
     ]) {
-      await tester.pumpWidget(
-        page(MarkdownView(text, scrolls: true), bare: true),
-      );
+      // Without `scrolls`, so that all of a long list is built.
+      await tester.pumpWidget(page(MarkdownView(text), key: ValueKey(text)));
       final all = shown(tester).join(' ');
       expect('<https://example.org>'.allMatches(all), hasLength(1));
       expect(all.trimRight(), endsWith('a <https://example.org>'));

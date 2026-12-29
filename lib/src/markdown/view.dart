@@ -1,17 +1,19 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../shell/selectable_text_area.dart';
 import 'blocks.dart';
 import 'calls.dart';
-import 'growing.dart';
+import 'paced.dart';
+import 'prepare.dart';
 import 'scope.dart';
 import 'style.dart';
 
 /// Draws a Markdown [text] (GitHub's). Nothing in it is fetched, and nothing opens without a person's press.
 ///
 /// A text that begins with the one before it keeps its blocks: only the last one, and what it could change, is read and
-/// built again.
+/// built again. While there is much to read at each change, not every change is read; the last one is.
 class MarkdownView extends StatefulWidget {
   const MarkdownView(
     this.text, {
@@ -79,7 +81,9 @@ class MarkdownView extends StatefulWidget {
 }
 
 class _MarkdownViewState extends State<MarkdownView> {
-  late final _reading = _Reading()..read(widget.text);
+  late final _reading = _Reading(() {
+    if (mounted) setState(() {});
+  })..read(widget.text);
 
   /// The blocks of one repaint boundary, as a change in one block paints all that are painted with it.
   static const _together = 32;
@@ -91,13 +95,19 @@ class _MarkdownViewState extends State<MarkdownView> {
   }
 
   @override
+  void dispose() {
+    _reading.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final blocks = _reading.blocks();
+    final blocks = _reading.entries(widget.words, widget.lineBreaks);
     final gap = Sheet.of(context, widget.style).gap;
     Widget spaced(int i) => Padding(
-      key: blocks[i].key,
-      padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
-      child: blocks[i],
+      key: blocks[i].block.key,
+      padding: EdgeInsets.only(top: i == 0 ? 0 : blocks[i].space(gap)),
+      child: blocks[i].block,
     );
     final content = widget.scrolls
         ? ListView.builder(
@@ -180,7 +190,9 @@ class SliverMarkdown extends StatefulWidget {
 }
 
 class _SliverMarkdownState extends State<SliverMarkdown> {
-  late final _reading = _Reading()..read(widget.text);
+  late final _reading = _Reading(() {
+    if (mounted) setState(() {});
+  })..read(widget.text);
 
   @override
   void didUpdateWidget(SliverMarkdown old) {
@@ -189,8 +201,14 @@ class _SliverMarkdownState extends State<SliverMarkdown> {
   }
 
   @override
+  void dispose() {
+    _reading.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final blocks = _reading.blocks();
+    final blocks = _reading.entries(widget.words, widget.lineBreaks);
     final gap = Sheet.of(context, widget.style).gap;
     return ReaderScope(
       style: widget.style,
@@ -207,9 +225,9 @@ class _SliverMarkdownState extends State<SliverMarkdown> {
         itemCount: blocks.length,
         itemBuilder: (_, i) {
           final Widget block = Padding(
-            key: blocks[i].key,
-            padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
-            child: blocks[i],
+            key: blocks[i].block.key,
+            padding: EdgeInsets.only(top: i == 0 ? 0 : blocks[i].space(gap)),
+            child: blocks[i].block,
           );
           return widget.selectableText
               ? block
@@ -220,30 +238,92 @@ class _SliverMarkdownState extends State<SliverMarkdown> {
   }
 }
 
-/// The text read, and its blocks as widgets, the same ones while the parser's blocks are.
-class _Reading {
-  final _document = GrowingDocument();
-  final _built = Expando<List<Widget>>();
+/// A block of the view, or a stretch of a long one, as a widget.
+class _Entry {
+  _Entry(this.key, this.slice)
+    : block = MarkdownBlock(slice.node, key: ValueKey(key), path: key);
 
-  void read(String text) {
-    // A text that grows can stop in the middle of a character: its first half waits for the second.
-    if (text.isNotEmpty &&
-        (text.codeUnitAt(text.length - 1) & 0xFC00) == 0xD800) {
-      text = text.substring(0, text.length - 1);
+  /// Where it is among all of them, the same as the text grows.
+  final String key;
+  final Slice slice;
+  final MarkdownBlock block;
+
+  double space(double gap) => switch (slice.above) {
+    Above.block || Above.loose => gap,
+    Above.tight => gap / 4,
+    Above.none => 0,
+  };
+}
+
+/// The text read, and its blocks as widgets, the same ones while what they draw is the same.
+class _Reading {
+  _Reading(VoidCallback onRead) : _paced = PacedDocument(onRead);
+
+  final PacedDocument _paced;
+  var _built = Expando<List<_Entry>>();
+
+  /// The entries last made for the part that starts at each place, and those of the footnotes.
+  final _last = <int, List<_Entry>>{};
+  md.Element? _notes;
+  List<_Entry> _footnotes = const [];
+
+  /// What the entries were made with.
+  List<MarkdownWords> _words = const [];
+  bool _lineBreaks = false;
+
+  void read(String text) => _paced.update(text);
+
+  void dispose() => _paced.dispose();
+
+  List<_Entry> entries(List<MarkdownWords> words, bool lineBreaks) {
+    if (lineBreaks != _lineBreaks || !listEquals(words, _words)) {
+      _words = [...words];
+      _lineBreaks = lineBreaks;
+      _built = Expando();
+      _last.clear();
+      _notes = null;
+      _footnotes = const [];
     }
-    _document.update(text);
+    final document = _paced.document;
+    final notes = document.footnotes;
+    if (!identical(notes, _notes)) {
+      _notes = notes;
+      _footnotes = notes == null
+          ? const []
+          : _make('notes', [notes], _footnotes);
+    }
+    return [
+      for (final part in document.parts)
+        ..._built[part] ??= _last[part.start] = _make(
+          '${part.start}',
+          part.blocks,
+          _last[part.start] ?? const [],
+        ),
+      ..._footnotes,
+    ];
   }
 
-  List<Widget> blocks() => [
-    for (final part in _document.parts)
-      ..._built[part] ??= [
-        for (final (i, node) in part.blocks.indexed)
-          if (node is md.Element || node.textContent.trim().isNotEmpty)
-            MarkdownBlock(
-              node,
-              key: ValueKey('${part.start}.$i'),
-              path: '${part.start}.$i',
-            ),
-      ],
-  ];
+  /// The entries of [nodes]; one of [before] stays where it draws the same.
+  List<_Entry> _make(String place, List<md.Node> nodes, List<_Entry> before) {
+    final kept = {for (final entry in before) entry.key: entry};
+    _Entry entry(String key, Slice slice) {
+      final last = kept[key];
+      return last != null &&
+              last.slice.above == slice.above &&
+              sameNode(last.slice.node, slice.node)
+          ? last
+          : _Entry(key, slice);
+    }
+
+    return [
+      for (final (i, node) in nodes.indexed)
+        if (node is md.Element || node.textContent.trim().isNotEmpty)
+          for (final (k, slice) in prepare(
+            node,
+            words: _words,
+            lineBreaks: _lineBreaks,
+          ).indexed)
+            entry(k == 0 ? '$place.$i' : '$place.$i~$k', slice),
+    ];
+  }
 }

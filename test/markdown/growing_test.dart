@@ -15,14 +15,24 @@ import '../shell/text_support.dart';
 import 'samples.dart';
 import 'support.dart';
 
-/// The blocks as HTML. The parser puts a line break before a block of HTML that follows another one in the same reading,
-/// which is left out on both sides.
-String _html(Iterable<md.Node> nodes) => md.renderToHtml([
-  for (final node in nodes)
-    node is md.Element
-        ? node
-        : md.Text(node.textContent.replaceFirst(RegExp(r'^\n'), '')),
-]);
+/// The blocks as HTML. Left out on both sides: the line break the parser puts before a block of HTML that follows another
+/// one in the same reading, and what only the parser's own reading of a whole text adds to footnotes and the reader does
+/// not draw, the ids of the references and the links back to them.
+String _html(Iterable<md.Node> nodes) => md
+    .renderToHtml([
+      for (final node in nodes)
+        node is md.Element
+            ? node
+            : md.Text(node.textContent.replaceFirst(RegExp(r'^\n'), '')),
+    ])
+    .replaceAll(
+      RegExp(
+        r' ?<a href="#fnref-[^"]*" class="footnote-backref">\u21a9'
+        r'(<sup class="footnote-ref">\d+</sup>)?</a>',
+      ),
+      '',
+    )
+    .replaceAll(RegExp(r' id="fnref-[^"]*"'), '');
 
 String _whole(String text) => _html(
   md.Document(
@@ -31,8 +41,7 @@ String _whole(String text) => _html(
   ).parseLineList([for (final line in LineSplitter.split(text)) md.Line(line)]),
 );
 
-String _grownHtml(GrowingDocument grown) =>
-    _html([for (final part in grown.parts) ...part.blocks]);
+String _grownHtml(GrowingDocument grown) => _html(grown.blocks);
 
 /// Where the last followed link led.
 String? _followed;
@@ -129,6 +138,15 @@ Widget _view(
   bare: scrolls,
 );
 
+/// Closes what a press of [_drawn] on an address that never reaches the app has shown, such as one half written.
+Future<void> _closeAddress(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  tester
+      .state<NavigatorState>(find.byType(Navigator).first)
+      .popUntil((route) => route.isFirst);
+  await tester.pumpAndSettle();
+}
+
 /// Feeds [text] in pieces of [size] and compares what is drawn, and told a screen reader, with the whole text's at every step.
 Future<void> _grow(
   WidgetTester tester,
@@ -147,8 +165,11 @@ Future<void> _grow(
         lineBreaks: lineBreaks,
       ),
     );
+    // As where the text stops here: a definition whose line has not ended is used after a pause.
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     steps[at] = (_drawn(tester), _told(tester));
+    await _closeAddress(tester);
     if (at == text.length) break;
   }
   for (final MapEntry(key: at, value: (drawn, told)) in steps.entries) {
@@ -161,6 +182,7 @@ Future<void> _grow(
         'in pieces of $size, after "${text.substring(0, at).replaceAll('\n', r'\n')}"';
     _expectSame(drawn, _drawn(tester), 'drawn $after');
     _expectSame(told, _told(tester), 'told $after');
+    await _closeAddress(tester);
   }
   handle.dispose();
 }
@@ -196,6 +218,94 @@ void main() {
           reason: 'at $at',
         );
         if (at == everySample.length) break;
+      }
+    });
+
+    test('a definition used many times leads as far grown as whole', () {
+      for (final (length, times) in [(100, 1100), (2000, 60)]) {
+        final text =
+            '[d]: https://e.test/${'a' * length}\n\n${'[x][d]\n\n' * times}';
+        final grown = GrowingDocument();
+        for (var at = 997; ; at += 997) {
+          if (at > text.length) at = text.length;
+          grown.update(text.substring(0, at));
+          if (at == text.length) break;
+        }
+        expect(_grownHtml(grown), _whole(text), reason: '$length x $times');
+      }
+    });
+
+    test('a late definition holds no more than the limit', () {
+      final grown = GrowingDocument()..update('x [a]\n\n' * 2000);
+      final watch = Stopwatch()..start();
+      grown.update('${'x [a]\n\n' * 2000}[a]: /${'a' * 10000}\n');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+      final held = RegExp('href="([^"]*)"')
+          .allMatches(_grownHtml(grown))
+          .fold(0, (sum, match) => sum + match[1]!.length);
+      expect(held, lessThanOrEqualTo(100000));
+    });
+
+    test('random texts grown in random pieces are read as the whole', () {
+      final pieces = [
+        'a ',
+        'b',
+        '\n',
+        '\n\n',
+        '[x] ',
+        '[y][x] ',
+        '[y] ',
+        '![x] ',
+        '[x]: /x\n',
+        '[y]: https://e.test/${'a' * 9000}\n',
+        '[^n] ',
+        '[^m] ',
+        '[^N] ',
+        '[^n]: note\n',
+        '[^m]: more [x] [^n]\n',
+        '[^o]: unused\n',
+        '- ',
+        '  ',
+        '> ',
+        '```\n',
+        '    ',
+        '# ',
+        '|',
+        '---\n',
+        '<p>\n',
+        '**',
+        '`',
+        '1. ',
+      ];
+      final random = Random(7);
+      for (var round = 0; round < 800; round++) {
+        final text = [
+          for (var i = random.nextInt(40); i > 0; i--)
+            pieces[random.nextInt(pieces.length)],
+        ].join();
+        final grown = GrowingDocument();
+        for (var at = 0; at < text.length;) {
+          // Longer pieces for a longer text, or the long definition takes the time.
+          at = min(
+            text.length,
+            at + 1 + random.nextInt(14 + text.length ~/ 30),
+          );
+          grown.update(text.substring(0, at));
+        }
+        grown.update(text);
+        final whole = GrowingDocument()..update(text);
+        expect(_grownHtml(grown), _grownHtml(whole), reason: jsonEncode(text));
+      }
+    });
+
+    test('of two footnotes with one label, the first is drawn', () {
+      for (final text in [
+        'a[^n]\n\n[^n]: one\n[^n]: two\n\nend',
+        'a[^n]\n\n[^n]: one\n\n[^n]: two\n\nend',
+        'a[^n]\n\n[^n]: one\n[^n]: two',
+      ]) {
+        final grown = GrowingDocument()..update(text);
+        expect(_grownHtml(grown), _whole(text), reason: jsonEncode(text));
       }
     });
 
@@ -352,11 +462,16 @@ void main() {
           ),
         )
         .position;
-    for (final open in ['', '\n```\n\nafter']) {
+    for (final (open, more) in [
+      ('', ' and more'),
+      ('\n```\n\nafter', ' and more'),
+      ('\n```\n\nafter', ' and a note[^1]\n\n[^1]: the note'),
+    ]) {
       await tester.pumpWidget(_view('before\n\n```\n$long$open'));
       sideways().jumpTo(300);
       await tester.pump();
-      await tester.pumpWidget(_view('before\n\n```\n$long$open and more'));
+      await tester.pumpWidget(_view('before\n\n```\n$long$open$more'));
+      await tester.pump(const Duration(seconds: 3));
       expect(sideways().pixels, 300);
       await tester.pumpWidget(const SizedBox());
     }

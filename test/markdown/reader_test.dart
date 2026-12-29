@@ -198,6 +198,83 @@ void main() {
     });
   });
 
+  group('narrow and long:', () {
+    Future<void> narrow(
+      WidgetTester tester,
+      String text, {
+      required double width,
+      double scale = 1,
+    }) => tester.pumpWidget(
+      page(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: MarkdownView(text),
+          ),
+        ),
+        width: width,
+      ),
+    );
+
+    for (final (name, text, width, scale) in [
+      (
+        'long numbers',
+        '999999999. one\n           999999999. two\n                      999999999. deepest words',
+        360.0,
+        1.0,
+      ),
+      (
+        'many levels',
+        [for (var i = 0; i < 12; i++) '${'  ' * i}- deepest words $i']
+            .join('\n'),
+        160.0,
+        2.0,
+      ),
+      ('many quotes', '${'>' * 12} deepest words', 160.0, 2.0),
+    ]) {
+      testWidgets('words keep a width under $name', (tester) async {
+        await narrow(tester, text, width: width, scale: scale);
+        expect(tester.takeException(), isNull);
+        final words = tester.getSize(prose(RegExp(r'deepest words( 11)?$')));
+        expect(words.width, greaterThanOrEqualTo(64));
+      });
+    }
+
+    testWidgets('numbers and task boxes are drawn at every level', (
+      tester,
+    ) async {
+      await narrow(
+        tester,
+        [for (var i = 0; i < 11; i++) '${'  ' * i}- [x] level $i'].join('\n'),
+        width: 700,
+      );
+      expect(find.byIcon(Icons.check_box_outlined), findsNWidgets(11));
+      await narrow(
+        tester,
+        [for (var i = 0; i < 11; i++) '${'   ' * i}1. level $i'].join('\n'),
+        width: 700,
+      );
+      expect(shown(tester).where((text) => text == '1.'), hasLength(11));
+    });
+
+    testWidgets('a long list keeps its items as it grows', (tester) async {
+      final items = [for (var i = 1; i <= 400; i++) '$i. item $i'].join('\n');
+      Widget view(String text) =>
+          page(MarkdownView(text, scrolls: true), bare: true);
+      await tester.pumpWidget(view(items));
+      final third = prose(RegExp(r'^item 3$'));
+      final first = tester.widget(third);
+      expect(shown(tester).length, lessThan(200));
+      await tester.pumpWidget(view('$items\n401. one more'));
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.widget(third), same(first));
+      // The numbers go on where a list is cut.
+      await tester.scrollUntilVisible(prose('item 120'), 400);
+      expect(shown(tester), containsAllInOrder(['119.', 'item 119', '120.']));
+    });
+  });
+
   group('code:', () {
     const code = 'if (a) {\n    b();\n\n}';
 

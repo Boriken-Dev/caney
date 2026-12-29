@@ -10,25 +10,17 @@ import '../files/calls.dart' show copyText;
 import '../shell/focus_ring.dart';
 import '../shell/shell_words.dart';
 import 'hidden.dart';
-import 'inline.dart' show fewLinks;
+import 'prepare.dart';
 import 'prose.dart';
+import 'room.dart';
 import 'scope.dart';
 
 /// Past this depth a quote or a list adds no more indentation: a stranger's text nests as deep as the parser reads.
 const _deepest = 8;
 
-/// A table of more cells than this is written as lines of text: each cell of a table is measured before any is drawn,
-/// which takes seconds in a table of thousands.
-const _mostCells = 2000;
-
 final _leading = RegExp(r'^\n+');
 
-const _blockTags = {
-  'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', //
-  'ul', 'ol', 'table', 'hr', 'section', 'li',
-};
-
-/// One block of the text itself.
+/// One block of the text itself, or a stretch of a long one.
 class MarkdownBlock extends StatelessWidget {
   const MarkdownBlock(this.node, {super.key, required this.path});
 
@@ -41,11 +33,7 @@ class MarkdownBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = ReaderScope.of(context);
     final sheet = Sheet.of(context, scope.style);
-    final block = _Blocks(
-      context,
-      scope,
-      sheet,
-    ).block(fewLinks(node), sheet.body, path);
+    final block = _Blocks(context, scope, sheet).block(node, sheet.body, path);
     return SelectionContainer.maybeOf(context) == null
         ? block
         : _KeptSelected(child: block);
@@ -143,6 +131,21 @@ class _Blocks {
         );
       case 'p':
         return Prose(children, style: style);
+      // HTML that the app's words make links in.
+      case 'html':
+        return Prose(children, style: style, literal: true);
+      // The rows of a table too large to lay out.
+      case 'lines':
+        return Prose(
+          [
+            for (final (i, line) in children.indexed) ...[
+              if (i > 0) md.Text('\n'),
+              ...(line as md.Element).children!,
+            ],
+          ],
+          style: style,
+          literal: true,
+        );
       case 'pre':
         final code = node.textContent;
         final language = children.firstOrNull;
@@ -156,7 +159,7 @@ class _Blocks {
           path: path,
         );
       case 'blockquote':
-        final inner = column(
+        Widget inner = column(
           blocks(
             children,
             style.copyWith(color: sheet.look.muted),
@@ -166,17 +169,18 @@ class _Blocks {
           ),
           sheet.gap,
         );
-        if (depth >= _deepest) return inner;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            border: BorderDirectional(
-              start: BorderSide(color: sheet.look.border, width: 3),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 12),
+        // A stretch that goes on with the one above: the space between them is within the quote.
+        if (node.attributes['data-joined'] != null) {
+          inner = Padding(
+            padding: EdgeInsets.only(top: sheet.gap),
             child: inner,
-          ),
+          );
+        }
+        if (depth >= _deepest) return inner;
+        return Quoted(
+          bar: sheet.look.border,
+          least: _least(style),
+          child: inner,
         );
       case 'ul' || 'ol':
         return list(node, style, path, depth: depth, lists: lists);
@@ -187,7 +191,8 @@ class _Blocks {
       case 'section':
         final smaller = style.copyWith(fontSize: (style.fontSize ?? 14) * .9);
         return column([
-          Divider(height: 1, thickness: 1, color: sheet.look.border),
+          if (node.attributes['data-joined'] == null)
+            Divider(height: 1, thickness: 1, color: sheet.look.border),
           for (final child in children)
             block(child, smaller, path, depth: depth, lists: lists),
         ], sheet.gap);
@@ -223,7 +228,7 @@ class _Blocks {
     }
 
     for (final node in nodes) {
-      if (node is md.Element && _blockTags.contains(node.tag)) {
+      if (node is md.Element && blockTags.contains(node.tag)) {
         flush();
         built.add(
           block(
@@ -257,6 +262,11 @@ class _Blocks {
     ],
   );
 
+  /// The room words are left at least where a marker or a bar would take it.
+  double _least(TextStyle style) =>
+      MediaQuery.textScalerOf(context).scale(style.fontSize ?? sheet.size) *
+      roomForWords;
+
   Widget list(
     md.Element node,
     TextStyle style,
@@ -270,16 +280,18 @@ class _Blocks {
     ];
     final ordered = node.tag == 'ol';
     final start = int.tryParse(node.attributes['start'] ?? '') ?? 1;
-    final loose = items.any(
-      (item) =>
-          item.children?.any((c) => c is md.Element && c.tag == 'p') ?? false,
-    );
+    // A stretch of a long list carries what is known of the whole of it.
+    final loose = switch (node.attributes['data-loose']) {
+      null => items.any(isLoose),
+      final said => said == '1',
+    };
+    final digits =
+        int.tryParse(node.attributes['data-digits'] ?? '') ??
+        '${start + items.length - 1}'.length;
     final size = style.fontSize ?? sheet.size;
     // Wide enough for the longest number, so that the items line up.
     final wide = ordered
-        ? MediaQuery.textScalerOf(context).scale(size) *
-                  .62 *
-                  '${start + items.length - 1}'.length +
+        ? MediaQuery.textScalerOf(context).scale(size) * .62 * digits +
               size * .9
         : size * 1.6;
     return Semantics(
@@ -292,8 +304,10 @@ class _Blocks {
             item,
             style,
             '$path.$i',
-            marker: ordered
-                ? '${start + i}.'
+            marker: item.attributes['data-continued'] != null
+                ? null
+                : ordered
+                ? '${item.attributes['data-number'] ?? start + i}.'
                 : const ['•', '–', '·'][lists.clamp(0, 2)],
             ordered: ordered,
             wide: wide,
@@ -304,11 +318,12 @@ class _Blocks {
     );
   }
 
+  /// An item of a list; with no [marker], one that goes on with the item above.
   Widget _item(
     md.Element item,
     TextStyle style,
     String path, {
-    required String marker,
+    required String? marker,
     required bool ordered,
     required double wide,
     required int depth,
@@ -325,93 +340,67 @@ class _Blocks {
         done = box.attributes['checked'] != null;
       }
     }
-    Widget content = column(
-      blocks(
-        children,
-        style,
-        path,
-        depth: depth + 1,
-        lists: lists + 1,
-        item: true,
-      ),
-      sheet.gap,
-    );
-    if (depth < _deepest) {
-      final size = style.fontSize ?? sheet.size;
-      content = Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          SelectionContainer.disabled(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: wide),
-              child: Align(
-                alignment: AlignmentDirectional.topEnd,
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: done != null
-                      ? Semantics(
-                          container: true,
-                          checked: done,
-                          enabled: false,
-                          child: Icon(
-                            done
-                                ? Icons.check_box_outlined
-                                : Icons.check_box_outline_blank,
-                            size: MediaQuery.textScalerOf(context)
-                                .scale(size * 1.15),
-                            color: sheet.look.muted,
-                          ),
-                        )
-                      : ExcludeSemantics(
-                          excluding: !ordered,
-                          child: Text(marker, style: style),
-                        ),
-                ),
-              ),
-            ),
-          ),
-          Flexible(child: content),
-        ],
-      );
-    }
+    final size = style.fontSize ?? sheet.size;
     return Semantics(
       container: true,
       explicitChildNodes: true,
       role: SemanticsRole.listItem,
-      child: content,
+      child: Marked(
+        wide: wide,
+        least: _least(style),
+        stacked: depth >= _deepest,
+        marker: marker == null
+            ? const SizedBox.shrink()
+            : SelectionContainer.disabled(
+                child: Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: done != null
+                        ? Semantics(
+                            container: true,
+                            checked: done,
+                            enabled: false,
+                            child: Icon(
+                              done
+                                  ? Icons.check_box_outlined
+                                  : Icons.check_box_outline_blank,
+                              size: MediaQuery.textScalerOf(context)
+                                  .scale(size * 1.15),
+                              color: sheet.look.muted,
+                            ),
+                          )
+                        : ExcludeSemantics(
+                            excluding: !ordered,
+                            child: Text(marker, style: style),
+                          ),
+                  ),
+                ),
+              ),
+        content: column(
+          blocks(
+            children,
+            style,
+            path,
+            depth: depth + 1,
+            lists: lists + 1,
+            item: true,
+          ),
+          sheet.gap,
+        ),
+      ),
     );
   }
 
   Widget table(md.Element node, TextStyle style, String path) {
-    final rows = <(bool, List<md.Element>)>[
-      for (final section in node.children ?? const <md.Node>[])
-        if (section is md.Element)
-          for (final row in section.children ?? const <md.Node>[])
-            if (row is md.Element)
-              (
-                section.tag == 'thead',
-                [
-                  for (final cell in row.children ?? const <md.Node>[])
-                    if (cell is md.Element) cell,
-                ],
-              ),
-    ];
+    final rows = tableRows(node);
     final columns = rows.fold(
       0,
       (most, row) => row.$2.length > most ? row.$2.length : most,
     );
     if (columns == 0) return const SizedBox.shrink();
-    if (rows.length * columns > _mostCells) {
-      final lines = [
-        for (final (_, cells) in rows)
-          cells.map((cell) => cell.textContent).join(' | '),
-      ];
-      return Prose([md.Text(lines.join('\n'))], style: style, literal: true);
-    }
     Widget cell(md.Element? cell, bool head) {
       final Widget words = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

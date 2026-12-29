@@ -10,14 +10,12 @@ String plainMarkdown(String text, {bool showHidden = true}) {
   final lines = <String>[];
   String words(List<md.Node> nodes, {bool literal = false}) {
     final inline = Inline(
-      words: const [],
       lineBreaks: literal,
       showHidden: showHidden,
       inlineCode: (style) => style,
       link: (style) => style,
       pictureWord: '',
       footnoteWord: (number) => '$number',
-      pressed: false,
     )..read(nodes, const TextStyle());
     return [
       for (final run in inline.runs)
@@ -86,6 +84,6 @@ String plainMarkdown(String text, {bool showHidden = true}) {
   }
 
   final document = GrowingDocument()..update(text);
-  add([for (final part in document.parts) ...part.blocks]);
+  add(document.blocks);
   return lines.join('\n');
 }
