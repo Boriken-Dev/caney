@@ -40,6 +40,13 @@ const messageEntries = [
     builder: times,
     size: Size(560, 260),
   ),
+  GalleryEntry(
+    'copy',
+    'Copy and say so',
+    widgets: {'CopyButton', 'CopyableText'},
+    builder: copy,
+    size: Size(560, 200),
+  ),
 ];
 
 //> dialog
@@ -201,5 +208,17 @@ Widget times(BuildContext context) => Held(
       ],
     );
   },
+);
+//<
+
+//> copy
+Widget copy(BuildContext context) => const Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    // Refused by the system, each keeps the text on screen, selected.
+    CopyableText('7QK4-M2PD-91XA', tooltip: 'Copy the invitation'),
+    CopyButton('flutter pub add caney', tooltip: 'Copy the command'),
+    CopyButton('The report, whole.', label: 'Copy the report'),
+  ],
 );
 //<

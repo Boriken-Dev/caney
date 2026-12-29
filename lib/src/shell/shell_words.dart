@@ -143,7 +143,9 @@ class ShellWords {
   String get linkNotCopied => 'It could not be copied:';
 
   String get copyCommand => 'Copy the command';
+  String get copy => 'Copy';
   String get copied => 'Copied';
+  String get notCopied => 'Not copied';
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 

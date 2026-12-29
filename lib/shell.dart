@@ -5,6 +5,7 @@ library;
 export 'src/shell/anywhere_key.dart' show AnywhereKey, AnywhereKeyState;
 export 'src/shell/breakpoints.dart';
 export 'src/shell/command_palette.dart';
+export 'src/shell/copy.dart';
 export 'src/shell/dialog.dart'
     show ShellDialog, ShellDismissal, showShellDialog;
 export 'src/shell/edge_bar.dart';

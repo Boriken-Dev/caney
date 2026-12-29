@@ -44,7 +44,7 @@ onPressed: () async {
 }
 ```
 
-**A row that is no secret** (a sign-in name) beside one that is: leave the place of the button that reveals free, and the values and the copy buttons line up, in a `SettingsRow` and in the cells of a table alike. `copyText` copies it, unmarked and
+**A row that is no secret** (a sign-in name) beside one that is: leave the place of the button that reveals free, and the values and the copy buttons line up, in a `SettingsRow` and in the cells of a table alike. `CopyButton` copies it, unmarked and
 to stay.
 
 ```dart
@@ -53,7 +53,7 @@ SettingsRow(
   control: Row(mainAxisSize: MainAxisSize.min, children: [
     Flexible(child: SelectableText(login.user)),
     SizedBox(width: 8 + ToolButton.sizeOf(context)),      // the space before a SecretText's buttons, and its first one
-    ToolButton(icon: Icons.copy, tooltip: 'Copy the sign-in name', onPressed: () => copyText(context, login.user)),
+    CopyButton(login.user, tooltip: 'Copy the sign-in name'),
   ]),
 )
 ```

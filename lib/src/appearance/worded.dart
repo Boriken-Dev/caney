@@ -204,7 +204,11 @@ final class _Shell extends ShellWords {
   @override
   String get copyCommand => _word('copyCommand');
   @override
+  String get copy => _word('copy');
+  @override
   String get copied => _word('copied');
+  @override
+  String get notCopied => _word('notCopied');
   @override
   String get copyRefused => _word('copyRefused');
   @override

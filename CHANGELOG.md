@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
+- `CopyButton`, `CopyableText` and `copyAndSay` (`package:caney/shell.dart`): copy and say so, in the window pressed in; where
+  the system refuses, the text stays on screen, selected. With the words `ShellWords.copy` and `notCopied`.
 - Ages, spans, sizes and counts in words (`package:caney_core/measures.dart`, plain Dart; `package:caney/measures.dart`):
   `clockText`, and `ago`, `span`, `dayTime`, `byteSize` and `compactCount` on `AppWords`, in English and Spanish, each word the
   app's where it has the `measure.` key. `AgeText`, `ElapsedText` and `CountingText` count on by themselves, with one timer for
