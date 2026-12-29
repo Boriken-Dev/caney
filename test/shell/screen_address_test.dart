@@ -23,8 +23,15 @@ final class _Screen extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Addresses [show] throws at, after it has noted them.
+  final bad = <String>{};
+
+  /// Whether asking what is shown throws.
+  bool broken = false;
+
   void show(Uri address) {
     asked.add('$address');
+    if (bad.contains('$address')) throw StateError('cannot show $address');
     final taken = Uri.parse(other['$address'] ?? '$address');
     if (slow) {
       _coming = taken;
@@ -72,7 +79,7 @@ void main() {
       follows: follows,
       step: step,
       changes: screen,
-      shown: () => screen.at,
+      shown: () => screen.broken ? throw StateError('no address') : screen.at,
       show: screen.show,
       home: (context) => Scaffold(
         body: ListenableBuilder(
@@ -509,6 +516,57 @@ void main() {
       await go(tester, '/b');
       expect(history.asked, 2);
     });
+  });
+
+  group('what throws is reported and names nothing:', () {
+    testWidgets('show, once, and what is shown takes the entry', (
+      tester,
+    ) async {
+      await start(tester, before: (screen) => screen.bad.add('/x'));
+      history.type('/x');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isStateError);
+      expect(history.routes, ['/', '>/']);
+      await go(tester, '/a');
+      expect(history.routes, ['/', '/', '>/a']);
+    });
+
+    testWidgets('show at the opening, which still ends', (tester) async {
+      await start(
+        tester,
+        route: '/x',
+        before: (screen) => screen.bad.add('/x'),
+      );
+      expect(tester.takeException(), isStateError);
+      expect(history.routes, ['>/']);
+      await go(tester, '/a');
+      expect(history.routes, ['/', '>/a']);
+    });
+
+    testWidgets('shown, and the next change is written', (tester) async {
+      await start(tester);
+      screen.broken = true;
+      await go(tester, '/a');
+      expect(tester.takeException(), isStateError);
+      expect(history.routes, ['>/']);
+      screen.broken = false;
+      await go(tester, '/b');
+      expect(history.routes, ['/', '>/b']);
+    });
+
+    for (final route in ['/film/%E9', '/films?q=%E9']) {
+      testWidgets('an address that is no text ($route) reaches no show', (
+        tester,
+      ) async {
+        await start(tester, route: route);
+        expect(screen.asked, isEmpty);
+        expect(history.routes, ['>/']);
+        history.type(route);
+        await tester.pumpAndSettle();
+        expect(screen.asked, isEmpty);
+        expect(history.routes, ['/', '>/']);
+      });
+    }
   });
 
   group('a browser that has not answered', () {

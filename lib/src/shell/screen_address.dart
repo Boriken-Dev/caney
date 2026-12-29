@@ -53,7 +53,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// [home] is drawn at every address, under a navigator its dialogs open in.
   /// [changes] tells that what is shown may have changed, and [shown] gives its
   /// address, null while it is not known: nothing is written then. [show] is
-  /// called with an address opened, typed, or come to by back and forward.
+  /// called with an address opened, typed, or come to by back and forward,
+  /// whose parts are text: one with `%E9` in it names nothing. What these throw
+  /// is reported to [FlutterError.reportError], and that address names nothing.
   ///
   /// [step] says what a change from one address to another does; without one
   /// another path enters and another query replaces. [information] is
@@ -156,7 +158,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _read(configuration.state);
     // A browser keeps one entry for a page until it is told more.
     if (_follows) _report(replace: true);
-    _openNow?.call(uri);
+    if (_openNow case final open? when _isText(uri)) _guard(() => open(uri));
     // Not while the first frame is being built: what is shown may change what
     // is above the router.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -212,7 +214,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// whether that is after the one shown before, null where it has none.
   void _take(Uri uri, {int? entry, bool? after}) {
     _settling = true;
-    _come(uri, entry, after);
+    if (_isText(uri)) _guard(() => _come(uri, entry, after));
     _later();
   }
 
@@ -265,7 +267,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       _settled?.call();
       return;
     }
-    _write();
+    _guard(_write);
   }
 
   void _write() {
@@ -410,6 +412,38 @@ bool _hasBack(NavigatorState? navigator) {
     return true;
   });
   return top != null && top!.popDisposition != RoutePopDisposition.bubble;
+}
+
+/// What the app's own code throws is reported once and goes no further.
+T? _guard<T>(T Function() call) {
+  try {
+    return call();
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'caney',
+        context: ErrorDescription('while following an address'),
+      ),
+    );
+    return null;
+  }
+}
+
+/// Whether [uri]'s parts can be read: [Uri.pathSegments] and the query's
+/// parameters throw on an escape that is no text, as `%E9` alone.
+bool _isText(Uri uri) {
+  try {
+    uri.pathSegments;
+    uri.queryParametersAll;
+    Uri.decodeComponent(uri.fragment);
+    return true;
+  } on ArgumentError {
+    return false;
+  } on FormatException {
+    return false;
+  }
 }
 
 /// Hears the keys that nothing with the focus took.

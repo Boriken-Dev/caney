@@ -53,6 +53,7 @@ void main() {
       address: _address,
       read: (address) {
         asked.add('$address');
+        if (address.path == '/broken') throw StateError('cannot read $address');
         return _read(address);
       },
       under: under,
@@ -538,6 +539,22 @@ void main() {
     await start(tester, before: (stack) => unawaited(stack.push('/item/1')));
     expect(pages(), ['/', '/item/1']);
     expect(history.routes, ['/', '>/item/1']);
+  });
+
+  testWidgets('what read or address throws is reported, the address names '
+      'nothing, and the opening ends', (tester) async {
+    await start(tester, route: '/broken');
+    expect(tester.takeException(), isStateError);
+    expect(pages(), ['/']);
+    expect(history.routes, ['>/']);
+    await push(tester, '/item/1');
+    expect(history.routes, ['/', '>/item/1']);
+  });
+
+  testWidgets('an address that is no text reaches no read', (tester) async {
+    await start(tester, route: '/item/%E9');
+    expect(read, isEmpty);
+    expect(history.routes, ['>/']);
   });
 
   testWidgets('also is heard: the home is built again', (tester) async {
