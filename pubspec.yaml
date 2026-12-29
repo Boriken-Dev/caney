@@ -29,7 +29,7 @@ dependencies:
   dbus: ^0.8.1
   file_selector: ^1.0.0
   flutter_svg: ^2.3.0
-  markdown: ^7.3.0
+  markdown: ^7.4.0
   material_ui: ^1.11.1
   qr: ^3.0.2
   url_launcher: ^6.2.0
