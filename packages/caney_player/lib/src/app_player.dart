@@ -41,6 +41,13 @@ abstract interface class AppPlayer {
     return platformUse(packaging);
   }
 
+  /// Fetches what [packagings] are played with ahead of the first [open] that needs it, for an app that knows what is coming,
+  /// and answers when that has come or failed to: in a browser the library of a list or of a manifest, each once. Elsewhere,
+  /// under `flutter test`, and for a kind that needs none, there is nothing to fetch. It throws for no failure: the [open]
+  /// that needs a library asks for it again.
+  static Future<void> prepare(Iterable<Packaging> packagings) =>
+      inTest ? Future.value() : platformPrepare(packagings);
+
   static void _checkNotInTest(String what) {
     if (inTest) {
       throw StateError(

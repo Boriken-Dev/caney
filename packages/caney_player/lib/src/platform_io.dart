@@ -15,6 +15,9 @@ Future<Plays> platformPlays(Packaging packaging, String? codecs) =>
 PackagingUse platformUse(Packaging packaging) =>
     const PackagingUse(reads: false);
 
+/// No library is fetched here.
+Future<void> platformPrepare(Iterable<Packaging> packagings) => Future.value();
+
 /// Whether two addresses have one origin.
 bool sameOrigin(String a, String b) {
   try {

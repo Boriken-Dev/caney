@@ -21,6 +21,10 @@ void main() {
     );
   });
 
+  test('nothing is fetched ahead under flutter test, and nothing thrown', () {
+    expect(AppPlayer.prepare(Packaging.values), completes);
+  });
+
   test('standIn answers, until what it handed back is called', () async {
     final player = StandInPlayer();
     addTearDown(

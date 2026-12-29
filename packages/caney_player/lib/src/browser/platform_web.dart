@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 import '../engine.dart';
 import '../values.dart';
 import 'engine_web.dart';
+import 'scripts.dart';
 
 /// `flutter test` draws with the test fonts: a test loads no engine.
 bool get inTest => ui_web.TestEnvironment.instance.forceTestFonts;
@@ -22,6 +23,29 @@ JSObject? get mediaSource {
 
 Future<Plays> platformPlays(Packaging packaging, String? codecs) =>
     Future.value(browserPlays(packaging, codecs));
+
+/// Fetches the library of each of [packagings] that has one, where this browser can be fed by it.
+Future<void> platformPrepare(
+  Iterable<Packaging> packagings, {
+  String Function(PlayerScript)? address,
+}) async {
+  if (mediaSource == null) return;
+  final scripts = {
+    for (final packaging in packagings)
+      ?switch (packaging) {
+        Packaging.hls => PlayerScript.hls,
+        Packaging.dash => PlayerScript.dash,
+        Packaging.file || Packaging.stream => null,
+      },
+  };
+  await Future.wait([
+    for (final script in scripts)
+      loadScript(
+        script,
+        address: address,
+      ).then<void>((_) {}, onError: (Object _) {}),
+  ]);
+}
 
 /// Whether two addresses have one origin, as this browser reads them: a host has many ways of being written.
 bool sameOrigin(String a, String b) {
