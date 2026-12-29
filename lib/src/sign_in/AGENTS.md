@@ -177,6 +177,7 @@ abstract class SignInBackend {        // what fails throws; only `offer` must be
   Future<SignInAnswer> accessKey(String key);
   Future<SignInAnswer> account(String account);
   Future<void> startAgain();
+  void abandon();                    // the flow stopped waiting for a call that is out; does nothing unless overridden
 }
 sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason, {bool ended = false}),
                                      // SignInHeld(int seconds, {String? reason, bool ended = false}); `.ended` is true for the reason `ended` too
@@ -223,5 +224,8 @@ class SignInFlow extends StatefulWidget {
 - An answer that comes after the widget is gone, after a new backend, after "start again" or after the step's time is up changes nothing
   (an epoch counter); a second press while a call is out makes no second call. The flow keeps no password, code or token, shows no error's
   text, and logs nothing but a fault of the program, in a debug build; the screen under it keeps what is typed in its fields until the step ends.
+- With a call out, each of those also calls `abandon()` (for a new backend, on the old one; before `offer()` or `startAgain()`), so a backend that
+  acts on an answer, as one that keeps a session does, can leave a late one alone. With no call out nothing is called. The first `offer()` is asked
+  just after the flow's first frame, so that a flow replacing another of the same backend asks after the old one's `abandon()`.
 - Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
   `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.

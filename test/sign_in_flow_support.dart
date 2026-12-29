@@ -24,11 +24,22 @@ final class FakeBackend extends SignInBackend {
 
   int offers = 0;
   int startAgains = 0;
+  int abandons = 0;
   final calls = <String>[];
+
+  /// The offers asked and the calls given up, in the order the flow made them.
+  final events = <String>[];
+
+  @override
+  void abandon() {
+    abandons++;
+    events.add('abandon');
+  }
 
   @override
   Future<SignInOffer?> offer() {
     offers++;
+    events.add('offer');
     return onOffer?.call() ?? Future.value(first);
   }
 

@@ -145,4 +145,8 @@ abstract class SignInBackend {
 
   /// The person asked to start again: drop the sign-in that waits.
   Future<void> startAgain() async {}
+
+  /// [SignInFlow] stopped waiting for a call that is still out: the step's time is up, or the flow has another backend or is
+  /// gone. The flow ignores the answer; a backend that does something with one, such as keeping a session, does not for that call.
+  void abandon() {}
 }

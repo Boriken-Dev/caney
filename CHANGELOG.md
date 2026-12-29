@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
+- `SignInBackend.abandon`: `SignInFlow` calls it when it stops waiting for a call that is out (the step's time is up, another backend, the flow is gone),
+  so that a backend does not keep a session for an answer nobody waits for. The first offer is asked just after the flow's first frame.
 - `SignInDenied.ended` and `SignInHeld.ended` (a named argument, and true for the reason `ended`): the waiting sign-in is gone, so `SignInFlow` starts
   again whatever the reason, says it, and for a hold counts it on the screen that follows. `SignInScreen.initialWait` is a wait a screen begins with.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its

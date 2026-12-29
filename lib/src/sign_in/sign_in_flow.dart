@@ -97,6 +97,9 @@ class _SignInFlowState extends State<SignInFlow> {
   /// refused step, the widget going. A continuation acts only if the epoch it began in is the present one.
   int _epoch = 0;
 
+  /// The backend's calls still on their way.
+  int _out = 0;
+
   /// The count of a hold that ended a sign-in, until a screen shows it, and what that screen begins with.
   ({Countdown countdown, String message})? _hold;
   SignInWait? _wait;
@@ -142,7 +145,11 @@ class _SignInFlowState extends State<SignInFlow> {
   @override
   void initState() {
     super.initState();
-    unawaited(_fetch(++_epoch));
+    final epoch = ++_epoch;
+    // After the frame: a flow that this one replaces is gone by then, and has told a shared backend of its own calls.
+    scheduleMicrotask(() {
+      if (_current(epoch)) unawaited(_fetch(epoch));
+    });
   }
 
   @override
@@ -151,19 +158,36 @@ class _SignInFlowState extends State<SignInFlow> {
     if (!identical(old.backend, widget.backend)) {
       _noCertificate = false;
       _hold = null;
+      _supersede(old.backend);
       _restart();
     }
   }
 
   @override
   void dispose() {
-    _epoch++;
+    _supersede();
     _ends?.cancel();
     _holds?.cancel();
     super.dispose();
   }
 
   bool _current(int epoch) => mounted && epoch == _epoch;
+
+  /// Answers still on their way change nothing from here on. [backend], the present one when null, is told of them.
+  int _supersede([SignInBackend? backend]) {
+    if (_out > 0) (backend ?? widget.backend).abandon();
+    return ++_epoch;
+  }
+
+  /// [call], counted as on its way until it answers or throws.
+  Future<T> _send<T>(Future<T> Function() call) async {
+    _out++;
+    try {
+      return await call();
+    } finally {
+      _out--;
+    }
+  }
 
   PasskeyAuthenticator get _passkeys =>
       widget.passkeys ?? PasskeyAuthenticator.platform;
@@ -172,7 +196,7 @@ class _SignInFlowState extends State<SignInFlow> {
   void _restart({SignInNotice? transient}) {
     _ends?.cancel();
     _holds?.cancel();
-    final epoch = ++_epoch;
+    final epoch = _supersede();
     setState(() {
       _mode = _Mode.loading;
       _transient = transient;
@@ -183,7 +207,7 @@ class _SignInFlowState extends State<SignInFlow> {
   Future<void> _fetch(int epoch) async {
     final SignInOffer? offer;
     try {
-      offer = await widget.backend.offer();
+      offer = await _send(widget.backend.offer);
     } on Object catch (error) {
       if (_current(epoch)) _noOffer(error);
       return;
@@ -369,7 +393,7 @@ class _SignInFlowState extends State<SignInFlow> {
     final epoch = _epoch;
     final SignInAnswer answer;
     try {
-      answer = await call(widget.backend);
+      answer = await _send(() => call(widget.backend));
     } on PasskeyCancelled {
       rethrow;
     } on Error {
@@ -450,7 +474,7 @@ class _SignInFlowState extends State<SignInFlow> {
     _ends?.cancel();
     _holds?.cancel();
     _hold = null;
-    final epoch = ++_epoch;
+    final epoch = _supersede();
     final backend = widget.backend;
     setState(() {
       _mode = _Mode.loading;
