@@ -41,9 +41,9 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
   use for them (a text field's Enter, `ShortcutSpec(repeats: true)`, a widget with keys of its own, or the held OK that opens a row's menu). A pointer's desktop stays as Flutter has it.
 - What has the focus is marked while keys are in use, and not after a touch ([AGENTS.md](AGENTS.md), `ring`): caney's pieces by the ring, Flutter's buttons and `Switch` by one as wide, which the scope adds to the
   theme it finds, an option of a `SegmentedChoice` by being filled with the look's `focus` colour (the accent where the look gives none, as is every ring here) (a `Theme` of the app's own further down, or a `side` in a button's own style, is as it says), and its other widgets by their theme's focused state.
-  With `Steering.arrows` the focus is marked from the start, before any key: the first OK presses and the first arrow moves. For this, while any `Steering.arrows` scope is shown,
-  `FocusManager.highlightStrategy` is set to `alwaysTraditional` (preserved if the app sets `highlightStrategy` itself), and a touch or a stylus, or the last scope's going, puts it back: on
-  Android Flutter takes a key that comes from no device (one sent by `adb` or over HDMI, for instance) for an on-screen keyboard's, and would mark nothing.
+  With `Steering.arrows` the focus is marked from the start, before any key: the first OK presses and the first arrow moves. For this `FocusManager.highlightStrategy` is set to
+  `alwaysTraditional` as the first such scope comes, and again at a remote's key after a touch; a touch or a stylus, or the last scope's going, puts back what it was, unless the app has set
+  another since. Without it, on Android Flutter takes a key that comes from no device (one sent by `adb` or over HDMI, for instance) for an on-screen keyboard's, and marks nothing.
 - **After a touch, the first OK or arrow only marks the focus**: it presses nothing and moves nothing, however long it is held, since nobody steers from a place they do not see. The key after it
   acts. A letter ends this too, and a mouse press or a hover never begins it. Where nothing has the focus, the first arrow comes to something and marks it. Tab acts at once.
 - **A key is never taken from a text field, a terminal, or a focus of the app's own that handles keys** (its node has `onKeyEvent`, as that of a `Focus(onKeyEvent:)` has): their first key acts,
