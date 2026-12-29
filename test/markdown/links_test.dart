@@ -1,0 +1,580 @@
+// What a link does, which addresses may be opened and by whose press, how the keys and a screen reader reach one, and how what
+// cannot be seen in a text is shown.
+import 'package:caney/caney.dart';
+import 'package:caney/markdown.dart';
+import 'package:caney/testing.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+import '../shell/text_support.dart';
+import 'support.dart';
+
+final class _Launcher extends UrlLauncherPlatform
+    with MockPlatformInterfaceMixin {
+  final launched = <String>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> canLaunch(String url) async => true;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launched.add(url);
+    return true;
+  }
+}
+
+final _followed = <(String, String)>[];
+
+void _follow(BuildContext context, String address, String label) =>
+    _followed.add((address, label));
+
+Future<void> _show(
+  WidgetTester tester,
+  String text, {
+  MarkdownLinkPress? onLink,
+  bool Function(String)? opens,
+  List<MarkdownWords> words = const [],
+  Steering? steering,
+  bool scrolls = false,
+}) => tester.pumpWidget(
+  page(
+    MarkdownView(
+      text,
+      onLink: onLink,
+      followsAlso: opens,
+      words: words,
+      scrolls: scrolls,
+    ),
+    steering: steering,
+    bare: scrolls,
+  ),
+);
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+/// The words of the link that has the focus, as a screen reader is told of them.
+String? _focused(WidgetTester tester) {
+  String? found;
+  void visit(SemanticsNode node) {
+    final data = node.getSemanticsData();
+    if (data.flagsCollection.isFocused.toBoolOrNull() == true &&
+        data.flagsCollection.isLink) {
+      found = data.label;
+    }
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(
+    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+  );
+  return found;
+}
+
+List<SemanticsData> _links(WidgetTester tester) {
+  final links = <SemanticsData>[];
+  void visit(SemanticsNode node) {
+    if (node.getSemanticsData().flagsCollection.isLink) {
+      links.add(node.getSemanticsData());
+    }
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(
+    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+  );
+  return links;
+}
+
+/// The rings drawn around links.
+List<Rect> _rings(WidgetTester tester) {
+  final rings = <Rect>[];
+  final canvas = _Rings(rings);
+  for (final render in tester.allRenderObjects) {
+    if ('${render.runtimeType}' != 'RenderLinkStops') continue;
+    final at = (render as RenderBox).localToGlobal(Offset.zero);
+    (render as dynamic).paintRings(canvas, at);
+  }
+  return rings;
+}
+
+class _Rings extends Fake implements Canvas {
+  _Rings(this.rings);
+
+  final List<Rect> rings;
+
+  @override
+  void drawRect(Rect rect, Paint paint) => rings.add(rect);
+
+  @override
+  void drawRRect(RRect rrect, Paint paint) => rings.add(rrect.outerRect);
+}
+
+const _three =
+    'see [one](https://example.org/1), [two](https://example.org/2) and\n\n- [three](https://example.org/3)';
+
+void main() {
+  late _Launcher launcher;
+  setUp(() {
+    _followed.clear();
+    UrlLauncherPlatform.instance = launcher = _Launcher();
+  });
+
+  group('a press:', () {
+    testWidgets('gives the app the address and the words, in the click', (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        '[the *page*](https://example.org/a%20b?x=1#y) <https://example.org/auto> www.example.org a@example.org',
+        onLink: _follow,
+      );
+      for (final words in [
+        'the page',
+        'https://example.org/auto',
+        'www.example.org',
+        'a@example.org',
+      ]) {
+        // Nothing is pumped between the press and the look at what it did.
+        await tester.tapAt(placeOfWords(tester, words).center);
+      }
+      expect(_followed, [
+        ('https://example.org/a%20b?x=1#y', 'the page'),
+        ('https://example.org/auto', 'https://example.org/auto'),
+        ('http://www.example.org', 'www.example.org'),
+        ('mailto:a@example.org', 'a@example.org'),
+      ]);
+      expect(launcher.launched, isEmpty);
+    });
+
+    testWidgets('with no callback shows the address, and opens nothing', (
+      tester,
+    ) async {
+      final copies = Copies(tester);
+      const address =
+          'https://docs.example.org:8443/a/very/long/path?and=query';
+      await _show(tester, '[safe words]($address)');
+      await tapWords(tester, 'safe words');
+      await tester.pumpAndSettle();
+      final dialog = find.byType(ShellDialog);
+      expect(shown(tester, dialog), contains(address));
+      // The host stands out of the rest.
+      expect(
+        styleOf(tester, 'docs.example.org:8443').fontWeight,
+        FontWeight.bold,
+      );
+      expect(copies.all, isEmpty);
+      expect(launcher.launched, isEmpty);
+      // The focus begins on Copy.
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(copies.all, [address]);
+      expect(find.text('Copied'), findsOneWidget);
+      expect(launcher.launched, isEmpty);
+      expect(find.widgetWithText(FilledButton, 'Open'), findsOneWidget);
+      // In a browser the press would leave the test for the address itself.
+      if (kIsWeb) return;
+      await tester.tap(find.widgetWithText(FilledButton, 'Open'));
+      await tester.pumpAndSettle();
+      expect(launcher.launched, [address]);
+      expect(dialog, findsNothing);
+    });
+
+    testWidgets('the dialog is left by Escape', (tester) async {
+      await _show(tester, '[a](https://example.org)');
+      await tapWords(tester, 'a');
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(ShellDialog), findsNothing);
+      expect(launcher.launched, isEmpty);
+    });
+
+    testWidgets('a mail address is offered to open', (tester) async {
+      await _show(tester, '[write](mailto:a@example.org)');
+      await tapWords(tester, 'write');
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Open'), findsOneWidget);
+      // In a browser the press could open the mail program.
+      if (kIsWeb) return;
+      await tester.tap(find.widgetWithText(FilledButton, 'Open'));
+      await tester.pumpAndSettle();
+      expect(launcher.launched, ['mailto:a@example.org']);
+    });
+
+    // What is never opened, even where the app takes every address.
+    for (final address in [
+      'javascript:alert(1)',
+      'JavaScript:alert(1)',
+      'javascript&colon;alert(1)',
+      'java&#9;script:alert(1)',
+      'vbscript:x',
+      'data:text/html,<b>',
+      'file:///etc/passwd',
+      'https://bank.example@elsewhere.test/',
+      'https://user:secret@example.org/',
+    ]) {
+      testWidgets('never opens $address', (tester) async {
+        await _show(
+          tester,
+          '[x]($address)',
+          onLink: _follow,
+          opens: (_) => true,
+        );
+        await tapWords(tester, 'x');
+        await tester.pumpAndSettle();
+        expect(_followed, isEmpty);
+        expect(find.byType(ShellDialog), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Open'), findsNothing);
+        expect(launcher.launched, isEmpty);
+      });
+    }
+
+    // What is not opened unless the app takes it.
+    for (final address in [
+      'docs/page.md',
+      '/absolute',
+      '#part',
+      '//example.org/x',
+      'ftp://example.org',
+      'app://settings',
+      'tel:123',
+      r'https:\\example.org\@other.test',
+    ]) {
+      testWidgets('leaves $address to the app', (tester) async {
+        await _show(tester, '[x]($address)', onLink: _follow);
+        await tapWords(tester, 'x');
+        await tester.pumpAndSettle();
+        expect(_followed, isEmpty);
+        expect(find.widgetWithText(FilledButton, 'Open'), findsNothing);
+      });
+    }
+
+    testWidgets('gives the app what it says it takes', (tester) async {
+      await _show(
+        tester,
+        '[a](docs/page.md) [b](https://example.org) [c](app:x)',
+        onLink: _follow,
+        opens: (address) => address.startsWith('docs/'),
+      );
+      await tapWords(tester, 'a');
+      await tapWords(tester, 'c');
+      await tester.pumpAndSettle();
+      expect(_followed, [('docs/page.md', 'a')]);
+    });
+
+    testWidgets('a link with no words shows its address', (tester) async {
+      await _show(tester, '[](https://example.org/hidden)', onLink: _follow);
+      expect(shown(tester), ['https://example.org/hidden']);
+    });
+
+    testWidgets('a linked picture is its words', (tester) async {
+      await _show(
+        tester,
+        '[![logo](https://example.org/i.png)](https://example.org/home)',
+        onLink: _follow,
+      );
+      await tapWords(tester, 'logo');
+      expect(_followed, [('https://example.org/home', 'logo')]);
+    });
+  });
+
+  group('the app\'s own words', () {
+    final words = [
+      MarkdownWords(
+        pattern: RegExp(r'M-(\d+)'),
+        address: (match) => match[1] == '0' ? null : 'app:mission/${match[1]}',
+      ),
+      MarkdownWords(
+        pattern: RegExp(r'[\w/]+\.md'),
+        address: (match) => match[0],
+        asCode: true,
+      ),
+    ];
+
+    testWidgets('are links where it says so', (tester) async {
+      await _show(
+        tester,
+        'see M-12, M-0 and `M-3`, `notes/a.md` but not b.md or [M-4](https://example.org)',
+        onLink: _follow,
+        words: words,
+      );
+      expect(
+        shown(tester).single,
+        'see M-12, M-0 and M-3, notes/a.md but not b.md or M-4',
+      );
+      for (final link in ['M-12', 'M-0', 'M-3', 'notes/a.md', 'b.md', 'M-4']) {
+        await tester.tapAt(placeOfWords(tester, link).center);
+      }
+      expect(_followed, [
+        ('app:mission/12', 'M-12'),
+        ('notes/a.md', 'notes/a.md'),
+        ('https://example.org', 'M-4'),
+      ]);
+      expect(styleOf(tester, 'notes/a.md').fontFamily, 'monospace');
+    });
+
+    testWidgets('a pattern that matches nothing ends', (tester) async {
+      await _show(
+        tester,
+        'abc',
+        words: [MarkdownWords(pattern: RegExp('x*'), address: (_) => 'app:x')],
+      );
+      expect(shown(tester), ['abc']);
+    });
+  });
+
+  group('keys:', () {
+    testWidgets('Tab goes to each link, Enter and select press it', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _show(tester, _three, onLink: _follow);
+      expect(_rings(tester), isEmpty);
+      for (final (words, key) in [
+        ('one', LogicalKeyboardKey.enter),
+        // In a browser the select key presses only where arrows steer.
+        ('two', kIsWeb ? LogicalKeyboardKey.enter : LogicalKeyboardKey.select),
+        ('three', LogicalKeyboardKey.space),
+      ]) {
+        await _key(tester, LogicalKeyboardKey.tab);
+        expect(_focused(tester), words);
+        final ring = _rings(tester).single;
+        expect(ring.contains(placeOfWords(tester, words).center), isTrue);
+        await _key(tester, key);
+        expect(_followed.last.$2, words);
+      }
+      handle.dispose();
+    });
+
+    testWidgets('a link over two lines has a ring around each', (tester) async {
+      await tester.pumpWidget(
+        page(
+          const MarkdownView(
+            'words and [a link that goes on and on over the end of a line](https://example.org)',
+          ),
+          width: 240,
+        ),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_rings(tester).length, greaterThan(1));
+    });
+
+    testWidgets('a remote\'s arrows reach every link', (tester) async {
+      await _show(tester, _three, onLink: _follow, steering: Steering.arrows);
+      final walk = await walkWithArrows((key) => _key(tester, key));
+      expect(walk.reached, hasLength(3));
+      expect(walk.missed, isEmpty);
+      expect(walk.traps, isEmpty);
+      expect(walk.lost, isEmpty);
+    });
+
+    testWidgets('a long text with no link scrolls by the arrows', (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        [for (var i = 0; i < 200; i++) 'paragraph $i'].join('\n\n'),
+        steering: Steering.arrows,
+        scrolls: true,
+      );
+      final before = tester.getTopLeft(prose('paragraph 3')).dy;
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(prose('paragraph 0'), findsNothing);
+      expect(before, greaterThan(0));
+    });
+
+    testWidgets('a remote scrolls a long text to the links below', (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        '[top](https://example.org/1)\n\n${'line\n\n' * 100}[bottom](https://example.org/2)',
+        onLink: _follow,
+        steering: Steering.arrows,
+        scrolls: true,
+      );
+      for (var i = 0; i < 60 && _followed.lastOrNull?.$2 != 'bottom'; i++) {
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        await _key(tester, LogicalKeyboardKey.select);
+      }
+      expect(_followed.last.$2, 'bottom');
+    });
+
+    testWidgets('a wide block is scrolled sideways by the arrows', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        page(const MarkdownView('```\n${'x '}\n```'), width: 300),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      // Nothing to scroll: the copy button is the only stop.
+      final stops = FocusManager.instance.rootScope.traversalDescendants;
+      expect(
+        stops.where((node) => node.canRequestFocus && node is! FocusScopeNode),
+        hasLength(1),
+      );
+      // Anew: at the last stop a browser's Tab leaves the page, and does not begin again.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        page(MarkdownView('```\n${'wide ' * 100}\n```'), width: 300),
+      );
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.tab);
+      final before = tester.getTopLeft(prose('wide wide')).dx;
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(tester.getTopLeft(prose('wide wide')).dx, lessThan(before));
+    });
+  });
+
+  testWidgets('past 500 links in a block, a link is its words and address', (
+    tester,
+  ) async {
+    for (final text in [
+      '[a](https://example.org) ' * 501,
+      '- [a](https://example.org)\n' * 501,
+    ]) {
+      await tester.pumpWidget(
+        page(MarkdownView(text, scrolls: true), bare: true),
+      );
+      final all = shown(tester).join(' ');
+      expect('<https://example.org>'.allMatches(all), hasLength(1));
+      expect(all.trimRight(), endsWith('a <https://example.org>'));
+    }
+  });
+
+  testWidgets('the address is shown on hover and on the keyboard\'s focus', (
+    tester,
+  ) async {
+    await _show(tester, '[words](https://example.org/where)', onLink: _follow);
+    final address = find.text('https://example.org/where');
+    expect(address, findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(placeOfWords(tester, 'words').center);
+    await tester.pumpAndSettle();
+    expect(address, findsOneWidget);
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+    );
+    await mouse.moveTo(const Offset(700, 500));
+    await tester.pumpAndSettle();
+    expect(address, findsNothing);
+    await _key(tester, LogicalKeyboardKey.tab);
+    expect(address, findsOneWidget);
+  });
+
+  testWidgets('a screen reader hears links where they stand', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _show(tester, _three, onLink: _follow);
+    final links = _links(tester);
+    expect(links.map((data) => data.label), ['one', 'two', 'three']);
+    expect(links.every((data) => data.hasAction(SemanticsAction.tap)), isTrue);
+    handle.dispose();
+  });
+
+  group('what cannot be seen', () {
+    Future<String> drawn(WidgetTester tester, String text) async {
+      await _show(tester, text);
+      return shown(tester).join('|');
+    }
+
+    testWidgets('is shown by its number', (tester) async {
+      for (final (text, expected) in [
+        ('a\u202eb', 'a<U+202E>b'),
+        ('a\u200bb\u00adc\ufeffd', 'a<U+200B>b<U+00AD>c<U+FEFF>d'),
+        ('a\u2066b\u2069\u200f', 'a<U+2066>b<U+2069><U+200F>'),
+        ('a\u200d\u200db', 'a<U+200D><U+200D>b'),
+        ('a\u{e0041}b', 'a<U+E0041>b'),
+        ('a\u3164b\u0007', 'a<U+3164>b<U+0007>'),
+        ('a\ufe0fb', 'a<U+FE0F>b'),
+        ('`a\u202eb`', 'a<U+202E>b'),
+        ('```\na\u202eb\tc\n```', 'a<U+202E>b\tc'),
+        ('<i\u202e>', '<i<U+202E>>'),
+        ('![a\u202eb](x)', 'a<U+202E>b'),
+        ('a &#x202e; b', 'a <U+202E> b'),
+      ]) {
+        expect(await drawn(tester, text), expected, reason: text);
+      }
+    });
+
+    testWidgets('but not a joiner within an emoji or a word', (tester) async {
+      for (final text in [
+        // A family, a flag of tags, a heart and a keycap.
+        '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}',
+        '\u{1F3F3}\ufe0f\u200d\u{1F308}',
+        '\u{1F3F4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}',
+        '\u2764\ufe0f 1\ufe0f\u20e3',
+        // Persian with a non-joiner, Devanagari and Sinhala with joiners.
+        '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645',
+        '\u0915\u094d\u200d\u0937',
+        '\u0dc1\u0dca\u200d\u0dbb\u0dd3',
+        // Arabic number marks are seen.
+        '\u0600\u0661',
+      ]) {
+        expect(await drawn(tester, text), text, reason: text);
+      }
+    });
+
+    testWidgets('a link with it shows it, in its words and its address', (
+      tester,
+    ) async {
+      final copies = Copies(tester);
+      await _show(tester, '[pa\u202eypal](https://example.org/\u202e\u200bx)');
+      expect(shown(tester), ['pa<U+202E>ypal']);
+      await tapWords(tester, 'pa');
+      await tester.pumpAndSettle();
+      expect(
+        shown(tester, find.byType(ShellDialog)),
+        contains('https://example.org/%E2%80%AE%E2%80%8Bx'),
+      );
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(copies.last, 'https://example.org/%E2%80%AE%E2%80%8Bx');
+    });
+
+    testWidgets('is copied as it is shown', (tester) async {
+      final copies = Copies(tester);
+      await _show(tester, '```\nrm\u202e x\n```');
+      await tester.tap(find.byTooltip('Copy the code'));
+      await tester.pump();
+      expect(copies.last, 'rm<U+202E> x');
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('is left where the app says so', (tester) async {
+      final copies = Copies(tester);
+      await tester.pumpWidget(
+        page(
+          const MarkdownView(
+            'a\u202eb\n\n```\nc\u202e\n```',
+            showHidden: false,
+          ),
+        ),
+      );
+      expect(shown(tester), ['a\u202eb', 'c\u202e']);
+      await tester.tap(find.byTooltip('Copy the code'));
+      await tester.pump();
+      expect(copies.last, 'c\u202e');
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+}
