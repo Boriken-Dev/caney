@@ -102,6 +102,12 @@ final class OpenNote {
     _keeper._dirty = true;
   }
 
+  /// Out of these places with nothing written: other places have its window now, or a close they are not to write.
+  void drop() {
+    _forgetting?.cancel();
+    _keeper._list.remove(this);
+  }
+
   /// The window was closed, by the person or the app: it does not come back. [later] is for where a page that goes may be
   /// what closed it: one that is gone by then has it still.
   void forget({bool later = false}) {

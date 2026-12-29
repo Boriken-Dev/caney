@@ -669,6 +669,13 @@ void main() {
       ),
     );
 
+    // Places for a host alone to own: no other list of windows keeps any in them.
+    WindowPlaces alone() {
+      store = _Store();
+      windows = FlutterWindows();
+      return places = WindowPlaces(store, rememberOpen: true);
+    }
+
     testWidgets('are not written over by places whose windows are gone', (
       tester,
     ) async {
@@ -749,8 +756,7 @@ void main() {
       tester,
     ) async {
       late AppWindows app;
-      start();
-      final first = places;
+      final first = alone();
       await host(tester, first, (it) => app = it);
       final run = app.open(request('run', 'Run 1', args: {'id': 'one'}))!;
       await tester.pump(placesQuiet);
@@ -767,8 +773,7 @@ void main() {
       tester,
     ) async {
       late AppWindows app;
-      start();
-      await host(tester, places, (it) => app = it);
+      await host(tester, alone(), (it) => app = it);
       final run = app.open(request('run', 'Run 1'))!;
       await tester.pump(placesQuiet);
       final view = View.of(contexts['Run 1']!).viewId;
@@ -795,6 +800,25 @@ void main() {
       run.close();
       await tester.pump(placesQuiet);
       expect(other.titles, isEmpty);
+    });
+
+    testWidgets('that went over to other places are not offered by those '
+        'before, given back', (tester) async {
+      late AppWindows app;
+      final first = alone();
+      await host(tester, first, (it) => app = it);
+      final run = app.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      await host(
+        tester,
+        WindowPlaces(_Store(), rememberOpen: true),
+        (it) => app = it,
+      );
+      run.close();
+      await tester.pump(placesQuiet);
+      await host(tester, first, (it) => app = it);
+      await tester.pump(placesQuiet);
+      expect(first.lastOpen, isEmpty);
     });
 
     testWidgets('one opened and closed while the store is read is not offered '

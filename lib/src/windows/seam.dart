@@ -236,6 +236,7 @@ final class _FlutterWindow implements AppWindowHandle {
   /// Keeps this window in [places] from now on; one not made yet is kept there as it is made.
   void keepIn(PlaceKeeper? places) {
     final before = _note;
+    before?.drop();
     _kept?.drop();
     _kept = null;
     _note = null;

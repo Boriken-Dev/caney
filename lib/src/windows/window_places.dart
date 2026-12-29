@@ -219,9 +219,9 @@ final class PlaceKeeper with WidgetsBindingObserver {
   /// Other places keep an owner's windows from now: after the last owner nothing more is written, not even what waits to be.
   void replaced() {
     if (--_owners > 0) return;
-    for (final note in _list) {
-      note._forgetting?.cancel();
-      note._forgetting = null;
+    // Closed by now, so not one to offer.
+    for (final note in [..._list]) {
+      if (note._forgetting != null) note.drop();
     }
     _offerAll();
     _stop();
