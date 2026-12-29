@@ -384,6 +384,14 @@ final class _Check {
           (there.width - size.width).abs() <= 2,
       'at ${_rect(there)} in ${_rect(area)}',
     );
+    // Said and not judged: AppKit may take such a window for a zoomed one, which `setPlace` would restore first.
+    if (Platform.isMacOS) {
+      system.place(view('place a'), area);
+      await _settled();
+      say(
+        'one that fills the work area is ${isMaximizedOf(contexts['place a']!) ? 'taken for maximised' : 'plain'}',
+      );
+    }
     if (Platform.isLinux) {
       final bottom = _gdkBottom(view('place a'));
       point(
