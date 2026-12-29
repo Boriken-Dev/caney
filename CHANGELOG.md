@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   nothing, after everything in it that has a use for the key, and once a press. See `lib/src/shell/PIECES.md`.
 - `Steering.automatic`, for where an app cannot know what steers it: the pointer's until an arrow or a key that only a remote or a pad has (OK, a pad's buttons, channel up and down, the guide and
   the like), then as `Steering.arrows` until a mouse moves or a touch. Such a key turns it also where the app or a terminal has a use for it, and is left to them, so what an app opens from a home
-  of its own comes up as for a remote; an arrow there turns nothing, unless bound by `ShortcutTable.handler` and its action moves the focus, which turns it and marks where it went. On Android, up
-  and down in a single-line text field that nothing around claims turn it and leave the field. `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.
+  of its own comes up as for a remote; an arrow there turns nothing, but for one of `ShortcutTable.handler` that moves the focus. On Android, up and down leave a single-line text field that
+  nothing around claims. `ShellReachScope` is a `StatefulWidget` now, and a `switch` over `Steering` needs the new case. See `lib/src/shell/ARROWS.md`.
 - Sign-in by a key alone (`SignInMethodKind.accessKey`: an access key, a token, hidden as a password is) and by a name alone (`SignInMethodKind.account`), in
   `SignInCallbacks`, `SignInBackend` and `SignInFlow`, and further fields of the app's on the first step (`SignInField`, `SignInScreen.fields`), as what a device
   is called. An exhaustive `switch` over `SignInMethodKind` needs the new cases.
@@ -106,7 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   focus rings of an `AppLook`'s theme follow it, so a theme's `side` resolved as focused is null while no key is in use. An app's widget test on Android sends a key before it expects a ring.
 - `Steering.arrows` marks the focus from the start, before any key, so the first OK presses and the first arrow moves; after a touch, the first OK or arrow only marks the focus (except at a text
   field, a terminal or an app's own `Focus` with `onKeyEvent`). A held OK presses once where arrows steer (both `Steering.arrows` and `Steering.automatic` once turned), unless something below has
-  a use for its repeats (a text field's Enter, `ShortcutSpec(repeats: true)`, a widget with keys of its own, or a row's menu).
+  a use for its repeats (a text field's Enter, `ShortcutSpec(repeats: true)`, a widget with keys of its own, or a row's menu), so a stepper on `ActivateIntent` goes one step a hold.
 - caney's menus have the colour and edge of its dialogs (`LookTokens.raised` and `border`), with or without component themes, whatever the app's `menuTheme` says of those two.
 - With `Steering.arrows` the arrows leave a part of `ShellFrame` and of `ListDetail` at its edge, and come back to where it was left; the first one comes to the section's chosen row. Dividers take no focus.
 - A `ListDetail` whose detail closes beside the list gives the focus to the list, and a table or a tree keeps it when the row whose control was pressed is removed.

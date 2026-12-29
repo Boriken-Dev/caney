@@ -50,9 +50,9 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
   context of the widget that has the focus; when it answers true, no shortcut of the table fires and the key goes on to that widget (a terminal that takes `Ctrl+K`),
   but one marked `reserved`, which fires all the same.
 - `handler` goes in `Focus.onKeyEvent` and uses the same rules. A true result handles the press, and a false result leaves it to the next focus handler without running another action in the table.
-  Key-up is ignored. For a shortcut without repeats, the repeats reach nothing only where its press was accepted; one with `repeats: true` keeps its repeats even on OK where arrows steer. Where a
-  remote steers, give the `Focus` the handler itself ([ARROWS.md](ARROWS.md#channel-keys-and-a-notice-over-the-picture), with a television example): under `Steering.automatic` an unmodified arrow
-  whose action moves the focus turns the steering and marks where it went.
+  Key-up is ignored. For a shortcut without repeats, the repeats reach nothing only where its press was accepted. Where arrows steer, a held OK of one with `repeats: true` repeats only below the
+  `ShellReachScope`, and only while the focus stays. Where a remote steers, give the `Focus` the handler itself ([ARROWS.md](ARROWS.md#channel-keys-and-a-notice-over-the-picture), with a
+  television example; [what its arrows turn](ARROWS.md#where-the-app-cannot-know-steeringautomatic)).
 - **A widget that takes every key** (a view of another computer) keeps the shell's shortcuts above it from firing, since a key it handles goes no further. `bind` gives the same
   bindings as an object to ask: in its key handler the widget answers `ignored` when `specOf(event)` is not null, and takes the key otherwise.
 

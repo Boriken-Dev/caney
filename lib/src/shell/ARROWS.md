@@ -21,11 +21,13 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
   or a pad has turns it and is theirs, down, repeats and up: nothing is taken. So an app that draws its home itself opens dialogs from it that come up marked, where the first arrow moves and the first
   OK presses. When such an OK has moved the focus, as by opening a dialog, the rest of that press (its repeats and its up) is heard by nobody.
   An arrow turns nothing there, since a keyboard has it too.
-- An unmodified arrow bound by `ShortcutTable.handler` acts; where its action moves the focus, it turns the steering to arrows and marks what has the focus, so the OK after it presses. Where the
-  focus does not move it turns nothing (a player's volume on a desktop). Arrows an app handles without `handler`, or with a modifier, turn nothing.
+- An unmodified arrow bound by `ShortcutTable.handler` acts; where its action moves the focus, it turns the steering to arrows and marks what has the focus, so the OK after it presses. One whose
+  action answers false does the same where the focus has a way to go. Where the focus does not move it turns nothing (a player's volume on a desktop). Arrows an app handles without `handler`, or
+  with a modifier, turn nothing.
 - On Android, up and down in a single-line text field where neither the field nor what is around it has a use for them (an `Autocomplete` with its options open, a `walk: false` list of a
-  `PictureFrame`, the app's own binding have) turn the steering and leave the field, as once arrows are in force; left and right stay the field's. On other systems they stay the field's: a desktop
-  keyboard has Tab to leave a field and uses up and down in one line to move the caret to its ends, and iOS has touch or a keyboard with Tab rather than a remote without one.
+  `PictureFrame`, the app's own binding have) turn the steering and leave the field, as once arrows are in force. Where nothing lies that way, nothing turns and the key is the field's. Left and
+  right stay the field's. On other systems up and down stay the field's too: a desktop keyboard has Tab to leave a field and uses them in one line to move the caret to its ends, and iOS has touch
+  or a keyboard with Tab rather than a remote without one.
 - An arrow bound by a `CallbackShortcuts` between the focused widget and the scope's arrow handler stays with that binding and turns nothing. Enter, Tab, Space, letters and arrows with Shift,
   Ctrl, Alt or Meta leave it as it is.
 - A field that had the focus by arrows is typed into again after a mouse, and not after a touch, which would raise the keyboard on the screen over what was touched.
@@ -38,12 +40,13 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
 
 - The scope brings a remote's keys: the arrows move the focus, `select` and a pad's A press. Flutter has them everywhere but in a browser, where the arrows scroll.
 - **A held OK (`select`, Enter, a pad's A) presses once where arrows steer** (both `Steering.arrows` and `Steering.automatic` once turned): its repeats reach nothing unless something below has a
-  use for them (a text field's Enter, `ShortcutSpec(repeats: true)`, a widget with keys of its own, or the held OK that opens a row's menu). A pointer's desktop stays as Flutter has it.
+  use for them (a text field's Enter, `ShortcutSpec(repeats: true)`, a widget with keys of its own, or the held OK that opens a row's menu). Once the press has moved the focus they reach nothing
+  at all, so a held key of `repeats: true` stops there. A pointer's desktop stays as Flutter has it.
 - What has the focus is marked while keys are in use, and not after a touch ([AGENTS.md](AGENTS.md), `ring`): caney's pieces by the ring, Flutter's buttons and `Switch` by one as wide, which the scope adds to the
   theme it finds, an option of a `SegmentedChoice` by being filled with the look's `focus` colour (the accent where the look gives none, as is every ring here) (a `Theme` of the app's own further down, or a `side` in a button's own style, is as it says), and its other widgets by their theme's focused state.
   With `Steering.arrows` the focus is marked from the start, before any key: the first OK presses and the first arrow moves. For this `FocusManager.highlightStrategy` is set to
-  `alwaysTraditional` as the first such scope comes, and again at a remote's key after a touch; a touch or a stylus, or the last scope's going, puts back what it was, unless the app has set
-  another since. Without it, on Android Flutter takes a key that comes from no device (one sent by `adb` or over HDMI, for instance) for an on-screen keyboard's, and marks nothing.
+  `alwaysTraditional` as the first such scope comes, and again at a remote's key after a touch; a touch or a stylus, or the last scope's going, puts back what it was. What the app sets meanwhile
+  stays. Without it, on Android Flutter takes a key that comes from no device (one sent by `adb` or over HDMI, for instance) for an on-screen keyboard's, and marks nothing.
 - **After a touch, the first OK or arrow only marks the focus**: it presses nothing and moves nothing, however long it is held, since nobody steers from a place they do not see. The key after it
   acts. A letter ends this too, and a mouse press or a hover never begins it. Where nothing has the focus, the first arrow comes to something and marks it. Tab acts at once.
 - **A key is never taken from a text field, a terminal, or a focus of the app's own that handles keys** (its node has `onKeyEvent`, as that of a `Focus(onKeyEvent:)` has): their first key acts,
@@ -62,8 +65,8 @@ Keep the table and notice queue in the screen's state and dispose of the queue w
 under it takes the focus, give it `canRequestFocus: false` and `skipTraversal: true` instead of `autofocus`. The action
 returns false at the last channel so the key can go on. The television or browser must deliver the key to Flutter. Page Up gives a keyboard the same action.
 
-With `Steering.automatic`, give `Focus` what `handler` returns, not a function around it: caney then knows which arrows the app has, the first press of one acts where it would only turn the
-steering, and where its action moves the focus it turns the steering and marks where it went.
+With `Steering.automatic`, give `Focus` what `handler` returns, not a function around it: caney then knows which arrows the app has
+([what they turn](#where-the-app-cannot-know-steeringautomatic)).
 
 ```dart
 final notices = ShellNotices();
@@ -192,7 +195,8 @@ The system draws a frame of its own around the whole Flutter view at the first k
 
 ## Known limits
 
-- In an `Autocomplete` with its options open and in a `DropdownMenu` on a desktop system, up and down are the options', and it is Enter that chooses, not `select`.
+- In an `Autocomplete` with its options open and in a `DropdownMenu` on a desktop system, up and down are the options', and it is Enter that chooses, not `select`. On Android a `DropdownMenu` with
+  `requestFocusOnTap: true` keeps up and down too, open or closed, so a remote does not leave it by them.
 - An `AppLink` opens by Enter, and not by a remote's `select` or a pad's A.
 - A field the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
 - With two `ShellFrame`s side by side, Right never goes from the first to the second.

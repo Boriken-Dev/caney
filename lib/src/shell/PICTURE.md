@@ -67,7 +67,7 @@ look's), and under a list always.
   The rest of that press is nobody's: a held OK presses nothing.
 - `onKey` is asked before that, and hears the other keys wherever the focus is in the frame. A focused control or a list that walks has the arrows, OK, Space and Tab before it.
 - As everywhere in caney, under `Steering.arrows` the focus is marked from the start and the first arrow or OK acts; after a touch, and under `Steering.automatic` before it has turned, the first
-  arrow or OK only marks what has the focus ([ARROWS.md](ARROWS.md)).
+  arrow or OK on a control only marks it ([ARROWS.md](ARROWS.md)).
 - **A text field** that has the focus keeps the keys that type and edit (letters, digits, Space, Backspace, Delete, Home, End), and Left and Right while it has any text: neither `onKey` nor the
   frame hears them. Up, Down, OK and the other keys go on as above. While it composes text (an input method) it keeps every key, Escape too.
 - **The focus does not leave the frame for nowhere.** Where what had it goes (a control the app removes or disables, a tab that is hidden and comes back), it goes to the open list, else with a
