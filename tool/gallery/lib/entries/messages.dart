@@ -54,6 +54,13 @@ const messageEntries = [
     builder: address,
     size: Size(560, 160),
   ),
+  GalleryEntry(
+    'confirm',
+    'Ask before removing',
+    widgets: {},
+    builder: removal,
+    size: Size(560, 120),
+  ),
 ];
 
 //> dialog
@@ -249,6 +256,26 @@ Widget address(BuildContext context) => Center(
           child: Text(label),
         ),
     ],
+  ),
+);
+//<
+
+//> confirm
+Widget removal(BuildContext context) => Held(
+  () => 'The run is here.',
+  builder: (context, text, set) => Center(
+    child: TextButton(
+      onPressed: () async {
+        final yes = await confirmRemoval(
+          context,
+          title: 'Delete the run?',
+          body: 'Its 14 frames go with it. A copy in the archive stays.',
+          action: 'Delete the run',
+        );
+        set(yes ? 'It is gone.' : 'It was kept.');
+      },
+      child: Text('$text Delete…'),
+    ),
   ),
 );
 //<

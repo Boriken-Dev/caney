@@ -83,6 +83,7 @@ const _english = <String, String>{
   'shell.openAddressAsk': 'Open this address?',
   'shell.open': 'Open',
   'shell.cancel': 'Cancel',
+  'shell.keepIt': 'Keep it',
   'shell.addressNotOpened': 'This address is not opened',
   'shell.addressNotWeb': 'Only http and https addresses are opened.',
   'shell.addressNamesUser':
@@ -357,6 +358,7 @@ const _spanish = <String, String>{
   'shell.openAddressAsk': '¿Abrir esta dirección?',
   'shell.open': 'Abrir',
   'shell.cancel': 'Cancelar',
+  'shell.keepIt': 'Conservarlo',
   'shell.addressNotOpened': 'Esta dirección no se abre',
   'shell.addressNotWeb': 'Solo se abren direcciones http y https.',
   'shell.addressNamesUser':

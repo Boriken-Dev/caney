@@ -216,6 +216,8 @@ final class _Shell extends ShellWords {
   @override
   String get cancel => _word('cancel');
   @override
+  String get keepIt => _word('keepIt');
+  @override
   String get addressNotOpened => _word('addressNotOpened');
   @override
   String get addressNotWeb => _word('addressNotWeb');

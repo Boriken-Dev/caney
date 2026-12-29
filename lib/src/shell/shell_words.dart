@@ -158,6 +158,9 @@ class ShellWords {
   String get addressRefused =>
       'The system did not open it. Copy it and open it yourself.';
   String addressHostReads(String host) => 'Its host reads as $host';
+
+  /// The answer that keeps what was about to be removed.
+  String get keepIt => 'Keep it';
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 

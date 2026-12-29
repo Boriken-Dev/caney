@@ -1,7 +1,7 @@
 # What a person does with one press
 
 `package:caney/shell.dart` (also in `caney.dart`). Words are `ShellWords`' (`copy`, `copied`, `notCopied`, `copyRefused`,
-`closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`).
+`closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`, `keepIt`).
 
 ## Copy and say so
 
@@ -50,3 +50,20 @@ onTap: () => openAddress(context, link, trusted: {'docs.example.org'})   // of a
   the host (trusted or not), and an address the system did not open. Nothing throws for what another wrote.
 - `trusted` are hosts the app names, in either form, case and a final dot aside: that host alone, no host under it, on any port.
 - It needs a `Navigator` above `context`.
+
+## Ask before removing
+
+```dart
+Future<bool> confirmRemoval(BuildContext context, {required String title, required String action, String? body,
+    Widget? content, String? keep});   // true: the person pressed `action`
+```
+
+```dart
+if (!await confirmRemoval(context, title: 'Delete the run?', body: 'Its 14 frames go with it.', action: 'Delete the run')) return;
+```
+
+- **The keys are on keeping** (`keep`, else `ShellWords.keepIt`): Enter and OK keep, as do Escape, Back and a press beside it.
+- The removing button is filled in `LookTokens.danger` and **named by what it does**, never "OK" or "Yes".
+- `content` for more than words (what depends on it, a list); it scrolls. It is shown in place of `body`.
+- A `showShellDialog`: a sheet at the bottom of a narrow window, its words selectable, in the window of `context`. It needs a
+  `Navigator` above it.
