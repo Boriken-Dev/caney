@@ -13,10 +13,15 @@ class WindowRequest {
     required String title,
     required WidgetBuilder builder,  // draws the window, in this isolate, from this app's objects
     Size size = const Size(960, 720),
+    WindowPlace? place,              // where it opens: see "Size and place"
     Map<String, String> args = const {},
     WindowPlacement placement = WindowPlacement.auto,
     VoidCallback? onClosed,          // once, whoever closed the window; the window is no longer in `windows`; an error it throws is reported
   });
+}
+
+final class WindowPlace {                    // a point in the work area of a display, for a window's top left corner
+  const WindowPlace(Offset at, {Display? display});  // at: logical pixels from the work area's top left; display: see "Size and place"
 }
 
 abstract interface class AppWindows implements Listenable {
@@ -39,6 +44,7 @@ abstract interface class AppWindowHandle {
   String get title; Size get size;                   // Size.zero once gone
   bool get isClosed; Future<void> get closed;
   void setTitle(String title); void setSize(Size size);
+  bool setPlace(WindowPlace place);                  // false where the system has no way: see "Size and place"
   void activate();                                   // a browser may ignore it
   void close();                                      // twice does nothing; never stops what the window showed
 }
@@ -72,8 +78,8 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
   timers, answers from the system), so `open` may give back a window that is closed already (`isClosed`): look before the handle
   is kept. Asked for while a frame is drawn, or in an app's first build, it is made right after; one that then fails is closed
   (`onClosed` runs) and reported.
-- Windows runs them at every change of a native window's size too, so `setSize`, `activate` and `WindowFullscreen.request` asked
-  for in a frame or a first build are done right after it, and `size` says the old one until then.
+- Windows runs them at every change of a native window's size too, so `setSize`, `setPlace`, `activate` and `WindowFullscreen.request`
+  asked for in a frame or a first build are done right after it, and `size` says the old one until then.
 - An app's tests get those frames from `TestWindowOpening({VoidCallback? onOpening})` (`package:caney/testing.dart`; `count`,
   `dispose`): a window made while it is in place draws one as it is made and at each change of its size, full screen and
   `activate` among them; what `onOpening` throws, the creation throws.
@@ -151,17 +157,35 @@ void main() => WindowsHost.run(
 - The size asked for stands until the window is changed, so an app may ask for another in a later version. A change is written half a second after the last one, and as the window closes;
   the app does not end by its main window's closing or `Cmd+Q` before it is written (2 seconds at most). A window that is maximised keeps the size and place it goes back to; one that is
   minimised or full screen keeps what it had, and opens plain.
+- **A window asked for in a place**: `WindowRequest.place` as it opens, `AppWindowHandle.setPlace` later, with `WindowPlaces` or
+  without. `at` is measured from the top left of the display's work area, in that display's logical pixels, to the window's top left
+  corner, its title bar with it, so the same `WindowPlace` is the same spot at any scale. With no `display`, a new window goes to the one
+  of the app's window in use (the one with the keyboard, else the main one), and a window that is there stays on its own. Name one with
+  `View.of(context).display`, or another of `PlatformDispatcher.instance.displays`.
+- **Which wins**: the place asked for, then the one kept, then the system's. A window opened in a place asked for is not maximised; that
+  it was stays kept. The size kept for its kind still holds. `setPlace` is a change like any other: the place is kept.
+- `setPlace` answers whether the system has a way, not whether the window has arrived: asked in a frame it is true before the window has
+  moved, and a window manager or a browser may put it elsewhere. False: no way here (Wayland, a tab), or the window is closed, minimised
+  or full screen. A maximised window is restored first. On Windows a move alone draws no frame inside the call; a restore, and a move to a
+  display of another scale, change the size and do, so every `setPlace` asked in a frame waits for its end.
+- On Windows the frame has a border at the sides and the bottom that is not drawn: at `Offset.zero` the drawn edge is a few pixels in.
 - A window opens where it was while its top can be taken hold of on some display. Otherwise (a display taken away, a title bar out of reach) it is moved whole into the work area of the nearest one, no
   larger than that; what was kept stays, so it is back in its place when the display is. The size is in logical pixels, whatever the scale of the display.
 - A store that fails is told to `onError` and nothing is thrown; a text that could not be read is asked for again before anything is written over it, and one that is no such text counts as none.
 
-| | Size | Maximised | Place |
-| --- | --- | --- | --- |
-| Windows | yes | yes, once the first frame is shown | yes |
-| Linux, X11 | yes | yes | yes |
-| Linux, Wayland | yes | yes (not run) | no: Wayland tells no program where its windows are |
-| macOS | yes | yes, zoomed | no: not asked for, macOS opens it where it likes |
-| A browser's pop-up | yes | no: a page is not told | no |
+| Kept, and asked for | Size | Maximised | Place kept | A place asked for |
+| --- | --- | --- | --- | --- |
+| Windows | yes | yes, once the first frame is shown | yes | yes |
+| Linux, X11 | yes | yes | yes | yes; the window manager may move it |
+| Linux, Wayland | yes | yes (not run) | no: Wayland tells no program where its windows are | no: `setPlace` is false |
+| macOS | yes | yes, zoomed | yes (not run) | yes (not run) |
+| A browser's pop-up | yes | no: a page is not told | no | yes, `left` and `top` of `window.open` and `moveTo`: below |
+| A browser's tab | no | no | no | no: `setPlace` is false |
+
+In a browser a place is measured in the available part of the screen of the window that asks (`setPlace`: of the pop-up's own), and
+`display` is left out: a page is told of one screen. A browser keeps a pop-up on the screen it is on, whole, whatever is asked, unless the
+person has granted the site window management; a browser may also offset or ignore it, and a phone's has no pop-ups to place. None of
+that is an error: the window opens, and `setPlace` has answered true.
 
 - On Windows Flutter tells an app of a size and of the focus, not of a move: a move alone is kept with the next of those, or as the window closes. An app that is killed loses it.
 - What was run and what was not: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEASURED.md`, "Size and place".

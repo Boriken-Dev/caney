@@ -12,9 +12,9 @@ import '../shell/layout.dart' show LayoutStore, SyncLayoutStore;
 import 'app_life.dart';
 import 'place_fit.dart';
 import 'place_system.dart';
-import 'place_system_io.dart'
-    if (dart.library.js_interop) 'place_system_web.dart'
-    as platform;
+import 'placing.dart';
+
+export 'placing.dart' show placeSystemForTesting;
 
 /// Remembers how large the app's windows were, where they were and whether they were maximised, in [store].
 ///
@@ -22,7 +22,7 @@ import 'place_system_io.dart'
 /// `AppWindows.open` opens have one for each `WindowRequest.kind`. Another window of a kind that is open already opens in the size alone.
 ///
 /// The size asked for stands until a person, or the app, changes the window. A place on a display that is not there now opens on the nearest
-/// one, and is kept for when that display is back. Where a system does not tell a window's place (Wayland, macOS, a browser) the rest is kept.
+/// one, and is kept for when that display is back. Where a system does not tell a window's place (Wayland, a browser) the rest is kept.
 final class WindowPlaces {
   /// [onError] is told of a store that failed; nothing here throws it.
   WindowPlaces(
@@ -90,9 +90,6 @@ const placesQuiet = Duration(milliseconds: 500);
 /// How many kinds of windows are remembered: the ones used last.
 const mostKinds = 64;
 
-/// Stands in for the system's windows in caney's own tests.
-PlaceSystem? placeSystemForTesting;
-
 /// Keeps the places; the seam gives it the windows.
 final class PlaceKeeper with WidgetsBindingObserver {
   PlaceKeeper(
@@ -114,8 +111,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
   final void Function(Object error, StackTrace stack)? onError;
   final PlaceSystem? _given;
   final Size? Function() _largest;
-  late final PlaceSystem? _system =
-      _given ?? placeSystemForTesting ?? platform.createPlaceSystem();
+  late final PlaceSystem? _system = _given ?? placeSystem();
 
   // By kind, the one used last at the end; null is the main window.
   final _kept = <String?, _Kept>{};
@@ -160,8 +156,8 @@ final class PlaceKeeper with WidgetsBindingObserver {
     );
   }
 
-  /// Puts [window], just made in the size of [sizeFor], where it was, and keeps where it goes.
-  KeptWindow add(String? kind, PlacedWindow window) {
+  /// Puts [window], just made in the size of [sizeFor], at [asked] or else where it was, and keeps where it goes.
+  KeptWindow add(String? kind, PlacedWindow window, {Spot? asked}) {
     if (!_watching) {
       _watching = true;
       WidgetsBinding.instance.addObserver(this);
@@ -171,7 +167,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
     final first = !_open.any((it) => it.kind == kind);
     final added = KeptWindow._(this, kind, window, kept, first: first);
     _open.add(added);
-    if (kept != null) added._restore(kept);
+    if (kept != null || asked != null) added._restore(kept, asked);
     added._begin();
     return added;
   }
@@ -265,13 +261,14 @@ final class KeptWindow {
 
   PlaceSystem? get _system => _keeper._system;
 
-  void _restore(_Kept kept) {
+  // A place asked for wins over the one kept, and such a window opens plain; that it was maximised stays kept.
+  void _restore(_Kept? kept, Spot? asked) {
     final system = _system;
     final view = _window.view;
     final areas = system?.areas ?? const [];
     if (system != null && areas.isNotEmpty) {
-      final at = _first ? kept.at : null;
-      final size = _atLeast(kept.size);
+      final at = asked?.corner ?? (_first ? kept?.at : null);
+      final size = kept == null ? _window.size : _atLeast(kept.size);
       if (at != null) {
         // First to that display, whose scale the window then has.
         if (system.frameOf(view) case final before?) {
@@ -285,7 +282,7 @@ final class KeptWindow {
                   area.width + (size.width - _window.size.width) * scale,
                   area.height + (size.height - _window.size.height) * scale,
                 ),
-          null => at & size,
+          null => at & size * (asked?.home.scale ?? 1),
         };
         system.place(view, fitFrame(frame, areas));
       } else if (system.frameOf(view) case final now?) {
@@ -293,9 +290,9 @@ final class KeptWindow {
         if (fitted != now.area) system.place(view, fitted);
       }
     }
-    if (_first && kept.maximized) {
+    if (_first && (kept?.maximized ?? false)) {
       _owed = true;
-      _window.whenShown(_maximize);
+      if (asked == null) _window.whenShown(_maximize);
     }
   }
 
@@ -321,6 +318,9 @@ final class KeptWindow {
     _firstCorner = _system?.frameOf(_window.view)?.area.topLeft;
     _window.addListener(_changed);
   }
+
+  /// The app moved the window itself: read once it is quiet, as a change the window told of is.
+  void moved() => _changed();
 
   // Read once it is quiet: a window tells of a new size before it says that it is maximised.
   void _changed() {

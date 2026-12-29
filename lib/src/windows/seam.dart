@@ -5,7 +5,7 @@
 // ([WebWindowingOwner], which the web file feeds with a [ViewWindowFactory]). It names no browser type and no `dart:io` one.
 // ignore_for_file: invalid_use_of_internal_member
 import 'dart:async';
-import 'dart:ui' show Display, FlutterView;
+import 'dart:ui' show Display, FlutterView, Offset;
 
 // The windowing API is not exported; `implementation_imports` is the price of using it before it is stable.
 // ignore: implementation_imports
@@ -24,6 +24,8 @@ import 'frames.dart';
 import 'main_end_io.dart' if (dart.library.js_interop) 'main_end_web.dart';
 import 'main_keeper.dart';
 import 'main_window.dart';
+import 'place_system.dart';
+import 'placing.dart';
 import 'view_backend.dart';
 import 'window_fullscreen.dart';
 import 'window_places.dart';
@@ -92,6 +94,25 @@ String windowTitleOf(BuildContext context) =>
 @visibleForTesting
 void resizeAsPerson(BuildContext context, Size size) =>
     (WindowScope.of(context) as WindowController).setSize(size);
+
+/// Maximises, minimises or fills the screen with the window [context] is drawn in, as a person does.
+@visibleForTesting
+void changeAsPerson(
+  BuildContext context, {
+  bool? maximized,
+  bool? minimized,
+  bool? fullscreen,
+}) {
+  final window = WindowScope.of(context) as WindowController;
+  if (minimized != null) window.setMinimized(minimized);
+  if (maximized != null) window.setMaximized(maximized);
+  if (fullscreen != null) window.setFullscreen(fullscreen);
+}
+
+/// Whether the window [context] is drawn in is maximised.
+@visibleForTesting
+bool isMaximizedOf(BuildContext context) =>
+    (WindowScope.of(context) as WindowController).isMaximized;
 
 /// Flutter's own binding, whose tree is mounted as an app's is and not as `testWidgets` does, with windows that draw the frame a
 /// native one draws and then are none.
@@ -203,6 +224,7 @@ final class _FlutterWindow implements AppWindowHandle {
   WindowEntry? _entry;
   String _title;
   Size? _asked;
+  WindowPlace? _askedPlace;
   KeptWindow? _kept;
   final _closed = Completer<void>();
 
@@ -213,6 +235,9 @@ final class _FlutterWindow implements AppWindowHandle {
     // A browser gives a tab the size of its own window.
     final places = tab ? null : owner._places;
     final title = _title;
+    // Measured before there is a new window, which may take the keyboard.
+    final system = tab ? null : placeSystem();
+    final from = system == null ? null : openerArea(system);
     final controller = WindowController(
       size: places?.sizeFor(request.kind, request.size) ?? request.size,
       title: title,
@@ -230,7 +255,20 @@ final class _FlutterWindow implements AppWindowHandle {
       builder: (context) =>
           EndingArea(child: Builder(builder: request.builder)),
     );
-    _kept = places?.add(request.kind, _Placed(controller));
+    final place = _askedPlace ?? request.place;
+    _askedPlace = null;
+    final spot = system == null || place == null
+        ? null
+        : spotOf(system, place, from: from);
+    _kept = places?.add(request.kind, _Placed(controller), asked: spot);
+    if (places == null && spot != null && !_closed.isCompleted) {
+      moveWindow(
+        system!,
+        _Placed(controller).view,
+        spot,
+        controller.contentSize,
+      );
+    }
     // Asked while it was made: after what was kept, which would undo it.
     if (_asked case final size? when !_closed.isCompleted) {
       controller.setSize(size);
@@ -306,6 +344,46 @@ final class _FlutterWindow implements AppWindowHandle {
     // What [make] has still to give is older than this.
     _asked = null;
     live.setSize(size);
+  }
+
+  @override
+  bool setPlace(WindowPlace place) {
+    if (_closed.isCompleted) return false;
+    final live = _live;
+    if (live case final _ViewWindowController web) {
+      return web._backend.setPlace(place.at);
+    }
+    final system = tab ? null : placeSystem();
+    if (system == null) return false;
+    if (live == null) {
+      if (!_pending) return false;
+      _askedPlace = place;
+      return true;
+    }
+    if (live.isMinimized || live.isFullscreen) return false;
+    // A restore, and another scale, change the size.
+    if (_waits(live)) {
+      afterFrame(() => setPlace(place));
+      return true;
+    }
+    _askedPlace = null;
+    // A move leaves a maximised window maximised. The restore draws a frame, in which it may be closed.
+    if (live.isMaximized) live.setMaximized(false);
+    if (_live == null) return true;
+    return _move(system, live, place);
+  }
+
+  bool _move(PlaceSystem system, WindowController live, WindowPlace place) {
+    final view = _Placed(live).view;
+    final spot = spotOf(
+      system,
+      place,
+      from: areaOfView(system, view) ?? openerArea(system),
+    );
+    if (spot == null) return false;
+    moveWindow(system, view, spot, live.contentSize);
+    _kept?.moved();
+    return true;
   }
 
   // One still being made comes to the front with its first frame.
@@ -401,6 +479,9 @@ final class FlutterWindows extends AppWindowList {
     final owner = WidgetsBinding.instance.windowingOwner;
     final web = owner is WebWindowingOwner ? owner : null;
     web?.openAsTab = request.placement == WindowPlacement.tab;
+    web?.openAt = request.placement == WindowPlacement.tab
+        ? null
+        : request.place?.at;
     final window = _FlutterWindow(
       id: 'window-${_next++}',
       request: request,
@@ -428,6 +509,7 @@ final class FlutterWindows extends AppWindowList {
       rethrow;
     } finally {
       web?.openAsTab = false;
+      web?.openAt = null;
     }
     return web == null ? window : track(window);
   }
@@ -929,6 +1011,9 @@ final class WebWindowingOwner extends WindowingOwner {
   /// [FlutterWindows.open] sets it around the call.
   bool openAsTab = false;
 
+  /// Where the next [createWindowController] opens its window, set as [openAsTab] is: [ViewWindowSpec.at].
+  Offset? openAt;
+
   @override
   WindowController createWindowController({
     required WindowControllerDelegate delegate,
@@ -942,6 +1027,7 @@ final class WebWindowingOwner extends WindowingOwner {
     size: size ?? const Size(800, 600),
     title: title ?? '',
     tab: openAsTab,
+    at: openAt,
   );
 
   // A dialog, popup, tooltip or satellite window is drawn inside a view in a browser. Their signatures name a positioner type
@@ -961,6 +1047,7 @@ final class _ViewWindowController extends WindowController {
     required Size size,
     required String title,
     required bool tab,
+    required Offset? at,
   }) : _callbacks = delegate,
        _title = title,
        super.empty() {
@@ -969,6 +1056,7 @@ final class _ViewWindowController extends WindowController {
         size: size,
         title: title,
         tab: tab,
+        at: at,
         onCloseRequested: _closeRequested,
         onClosed: _closedByPage,
         onChanged: _changed,

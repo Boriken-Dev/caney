@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:ui' show Display;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -37,6 +39,36 @@ enum WindowRefusal {
   blocked,
 }
 
+/// Where a window stands: a point in the work area of a display, the part a taskbar or a menu bar leaves. It is where the window's top left
+/// corner goes, its title bar with it.
+///
+/// A window that could not be taken hold of there is moved whole into the work area of the nearest display, as one kept by
+/// [WindowPlaces] is. Wayland takes no place from a program, and a browser may put a window elsewhere: see [AppWindowHandle.setPlace].
+@immutable
+final class WindowPlace {
+  const WindowPlace(this.at, {this.display});
+
+  /// From the top left corner of the work area, in the display's logical pixels.
+  final Offset at;
+
+  /// The display. Null for a new window is the one of the app's window in use, the one it is opened from; for a window that is there, the
+  /// one it is on. A browser has the one only, that of the window: it is left out there.
+  final Display? display;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WindowPlace &&
+      other.at == at &&
+      other.display?.id == display?.id;
+
+  @override
+  int get hashCode => Object.hash(at, display?.id);
+
+  @override
+  String toString() =>
+      'WindowPlace($at${display == null ? '' : ', display: ${display!.id}'})';
+}
+
 /// What a window is asked to be and to draw.
 @immutable
 class WindowRequest {
@@ -45,6 +77,7 @@ class WindowRequest {
     required this.title,
     required this.builder,
     this.size = const Size(960, 720),
+    this.place,
     this.args = const {},
     this.placement = WindowPlacement.auto,
     this.onClosed,
@@ -61,6 +94,10 @@ class WindowRequest {
 
   /// The size of the window's drawable area.
   final Size size;
+
+  /// Where the window opens: it wins over where one of its [kind] was last (`WindowPlaces`), and with neither the system puts it where it
+  /// likes. A tab has no place, and where a system takes none (Wayland) this changes nothing.
+  final WindowPlace? place;
 
   /// Text arguments passed with [kind].
   final Map<String, String> args;
@@ -99,6 +136,14 @@ abstract interface class AppWindowHandle {
 
   /// On a desktop, asked in a frame, it is done right after that frame, as [activate] is.
   void setSize(Size size);
+
+  /// Moves the window to [place], in the size it has; a maximised one is restored first. On a desktop, asked in a frame, or while the window
+  /// is being made, it is done right after, as [setSize] is.
+  ///
+  /// The answer is whether the system has a way, not whether the window has arrived: false on Wayland, for a browser tab, for a window that
+  /// is closed, minimised or full screen, and in a test with no stand-in for the system. A window manager or a browser may still put it
+  /// elsewhere.
+  bool setPlace(WindowPlace place);
 
   /// Brings the window to the front and gives it the keyboard. A browser may ignore this.
   void activate();

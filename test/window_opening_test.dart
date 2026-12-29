@@ -1,6 +1,7 @@
 // A native window that draws a frame before its constructor returns, as Windows' engine does: what is listed meanwhile,
 // opening from inside a frame, closing while opening, the quick window and the shell's panels.
 import 'dart:async';
+import 'dart:ui' show Display;
 
 import 'package:caney/caney.dart';
 import 'package:caney/src/quick_window/quick_show.dart';
@@ -108,6 +109,9 @@ final class _FakeBackend implements ViewWindowBackend {
   void setSize(Size size) => contentSize = size;
 
   @override
+  bool setPlace(Offset at) => true;
+
+  @override
   void activate() {}
 
   @override
@@ -155,6 +159,12 @@ final class _Places implements PlaceSystem {
 
   @override
   bool shown(int view) => true;
+
+  @override
+  bool isActive(int view) => false;
+
+  @override
+  WorkArea? areaOf(Display display) => null;
 }
 
 final class _Store implements SyncLayoutStore {

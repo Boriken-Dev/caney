@@ -115,7 +115,8 @@ void openRun(BuildContext context, String id) {
 | --- | --- |
 | `AppWindows` | Opens windows (`open`), lists them, and says why one did not open (`lastRefusal`) |
 | `WindowRequest`, `WindowPlacement` | What a window shows and where: `auto`, `window`, `tab` or `inline` |
-| `AppWindowHandle` | A window that opened: title, size, `activate`, `close`, `closed` |
+| `AppWindowHandle` | A window that opened: title, size, `setPlace`, `activate`, `close`, `closed` |
+| `WindowPlace` | Where a window opens, or goes: a point in the work area of a display, where the system has a way |
 | `WindowsHost` | `wrap` an app with its windows, or `run` it, in a browser too |
 | `WindowPlaces` | the windows open again in the size and place they were left in |
 | `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `engine`, `frame`, `start`, `windowing`, `app` |

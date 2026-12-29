@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that
   keeps up with hysteresis around `inUse`.
+- `WindowRequest.place` and `AppWindowHandle.setPlace`, with `WindowPlace`: a window opens where the app says, and is moved there later. A
+  place is a point in the work area of a display, in its logical pixels, and is never out of reach. On Windows, Linux under X11, macOS and
+  a browser's pop-up; `setPlace` answers false on Wayland. With it `WindowPlaces` keeps a window's place on macOS too. See
+  `lib/src/windows/AGENTS.md`, "Size and place".
 - `MainWindowHandle.title` and `setTitle`: a main window made in Dart is named for what is in it.
 - `PictureFrame` (`package:caney/shell.dart`): a picture that fills the window, edge to edge, with the app's controls that go by themselves, lists over it, a ground where there is no picture
   and one Back, for a pointer, touch and a remote. Over a picture a dark bar fades into it; where there is no picture the controls are always shown. With `PictureLayers`, `PictureList`, `PictureEdge`, `PictureStart`, `PictureSide`, `WebPointer` and the new word `ShellWords.showControls`.
@@ -480,6 +484,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **A passkey on Windows is asked for the site of the app's own server only.** The app must give `PasskeyRequest.origin` there, the address of its server (an `ArgumentError` without; it was `https://<rpId>`), and an
   `rpId` that is not its host or a parent domain of it is refused with the new `PasskeySiteRefused` (`SignInStrings.passkeySite`), as a browser refuses it. `PasskeyRequest.fromJson` takes `origin`.
+- A class of an app's that implements `AppWindowHandle` needs `setPlace`, and one that implements `ViewWindowBackend` needs `setPlace`
+  too.
 - Flutter 3.52.0-1.0.pre-438 or later is needed. `tool/flutter.lock` names a commit of Boriken-Dev/flutter over it, with patches of the web engine that its `flutter` command fetches by
   itself: password managers fill a sign-in's fields, a field goes on hearing the keyboard as its panel moves to another window or a button in it is pressed, and lists keep their place for a
   screen reader. On Wayland an app no longer stops for good as a window opens or is resized (flutter/flutter#196945).

@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 import '../files/listen_web.dart' show guardDocument;
 import 'attention_web.dart';
 import 'close_guard.dart' show closeGuards;
+import 'place_fit.dart';
 import 'popup_names.dart';
 import 'view_backend.dart';
 
@@ -648,6 +649,9 @@ final class WindowRatio {
   web.Window get _current =>
       !_opener(_inUse) && _inUse.closed ? web.window : _inUse;
 
+  /// The window in use: the opener, or the pop-up last used.
+  web.Window get inUse => _current;
+
   /// The ratio of the window in use.
   double get ratio => _of(_current);
 
@@ -803,6 +807,22 @@ final class _BrowserWindow implements ViewWindowBackend {
     if (!_gone) popup.document.title = title;
   }
 
+  // A tab is where the browser's window is.
+  @override
+  bool setPlace(Offset at) {
+    if (_gone || spec.tab) return false;
+    final whole = Size(
+      popup.outerWidth.toDouble(),
+      popup.outerHeight.toDouble(),
+    );
+    final frame = _inReach(popup.screen, at, whole);
+    popup.moveTo(frame.left.round(), frame.top.round());
+    if (frame.size != whole) {
+      popup.resizeTo(frame.width.round(), frame.height.round());
+    }
+    return true;
+  }
+
   // The window's chrome is the browser's: the size asked for is the drawable area, which the window has less of.
   @override
   void setSize(Size size) {
@@ -850,6 +870,24 @@ final class _BrowserWindow implements ViewWindowBackend {
   }
 }
 
+/// Where a window of [size] goes for [at], measured in the available part of [screen]: within a person's reach, as on a desktop. The
+/// browser may still put it elsewhere.
+Rect _inReach(web.Screen screen, Offset at, Size size) {
+  // `availLeft` and `availTop` are not of every browser's types.
+  double of(String name) {
+    final value = (screen as JSObject)[name];
+    return value.isA<JSNumber>() ? (value as JSNumber).toDartDouble : 0;
+  }
+
+  final area = Rect.fromLTWH(
+    of('availLeft'),
+    of('availTop'),
+    screen.availWidth.toDouble(),
+    screen.availHeight.toDouble(),
+  );
+  return fitFrame((area.topLeft + at) & size, [(area: area, scale: 1)]);
+}
+
 /// One for the page, whatever number of factories it makes.
 final _names = PopupNames();
 
@@ -882,9 +920,15 @@ final class BrowserViewWindows implements ViewWindowFactory {
     final app = webFlutterApp;
     if (app == null) return null;
     // Called inside the person's click, so that the browser lets it open: nothing is awaited before it.
-    final features = spec.tab
+    var features = spec.tab
         ? ''
         : 'popup=yes,width=${spec.size.width.round()},height=${spec.size.height.round()}';
+    if (spec.at case final at? when !spec.tab) {
+      final screen = (_ratio?.inUse ?? web.window).screen;
+      final frame = _inReach(screen, at, spec.size);
+      features =
+          '$features,left=${frame.left.round()},top=${frame.top.round()}';
+    }
     final shims = _shims..begin();
     final popup = web.window.open('', _names.next(), features);
     // A blocker may hand back a window it has already closed.

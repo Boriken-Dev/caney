@@ -8,6 +8,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeWindow implements ViewWindowBackend {
+  final places = <Offset>[];
+
+  @override
+  bool setPlace(Offset at) {
+    places.add(at);
+    return true;
+  }
+
   _FakeWindow(this.spec);
 
   final ViewWindowSpec spec;
@@ -56,6 +64,8 @@ final class _FakeBrowser implements ViewWindowFactory {
     return window;
   }
 }
+
+Widget _nothing(BuildContext context) => const SizedBox();
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -126,6 +136,33 @@ void main() {
     expect(window.title, 'Run 9');
     fake.activated = true;
     fake.spec.onChanged();
+  });
+
+  test('a place asked for is given to the browser as it opens, and later, and never to a tab', () {
+    const at = Offset(40, 20);
+    final window = windows.open(
+      const WindowRequest(
+        kind: 'run',
+        title: 'Run',
+        builder: _nothing,
+        place: WindowPlace(at),
+      ),
+    )!;
+    expect(browser.windows.single.spec.at, at);
+    expect(window.setPlace(const WindowPlace(Offset(1, 2))), isTrue);
+    expect(browser.windows.single.places, [const Offset(1, 2)]);
+    windows.open(
+      const WindowRequest(
+        kind: 'run',
+        title: 'Run',
+        builder: _nothing,
+        place: WindowPlace(at),
+        placement: WindowPlacement.tab,
+      ),
+    );
+    expect(browser.windows.last.spec.at, isNull);
+    expect(windows.open(request())!.placement, WindowPlacement.window);
+    expect(browser.windows.last.spec.at, isNull);
   });
 
   test('closing a window closes the browser window once', () async {

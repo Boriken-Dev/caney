@@ -1,5 +1,5 @@
 import 'dart:ffi';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Display, Rect;
 
 import '../files/linux_gtk.dart' show gtkViewOf;
 import 'place_fit.dart';
@@ -59,6 +59,23 @@ final _monitorCount = _process
 final _monitor = _process
     .lookupFunction<_Ptr Function(_Ptr, Int32), _Ptr Function(_Ptr, int)>(
       'gdk_display_get_monitor',
+    );
+final _primaryMonitor = _process
+    .lookupFunction<_Ptr Function(_Ptr), _Ptr Function(_Ptr)>(
+      'gdk_display_get_primary_monitor',
+    );
+final _monitorScale = _process
+    .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
+      'gdk_monitor_get_scale_factor',
+    );
+final _geometry = _process
+    .lookupFunction<
+      Void Function(_Ptr, Pointer<_Rectangle>),
+      void Function(_Ptr, Pointer<_Rectangle>)
+    >('gdk_monitor_get_geometry');
+final _isActive = _process
+    .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
+      'gtk_window_is_active',
     );
 final _workArea = _process
     .lookupFunction<
@@ -135,26 +152,66 @@ final class X11Places implements PlaceSystem {
   }
 
   @override
+  bool isActive(int view) {
+    final window = _windowOf(view);
+    return window != nullptr && _isActive(window) != 0;
+  }
+
+  @override
   List<WorkArea> get areas {
     final display = _display();
+    final primary = _primaryMonitor(display);
+    final areas = <WorkArea>[];
+    _eachMonitor(display, (monitor, _, memory) {
+      _workArea(monitor, memory);
+      areas.insert(monitor == primary ? 0 : areas.length, _areaIn(memory));
+    });
+    return areas;
+  }
+
+  // The engine numbers the monitors from 1 as it first sees them, and says their geometry: the one of that number where its size and
+  // scale are the display's, else the first whose are.
+  @override
+  WorkArea? areaOf(Display display) {
+    WorkArea? found;
+    _eachMonitor(_display(), (monitor, at, memory) {
+      _geometry(monitor, memory);
+      final size = memory.ref;
+      final scale = _monitorScale(monitor);
+      if (size.width != display.size.width.round() ||
+          size.height != display.size.height.round() ||
+          scale != display.devicePixelRatio.round()) {
+        return;
+      }
+      if (found != null && at + 1 != display.id) return;
+      _workArea(monitor, memory);
+      found = _areaIn(memory);
+    });
+    return found;
+  }
+
+  WorkArea _areaIn(Pointer<_Rectangle> memory) {
+    final area = memory.ref;
+    return (
+      area: Rect.fromLTWH(
+        area.x.toDouble(),
+        area.y.toDouble(),
+        area.width.toDouble(),
+        area.height.toDouble(),
+      ),
+      scale: 1,
+    );
+  }
+
+  void _eachMonitor(
+    _Ptr display,
+    void Function(_Ptr monitor, int at, Pointer<_Rectangle> memory) each,
+  ) {
     final memory = _malloc(sizeOf<_Rectangle>()).cast<_Rectangle>();
     try {
-      return [
-        for (var at = 0; at < _monitorCount(display); at++)
-          () {
-            _workArea(_monitor(display, at), memory);
-            final area = memory.ref;
-            return (
-              area: Rect.fromLTWH(
-                area.x.toDouble(),
-                area.y.toDouble(),
-                area.width.toDouble(),
-                area.height.toDouble(),
-              ),
-              scale: 1.0,
-            );
-          }(),
-      ];
+      for (var at = 0; at < _monitorCount(display); at++) {
+        each(_monitor(display, at), at, memory);
+      }
     } finally {
       _free(memory.cast());
     }

@@ -1,5 +1,5 @@
 import 'dart:ffi';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Display, Rect;
 
 import '../files/win32_files.dart' show topLevelWindowOf;
 import 'place_fit.dart';
@@ -89,6 +89,12 @@ final _monitorDpi = DynamicLibrary.open('shcore.dll')
       int Function(_Handle, int, Pointer<Uint32>, Pointer<Uint32>)
     >('GetDpiForMonitor');
 
+final _activeWindow = _user32
+    .lookupFunction<_Handle Function(), _Handle Function()>('GetActiveWindow');
+
+// MONITORINFOF_PRIMARY.
+const _primary = 1;
+
 // SWP_NOZORDER and SWP_NOACTIVATE.
 const _quietly = 0x0004 | 0x0010;
 
@@ -146,6 +152,34 @@ final class Win32Places implements PlaceSystem {
   }
 
   @override
+  bool isActive(int view) {
+    final window = topLevelWindowOf(view);
+    return window != 0 && window == _activeWindow().address;
+  }
+
+  // The engine names a display by its HMONITOR.
+  @override
+  WorkArea? areaOf(Display display) =>
+      _monitorAt(Pointer.fromAddress(display.id))?.$1;
+
+  // The work area of [monitor], and whether it is the main one.
+  (WorkArea, bool)? _monitorAt(_Handle monitor) =>
+      _with(sizeOf<_MonitorInfo>() + 8, (memory) {
+        final info = memory.cast<_MonitorInfo>();
+        info.ref.size = sizeOf<_MonitorInfo>();
+        if (_monitorInfo(monitor, info) == 0) return null;
+        final dpi = Pointer<Uint32>.fromAddress(
+          memory.address + sizeOf<_MonitorInfo>(),
+        );
+        // The DPI a window there has (MDT_EFFECTIVE_DPI).
+        final known = _monitorDpi(monitor, 0, dpi, dpi + 1) == 0;
+        return (
+          (area: info.ref.work.rect, scale: known ? dpi.value / 96 : 1.0),
+          info.ref.flags & _primary != 0,
+        );
+      });
+
+  @override
   List<WorkArea> get areas {
     final areas = <WorkArea>[];
     final each = NativeCallable<_EachMonitor>.isolateLocal((
@@ -154,20 +188,9 @@ final class Win32Places implements PlaceSystem {
       Pointer<_Rect> _,
       int _,
     ) {
-      _with(sizeOf<_MonitorInfo>() + 8, (memory) {
-        final info = memory.cast<_MonitorInfo>();
-        info.ref.size = sizeOf<_MonitorInfo>();
-        if (_monitorInfo(monitor, info) == 0) return;
-        final dpi = Pointer<Uint32>.fromAddress(
-          memory.address + sizeOf<_MonitorInfo>(),
-        );
-        // The DPI a window there has (MDT_EFFECTIVE_DPI).
-        final known = _monitorDpi(monitor, 0, dpi, dpi + 1) == 0;
-        areas.add((
-          area: info.ref.work.rect,
-          scale: known ? dpi.value / 96 : 1,
-        ));
-      });
+      if (_monitorAt(monitor) case (final area, final primary)) {
+        areas.insert(primary ? 0 : areas.length, area);
+      }
       return 1;
     }, exceptionalReturn: 1);
     try {

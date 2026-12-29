@@ -164,6 +164,9 @@ class FakeWindows extends AppWindowList {
 }
 
 class FakeHandle implements AppWindowHandle {
+  @override
+  bool setPlace(WindowPlace place) => false;
+
   FakeHandle(this.request, this.id) : title = request.title;
 
   @override

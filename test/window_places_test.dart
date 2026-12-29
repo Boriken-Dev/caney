@@ -99,6 +99,12 @@ final class _Desktop implements PlaceSystem {
 
   @override
   bool shown(int view) => windows[view]!.shown;
+
+  @override
+  bool isActive(int view) => false;
+
+  @override
+  WorkArea? areaOf(Display display) => null;
 }
 
 final class _Window extends ChangeNotifier implements PlacedWindow {

@@ -1,4 +1,4 @@
-import 'dart:ui' show Size;
+import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/widgets.dart' show VoidCallback;
 
@@ -23,6 +23,10 @@ abstract interface class ViewWindowBackend {
   /// Asks the browser for a window of [size]; it may refuse.
   void setSize(Size size);
 
+  /// Asks the browser to move the window so that its top left corner is [at] from that of the available part of its screen, in CSS
+  /// pixels; false where there is no way (a tab). The browser may put it elsewhere.
+  bool setPlace(Offset at);
+
   /// Brings the window to the front; a browser may ignore this.
   void activate();
 
@@ -42,10 +46,15 @@ final class ViewWindowSpec {
     required this.onCloseRequested,
     required this.onClosed,
     required this.onChanged,
+    this.at,
   });
 
   final Size size;
   final String title;
+
+  /// Where to open it: from the top left corner of the available part of the screen of the window that asks, in CSS pixels. Null: where
+  /// the browser likes, and for a tab.
+  final Offset? at;
 
   /// A browser tab, not a pop-up window.
   final bool tab;
