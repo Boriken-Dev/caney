@@ -1,0 +1,124 @@
+{
+  "unicode": "17.0",
+  "shown_as": "<U+XXXX>: the code point in upper-case hex, four digits or more",
+
+  "dangerous": {
+    "what": "Characters that draw nothing, turn the order of a text or act on a screen. A program that refuses such text takes this part alone.",
+    "properties": "Default_Ignorable_Code_Point, Bidi_Control, General_Category Cc without U+0009 and U+000A, Zl, Zp, and U+FFF9 to U+FFFB by name",
+    "ranges": [
+      {"first": "0000", "last": "0008", "why": "C0 controls"},
+      {"first": "000B", "last": "000C", "why": "vertical tab and form feed move the line"},
+      {"first": "000D", "last": "000D", "why": "a carriage return writes over its line"},
+      {"first": "000E", "last": "001F", "why": "C0 controls; escape starts a terminal's orders"},
+      {"first": "007F", "last": "009F", "why": "delete and the C1 controls, next line among them"},
+      {"first": "00AD", "last": "00AD", "why": "soft hyphen: two words that look the same differ"},
+      {"first": "034F", "last": "034F", "why": "combining grapheme joiner: never drawn"},
+      {"first": "061C", "last": "061C", "why": "Arabic letter mark: turns what is beside it"},
+      {"first": "115F", "last": "1160", "why": "Hangul fillers: blank letters"},
+      {"first": "17B4", "last": "17B5", "why": "Khmer inherent vowels: not drawn, use discouraged"},
+      {"first": "180B", "last": "180D", "why": "Mongolian free variation selectors 1 to 3"},
+      {"first": "180E", "last": "180E", "why": "Mongolian vowel separator: a gap that may draw as nothing"},
+      {"first": "180F", "last": "180F", "why": "Mongolian free variation selector 4"},
+      {"first": "200B", "last": "200B", "why": "zero width space"},
+      {"first": "200C", "last": "200D", "why": "zero width non-joiner and joiner"},
+      {"first": "200E", "last": "200F", "why": "left-to-right and right-to-left marks"},
+      {"first": "2028", "last": "2029", "why": "line and paragraph separators break a line of one"},
+      {"first": "202A", "last": "202E", "why": "embeddings and overrides reorder what is read"},
+      {"first": "2060", "last": "2064", "why": "word joiner and invisible operators"},
+      {"first": "2065", "last": "2065", "why": "unassigned, ignorable by default"},
+      {"first": "2066", "last": "2069", "why": "bidirectional isolates"},
+      {"first": "206A", "last": "206F", "why": "deprecated format characters"},
+      {"first": "3164", "last": "3164", "why": "Hangul filler: a blank letter"},
+      {"first": "FE00", "last": "FE0F", "why": "variation selectors 1 to 16 can carry data unseen"},
+      {"first": "FEFF", "last": "FEFF", "why": "byte order mark, a zero width space"},
+      {"first": "FFA0", "last": "FFA0", "why": "halfwidth Hangul filler: a blank letter"},
+      {"first": "FFF0", "last": "FFF8", "why": "unassigned, ignorable by default"},
+      {"first": "FFF9", "last": "FFFB", "why": "interlinear annotation hides text between its marks"},
+      {"first": "1BCA0", "last": "1BCA3", "why": "shorthand format controls"},
+      {"first": "1D173", "last": "1D17A", "why": "musical format controls"},
+      {"first": "E0000", "last": "E001F", "why": "the deprecated language tag, and unassigned"},
+      {"first": "E0020", "last": "E007F", "why": "tag characters spell ASCII text unseen"},
+      {"first": "E0080", "last": "E00FF", "why": "unassigned, ignorable by default"},
+      {"first": "E0100", "last": "E01EF", "why": "variation selectors 17 to 256 can carry data unseen"},
+      {"first": "E01F0", "last": "E0FFF", "why": "unassigned, ignorable by default"}
+    ]
+  },
+
+  "exceptions": {
+    "what": "Where a reader leaves a character of the list as it is. 'Directly' means with nothing between, in code points of the text as given.",
+    "rules": [
+      {"id": "line_end", "rule": "U+000D directly before U+000A.", "why": "a line end of two characters"},
+      {"id": "emoji_variation", "rule": "U+FE00 to U+FE0F directly after an Extended_Pictographic character.", "why": "chooses how an emoji is drawn"},
+      {"id": "keycap", "rule": "U+FE0F directly after U+0023, U+002A or U+0030 to U+0039 and directly before U+20E3. U+20E3 is not in the list.", "why": "the keys of a keypad"},
+      {"id": "ideograph_variation", "rule": "U+E0100 to U+E01EF or U+FE00 to U+FE02 directly after a Unified_Ideograph.", "why": "names are written in registered forms of their ideographs"},
+      {"id": "mongolian_variation", "rule": "U+180B to U+180D or U+180F directly after a character of General_Category L with Mongolian in its Script_Extensions.", "why": "chooses the form a Mongolian word is spelled with"},
+      {"id": "emoji_joiner", "rule": "U+200D directly before an Extended_Pictographic character and directly after either an Extended_Pictographic character, or a skin tone (U+1F3FB to U+1F3FF) or U+FE0F that itself directly follows one.", "why": "one picture made of several"},
+      {"id": "script_joiner", "rule": "U+200C or U+200D directly between two characters that each have General_Category L or M and a script of joining_scripts in their Script_Extensions.", "why": "shapes the letters of a word"},
+      {"id": "flag", "rule": "U+E0030 to U+E007F where they are of this whole run: U+1F3F4; two tag small letters (U+E0061 to U+E007A); one to three tag small letters or tag digits (U+E0030 to U+E0039); U+E007F.", "why": "the flag of a part of a country, whose code is at most five characters"}
+    ],
+    "joining_scripts": [
+      "Adlam", "Ahom", "Arabic", "Balinese", "Batak", "Bengali", "Bhaiksuki", "Brahmi", "Chakma", "Cham", "Devanagari", "Dives_Akuru",
+      "Dogra", "Grantha", "Gujarati", "Gunjala_Gondi", "Gurmukhi", "Hanifi_Rohingya", "Javanese", "Kaithi", "Kannada", "Kharoshthi",
+      "Khmer", "Khojki", "Khudawadi", "Lepcha", "Limbu", "Mahajani", "Malayalam", "Mandaic", "Manichaean", "Marchen", "Masaram_Gondi",
+      "Meetei_Mayek", "Modi", "Mongolian", "Multani", "Myanmar", "Nandinagari", "Newa", "Nko", "Old_Uyghur", "Oriya", "Phags_Pa",
+      "Psalter_Pahlavi", "Rejang", "Saurashtra", "Sharada", "Siddham", "Sinhala", "Sogdian", "Soyombo", "Sundanese", "Syloti_Nagri",
+      "Syriac", "Tai_Tham", "Takri", "Tamil", "Telugu", "Tibetan", "Tirhuta", "Zanabazar_Square"
+    ],
+    "not_exceptions": {
+      "U+00AD": "drawn only where a line happens to break, so a name holding it reads as one without it",
+      "U+034F": "its uses (sorting, the order of marks in pointed scripture) are specialists'",
+      "U+115F U+1160 U+3164 U+FFA0": "modern Korean is written in whole syllables; alone they make a blank name",
+      "U+180E": "not a selector: it may draw as nothing, and is marked in Mongolian words too",
+      "U+200B": "a place to break a line in Thai and Khmer text, and the commonest way to hide in any other",
+      "U+200E U+200F U+061C": "they turn the order of what is beside them; letters of a right-to-left script need none"
+    }
+  },
+
+  "stacked_marks": {
+    "what": "A reader also shows the marks past the fourth on one character, so that a line cannot be stacked out of its row. Not part of the list.",
+    "most": 4,
+    "ranges": ["0300-036F", "0483-0489", "0591-05BD", "064B-065F", "1AB0-1AFF", "1DC0-1DFF", "20D0-20E2", "20E4-20FF", "FE20-FE2F"],
+    "rule": "Characters of these ranges are counted in a row; U+20E3 and a character an exception leaves alone do not end the row; any other does. A character of the list is judged by the list alone."
+  },
+
+  "one_line": {
+    "rule": "What would be shown is left out, but a Cc, Zl or Zp character is a space. Runs of White_Space are one U+0020, the ends are trimmed. A text of more than `most` (160) code points is cut there and U+2026 added, and what is left is judged once more."
+  },
+
+  "samples": [
+    {"what": "plain text", "input": "plain text, caf\u00E9 \u4E2D", "shown": "plain text, caf\u00E9 \u4E2D", "line": "plain text, caf\u00E9 \u4E2D"},
+    {"what": "controls", "input": "a\u0007b\u001B[31mc\u007F\u0085d", "shown": "a<U+0007>b<U+001B>[31mc<U+007F><U+0085>d", "line": "a b [31mc d"},
+    {"what": "a name turned round", "input": "safe\u202Egpj.exe", "shown": "safe<U+202E>gpj.exe", "line": "safegpj.exe"},
+    {"what": "marks and isolates", "input": "\u2066a\u2069\u200Eb\u200F\u061C", "shown": "<U+2066>a<U+2069><U+200E>b<U+200F><U+061C>", "line": "ab"},
+    {"what": "line ends and tabs", "input": "one\r\ntwo\rthree\n\tfour\u2028five", "shown": "one\r\ntwo<U+000D>three\n\tfour<U+2028>five", "line": "one two three four five"},
+    {"what": "spaces of other widths", "input": "  a\u00A0b \u2003 c  ", "shown": "  a\u00A0b \u2003 c  ", "line": "a b c"},
+    {"what": "hidden in an address", "input": "pay\u00ADpal\u200B.\u034Fcom", "shown": "pay<U+00AD>pal<U+200B>.<U+034F>com", "line": "paypal.com"},
+    {"what": "a blank name", "input": "\u3164\u115F\u1160\uFFA0", "shown": "<U+3164><U+115F><U+1160><U+FFA0>", "line": ""},
+    {"what": "a byte order mark and annotation", "input": "\uFEFFa\uFFF9b\uFFFAc\uFFFB", "shown": "<U+FEFF>a<U+FFF9>b<U+FFFA>c<U+FFFB>", "line": "abc"},
+    {"what": "a family", "input": "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67", "shown": "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67", "line": "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"},
+    {"what": "a joiner after a skin tone", "input": "\uD83D\uDC69\uD83C\uDFFD\u200D\uD83D\uDCBB", "shown": "\uD83D\uDC69\uD83C\uDFFD\u200D\uD83D\uDCBB", "line": "\uD83D\uDC69\uD83C\uDFFD\u200D\uD83D\uDCBB"},
+    {"what": "a joiner after a selector", "input": "\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08", "shown": "\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08", "line": "\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08"},
+    {"what": "one selector after an emoji, not two", "input": "\u2764\uFE0F\uFE0F \u00A9\uFE0E", "shown": "\u2764\uFE0F<U+FE0F> \u00A9\uFE0E", "line": "\u2764\uFE0F \u00A9\uFE0E"},
+    {"what": "a selector after a letter", "input": "a\uFE0F", "shown": "a<U+FE0F>", "line": "a"},
+    {"what": "keys of a keypad", "input": "1\uFE0F\u20E3 #\uFE0F\u20E3 *\uFE0F\u20E3", "shown": "1\uFE0F\u20E3 #\uFE0F\u20E3 *\uFE0F\u20E3", "line": "1\uFE0F\u20E3 #\uFE0F\u20E3 *\uFE0F\u20E3"},
+    {"what": "a digit with a selector and no key", "input": "1\uFE0F2", "shown": "1<U+FE0F>2", "line": "12"},
+    {"what": "a joiner between Latin letters", "input": "ad\u200Dmin\u200C", "shown": "ad<U+200D>min<U+200C>", "line": "admin"},
+    {"what": "a joiner beside an emoji and a letter", "input": "\uD83D\uDC68\u200Da", "shown": "\uD83D\uDC68<U+200D>a", "line": "\uD83D\uDC68a"},
+    {"what": "Persian", "input": "\u0645\u06CC\u200C\u0631\u0648\u0645", "shown": "\u0645\u06CC\u200C\u0631\u0648\u0645", "line": "\u0645\u06CC\u200C\u0631\u0648\u0645"},
+    {"what": "a non-joiner after a vowel mark", "input": "\u0645\u064E\u200C\u0646", "shown": "\u0645\u064E\u200C\u0646", "line": "\u0645\u064E\u200C\u0646"},
+    {"what": "Sinhala", "input": "\u0D9A\u0DCA\u200D\u0DBB", "shown": "\u0D9A\u0DCA\u200D\u0DBB", "line": "\u0D9A\u0DCA\u200D\u0DBB"},
+    {"what": "Devanagari and Bengali", "input": "\u0915\u094D\u200D\u0937 \u09B0\u200D\u09CD\u09AF", "shown": "\u0915\u094D\u200D\u0937 \u09B0\u200D\u09CD\u09AF", "line": "\u0915\u094D\u200D\u0937 \u09B0\u200D\u09CD\u09AF"},
+    {"what": "two non-joiners in a row", "input": "\u0628\u200C\u200C\u0628", "shown": "\u0628<U+200C><U+200C>\u0628", "line": "\u0628\u0628"},
+    {"what": "a joiner at the end of a word", "input": "\u0647\u200D.\u0634", "shown": "\u0647<U+200D>.\u0634", "line": "\u0647.\u0634"},
+    {"what": "pointed Hebrew", "input": "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD world", "shown": "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD world", "line": "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD world"},
+    {"what": "a form of an ideograph", "input": "\u845B\uDB40\uDD00\u57CE \u4E00\uFE00", "shown": "\u845B\uDB40\uDD00\u57CE \u4E00\uFE00", "line": "\u845B\uDB40\uDD00\u57CE \u4E00\uFE00"},
+    {"what": "a selector of ideographs after a letter", "input": "a\uDB40\uDD00", "shown": "a<U+E0100>", "line": "a"},
+    {"what": "a Mongolian form", "input": "\u1820\u180B", "shown": "\u1820\u180B", "line": "\u1820\u180B"},
+    {"what": "a Mongolian separator", "input": "\u1820\u180E\u1820", "shown": "\u1820<U+180E>\u1820", "line": "\u1820\u1820"},
+    {"what": "a flag", "input": "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F", "shown": "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F", "line": "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F"},
+    {"what": "tags with no flag", "input": "x\uDB40\uDC61\uDB40\uDC62", "shown": "x<U+E0061><U+E0062>", "line": "x"},
+    {"what": "a flag with too long a code", "input": "\uD83C\uDFF4\uDB40\uDC6F\uDB40\uDC62\uDB40\uDC65\uDB40\uDC79\uDB40\uDC6D\uDB40\uDC65\uDB40\uDC7F", "shown": "\uD83C\uDFF4<U+E006F><U+E0062><U+E0065><U+E0079><U+E006D><U+E0065><U+E007F>", "line": "\uD83C\uDFF4"},
+    {"what": "a flag with no end", "input": "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62", "shown": "\uD83C\uDFF4<U+E0067><U+E0062>", "line": "\uD83C\uDFF4"},
+    {"what": "stacked marks", "input": "e\u0301\u0302\u0303\u0304\u0305\u0306x\u0301", "shown": "e\u0301\u0302\u0303\u0304<U+0305><U+0306>x\u0301", "line": "e\u0301\u0302\u0303\u0304x\u0301"}
+  ]
+}

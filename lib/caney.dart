@@ -46,6 +46,8 @@
 ///
 /// A secret: [SecretText] shows and copies it, [copySecret] copies it for a while. See `secret.dart`.
 ///
+/// Somebody else's text: [showHidden] shows what hides in it, [oneLine] makes a name of it. See `text.dart`.
+///
 /// Files and links: [FileDropArea], [FilePasteArea], [pickFiles], [pickFolder], [openLink], [openLinkWhen], [saveFile]. See `window_files.dart`.
 library;
 
@@ -81,6 +83,7 @@ export 'src/windows/view_backend.dart'
 export 'src/windows/window_fullscreen.dart';
 export 'src/windows/window_places.dart' show WindowPlaces;
 export 'src/windows/windows_host.dart';
+export 'text.dart';
 export 'tray.dart';
 export 'web.dart';
 export 'window_files.dart';

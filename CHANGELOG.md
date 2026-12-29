@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
+- `showHidden` and `oneLine` (`package:caney_core/text.dart`, plain Dart; `package:caney/text.dart`): somebody else's text with
+  every invisible and direction character shown as `<U+XXXX>`, or made one line for a name or a notice. The joiners of emoji and
+  of words, the selectors of emoji and ideographs, flags and right-to-left text stay as they are. The list and its exceptions,
+  by Unicode 17.0, are in `packages/caney_core/test/hidden_text.json`.
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that

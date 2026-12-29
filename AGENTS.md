@@ -27,6 +27,7 @@ for a program without Flutter.
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `appearance.dart` | `AppLook` (a theme with a light and a dark side), `BasicLooks`, `AppBrand`, `WordPack` and `AppWords`, the person's choice of look, mode and language, `AppearanceBuilder`, `AppearanceSettings`, `AppSymbol`, `LookScene`, `LookSideOf` | `lib/src/appearance/AGENTS.md` |
 | `language_names.dart` | `languageName`: the name of a language by its code | `packages/caney_core/AGENTS.md` |
+| `text.dart` | `showHidden`, `oneLine`: somebody else's text with what hides in it shown, or made one line for a name | `packages/caney_core/AGENTS.md` |
 | `package:caney_core/links.dart`, plain Dart | `LinkMeasure`, `PlayerLink`, `PieceLength`, `pieceLength`: what a link carries, and how long a piece should be | `packages/caney_core/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellReach`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | with `Steering.arrows`, a remote: arrows and OK, the known limits, and a television example with `ShortcutTable.handler` and `NoticeView.plain` | `lib/src/shell/ARROWS.md` |

@@ -1,8 +1,30 @@
 # caney_core: API header
 
-Words, brand and link measurement in plain Dart (no Flutter, no `dart:ui`). A Flutter app gets words and brand through
-`package:caney/appearance.dart` and `package:caney/language_names.dart`; a plain Dart program depends on this package
-(`path: packages/caney_core` of caney's repository).
+Words, brand, text that cannot hide and link measurement in plain Dart (no Flutter, no `dart:ui`). A Flutter app gets words and
+brand through `package:caney/appearance.dart` and `package:caney/language_names.dart`, and the text functions through
+`package:caney/text.dart`; a plain Dart program depends on this package (`path: packages/caney_core` of caney's repository).
+
+## `package:caney_core/text.dart`
+
+```dart
+String showHidden(String text, {int marks = 4, bool spellTags = false});
+String oneLine(String text, {int most = 160, bool keepEnd = false, int marks = 4});
+```
+
+- `showHidden` writes each character that draws nothing, turns the order of a text or acts on a screen as `<U+XXXX>`, and leaves
+  tabs and line ends. `spellTags`: a run of tag characters is the ASCII it spells, `<tags: obey>`.
+- `oneLine` is for a name, a title or a notice from somebody else: what would be shown is left out (a control or a line separator
+  is a space), runs of spaces and line ends are one space, the ends are trimmed, and a text over `most` code points is cut with
+  `…`. `keepEnd` cuts the start, for an address or a path. Text that is all hidden is empty. `most < 1` or `marks < 0` throws.
+- **One list**, of Unicode 17.0: `Default_Ignorable_Code_Point`, `Bidi_Control`, `Cc` but tab and line feed, `Zl`, `Zp`, and
+  U+FFF9 to U+FFFB. Left where they belong: a selector that chooses a form of an emoji, a unified ideograph or a Mongolian
+  letter; the joiner between emoji; the joiners between letters of a script that joins (Arabic, Syriac, the Indic scripts and the
+  others named); the tags of a well formed flag; a carriage return before a line feed. A joiner at the end of a word is shown.
+  Right-to-left letters and points are ordinary text.
+- A character with more than `marks` combining marks (of Latin, Cyrillic, Hebrew, Arabic and the symbols) has the rest shown.
+- **Every range, rule and sample** is in `test/hidden_text.json`, readable by a program in another language: `dangerous` is the
+  list (what a program that refuses such text takes), `exceptions` what a reader leaves alone. The tests hold the code to it.
+  `node tool/hidden_text.mjs` writes `lib/src/hidden_ranges.dart` again from the Unicode properties of that Node.
 
 ## `package:caney_core/caney_core.dart`
 
