@@ -3,10 +3,13 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 
-/// Whether a frame is being drawn now.
+/// Whether a native window cannot draw its frame now: one is being drawn, or an app is in its first build, which is in no
+/// frame and has views that are not ready for one.
 bool get inFrame =>
-    SchedulerBinding.instance.schedulerPhase != SchedulerPhase.idle;
+    SchedulerBinding.instance.schedulerPhase != SchedulerPhase.idle ||
+    WidgetsBinding.instance.rootElement == null;
 
 /// Runs [work] as soon as the frame being drawn is over; only for where [inFrame] says one is.
 void afterFrame(void Function() work) {

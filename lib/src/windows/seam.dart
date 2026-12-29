@@ -88,6 +88,42 @@ String windowTitleOf(BuildContext context) =>
 void resizeAsPerson(BuildContext context, Size size) =>
     (WindowScope.of(context) as WindowController).setSize(size);
 
+/// Flutter's own binding, whose tree is mounted as an app's is and not as `testWidgets` does, with windows that draw the frame a
+/// native one draws and then are none.
+@visibleForTesting
+final class AppStartBinding extends WidgetsFlutterBinding {
+  /// Runs as each window is asked for, before its frame.
+  VoidCallback? onWindow;
+
+  @override
+  WindowingOwner createWindowingOwner() => _AppStartOwner(this);
+}
+
+final class _AppStartOwner extends WindowingOwner {
+  _AppStartOwner(this._binding);
+
+  final AppStartBinding _binding;
+
+  @override
+  WindowController createWindowController({
+    required WindowControllerDelegate delegate,
+    Size? size,
+    BoxConstraints? constraints,
+    required bool resizable,
+    String? title,
+  }) {
+    _binding.onWindow?.call();
+    _binding
+      ..handleBeginFrame(null)
+      ..handleDrawFrame();
+    throw UnsupportedError('a test of the start has no windows');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('a test of the start has no windows');
+}
+
 /// Brings the window [context] is drawn in to the front, where a controller made it. The main window is waited for where it was hidden: it is
 /// on the screen then, in front or not.
 Future<void>? activateWindowOf(BuildContext context) {
