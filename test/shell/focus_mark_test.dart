@@ -1315,6 +1315,33 @@ void main() {
     }
 
     testWidgets(
+      'a highlightStrategy the app sets while shown stays through a key, also '
+      'where it had alwaysTraditional before',
+      (tester) async {
+        final manager = FocusManager.instance;
+        final before = manager.highlightStrategy;
+        addTearDown(() => manager.highlightStrategy = before);
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        await tester.pumpWidget(
+          _app(
+            Center(
+              child: TextButton(
+                autofocus: true,
+                onPressed: () {},
+                child: const Text('one'),
+              ),
+            ),
+            reach: _tv,
+          ),
+        );
+        await tester.pumpAndSettle();
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+        await _key(tester, LogicalKeyboardKey.arrowUp);
+        expect(manager.highlightStrategy, FocusHighlightStrategy.alwaysTouch);
+      },
+    );
+
+    testWidgets(
       'preserves highlightStrategy set by the app before or while shown',
       (tester) async {
         final manager = FocusManager.instance;

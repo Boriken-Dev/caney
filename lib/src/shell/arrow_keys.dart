@@ -148,10 +148,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   static void light() {
     _onTouch = false;
     final manager = FocusManager.instance;
-    if (_before != null ||
-        manager.highlightStrategy == FocusHighlightStrategy.alwaysTraditional) {
-      return;
-    }
+    if (_before != null) return;
     _before = manager.highlightStrategy;
     _wasTouch = manager.highlightMode == FocusHighlightMode.touch;
     manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
