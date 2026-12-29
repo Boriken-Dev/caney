@@ -11,11 +11,14 @@
 # app's call, by the View menu's item and by the window's green button. The screen is covered while it runs: some 24
 # changes, each as long as macOS animates it.
 #
-# `--only places` checks that windows open again in the size they were left in, and zoomed when they were (app/lib/places_check.dart):
-# nine starts of the app, which sizes, zooms and closes its own windows through its runner, so nothing asks for a permission.
+# `--only places` checks that windows open again in the size they were left in, and zoomed when they were, and that one left
+# hanging over the bottom of the work area is brought into it (app/lib/places_check.dart): eleven starts of the app, which sizes,
+# moves, zooms and closes its own windows, so nothing asks for a permission. Each start prints where its windows were before
+# and after it, the store it left and its exit code.
 #
 # `--only place` checks windows opened where the app says and moved, then left open and opened again by the next start
-# (app/lib/place_check.dart, which checks itself): seven starts of the app for each run.
+# (app/lib/place_check.dart, which checks itself): seven starts of the app for each run. Each prints what it saw, the store among
+# it, and its exit code.
 #
 # `--only clipboard` checks the clipboard of every kind (app/lib/clipboard_check.dart) between the app and macos_native/board.swift as the
 # other program, on a pasteboard of this check's own name: the app does not start without one, and the plug-in takes no name for no pasteboard.
@@ -155,13 +158,15 @@ if [ "$centre" = 1 ]; then
   exit 0
 fi
 
-# places_start STEP: one start of the app, over the same store; sets `before` and `after`, how its windows were around the step.
+# places_start STEP: one start of the app, over the same store; sets `before` and `after`, how its windows were around the step,
+# and `began` and `ended`, where they were.
 places_start() {
   rm -f "$folder/told.txt"
+  : > "$folder/start.log"
   if [ -n "$insert" ]; then
-    CANEY_DESKTOP_PLACES="$folder" CANEY_DESKTOP_PLACES_STEP="$1" DYLD_INSERT_LIBRARIES="$insert" "$binary" >> "$folder/app.log" 2>&1 &
+    CANEY_DESKTOP_PLACES="$folder" CANEY_DESKTOP_PLACES_STEP="$1" DYLD_INSERT_LIBRARIES="$insert" "$binary" > "$folder/start.log" 2>&1 &
   else
-    CANEY_DESKTOP_PLACES="$folder" CANEY_DESKTOP_PLACES_STEP="$1" "$binary" >> "$folder/app.log" 2>&1 &
+    CANEY_DESKTOP_PLACES="$folder" CANEY_DESKTOP_PLACES_STEP="$1" "$binary" > "$folder/start.log" 2>&1 &
   fi
   pid=$!
   waited=0
@@ -174,6 +179,15 @@ places_start() {
   code=$?
   before=$(sed -n 1p "$folder/told.txt" 2> /dev/null)
   after=$(sed -n 2p "$folder/told.txt" 2> /dev/null)
+  began=$(sed -n 3p "$folder/told.txt" 2> /dev/null)
+  ended=$(sed -n 4p "$folder/told.txt" 2> /dev/null)
+  echo "--- run $run, $1"
+  echo "  before: $before; at $began"
+  echo "  after:  $after; at $ended"
+  echo "  store:  $([ -e "$folder/places.json" ] && cat "$folder/places.json" || echo none)"
+  echo "  exit code $code"
+  [ -e "$folder/told.txt" ] && [ "$code" = 0 ] || tail -20 "$folder/start.log" | sed 's/^/  log: /'
+  cat "$folder/start.log" >> "$folder/app.log"
 }
 
 places_is() { # places_is WHAT FOUND WANTED
@@ -184,6 +198,12 @@ places_is() { # places_is WHAT FOUND WANTED
     places_failed=$((places_failed + 1))
     echo "  FAIL $1: $2, not $3"
   fi
+}
+
+# Where the main window's top is kept, and where it would be with its bottom at the work area's.
+kept_top() { sed -nE 's/.*"main":\{[^}]*"at":\[[^,]*,([0-9]+)[.0-9]*\].*/\1/p' "$folder/places.json" 2> /dev/null; }
+inside_top() { # inside_top FRAMES: of `began` or `ended`
+  echo "$1" | awk -F' / ' '{ split($1, window, /[ ,x]/); split($3, area, /[ ,x]/); print area[4] + area[6] - window[4] }'
 }
 
 # The store without the places in it: where a window is put is the system's choice.
@@ -203,15 +223,16 @@ if [ "$only" = place ]; then
       case $step in quit | window | kill) rm -f "$folder/last.json" ;; esac
       echo "--- run $run, $step"
       rm -f "$folder/place.txt"
+      : > "$folder/start.log"
       /usr/bin/env CANEY_DESKTOP_PLACE="$folder" CANEY_DESKTOP_PLACE_STEP="$asked" \
-        ${insert:+DYLD_INSERT_LIBRARIES="$insert"} "$binary" >> "$folder/app.log" 2>&1 &
+        ${insert:+DYLD_INSERT_LIBRARIES="$insert"} "$binary" > "$folder/start.log" 2>&1 &
       pid=$!
       waited=0
-      while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 180 ]; do
+      while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 300 ]; do
         sleep 1
         waited=$((waited + 1))
       done
-      if kill -0 "$pid" 2> /dev/null; then kill "$pid"; echo "FAIL: the app did not end in 180 s"; failed=1; fi
+      if kill -0 "$pid" 2> /dev/null; then kill "$pid"; echo "FAIL: the app did not end in 300 s"; failed=1; fi
       wait "$pid"
       code=$?
       sed 's/^/  /' "$folder/place.txt" 2> /dev/null
@@ -221,8 +242,9 @@ if [ "$only" = place ]; then
       [ "$step" = kill ] && wanted=137
       if grep -q '^FAIL' "$folder/place.txt" 2> /dev/null || ! grep -qx done "$folder/place.txt" 2> /dev/null || [ "$code" != "$wanted" ]; then
         failed=1
-        tail -20 "$folder/app.log" | sed 's/^/  log: /'
+        tail -20 "$folder/start.log" | sed 's/^/  log: /'
       fi
+      cat "$folder/start.log" >> "$folder/app.log"
     done
     run=$((run + 1))
   done
@@ -270,7 +292,18 @@ if [ "$only" = places ]; then
     places_start leave
     places_is "... and opens in it" "$before" "$sized"
     places_is "the store says that too" "$(cat "$folder/places.json" 2> /dev/null)" "$(cat "$folder/places.kept" 2> /dev/null)"
-    [ "$places_failed" = 0 ] || sed 's/^/  log: /' "$folder/app.log" | tail -20
+    places_start hang
+    if [ "$(kept_top)" -gt "$(inside_top "$ended")" ] 2> /dev/null; then
+      cp "$folder/places.json" "$folder/places.hung" 2> /dev/null
+      places_start leave
+      brought=$(inside_top "$began")
+      places_is "one left hanging over the bottom is brought into the work area" \
+        "$(echo "$began" | sed -E 's/^[0-9-]+,([0-9-]+) .*/\1/')" "$brought"
+      places_is "... and the store keeps where it was left" "$(cat "$folder/places.json" 2> /dev/null)" \
+        "$(cat "$folder/places.hung" 2> /dev/null)"
+    else
+      echo "  NOTE the system held the window to the work area ($ended): nothing hangs over to bring in"
+    fi
     run=$((run + 1))
   done
   echo "DONE $runs run(s), places $places_passed passed $places_failed failed"

@@ -51,6 +51,7 @@ void runPlaceCheck(String folder, MainWindow? mainWindow) {
       if (places == null) {
         await check.run();
       } else {
+        check.store = File('$folder/last.json');
         end = await check.last(places, step!);
       }
     } catch (error, stack) {
@@ -98,7 +99,8 @@ String _rect(Rect rect) =>
 Future<void> _rest([int milliseconds = 1200]) =>
     Future<void>.delayed(Duration(milliseconds: milliseconds));
 
-// macOS animates a zoom, a minimise and full screen: seconds, on a machine that draws with the processor.
+// macOS animates a window as it opens, closes, zooms, is minimised and fills the screen: seconds, on a machine that draws
+// with the processor.
 Future<void> _settled() => _rest(Platform.isMacOS ? 12000 : 1200);
 
 final class _Check {
@@ -114,6 +116,9 @@ final class _Check {
   int frames = 0;
 
   late int mainView;
+
+  /// The store of the windows of last time.
+  File? store;
 
   final contexts = <String, BuildContext>{};
 
@@ -146,10 +151,40 @@ final class _Check {
     Map<String, String> args = const {},
   }) => windows.open(request(title, place: place, args: args))!;
 
+  // What a start of last time sees at [when]: each open window as the system tells it, and what the store holds.
+  void saw(String when) {
+    for (final window in windows.windows) {
+      final title = window.request.kind;
+      if (window.isClosed || !contexts.containsKey(title)) continue;
+      final system = this.system;
+      final frame = system?.frameOf(view(title))?.area;
+      say(
+        '  $when: $title ${frame == null ? 'tells no place' : 'at ${_rect(frame)}'}, '
+        '${system == null || system.shown(view(title)) ? 'shown' : 'not shown'}, '
+        '${isMaximizedOf(contexts[title]!) ? 'maximised' : 'plain'}',
+      );
+    }
+    final kept = store!;
+    say(
+      '  $when: the store: ${kept.existsSync() ? kept.readAsStringSync() : 'none'}',
+    );
+  }
+
   // Leaves windows open for the next start, or opens those of the last one; answers how this start ends.
   Future<String> last(WindowPlaces places, String step) async {
     final system = this.system;
-    say('step $step, of last time: ${places.lastOpen}');
+    say('step $step');
+    for (final last in places.lastOpen) {
+      say(
+        '  of last time: ${last.kind} "${last.title}" ${last.args} ${last.placement.name}',
+      );
+    }
+    say(
+      '  as it starts: the store: ${store!.existsSync() ? store!.readAsStringSync() : 'none'}',
+    );
+    if (system != null) {
+      say('  work area ${_rect(system.areas.first.area)}');
+    }
     if (step != 'again') {
       open(
         'run',
@@ -158,11 +193,14 @@ final class _Check {
       );
       open('log');
       final gone = open('gone');
-      await _rest();
+      await _settled();
+      saw('opened');
       if (states) changeAsPerson(contexts['log']!, maximized: true);
-      await _rest();
+      await _settled();
+      saw('log maximised');
       gone.close();
-      await _rest();
+      await _settled();
+      saw('as it ends');
       point('left two windows open', windows.windows.length == 2);
       return step;
     }
@@ -177,7 +215,8 @@ final class _Check {
       (it) => request(it.kind, args: it.args),
     );
     point('none refused', refused.isEmpty);
-    await _rest(2000);
+    await _settled();
+    saw('opened again');
     point('both are open', windows.windows.length == 2);
     point('nothing is left to offer', places.lastOpen.isEmpty);
     if (system != null) {
@@ -190,7 +229,8 @@ final class _Check {
     for (final window in windows.windows) {
       window.close();
     }
-    await _rest();
+    await _settled();
+    saw('both closed');
     return 'exit';
   }
 
