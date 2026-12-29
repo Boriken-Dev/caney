@@ -306,6 +306,8 @@ final class KeptWindow {
   }
 
   void _begin() {
+    // Closed by a frame that placing it drew: nothing is asked of a window that is gone.
+    if (_window.isGone) return;
     _firstSize = _window.size;
     _firstCorner = _system?.frameOf(_window.view)?.area.topLeft;
     _window.addListener(_changed);

@@ -69,12 +69,15 @@ final class _Desktop implements PlaceSystem {
 
   /// Whether a frame is told before the window is shown.
   bool tells;
+
+  /// Runs as a window is put somewhere.
+  VoidCallback? placed;
   final windows = <int, _Window>{};
 
   @override
   WorkArea? frameOf(int view) {
     final window = windows[view]!;
-    if (!tells && !window.shown) return null;
+    if (window.gone || !tells && !window.shown) return null;
     return (area: window.frame, scale: window.scale);
   }
 
@@ -82,8 +85,10 @@ final class _Desktop implements PlaceSystem {
   @override
   void place(int view, Rect frame) {
     final window = windows[view]!;
+    if (window.gone) return;
     final before = window.scale;
     window.frame = frame;
+    placed?.call();
     final scale = homeOf(frame, areas).scale;
     if (scale == before) return;
     window
@@ -113,8 +118,11 @@ final class _Window extends ChangeNotifier implements PlacedWindow {
   final int view;
   @override
   bool get isGone => gone;
+  // As Windows does of a window that is gone.
   @override
-  Size get size => Size(frame.width / scale, frame.height / scale - _bar);
+  Size get size => gone
+      ? throw StateError('Window has been destroyed.')
+      : Size(frame.width / scale, frame.height / scale - _bar);
   @override
   bool isMaximized = false, isMinimized = false, isFullscreen = false;
   @override
@@ -200,6 +208,25 @@ void main() {
     setUp(() {
       desktop = _Desktop([_left, _right]);
       store = _Store();
+    });
+
+    testWidgets('closed in the frame that placing it draws is let be', (
+      tester,
+    ) async {
+      store.kept = '{"windows":{"doc":{"size":[500,400],"at":[100,100]}}}';
+      final keeper = PlaceKeeper(store, system: desktop);
+      final closed = _Window(desktop, view: 1, size: const Size(500, 400));
+      desktop.placed = () => closed.gone = true;
+      // As the seam does once it sees that the window is gone.
+      keeper.add('doc', closed).end();
+      desktop.placed = null;
+
+      final next = _Window(desktop, view: 2, size: const Size(500, 400));
+      keeper.add('doc', next).end();
+      await tester.pump();
+
+      // The first of its kind still: put where it was kept.
+      expect(next.frame.topLeft, const Offset(100, 100));
     });
 
     // One run of the app: a window of [kind] made as the seam makes it.
