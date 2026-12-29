@@ -15,7 +15,9 @@ DART=FLUTTER/bin/dart sh tool/android_test/make.sh FOLDER
 DEVICE=SERIAL bash tool/android_test/drive.sh OUT start cmd:second:on sleep:2 shot:second log
 ```
 
-`drive.sh` names its steps at its head; the app's commands are in `app/lib/main.dart`.
+`drive.sh` names its steps at its head; the app's commands are in `app/lib/main.dart`. What only a remote does is in `app/lib/remote.dart`:
+`cmd:remote`, `cmd:escape`, `cmd:notice:first`, `cmd:short`, `cmd:rows` and `cmd:reach:television` (or `desk`, `arrows`, `automatic`).
+`hold:KEY,S` holds a key on a remote made with Android's `hid`: `sendevent` is refused on both televisions below.
 
 ## A widget as a player's picture
 
@@ -125,7 +127,7 @@ platform view over a `SurfaceView`:
 | --- | --- | --- |
 | **nothing drawn**, at the start and again after the others; its thread drew on, on a virtual display | drawn | drawn |
 
-On the Google TV Streamer (OpenGL ES) and in Waydroid (Vulkan) the first drew too. Whether it is Vulkan on this device or its Android was not tried.
+On the Google TV Streamer (OpenGL ES) and in Waydroid (Vulkan) the first drew too. It is Vulkan on this device: below.
 
 Not tried: a video decoder, the remote's play and channel keys, a second display.
 
@@ -162,3 +164,62 @@ What the system has is read with `dumpsys media_session`.
 | `clear` | no session |
 
 Not tried: a key that the app takes itself; the keys of a real remote, a headset, an assistant; a telephone; Android before 11.
+
+## The newer Flutter, on both televisions
+
+Flutter 3.52.0-1.0.pre-438, 2026-12-29: the Google TV Streamer and the Shield above, one release build for `android-arm,android-arm64`. What
+differed between the two, or from the sections above, was tried with 3.52.0-0.2.pre (c0205700e0) too.
+
+| | Streamer (Android 14, OpenGL ES) | Shield (Android 11, Vulkan) |
+| --- | --- | --- |
+| Start (`am start -W`); memory (PSS) with the picture on | 0.5 to 0.8 s; 178 MB | 0.4 to 1.7 s; 176 MB |
+| A widget as a player's picture, each row of the table above | as there | `initSurfaceAndroidView` and `initExpensiveAndroidView` as there |
+| `initAndroidView` | as there | draws nothing; its surface is destroyed and made again at every resize and return. The same with the older Flutter |
+| Dart or Java errors in the log | none | none |
+
+- **The Shield's blank picture is Impeller over Vulkan.** A profile build with the manifest's `ImpellerBackend` at `opengles` draws; the same build at
+  `vulkan` does not. A release build ignores that flag.
+- **While the app is away, `initAndroidView` logs `BufferQueue has been abandoned`** tens of times a second until the return, on both televisions
+  (and with the older Flutter on the Shield): its thread draws on into a buffer nobody takes. On the Shield the two other ways logged none.
+
+### A remote
+
+Keys by `input keyevent`, held ones by `hold`. The same on both televisions.
+
+| | What happened |
+| --- | --- |
+| OK on a home that hears its keys itself, `Steering.automatic` | the dialog opens with its first button marked, and arrows steer from then |
+| OK held (`hold`, `--longpress`) as the dialog opens | nothing in it is pressed |
+| Channel Up held (`repeats: false`); Channel Down held (repeating) | one channel; one after another until let go |
+| Back and Escape, short and held, on a page in `EscapeLeaves` | one page left, once |
+| a notice replaced by another, a `NoticeView.plain` over a picture | the new one in the old one's place, over the picture |
+| a settings row of one line: pointer; arrows, `automatic` | 48; 56 logical pixels |
+| what has the focus: rail, segmented choice, switch row, tool button, menu entry, field | marked |
+| OK on a field, typing, Back | the keyboard comes at OK, not before; Back closes it and the app stays |
+| the sign-in screen at the Shield's own size (`reach:television`, `signin`): Down, then Right from the password, then OK | the method's tab, the account, the password, the eye button, each marked; OK shows the password |
+
+Twice on the Shield, in long runs, the first injected OK after a start never reached the app, not even `HardwareKeyboard`; it did in eleven tries after.
+
+### caney's parts, and sizes
+
+Phone and tablet as above by `wm size` and `wm density`; wide at 240 dpi (1280 dp: the labelled rail, the right panel beside the page). At the
+screen's own 320 dpi (960 dp) the rail is narrow and the panel a sheet.
+
+| | What happened |
+| --- | --- |
+| Frame, sign-in, dialog, menu, command palette; text at 200 % | as above, on both |
+| A field low on a page, or in a phone's bottom sheet, with the on-screen keyboard | **under it** on the Streamer, whose keyboard reports an inset of no height, so no app is told to make room; the sign-in password is not covered. The Shield's keyboard reports the same |
+| Cut, copy, paste from a field's toolbar | work on the Streamer. Not seen on the Shield, where no injected hold on a field opened a toolbar |
+| `copyText`, `clipboardText`, `AppNotifier`, `personHere`, `saveFile`, `AppWindows`, `WindowFullscreen`, `SystemKeysArea`, `PointerLock` | answered as above, on both |
+| `AppTray`, `LoginStart` | `notHere` |
+| `pickFiles`, left with Back | `PickCancelled`: the Streamer asks first which app takes documents, the Shield shows the system's picker |
+| Back, each row of the table above | as there on the Streamer. On the Shield too, for what opened there: at the phone's size no injected tap opened the sign-in screen's list of methods (cause not found), and no injected hold a held-finger menu, alone or on the page that asks (alone, with the older Flutter neither) |
+
+### The screen kept on, and what plays
+
+Both televisions, the screen timeout at 5 minutes for the run. `KeepAwake` did each row of the Shield table above (awake 7 minutes after a `hold`,
+the screen saver 7 minutes after the `release`, Home, back and Back). `NowPlaying` with a track of silence: the live channel and the film there as
+above; each key of `cmd media_session dispatch` with the app in front, and each of a remote's (`input keyevent`: in front pause, play, next and
+play/pause; behind pause, play and next), came once; `clear` left no session.
+
+Not tried: the keys of a real remote, `openLink` (it would open a browser of the television's owner), a file picked, a video decoder, a second display.
