@@ -65,15 +65,31 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   bool get arrows => widget.arrows;
 
-  /// The states with arrows alone, and how the focus was shown before a key of theirs: null while none lit it.
+  /// The states with arrows alone, those that begin marked (`Steering.arrows`), and how the focus was shown before
+  /// they lit it: null while none lit it.
   static final _shown = <ArrowKeysState>{};
+  static final _always = <ArrowKeysState>{};
   static FocusHighlightStrategy? _before;
 
   /// Flutter's own widgets show the focus only after a key it takes for a keyboard's. On Android one that comes from no device (a
   /// television's remote over HDMI) is not, so where arrows are all there is its keys light the focus here, until a touch.
-  void _showFocus(bool arrows) {
+  /// `Steering.arrows` begins lit, before any key.
+  void _showFocus(bool arrows, {bool always = false}) {
     final had = _shown.isNotEmpty;
+    final hadAlways = _always.isNotEmpty;
     arrows ? _shown.add(this) : _shown.remove(this);
+    always ? _always.add(this) : _always.remove(this);
+    if (!hadAlways && _always.isNotEmpty) {
+      // Each button on the screen hears a strategy change and calls setState, which it may not while this one is being built.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (_always.isNotEmpty && _onTouch != true) {
+            _lightUp();
+            focusKeyed(marks: true);
+          }
+        })
+        ..ensureVisualUpdate();
+    }
     if (had == _shown.isNotEmpty) return;
     final keys = HardwareKeyboard.instance;
     final pointers = GestureBinding.instance.pointerRouter;
@@ -124,11 +140,19 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     if (steers && touch && _shows(manager.primaryFocus)) {
       _onlyMarks = event.physicalKey;
     }
-    if (_before == null) {
-      _before = manager.highlightStrategy;
-      manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
-    }
+    _lightUp();
     return false;
+  }
+
+  static void _lightUp() {
+    _onTouch = false;
+    final manager = FocusManager.instance;
+    if (_before != null ||
+        manager.highlightStrategy == FocusHighlightStrategy.alwaysTraditional) {
+      return;
+    }
+    _before = manager.highlightStrategy;
+    manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   }
 
   /// Whether a first key at [node] may only mark it, where arrows are all there is. Not at a field, which shows the
@@ -156,13 +180,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       node.context!.widget is! ControlFocus;
 
   /// Marks the focus from this key on, as the keys of arrows alone do, before there is a state of arrows to.
-  static void light() {
-    _onTouch = false;
-    if (_before != null) return;
-    final manager = FocusManager.instance;
-    _before = manager.highlightStrategy;
-    manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
-  }
+  static void light() => _lightUp();
 
   /// Undoes [light], unless a state of arrows is there.
   static void unlight() {
@@ -212,14 +230,18 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   static void _putOut() {
     if (_before case final before?) {
       _before = null;
-      FocusManager.instance.highlightStrategy = before;
+      final manager = FocusManager.instance;
+      if (manager.highlightStrategy ==
+          FocusHighlightStrategy.alwaysTraditional) {
+        manager.highlightStrategy = before;
+      }
     }
   }
 
   @override
   void initState() {
     super.initState();
-    if (widget.arrows) _showFocus(true);
+    if (widget.arrows) _showFocus(true, always: !widget.turns);
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance
       ..addListener(_moved)
@@ -229,7 +251,9 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(ArrowKeys oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.arrows != widget.arrows) _showFocus(widget.arrows);
+    if (oldWidget.arrows != widget.arrows || oldWidget.turns != widget.turns) {
+      _showFocus(widget.arrows, always: widget.arrows && !widget.turns);
+    }
     if (!oldWidget.arrows || widget.arrows || !widget.opensField) return;
     if (_resting == null) return;
     // Nothing else would open it: a field that has the focus is typed into where there is more than arrows.
@@ -859,9 +883,9 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   bool _stopsArrows(BuildContext from) {
     var stopped = false;
     from.visitAncestorElements((element) {
-      if (element.widget case Actions(:final actions)
-          when actions.containsKey(DirectionalFocusIntent)) {
-        stopped = true;
+      if (element.widget case Actions(:final actions)) {
+        final action = actions[DirectionalFocusIntent];
+        if (action != null && action is! _Going) stopped = true;
       }
       return !stopped && element != context;
     });

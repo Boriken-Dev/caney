@@ -201,4 +201,41 @@ void main() {
     expect(walk.lost, contains('drops, Arrow Right'), reason: '$walk');
     expect(walk.lost, hasLength(1), reason: '$walk');
   });
+
+  for (final steering in [Steering.arrows, Steering.automatic]) {
+    for (final focused in [true, false]) {
+      testWidgets(
+        'gives the same answer under ${steering.name} (autofocus: $focused)',
+        (tester) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              builder: (context, child) => ShellReachScope(
+                reach: ShellReach(steering: steering),
+                child: child!,
+              ),
+              home: Material(
+                child: Column(
+                  children: [
+                    TextButton(onPressed: () {}, child: const Text('top')),
+                    TextButton(
+                      autofocus: focused,
+                      onPressed: () {},
+                      child: const Text('middle'),
+                    ),
+                    TextButton(onPressed: () {}, child: const Text('bottom')),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final walk = await walkWithArrows(_press(tester));
+          expect(walk.missed, isEmpty, reason: '$walk');
+          expect(walk.traps, isEmpty, reason: '$walk');
+          expect(walk.lost, isEmpty, reason: '$walk');
+          expect(walk.reached, containsAll(['top', 'middle', 'bottom']));
+        },
+      );
+    }
+  }
 }

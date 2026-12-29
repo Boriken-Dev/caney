@@ -639,9 +639,6 @@ void main() {
       await _show(tester, _App(), reach: _remote);
       expect(_controls(), isTrue);
       expect(_focused(tester, 'Play'), isTrue, reason: 'the bottom bar first');
-      // The first arrow on a screen nobody has keyed only marks, as anywhere.
-      await _key(tester, LogicalKeyboardKey.arrowRight);
-      expect(_focused(tester, 'Play'), isTrue);
       expect(
         FocusManager.instance.highlightMode,
         FocusHighlightMode.traditional,
@@ -1133,8 +1130,6 @@ void main() {
         reach: _remote,
       );
       await _open(tester);
-      // The first only marks.
-      await _key(tester, LogicalKeyboardKey.arrowDown);
       await _key(tester, LogicalKeyboardKey.arrowDown);
       await _key(tester, LogicalKeyboardKey.select);
       await _key(tester, LogicalKeyboardKey.guide);

@@ -185,8 +185,6 @@ void main() {
       );
       await tester.pump();
       for (final key in [
-        // The first only marks the button that has the focus.
-        LogicalKeyboardKey.select,
         LogicalKeyboardKey.select,
         LogicalKeyboardKey.arrowDown,
         // A browser tells no such key to a test.
@@ -264,16 +262,19 @@ void main() {
       );
     });
 
-    testWidgets('waits on a touched screen for the first key of a remote, is '
-        'wider, and goes at a touch', (tester) async {
+    testWidgets('begins marked under arrows, is wider, goes at a touch and '
+        'comes back at the next key', (tester) async {
       const far = ShellReach.television();
-      expect(await ring(tester, far, FocusHighlightStrategy.alwaysTouch), null);
+      expect(await ring(tester, far, FocusHighlightStrategy.alwaysTouch), 4);
       Future<double?> after(LogicalKeyboardKey key) async {
         await tester.sendKeyEvent(key);
         await tester.pumpAndSettle();
         return _ringAround(tester, find.byIcon(Icons.tv));
       }
 
+      await tester.tapAt(const Offset(10, 500));
+      await tester.pumpAndSettle();
+      expect(_ringAround(tester, find.byIcon(Icons.tv)), null);
       // The one button: the key moves nothing, and it is the ring that changes.
       expect(await after(LogicalKeyboardKey.arrowDown), 4);
       await tester.tapAt(const Offset(10, 500));
@@ -311,7 +312,6 @@ void main() {
 
       await tester.pumpWidget(button(ringed: false));
       focus.requestFocus();
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       await tester.pumpWidget(button(ringed: true));
       await tester.pumpAndSettle();
@@ -368,8 +368,8 @@ void main() {
   });
 
   testWidgets(
-    'Flutter\'s own widgets show the focus after a key while any scope has '
-    'arrows alone, however the key came, until a touch',
+    'Flutter\'s own widgets show the focus while any scope has arrows alone, '
+    'until a touch, and again after a key',
     (tester) async {
       final manager = FocusManager.instance;
       final before = manager.highlightStrategy;
@@ -389,6 +389,9 @@ void main() {
       await tester.pumpWidget(two(Steering.pointer, null));
       expect(manager.highlightMode, FocusHighlightMode.touch);
       await tester.pumpWidget(two(Steering.arrows, Steering.arrows));
+      expect(manager.highlightMode, FocusHighlightMode.traditional);
+      await tester.tapAt(const Offset(10, 500));
+      await tester.pump();
       expect(manager.highlightMode, FocusHighlightMode.touch);
       // A letter is Flutter's to judge.
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
@@ -449,16 +452,10 @@ void main() {
     ]) {
       await tester.pumpWidget(screen(steering));
       expect(tester.takeException(), isNull, reason: '$steering');
-      if (steering == Steering.arrows) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-        await tester.pump();
-      }
-      expect(tester.takeException(), isNull, reason: '$steering');
       expect(manager.highlightMode, mode, reason: '$steering');
     }
     // One goes as another comes, in one frame.
     await tester.pumpWidget(screen(Steering.arrows));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpWidget(
       KeyedSubtree(key: UniqueKey(), child: screen(Steering.arrows)),
     );
@@ -568,7 +565,7 @@ void main() {
         await tester.pumpWidget(
           settings(far ? const ShellReach.television() : const ShellReach()),
         );
-        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        if (!far) await tester.sendKeyEvent(LogicalKeyboardKey.select);
         await tester.pumpAndSettle();
         for (final text in ['A wide button of a row', 'Below']) {
           await focus(text);
@@ -633,8 +630,6 @@ void main() {
     );
 
     Future<BorderSide> ringOn(WidgetTester tester, String text) async {
-      // A remote's key lights the focus.
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
       Focus.of(tester.element(find.text(text))).requestFocus();
       await tester.pumpAndSettle();
       return (of(tester, text).shape! as OutlinedBorder).side;
@@ -747,11 +742,6 @@ void main() {
           'Flutter buttons press once for held select, enter, numpadEnter and '
           'gameButtonA (${steering.name}, ${direction.name})',
           (tester) async {
-            if (steering == Steering.arrows) keysInUse();
-            addTearDown(
-              () => FocusManager.instance.highlightStrategy =
-                  FocusHighlightStrategy.automatic,
-            );
             var pressed = 0;
             await tester.pumpWidget(
               steered(
@@ -795,11 +785,6 @@ void main() {
     testWidgets(
       'a held OK on a button that opens a dialog presses nothing in it',
       (tester) async {
-        keysInUse();
-        addTearDown(
-          () => FocusManager.instance.highlightStrategy =
-              FocusHighlightStrategy.automatic,
-        );
         var confirmed = 0;
         await tester.pumpWidget(
           steered(
@@ -844,11 +829,6 @@ void main() {
     testWidgets(
       'a release lost with the app lets the next press press once, not repeat',
       (tester) async {
-        keysInUse();
-        addTearDown(
-          () => FocusManager.instance.highlightStrategy =
-              FocusHighlightStrategy.automatic,
-        );
         var pressed = 0;
         await tester.pumpWidget(
           steered(
@@ -891,11 +871,6 @@ void main() {
       'repeats reach a text field\'s Enter, ShortcutSpec(repeats: true), a '
       'widget with keys of its own, and a row\'s menu',
       (tester) async {
-        keysInUse();
-        addTearDown(
-          () => FocusManager.instance.highlightStrategy =
-              FocusHighlightStrategy.automatic,
-        );
         // A text field's Enter is left unconsumed for the text input on repeats too.
         await tester.pumpWidget(
           steered(

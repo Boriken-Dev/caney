@@ -297,16 +297,22 @@ void main() {
       expect(_filled(tester, _names), ['Two']);
     });
 
-    testWidgets('by the first arrow of a remote', (tester) async {
+    testWidgets('by a remote, and after a touch by its first arrow', (
+      tester,
+    ) async {
       await tester.pumpWidget(_app(const _Choice(), reach: _tv));
       _focusOn(tester, 'One');
       await tester.pumpAndSettle();
-      expect(_filled(tester, _names), isEmpty);
-      // It marks where the focus is, and moves nothing.
-      await _key(tester, LogicalKeyboardKey.arrowRight);
       expect(_filled(tester, _names), ['One']);
       await _key(tester, LogicalKeyboardKey.arrowRight);
       expect(_filled(tester, _names), ['Two']);
+      // After a touch the first arrow marks where the focus is, and moves nothing.
+      await _touch(tester);
+      expect(_filled(tester, _names), isEmpty);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_filled(tester, _names), ['Two']);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_filled(tester, _names), ['Three']);
     });
 
     testWidgets('after a mouse chose another, and then a key', (tester) async {
@@ -372,18 +378,18 @@ void main() {
         ),
       ),
     ]) {
-      testWidgets('a $kind button is not ringed before the first key, nor '
-          'after a touch', (tester) async {
+      testWidgets('a $kind button is ringed from the start under arrows, and '
+          'not after a touch', (tester) async {
         final node = FocusNode();
         addTearDown(node.dispose);
         await tester.pumpWidget(_app(Center(child: button(node)), reach: _tv));
         await tester.pumpAndSettle();
         expect(node.hasPrimaryFocus, isTrue);
-        expect(_ringed(tester, 'Go'), isFalse);
-        await _key(tester, LogicalKeyboardKey.arrowDown);
         expect(_ringed(tester, 'Go'), isTrue);
         await _touch(tester);
         expect(_ringed(tester, 'Go'), isFalse);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        expect(_ringed(tester, 'Go'), isTrue);
       });
     }
   });
@@ -495,89 +501,102 @@ void main() {
     });
   });
 
-  group('a remote\'s first key only marks what has the focus', () {
-    Widget two(List<String> pressed) => Column(
-      children: [
-        TextButton(
-          autofocus: true,
-          onPressed: () => pressed.add('one'),
-          child: const Text('one'),
-        ),
-        TextButton(
-          onPressed: () => pressed.add('two'),
-          child: const Text('two'),
-        ),
-      ],
-    );
-
-    for (final key in [
-      LogicalKeyboardKey.select,
-      LogicalKeyboardKey.enter,
-      // A test in a browser cannot send a pad's button.
-      if (!kIsWeb) LogicalKeyboardKey.gameButtonA,
-    ]) {
-      testWidgets('an OK presses nothing, at the start and after a touch: '
-          '${key.debugName}', (tester) async {
-        final pressed = <String>[];
-        await tester.pumpWidget(_app(two(pressed), reach: _tv));
-        await tester.pumpAndSettle();
-        await tester.sendKeyDownEvent(key);
-        await tester.pumpAndSettle();
-        expect(_ringed(tester, 'one'), isTrue);
-        // Held, and let go.
-        await tester.sendKeyRepeatEvent(key);
-        await tester.sendKeyUpEvent(key);
-        await tester.pumpAndSettle();
-        expect(pressed, isEmpty);
-        await _key(tester, key);
-        expect(pressed, ['one']);
-        await _touch(tester);
-        expect(_ringed(tester, 'one'), isFalse);
-        await _key(tester, key);
-        expect(pressed, ['one']);
-        expect(_ringed(tester, 'one'), isTrue);
-        await _key(tester, key);
-        expect(pressed, ['one', 'one']);
-      });
-    }
-
-    testWidgets('the first arrow moves nothing', (tester) async {
-      final pressed = <String>[];
-      await tester.pumpWidget(_app(two(pressed), reach: _tv));
-      await tester.pumpAndSettle();
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      expect(_ringed(tester, 'one'), isTrue);
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      expect(_ringed(tester, 'two'), isTrue);
-    });
-
-    testWidgets('where nothing has the focus the first arrow comes to '
-        'something, and marks it', (tester) async {
-      await tester.pumpWidget(
-        _app(
-          Center(
-            child: TextButton(onPressed: () {}, child: const Text('one')),
+  group(
+    'a remote\'s first key after a touch only marks what has the focus',
+    () {
+      Widget two(List<String> pressed) => Column(
+        children: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => pressed.add('one'),
+            child: const Text('one'),
           ),
-          reach: _tv,
-        ),
+          TextButton(
+            onPressed: () => pressed.add('two'),
+            child: const Text('two'),
+          ),
+        ],
       );
-      await tester.pumpAndSettle();
-      await _key(tester, LogicalKeyboardKey.arrowDown);
-      expect(_ringed(tester, 'one'), isTrue);
-    });
 
-    testWidgets('a keyboard with a pointer acts at once', (tester) async {
-      final pressed = <String>[];
-      await tester.pumpWidget(_app(two(pressed)));
-      await tester.pumpAndSettle();
-      await _key(tester, LogicalKeyboardKey.enter);
-      await _key(tester, LogicalKeyboardKey.space);
-      expect(pressed, ['one', 'one']);
-      await _touch(tester);
-      await _key(tester, LogicalKeyboardKey.tab);
-      expect(_ringed(tester, 'two'), isTrue);
-    });
-  });
+      for (final key in [
+        LogicalKeyboardKey.select,
+        LogicalKeyboardKey.enter,
+        // A test in a browser cannot send a pad's button.
+        if (!kIsWeb) LogicalKeyboardKey.gameButtonA,
+      ]) {
+        testWidgets(
+          'an OK acts at the start, and presses nothing after a touch: '
+          '${key.debugName}',
+          (tester) async {
+            final pressed = <String>[];
+            await tester.pumpWidget(_app(two(pressed), reach: _tv));
+            await tester.pumpAndSettle();
+            expect(_ringed(tester, 'one'), isTrue);
+            await _key(tester, key);
+            expect(pressed, ['one']);
+            await _touch(tester);
+            expect(_ringed(tester, 'one'), isFalse);
+            await tester.sendKeyDownEvent(key);
+            await tester.pumpAndSettle();
+            expect(_ringed(tester, 'one'), isTrue);
+            // Held, and let go.
+            await tester.sendKeyRepeatEvent(key);
+            await tester.sendKeyUpEvent(key);
+            await tester.pumpAndSettle();
+            expect(pressed, ['one']);
+            await _key(tester, key);
+            expect(pressed, ['one', 'one']);
+          },
+        );
+      }
+
+      testWidgets(
+        'the first arrow moves at the start, and moves nothing after a '
+        'touch',
+        (tester) async {
+          final pressed = <String>[];
+          await tester.pumpWidget(_app(two(pressed), reach: _tv));
+          await tester.pumpAndSettle();
+          expect(_ringed(tester, 'one'), isTrue);
+          await _key(tester, LogicalKeyboardKey.arrowDown);
+          expect(_ringed(tester, 'two'), isTrue);
+          await _touch(tester);
+          expect(_ringed(tester, 'two'), isFalse);
+          await _key(tester, LogicalKeyboardKey.arrowUp);
+          expect(_ringed(tester, 'two'), isTrue);
+          await _key(tester, LogicalKeyboardKey.arrowUp);
+          expect(_ringed(tester, 'one'), isTrue);
+        },
+      );
+
+      testWidgets('where nothing has the focus the first arrow comes to '
+          'something, and marks it', (tester) async {
+        await tester.pumpWidget(
+          _app(
+            Center(
+              child: TextButton(onPressed: () {}, child: const Text('one')),
+            ),
+            reach: _tv,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        expect(_ringed(tester, 'one'), isTrue);
+      });
+
+      testWidgets('a keyboard with a pointer acts at once', (tester) async {
+        final pressed = <String>[];
+        await tester.pumpWidget(_app(two(pressed)));
+        await tester.pumpAndSettle();
+        await _key(tester, LogicalKeyboardKey.enter);
+        await _key(tester, LogicalKeyboardKey.space);
+        expect(pressed, ['one', 'one']);
+        await _touch(tester);
+        await _key(tester, LogicalKeyboardKey.tab);
+        expect(_ringed(tester, 'two'), isTrue);
+      });
+    },
+  );
 
   group('the pointer marks nothing', () {
     Widget menu() => Center(
@@ -771,19 +790,17 @@ void main() {
       expect(pressed, ['one']);
     });
 
-    testWidgets('a modifier does not, before the first key or after a touch', (
-      tester,
-    ) async {
+    testWidgets('a modifier does not end it after a touch', (tester) async {
       final pressed = <String>[];
       await tester.pumpWidget(_app(one(pressed), reach: _tv));
       await tester.pumpAndSettle();
       for (var i = 0; i < 2; i++) {
+        await _touch(tester);
         await _key(tester, LogicalKeyboardKey.shiftLeft);
         expect(_ringed(tester, 'one'), isFalse);
         await _key(tester, LogicalKeyboardKey.select);
         expect(pressed, isEmpty);
         expect(_ringed(tester, 'one'), isTrue);
-        await _touch(tester);
       }
     });
 
@@ -857,8 +874,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // The first key only marks. A mouse that is there would have Flutter start as for keys.
-      await _key(tester, LogicalKeyboardKey.select);
       final mouse = await _mouse(tester);
       await mouse.moveTo(const Offset(700, 500));
       await tester.pumpAndSettle();
@@ -869,8 +884,9 @@ void main() {
       expect(pressed, ['two']);
     });
 
-    testWidgets('an app that says touch itself after the first key is not '
-        'locked out', (tester) async {
+    testWidgets('an app that says touch itself is not locked out', (
+      tester,
+    ) async {
       final manager = FocusManager.instance;
       addTearDown(
         () => manager.highlightStrategy = FocusHighlightStrategy.automatic,
@@ -878,7 +894,6 @@ void main() {
       final pressed = <String>[];
       await tester.pumpWidget(_app(one(pressed), reach: _tv));
       await tester.pumpAndSettle();
-      await _key(tester, LogicalKeyboardKey.select);
       manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
       await tester.pumpAndSettle();
       for (var i = 0; i < 6; i++) {
@@ -888,7 +903,7 @@ void main() {
     });
   });
 
-  group("caney's own with keys only mark first, as a button does", () {
+  group("caney's own with keys only mark first after a touch, as a button does", () {
     for (final own in _own) {
       testWidgets(own.name, (tester) async {
         final acted = <String>[];
@@ -908,18 +923,16 @@ void main() {
         );
         String done() => own.done(tester, acted);
         var before = done();
-        expect(marked(), isFalse);
-
-        // On a screen still in touch mode.
-        await _key(tester, own.ok);
-        expect(done(), before);
         expect(marked(), isTrue);
+
+        // Marked from the start: the first OK acts.
         await _key(tester, own.ok);
         expect(done(), isNot(before));
 
         // An arrow after a touch, which moves nothing either.
         before = done();
         await _touch(tester);
+        expect(marked(), isFalse);
         await _key(tester, LogicalKeyboardKey.arrowDown);
         expect(done(), before);
         expect(FocusManager.instance.primaryFocus, node);
@@ -957,8 +970,6 @@ void main() {
         _focusOn(tester, 'Ctrl+K');
         await tester.pumpAndSettle();
         final waits = find.text('Press the keys');
-        await _key(tester, LogicalKeyboardKey.select);
-        expect(waits, findsNothing);
         expect(_ringed(tester, 'Ctrl+K'), isTrue);
         await _key(tester, LogicalKeyboardKey.select);
         expect(waits, findsOneWidget);
@@ -1163,5 +1174,169 @@ void main() {
     expect(menu.color, look.raised);
     final edge = (menu.shape! as OutlinedBorder).side;
     expect((edge.style, edge.color), (BorderStyle.solid, look.border));
+  });
+
+  group('Steering.arrows begins marked', () {
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'focus is marked before any key, first OK presses and first arrow '
+        'moves, and after a touch the next key only marks (${direction.name})',
+        (tester) async {
+          final manager = FocusManager.instance;
+          final before = manager.highlightStrategy;
+          addTearDown(() => manager.highlightStrategy = before);
+          manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+          final pressed = <String>[];
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: _theme(),
+              builder: (context, child) => Directionality(
+                textDirection: direction,
+                child: ShellReachScope(reach: _tv, child: child!),
+              ),
+              home: Material(
+                child: Column(
+                  children: [
+                    TextButton(
+                      autofocus: true,
+                      onPressed: () => pressed.add('one'),
+                      child: const Text('one'),
+                    ),
+                    TextButton(
+                      onPressed: () => pressed.add('two'),
+                      child: const Text('two'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(manager.highlightMode, FocusHighlightMode.traditional);
+          expect(_ringed(tester, 'one'), isTrue);
+          // First OK presses immediately.
+          await _key(tester, LogicalKeyboardKey.select);
+          expect(pressed, ['one']);
+          // First arrow moves immediately.
+          await _key(tester, LogicalKeyboardKey.arrowDown);
+          expect(_ringed(tester, 'two'), isTrue);
+          // After a touch the mark goes and the next key only marks.
+          await _touch(tester);
+          expect(_ringed(tester, 'two'), isFalse);
+          await _key(tester, LogicalKeyboardKey.select);
+          expect(pressed, ['one']);
+          expect(_ringed(tester, 'two'), isTrue);
+          await _key(tester, LogicalKeyboardKey.select);
+          expect(pressed, ['one', 'two']);
+        },
+      );
+    }
+
+    testWidgets(
+      'a scope changing from automatic to arrows and back while shown marks '
+      'and unmarks',
+      (tester) async {
+        final manager = FocusManager.instance;
+        final before = manager.highlightStrategy;
+        addTearDown(() => manager.highlightStrategy = before);
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+        final pressed = <String>[];
+        Widget screen(Steering steering) => _app(
+          Center(
+            child: TextButton(
+              autofocus: true,
+              onPressed: () => pressed.add('one'),
+              child: const Text('one'),
+            ),
+          ),
+          reach: ShellReach(steering: steering),
+        );
+        await tester.pumpWidget(screen(Steering.automatic));
+        await tester.pumpAndSettle();
+        expect(manager.highlightMode, FocusHighlightMode.touch);
+        expect(_ringed(tester, 'one'), isFalse);
+
+        // Changing to arrows marks immediately and first OK presses.
+        await tester.pumpWidget(screen(Steering.arrows));
+        await tester.pumpAndSettle();
+        expect(manager.highlightMode, FocusHighlightMode.traditional);
+        expect(_ringed(tester, 'one'), isTrue);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(pressed, ['one']);
+
+        // Changing back to automatic unmarks and first OK only marks.
+        await tester.pumpWidget(screen(Steering.automatic));
+        await tester.pumpAndSettle();
+        expect(manager.highlightMode, FocusHighlightMode.touch);
+        expect(_ringed(tester, 'one'), isFalse);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(pressed, ['one']);
+        expect(manager.highlightMode, FocusHighlightMode.traditional);
+
+        // Turned automatic -> arrows stays lit, and back to automatic unmarks.
+        await tester.pumpWidget(screen(Steering.arrows));
+        await tester.pumpAndSettle();
+        expect(manager.highlightMode, FocusHighlightMode.traditional);
+        await tester.pumpWidget(screen(Steering.automatic));
+        await tester.pumpAndSettle();
+        expect(manager.highlightMode, FocusHighlightMode.touch);
+      },
+    );
+
+    testWidgets(
+      'preserves highlightStrategy set by the app before or while shown',
+      (tester) async {
+        final manager = FocusManager.instance;
+        final before = manager.highlightStrategy;
+        addTearDown(() => manager.highlightStrategy = before);
+
+        // Set to alwaysTraditional before mounting: kept when last scope goes.
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        await tester.pumpWidget(
+          _app(
+            Center(
+              child: TextButton(
+                autofocus: true,
+                onPressed: () {},
+                child: const Text('one'),
+              ),
+            ),
+            reach: _tv,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        expect(
+          manager.highlightStrategy,
+          FocusHighlightStrategy.alwaysTraditional,
+        );
+
+        // Set to alwaysTouch while shown: kept when last scope goes.
+        manager.highlightStrategy = FocusHighlightStrategy.automatic;
+        await tester.pumpWidget(
+          _app(
+            Center(
+              child: TextButton(
+                autofocus: true,
+                onPressed: () {},
+                child: const Text('one'),
+              ),
+            ),
+            reach: _tv,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          manager.highlightStrategy,
+          FocusHighlightStrategy.alwaysTraditional,
+        );
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        expect(manager.highlightStrategy, FocusHighlightStrategy.alwaysTouch);
+      },
+    );
   });
 }
