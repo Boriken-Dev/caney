@@ -15,7 +15,7 @@ final class PlayerLink {
   /// Transfer speed in bits per second over the union of active transfer stretches.
   final double bitsPerSecond;
 
-  /// The `lastByte` of the newest piece that counted.
+  /// The `lastByte` of the newest piece in [bitsPerSecond]: the age of the speed, which a later [lag] does not renew.
   final DateTime measured;
 
   @override
@@ -34,11 +34,13 @@ final class PlayerLink {
 }
 
 final class _SpeedPiece {
-  const _SpeedPiece(this.firstUs, this.lastUs, this.bytes);
+  const _SpeedPiece(this.firstUs, this.last, this.bytes);
 
   final int firstUs;
-  final int lastUs;
+  final DateTime last;
   final int bytes;
+
+  int get lastUs => last.microsecondsSinceEpoch;
 }
 
 final class _LagPiece {
@@ -65,13 +67,13 @@ final class LinkMeasure {
   static const int _window = 8;
 
   /// Minimum transfer stretch (`lastByte - firstByte`) for a piece to count toward speed. Shorter stretches are
-  /// dominated by cache hits, single-packet bursts, and browser event-loop jitter (1-4 ms).
+  /// dominated by cache hits, single-packet bursts, and browser event-loop jitter (1-4 ms). A piece that is here in less
+  /// than this from the asking counts for nothing: it may never have come over the link.
   static const int _minStretchUs = 20000;
 
   final PlayerLink? _begin;
   final List<_SpeedPiece> _speedPieces = [];
   final List<_LagPiece> _lagPieces = [];
-  DateTime? _newest;
 
   /// Records one finished piece. Nonsense (non-positive bytes or backwards timestamps) is ignored.
   ///
@@ -90,21 +92,11 @@ final class LinkMeasure {
     final lastUs = lastByte.microsecondsSinceEpoch;
     if (firstUs < askedUs || lastUs < firstUs) return;
 
-    var counted = false;
+    if (lastUs - askedUs < _minStretchUs) return;
     if (lastUs - firstUs >= _minStretchUs) {
-      if (_insertSpeed(_SpeedPiece(firstUs, lastUs, bytes))) {
-        counted = true;
-      }
+      _insertSpeed(_SpeedPiece(firstUs, lastByte, bytes));
     }
-    if (!serverWaited) {
-      if (_insertLag(_LagPiece(lastUs, firstUs - askedUs))) {
-        counted = true;
-      }
-    }
-    if (counted &&
-        (_newest == null || lastUs > _newest!.microsecondsSinceEpoch)) {
-      _newest = lastByte;
-    }
+    if (!serverWaited) _insertLag(_LagPiece(lastUs, firstUs - askedUs));
   }
 
   /// The current measurement, or null until speed is known.
@@ -115,14 +107,14 @@ final class LinkMeasure {
     return PlayerLink(
       lag: _lag(),
       bitsPerSecond: speed,
-      measured: _newest ?? begin!.measured,
+      measured: _speedPieces.isEmpty ? begin!.measured : _speedPieces.last.last,
     );
   }
 
-  bool _insertSpeed(_SpeedPiece entry) {
+  void _insertSpeed(_SpeedPiece entry) {
     if (_speedPieces.length == _window &&
         entry.lastUs < _speedPieces.first.lastUs) {
-      return false;
+      return;
     }
     var index = _speedPieces.length;
     while (index > 0 && _speedPieces[index - 1].lastUs > entry.lastUs) {
@@ -130,13 +122,12 @@ final class LinkMeasure {
     }
     _speedPieces.insert(index, entry);
     if (_speedPieces.length > _window) _speedPieces.removeAt(0);
-    return true;
   }
 
-  bool _insertLag(_LagPiece entry) {
+  void _insertLag(_LagPiece entry) {
     if (_lagPieces.length == _window &&
         entry.lastUs < _lagPieces.first.lastUs) {
-      return false;
+      return;
     }
     var index = _lagPieces.length;
     while (index > 0 && _lagPieces[index - 1].lastUs > entry.lastUs) {
@@ -144,7 +135,6 @@ final class LinkMeasure {
     }
     _lagPieces.insert(index, entry);
     if (_lagPieces.length > _window) _lagPieces.removeAt(0);
-    return true;
   }
 
   double? _speed() {

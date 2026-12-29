@@ -264,7 +264,7 @@ final class DashSource extends Source {
     if (from == null) return;
 
     // Prefer ResourceTiming when exposed (same-origin or Timing-Allow-Origin): it has exact responseStart even for
-    // single-chunk responses and excludes cached entries (transferSize == 0).
+    // single-chunk responses. A cached entry (transferSize == 0) falls to the dates, whose few ms LinkMeasure leaves out.
     final rtAny = request['resourceTimingValues'];
     if (rtAny != null && rtAny.isA<JSObject>()) {
       final rt = rtAny as JSObject;

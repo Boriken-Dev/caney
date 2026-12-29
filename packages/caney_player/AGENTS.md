@@ -184,7 +184,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished whole media pieces from hls.js and
   dash.js: no parts of a list in parts, no fragment a list does not name as whole yet, no DASH segment asked for before its end (a
   low-latency manifest), and no lists, manifests, init segments or subtitles. Pieces from the browser's cache are left out by
-  `LinkMeasure`'s stretch bound. Each piece is recorded under the origin it really came from (after any redirect): where a list or
+  `LinkMeasure`'s bound of 20 ms. Each piece is recorded under the origin it really came from (after any redirect): where a list or
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
   came from it too.
 - **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.

@@ -206,6 +206,46 @@ void main() {
       expect(exact.link!.bitsPerSecond, closeTo(2e6, 1e-6));
     });
 
+    test('pieces here in under 20 ms, as from a cache, count for no lag', () {
+      final measure = LinkMeasure()
+        ..piece(
+          asked: _at(0),
+          firstByte: _at(80),
+          lastByte: _at(480),
+          bytes: 200000,
+        );
+      for (var i = 0; i < 5; i++) {
+        final t = 1000 + i * 100;
+        measure.piece(
+          asked: _at(t),
+          firstByte: _at(t + 1),
+          lastByte: _at(t + 4),
+          bytes: 200000,
+        );
+      }
+      expect(measure.link!.lag, const Duration(milliseconds: 80));
+    });
+
+    test('measured is the time of the speed, not of a later lag', () {
+      final measure = LinkMeasure()
+        ..piece(
+          asked: _at(0),
+          firstByte: _at(80),
+          lastByte: _at(480),
+          bytes: 200000,
+        )
+        // The link has become too fast to time: only its lag is new.
+        ..piece(
+          asked: _at(9000),
+          firstByte: _at(9060),
+          lastByte: _at(9070),
+          bytes: 200000,
+        );
+      expect(measure.link!.lag, const Duration(milliseconds: 70));
+      expect(measure.link!.bitsPerSecond, closeTo(4e6, 1e-6));
+      expect(measure.link!.measured, _at(480));
+    });
+
     test('serverWaited pieces count for speed but not lag', () {
       final measure = LinkMeasure();
       // Server waited 2 seconds to encode, then sent 250,000 bytes in 500 ms -> 4 Mbps.
