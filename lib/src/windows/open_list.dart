@@ -1,5 +1,7 @@
 part of 'window_places.dart';
 
+// The open list: what a store is told of the windows open, and what is offered of those of the last run.
+
 /// A window that was open as the app last ran: see [WindowPlaces.lastOpen].
 final class LastWindow {
   LastWindow._(this.kind, this.title, this.args, this.placement, this._place);
@@ -22,30 +24,70 @@ final class LastWindow {
   String toString() => 'LastWindow($kind, ${placement.name})';
 }
 
-/// An open window, as it is written for the next time.
+// Where a window of the open list is; one that is gone is in it no more. An offered one is in [WindowPlaces.lastOpen]; one being
+// made was taken from there and has no window yet.
+enum _Stand { offered, making, open }
+
+/// One window of the open list, as it is written for the next time.
 final class OpenNote {
-  OpenNote._(
-    this._keeper,
-    this.kind,
-    this.args,
-    this._tab,
-    this._title,
-    this._place,
-    this._again,
-  );
+  OpenNote._(this._keeper);
+
+  OpenNote._offered(this._keeper, LastWindow last) {
+    _offer(last);
+  }
 
   final PlaceKeeper _keeper;
-  final String kind;
-  final Map<String, String> args;
-  final bool _tab;
-  String _title;
+  late String kind;
+  late Map<String, String> args;
+  late bool _tab;
+  late String _title;
   _Kept? _place;
+  _Stand _stand = _Stand.open;
 
-  // The window of last time it opens again.
-  final LastWindow? _again;
+  // What the app was told of it, until it has its window: what is offered again where it does not get one.
+  LastWindow? _last;
+
+  // A close a browser may have made itself as the page goes.
+  Timer? _forgetting;
 
   WindowPlacement get _placement =>
       _tab ? WindowPlacement.tab : WindowPlacement.window;
+
+  // Offered as [last] says, whatever it was.
+  void _offer(LastWindow last) {
+    kind = last.kind;
+    args = last.args;
+    _tab = last.placement == WindowPlacement.tab;
+    _title = last.title;
+    _place = last._place;
+    _stand = _Stand.offered;
+    _last = last;
+  }
+
+  // Offered again as it is now: its owner went, and it with it.
+  void _offerAsItIs() {
+    if (_stand == _Stand.offered) return;
+    // One being made is as it was offered.
+    _offer(
+      _stand == _Stand.making
+          ? _last!
+          : LastWindow._(
+              kind,
+              _title,
+              Map.unmodifiable(args),
+              _placement,
+              _place,
+            ),
+    );
+  }
+
+  Map<String, Object?> get _json => {
+    'kind': kind,
+    'title': _title,
+    'args': args,
+    if (_tab) 'tab': true,
+    if (_place case final place?) ..._placed(place),
+  };
 
   void titled(String title) {
     if (title == _title) return;
@@ -54,7 +96,7 @@ final class OpenNote {
   }
 
   // Written by whoever looked.
-  void _placed(_Kept place) {
+  void _keep(_Kept place) {
     if (place == _place) return;
     _place = place;
     _keeper._dirty = true;
@@ -64,35 +106,50 @@ final class OpenNote {
   /// what closed it: one that is gone by then has it still.
   void forget({bool later = false}) {
     if (later) {
-      Timer(placesQuiet, forget);
-    } else if (_keeper._notes.remove(this)) {
-      _keeper._writeNow();
+      _forgetting ??= Timer(placesQuiet, forget);
+      return;
     }
+    _forgetting?.cancel();
+    _forgetting = null;
+    if (!_keeper._list.contains(this)) return;
+    // One of last time that never had its window is offered still.
+    if (_last case final last?) {
+      _offer(last);
+    } else {
+      _keeper._list.remove(this);
+    }
+    _keeper._writeNow();
   }
 }
 
-// The newest [mostOpen] of them, however many a store holds.
+// The newest [mostOpen] a store holds, read from its end so that no more are made however many there are.
 List<LastWindow> _decodeOpen(Map<Object?, Object?>? json) {
-  final open = _entries(json);
-  return open.sublist(math.max(0, open.length - mostOpen));
+  final open = json?['open'];
+  if (open is! List) return const [];
+  final newest = <LastWindow>[];
+  for (var at = open.length - 1; at >= 0 && newest.length < mostOpen; at--) {
+    if (_lastWindow(open[at]) case final window?) newest.add(window);
+  }
+  return newest.reversed.toList();
 }
 
-List<LastWindow> _entries(Map<Object?, Object?>? json) => [
-  if (json?['open'] case final List<Object?> open)
-    for (final it in open)
-      if (it case {'kind': final String kind})
-        if (_args(it['args']) case final args?)
-          LastWindow._(
-            kind,
-            switch (it['title']) {
-              final String title => title,
-              _ => '',
-            },
-            args,
-            it['tab'] == true ? WindowPlacement.tab : WindowPlacement.window,
-            _place(it),
-          ),
-];
+LastWindow? _lastWindow(Object? json) {
+  if (json case {'kind': final String kind}) {
+    if (_args(json['args']) case final args?) {
+      return LastWindow._(
+        kind,
+        switch (json['title']) {
+          final String title => title,
+          _ => '',
+        },
+        args,
+        json['tab'] == true ? WindowPlacement.tab : WindowPlacement.window,
+        _place(json),
+      );
+    }
+  }
+  return null;
+}
 
 // None for no arguments; null for what are none.
 Map<String, String>? _args(Object? json) {

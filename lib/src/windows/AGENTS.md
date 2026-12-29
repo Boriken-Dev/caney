@@ -156,6 +156,12 @@ void main() => WindowsHost.run(
 
 - A place is written half a second after the last change, and at the end what is not written yet, which the app waits for. **`exitApplication(AppExitType.required)`, and on Windows a person's closing of the stock
   runner's window with another open, wait for nothing**: a change of the last half second is lost there. `quitApp` and a main window made in Dart keep it.
+- Once the host or the `AppWindows` that had them is disposed, what is not written is written, once more if that fails, and nothing after: a `WindowPlaces`
+  made later over the same store is not written over.
+- Another `places` given to a mounted `WindowsHost.wrap` takes over at once. The ones before write nothing more, not even what waited to be written. The new
+  ones keep what is opened from then on, and the windows open by then, which stay where and as they are; their kind changes only as they are changed. One
+  maximised then that the old ones did not write as open goes back, in the new ones, to its maximised size. With no `places` nothing is kept from then on.
+  Give each build the same `WindowPlaces`: a new one reads its store again.
 - Nothing is remembered without a `WindowPlaces`, and it writes to its store alone. Give it a store of its own, not `ShellLayout`'s: each keeps one text.
   `LayoutStore`, `SyncLayoutStore`, `MemoryLayoutStore` and `fileLayoutStore` are in `windows.dart` too.
 - The main window made in Dart has a place of its own, and opened windows have one for each `WindowRequest.kind`: windows to be told apart (one a computer, say) need kinds of their own.
@@ -224,9 +230,11 @@ places.openAgain(windows, (last) => switch (last.kind) {
   as it was until the window is changed; a `WindowRequest.place` of the answer wins over the place. It takes no `placement` from the last window: give
   `last.placement` to the request for a tab to be a tab again.
 - A window stays in `lastOpen`, in this run and the next, until `openAgain` opens it, its function answers null, `forgetLastOpen` is called,
-  or the app itself opens one of the same kind and `args`. The newest 32 are kept.
+  or the app itself opens one of the same kind and `args`, while the store is still being read too and closed again or not. The newest 32 are kept.
+- Those open as their host goes, or being opened again then, are in `lastOpen` for the next host of the same `WindowPlaces`.
 - A browser opens a window only for a click, and as a rule one window a click: show `lastOpen` with a button and call `openAgain` from it.
-  What it returns was refused (`lastRefusal` `blocked`), stays in `lastOpen`, and opens at the next click. A browser is not told a window's
+  What it returns was refused (`lastRefusal` `blocked`), stays in `lastOpen`, and opens at the next click. `lastRefusal` is that of the last one
+  `openAgain` tried: null where that one opened, whatever was refused before. A browser is not told a window's
   place. A pop-up closed just as the person leaves the page, or within half a second before, may be offered again.
 - On Windows and macOS an app is not told that a window was moved: one the person moved and nothing else is, after a kill, where it was at its last change of size or focus.
 

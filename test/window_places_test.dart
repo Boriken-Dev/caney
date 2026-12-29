@@ -707,6 +707,28 @@ void main() {
       kept.end();
     });
 
+    testWidgets('makes no more kinds of a long text than are kept', (
+      tester,
+    ) async {
+      final store = _Store();
+      store.kept = jsonEncode({
+        'windows': {
+          for (var i = 0; i < 1024; i++)
+            'k$i': {
+              'size': [400, 300],
+            },
+        },
+        // Forgotten, so the text is written again.
+        'open': [
+          {'kind': 'k0'},
+        ],
+      });
+      PlaceKeeper(store, system: _Desktop([_left]));
+      await tester.pump();
+      final kinds = (store.json['windows']! as Map).keys.toList();
+      expect(kinds, [for (var i = 960; i < 1024; i++) 'k$i']);
+    });
+
     testWidgets('holds the kinds used last', (tester) async {
       final store = _Store();
       final keeper = PlaceKeeper(store, system: desktop, largest: () => null);

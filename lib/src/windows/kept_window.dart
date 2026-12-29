@@ -101,6 +101,12 @@ final class KeptWindow {
     }
   }
 
+  // One open already, taken over from other places: it stays where and as it is, and its kind's record until it is changed.
+  void _adopt() {
+    _stands = true;
+    _againMaximized = !_window.isGone && _window.isMaximized;
+  }
+
   void _maximize() {
     // Not to be any more where the app has moved it meanwhile.
     if (_ended || _window.isGone || !_owed) return;
@@ -162,7 +168,7 @@ final class KeptWindow {
     if (note == null) return;
     final frame = _system?.frameOf(_window.view);
     final before = note._place;
-    note._placed(
+    note._keep(
       _window.isMaximized || _owed
           ? (
               size: before?.size ?? _firstSize,
@@ -175,6 +181,8 @@ final class KeptWindow {
 
   /// The app moved the window itself: kept as a change the window told of is, and it is not to be maximised any more.
   void moved() {
+    // The move drew a frame in which the window closed.
+    if (_ended) return;
     _sent = true;
     _owed = false;
     _maximizing?.cancel();
@@ -253,5 +261,16 @@ final class KeptWindow {
     _showing?.cancel();
     _window.removeListener(_changed);
     _keeper._removed(this);
+  }
+
+  /// Followed no more, and nothing of it kept: other places have it now.
+  void drop() {
+    if (_ended) return;
+    _ended = true;
+    _timer?.cancel();
+    _maximizing?.cancel();
+    _showing?.cancel();
+    _window.removeListener(_changed);
+    _keeper._open.remove(this);
   }
 }

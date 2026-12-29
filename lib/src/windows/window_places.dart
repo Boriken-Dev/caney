@@ -52,14 +52,13 @@ final class WindowPlaces {
   /// The windows open as the app last ran that have not been opened again, oldest first. One the person or the app closed is
   /// not among them; those that went with the app are, an app's that was killed too. Empty without `rememberOpen`, and until
   /// a store that is not a `SyncLayoutStore` has been read.
-  List<LastWindow> get lastOpen => List.unmodifiable(
-    _keeper._last.where((it) => !_keeper._taken.contains(it)),
-  );
+  List<LastWindow> get lastOpen => _keeper._offered;
 
   /// Opens the windows of [lastOpen] in [windows], each as [request] says, at the size and place it was left in, maximised if
   /// it was. A window [request] answers null for is dropped. Returns those that could not be opened, which stay in
-  /// [lastOpen]; `windows.lastRefusal` says why the last of them did not. In a browser call it from a click, with nothing
-  /// awaited before it: a browser that lets one window open for a click gives the others back.
+  /// [lastOpen]; `windows.lastRefusal` is that of the last one tried, so null where that one opened, whatever was refused
+  /// before. In a browser call it from a click, with nothing awaited before it: a browser that lets one window open for a
+  /// click gives the others back.
   List<LastWindow> openAgain(
     AppWindows windows,
     WindowRequest? Function(LastWindow window) request,
@@ -136,16 +135,23 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   // By kind, the one used last at the end; null is the main window.
   final _kept = <String?, _Kept>{};
+
+  // The windows whose places are followed now.
   final _open = <KeptWindow>[];
 
-  // The windows of last time not opened again yet, those open now, and the one being opened again. A taken one is being made:
-  // it is offered no more, and stays written as it was until its window is there.
-  final _last = <LastWindow>[];
-  final _taken = <LastWindow>{};
-  final _notes = <OpenNote>[];
+  // The open list, oldest first.
+  final _list = <OpenNote>[];
+
+  // Opened while the store was still being read: none of them is one to offer, closed since or not.
+  final _early = <(String, Map<String, String>)>[];
+
+  // The one of last time being opened, until whoever makes its window takes it.
   LastWindow? _again;
   Timer? _noting;
-  bool _read = false, _dirty = false, _watching = false;
+
+  // Whose windows are kept here. [_done]: the last one went, and nothing more is written.
+  int _owners = 0;
+  bool _read = false, _dirty = false, _watching = false, _done = false;
   Future<void>? _loading, _writing;
 
   Future<void> load() => _read
@@ -168,16 +174,71 @@ final class PlaceKeeper with WidgetsBindingObserver {
       ..clear()
       ..addAll(_decode(json))
       ..addAll(newer);
+    _trim();
+    _read = true;
     if (_rememberOpen) {
-      _last.insertAll(0, _decodeOpen(json));
-      // One opened while the store was still being read is not one to offer.
-      for (final note in _notes) {
-        _offerNoMore(note.kind, note.args);
+      _list.insertAll(0, [
+        for (final last in _decodeOpen(json)) OpenNote._offered(this, last),
+      ]);
+      for (final (kind, args) in _early) {
+        _offerNoMore(kind, args);
       }
     }
-    _read = true;
+    _early.clear();
     // Not remembered any more: what was is not left in the store. Later, for a store read before the app has started.
     if (!_rememberOpen && json?['open'] != null) scheduleMicrotask(_writeNow);
+  }
+
+  /// The windows of one owner are kept here from now.
+  void join() {
+    _owners++;
+    _done = false;
+    // What a write before there were windows left is written at the app's end.
+    if (_dirty || _writing != null) _watch();
+  }
+
+  /// An owner went, and its windows with it. After the last, those open are offered again, what is not written is written, once
+  /// more if that fails, and nothing after: a newer keeper may write the same store.
+  void leave() {
+    if (--_owners > 0) return;
+    for (final note in [..._list]) {
+      if (note._forgetting != null) note.forget();
+    }
+    _offerAll();
+    _noting?.cancel();
+    _noting = null;
+    if (!_dirty && _writing == null) return _stop();
+    _watch();
+    unawaited(
+      _flush().whenComplete(() {
+        if (_owners <= 0) _stop();
+      }),
+    );
+  }
+
+  /// Other places keep an owner's windows from now: after the last owner nothing more is written, not even what waits to be.
+  void replaced() {
+    if (--_owners > 0) return;
+    for (final note in _list) {
+      note._forgetting?.cancel();
+      note._forgetting = null;
+    }
+    _offerAll();
+    _stop();
+  }
+
+  void _offerAll() {
+    for (final note in _list) {
+      note._offerAsItIs();
+    }
+  }
+
+  void _stop() {
+    _done = true;
+    _dirty = false;
+    _noting?.cancel();
+    _noting = null;
+    _unwatch();
   }
 
   /// The size a window of [kind] is made in: that of [again], else the one kept, no larger than the largest display.
@@ -196,12 +257,14 @@ final class PlaceKeeper with WidgetsBindingObserver {
   }
 
   /// Puts [window], just made in the size of [sizeFor], at [asked] or else where it was, and keeps where it goes, in [note] too.
+  /// With [adopt] the window is one open already, which stays where and as it is.
   KeptWindow add(
     String? kind,
     PlacedWindow window, {
     Spot? asked,
     LastWindow? again,
     OpenNote? note,
+    bool adopt = false,
   }) {
     _watch();
     final kept = _kept[kind];
@@ -217,7 +280,9 @@ final class PlaceKeeper with WidgetsBindingObserver {
     );
     _open.add(added);
     final last = again?._place;
-    if (kept != null || asked != null || last != null) {
+    if (adopt) {
+      added._adopt();
+    } else if (kept != null || asked != null || last != null) {
       added._restore(kept, asked, last);
     }
     added._begin();
@@ -231,6 +296,18 @@ final class PlaceKeeper with WidgetsBindingObserver {
     appLife.placesKept.add(settle);
   }
 
+  void _unwatch() {
+    if (!_watching) return;
+    _watching = false;
+    WidgetsBinding.instance.removeObserver(this);
+    appLife.placesKept.remove(settle);
+  }
+
+  // The app's end has nothing to wait for here: no window to look at, and nothing that waits to be written.
+  void _rest() {
+    if (_open.isEmpty && !_dirty && _writing == null) _unwatch();
+  }
+
   /// The window that [_openAgain] is opening, for the one who makes it; once.
   LastWindow? takeAgain() {
     final again = _again;
@@ -238,47 +315,64 @@ final class PlaceKeeper with WidgetsBindingObserver {
     return again;
   }
 
-  /// Keeps that a window of [request] is open, until [OpenNote.forget]; null where the open windows are not remembered.
+  /// Keeps that a window of [request] is open, until [OpenNote.forget]; null where the open windows are not remembered. [again]
+  /// is the one of last time it opens again, and [before] the note of one that is open already, taken over from other places.
   OpenNote? note(
     WindowRequest request,
     String title, {
     required bool tab,
     LastWindow? again,
+    OpenNote? before,
   }) {
     if (!_rememberOpen) return null;
-    if (again == null) _offerNoMore(request.kind, request.args);
+    if (again == null) {
+      if (!_read) _early.add((request.kind, {...request.args}));
+      _offerNoMore(request.kind, request.args);
+    }
     _watch();
-    final note = OpenNote._(
-      this,
-      request.kind,
-      {...request.args},
-      tab,
-      title,
-      again?._place,
-      again,
-    );
-    _notes.add(note);
+    var note = again == null ? null : _noteOf(again);
+    if (note == null) _list.add(note = OpenNote._(this));
+    note
+      ..kind = request.kind
+      ..args = {...request.args}
+      .._tab = tab
+      .._title = title
+      .._place = again?._place ?? before?._place
+      .._stand = _Stand.open;
     _writeNow();
     return note;
   }
 
+  List<LastWindow> get _offered => List.unmodifiable([
+    for (final note in _list)
+      if (note._stand == _Stand.offered) note._last!,
+  ]);
+
+  OpenNote? _noteOf(LastWindow last) {
+    for (final note in _list) {
+      if (identical(note._last, last)) return note;
+    }
+    return null;
+  }
+
   // One the app has opened itself is not one to open again.
   void _offerNoMore(String kind, Map<String, String> args) {
-    final found = _last.indexWhere(
+    final found = _list.indexWhere(
       (it) =>
-          !_taken.contains(it) && it.kind == kind && mapEquals(it.args, args),
+          it._stand == _Stand.offered &&
+          it.kind == kind &&
+          mapEquals(it.args, args),
     );
-    if (found >= 0) _last.removeAt(found);
+    if (found >= 0) _list.removeAt(found);
   }
 
   List<LastWindow> _openAgain(
     AppWindows windows,
     WindowRequest? Function(LastWindow window) request,
   ) {
-    _watch();
     final refused = <LastWindow>[];
-    bool offered(LastWindow it) => _last.contains(it) && !_taken.contains(it);
-    for (final last in [..._last]) {
+    bool offered(LastWindow it) => _noteOf(it)?._stand == _Stand.offered;
+    for (final last in _offered) {
       if (!offered(last)) continue;
       final asked = request(last);
       // [request] may have opened it itself, or asked for them all again.
@@ -288,7 +382,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
         continue;
       }
       // Taken before it is made: a frame drawn as it is may ask again.
-      _taken.add(last);
+      _noteOf(last)!._stand = _Stand.making;
       _again = last;
       AppWindowHandle? window;
       var untaken = false;
@@ -311,32 +405,39 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   /// [last] has its window, or is to have none: it is not offered again.
   void opened(LastWindow last) {
-    _taken.remove(last);
-    if (_last.remove(last)) _writeNow();
+    final note = _noteOf(last);
+    if (note == null) return;
+    _list.remove(note);
+    // One with its window is now the newest of those open.
+    if (note._stand == _Stand.open) _list.add(note.._last = null);
+    _writeNow();
   }
 
   /// The window of [last] could not be made: it is offered still.
-  void giveBack(LastWindow last) => _taken.remove(last);
+  void giveBack(LastWindow last) => _noteOf(last)?._offer(last);
 
   void _forgetLast() {
-    if (_last.isEmpty) return;
-    _watch();
-    _last.clear();
-    _taken.clear();
+    if (!_list.any((it) => it._last != null)) return;
+    _list.removeWhere((it) => it._stand != _Stand.open);
+    for (final note in _list) {
+      note._last = null;
+    }
     _writeNow();
   }
 
   void _writeNow() {
     _dirty = true;
-    unawaited(_write());
+    if (_owners > 0) _watch();
+    unawaited(_write().whenComplete(_rest));
   }
 
   // A title may change many times a second.
   void _writeSoon() {
     _dirty = true;
+    if (_owners > 0) _watch();
     _noting ??= Timer(placesQuiet, () {
       _noting = null;
-      unawaited(_write());
+      unawaited(_write().whenComplete(_rest));
     });
   }
 
@@ -345,25 +446,22 @@ final class PlaceKeeper with WidgetsBindingObserver {
     _kept
       ..remove(kind)
       ..[kind] = now;
-    final kinds = _kept.keys.nonNulls.toList();
-    if (kinds.length > mostKinds) _kept.remove(kinds.first);
+    _trim();
     _dirty = true;
+  }
+
+  // The kinds used last are those kept.
+  void _trim() {
+    final kinds = _kept.keys.nonNulls.toList();
+    for (var at = 0; at < kinds.length - mostKinds; at++) {
+      _kept.remove(kinds[at]);
+    }
   }
 
   void _removed(KeptWindow window) {
     _open.remove(window);
     // An end of the app that comes before this is written has to wait for it, with no window left as well.
-    unawaited(
-      _write().whenComplete(() {
-        // What a failed write left is written at the app's end.
-        if (_open.isNotEmpty || _notes.isNotEmpty || _dirty || !_watching) {
-          return;
-        }
-        _watching = false;
-        WidgetsBinding.instance.removeObserver(this);
-        appLife.placesKept.remove(settle);
-      }),
-    );
+    unawaited(_write().whenComplete(_rest));
   }
 
   /// Keeps every window as it is now, and completes when that is written or the store failed.
@@ -371,31 +469,34 @@ final class PlaceKeeper with WidgetsBindingObserver {
     for (final window in _open) {
       window._look();
     }
+    await _flush();
+  }
+
+  // A write that was under way and failed is tried once more: nothing may come after.
+  Future<void> _flush() async {
     await _write();
-    // A write that was under way and failed is tried once more: nothing may come after.
     if (_dirty && _read) await _write();
   }
 
-  // One write at a time, and the last holds the latest.
-  Future<void> _write() =>
-      _writing ?? (_dirty ? _writing = _writeAll() : Future.value());
+  // One write at a time, and the last holds the latest, whatever waited to be written.
+  Future<void> _write() {
+    _noting?.cancel();
+    _noting = null;
+    return _writing ??
+        (_dirty && !_done ? _writing = _writeAll() : Future.value());
+  }
 
   Future<void> _writeAll() async {
     while (_dirty) {
       // Nothing is written over a text that could not be read.
       await load();
-      if (!_read) break;
+      if (!_read || _done) break;
       _dirty = false;
       try {
         await _store.write(
           _encode(_kept, [
-            if (_rememberOpen) ...[
-              for (final it in _last)
-                if (!_notes.any((note) => identical(note._again, it)))
-                  _entry(it.kind, it.title, it.args, it.placement, it._place),
-              for (final it in _notes)
-                _entry(it.kind, it._title, it.args, it._placement, it._place),
-            ],
+            if (_rememberOpen)
+              for (final note in _list) note._json,
           ]),
         );
       } on Object catch (error, stack) {
@@ -428,13 +529,21 @@ Map<Object?, Object?>? _object(String? text) {
   }
 }
 
+// The last [mostKinds] a store holds, read from its end so that no more are made however many there are.
 Map<String?, _Kept> _decode(Map<Object?, Object?>? json) {
   if (json == null) return {};
   final kinds = json['windows'];
+  final newest = <MapEntry<String, _Kept>>[];
+  if (kinds is Map) {
+    for (final key in kinds.keys.toList().reversed) {
+      if (newest.length == mostKinds) break;
+      if (_place(kinds[key]) case final place?) {
+        newest.add(MapEntry(key as String, place));
+      }
+    }
+  }
   return {
-    if (kinds is Map)
-      for (final MapEntry(:key, :value) in kinds.entries)
-        key as String: ?_place(value),
+    for (final it in newest.reversed) it.key: it.value,
     null: ?_place(json['main']),
   };
 }
@@ -463,20 +572,6 @@ Map<String, Object?> _placed(_Kept it) => {
     null => null,
   },
   if (it.maximized) 'maximized': true,
-};
-
-Map<String, Object?> _entry(
-  String kind,
-  String title,
-  Map<String, String> args,
-  WindowPlacement placement,
-  _Kept? place,
-) => {
-  'kind': kind,
-  'title': title,
-  'args': args,
-  if (placement == WindowPlacement.tab) 'tab': true,
-  if (place != null) ..._placed(place),
 };
 
 String _encode(Map<String?, _Kept> kept, List<Map<String, Object?>> open) =>

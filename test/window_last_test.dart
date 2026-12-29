@@ -25,6 +25,9 @@ const _area = (area: Rect.fromLTRB(0, 0, 1920, 1040), scale: 1.0);
 final class _Desktop implements PlaceSystem {
   final frames = <int, Rect>{};
 
+  /// Runs as a window is put somewhere.
+  VoidCallback? placed;
+
   @override
   List<WorkArea> get areas => [_area];
 
@@ -33,7 +36,10 @@ final class _Desktop implements PlaceSystem {
       (area: frames[view] ??= const Rect.fromLTWH(7, 7, 400, 300), scale: 1);
 
   @override
-  void place(int view, Rect frame) => frames[view] = frame;
+  void place(int view, Rect frame) {
+    frames[view] = frame;
+    placed?.call();
+  }
 
   @override
   WorkArea? areaOf(Display display) => _area;
@@ -54,6 +60,9 @@ final class _Store implements SyncLayoutStore {
   String? kept;
   bool fails = false;
 
+  /// How many of the next writes fail.
+  int failures = 0;
+
   /// What is written of the windows open, by title.
   List<String> get titles => [for (final it in open) it['title']! as String];
 
@@ -73,7 +82,7 @@ final class _Store implements SyncLayoutStore {
   Future<String?> read() async => kept;
   @override
   Future<void> write(String text) async {
-    if (fails) throw const FileSystemException('full');
+    if (fails || failures-- > 0) throw const FileSystemException('full');
     kept = text;
   }
 }
@@ -635,6 +644,235 @@ void main() {
       store.kept = later.kept;
       expect(store.titles, ['Run 1', 'Log', 'Run 9']);
     });
+
+    // The app's end.
+    Future<void> settleAll() async {
+      for (final settle in [...appLife.placesKept]) {
+        await settle();
+      }
+    }
+
+    // [app] under a host that keeps its windows in [places]; [shown] gets them.
+    Future<void> host(
+      WidgetTester tester,
+      WindowPlaces places,
+      ValueSetter<AppWindows> shown,
+    ) => tester.pumpWidget(
+      WindowsHost.wrap(
+        Builder(
+          builder: (context) {
+            shown(AppWindows.of(context));
+            return const SizedBox();
+          },
+        ),
+        places: places,
+      ),
+    );
+
+    testWidgets('are not written over by places whose windows are gone', (
+      tester,
+    ) async {
+      appLife.placesKept.clear();
+      start();
+      await draw(tester);
+      final old = windows.open(request('run', 'Old'))!;
+      await tester.pump(placesQuiet);
+      store.fails = true;
+      old.close();
+      await tester.pump(placesQuiet);
+      windows.dispose();
+      windows = FlutterWindows();
+      await tester.pump(placesQuiet);
+      expect(appLife.placesKept, isEmpty);
+      store
+        ..fails = false
+        ..kept = '{"open":[{"kind":"log","title":"New"}]}';
+      await settleAll();
+      await tester.pump(placesQuiet);
+      expect(store.titles, ['New']);
+    });
+
+    testWidgets('are written once more as their owner goes, if that failed', (
+      tester,
+    ) async {
+      appLife.placesKept.clear();
+      start();
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      run.setTitle('Run 1, done');
+      store.failures = 1;
+      windows.dispose();
+      windows = FlutterWindows();
+      await tester.pump();
+      expect(store.titles, ['Run 1, done']);
+      expect(appLife.placesKept, isEmpty);
+    });
+
+    testWidgets('of an owner that went are offered to the next one', (
+      tester,
+    ) async {
+      start();
+      await draw(tester);
+      windows.open(request('run', 'Run 1', args: {'id': '1'}));
+      await tester.pump();
+      windows.dispose();
+      await tester.pump();
+      windows = FlutterWindows(places);
+      await draw(tester);
+      expect([for (final it in places.lastOpen) it.title], ['Run 1']);
+      windows.open(request('run', 'Run 1', args: {'id': '1'}))!.close();
+      await tester.pump(placesQuiet);
+      expect(places.lastOpen, isEmpty);
+      expect(store.open, isEmpty);
+    });
+
+    testWidgets('are given back where their owner goes before they are made', (
+      tester,
+    ) async {
+      start(_two);
+      await draw(tester);
+      tester.binding
+        ..addPostFrameCallback((_) {
+          places.openAgain(windows, byKind);
+          windows.dispose();
+          windows = FlutterWindows();
+        })
+        ..scheduleFrame();
+      await tester.pump();
+      await tester.pump(placesQuiet);
+      expect([for (final it in places.lastOpen) it.title], ['Run 1', 'Log']);
+      expect(store.titles, ['Run 1', 'Log']);
+    });
+
+    testWidgets('are the next places\' once a host is given others', (
+      tester,
+    ) async {
+      late AppWindows app;
+      start();
+      final first = places;
+      await host(tester, first, (it) => app = it);
+      final run = app.open(request('run', 'Run 1', args: {'id': 'one'}))!;
+      await tester.pump(placesQuiet);
+      await host(tester, WindowPlaces(store), (it) => app = it);
+      await tester.pump(placesQuiet);
+      expect(store.open, isEmpty);
+      run.setTitle('Renamed');
+      await tester.pump(placesQuiet);
+      expect(store.open, isEmpty);
+      expect(app.windows.single, same(run));
+    });
+
+    testWidgets('that are open are taken over by the places a host is given', (
+      tester,
+    ) async {
+      late AppWindows app;
+      start();
+      await host(tester, places, (it) => app = it);
+      final run = app.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      final view = View.of(contexts['Run 1']!).viewId;
+      desktop.frames[view] = const Rect.fromLTWH(300, 200, 400, 300);
+      final other = _Store('{"windows":{"run":{"size":[900,700],"at":[1,2]}}}');
+      await host(
+        tester,
+        WindowPlaces(other, rememberOpen: true),
+        (it) => app = it,
+      );
+      await tester.pump(placesQuiet);
+      expect(other.titles, ['Run 1']);
+      // It stays where and as it is, and nothing of it is kept for its kind until it is changed.
+      expect(desktop.frames[view], const Rect.fromLTWH(300, 200, 400, 300));
+      expect(run.size, const Size(400, 300));
+      expect(other.of('run'), {
+        'size': [900.0, 700.0],
+        'at': [1.0, 2.0],
+      });
+      run.setPlace(const WindowPlace(Offset(50, 60)));
+      await tester.pump(placesQuiet);
+      expect(other.open.single['at'], [50.0, 60.0]);
+      expect(other.of('run')!['at'], [50.0, 60.0]);
+      run.close();
+      await tester.pump(placesQuiet);
+      expect(other.titles, isEmpty);
+    });
+
+    testWidgets('one opened and closed while the store is read is not offered '
+        'again', (tester) async {
+      final later = _Later();
+      store = _Store();
+      places = WindowPlaces(later, rememberOpen: true);
+      windows = FlutterWindows(places);
+      await draw(tester);
+      windows.open(request('run', 'Run 1', args: {'id': '1'}))!.close();
+      await tester.pump();
+      final loaded = places.load();
+      later.answer.complete(_two);
+      await loaded;
+      await tester.pump(placesQuiet);
+      expect([for (final it in places.lastOpen) it.title], ['Log']);
+      store.kept = later.kept;
+      expect(store.titles, ['Log']);
+    });
+
+    testWidgets('that could not be forgotten are at the app\'s end', (
+      tester,
+    ) async {
+      appLife.placesKept.clear();
+      store = _Store(_two)..fails = true;
+      places = WindowPlaces(store);
+      windows = FlutterWindows(places);
+      await tester.pump(placesQuiet);
+      store.fails = false;
+      await settleAll();
+      expect(store.open, isEmpty);
+    });
+
+    testWidgets('leave nothing for the app\'s end where there is nothing to '
+        'write', (tester) async {
+      appLife.placesKept.clear();
+      start(null, false);
+      expect(places.openAgain(windows, byKind), isEmpty);
+      expect(appLife.placesKept, isEmpty);
+      start(_two, false);
+      await tester.pump(placesQuiet);
+      expect(appLife.placesKept, isEmpty);
+    });
+
+    testWidgets('leave no timer once their host is gone, retitled or just '
+        'moved', (tester) async {
+      late AppWindows app;
+      start();
+      await host(tester, places, (it) => app = it);
+      final run = app.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      run.setTitle('Run 1, done');
+      run.setPlace(const WindowPlace(Offset(40, 50)));
+    });
+
+    testWidgets('leave no timer of one retitled and closed at once', (
+      tester,
+    ) async {
+      start();
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      run
+        ..setTitle('Run 1, done')
+        ..close();
+      await tester.pump();
+    });
+
+    testWidgets('leave no timer of one closed as it is moved', (tester) async {
+      start();
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      desktop.placed = run.close;
+      run.setPlace(const WindowPlace(Offset(40, 50)));
+      await tester.pump();
+      expect(run.isClosed, isTrue);
+    });
   }, skip: !opensBesideStockView('linux'));
 
   group('in a browser', () {
@@ -685,6 +923,17 @@ void main() {
       await tester.pump();
       expect(store.titles, ['Run 1']);
       await tester.pump(placesQuiet);
+      expect(store.titles, isEmpty);
+    });
+
+    testWidgets('one closed is not left in the store by an owner that goes '
+        'at once', (tester) async {
+      final window = windows.open(request('Run 1'))!;
+      await tester.pump(placesQuiet);
+      window.close();
+      windows.dispose();
+      windows = FlutterWindows();
+      await tester.pump();
       expect(store.titles, isEmpty);
     });
 

@@ -233,19 +233,37 @@ final class _FlutterWindow implements AppWindowHandle {
   KeptWindow? _kept;
   final _closed = Completer<void>();
 
+  /// Keeps this window in [places] from now on; one not made yet is kept there as it is made.
+  void keepIn(PlaceKeeper? places) {
+    final before = _note;
+    _kept?.drop();
+    _kept = null;
+    _note = null;
+    // Of the places before.
+    again = null;
+    final live = _live;
+    if (live == null || places == null) return;
+    _note = places.note(request, live.title, tab: tab, before: before);
+    if (tab) return;
+    _kept = places.add(request.kind, _Placed(live), note: _note, adopt: true);
+  }
+
   /// Makes the window the system shows. A native one draws a frame meanwhile, in which this handle may be used, closed too.
   void make() {
     if (_closed.isCompleted) return;
     final delegate = _Delegate(close, _gone);
-    // A browser gives a tab the size of its own window.
-    final places = tab ? null : owner._places;
     final title = _title;
     // Measured before there is a new window, which may take the keyboard.
     final system = tab ? null : placeSystem();
     final from = system == null ? null : openerArea(system);
     final controller = WindowController(
+      // A browser gives a tab the size of its own window.
       size:
-          places?.sizeFor(request.kind, request.size, again: again) ??
+          (tab ? null : owner._places)?.sizeFor(
+            request.kind,
+            request.size,
+            again: again,
+          ) ??
           request.size,
       title: title,
       delegate: delegate,
@@ -267,6 +285,8 @@ final class _FlutterWindow implements AppWindowHandle {
     final spot = system == null || place == null
         ? null
         : spotOf(system, place, from: from);
+    // Read now: the host may have been given other places in the frame the window drew.
+    final places = tab ? null : owner._places;
     _note = owner._places?.note(request, _title, tab: tab, again: again);
     _kept = places?.add(
       request.kind,
@@ -482,11 +502,15 @@ final class FlutterWindows extends AppWindowList {
     : _registry = WindowRegistry(),
       _places = places == null ? null : keeperOf(places),
       _main = null,
-      _ownsViews = true;
+      _ownsViews = true {
+    _places?.join();
+  }
 
   /// Windows registered in [registry], which a [WindowManager] above them draws.
   FlutterWindows._managed(this._registry, this._places, this._main)
-    : _ownsViews = false;
+    : _ownsViews = false {
+    _places?.join();
+  }
 
   final MainKeeper? _main;
 
@@ -494,7 +518,7 @@ final class FlutterWindows extends AppWindowList {
   MainWindowHandle? get main => _main?.isGone ?? true ? null : _main;
 
   final WindowRegistry _registry;
-  final PlaceKeeper? _places;
+  PlaceKeeper? _places;
   final bool _ownsViews;
   var _next = 0;
   bool _leaving = false;
@@ -503,6 +527,18 @@ final class FlutterWindows extends AppWindowList {
   void dispose() {
     _leaving = true;
     super.dispose();
+    _places?.leave();
+  }
+
+  /// Keeps the windows in [places] from now on, those open too; what kept them before writes nothing more.
+  void keepIn(WindowPlaces? places) {
+    final next = places == null ? null : keeperOf(places);
+    if (identical(next, _places)) return;
+    _places?.replaced();
+    _places = next?..join();
+    for (final window in windows.whereType<_FlutterWindow>()) {
+      window.keepIn(next);
+    }
   }
 
   @override
@@ -821,6 +857,7 @@ final class _ManagedRootState extends State<_ManagedRoot> {
   @override
   void initState() {
     super.initState();
+    widget.places?.join();
     final delegate = _MainDelegate(
       widget.onMainClosed,
       _settle,
@@ -888,6 +925,7 @@ final class _ManagedRootState extends State<_ManagedRoot> {
     appLife.forget();
     if (dartMainView == _mainView) dartMainView = null;
     _kept?.end();
+    widget.places?.leave();
     _main.removeListener(_keeper.changed);
     _keeper.dispose();
     _main.dispose();
