@@ -4,7 +4,7 @@ The shared Flutter app framework of Boriken Dev: windows, a sign-in screen, the 
 picture in any window, notices, plots and a link between two running instances, in one package. Flutter `main` with windowing on; not on pub.dev, depend on
 a git commit. `tool/flutter.lock` names the Flutter commit it is built and tested against.
 
-This file is the index. Each part has a file of its own with every signature, default and rule: **read the one of the part you use before you use it.** The words and the brand are also in `packages/caney_core`, plain Dart
+This file is the index. Each part has a file of its own with every signature, default and rule: **read the one of the part you use before you use it.** The words, the brand and link measurement are also in `packages/caney_core`, plain Dart
 for a program without Flutter.
 
 ## A new app
@@ -27,6 +27,7 @@ for a program without Flutter.
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `appearance.dart` | `AppLook` (a theme with a light and a dark side), `BasicLooks`, `AppBrand`, `WordPack` and `AppWords`, the person's choice of look, mode and language, `AppearanceBuilder`, `AppearanceSettings`, `AppSymbol`, `LookScene`, `LookSideOf` | `lib/src/appearance/AGENTS.md` |
 | `language_names.dart` | `languageName`: the name of a language by its code | `packages/caney_core/AGENTS.md` |
+| `package:caney_core/links.dart`, plain Dart | `LinkMeasure`, `PlayerLink`, `PieceLength`, `pieceLength`: what a link carries, and how long a piece should be | `packages/caney_core/AGENTS.md` |
 | `shell.dart` | `ShellFrame`, `AppSection`, `SectionRail`, `ShellPanel`, `ShellLayout`, `fileLayoutStore`, `ShellRoutes`, `ShellBreakpoints`, `ShellReach`, `ShellLook`, `ShellWords`, `KeptAlive` | `lib/src/shell/AGENTS.md` |
 | `shell.dart` | with `Steering.arrows`, a remote: arrows and OK, the known limits, and a television example with `ShortcutTable.handler` and `NoticeView.plain` | `lib/src/shell/ARROWS.md` |
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `EscapeLeaves`, `CommandPalette`, `EdgeBar`, `ShellNotices`, `NoticeView` | `lib/src/shell/PIECES.md` |

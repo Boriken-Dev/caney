@@ -65,6 +65,7 @@ abstract interface class AppPlayer {
   /// Gives the sound back where a browser plays without it ([PlayerState.silenced]). Call it in the press itself.
   Future<void> hear();
   Future<Map<PlayerDetail, String>> details();     // of what plays now, only what the engine knows, in no language: see below
+  PlayerLink? linkTo(Uri address);                 // measured link to [address]'s origin across all ways opened; re-exported from caney_core/links.dart
   Future<void> close();                            // lets the stream go, and keeps the player
   Future<void> dispose();                          // twice does nothing
 }
@@ -153,7 +154,7 @@ enum PlayerProblem {
 
 ```dart
 /// A player whose every value a test sets, and that keeps what was asked of it. It plays nothing and loads no engine.
-final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); ... }
+final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); void linkOf(Uri address, PlayerLink? link); ... }
 /// What [AppPlayer.plays], [AppPlayer.use] and [AppPlayer.new] answer until the returned function is called, which gives all three
 /// back to the platform: `addTearDown(standIn(player: ...))`. It imports no test library, so what it sets lasts until that call.
 void Function() standIn({Plays Function(Packaging, String?)? plays, PackagingUse Function(Packaging)? use, AppPlayer Function()? player});
@@ -179,6 +180,13 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   the most `liveEdge` allows is under two whole pieces, nor for a list that names no part to come (`EXT-X-PRELOAD-HINT`).
   The next way opened on that player at the same origin (of the address the app gave) begins so, on the same terms, until ten minutes after one last stood.
 - **A live list's start** in a browser waits for two pieces, unless the way names `liveEdge.behind`.
+- **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
+  close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished whole media pieces from hls.js and
+  dash.js: no parts of a list in parts, no fragment a list does not name as whole yet, no DASH segment asked for before its end (a
+  low-latency manifest), and no lists, manifests, init segments or subtitles. Pieces from the browser's cache are left out by
+  `LinkMeasure`'s stretch bound. Each piece is recorded under the origin it really came from (after any redirect): where a list or
+  manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
+  came from it too.
 - **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.
 - **Cookies** of a browser's page go with what hls.js and dash.js ask of the page's own server, as with any request of the page.
 - **A stream that fails** is asked about with `HEAD`, never opened a second time.

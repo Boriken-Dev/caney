@@ -1,7 +1,7 @@
 # caney_core
 
-The words and the brand of an app on [caney](https://github.com/Boriken-Dev/caney), in plain Dart: a program in a terminal says
-what the Flutter app says, from the same word packs.
+The words, brand and link measurement of an app on [caney](https://github.com/Boriken-Dev/caney), in plain Dart: a program in a
+terminal says what the Flutter app says, from the same word packs, and measures a link without pulling in Flutter or a player.
 
 ```yaml
 dependencies:

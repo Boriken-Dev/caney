@@ -1,7 +1,8 @@
 # caney_core: API header
 
-Words and brand in plain Dart (no Flutter, no `dart:ui`). A Flutter app gets all of it through `package:caney/appearance.dart`
-and `package:caney/language_names.dart`; a plain Dart program depends on this package (`path: packages/caney_core` of caney's repository).
+Words, brand and link measurement in plain Dart (no Flutter, no `dart:ui`). A Flutter app gets words and brand through
+`package:caney/appearance.dart` and `package:caney/language_names.dart`; a plain Dart program depends on this package
+(`path: packages/caney_core` of caney's repository).
 
 ## `package:caney_core/caney_core.dart`
 
@@ -103,6 +104,41 @@ extension LanguageNames on AppWords {
   no own name for reads its English one.
 - The table is Dart text, about 16 KB of minified JavaScript (7.4 KB gzipped); only a program that calls these carries it.
 - `tool/language_names.mjs` writes `lib/src/language_table.dart` again from a newer Node's CLDR.
+
+## `package:caney_core/links.dart`
+
+```dart
+final class PlayerLink {                      // value equality, public const constructor
+  const PlayerLink({required Duration? lag, required double bitsPerSecond, required DateTime measured});
+}
+
+final class LinkMeasure {
+  LinkMeasure({PlayerLink? begin});
+  void piece({required DateTime asked, required DateTime firstByte, required DateTime lastByte,
+      required int bytes, bool serverWaited = false});
+  PlayerLink? get link;
+}
+
+sealed class PieceLength;                     // PieceOf(Duration length), NoLengthKeepsUp(), LagUnknown()
+PieceLength pieceLength({required PlayerLink link, required double bitrate, required Duration fragment,
+    required Duration least, required Duration most, double share = 0.8, Duration? inUse});
+```
+
+- **Speed:** total bytes of the newest 8 speed-eligible pieces divided by the union of their `[firstByte, lastByte]` stretches, so
+  concurrent picture and sound transfers share one link. A piece whose stretch is under 20 ms (cache hits, single-packet bursts,
+  event-loop jitter) counts for no speed.
+- **Lag:** median of `firstByte - asked` over the newest 8 pieces without `serverWaited`; null when there is none, and `begin`'s
+  until one arrives.
+- **`begin`** answers until measured and is blended geometrically with the weight of one piece against the measured speed until 8
+  speed-eligible pieces arrive, after which it is dropped. `measured` is the `lastByte` of the newest piece that counted. No clock
+  is read and nothing expires by age.
+- **Ordering and bad inputs:** pieces may arrive late and out of order (windows keep the newest by `lastByte`). Non-positive bytes
+  or backwards timestamps are ignored without throwing.
+- **`pieceLength`:** shortest `L` in whole `fragment`s with `lag + L * bitrate / speed <= share * L`, not under `least` and not
+  over `most`. Returns `NoLengthKeepsUp` when `bitrate / speed >= share` or no whole-fragment length up to `most` keeps up, checked
+  before `LagUnknown`. Returns `LagUnknown` when `link.lag` is null and speed alone keeps up. Keeps `inUse` unless the new length
+  differs by more than one `fragment`, provided `inUse` lies in `[least, most]` and still satisfies
+  `lag + L * bitrate / speed <= L`. Invalid arguments throw `ArgumentError`.
 
 ## Gotchas
 
