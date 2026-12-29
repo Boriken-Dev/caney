@@ -85,6 +85,9 @@ const placesQuiet = Duration(milliseconds: 500);
 /// How many kinds of windows are remembered: the ones used last.
 const mostKinds = 64;
 
+/// Stands in for the system's windows in caney's own tests.
+PlaceSystem? placeSystemForTesting;
+
 /// Keeps the places; the seam gives it the windows.
 final class PlaceKeeper with WidgetsBindingObserver {
   PlaceKeeper(
@@ -106,7 +109,8 @@ final class PlaceKeeper with WidgetsBindingObserver {
   final void Function(Object error, StackTrace stack)? onError;
   final PlaceSystem? _given;
   final Size? Function() _largest;
-  late final PlaceSystem? _system = _given ?? platform.createPlaceSystem();
+  late final PlaceSystem? _system =
+      _given ?? placeSystemForTesting ?? platform.createPlaceSystem();
 
   // By kind, the one used last at the end; null is the main window.
   final _kept = <String?, _Kept>{};

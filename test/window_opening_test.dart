@@ -6,8 +6,12 @@ import 'package:caney/caney.dart';
 import 'package:caney/src/quick_window/quick_show.dart';
 import 'package:caney/src/quick_window/quick_window.dart'
     show quickShowForTesting;
+import 'package:caney/src/windows/place_fit.dart';
+import 'package:caney/src/windows/place_system.dart';
 import 'package:caney/src/windows/seam.dart'
-    show FlutterWindows, QuickView, managedWindowsRoot;
+    show FlutterWindows, QuickView, managedWindowsRoot, resizeAsSystem;
+import 'package:caney/src/windows/window_places.dart'
+    show placeSystemForTesting;
 import 'package:caney/testing.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -73,7 +77,10 @@ final class _QuickShow implements QuickShow {
   }
 
   @override
-  void resize(QuickView view, Size size) => log.add('resize');
+  void resize(QuickView view, Size size) {
+    view.resize(size);
+    log.add('resize');
+  }
 
   @override
   Future<void> close(QuickView view, {required bool giveBack}) async =>
@@ -116,12 +123,51 @@ final class _FakeBackend implements ViewWindowBackend {
 
 final class _FakeFactory implements ViewWindowFactory {
   int opens = 0;
+  _FakeBackend? last;
 
   @override
   ViewWindowBackend? open(ViewWindowSpec spec) {
     opens++;
-    return _FakeBackend(100 + opens, spec.onClosed);
+    return last = _FakeBackend(100 + opens, spec.onClosed);
   }
+}
+
+/// A system that places windows: it gives [window] the size of each frame it is put in, and [placed] runs after that.
+final class _Places implements PlaceSystem {
+  _Places(this.window);
+
+  final AppWindowHandle Function() window;
+  VoidCallback? placed;
+
+  @override
+  List<WorkArea> areas = [
+    (area: const Rect.fromLTRB(0, 0, 1920, 1040), scale: 1),
+  ];
+  @override
+  bool get showsPlain => false;
+  @override
+  WorkArea? frameOf(int view) => (area: Offset.zero & window().size, scale: 1);
+  @override
+  void place(int view, Rect frame) {
+    resizeAsSystem(window(), frame.size);
+    placed?.call();
+  }
+
+  @override
+  bool shown(int view) => true;
+}
+
+final class _Store implements SyncLayoutStore {
+  _Store(this.kept);
+
+  String? kept;
+
+  @override
+  String? readNow() => kept;
+  @override
+  Future<String?> read() async => kept;
+  @override
+  Future<void> write(String text) async => kept = text;
 }
 
 void main() {
@@ -334,29 +380,27 @@ void main() {
       },
     );
 
-    testWidgets(
-      'setTitle, setSize and activate during opening apply once created',
-      (tester) async {
-        await tester.pumpWidget(app(const Text('main')));
-        AppWindowHandle? handle;
+    testWidgets('setTitle and setSize during opening apply once created', (
+      tester,
+    ) async {
+      await tester.pumpWidget(app(const Text('main')));
+      AppWindowHandle? handle;
 
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          handle = windows.open(_request('styled', title: 'Old'))!
-            ..setTitle('New')
-            ..setSize(const Size(320, 240))
-            ..activate();
-          expect(handle!.title, 'New');
-          expect(handle!.size, const Size(320, 240));
-        });
-
-        tester.binding.scheduleFrame();
-        await tester.pump();
-        await tester.pump();
-
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        handle = windows.open(_request('styled', title: 'Old'))!
+          ..setTitle('New')
+          ..setSize(const Size(320, 240));
         expect(handle!.title, 'New');
         expect(handle!.size, const Size(320, 240));
-      },
-    );
+      });
+
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+
+      expect(handle!.title, 'New');
+      expect(handle!.size, const Size(320, 240));
+    });
 
     testWidgets('dispose during opening closes the window cleanly', (
       tester,
@@ -425,6 +469,153 @@ void main() {
         expect(windows.windows, isEmpty);
       },
     );
+  });
+
+  group('another size of a window from inside a frame', () {
+    late FlutterWindows windows;
+    late TestWindowOpening opening;
+    late BuildContext inside;
+
+    setUp(() {
+      windows = FlutterWindows();
+      opening = TestWindowOpening();
+    });
+
+    tearDown(() {
+      opening.dispose();
+      windows.dispose();
+    });
+
+    Future<AppWindowHandle> there(WidgetTester tester) async {
+      await tester.pumpWidget(windows.host(_words('main')));
+      final window = windows.open(
+        WindowRequest(
+          kind: 'doc',
+          title: 'T',
+          size: const Size(400, 500),
+          builder: (_) => Builder(
+            builder: (context) {
+              inside = context;
+              return _words('there');
+            },
+          ),
+        ),
+      )!;
+      await tester.pump();
+      return window;
+    }
+
+    // [work] in a post-frame callback, with another left in that frame.
+    Future<void> inAFrame(WidgetTester tester, VoidCallback work) async {
+      var next = false;
+      tester.binding
+        ..addPostFrameCallback((_) => work())
+        ..addPostFrameCallback((_) => next = true)
+        ..scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+      expect(next, isTrue);
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('setSize does not break the frame', (tester) async {
+      final window = await there(tester);
+      await inAFrame(tester, () => window.setSize(const Size(300, 200)));
+      expect(window.size, const Size(300, 200));
+    });
+
+    testWidgets('activate does not break the frame', (tester) async {
+      final window = await there(tester);
+      await inAFrame(tester, window.activate);
+    });
+
+    testWidgets('full screen does not break the frame', (tester) async {
+      await there(tester);
+      final screen = WindowFullscreen.of(inside)!;
+      await inAFrame(tester, () => screen.request(true));
+      expect(screen.value, isTrue);
+    });
+
+    testWidgets('a window closed before its turn is let be', (tester) async {
+      final window = await there(tester);
+      await inAFrame(tester, () {
+        window
+          ..setSize(const Size(300, 200))
+          ..activate()
+          ..close();
+      });
+      expect(window.isClosed, isTrue);
+    });
+  });
+
+  group('a window whose place is kept', () {
+    late FlutterWindows windows;
+    late TestWindowOpening opening;
+    late _Places system;
+
+    setUp(() {
+      placeSystemForTesting = system = _Places(() => windows.windows.single);
+      windows = FlutterWindows(
+        WindowPlaces(
+          _Store('{"windows":{"doc":{"size":[500,400],"at":[100,100]}}}'),
+        ),
+      );
+      opening = TestWindowOpening();
+    });
+
+    tearDown(() {
+      opening.dispose();
+      windows.dispose();
+      placeSystemForTesting = null;
+    });
+
+    Future<AppWindowHandle> open(WidgetTester tester) async {
+      await tester.pumpWidget(windows.host(_words('main')));
+      late AppWindowHandle window;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        window = windows.open(_request('sized'))!
+          ..setSize(const Size(320, 240));
+      });
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      return window;
+    }
+
+    testWidgets('has the size asked while it was made, not the kept one', (
+      tester,
+    ) async {
+      final window = await open(tester);
+      expect(window.size, const Size(320, 240));
+    });
+
+    testWidgets('leaves no window behind where it fails once it is made', (
+      tester,
+    ) async {
+      await tester.pumpWidget(windows.host(_words('main')));
+      final views = tester.platformDispatcher.views.length;
+      system.placed = () => throw StateError('no place');
+
+      expect(() => windows.open(_request('failed')), throwsStateError);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(windows.windows, isEmpty);
+      expect(tester.platformDispatcher.views.length, views);
+    });
+
+    testWidgets('keeps the newest size asked while it was made', (
+      tester,
+    ) async {
+      var places = 0;
+      // The second is the last: the app asks for another size in the frame that it draws.
+      system.placed = () {
+        if (++places == 2) {
+          windows.windows.single.setSize(const Size(640, 480));
+        }
+      };
+      final window = await open(tester);
+      expect(window.size, const Size(640, 480));
+    });
   });
 
   group('QuickWindow when creation draws a frame', () {
@@ -546,6 +737,31 @@ void main() {
       expect(await done(tester, first), QuickOpening.open);
       expect(await done(tester, second!), QuickOpening.open);
       expect(opening.count, 1);
+      await done(tester, quick.dispose());
+    });
+
+    testWidgets('setSize inside a post-frame callback does not break it', (
+      tester,
+    ) async {
+      await start(tester);
+      final quick = QuickWindow(
+        windows: AppWindows.of(inside),
+        title: 'Find',
+        size: const Size(640, 60),
+        builder: (_) => _words('quick'),
+      );
+      await done(tester, quick.open());
+      var next = false;
+      tester.binding
+        ..addPostFrameCallback((_) => quick.setSize(const Size(640, 200)))
+        ..addPostFrameCallback((_) => next = true)
+        ..scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+
+      expect(next, isTrue);
+      expect(tester.takeException(), isNull);
+      expect(show.log, contains('resize'));
       await done(tester, quick.dispose());
     });
 
@@ -769,15 +985,19 @@ void main() {
     );
 
     var opensDuringCallback = 0;
+    Size? sizedDuringCallback;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      windows.open(_request('popup'));
+      final popup = windows.open(_request('popup'))!;
       opensDuringCallback = factory.opens;
+      popup.setSize(const Size(200, 100));
+      sizedDuringCallback = factory.last!.contentSize;
     });
 
     binding.scheduleFrame();
     await tester.pump();
 
     expect(opensDuringCallback, 1);
+    expect(sizedDuringCallback, const Size(200, 100));
     expect(windows.windows, hasLength(1));
   });
 }

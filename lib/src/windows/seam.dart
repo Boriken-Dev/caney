@@ -51,6 +51,11 @@ final class _Delegate with WindowControllerDelegate {
   }
 }
 
+// Another size or state of a native window draws a frame before the call returns, so from inside one it waits for its end. A
+// browser's draws none, and has to be asked in the click.
+bool _waits(WindowController controller) =>
+    controller is! _ViewWindowController && inFrame;
+
 void _askThen(WindowController controller, int? view, VoidCallback close) {
   unawaited(
     closeGuards.mayClose(view).then((may) {
@@ -220,15 +225,17 @@ final class _FlutterWindow implements AppWindowHandle {
     _delegates[controller] = delegate;
     _controller = controller;
     if (_title != title) controller.setTitle(_title);
-    if (_asked case final size?) controller.setSize(size);
-    if (_closed.isCompleted) return;
     final entry = _entry = WindowEntry(
       controller: controller,
       builder: (context) =>
           EndingArea(child: Builder(builder: request.builder)),
     );
     _kept = places?.add(request.kind, _Placed(controller));
-    // Maximising one that was kept so draws a frame too.
+    // Asked while it was made: after what was kept, which would undo it.
+    if (_asked case final size? when !_closed.isCompleted) {
+      controller.setSize(size);
+    }
+    // Placing and sizing it may draw a frame too, in which it may be closed.
     if (_closed.isCompleted) {
       _kept?.end();
       return;
@@ -248,28 +255,35 @@ final class _FlutterWindow implements AppWindowHandle {
 
   /// Ends one that [FlutterWindows.open] does not hand out: no [WindowRequest.onClosed], since none opened.
   void abandon() {
-    if (!_closed.isCompleted) _closed.complete();
+    if (_closed.isCompleted) return;
+    _closed.complete();
+    // One that failed once its window was made leaves none behind.
+    _kept?.end();
+    if (_controller case final controller?) {
+      controller.destroy();
+      _disposeLater(controller);
+    }
   }
+
+  // The controller while there is a window behind it: made, not closed, not destroyed.
+  WindowController? get _live => switch (_controller) {
+    final it? when !_closed.isCompleted && !it.isDestroyed => it,
+    _ => null,
+  };
+
+  // Not made yet: what is asked of it is kept for [make].
+  bool get _pending => _controller == null && !_closed.isCompleted;
 
   @override
   WindowPlacement get placement =>
       tab ? WindowPlacement.tab : WindowPlacement.window;
 
   @override
-  String get title => switch (_controller) {
-    _ when _closed.isCompleted => request.title,
-    null => _title,
-    final controller when controller.isDestroyed => request.title,
-    final controller => controller.title,
-  };
+  String get title => _live?.title ?? (_pending ? _title : request.title);
 
   @override
-  Size get size => switch (_controller) {
-    _ when _closed.isCompleted => Size.zero,
-    null => _asked ?? request.size,
-    final controller when controller.isDestroyed => Size.zero,
-    final controller => controller.contentSize,
-  };
+  Size get size =>
+      _live?.contentSize ?? (_pending ? _asked ?? request.size : Size.zero);
 
   @override
   bool get isClosed => _closed.isCompleted;
@@ -279,35 +293,28 @@ final class _FlutterWindow implements AppWindowHandle {
 
   @override
   void setTitle(String title) {
-    if (_closed.isCompleted) return;
-    switch (_controller) {
-      case null:
-        _title = title;
-      case final controller when !controller.isDestroyed:
-        controller.setTitle(title);
-      case _:
-    }
+    if (_pending) _title = title;
+    _live?.setTitle(title);
   }
 
   @override
   void setSize(Size size) {
-    if (_closed.isCompleted) return;
-    switch (_controller) {
-      case null:
-        _asked = size;
-      case final controller when !controller.isDestroyed:
-        controller.setSize(size);
-      case _:
-    }
+    if (_pending) _asked = size;
+    final live = _live;
+    if (live == null) return;
+    if (_waits(live)) return afterFrame(() => setSize(size));
+    // What [make] has still to give is older than this.
+    _asked = null;
+    live.setSize(size);
   }
 
   // One still being made comes to the front with its first frame.
   @override
   void activate() {
-    if (_controller case final controller?
-        when !_closed.isCompleted && !controller.isDestroyed) {
-      controller.activate();
-    }
+    final live = _live;
+    if (live == null) return;
+    if (_waits(live)) return afterFrame(activate);
+    live.activate();
   }
 
   // The registry lets go of a window before its native window is destroyed.
@@ -316,9 +323,7 @@ final class _FlutterWindow implements AppWindowHandle {
     if (_closed.isCompleted) return;
     _kept?.end();
     if (_entry case final entry?) owner._registry.unregister(entry);
-    if (_controller case final controller? when !controller.isDestroyed) {
-      controller.destroy();
-    }
+    _live?.destroy();
     _gone();
   }
 
@@ -351,6 +356,11 @@ final class _FlutterWindow implements AppWindowHandle {
     }
   }
 }
+
+/// Gives [window] another size as the system does, asked by nobody.
+@visibleForTesting
+void resizeAsSystem(AppWindowHandle window, Size size) =>
+    (window as _FlutterWindow)._controller!.setSize(size);
 
 /// Windows of this engine over Flutter's multi-window API: each is a [WindowController] drawn from a [WindowRegistry], so what a
 /// window shows is built in this isolate from the objects the main window holds, with no copy and no connection of its own.
@@ -858,6 +868,9 @@ final class _NativeFullscreen extends ChangeNotifier
   @override
   void request(bool on, {Display? display}) {
     if (_window.isDestroyed) return;
+    if (_waits(_window)) {
+      return afterFrame(() => request(on, display: display));
+    }
     _window.setFullscreen(on, display: display);
     _tell();
   }
@@ -1104,9 +1117,14 @@ final class TestWindowOpening {
   void _created() {
     _count++;
     onOpening?.call();
-    final binding = WidgetsBinding.instance;
-    binding.handleBeginFrame(null);
-    binding.handleDrawFrame();
+    _frame();
+  }
+
+  void _frame() {
+    if (_disposed) return;
+    WidgetsBinding.instance
+      ..handleBeginFrame(null)
+      ..handleDrawFrame();
   }
 
   /// Puts the previous windowing owner back.
@@ -1135,12 +1153,15 @@ final class _OpeningWindowingOwner extends WindowingOwner {
     required bool resizable,
     String? title,
   }) {
-    final controller = _inner.createWindowController(
-      delegate: delegate,
-      size: size,
-      constraints: constraints,
-      resizable: resizable,
-      title: title,
+    final controller = _OpeningController(
+      _inner.createWindowController(
+        delegate: delegate,
+        size: size,
+        constraints: constraints,
+        resizable: resizable,
+        title: title,
+      ),
+      _test,
     );
     _test._created();
     return controller;
@@ -1150,4 +1171,80 @@ final class _OpeningWindowingOwner extends WindowingOwner {
   dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
     'TestWindowOpening supports regular windows only.',
   );
+}
+
+/// Draws that frame at each later change of the window's size too, before the call returns, as Windows does.
+final class _OpeningController extends WindowController {
+  _OpeningController(this._inner, this._test) : super.empty() {
+    rootView = _inner.rootView;
+    _inner.addListener(notifyListeners);
+  }
+
+  final WindowController _inner;
+  final TestWindowOpening _test;
+
+  @override
+  Size get contentSize => _inner.contentSize;
+  @override
+  String get title => _inner.title;
+  @override
+  bool get isActivated => _inner.isActivated;
+  @override
+  bool get isMaximized => _inner.isMaximized;
+  @override
+  bool get isMinimized => _inner.isMinimized;
+  @override
+  bool get isFullscreen => _inner.isFullscreen;
+  @override
+  bool get isDestroyed => _inner.isDestroyed;
+
+  @override
+  void setSize(Size size) {
+    final other = size != _inner.contentSize;
+    _inner.setSize(size);
+    if (other) _test._frame();
+  }
+
+  @override
+  void setMaximized(bool maximized) {
+    final other = maximized != _inner.isMaximized;
+    _inner.setMaximized(maximized);
+    if (other) _test._frame();
+  }
+
+  @override
+  void setFullscreen(bool fullscreen, {Display? display}) {
+    final other = fullscreen != _inner.isFullscreen;
+    _inner.setFullscreen(fullscreen, display: display);
+    if (other) _test._frame();
+  }
+
+  // A maximised window is restored by it, which changes its size.
+  @override
+  void activate() {
+    _inner.activate();
+    _test._frame();
+  }
+
+  @override
+  void setConstraints(BoxConstraints constraints) {
+    final before = _inner.contentSize;
+    _inner.setConstraints(constraints);
+    if (_inner.contentSize != before) _test._frame();
+  }
+
+  @override
+  void setTitle(String title) => _inner.setTitle(title);
+  @override
+  void setMinimized(bool minimized) => _inner.setMinimized(minimized);
+  @override
+  void destroy() => _inner.destroy();
+
+  @override
+  void dispose() {
+    _inner
+      ..removeListener(notifyListeners)
+      ..dispose();
+    super.dispose();
+  }
 }

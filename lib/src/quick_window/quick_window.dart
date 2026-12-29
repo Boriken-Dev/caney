@@ -255,9 +255,15 @@ final class QuickWindow {
   void setSize(Size size) {
     if (size == _size) return;
     _size = size;
+    _resize();
+  }
+
+  // Another size draws a frame before the call returns, so from inside one it waits for its end.
+  void _resize() {
     final view = _view;
     if (view == null || !_open.value) return;
-    _show.resize(view, size);
+    if (inFrame) return afterFrame(_resize);
+    _show.resize(view, _size);
   }
 
   /// Closes it for good.
