@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that
   keeps up with hysteresis around `inUse`.
+- `WindowPlaces(store, rememberOpen: true)` keeps which windows are open, and `lastOpen`, `openAgain` and `forgetLastOpen`, with
+  `LastWindow`, open them again the next time, in their size and place. A window that was closed stays closed; those that went with the app,
+  or a killed one, come back. Their kind, title and `args` are written to the store. See `lib/src/windows/AGENTS.md`, "The windows of last
+  time".
 - `WindowRequest.place` and `AppWindowHandle.setPlace`, with `WindowPlace`: a window opens where the app says, and is moved there later. A
   place is a point in the work area of a display, in its logical pixels, and is never out of reach. On Windows, Linux under X11, macOS and
   a browser's pop-up; `setPlace` answers false on Wayland. With it `WindowPlaces` keeps a window's place on macOS too. See

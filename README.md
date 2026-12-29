@@ -118,7 +118,7 @@ void openRun(BuildContext context, String id) {
 | `AppWindowHandle` | A window that opened: title, size, `setPlace`, `activate`, `close`, `closed` |
 | `WindowPlace` | Where a window opens, or goes: a point in the work area of a display, where the system has a way |
 | `WindowsHost` | `wrap` an app with its windows, or `run` it, in a browser too |
-| `WindowPlaces` | the windows open again in the size and place they were left in |
+| `WindowPlaces`, `LastWindow` | The windows open again in the size and place they were left in, and, asked for, those of last time open again |
 | `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `engine`, `frame`, `start`, `windowing`, `app` |
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
 | `pageRouteInformationProvider` | A `Router`'s address and history in a page whose windows are views; Flutter's own provider elsewhere |

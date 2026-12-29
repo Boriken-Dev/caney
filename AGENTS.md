@@ -17,7 +17,7 @@ for a program without Flutter.
 
 | Import `package:caney/` | What it gives | Read |
 | --- | --- | --- |
-| `windows.dart` | `WindowsHost`, `AppWindows`, `WindowRequest`, `AppWindowHandle`, `WindowPlace`, `MainWindow`, `WindowPlaces`, `WindowFullscreen`, `CloseGuard`, `pageRouteInformationProvider` | `lib/src/windows/AGENTS.md` |
+| `windows.dart` | `WindowsHost`, `AppWindows`, `WindowRequest`, `AppWindowHandle`, `WindowPlace`, `MainWindow`, `WindowPlaces`, `LastWindow`, `WindowFullscreen`, `CloseGuard`, `pageRouteInformationProvider` | `lib/src/windows/AGENTS.md` |
 | `windows.dart` | `MainWindowHandle`, `MainClosing`, `quitApp`: an app that lives on with no window | `lib/src/windows/LIFE.md` |
 | `tray.dart` | `AppTray`, `TrayLook`, `TrayItem`: an icon in the tray with its menu | `lib/src/tray/AGENTS.md` |
 | `one_app.dart` | `OneApp`, `SecondStart`: one running app, and a second start's words handed over to it | `lib/src/one_app/AGENTS.md` |

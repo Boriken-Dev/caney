@@ -88,7 +88,7 @@ export 'src/windows/view_backend.dart'
         ViewWindowSpec,
         WindowBlockedException;
 export 'src/windows/window_fullscreen.dart';
-export 'src/windows/window_places.dart' show WindowPlaces;
+export 'src/windows/window_places.dart' show LastWindow, WindowPlaces;
 export 'src/windows/windows_host.dart';
 export 'text.dart';
 export 'timers.dart';

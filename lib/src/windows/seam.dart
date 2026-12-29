@@ -208,7 +208,12 @@ final class _FlutterWindow implements AppWindowHandle {
     required this.request,
     required this.owner,
     required this.tab,
+    this.again,
   }) : _title = request.title;
+
+  // The window of last time this one opens again.
+  final LastWindow? again;
+  OpenNote? _note;
 
   @override
   final String id;
@@ -239,7 +244,9 @@ final class _FlutterWindow implements AppWindowHandle {
     final system = tab ? null : placeSystem();
     final from = system == null ? null : openerArea(system);
     final controller = WindowController(
-      size: places?.sizeFor(request.kind, request.size) ?? request.size,
+      size:
+          places?.sizeFor(request.kind, request.size, again: again) ??
+          request.size,
       title: title,
       delegate: delegate,
     );
@@ -260,7 +267,14 @@ final class _FlutterWindow implements AppWindowHandle {
     final spot = system == null || place == null
         ? null
         : spotOf(system, place, from: from);
-    _kept = places?.add(request.kind, _Placed(controller), asked: spot);
+    _note = owner._places?.note(request, _title, tab: tab, again: again);
+    _kept = places?.add(
+      request.kind,
+      _Placed(controller),
+      asked: spot,
+      again: again,
+      note: _note,
+    );
     if (places == null && spot != null && !_closed.isCompleted) {
       moveWindow(
         system!,
@@ -296,6 +310,7 @@ final class _FlutterWindow implements AppWindowHandle {
     if (_closed.isCompleted) return;
     _closed.complete();
     // One that failed once its window was made leaves none behind.
+    _note?.forget();
     _kept?.end();
     if (_controller case final controller?) {
       controller.destroy();
@@ -332,7 +347,10 @@ final class _FlutterWindow implements AppWindowHandle {
   @override
   void setTitle(String title) {
     if (_pending) _title = title;
-    _live?.setTitle(title);
+    if (_live case final live?) {
+      live.setTitle(title);
+      _note?.titled(title);
+    }
   }
 
   @override
@@ -399,6 +417,11 @@ final class _FlutterWindow implements AppWindowHandle {
   @override
   void close() {
     if (_closed.isCompleted) return;
+    // What goes with the app, or with the windows' owner, is open still the next time.
+    if (!appLife.isEnding && !owner._leaving) {
+      // A browser that goes closes its pop-ups as a person does.
+      _note?.forget(later: _controller is _ViewWindowController);
+    }
     _kept?.end();
     if (_entry case final entry?) owner._registry.unregister(entry);
     _live?.destroy();
@@ -466,6 +489,13 @@ final class FlutterWindows extends AppWindowList {
   final PlaceKeeper? _places;
   final bool _ownsViews;
   var _next = 0;
+  bool _leaving = false;
+
+  @override
+  void dispose() {
+    _leaving = true;
+    super.dispose();
+  }
 
   @override
   bool get available => isWindowingEnabled;
@@ -487,6 +517,7 @@ final class FlutterWindows extends AppWindowList {
       request: request,
       owner: this,
       tab: web?.openAsTab ?? false,
+      again: _places?.takeAgain(),
     );
     // Making a native window draws a frame, in which the app may ask for it: it is listed first. A browser's draws none.
     if (web == null) {

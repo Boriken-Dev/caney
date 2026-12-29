@@ -58,8 +58,15 @@ class MainWindow { const MainWindow({required Size size, required String title, 
 Future<bool> quitApp();   // ends the app in good order: LIFE.md
 
 final class WindowPlaces {                          // remembers the windows' size and place; see "Size and place"
-  WindowPlaces(LayoutStore store, {void Function(Object error, StackTrace stack)? onError});
+  WindowPlaces(LayoutStore store, {bool rememberOpen = false, void Function(Object error, StackTrace stack)? onError});
   Future<void> load();                               // to wait for before run, with a store that is not a SyncLayoutStore
+  List<LastWindow> get lastOpen;                     // the next four: see "The windows of last time"
+  List<LastWindow> openAgain(AppWindows windows, WindowRequest? Function(LastWindow window) request);   // those refused
+  void forgetLastOpen();
+}
+
+final class LastWindow {                             // a window that was open as the app last ran; made by WindowPlaces
+  String get kind; String get title; Map<String, String> get args; WindowPlacement get placement;
 }
 
 class CloseGuard extends StatefulWidget {          // asks before the window it is drawn in closes
@@ -189,6 +196,33 @@ that is an error: the window opens, and `setPlace` has answered true.
 
 - On Windows Flutter tells an app of a size and of the focus, not of a move: a move alone is kept with the next of those, or as the window closes. An app that is killed loses it.
 - What was run and what was not: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEASURED.md`, "Size and place".
+
+### The windows of last time
+
+```dart
+final places = WindowPlaces(fileLayoutStore('$folder/windows.json'), rememberOpen: true);
+// In the main window, once, with `AppWindows.of(context)`:
+places.openAgain(windows, (last) => switch (last.kind) {
+  'run' => runWindow(last.args['id']!, placement: last.placement),   // the app's own WindowRequest
+  _ => null,                                                         // a kind it has no window for any more: dropped
+});
+```
+
+- With `rememberOpen`, each window `AppWindows.open` opened is written to the store while it is open: its kind, its title, its `args`,
+  whether it is a tab, its size, its place where the system tells it, and whether it is maximised. **Nothing else of it, and never its
+  content; `args` and the title are written as they are, so no password, token or secret belongs in them.** The main window is not one.
+- A window that the person or `close` closed is not opened again. One that went with the app is: the app's end (`quitApp`, `Cmd+Q`, the main
+  window's closing that ends it), `AppWindows.dispose`, a page left or loaded again, and an app that was killed, since a window is written
+  as it opens. A window the app closes itself once it is ending (in its `lastWork`) stays too.
+- `openAgain` opens each in the size and place it had and maximised if it was, whatever its kind's other windows are kept at, which stays
+  as it was; a `WindowRequest.place` of the answer wins over the place. It takes no `placement` from the last window: give
+  `last.placement` to the request for a tab to be a tab again.
+- A window stays in `lastOpen`, in this run and the next, until `openAgain` opens it, its function answers null, `forgetLastOpen` is called,
+  or the app itself opens one of the same kind and `args`. The newest 32 are kept.
+- A browser opens a window only for a click, and as a rule one window a click: show `lastOpen` with a button and call `openAgain` from it.
+  What it returns was refused (`lastRefusal` `blocked`), stays in `lastOpen`, and opens at the next click. A browser is not told a window's
+  place. A pop-up closed just as the person leaves the page, or within half a second before, may be offered again.
+- Windows tells no app that a window was moved: after a kill, a window is where it was at its last change of size or focus.
 
 ### The page's address
 
