@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
+- `SignInDenied.ended` and `SignInHeld.ended` (a named argument, and true for the reason `ended`): the waiting sign-in is gone, so `SignInFlow` starts
+  again whatever the reason, says it, and for a hold counts it on the screen that follows. `SignInScreen.initialWait` is a wait a screen begins with.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
 - `HeldBack` (`package:caney/shell.dart`): a button that takes no press for half a second after it appears, by pointer, key,

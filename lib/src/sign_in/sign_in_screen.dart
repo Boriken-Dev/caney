@@ -39,6 +39,7 @@ class SignInScreen extends StatefulWidget {
     this.onSignedIn,
     this.passkeys,
     this.fields = const [],
+    this.initialWait,
     super.key,
   }) : assert(methods.isNotEmpty, 'a sign-in offers at least one method'),
        assert(
@@ -72,6 +73,9 @@ class SignInScreen extends StatefulWidget {
 
   /// Further fields of the app's on the first step, below the method's own, in order. Each has an id of its own.
   final List<SignInField> fields;
+
+  /// A wait the screen begins with: counted down before it takes an attempt. Read once, when the screen is first made.
+  final SignInWait? initialWait;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -111,6 +115,9 @@ class _SignInScreenState extends State<SignInScreen> {
     _account.addListener(_typed);
     _secret.addListener(_typed);
     _keepFields();
+    if (widget.initialWait case SignInWait(:final seconds, :final message)) {
+      if (seconds > 0) _beginWait(seconds, message);
+    }
   }
 
   // Fires for typing and for a password manager's fill alike: both change a controller.
@@ -320,6 +327,14 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
+  /// Counts [seconds] down under [text], with no attempt taken meanwhile.
+  void _beginWait(int seconds, String? text) {
+    _startWait(seconds, text);
+    _message = _waitText;
+    _error = true;
+    _action = null;
+  }
+
   void _endWait() {
     _timer?.cancel();
     _waitLeft = 0;
@@ -452,10 +467,7 @@ class _SignInScreenState extends State<SignInScreen> {
         setState(() {
           _busy = false;
           _clearSecret();
-          _startWait(seconds, message);
-          _message = _waitText;
-          _error = true;
-          _action = null;
+          _beginWait(seconds, message);
         });
       case SignInNextStep(:final methods, :final account):
         final offered = [

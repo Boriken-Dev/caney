@@ -77,23 +77,32 @@ final class SignInMore extends SignInAnswer {
 /// Refused, for [reason]: a word a program compares (`failed`, `ended`, `unavailable`, ...). An app may add its own. Answered by a
 /// method's call, thrown by [SignInBackend.offer] and [SignInBackend.startAgain].
 final class SignInDenied extends SignInAnswer implements Exception {
-  const SignInDenied(this.reason);
+  const SignInDenied(this.reason, {bool ended = false})
+    : ended = ended || reason == 'ended';
 
   final String reason;
 
+  /// The waiting sign-in went with it: the flow starts again and says the reason. Always for the reason `ended`.
+  final bool ended;
+
   @override
-  String toString() => 'SignInDenied($reason)';
+  String toString() => 'SignInDenied($reason, ended: $ended)';
 }
 
 /// Not now: no attempt for [seconds], with [reason] (`too_many_attempts` when null). Answered or thrown as [SignInDenied] is.
 final class SignInHeld extends SignInAnswer implements Exception {
-  const SignInHeld(this.seconds, {this.reason});
+  const SignInHeld(this.seconds, {this.reason, bool ended = false})
+    : ended = ended || reason == 'ended';
 
   final int seconds;
   final String? reason;
 
+  /// The waiting sign-in went with it: the flow starts again and counts on the screen that follows. Always for the reason
+  /// `ended`.
+  final bool ended;
+
   @override
-  String toString() => 'SignInHeld($seconds, reason: $reason)';
+  String toString() => 'SignInHeld($seconds, reason: $reason, ended: $ended)';
 }
 
 /// The product's own calls for [SignInFlow]. What fails throws. Only [offer] must be written: the others answer

@@ -19,6 +19,7 @@ class SignInScreen extends StatefulWidget {
     VoidCallback? onSignedIn,                        // after SignedIn and finishAutofillContext
     PasskeyAuthenticator? passkeys,                  // PasskeyAuthenticator.platform when null
     List<SignInField> fields = const [],             // further fields of the app's, first step only; ids all different
+    SignInWait? initialWait,                         // counted down before the first attempt; read once, when the screen is made
   });
 }
 enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey, proxy, accessKey, account }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy', 'access_key', 'account'; static fromId(String) -> kind or null
@@ -177,7 +178,8 @@ abstract class SignInBackend {        // what fails throws; only `offer` must be
   Future<SignInAnswer> account(String account);
   Future<void> startAgain();
 }
-sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason), SignInHeld(int seconds, {String? reason})
+sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason, {bool ended = false}),
+                                     // SignInHeld(int seconds, {String? reason, bool ended = false}); `.ended` is true for the reason `ended` too
 
 class SignInFlow extends StatefulWidget {
   const SignInFlow({required SignInBackend backend, required SignInBrand brand, required VoidCallback onSignedIn,
@@ -209,9 +211,12 @@ class SignInFlow extends StatefulWidget {
   step's alone. New `strings` or `labels` reach the screen shown, which keeps its step and what was typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
   without one.
 - `endsIn` counts from the moment the offer arrived (one `Timer`, not restarted by a refused code); when it is up the flow goes back to
-  the start with `strings.timeUp`, calling `offer()` and not `startAgain()`. `SignInDenied('ended')` does the same with the reason's words.
+  the start with `strings.timeUp`, calling `offer()` and not `startAgain()`.
   A non-positive `endsIn` is not counted. `SignInDenied('unavailable')` keeps the step and what was typed, but the secret.
   `SignInHeld` counts down as `SignInWait` does. A sign-in that is done ends the step's time. "Start again" on a step calls `startAgain()`, then `offer()`.
+- An answer with `ended` (a `SignInDenied` or a `SignInHeld`, whatever its reason; always for the reason `ended`) means the waiting sign-in is
+  gone: the flow asks `offer()` again, not `startAgain()`, and says the reason on the screen that follows. For a `SignInHeld` that screen also
+  counts what is left of its seconds and takes no attempt meanwhile (`initialWait`).
 - `SignInDone` finishes the autofill context, then calls `onSignedIn`; an `offer()` of null calls `onSignedIn` without finishing it.
   No browser is assumed.
 - `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer.

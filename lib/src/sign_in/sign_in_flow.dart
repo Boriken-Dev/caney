@@ -97,6 +97,10 @@ class _SignInFlowState extends State<SignInFlow> {
   /// refused step, the widget going. A continuation acts only if the epoch it began in is the present one.
   int _epoch = 0;
 
+  /// The count of a hold that ended a sign-in, until a screen shows it, and what that screen begins with.
+  ({Countdown countdown, String message})? _hold;
+  SignInWait? _wait;
+
   /// Names the screen shown; a new one is a new screen, with nothing typed.
   int _session = 0;
 
@@ -146,6 +150,7 @@ class _SignInFlowState extends State<SignInFlow> {
     super.didUpdateWidget(old);
     if (!identical(old.backend, widget.backend)) {
       _noCertificate = false;
+      _hold = null;
       _restart();
     }
   }
@@ -230,6 +235,12 @@ class _SignInFlowState extends State<SignInFlow> {
       _first = offer;
       _latest = offer;
       _later = offer.next;
+      _wait = switch (_hold) {
+        (:final countdown, :final message) when countdown.left > 0 =>
+          SignInWait(countdown.left, message: message),
+        _ => null,
+      };
+      _hold = null;
       _step = offer.next
           ? const SignInStep.next(account: '')
           : const SignInStep.first();
@@ -386,24 +397,27 @@ class _SignInFlowState extends State<SignInFlow> {
         return const SignedIn();
       case SignInMore(:final offer):
         return _more(offer, epoch);
-      case SignInDenied(:final reason):
+      case SignInDenied(:final reason, :final ended):
         final text = _text(reason, method);
-        // The sign-in is gone: begin again, saying so. Any other refusal leaves the screen as it is.
-        if (reason == 'ended') _restart(transient: SignInNotice(message: text));
+        var again = ended;
         if (method == SignInMethodKind.certificate &&
             reason == 'no_certificate') {
           _noCertificate = true;
           // Nothing else to try here: more may be offered by now, on another network for one.
-          if (!_later && _shape(_first!).methods.length == 1) {
-            _restart(transient: SignInNotice(message: text));
-          }
+          again |= !_later && _shape(_first!).methods.length == 1;
         }
+        // The sign-in is gone: begin again, saying so. Any other refusal leaves the screen as it is.
+        if (again) _restart(transient: SignInNotice(message: text));
         return SignInRefused(text);
-      case SignInHeld(:final seconds, :final reason):
-        return SignInWait(
-          seconds,
-          message: _text(reason ?? 'too_many_attempts', method),
-        );
+      case SignInHeld(:final seconds, :final reason, :final ended):
+        final text = _text(reason ?? 'too_many_attempts', method);
+        if (ended) {
+          _hold = seconds > 0
+              ? (countdown: Countdown(seconds), message: text)
+              : null;
+          _restart(transient: SignInNotice(message: text));
+        }
+        return SignInWait(seconds, message: text);
     }
   }
 
@@ -435,6 +449,7 @@ class _SignInFlowState extends State<SignInFlow> {
   void _startAgain() {
     _ends?.cancel();
     _holds?.cancel();
+    _hold = null;
     final epoch = ++_epoch;
     final backend = widget.backend;
     setState(() {
@@ -500,6 +515,7 @@ class _SignInFlowState extends State<SignInFlow> {
           (_later ? null : widget.notice),
       onSignedIn: widget.onSignedIn,
       passkeys: widget.passkeys,
+      initialWait: _wait,
     );
   }
 
