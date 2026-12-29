@@ -52,7 +52,8 @@ final class WindowPlace {
   final Offset at;
 
   /// The display. Null for a new window is the one of the app's window in use, the one it is opened from; for a window that is there, the
-  /// one it is on. A browser has the one only, that of the window: it is left out there.
+  /// one it is on. One that is gone since counts as null (X11 may take another of the same size and scale for it). A browser has
+  /// the one only, that of the window: it is left out there.
   final Display? display;
 
   @override
@@ -99,7 +100,8 @@ class WindowRequest {
   /// likes. A tab has no place, and where a system takes none (Wayland) this changes nothing.
   final WindowPlace? place;
 
-  /// Text arguments passed with [kind].
+  /// Text arguments passed with [kind]. `WindowPlaces(rememberOpen: true)` writes them to its store as they are: they are no
+  /// place for a password, a token or another secret.
   final Map<String, String> args;
 
   /// Where the window opens.

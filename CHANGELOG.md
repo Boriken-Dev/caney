@@ -61,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   time".
 - `WindowRequest.place` and `AppWindowHandle.setPlace`, with `WindowPlace`: a window opens where the app says, and is moved there later. A
   place is a point in the work area of a display, in its logical pixels, and is never out of reach. On Windows, Linux under X11, macOS and
-  a browser's pop-up; `setPlace` answers false on Wayland. With it `WindowPlaces` keeps a window's place on macOS too. See
+  a browser's pop-up; `setPlace` answers false on Wayland. See
   `lib/src/windows/AGENTS.md`, "Size and place".
 - `MainWindowHandle.title` and `setTitle`: a main window made in Dart is named for what is in it.
 - `PictureFrame` (`package:caney/shell.dart`): a picture that fills the window, edge to edge, with the app's controls that go by themselves, lists over it, a ground where there is no picture

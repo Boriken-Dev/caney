@@ -14,7 +14,7 @@ class WindowRequest {
     required WidgetBuilder builder,  // draws the window, in this isolate, from this app's objects
     Size size = const Size(960, 720),
     WindowPlace? place,              // where it opens: see "Size and place"
-    Map<String, String> args = const {},
+    Map<String, String> args = const {},    // written to the store with `rememberOpen`: no place for a secret
     WindowPlacement placement = WindowPlacement.auto,
     VoidCallback? onClosed,          // once, whoever closed the window; the window is no longer in `windows`; an error it throws is reported
   });
@@ -168,7 +168,8 @@ void main() => WindowsHost.run(
   without. `at` is measured from the top left of the display's work area, in that display's logical pixels, to the window's top left
   corner, its title bar with it, so the same `WindowPlace` is the same spot at any scale. With no `display`, a new window goes to the one
   of the app's window in use (the one with the keyboard, else the main one), and a window that is there stays on its own. Name one with
-  `View.of(context).display`, or another of `PlatformDispatcher.instance.displays`.
+  `View.of(context).display`, or another of `PlatformDispatcher.instance.displays`. One that is gone since counts as none named; X11
+  may take another of the same size and scale for it.
 - **Which wins**: the place asked for, then the one kept, then the system's. A window opened in a place asked for is not maximised; that
   it was stays kept. The size kept for its kind still holds. `setPlace` is a change like any other: the place is kept.
 - `setPlace` answers whether the system has a way, not whether the window has arrived: asked in a frame it is true before the window has
@@ -178,6 +179,8 @@ void main() => WindowsHost.run(
 - On Windows the frame has a border at the sides and the bottom that is not drawn: at `Offset.zero` the drawn edge is a few pixels in.
 - A window opens where it was while its top can be taken hold of on some display. Otherwise (a display taken away, a title bar out of reach) it is moved whole into the work area of the nearest one, no
   larger than that; what was kept stays, so it is back in its place when the display is. The size is in logical pixels, whatever the scale of the display.
+  macOS also brings a window that hangs over the bottom of the work area up into it as it shows it; what was kept stays. On X11 the title bar is the window
+  manager's and known only once the window is on the screen: one brought into the work area as it opens can hang over the bottom by its height. `setPlace` counts it.
 - A store that fails is told to `onError` and nothing is thrown; a text that could not be read is asked for again before anything is written over it, and one that is no such text counts as none.
 
 | Kept, and asked for | Size | Maximised | Place kept | A place asked for |
@@ -185,7 +188,7 @@ void main() => WindowsHost.run(
 | Windows | yes | yes, once the first frame is shown | yes | yes |
 | Linux, X11 | yes | yes | yes | yes; the window manager may move it |
 | Linux, Wayland | yes | yes (not run) | no: Wayland tells no program where its windows are | no: `setPlace` is false |
-| macOS | yes | yes, zoomed | yes (not run) | yes (not run) |
+| macOS | yes | yes, zoomed | yes | yes |
 | A browser's pop-up | yes | no: a page is not told | no | yes, `left` and `top` of `window.open` and `moveTo`: below |
 | A browser's tab | no | no | no | no: `setPlace` is false |
 
@@ -194,7 +197,7 @@ In a browser a place is measured in the available part of the screen of the wind
 person has granted the site window management; a browser may also offset or ignore it, and a phone's has no pop-ups to place. None of
 that is an error: the window opens, and `setPlace` has answered true.
 
-- On Windows Flutter tells an app of a size and of the focus, not of a move: a move by the person alone is kept with the next of those, or as the window closes, and an app that is killed loses it. One by `setPlace` is kept.
+- On Windows and macOS Flutter tells an app of a size and of the focus, not of a move: a move by the person alone is kept with the next of those, or as the window closes, and an app that is killed loses it. One by `setPlace` is kept.
 - What was run and what was not: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEASURED.md`, "Size and place".
 
 ### The windows of last time
@@ -211,18 +214,19 @@ places.openAgain(windows, (last) => switch (last.kind) {
 - With `rememberOpen`, each window `AppWindows.open` opened is written to the store while it is open: its kind, its title, its `args`,
   whether it is a tab, its size, its place where the system tells it, and whether it is maximised. **Nothing else of it, and never its
   content; `args` and the title are written as they are, so no password, token or secret belongs in them.** The main window is not one.
+  An app that no longer asks for `rememberOpen` has what was kept of open windows forgotten as the store is next read.
 - A window that the person or `close` closed is not opened again. One that went with the app is: the app's end (`quitApp`, `Cmd+Q`, the main
   window's closing that ends it), `AppWindows.dispose`, a page left or loaded again, and an app that was killed, since a window is written
   as it opens. A window the app closes itself once it is ending (in its `lastWork`) stays too.
 - `openAgain` opens each in the size and place it had and maximised if it was, whatever its kind's other windows are kept at, which stays
-  as it was; a `WindowRequest.place` of the answer wins over the place. It takes no `placement` from the last window: give
+  as it was until the window is changed; a `WindowRequest.place` of the answer wins over the place. It takes no `placement` from the last window: give
   `last.placement` to the request for a tab to be a tab again.
 - A window stays in `lastOpen`, in this run and the next, until `openAgain` opens it, its function answers null, `forgetLastOpen` is called,
   or the app itself opens one of the same kind and `args`. The newest 32 are kept.
 - A browser opens a window only for a click, and as a rule one window a click: show `lastOpen` with a button and call `openAgain` from it.
   What it returns was refused (`lastRefusal` `blocked`), stays in `lastOpen`, and opens at the next click. A browser is not told a window's
   place. A pop-up closed just as the person leaves the page, or within half a second before, may be offered again.
-- Windows tells no app that a window was moved: one the person moved and nothing else is, after a kill, where it was at its last change of size or focus.
+- On Windows and macOS an app is not told that a window was moved: one the person moved and nothing else is, after a kill, where it was at its last change of size or focus.
 
 ### The page's address
 
