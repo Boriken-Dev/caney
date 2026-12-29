@@ -1055,8 +1055,9 @@ void main() {
         text.selection = const TextSelection.collapsed(offset: 2);
         await _key(tester, key);
         expect(_steered, Steering.pointer);
-        // The key is the field's: to the start of its one line, or its end.
-        expect(text.selection.baseOffset, key == _down ? 3 : 0);
+        // The key is the field's: to the start of its one line, or its end. In a browser the page's own field moves the
+        // caret.
+        if (!kIsWeb) expect(text.selection.baseOffset, key == _down ? 3 : 0);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.android),
     );

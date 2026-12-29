@@ -1024,7 +1024,11 @@ void main() {
       await tester.pumpWidget(steered(steering, home));
       await tester.pumpAndSettle();
       if (steering == Steering.automatic) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.channelUp);
+        await tester.sendKeyEvent(
+          LogicalKeyboardKey.channelUp,
+          // A stand-in: a browser tells a test no key of this name.
+          physicalKey: PhysicalKeyboardKey.f22,
+        );
         await tester.pumpAndSettle();
       }
       if (FocusManager.instance.primaryFocus is FocusScopeNode) {
