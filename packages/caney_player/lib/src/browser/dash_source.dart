@@ -184,6 +184,7 @@ final class DashSource extends Source {
     player.attachTTMLRenderingDiv(web.document.createElement('div'));
   }
 
+  static const _noTime = 16;
   static const _segment = 27;
 
   /// How often a piece is asked for again: dash.js's own, or enough to outlast a link gone for a few seconds.
@@ -258,6 +259,8 @@ final class DashSource extends Source {
     final message = rawMessage != null && rawMessage.isA<JSString>()
         ? (rawMessage as JSString).toDart
         : null;
+    // Neither the manifest nor the server's answer names a time: it goes on by the computer's clock.
+    if (code == _noTime) return;
     final detail = 'dash.js ${code ?? ''}: ${message ?? ''}';
     final kind = (_about(error, 'request', 'mediaType') as JSString?)?.toDart;
     // Lines that do not come end nothing: the item goes on without them.
