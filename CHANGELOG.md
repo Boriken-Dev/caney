@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `PasskeyRequest.fromJson` leaves out the extensions `appidExclude`, `credProps` and `uvm` instead of refusing the options, and names every member it refuses.
 - `SignInDenied.ended` and `SignInHeld.ended` (a named argument, and true for the reason `ended`): the waiting sign-in is gone, so `SignInFlow` starts
   again whatever the reason, says it, and for a hold counts it on the screen that follows. `SignInScreen.initialWait` is a wait a screen begins with.
+- `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Going back in the app goes back in the browser, so forward still leads on; a
+  change enters, replaces or passes; a browser's `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
+- `PageStack` and `StackPage` (`package:caney/shell.dart`): pages one over the other with an address each, over `ScreenAddress`, with what the app holds of a page in memory alone.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
 - `HeldBack` (`package:caney/shell.dart`): a button that takes no press for half a second after it appears, by pointer, key,
@@ -510,6 +513,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Closing a main window made in Dart that ends the app now asks every `AppLifecycleListener.onExitRequested` too, after the `CloseGuard`s, as Cmd+Q does: one that refuses keeps the app. An app with a guard and a listener for the
   same question asks it twice: keep one of them.
 - `AppWindows` has a `main`: a class of the app's own that implements it needs the member (one that extends `AppWindowList` has it).
+- `PageAddress` has `back()`: a class of the app's own that implements it, as a test's, needs the member.
 - `MainWindowHandle` has `title` and `setTitle`: a class of the app's own that implements it, as a test's, needs both.
 - `openLink` and `openLinkWhen` answer `false` for an address with a user name before its host (`https://bank.example@elsewhere.test`), which most people read as another place: show the address then.
 - caney names cabuya 8ae5fbe8: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.
@@ -569,8 +573,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `WindowPlaces` on a Linux display of scale 2 opens a kept window up to the size of the screen; it held it to half of that.
 - The icon of a `SegmentedChoice`'s option reads while that has the focus of a remote: it kept the accent on the focus colour.
 - `package:caney/windows.dart` exports `WindowFullscreen`, as its page says; only `caney.dart` did.
-- `pageRouteInformationProvider()` in a browser page of one view starts with the router's state of the history entry, so a reload keeps it, as in a page of views.
 - With `Steering.arrows` a held OK that the app's own keys answered by opening a dialog pressed its button too.
+- `pageRouteInformationProvider()` in a browser page of one view starts with the router's state of the history entry, so a reload keeps it, as in a page of views.
+- `ShellRoutes` or `pageRouteInformationProvider()` made before `WidgetsFlutterBinding.ensureInitialized()` throws a `StateError` that says to call it, where it ended with "Null check operator used on a null value".
 - Sign in: a password that was revealed is hidden again once the screen clears it (a refusal, another method, another step, starting again), so the next one is not typed in the clear.
 - `ShellReach.steering` changed from `pointer` to `arrows` while an `ItemTable` or a lazy list is shown in a `ShellFrame` no longer
   throws "Null check operator used on a null value".

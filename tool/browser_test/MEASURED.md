@@ -10,6 +10,20 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   reload and the address typed are the driver's (`Page.navigateToHistoryEntry`, `browsingContext.traverseHistory`); clicks are the
   browser's own pointer input. Not measured: Safari.
 
+## Addresses that follow the screen
+
+- `screens.mjs` (the test app with `window.caneyScreens` set; 29 cases) in Chrome 159.0.8154, Edge 159.0.4402 and Firefox 162.0.2, headless on Windows 11 (Arm64), release build, served under
+  `/some/prefix/`: all 29 pass. `PageStack` in a page of views and in a page of one view, eight cases each: a push and the app's back, the browser's back and forward, two backs of the browser at once, two of the
+  app at once, a reload in the middle and then back, an address written another way than the app writes it, ten quick pushes, a page with an address in a dialog. In a page of views alone: Back held down
+  (`history.back()` eight times, 33 ms apart), a typed address, a new foot, a filter that changes the address, `history.state`, the keys `GoBack` and `BrowserBack`, the path strategy with a reload, a tab
+  closed and restored. `ScreenAddress`: channels passed and watched, ten passed quickly, and a dialog with an address.
+- A tab is restored by the driver: Chrome and Edge are closed and started again on their profile with `--restore-last-session`, Firefox is asked to undo the closing (`SessionStore.undoCloseTab`).
+- Flutter's own provider gives no `state` at the start: with it alone, after a reload in a page of one view, a back in the app replaces the entry and does not go back. `pageRouteInformationProvider` gives the entry's state at the start.
+- An address is written before the frame that gives the app's `Navigator` the new page: a pop made in between, by a script, pops the page that was on top before.
+- The remote's keys are events the script makes, which the page cancels (`defaultPrevented`). Not measured: a television's browser, whether it sends those keys and whether cancelling them stops its own Back; a
+  person's clicks on the browser's buttons (the driver's `Page.navigateToHistoryEntry` and `browsingContext.traverseHistory` stand for them); Safari; a phone's browser and its back gesture.
+- `address.mjs` again with these changes: 13 of 13 in all three.
+
 ## Shortcuts in a release build
 
 - `tool/browser_test/shortcuts.mjs` (the test app opened with `?shortcuts`; 7 cases) in Chrome, Edge and Firefox, headless on Windows 11

@@ -36,6 +36,7 @@ for a program without Flutter.
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `DeferredPart`, `DeferredView`, `EscapeLeaves`, `CommandPalette`, `EdgeBar`, `ShellNotices`, `NoticeView` | `lib/src/shell/PIECES.md` |
 | `shell.dart` | `SearchField`, `confirmRemoval`, `openAddress`, `openAddressText`, `CopyButton`, `CopyableText`, `copyAndSay`, `HeldBack`: a search field; ask before removing; show another's address before opening it; copy and say so, and keep the text selected where refused | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `ShortcutTable`, `ShortcutSpec`, `ShortcutSettings`, `BoundShortcuts`, `chord`: the app's keys in one table | `lib/src/shell/SHORTCUTS.md` |
+| `shell.dart` | `ScreenAddress`, `AddressStep`, `PageStack`, `StackPage`: the address following the screen, and pages with an address each | `lib/src/shell/ADDRESS.md` |
 | `shell.dart` | `ItemTree`, `TreeRow`, `TreeController` | `lib/src/shell/TREE.md` |
 | `shell.dart` | `PictureFrame`, `PictureLayers`, `PictureList`: a picture that fills the window, controls that go by themselves (also with focus by `hideWhileFocused`), lists over it, one Back | `lib/src/shell/PICTURE.md` |
 | `shell.dart` | text is selected and copied wherever caney shows it: `SelectableTextArea` for the rest, `selectableText: false` for where not | `lib/src/shell/TEXT.md` |

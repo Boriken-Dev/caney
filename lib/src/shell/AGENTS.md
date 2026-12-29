@@ -2,7 +2,7 @@
 
 The other pieces (tabs, tables, dialogs, settings, the command palette, notices) are in `PIECES.md` beside this file, shortcuts in [SHORTCUTS.md](SHORTCUTS.md). What can be selected and copied, and how to say not, is in
 [TEXT.md](TEXT.md). A picture that fills the window, with controls and lists over it: [PICTURE.md](PICTURE.md). Copy and say so, open an address, ask before removing, search:
-[ACTIONS.md](ACTIONS.md).
+[ACTIONS.md](ACTIONS.md). An address that follows the screen, and a stack of pages with addresses: [ADDRESS.md](ADDRESS.md).
 
 ## Look
 
@@ -237,7 +237,8 @@ class ShellRoutes extends RouterDelegate<Uri> with ChangeNotifier {
 - An id, a query's name and its value may be any text: they are escaped, but an entry with an empty name is not kept. An address a person typed that is no text reads as null, its query as empty, and one that names nothing is the app's to answer: `ShellFrame` shows its first section.
 - The query is kept by a link to the address (`pageLink('/tasks?sort=age')` with `AppLink`), over a reload and by Back. Each call says the whole address: `go` and `ShellFrame`'s choices drop the query. Another query is another entry of the history; the same one in another order is not. Of a name written twice the last counts.
 - `replace: true` puts the address in the place of the entry shown, so Back does not come to what was there: for a filter as it is typed, or an address that was only a way to another. It needs no `BuildContext`.
-- For addresses of another form (more parts, a name more than once) write the app's own `RouterDelegate` over `pageRouteInformationProvider`. `dispose` it with the app.
+- For addresses of another form (more parts, a name more than once), an app that keeps what it shows itself, or pages one over the other: `ScreenAddress` and `PageStack`, [ADDRESS.md](ADDRESS.md). `dispose` it with the app.
+- Made after `WidgetsFlutterBinding.ensureInitialized()`, else a `StateError` says so.
 
 ### Frame and panels
 

@@ -17,6 +17,7 @@ do that, `open` returns null and the caller shows the content inline.
   new window as they do in the page, in Chrome, Edge, Chromium, Firefox and Safari on a Mac (typing with an input method is not tested in Safari); a blocked pop-up opens nothing and the caller shows the content inline.
 - **The page's address** — `pageRouteInformationProvider()` gives a `Router` the browser's address, history entries, back and forward and the
   router's state where the app's windows are views and the engine keeps no address; it is Flutter's own provider everywhere else.
+- **An address that follows the screen** — `ScreenAddress` writes what the app shows into the address and shows what an address names, so that going back in the app goes back in the browser and forward still leads on; `PageStack` is pages one over the other, each with an address. See `lib/src/shell/ADDRESS.md`.
 - **One sign-in screen**: `SignInScreen` takes the methods offered (password, one-time code, recovery code, passkey, certificate), a callback
   for each that answers in, refused, wait or next step, a brand and a background design, and works for the web and the desktop: centred
   tabs or a picker, password-manager autofill, passkeys through the platform (`navigator.credentials.get` in a browser, Windows Hello through webauthn.dll, macOS through AuthenticationServices), light and dark, and a
@@ -123,6 +124,7 @@ void openRun(BuildContext context, String id) {
 | `WebWindowFallback` | Why a browser page has no views (`AppWindows.webFallback`): `engine`, `frame`, `start`, `windowing`, `app` |
 | `WebWindowingOwner` | The windowing owner a browser installs; Flutter has none for the web |
 | `pageRouteInformationProvider` | A `Router`'s address and history in a page whose windows are views; Flutter's own provider elsewhere |
+| `ScreenAddress`, `AddressStep`, `PageStack`, `StackPage` | The address following what is on the screen, and pages with an address each |
 | `servedBase`, `viewDocument` | Where the page is served from (below `<base href>`), and the view's `ownerDocument`; null off the web |
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
 | `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInAnswer` | The app's half of a sign-in over a backend: loads the offer, the panels, the later step, the refusals |
@@ -375,6 +377,7 @@ CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node clipboard.mjs      
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node secret.mjs             # elsewhere with a stand-in for the clipboard
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node notify.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node address.mjs
+CANEY_BROWSER=path/to/chromium CANEY_PAGE=app/build/web node screens.mjs
 CANEY_BROWSER=path/to/chromium CANEY_PAGE=<a new app>/build/web node new_app_tabs.mjs   # the page of an app that create made
 CANEY_DRIVER=bidi CANEY_BROWSER=path/to/firefox CANEY_PAGE=app/build/web node popup_view.mjs
 CANEY_DRIVER=webdriver CANEY_BROWSER=http://127.0.0.1:4467 CANEY_PAGE=app/build/web node popup_view.mjs
@@ -397,6 +400,9 @@ as Finder copies them, with Cmd+V, in a browser with windows; it uses the system
 
 `address.mjs` drives a `Router` over `pageRouteInformationProvider()`: a link into the app, navigation, replacement, back and forward, a
 hash typed, a reload with the router's state, the path strategy under a prefix, a navigation made in a pop-up, and the page in one view.
+
+`screens.mjs` drives `ScreenAddress` and `PageStack` against the browser's history: back and forward, two backs at once, Back held down, a
+reload, a typed address, a dialog with an address, a remote's Back keys and a restored tab.
 
 `places.mjs` sizes a pop-up, closes it and opens it again, in the same page and after a reload.
 
