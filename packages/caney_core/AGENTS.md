@@ -126,7 +126,8 @@ PieceLength pieceLength({required PlayerLink link, required double bitrate, requ
 
 - **Speed:** total bytes of the newest 8 speed-eligible pieces divided by the union of their `[firstByte, lastByte]` stretches, so
   concurrent picture and sound transfers share one link. A piece whose stretch is under 20 ms (cache hits, single-packet bursts,
-  event-loop jitter) counts for no speed.
+  event-loop jitter) counts for no speed. So a link that brings every whole piece in under 20 ms gives no speed: `link` stays
+  null there, or `begin`'s.
 - **Lag:** median of `firstByte - asked` over the newest 8 pieces without `serverWaited`; null when there is none, and `begin`'s
   until one arrives.
 - **`begin`** answers until measured and is blended geometrically with the weight of one piece against the measured speed until 8
