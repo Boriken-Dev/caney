@@ -5,6 +5,7 @@ import 'package:caney/caney.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'frame.dart';
 import 'look.dart';
 import 'parts.dart';
 import 'picture.dart';
@@ -81,6 +82,10 @@ class _AppState extends State<App> {
         };
       case 'remote':
         remoteHome(context);
+      case 'frame':
+        framePage(context);
+      case 'list':
+        frameList(value);
       case 'escape':
         escapePage(context);
       case 'notice':

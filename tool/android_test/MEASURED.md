@@ -223,3 +223,19 @@ above; each key of `cmd media_session dispatch` with the app in front, and each 
 play/pause; behind pause, play and next), came once; `clear` left no session.
 
 Not tried: the keys of a real remote, `openLink` (it would open a browser of the television's owner), a file picked, a video decoder, a second display.
+
+## A picture with controls that go by themselves
+
+`cmd:frame` (`app/lib/frame.dart`) on the Shield (Android 11, the old Back), Flutter 3.52.0-1.0.pre-447, 2026-12-30, after `cmd:reach:television` and again after `cmd:reach:automatic`; the
+same in both. Keys by `input keyevent`, the held one by `hold`.
+
+| | What happened |
+| --- | --- |
+| OK on the bare picture | the controls come, the focus marked at the one with `autofocus`; Right moves it |
+| no key for 4 s, the focus in the controls (`hideWhileFocused`) | they go; the next OK brings them back at that control, and one more presses it |
+| `cmd:list:walks`, a list with `walk: false`: Down, OK | it hears both, from the first |
+| Back in `cmd:list:channels`, whose `onBack` takes the first | one step a press: the list's own, the list, the page, the app |
+| Back held for 2 s | one step, as it comes up |
+
+With the steering of a pointer the same steps work and nothing is marked: Android takes keys that come from no device for an on-screen keyboard's.
+Not tried: a real remote, predictive Back.
