@@ -18,7 +18,8 @@ import 'page_address_io.dart'
 /// nothing is read or written. Navigation in a browser window of the app changes the page's address, never the window's.
 ///
 /// Elsewhere (a desktop, a phone, a browser page of one view) it is Flutter's own [PlatformRouteInformationProvider] at
-/// the platform's first route. Give it to `MaterialApp.router` or a [RouterConfig], and dispose it with the app.
+/// the platform's first route, with, in a browser, the `state` the entry holds, so that a reload keeps it. Give it to
+/// `MaterialApp.router` or a [RouterConfig], and dispose it with the app.
 PlatformRouteInformationProvider pageRouteInformationProvider() {
   _needBinding();
   if (platform.engineKeepsAddress) {
@@ -27,6 +28,7 @@ PlatformRouteInformationProvider pageRouteInformationProvider() {
         uri: _parse(
           WidgetsBinding.instance.platformDispatcher.defaultRouteName,
         ),
+        state: platform.entryState(),
       ),
     );
   }

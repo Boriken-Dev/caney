@@ -15,6 +15,13 @@ PageAddress? pageAddress() {
 /// Goes one entry back where Flutter's engine keeps the address.
 void stepBack() => ui_web.urlStrategy?.go(-1);
 
+/// The router's state in the entry shown, as Flutter's engine keeps it
+/// (`{serialCount, state}`): it gives it on back and forward, not at the start.
+Object? entryState() {
+  final held = ui_web.urlStrategy?.getState();
+  return held is Map && held.containsKey('serialCount') ? held['state'] : null;
+}
+
 final class _StrategyAddress implements PageAddress {
   _StrategyAddress(this._strategy);
 

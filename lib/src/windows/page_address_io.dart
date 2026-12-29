@@ -10,3 +10,6 @@ PageAddress? pageAddress() => null;
 
 /// There is no page to go back in.
 void stepBack() {}
+
+/// There is no history entry.
+Object? entryState() => null;

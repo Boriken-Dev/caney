@@ -569,6 +569,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `WindowPlaces` on a Linux display of scale 2 opens a kept window up to the size of the screen; it held it to half of that.
 - The icon of a `SegmentedChoice`'s option reads while that has the focus of a remote: it kept the accent on the focus colour.
 - `package:caney/windows.dart` exports `WindowFullscreen`, as its page says; only `caney.dart` did.
+- `pageRouteInformationProvider()` in a browser page of one view starts with the router's state of the history entry, so a reload keeps it, as in a page of views.
 - With `Steering.arrows` a held OK that the app's own keys answered by opening a dialog pressed its button too.
 - Sign in: a password that was revealed is hidden again once the screen clears it (a refusal, another method, another step, starting again), so the next one is not typed in the clear.
 - `ShellReach.steering` changed from `pointer` to `arrows` while an `ItemTable` or a lazy list is shown in a `ShellFrame` no longer
