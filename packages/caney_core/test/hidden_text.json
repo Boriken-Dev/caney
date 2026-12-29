@@ -57,12 +57,13 @@
       {"id": "flag", "rule": "U+E0030 to U+E007F where they are of this whole run: U+1F3F4; two tag small letters (U+E0061 to U+E007A); one to three tag small letters or tag digits (U+E0030 to U+E0039); U+E007F.", "why": "the flag of a part of a country, whose code is at most five characters"}
     ],
     "joining_scripts": [
-      "Adlam", "Ahom", "Arabic", "Balinese", "Batak", "Bengali", "Bhaiksuki", "Brahmi", "Chakma", "Cham", "Devanagari", "Dives_Akuru",
-      "Dogra", "Grantha", "Gujarati", "Gunjala_Gondi", "Gurmukhi", "Hanifi_Rohingya", "Javanese", "Kaithi", "Kannada", "Kharoshthi",
-      "Khmer", "Khojki", "Khudawadi", "Lepcha", "Limbu", "Mahajani", "Malayalam", "Mandaic", "Manichaean", "Marchen", "Masaram_Gondi",
-      "Meetei_Mayek", "Modi", "Mongolian", "Multani", "Myanmar", "Nandinagari", "Newa", "Nko", "Old_Uyghur", "Oriya", "Phags_Pa",
-      "Psalter_Pahlavi", "Rejang", "Saurashtra", "Sharada", "Siddham", "Sinhala", "Sogdian", "Soyombo", "Sundanese", "Syloti_Nagri",
-      "Syriac", "Tai_Tham", "Takri", "Tamil", "Telugu", "Tibetan", "Tirhuta", "Zanabazar_Square"
+      "Adlam", "Ahom", "Arabic", "Balinese", "Batak", "Bengali", "Bhaiksuki", "Brahmi", "Chakma", "Cham", "Devanagari",
+      "Dives_Akuru", "Dogra", "Grantha", "Gujarati", "Gunjala_Gondi", "Gurmukhi", "Hanifi_Rohingya", "Javanese", "Kaithi",
+      "Kannada", "Kharoshthi", "Khmer", "Khojki", "Khudawadi", "Lepcha", "Limbu", "Mahajani", "Malayalam", "Mandaic",
+      "Manichaean", "Marchen", "Masaram_Gondi", "Meetei_Mayek", "Modi", "Mongolian", "Multani", "Myanmar", "Nandinagari",
+      "Newa", "Nko", "Old_Uyghur", "Oriya", "Phags_Pa", "Psalter_Pahlavi", "Rejang", "Saurashtra", "Sharada", "Siddham",
+      "Sinhala", "Sogdian", "Soyombo", "Sundanese", "Syloti_Nagri", "Syriac", "Tai_Tham", "Takri", "Tamil", "Telugu",
+      "Tibetan", "Tirhuta", "Zanabazar_Square"
     ],
     "not_exceptions": {
       "U+00AD": "drawn only where a line happens to break, so a name holding it reads as one without it",
@@ -77,7 +78,9 @@
   "stacked_marks": {
     "what": "A reader also shows the marks past the fourth on one character, so that a line cannot be stacked out of its row. Not part of the list.",
     "most": 4,
-    "ranges": ["0300-036F", "0483-0489", "0591-05BD", "064B-065F", "1AB0-1AFF", "1DC0-1DFF", "20D0-20E2", "20E4-20FF", "FE20-FE2F"],
+    "ranges": [
+      "0300-036F", "0483-0489", "0591-05BD", "064B-065F", "1AB0-1AFF", "1DC0-1DFF", "20D0-20E2", "20E4-20FF", "FE20-FE2F"
+    ],
     "rule": "Characters of these ranges are counted in a row; U+20E3 and a character an exception leaves alone do not end the row; any other does. A character of the list is judged by the list alone."
   },
 
