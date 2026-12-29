@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
+  field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that
@@ -492,6 +494,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - On Windows a native window draws a frame while it is made and at every change of its size: a window was not in `AppWindows.windows` until it was, so an app that asked there opened a second and lost the first, and `AppWindows.open`, `ShellFrame.openWindow` or `QuickWindow.open` called while a frame was drawn broke that frame ("Null check operator used on a null value"). The window is now listed first; one asked for during a frame, or in an app's first build, is made after it, and `setSize`, `activate`, full screen and `QuickWindow.setSize` asked for in a frame are done after it. A `ShellFrame` that goes while its panel's window is made closes that window. `TestWindowOpening` (`package:caney/testing.dart`) makes a test's windows draw those frames.
+- `SignInFlow`: a call that throws says that the server was not reached (the reason `unreachable`) and no longer that the sign-in failed; and where a
+  certificate is the only way and none was presented, the offer is asked again.
 - The icon of a `SegmentedChoice`'s option reads while that has the focus of a remote: it kept the accent on the focus colour.
 - `package:caney/windows.dart` exports `WindowFullscreen`, as its page says; only `caney.dart` did.
 - With `Steering.arrows` a held OK that the app's own keys answered by opening a dialog pressed its button too.

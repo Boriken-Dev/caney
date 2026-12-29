@@ -178,6 +178,7 @@ List<String?> _signIn(SignInStrings s) => [
   s.waitOver,
   s.failed,
   s.certificateNote,
+  s.certificateButton,
   s.certificateRetry,
   s.passkeyButton,
   s.passkeyUnavailable,

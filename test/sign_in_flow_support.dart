@@ -5,9 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// A backend whose answers the test sets; every call is recorded, with no secret in the record.
 final class FakeBackend extends SignInBackend {
-  FakeBackend({this.first});
+  FakeBackend({this.first, this._kinds});
 
   final SignInOffer? first;
+  final Set<SignInMethodKind>? _kinds;
+
+  @override
+  Set<SignInMethodKind> get kinds => _kinds ?? super.kinds;
 
   /// Answers `offer()`; the first offer given to the constructor when null.
   Future<SignInOffer?> Function()? onOffer;

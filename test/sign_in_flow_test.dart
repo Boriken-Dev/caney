@@ -31,6 +31,15 @@ Future<void> _signInWithPassword(WidgetTester tester) async {
   await tester.pump();
 }
 
+final class _OwnPasskeys implements PasskeyAuthenticator {
+  @override
+  bool get available => true;
+
+  @override
+  Future<PasskeyAssertion> get(PasskeyRequest request) =>
+      throw UnimplementedError();
+}
+
 void main() {
   group('loading, cannot reach, nothing set up', () {
     testWidgets('a loading panel shows until the offer arrives', (
@@ -276,6 +285,185 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets('the certificate button says "try again" only once something '
+        'was tried', (tester) async {
+      final backend = FakeBackend(
+        first: const SignInOffer(methods: ['certificate']),
+      )..onCertificate = () async => const SignInDenied('failed');
+      await pumpFlow(tester, flowApp(backend: backend));
+      expect(find.text('Use the certificate'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+      await tester.tap(submitButton());
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('That certificate was not accepted.'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Use the certificate'), findsNothing);
+      // Another backend was not tried.
+      await pumpFlow(
+        tester,
+        flowApp(
+          backend: FakeBackend(
+            first: const SignInOffer(methods: ['certificate']),
+          ),
+        ),
+      );
+      expect(find.text('Use the certificate'), findsOneWidget);
+    });
+
+    testWidgets('no certificate where it is the only way: the offer is asked '
+        'again, and the reason stays', (tester) async {
+      var offer = const SignInOffer(
+        methods: ['certificate'],
+        certificate: false,
+      );
+      final backend = FakeBackend()
+        ..onOffer = (() async => offer)
+        ..onCertificate = () async => const SignInDenied('no_certificate');
+      await pumpFlow(tester, flowApp(backend: backend));
+      offer = const SignInOffer(methods: ['certificate', 'password']);
+      await tester.tap(submitButton());
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      expect(backend.calls, ['certificate']);
+      expect(backend.offers, 2);
+      expect(tabFor(SignInMethodKind.password), findsOneWidget);
+      expect(find.text('No certificate was presented.'), findsOneWidget);
+    });
+
+    testWidgets('no certificate beside another way, or on a later step, leaves '
+        'the screen as it is', (tester) async {
+      for (final offer in const [
+        SignInOffer(methods: ['certificate', 'password']),
+        SignInOffer(methods: ['certificate'], next: true),
+      ]) {
+        final backend = FakeBackend(first: offer)
+          ..onCertificate = () async => const SignInDenied('no_certificate');
+        await pumpFlow(tester, flowApp(backend: backend));
+        await tester.tap(submitButton());
+        for (var i = 0; i < 4; i++) {
+          await tester.pump();
+        }
+        expect(backend.calls, ['certificate']);
+        expect(backend.offers, 1);
+        expect(find.text('No certificate was presented.'), findsOneWidget);
+      }
+    });
+
+    testWidgets('a kind the backend does not have is left out, and an offer of '
+        'nothing else is not usable here', (tester) async {
+      const offer = SignInOffer(methods: ['passkey', 'proxy', 'password']);
+      await pumpFlow(
+        tester,
+        flowApp(
+          backend: FakeBackend(
+            first: offer,
+            kinds: {SignInMethodKind.password, SignInMethodKind.proxy},
+          ),
+        ),
+      );
+      expect(tabFor(SignInMethodKind.proxy), findsOneWidget);
+      expect(tabFor(SignInMethodKind.password), findsOneWidget);
+      expect(tabFor(SignInMethodKind.passkey), findsNothing);
+      await pumpFlow(
+        tester,
+        flowApp(
+          backend: FakeBackend(first: offer, kinds: {SignInMethodKind.totp}),
+        ),
+      );
+      expect(
+        find.text(
+          'This app cannot use the way of signing in that the server asks for.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the tab of a password may have words of its own', (
+      tester,
+    ) async {
+      await pumpFlow(
+        tester,
+        flowApp(
+          backend: FakeBackend(
+            first: const SignInOffer(
+              methods: ['password', 'proxy'],
+              passwordLabel: 'Password or key',
+              passwordTab: 'By password',
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: tabFor(SignInMethodKind.password),
+          matching: find.text('By password'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Password or key'), findsOneWidget);
+    });
+
+    testWidgets('a call that throws says the server was not reached, in the '
+        "app's words where it has them, and keeps the step", (tester) async {
+      for (final (words, said) in [
+        (null, 'Cannot reach the server.'),
+        ('Nobody there', 'Nobody there'),
+      ]) {
+        final backend = FakeBackend(first: nextOffer)
+          ..onCode = (_, _) async => throw Exception('10.0.0.7 refused');
+        final asked = <(String, SignInMethodKind?)>[];
+        await pumpFlow(
+          tester,
+          flowApp(
+            backend: backend,
+            strings: words == null
+                ? const SignInStrings()
+                : const SignInStrings().copyWith(
+                    refusal: (reason, method) {
+                      asked.add((reason, method));
+                      return words;
+                    },
+                  ),
+          ),
+        );
+        await type(tester, secretField(SignInMethodKind.totp), '123456');
+        await tester.tap(submitButton());
+        await tester.pump();
+        await tester.pump();
+        expect(find.text(said), findsOneWidget);
+        expect(secretField(SignInMethodKind.totp), findsOneWidget);
+        expect(backend.offers, 1);
+        if (words != null) {
+          expect(asked, contains(('unreachable', SignInMethodKind.totp)));
+        }
+      }
+    });
+
+    testWidgets('a passkey that fails is a failed sign-in, unless the backend '
+        'says that the server was not reached', (tester) async {
+      for (final (answer, said) in <(Future<SignInAnswer> Function(), String)>[
+        (() async => throw Exception('x'), 'Sign in failed. Try again.'),
+        (
+          () async => const SignInDenied('unreachable'),
+          'Cannot reach the server.',
+        ),
+      ]) {
+        final backend = FakeBackend(
+          first: const SignInOffer(methods: ['passkey']),
+        )..onPasskey = (_) => answer();
+        await pumpFlow(
+          tester,
+          flowApp(backend: backend, passkeys: _OwnPasskeys()),
+        );
+        await tester.tap(submitButton());
+        await tester.pump();
+        await tester.pump();
+        expect(find.text(said), findsOneWidget);
+      }
     });
 
     testWidgets('proxy is a kind of its own, with its own words and call', (
@@ -1123,7 +1311,7 @@ void main() {
         await tester.tap(submitButton());
         await tester.pump();
         await tester.pump();
-        expect(find.text('Sign in failed. Try again.'), findsOneWidget);
+        expect(find.text('Cannot reach the server.'), findsOneWidget);
         expect(find.textContaining('hunter2'), findsNothing);
         final state = flowState(tester);
         expect(state.toString(), isNot(contains('hunter2')));
