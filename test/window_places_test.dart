@@ -5,7 +5,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse, Display;
 
 import 'package:caney/caney.dart';
 import 'package:caney/src/windows/place_fit.dart';
@@ -14,6 +14,7 @@ import 'package:caney/src/windows/platform_io.dart' show opensBesideStockView;
 import 'package:caney/src/windows/seam.dart';
 import 'package:caney/src/windows/win32_places.dart';
 import 'package:caney/src/windows/window_places.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -156,6 +157,19 @@ final class _SlowStore implements SyncLayoutStore {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     log.add('written');
   }
+}
+
+final class _Screen implements Display {
+  _Screen(this.size, this.devicePixelRatio);
+
+  @override
+  final Size size;
+  @override
+  final double devicePixelRatio;
+  @override
+  int get id => 1;
+  @override
+  double get refreshRate => 60;
 }
 
 void main() {
@@ -571,6 +585,24 @@ void main() {
       expect(store.main!['size'], [700, 500]);
       kept.end();
     });
+  });
+
+  test('the largest display is in logical pixels on each system', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    // As the engine tells a screen of 1600 by 1000 pixels at scale 2.
+    for (final (platform, told) in const [
+      (TargetPlatform.linux, Size(800, 500)),
+      (TargetPlatform.windows, Size(1600, 1000)),
+      (TargetPlatform.macOS, Size(1600, 1000)),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(
+        largestDisplay([_Screen(told, 2), _Screen(Size.zero, 1)]),
+        const Size(800, 500),
+        reason: '$platform',
+      );
+    }
+    expect(largestDisplay(const []), isNull);
   });
 
   test('a window is made no larger than the largest display', () {

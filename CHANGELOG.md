@@ -496,6 +496,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - On Windows a native window draws a frame while it is made and at every change of its size: a window was not in `AppWindows.windows` until it was, so an app that asked there opened a second and lost the first, and `AppWindows.open`, `ShellFrame.openWindow` or `QuickWindow.open` called while a frame was drawn broke that frame ("Null check operator used on a null value"). The window is now listed first; one asked for during a frame, or in an app's first build, is made after it, and `setSize`, `activate`, full screen and `QuickWindow.setSize` asked for in a frame are done after it. A `ShellFrame` that goes while its panel's window is made closes that window. `TestWindowOpening` (`package:caney/testing.dart`) makes a test's windows draw those frames.
 - `SignInFlow`: a call that throws says that the server was not reached (the reason `unreachable`) and no longer that the sign-in failed; and where a
   certificate is the only way and none was presented, the offer is asked again.
+- `WindowPlaces` on a Linux display of scale 2 opens a kept window up to the size of the screen; it held it to half of that.
 - The icon of a `SegmentedChoice`'s option reads while that has the focus of a remote: it kept the accent on the focus colour.
 - `package:caney/windows.dart` exports `WindowFullscreen`, as its page says; only `caney.dart` did.
 - With `Steering.arrows` a held OK that the app's own keys answered by opening a dialog pressed its button too.
