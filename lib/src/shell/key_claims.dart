@@ -3,6 +3,24 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+/// The way an arrow key goes; null for another key.
+TraversalDirection? directionOf(LogicalKeyboardKey key) => switch (key) {
+  LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+  LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+  LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+  LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+  _ => null,
+};
+
+/// Whether Shift, Ctrl, Alt or Meta is held.
+bool get modifierHeld {
+  final keys = HardwareKeyboard.instance;
+  return keys.isShiftPressed ||
+      keys.isControlPressed ||
+      keys.isAltPressed ||
+      keys.isMetaPressed;
+}
+
 /// The keys whose press a shortcut without repeats took. Their repeats reach nothing: not a shortcut that the key is
 /// with the modifiers held now, and not what the action gave the focus to.
 final _spent = <PhysicalKeyboardKey>{};

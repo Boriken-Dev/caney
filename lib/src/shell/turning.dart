@@ -155,23 +155,13 @@ void turnToArrows() {
   turnedByTouch = false;
   turnedToArrows.value = true;
   ArrowKeysState.light();
-  focusKeyed(marks: true);
+  focusKeyed();
 }
-
-/// What is to have the focus before an action runs.
-FocusNode focusBeforeArrow() => ArrowKeysState.nextFocus();
 
 /// Turns `Steering.automatic` to arrows when an unmodified arrow of `ShortcutTable.handler` moved the focus.
 void noteHandledArrow(FocusNode node, FocusNode before, KeyEvent event) {
   if (_following == 0 || turnedToArrows.value) return;
-  if (_arrowDirection(event.logicalKey) == null) return;
-  final keys = HardwareKeyboard.instance;
-  if (keys.isShiftPressed ||
-      keys.isControlPressed ||
-      keys.isMetaPressed ||
-      keys.isAltPressed) {
-    return;
-  }
+  if (directionOf(event.logicalKey) == null || modifierHeld) return;
   final at = before is FocusScopeNode ? node : before;
   final context = at.context;
   if (context == null ||
@@ -204,14 +194,6 @@ void noteHandledArrow(FocusNode node, FocusNode before, KeyEvent event) {
     ..ensureVisualUpdate();
 }
 
-TraversalDirection? _arrowDirection(LogicalKeyboardKey key) => switch (key) {
-  LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-  LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-  LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-  LogicalKeyboardKey.arrowRight => TraversalDirection.right,
-  _ => null,
-};
-
 KeyEventResult _key(KeyEvent event) {
   if (event.physicalKey == _taken) {
     if (event is! KeyDownEvent) {
@@ -223,19 +205,14 @@ KeyEventResult _key(KeyEvent event) {
   if (isRestOfLeftOk(event)) return KeyEventResult.handled;
   if (event is! KeyDownEvent) return KeyEventResult.ignored;
   final key = event.logicalKey;
-  final direction = _arrowDirection(key);
+  final direction = directionOf(key);
   final ok =
       key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.gameButtonA;
   final remote =
       _remoteOnly.contains(key) ||
       key.keyId >= LogicalKeyboardKey.gameButton1.keyId &&
           key.keyId <= LogicalKeyboardKey.gameButtonZ.keyId;
-  if (direction == null && !remote) return KeyEventResult.ignored;
-  final keys = HardwareKeyboard.instance;
-  if (keys.isShiftPressed ||
-      keys.isControlPressed ||
-      keys.isMetaPressed ||
-      keys.isAltPressed) {
+  if (direction == null && !remote || modifierHeld) {
     return KeyEventResult.ignored;
   }
   final at = FocusManager.instance.primaryFocus;

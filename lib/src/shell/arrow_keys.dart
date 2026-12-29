@@ -84,8 +84,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       WidgetsBinding.instance
         ..addPostFrameCallback((_) {
           if (_always.isNotEmpty && _onTouch != true) {
-            _lightUp();
-            focusKeyed(marks: true);
+            light();
+            focusKeyed();
           }
         })
         ..ensureVisualUpdate();
@@ -106,7 +106,6 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     FocusManager.instance.removeEarlyKeyEventHandler(_marksOnly);
     pointers.removeGlobalRoute(_touched);
     _heldOk = null;
-    _heldOkFrom = null;
     // Each button on the screen hears it and calls setState, which it may not while this one is being built or taken away.
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
@@ -135,16 +134,17 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final key = event.logicalKey;
     if (modifierKeys.contains(key)) return false;
     _onTouch = false;
-    final steers = _directionOf(key) != null || isOk(key);
+    final steers = directionOf(key) != null || isOk(key);
     if (!steers && key != LogicalKeyboardKey.tab) return false;
     if (steers && touch && _shows(manager.primaryFocus)) {
       _onlyMarks = event.physicalKey;
     }
-    _lightUp();
+    light();
     return false;
   }
 
-  static void _lightUp() {
+  /// Marks the focus from now on, as arrows alone do, also before there is a state of arrows to.
+  static void light() {
     _onTouch = false;
     final manager = FocusManager.instance;
     if (_before != null ||
@@ -179,9 +179,6 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       (node.context?.mounted ?? false) &&
       node.context!.widget is! ControlFocus;
 
-  /// Marks the focus from this key on, as the keys of arrows alone do, before there is a state of arrows to.
-  static void light() => _lightUp();
-
   /// Undoes [light], unless a state of arrows is there.
   static void unlight() {
     if (_shown.isEmpty) _putOut();
@@ -193,14 +190,12 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   static void _forgetMark() {
     _onlyMarks = null;
     _heldOk = null;
-    _heldOkFrom = null;
   }
 
   // Also keeps what an OK opened from hearing the rest of it, where the app or a terminal had the press.
   static KeyEventResult _marksOnly(KeyEvent event) {
     if (event is! KeyRepeatEvent && event.physicalKey == _heldOk) {
       _heldOk = null;
-      _heldOkFrom = null;
     }
     if (event is KeyRepeatEvent &&
         event.physicalKey == _heldOk &&
@@ -292,22 +287,13 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     }
   }
 
-  static TraversalDirection? _directionOf(LogicalKeyboardKey key) =>
-      switch (key) {
-        LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-        LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-        LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-        LogicalKeyboardKey.arrowRight => TraversalDirection.right,
-        _ => null,
-      };
-
   /// Whether the field that has the focus has a use of its own for [event]. False where no field has it.
   bool keeps(KeyEvent event) {
     final focused = FocusManager.instance.primaryFocus;
     final field = fieldOf(focused);
     if (field == null || focused == _resting) return false;
     final caret = field.textEditingValue.selection;
-    return switch (_directionOf(event.logicalKey)) {
+    return switch (directionOf(event.logicalKey)) {
       TraversalDirection.up => field.widget.maxLines != 1 && caret.start > 0,
       TraversalDirection.down =>
         field.widget.maxLines != 1 &&
@@ -341,7 +327,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       if (event is KeyDownEvent) _resting = rests ? null : node;
       return KeyEventResult.handled;
     }
-    return rests && _directionOf(key) != null ? KeyEventResult.ignored : null;
+    return rests && directionOf(key) != null ? KeyEventResult.ignored : null;
   }
 
   static bool _isEnter(LogicalKeyboardKey key) =>
@@ -364,7 +350,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
             final FocusScopeNode scope => _begin(scope, direction),
             _ => _beginIn(from, direction) || _leave(from, direction),
           };
-    if (went && _next() != from) _arrived(turning: turning);
+    if (went && nextFocus() != from) _arrived(turning: turning);
     return went;
   }
 
@@ -386,7 +372,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   bool _beginIn(FocusNode from, TraversalDirection direction) {
     if (!frames.any((frame) => frame.begins(from))) return false;
     // Text alone shows no focus, so the first arrow scrolls it already.
-    if (_next() case final FocusScopeNode scope when scope.context != null) {
+    if (nextFocus() case final FocusScopeNode scope
+        when scope.context != null) {
       scrollIn(scope.context!, direction);
     }
     return true;
@@ -449,7 +436,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
         : nearestSeen(from, _others(from), direction);
     final putBack = holdScrolls(cut.keys);
     if (!from.focusInDirection(direction)) return false;
-    final to = _next();
+    final to = nextFocus();
     final hidden = cut[to];
     // What is partly seen is taken where nothing else is.
     if (hidden == null || to == seen || seen == null && !hidden) return true;
@@ -544,7 +531,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// After a move within the scope of [from]: on into a scope it came to, past one with nothing in it, and back where a held arrow left the
   /// part.
   bool _landed(FocusNode from, TraversalDirection direction) {
-    var to = _next();
+    var to = nextFocus();
     if (to is FocusScopeNode) {
       final empty = to;
       final next =
@@ -676,11 +663,9 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     return node;
   }
 
-  static FocusNode _next() => nextFocus();
-
   void _arrived({bool turning = false}) {
     if (!widget.arrows && !turning) return;
-    final node = _next();
+    final node = nextFocus();
     // Without its token, and with a caret already, what is typed into asks for no keyboard as it gets the focus.
     node.consumeKeyboardToken();
     _resting = node;
@@ -699,7 +684,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// and a slider up and down too, where left and right are enough for it. `NavigationMode.directional` would say so for the
   /// sliders, and make all that is disabled or has `canRequestFocus: false` take the focus.
   KeyEventResult _past(KeyEvent event) {
-    final direction = _directionOf(event.logicalKey);
+    final direction = directionOf(event.logicalKey);
     final focused = FocusManager.instance.primaryFocus;
     final at = focused?.context;
     if (event is KeyUpEvent ||
@@ -791,11 +776,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final field = fieldOf(focused);
     final keys = HardwareKeyboard.instance;
     if (field == null) {
-      if (isOk(event.logicalKey) &&
-          !keys.isShiftPressed &&
-          !keys.isControlPressed &&
-          !keys.isMetaPressed &&
-          !keys.isAltPressed) {
+      if (isOk(event.logicalKey) && !modifierHeld) {
         _heldOk = event.physicalKey;
         _heldOkFrom = focused;
       }
@@ -806,7 +787,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     }
     final resting = focused == _resting;
     final key = event.logicalKey;
-    if (_directionOf(key) case final direction?) {
+    if (directionOf(key) case final direction?) {
       if (keeps(event)) return KeyEventResult.ignored;
       // While typing, a held key stops at the end of the text.
       if (resting || event is KeyDownEvent) go(direction);
@@ -850,19 +831,12 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
         event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
-    final direction = _directionOf(event.logicalKey);
-    if (direction == null ||
-        direction != TraversalDirection.up &&
-            direction != TraversalDirection.down) {
+    final direction = directionOf(event.logicalKey);
+    if (direction != TraversalDirection.up &&
+        direction != TraversalDirection.down) {
       return KeyEventResult.ignored;
     }
-    final keys = HardwareKeyboard.instance;
-    if (keys.isShiftPressed ||
-        keys.isControlPressed ||
-        keys.isMetaPressed ||
-        keys.isAltPressed) {
-      return KeyEventResult.ignored;
-    }
+    if (modifierHeld) return KeyEventResult.ignored;
     final field = fieldOf(FocusManager.instance.primaryFocus);
     if (field == null || field.widget.maxLines != 1) {
       return KeyEventResult.ignored;
@@ -873,7 +847,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     }
     if (_stopsArrows(field.context)) return KeyEventResult.ignored;
     turnToArrows();
-    go(direction, turning: true);
+    go(direction!, turning: true);
     return KeyEventResult.handled;
   }
 

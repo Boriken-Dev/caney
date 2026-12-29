@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'arrow_keys.dart' show ArrowKeysState;
 import 'chord_id.dart';
 import 'key_claims.dart';
 import 'turning.dart';
@@ -290,7 +291,7 @@ class ShortcutTable {
         // A repeat that comes here is of a press that was not taken.
         if (event is KeyRepeatEvent && !spec.repeats) continue;
         if (!activator.accepts(event, HardwareKeyboard.instance)) continue;
-        final before = focusBeforeArrow();
+        final before = ArrowKeysState.nextFocus();
         // Spent before the action, which may throw.
         if (!spec.repeats) spendKey(event.physicalKey);
         if (action()) {
