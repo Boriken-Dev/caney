@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'shell/address_back_keys_test.dart' as address_back_keys;
 import 'shell/app_edges_test.dart' as app_edges;
 import 'shell/app_panels_test.dart' as app_panels;
 import 'shell/app_wishes_test.dart' as app_wishes;
@@ -51,6 +52,7 @@ import 'shell/notices_test.dart' as notices;
 import 'shell/open_address_test.dart' as open_address;
 import 'shell/other_keys_test.dart' as other_keys;
 import 'shell/own_home_steering_test.dart' as own_home_steering;
+import 'shell/page_stack_test.dart' as page_stack;
 import 'shell/panel_held_test.dart' as panel_held;
 import 'shell/panels_test.dart' as panels;
 import 'shell/picture_frame_test.dart' as picture_frame;
@@ -60,6 +62,7 @@ import 'shell/reach_test.dart' as reach;
 import 'shell/reserved_shortcuts_test.dart' as reserved_shortcuts;
 import 'shell/routes_test.dart' as routes;
 import 'shell/rows_by_arrows_test.dart' as rows_by_arrows;
+import 'shell/screen_address_test.dart' as screen_address;
 import 'shell/scrolled_by_arrows_test.dart' as scrolled_by_arrows;
 import 'shell/search_field_test.dart' as search_field;
 import 'shell/secret_text_test.dart' as secret_text;
@@ -82,6 +85,7 @@ import 'shell/tool_menu_test.dart' as tool_menu;
 import 'shell/two_views_test.dart' as two_views;
 
 void main() {
+  group('address_back_keys', address_back_keys.main);
   group('app_edges', app_edges.main);
   group('app_panels', app_panels.main);
   group('app_wishes', app_wishes.main);
@@ -127,6 +131,7 @@ void main() {
   group('open_address', open_address.main);
   group('other_keys', other_keys.main);
   group('own_home_steering', own_home_steering.main);
+  group('page_stack', page_stack.main);
   group('panel_held', panel_held.main);
   group('panels', panels.main);
   group('picture_frame', picture_frame.main);
@@ -136,6 +141,7 @@ void main() {
   group('reserved_shortcuts', reserved_shortcuts.main);
   group('routes', routes.main);
   group('rows_by_arrows', rows_by_arrows.main);
+  group('screen_address', screen_address.main);
   group('scrolled_by_arrows', scrolled_by_arrows.main);
   group('search_field', search_field.main);
   group('secret_text', secret_text.main);
