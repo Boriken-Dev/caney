@@ -1761,6 +1761,101 @@ void main() {
     timeout: long,
   );
 
+  test(
+    'each init segment of a manifest is asked for once, through a stand, seeks and other sizes',
+    () async {
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      // Nothing from 10 s on until it is let go.
+      await web.window.fetch('$media/stalls/from?piece=6'.toJS).toDart;
+      await requests();
+      await opens(way('/stalls/long/manifest.mpd', packaging: Packaging.dash));
+      await until(
+        () => player.stoodStill.value > const Duration(seconds: 2),
+        what: 'standing at ${player.position.value}',
+      );
+      await web.window.fetch('$media/stalls/go'.toJS).toDart;
+      await until(() => video().currentTime > 12, what: 'on after the stand');
+
+      final sizes = player.state.value.sizes;
+      expect(sizes.map((size) => size.width), [160, 320]);
+      // Forward and back again, each place read in the other size.
+      for (final (size, place) in [(0, 50), (1, 40), (0, 4), (1, 30)]) {
+        await player.hold(sizes[size]);
+        await player.seek(Duration(seconds: place));
+        await until(
+          () =>
+              video().videoWidth == sizes[size].width &&
+              video().currentTime > place + 0.5 &&
+              !video().seeking,
+          what:
+              '${sizes[size].width} at $place s: ${video().videoWidth} at ${video().currentTime} ${failures()}',
+        );
+      }
+      expect(player.state.value.failures, isEmpty);
+
+      final inits = <String, int>{};
+      for (final it in await requests()) {
+        final path = '${it['path']}';
+        if (path.contains('init-stream')) {
+          inits[path.split('/').last] = (inits[path.split('/').last] ?? 0) + 1;
+        }
+      }
+      // Two sizes of the picture and the sound.
+      expect(inits, {
+        'init-stream0.m4s': 1,
+        'init-stream1.m4s': 1,
+        'init-stream2.m4s': 1,
+      });
+    },
+    skip: skip,
+    timeout: long,
+  );
+
+  test(
+    'each period of a manifest has its own init segments, kept for going back to it',
+    () async {
+      await requests();
+      await opens(way('/periods/manifest.mpd', packaging: Packaging.dash));
+      // Into the second period, back to the first, and again. A size that is no period's own would be a wrong init.
+      for (final (place, widths) in [
+        (10, [320, 640]),
+        (2, [160, 320]),
+        (12, [320, 640]),
+        (4, [160, 320]),
+      ]) {
+        await player.seek(Duration(seconds: place));
+        await until(
+          () =>
+              widths.contains(video().videoWidth) &&
+              video().currentTime > place + 0.5 &&
+              !video().seeking,
+          what:
+              'at $place s: ${video().videoWidth} at ${video().currentTime} ${failures()}',
+        );
+      }
+      expect(player.state.value.failures, isEmpty);
+
+      final inits = <String, int>{};
+      for (final it in await requests()) {
+        final path = '${it['path']}';
+        if (path.contains('init-stream')) {
+          inits[path] = (inits[path] ?? 0) + 1;
+        }
+      }
+      expect(inits.values, everyElement(1), reason: '$inits');
+      // Picture and sound of each.
+      for (final folder in ['/long/', '/dash/']) {
+        expect(
+          inits.keys.where((path) => path.startsWith(folder)),
+          hasLength(greaterThanOrEqualTo(2)),
+          reason: '$inits',
+        );
+      }
+    },
+    skip: skip,
+    timeout: long,
+  );
+
   test('a manifest in parts is fetched with no fetch that would leave the cookies behind', () async {
     final asked = <String>{};
     final was = globalContext['fetch']! as JSFunction;

@@ -105,6 +105,9 @@ final class DashSource extends Source {
       {
             'debug': {'logLevel': 0},
             'streaming': {
+              // Else it is asked for again at each change of size and each seek. Kept by period and representation, which
+              // DASH gives one init segment each.
+              'cacheInitSegments': true,
               'text': {'defaultEnabled': session.subtitles != null},
               if (link != null)
                 'abr': {
@@ -182,7 +185,7 @@ final class DashSource extends Source {
     on('TRACK_CHANGE_RENDERED', (_) => session.report());
     on('FRAGMENT_LOADING_COMPLETED', (data) {
       if (data['error'] == null) {
-        // An init segment is read again after a seek: it is no piece that came.
+        // An init segment is no piece that came.
         final request = data['request'] as JSObject?;
         if ((request?['type'] as JSString?)?.toDart == 'MediaSegment') {
           _missed.remove((request?['mediaType'] as JSString?)?.toDart);

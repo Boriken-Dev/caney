@@ -188,6 +188,8 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   `LinkMeasure`'s bound of 20 ms. Each piece is recorded under the origin it really came from (after any redirect): where a list or
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
   came from it too.
+- **A DASH init segment** is asked for once for each period and representation, and kept while the way is open, at most 50 of
+  them. A server whose representation comes to have another one gives it in a period with a new `id`, as DASH has it.
 - **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.
 - **Cookies** of a browser's page go with what hls.js and dash.js ask of the page's own server, as with any request of the page.
 - **A stream that fails** is asked about with `HEAD`, never opened a second time.

@@ -33,6 +33,10 @@ var _heldTimes = 0.0;
 /// Whether that list names the part to come after its last.
 var _hinted = true;
 
+/// Under /stalls the pieces from this number on are not answered until it completes.
+var _stallFrom = 0;
+Completer<void>? _stall;
+
 /// Until when the live manifest's server drops every connection.
 DateTime? _goneUntil;
 
@@ -658,7 +662,26 @@ Future<void> _answer(
     _heldTimes = 0;
     _hinted = true;
     _goneUntil = null;
+    _stall?.complete();
+    _stall = null;
     return say(200, 'text/plain', 'reset');
+  }
+  if (path == '/stalls/from') {
+    _stallFrom = int.parse(request.uri.queryParameters['piece']!);
+    _stall = Completer<void>();
+    return say(200, 'text/plain', 'held');
+  }
+  if (path == '/stalls/go') {
+    _stall?.complete();
+    _stall = null;
+    return say(200, 'text/plain', 'let go');
+  }
+  if (path.startsWith('/stalls/')) {
+    path = path.substring('/stalls'.length);
+    final piece = RegExp(r'chunk-stream\d+-(\d+)\.m4s$').firstMatch(path);
+    if (piece != null && int.parse(piece[1]!) >= _stallFrom) {
+      await _stall?.future;
+    }
   }
   if (path == '/parts/held') {
     final asked = request.uri.queryParameters;
@@ -771,6 +794,25 @@ Future<void> _answer(
       200,
       mpd,
       (await read('dash/manifest.mpd')).replaceFirst('es.vtt', 'gone.vtt'),
+    );
+  }
+  // Two periods whose representations have the same ids and are not the same media: 8 s of one item, then the other.
+  if (path == '/periods/manifest.mpd') {
+    final inside = RegExp(r'<Period[^>]*>([\s\S]*)</Period>');
+    Future<String> period(String id, int start, String folder) async =>
+        '<Period id="$id" start="PT${start}S"><BaseURL>/$folder/</BaseURL>'
+        '${inside.firstMatch(await read('$folder/manifest.mpd'))![1]}</Period>';
+    final both =
+        await period('first', 0, 'long') + await period('second', 8, 'dash');
+    return say(
+      200,
+      mpd,
+      (await read('long/manifest.mpd'))
+          .replaceFirst(inside, both)
+          .replaceFirst(
+            RegExp(r'mediaPresentationDuration="[^"]*"'),
+            'mediaPresentationDuration="PT20S"',
+          ),
     );
   }
   if (path == '/dash/away.mpd' || path == '/dash/ticket.mpd') {
