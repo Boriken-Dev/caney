@@ -131,6 +131,8 @@ class Reported implements EngineReports {
   @override
   void facts(EngineFacts facts) => last = facts;
   @override
+  void tookWholePieces() {}
+  @override
   void position(Duration position, {bool blank = false}) =>
       positions.add(position);
   @override
@@ -1538,6 +1540,116 @@ void main() {
       timeout: long,
     );
   }
+
+  /// The pieces of the list in parts asked for since the log was last read.
+  Future<List<String>> pieces() async => [
+    for (final it in await requests())
+      if ('${it['path']}' case final path
+          when path.startsWith('/parts/') && path.endsWith('.ts'))
+        path,
+  ];
+
+  /// On a link that answers each piece a second late, a way of the list in parts stands and reads it whole.
+  Future<void> stoodOnce() async {
+    await heldBack(const Duration(seconds: 2), 'ms=1000');
+    final end = DateTime.now().add(const Duration(seconds: 30));
+    while (!(await pieces()).any((path) => path.startsWith('/parts/w'))) {
+      expect(DateTime.now().isBefore(end), isTrue, reason: 'never whole');
+      await pass(500);
+    }
+  }
+
+  /// Opens another way of that server's list, as an app does that goes down a size, and watches ten seconds of it.
+  Future<({List<String> parts, List<String> whole, String figures, int frames})>
+  nextWay(LiveEdge? edge) async {
+    await requests();
+    final began = DateTime.now();
+    await opens(way('/parts/list.m3u8?smaller', liveEdge: edge));
+    final shownAfter = DateTime.now().difference(began);
+    var longest = Duration.zero;
+    void look() {
+      if (player.stoodStill.value > longest) longest = player.stoodStill.value;
+    }
+
+    player.stoodStill.addListener(look);
+    final from = video().currentTime;
+    final shown = await frames(video(), const Duration(seconds: 10));
+    player.stoodStill.removeListener(look);
+    final passed = video().currentTime - from;
+    final behind = player.seekable.value!.to - player.position.value;
+    final asked = await pieces();
+    final parts = [
+      for (final path in asked)
+        if (path.startsWith('/parts/s')) path,
+    ];
+    final whole = [
+      for (final path in asked)
+        if (path.startsWith('/parts/w')) path,
+    ];
+    final figures =
+        'shown after ${shownAfter.inMilliseconds} ms; in 10 s $shown of 300 frames, '
+        '${passed.toStringAsFixed(1)} s of the item, longest stand ${longest.inMilliseconds} ms; '
+        '${parts.length} parts and ${whole.length} whole pieces asked; '
+        '${behind.inMilliseconds} ms behind the newest wished';
+    debugPrint('NEXT WAY, ${edge?.behind}: $figures');
+    expect(player.state.value.failures, isEmpty);
+    return (parts: parts, whole: whole, figures: figures, frames: shown);
+  }
+
+  const wished = LiveEdge(behind: Duration(seconds: 2));
+
+  for (final (what, edge) in [
+    ('2 s behind', wished),
+    // 6 s in whole pieces, 1.5 s in parts.
+    ('as far behind as the list asks', null),
+  ]) {
+    test(
+      'the next way of a server whose list in parts stood begins in whole pieces, $what',
+      () async {
+        await stoodOnce();
+        final next = await nextWay(edge);
+        expect(next.parts, isEmpty, reason: next.figures);
+        expect(next.whole, isNotEmpty, reason: next.figures);
+        expect(next.frames, greaterThan(250), reason: next.figures);
+      },
+      skip: skip,
+      timeout: long,
+    );
+  }
+
+  test(
+    'a way with no room for whole pieces begins in parts, and the next with room does not',
+    () async {
+      await stoodOnce();
+      // At most 2 s behind, and a whole piece is 2 s.
+      final tight = await nextWay(
+        const LiveEdge(behind: Duration(milliseconds: 500)),
+      );
+      expect(tight.parts, isNotEmpty, reason: tight.figures);
+      final roomy = await nextWay(wished);
+      expect(roomy.parts, isEmpty, reason: roomy.figures);
+    },
+    skip: skip,
+    timeout: long,
+  );
+
+  test(
+    'a list that names no part to come is begun in parts, and one that does is not',
+    () async {
+      await stoodOnce();
+      // Closed before the list changes: hls.js would fail on it under a way that reads it whole.
+      await player.close();
+      await web.window.fetch('$media/parts/held?ms=1000&hint=no'.toJS).toDart;
+      final bare = await nextWay(wished);
+      expect(bare.parts, isNotEmpty, reason: bare.figures);
+      await player.close();
+      await web.window.fetch('$media/parts/held?ms=1000'.toJS).toDart;
+      final named = await nextWay(wished);
+      expect(named.parts, isEmpty, reason: named.figures);
+    },
+    skip: skip,
+    timeout: long,
+  );
 
   test('a manifest in parts is fetched with no fetch that would leave the cookies behind', () async {
     final asked = <String>{};

@@ -18,6 +18,14 @@ const _tick = Duration(milliseconds: 250);
 /// A gap this long between two looks is the machine's sleep: a hidden page's timers come once a second.
 const _asleep = Duration(seconds: 2);
 
+/// How long after a list in parts last stood the lists of its server are read in whole pieces from the start: long
+/// enough for an app that goes down the sizes of an item, short enough that a link slow for a minute does not keep a
+/// whole evening further behind.
+const _wholeFor = Duration(minutes: 10);
+
+(String, String, int) _originOf(Uri address) =>
+    (address.scheme, address.host, address.port);
+
 String _errorDetail(Object error) {
   try {
     return error.toString();
@@ -58,6 +66,11 @@ final class _Attempt implements EngineReports {
   @override
   void facts(EngineFacts facts) {
     if (live) player._facts(this, facts);
+  }
+
+  @override
+  void tookWholePieces() {
+    if (live) player._partsStood(player._ways[index]);
   }
 
   @override
@@ -131,6 +144,9 @@ final class EnginePlayer implements AppPlayer {
   bool _hasPicture = true;
   bool _wantPaused = false;
   int? _link;
+
+  /// When a list in parts last stood, by the origin of the address the app gave for its way.
+  final _stoodAt = <(String, String, int), DateTime>{};
   double _speed = 1, _volume = 1;
 
   /// The subtitle file chosen, by its place in the way's [PlayerWay.subtitles].
@@ -304,6 +320,7 @@ final class EnginePlayer implements AppPlayer {
           way: way,
           start: start,
           carried: carried,
+          wholePieces: _wholePieces(way),
           paused: _wantPaused,
           hasPicture: _hasPicture,
           sound: _choices.sound,
@@ -321,6 +338,15 @@ final class EnginePlayer implements AppPlayer {
 
   Duration? _start;
   bool _carried = false;
+
+  void _partsStood(PlayerWay way) =>
+      _stoodAt[_originOf(way.address)] = clock.now();
+
+  bool _wholePieces(PlayerWay way) {
+    if (_stoodAt.isEmpty) return false;
+    final at = _stoodAt[_originOf(way.address)];
+    return at != null && clock.now().difference(at) < _wholeFor;
+  }
 
   /// A state of [way] with nothing known of it yet.
   PlayerState _stateOf(PlayerWay way, PlayerPhase phase) => PlayerState(

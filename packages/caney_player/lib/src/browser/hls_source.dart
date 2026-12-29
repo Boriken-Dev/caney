@@ -87,6 +87,7 @@ final class HlsSource extends Source {
   bool _measured = false;
   bool _recovered = false;
   bool _placed = false;
+  bool _read = false;
   bool _attached = false;
   String? _version;
 
@@ -159,6 +160,8 @@ final class HlsSource extends Source {
     // After hls.js has picked its own default, which it does right after saying what there is.
     on('AUDIO_TRACKS_UPDATED', (_) => scheduleMicrotask(_applySound));
     on('SUBTITLE_TRACKS_UPDATED', (_) => scheduleMicrotask(_applySubtitles));
+    // Said at each reading of a list before hls.js asks for a piece of it, which LEVEL_LOADED comes too late for.
+    on('LEVEL_UPDATED', (_) => _beginWhole());
     on('LEVEL_LOADED', (_) {
       _place();
       session.report();
@@ -244,26 +247,50 @@ final class HlsSource extends Source {
     session.report();
   }
 
-  /// A list in parts that has stood is read in whole pieces from then on: each part waits for a round trip of its own,
-  /// so parts can come slower than they play on a link that carries the item. Not where the limit of the way leaves no
-  /// room for two whole pieces, nor for a list that names no part to come: hls.js 1.7.5 fails on one that ends with a
-  /// whole piece when it reads whole pieces.
-  void _wholePieces() {
-    final hls = _hls, details = _details;
-    if (hls == null || details == null || session.wholePieces) return;
-    if (!session.shown || !details.live) return;
-    if (details.partList == null || details.preloadHint == null) return;
+  /// Whether [details] may be read in whole pieces: a live list in parts. Not where the limit of the way leaves no room
+  /// for two whole pieces, nor for a list that names no part to come: hls.js 1.7.5 fails on one that ends with a whole
+  /// piece when it reads whole pieces.
+  bool _mayReadWhole(_Details details) {
+    if (!details.live) return false;
+    if (details.partList == null || details.preloadHint == null) return false;
     final most = liveDelay?.$2;
-    if (most != null && most < 2 * details.targetduration) return;
+    return most == null || most >= 2 * details.targetduration;
+  }
+
+  void _readWhole(_Hls hls) {
     session.wholePieces = true;
     hls.lowLatencyMode = false;
-    // It may have been hurrying to its newest, which it does in parts only and so would not end.
-    video.playbackRate = video.defaultPlaybackRate;
+  }
+
+  /// A list of a server whose lists in parts have stood is begun in whole pieces, as its first reading allows.
+  void _beginWhole() {
+    final hls = _hls, details = _details;
+    if (_read || hls == null || details == null) return;
+    _read = true;
+    if (!session.request.wholePieces || session.wholePieces) return;
+    if (!_mayReadWhole(details)) return;
+    _readWhole(hls);
+    // hls.js has chosen its place already, one for parts: in whole pieces the newest there is to ask for is further back.
+    if (session.startAt == null) hls.startLoad(hls.liveSyncPosition ?? -1);
+  }
+
+  /// A list in parts that stands is read in whole pieces from then on: each part waits for a round trip of its own, so
+  /// parts can come slower than they play on a link that carries the item. The player is told each time it stands.
+  void _stood() {
+    final hls = _hls, details = _details;
+    if (hls == null || details == null || !session.shown) return;
+    if (!session.wholePieces) {
+      if (!_mayReadWhole(details)) return;
+      _readWhole(hls);
+      // It may have been hurrying to its newest, which it does in parts only and so would not end.
+      video.playbackRate = video.defaultPlaybackRate;
+    }
+    session.reports.tookWholePieces();
   }
 
   void _failed(_ErrorData data) {
     if (!data.fatal) {
-      if (data.details == 'bufferStalledError') _wholePieces();
+      if (data.details == 'bufferStalledError') _stood();
       return;
     }
     final code = data.response?.code;

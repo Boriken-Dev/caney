@@ -12,6 +12,7 @@ final class EngineRequest {
     required this.way,
     required this.start,
     this.carried = false,
+    this.wholePieces = false,
     this.paused = false,
     this.hasPicture = true,
     this.sound,
@@ -28,6 +29,10 @@ final class EngineRequest {
 
   /// [start] is the place an earlier way had reached: a live item goes to its newest instead.
   final bool carried;
+
+  /// A list in parts of this way's server has stood a short while ago: read it in whole pieces from its start, where it
+  /// may be read so.
+  final bool wholePieces;
   final bool paused, hasPicture;
 
   /// Null: the item's own.
@@ -76,6 +81,9 @@ abstract interface class EngineReports {
   void failed(PlayerProblem problem, {int? status, String detail = ''});
 
   void facts(EngineFacts facts);
+
+  /// A live list in parts has stood and is read in whole pieces: said again each time it stands so.
+  void tookWholePieces();
 
   /// [blank]: there is nothing to show or hear at [position], or the engine is on its way there unasked.
   void position(Duration position, {bool blank = false});

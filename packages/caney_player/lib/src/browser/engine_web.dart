@@ -181,7 +181,7 @@ final class BrowserSession {
   TrackChoice? sound, subtitles;
   String? heldSize;
 
-  /// A list in parts that is now read in whole pieces stays so when loaded again.
+  /// A list in parts that is read in whole pieces stays so when loaded again.
   bool wholePieces = false;
 
   bool shown = false;

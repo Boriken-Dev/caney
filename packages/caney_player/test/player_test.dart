@@ -1057,6 +1057,101 @@ void main() {
     });
   });
 
+  group('a server whose list in parts stood', () {
+    /// The way [name] at [address], opened and shown; says whether it was to begin in whole pieces.
+    bool begins(FakeAsync async, String name, {String? address}) {
+      open(async, [way(name, address: address)]);
+      shows(async);
+      return engine.request.wholePieces;
+    }
+
+    void stands(FakeAsync async) => report(async, (r) => r.tookWholePieces());
+
+    test('has its next way begin in whole pieces', () {
+      run((async) {
+        expect(begins(async, 'a'), isFalse);
+        stands(async);
+        expect(begins(async, 'b'), isTrue);
+        expect(begins(async, 'c'), isTrue);
+      });
+    });
+
+    test('has the next way tried in the same open begin so', () {
+      run((async) {
+        open(async, [way('a'), way('b')]);
+        shows(async);
+        stands(async);
+        report(async, (r) => r.failed(PlayerProblem.stalled));
+        expect(engine.opening, 'b');
+        expect(engine.request.wholePieces, isTrue);
+      });
+    });
+
+    test('is known by the origin of the address the app gave, alone', () {
+      run((async) {
+        begins(async, 'a', address: 'https://media.example/a.m3u8');
+        stands(async);
+        for (final (address, whole) in [
+          ('https://Media.example:443/other/b.m3u8?x=1', true),
+          ('https://other.example/a.m3u8', false),
+          ('https://media.example:8443/a.m3u8', false),
+          ('http://media.example/a.m3u8', false),
+        ]) {
+          expect(begins(async, 'b', address: address), whole, reason: address);
+        }
+      });
+    });
+
+    test('is known to that player alone', () {
+      run((async) {
+        begins(async, 'a');
+        stands(async);
+        final other = FakeEngine();
+        final second = EnginePlayer(other);
+        unawaited(second.open([way('b')]));
+        async.flushMicrotasks();
+        expect(other.request.wholePieces, isFalse);
+        expect(begins(async, 'c'), isTrue);
+        unawaited(second.dispose());
+      });
+    });
+
+    test('is forgotten ten minutes after it last stood', () {
+      run((async) {
+        begins(async, 'a');
+        stands(async);
+        async.elapse(const Duration(minutes: 9, seconds: 59));
+        expect(begins(async, 'b'), isTrue);
+        async.elapse(const Duration(seconds: 1));
+        expect(begins(async, 'c'), isFalse);
+      });
+    });
+
+    test('begins its time anew each time a way stands', () {
+      run((async) {
+        begins(async, 'a');
+        stands(async);
+        async.elapse(const Duration(minutes: 8));
+        stands(async);
+        async.elapse(const Duration(minutes: 8));
+        expect(begins(async, 'b'), isTrue);
+        async.elapse(const Duration(minutes: 2));
+        expect(begins(async, 'c'), isFalse);
+      });
+    });
+
+    test('is not learnt from a way that is gone', () {
+      run((async) {
+        begins(async, 'a');
+        final gone = engine.reports!;
+        unawaited(player.close());
+        async.flushMicrotasks();
+        gone.tookWholePieces();
+        expect(begins(async, 'b'), isFalse);
+      });
+    });
+  });
+
   group('tracks', () {
     const english = PlayerTrack(
       id: 's0',
