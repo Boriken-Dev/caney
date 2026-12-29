@@ -66,16 +66,31 @@ link. The address is the app's own: it goes to `onLink` as it is.
 - **Nothing opens without a person's press.** `onLink` is called in the click or key itself, with nothing awaited, so it may open a window or a link.
 - `onLink` gets `http` and `https` with a host, `mailto`, what `followsAlso` takes, and the addresses of `words`. An address with a space, a backslash, a control or a hidden
   character in it is not among them.
-- **Never to `onLink`**, whatever `followsAlso` answers: `javascript:`, `vbscript:`, `data:`, `file:` (percent-coded or not), an address with a user name, one that is no address.
+- **Never to `onLink`**, whatever `followsAlso` answers: `javascript:`, `vbscript:`, `data:`, `file:`; an address with a user name, or that is no address; `http` and
+  `https` with no `//host`; a backslash, a control or a hidden character, percent-coded or not (a mail's text may code its line ends).
+- **`followsAlso` is still asked about** every other address: a relative path (`..` in it too), `//host/path`, and any other scheme (`tel:`, one of an app's own). Its
+  answer is the app's whole check of those.
+- A press goes to the link that was under it. Where the text changes so that the link is no longer there, the press is dropped, and the focus goes to no link.
 - Every other press, and every press with no `onLink`, shows the whole address in a dialog, its host in bold: Copy, which has the focus, and Open for `http`, `https` and `mailto`
   with no user name. Escape and Back close it. Nothing is copied without the press on Copy, and what is copied is what is shown.
-- The whole address is shown by a link while the pointer or the focus is on it. A link with no words shows its address.
+- The address is shown by a link while the pointer or the focus is on it, cut after 12 lines; the dialog has all of it. A link with no words shows its address.
+  By touch, a link that is held shows the dialog, with an `onLink` or without: an app that opens a link at a tap shows the person nothing else first.
 - HTML is the text it is, never drawn.
 - With `showHidden`, direction marks, characters of no width and controls are written `<U+XXXX>`, in words, code and addresses. Left as they are: tabs and line ends,
   joiners within an emoji and within Arabic, Indic and the like words, the selectors after an emoji, a Han or a Mongolian character, the three flags of tags, and the
-  Arabic number marks.
-- **Bounds**: quotes and lists are indented 8 deep and read 128 deep; a table of more than 2,000 cells is lines of words with ` | ` between them; a block has 500 links to
-  press (a paragraph, a list, a quote), those after are their words and `<address>`; `codeColours` leaves code over `maxChars` plain. A text the parser cannot read is shown as it is.
+  Arabic number marks. A return written as a number and the blank of Braille (U+2800) are written too.
+- **Not drawn**: the title of a link or a picture, a link reference or a footnote that nothing refers to, the cells of a table's row past its header's, and what a fence says
+  after its language (`code` is given it). Where a person approves a text, show them its source too.
+- **Bounds**:
+  - Quotes and lists are read 128 deep and indented 8 deep; a list's marker or task box is drawn at every depth. Where a marker would take more than half the width, or a
+    marker or a quote's bar would leave words less than 8 times the letters' size, the marker stands above its item and the quote has no bar.
+  - A table of more than 2,000 cells is lines of words with ` | ` between them, an `<address>` after a link's.
+  - A block of the text itself (a paragraph, a whole list or quote) has 500 links to press, the app's `words` among them; those after are their words and `<address>`,
+    the app's words only.
+  - Link references put 100,000 characters of addresses and titles into one text, in its order; one that does not fit is left as written.
+  - `codeColours` leaves code over `maxChars` plain. A text the parser cannot read is shown as it is.
+- **A long list, quote or table** (more than 75 items, paragraphs or lines) is built in stretches of about 50: with `scrolls`, and as `SliverMarkdown`, only those in view.
+  **Without `scrolls` all of it is built**, so give a long text from a stranger `scrolls` or the sliver.
 
 ## What is drawn
 
@@ -88,7 +103,7 @@ footnotes (numbered in the order of their use and drawn at the end; a number is 
 
 ## Keys, screen readers, selection
 
-- Every link is a stop for Tab and for a remote's arrows, with caney's ring on each of its lines; Enter and OK press it. A long text with no link scrolls by the arrows where
+- Every link is a stop for Tab and for a remote's arrows, with caney's ring on each of its lines; Enter and OK press it. A long list in stretches is told as several lists. A long text with no link scrolls by the arrows where
   its scroll view does (`lib/src/shell/ARROWS.md`).
 - A screen reader hears headings with their level, links, lists and their items, checked or not, and tables as rows and cells.
 - Selected and copied as caney's text is (`lib/src/shell/TEXT.md`): a block a line, a table's cells by tab, list marks left out, code exactly as it is.
@@ -96,8 +111,13 @@ footnotes (numbered in the order of their use and drawn at the end; a number is 
 ## A text that grows
 
 Give the same widget a longer text: what is before the last block is neither read nor built again, and a selection or a sideways scroll in it stays. The result is that of the
-whole text read at once, a link reference that comes late included. A text with a footnote is read from its start at each change. A text that does not begin with the one
-before it is read anew.
+whole text read at once, a link reference or a footnote that comes late included. A text that does not begin with the one before it is read anew.
+
+While a text grows:
+
+- A link reference is used once its line has ended, as its address may still be growing; or after half a second with no more text.
+- Not every change is read where a read takes long (more than 4,096 characters: the last block, or an eighth of the text where that is more). The next one then waits 1 ms for
+  each 100 characters, so about 2 s for a single list or paragraph of 200,000. The last text is always read.
 
 ## Looks and words
 

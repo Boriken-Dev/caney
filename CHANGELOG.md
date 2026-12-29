@@ -46,7 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Unicode 17.0, are in `packages/caney_core/test/hidden_text.json`, for a program in another language.
 - `package:caney/markdown.dart`, not in `caney.dart`: `MarkdownView` and `SliverMarkdown` draw a Markdown text (GitHub's), one that grows too, with
   `MarkdownStyle`, `MarkdownWords` and `plainMarkdown`. For a text from a stranger: nothing is fetched or opened without a press, HTML is shown as text,
-  characters that are not seen are written `<U+XXXX>`. See `lib/src/markdown/AGENTS.md`. It adds a dependency on `package:markdown`.
+  characters that are not seen are written `<U+XXXX>`. Its work on a long or hostile text is bounded. See `lib/src/markdown/AGENTS.md`. It adds a dependency on
+  `package:markdown` 7.4.0 or later.
 - `package:caney/code.dart`: `codeColours` colours the reader's code blocks by the look, over a small lexer (`lexLine`, `codeLanguages`).
 - `ShellWords.markdownAddress`, `markdownPicture`, `markdownCopyCode` and `markdownFootnote`, in English and Spanish.
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
