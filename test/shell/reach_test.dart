@@ -713,4 +713,318 @@ void main() {
       expect(ring.strokeAlign, greaterThan(BorderSide.strokeAlignOutside));
     });
   });
+
+  group('a held OK presses once where arrows steer', () {
+    Future<void> hold(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(key);
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyRepeatEvent(key);
+        await tester.pump();
+      }
+      await tester.sendKeyUpEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    Widget steered(
+      Steering steering,
+      Widget child, {
+      TextDirection direction = TextDirection.ltr,
+    }) => MaterialApp(
+      builder: (context, inner) => Directionality(
+        textDirection: direction,
+        child: ShellReachScope(
+          reach: ShellReach(steering: steering),
+          child: inner!,
+        ),
+      ),
+      home: Material(child: child),
+    );
+
+    for (final steering in [Steering.arrows, Steering.automatic]) {
+      for (final direction in TextDirection.values) {
+        testWidgets(
+          'Flutter buttons press once for held select, enter, numpadEnter and '
+          'gameButtonA (${steering.name}, ${direction.name})',
+          (tester) async {
+            if (steering == Steering.arrows) keysInUse();
+            addTearDown(
+              () => FocusManager.instance.highlightStrategy =
+                  FocusHighlightStrategy.automatic,
+            );
+            var pressed = 0;
+            await tester.pumpWidget(
+              steered(
+                steering,
+                Center(
+                  child: TextButton(
+                    autofocus: true,
+                    onPressed: () => pressed++,
+                    child: const Text('Go'),
+                  ),
+                ),
+                direction: direction,
+              ),
+            );
+            await tester.pumpAndSettle();
+            if (steering == Steering.automatic) {
+              // First press turns automatic to arrows and only marks.
+              await tester.sendKeyEvent(LogicalKeyboardKey.select);
+              await tester.pumpAndSettle();
+              expect(pressed, 0);
+            }
+            final keys = [
+              LogicalKeyboardKey.select,
+              LogicalKeyboardKey.enter,
+              LogicalKeyboardKey.numpadEnter,
+              if (!kIsWeb) LogicalKeyboardKey.gameButtonA,
+            ];
+            for (var i = 0; i < keys.length; i++) {
+              await hold(tester, keys[i]);
+              expect(pressed, i + 1, reason: '${keys[i]}');
+            }
+            // A fresh press after release presses again.
+            await tester.sendKeyEvent(LogicalKeyboardKey.select);
+            await tester.pumpAndSettle();
+            expect(pressed, keys.length + 1);
+          },
+        );
+      }
+    }
+
+    testWidgets(
+      'a held OK on a button that opens a dialog presses nothing in it',
+      (tester) async {
+        keysInUse();
+        addTearDown(
+          () => FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.automatic,
+        );
+        var confirmed = 0;
+        await tester.pumpWidget(
+          steered(
+            Steering.arrows,
+            Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  autofocus: true,
+                  onPressed: () => showShellDialog<void>(
+                    context,
+                    builder: (context) => ShellDialog(
+                      title: 'Ask',
+                      body: const Text('?'),
+                      actions: [
+                        TextButton(
+                          autofocus: true,
+                          onPressed: () {
+                            confirmed++;
+                            Navigator.pop(context);
+                          },
+                          child: const Text('Yes'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await hold(tester, LogicalKeyboardKey.select);
+        expect(find.byType(ShellDialog), findsOneWidget);
+        expect(confirmed, 0);
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pumpAndSettle();
+        expect(confirmed, 1);
+      },
+    );
+
+    testWidgets(
+      'a release lost with the app lets the next press press once, not repeat',
+      (tester) async {
+        keysInUse();
+        addTearDown(
+          () => FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.automatic,
+        );
+        var pressed = 0;
+        await tester.pumpWidget(
+          steered(
+            Steering.arrows,
+            Center(
+              child: TextButton(
+                autofocus: true,
+                onPressed: () => pressed++,
+                child: const Text('Go'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+        await tester.pump();
+        expect(pressed, 1);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        // Released in another program: the next press arrives as a repeat.
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+        await tester.pump();
+        expect(pressed, 2);
+        // Holding that press still presses once.
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+        await tester.pump();
+        expect(pressed, 2);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+        await tester.pump();
+      },
+    );
+
+    testWidgets(
+      'repeats reach a text field\'s Enter, ShortcutSpec(repeats: true), a '
+      'widget with keys of its own, and a row\'s menu',
+      (tester) async {
+        keysInUse();
+        addTearDown(
+          () => FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.automatic,
+        );
+        // A text field's Enter is left unconsumed for the text input on repeats too.
+        await tester.pumpWidget(
+          steered(
+            Steering.arrows,
+            const TextField(autofocus: true, maxLines: 3),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.enter),
+          isFalse,
+        );
+        for (var i = 0; i < 4; i++) {
+          expect(
+            await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter),
+            isFalse,
+            reason: 'repeat $i',
+          );
+        }
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+
+        // ShortcutSpec(repeats: true) keeps its repeats.
+        await tester.pumpWidget(const SizedBox());
+        var shortcutCount = 0;
+        final table = ShortcutTable([
+          ShortcutSpec(
+            id: 'ok',
+            what: 'OK',
+            also: {LogicalKeyboardKey.select},
+            repeats: true,
+          ),
+        ]);
+        await tester.pumpWidget(
+          steered(
+            Steering.arrows,
+            Focus(
+              canRequestFocus: false,
+              onKeyEvent: table.handler({
+                'ok': () {
+                  shortcutCount++;
+                  return true;
+                },
+              }),
+              child: TextButton(
+                autofocus: true,
+                onPressed: () {},
+                child: const Text('Go'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await hold(tester, LogicalKeyboardKey.select);
+        expect(shortcutCount, 5);
+
+        // A widget with keys of its own keeps its repeats.
+        await tester.pumpWidget(const SizedBox());
+        var ownCount = 0;
+        await tester.pumpWidget(
+          steered(
+            Steering.arrows,
+            Focus(
+              autofocus: true,
+              onKeyEvent: (_, event) {
+                if (event is! KeyUpEvent &&
+                    event.logicalKey == LogicalKeyboardKey.select) {
+                  ownCount++;
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: const Text('Own'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await hold(tester, LogicalKeyboardKey.select);
+        expect(ownCount, 5);
+
+        // A held OK still opens a row's menu.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          steered(
+            Steering.arrows,
+            ItemTable<String>(
+              rows: const ['one'],
+              rowId: (row) => row,
+              cardsBelow: 0,
+              onOpen: (_) {},
+              menu: (_) => [ShellMenuItem(label: 'Rename', onPressed: () {})],
+              columns: [
+                ItemColumn(
+                  id: 'name',
+                  label: 'Name',
+                  cell: (_, row) => Text(row),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        await hold(tester, LogicalKeyboardKey.select);
+        expect(find.text('Rename'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'with a pointer, Flutter\'s buttons keep repeating as Flutter has it',
+      (tester) async {
+        var pressed = 0;
+        await tester.pumpWidget(
+          steered(
+            Steering.pointer,
+            Center(
+              child: TextButton(
+                autofocus: true,
+                onPressed: () => pressed++,
+                child: const Text('Go'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await hold(tester, LogicalKeyboardKey.enter);
+        expect(pressed, 5);
+      },
+    );
+  });
 }

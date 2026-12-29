@@ -89,6 +89,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     keys.removeHandler(_lights);
     FocusManager.instance.removeEarlyKeyEventHandler(_marksOnly);
     pointers.removeGlobalRoute(_touched);
+    _heldOk = null;
+    _heldOkFrom = null;
     // Each button on the screen hears it and calls setState, which it may not while this one is being built or taken away.
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
@@ -99,6 +101,10 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   /// The key whose press only marked the focus: it does nothing else, however long it is held.
   static PhysicalKeyboardKey? _onlyMarks;
+
+  /// An OK pressed where nothing below handled it: its repeats press nothing until it comes up.
+  static PhysicalKeyboardKey? _heldOk;
+  static FocusNode? _heldOkFrom;
 
   /// Whether the next key is one on a touched screen: true from a touch to that key, null before the first of either.
   static bool? _onTouch;
@@ -166,10 +172,23 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// The press of [key] has marked the focus, and it does nothing else.
   static void takeFirst(PhysicalKeyboardKey key) => _onlyMarks = key;
 
-  static void _forgetMark() => _onlyMarks = null;
+  static void _forgetMark() {
+    _onlyMarks = null;
+    _heldOk = null;
+    _heldOkFrom = null;
+  }
 
   // Also keeps what an OK opened from hearing the rest of it, where the app or a terminal had the press.
   static KeyEventResult _marksOnly(KeyEvent event) {
+    if (event is! KeyRepeatEvent && event.physicalKey == _heldOk) {
+      _heldOk = null;
+      _heldOkFrom = null;
+    }
+    if (event is KeyRepeatEvent &&
+        event.physicalKey == _heldOk &&
+        FocusManager.instance.primaryFocus != _heldOkFrom) {
+      return KeyEventResult.handled;
+    }
     final rest = isRestOfLeftOk(event);
     if (event is KeyDownEvent) {
       final node = FocusManager.instance.primaryFocus;
@@ -743,10 +762,21 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     }
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     if (!widget.arrows) return _leaveOneLine(event);
+    if (_held && event.physicalKey == _heldOk) return KeyEventResult.handled;
     final focused = FocusManager.instance.primaryFocus;
     final field = fieldOf(focused);
-    if (field == null) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
+    if (field == null) {
+      if (isOk(event.logicalKey) &&
+          !keys.isShiftPressed &&
+          !keys.isControlPressed &&
+          !keys.isMetaPressed &&
+          !keys.isAltPressed) {
+        _heldOk = event.physicalKey;
+        _heldOkFrom = focused;
+      }
+      return KeyEventResult.ignored;
+    }
     if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
       return KeyEventResult.ignored;
     }
