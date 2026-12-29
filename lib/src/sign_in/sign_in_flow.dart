@@ -379,12 +379,18 @@ class _SignInFlowState extends State<SignInFlow> {
     };
   }
 
-  String _text(String reason, SignInMethodKind? method) =>
-      widget.reasonText?.call(reason, method) ??
-      widget.strings.refusal(reason, method) ??
-      (reason == 'unreachable'
-          ? widget.strings.unreachable
-          : widget.strings.unknownReason);
+  String _text(String reason, SignInMethodKind? method) {
+    final strings = widget.strings;
+    final text =
+        widget.reasonText?.call(reason, method) ??
+        strings.refusal(reason, method) ??
+        (reason == 'unreachable' ? strings.unreachable : strings.unknownReason);
+    // A word neither caney nor the app has a sentence for: the developer is told which, and nothing else of the answer.
+    if (kDebugMode && text == strings.unknownReason) {
+      debugPrint('SignInFlow: no words for the reason "$reason"');
+    }
+    return text;
+  }
 
   Future<SignInResult> _call(
     SignInMethodKind method,

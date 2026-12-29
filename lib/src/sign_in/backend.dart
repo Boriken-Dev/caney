@@ -119,6 +119,7 @@ abstract class SignInBackend {
   /// retry, for a [SignInHeld] once its seconds have passed. Anything else thrown reads as a server that cannot be reached.
   Future<SignInOffer?> offer();
 
+  /// [account] is empty on a later step whose account nobody typed: the server knows whose sign-in waits.
   Future<SignInAnswer> password(String account, String password) async =>
       const SignInDenied('not_offered');
 

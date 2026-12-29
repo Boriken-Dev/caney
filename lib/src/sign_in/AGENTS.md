@@ -194,6 +194,7 @@ class SignInFlow extends StatefulWidget {
   `certificate_expired`, `certificate_not_enrolled`, `disabled`; any other word is the app's own and reads `SignInStrings.unknownReason`
   unless `reasonText` says otherwise. `reasonText` is given the method just tried, so "wrong code" and "that passkey was not accepted"
   differ while the server says `failed`; without it `SignInStrings.refusal` has English words for each reason and method.
+  A reason that ends up as `unknownReason` is also named by `debugPrint` in a debug build: the reason alone, nothing else of the answer.
 - A server that answers but offers nothing now (busy, closed for the night) is a `SignInDenied` or `SignInHeld` that `offer()`, or
   `startAgain()`, throws: a panel says the reason's words (`reasonText` is given no method) with the retry button, which for a `SignInHeld`
   comes when its count is over. Anything else thrown shows `unreachable`, and never the error.
@@ -208,7 +209,8 @@ class SignInFlow extends StatefulWidget {
   `strings.password`; the other tabs take `labels`, else `strings`' method words (`accessKey`, `accountMethod`; the key's field takes `labels` too).
   `proxy` is shown as `certificate` is. What was typed in the app's `fields` is kept from one screen of the flow to the next.
 - A later step (`next`) opens at it, the account not asked, under `strings.continuing`; `SignInMore` after a password moves on with the
-  account typed (after a certificate, passkey or proxy, with none: the step does not name an account nobody gave). `notice` is the first
+  account typed (after a certificate, passkey or proxy, with none: the step does not name an account nobody gave, and `password()` there is
+  called with an empty account). `notice` is the first
   step's alone. New `strings` or `labels` reach the screen shown, which keeps its step and what was typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
   without one.
 - `endsIn` counts from the moment the offer arrived (one `Timer`, not restarted by a refused code); when it is up the flow goes back to
@@ -223,7 +225,8 @@ class SignInFlow extends StatefulWidget {
 - `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer.
 - An answer that comes after the widget is gone, after a new backend, after "start again" or after the step's time is up changes nothing
   (an epoch counter); a second press while a call is out makes no second call. The flow keeps no password, code or token, shows no error's
-  text, and logs nothing but a fault of the program, in a debug build; the screen under it keeps what is typed in its fields until the step ends.
+  text, and logs nothing but a reason it has no words for and a fault of the program, both in a debug build; the screen under it keeps what is
+  typed in its fields until the step ends.
 - With a call out, each of those also calls `abandon()` (for a new backend, on the old one; before `offer()` or `startAgain()`), so a backend that
   acts on an answer, as one that keeps a session does, can leave a late one alone. With no call out nothing is called. The first `offer()` is asked
   just after the flow's first frame, so that a flow replacing another of the same backend asks after the old one's `abandon()`.
