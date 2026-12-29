@@ -268,6 +268,26 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **Not run: macOS, not at all**, neither compiled nor tried. Only what Dart makes of the plug-in's messages is tested (`test/person_macos_test.dart`).
 - Not seen on any system: a real sleep, a remote desktop session, another person's sign-in, a registration that Windows refused, a system's count over a sleep. Not tried: GNOME, KDE, a real logind. The wrap of Windows' tick count is tested in numbers alone.
 
+## Windows opened and resized while a frame is drawn
+
+- **Windows 11, Arm64**, `opening.ps1` (a release build, on a desktop that is never shown): with the runner's main window and with one made in Dart, a window opened from a
+  post-frame callback of the first frame and of a later one, from `initState` of the first build and by a call outside a frame, and a window and a quick window given another
+  size from a post-frame callback. Every point held in all 12 starts, each with exit code 0, nothing on the shown desktop and no keyboard. The engine still drew a frame inside
+  `open` called outside a frame, with the window listed by then.
+- **The same check on the code as it was before a window was listed while it is made**, on the same computer:
+  - `open` outside a frame: 2 frames drawn inside it; a callback of one found no window listed and opened a second, so 2 were listed and 1 drawn, and "Null check operator
+    used on a null value" was reported twice.
+  - `open` from a post-frame callback, `setSize` of a window and of a quick window from one: 1 frame inside the call, neither of the 2 callbacks left in the outer frame ran,
+    and the same error twice.
+  - `open` from a post-frame callback of the first frame: nothing reported, and **no frame was ever drawn again**, in 15 of 15 starts with the main window made in Dart and 2
+    of 15 with the runner's (0 of 15 each as it is now). By reading `SchedulerBinding`: the engine's frame comes within the warm-up frame, which puts it off to a callback of a
+    frame that is then not asked for.
+  - `open` from `initState` of the first build drew no frame inside it and reported nothing, then as now: what a first build does with such a frame was seen in `flutter
+    test` over Flutter's own binding alone.
+- The quick window was run with the lock check answering "not locked", since the screen of the person may be locked while this runs. It opened `behind`, as that desktop has
+  no keyboard to give.
+- Not tried: full screen, `activate` of a maximised window, a kept place on a display of another scale, x86-64, Linux, macOS.
+
 ## How an app ends
 
 - **Windows Server 2025, x86-64, a virtual machine**, with `end.ps1` (a release build): 24 ways to end. The main window is the stock runner's, one made in Dart on a runner that makes none, or one made in Dart beside the runner's own, which is never
