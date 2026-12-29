@@ -33,23 +33,38 @@ ShellMenuItem(label: 'Copy the address', onPressed: () => copyAndSay(context, ad
 ## Open an address, or show it first
 
 ```dart
-Future<bool> openAddress(BuildContext context, Uri address, {Set<String> trusted = const {}});   // true: asked to open
+Future<bool> openAddress(BuildContext context, Uri address, {Set<String> trusted = const {}, bool mail = false});
+Future<bool> openAddressText(BuildContext context, String address, {Set<String> trusted = const {}, bool mail = false});
+// true: the system opened it
 ```
 
 ```dart
 onTap: () => openAddress(context, link, trusted: {'docs.example.org'})   // of another's text: no other host unasked
+onTap: () => openAddressText(context, written, mail: true)               // a link as a document holds it
 ```
 
 - For an address that is **another's**: in a message, a document, what a server said. One of the app's own goes to `openLink`.
-- **The person sees it whole** first, from left to right, its host in bold, with Cancel (which has the keys) and Open. Escape and
-  Back cancel. Open opens in its own press, so a browser gives the tab, and is a `HeldBack` (below): no press in the
-  dialog's first half second.
-- **A host in other letters is not refused**: it is written and opened in ASCII (`xn--`, RFC 3492), with `Its host reads as
-  bücher.example` under it, hidden characters shown. So is one that was written in ASCII. Lower case and the dots of CJK are all
-  the mapping made: a browser that would map more refuses the address rather than go elsewhere.
+- **The person sees it whole** first, from left to right, its host in bold on a ground of its own (a screen reader: "host: ..."),
+  with a button that copies it, Cancel (which has the keys) and Open. Escape and Back cancel. Open opens in its own press, so a
+  browser gives the tab, and is a `HeldBack` (below): no press in the dialog's first half second.
+- **The end of a long host** (over 40 characters, of three parts or more) is said first: `Its host ends in bank.example`, so
+  that whose it is stays in view in a narrow window with large text.
+- **A host is shown, and opened, as a browser goes to it**: in ASCII and lower case, a host in other letters as `xn--`
+  (RFC 3492), a number as its four parts (`127.1`, `0x7f.1` and `2130706433` are `127.0.0.1`), an address of the sixth version
+  in its short form. Under a host in other letters, `Its host reads as` and the letters, hidden ones shown.
+- **Not read as another**: a host a browser would refuse (a number out of range, a forbidden character, a part over 63
+  characters or a whole over 253) or map to other letters than small ones (full width, `İ`, a soft hyphen, letters not composed)
+  is not opened. What a browser takes and caney does not follow is refused too. Its rules are `lib/src/shell/web_host.dart`,
+  their data `tool/host_forms.mjs`'s. The two rules of UTS 46 on joiners and on mixing directions are not checked: such a
+  host is opened in ASCII as shown, and it is the browser that refuses it.
 - **Not opened**, and shown with why and a button that copies it: a scheme but `http` and `https`, no host, a user name before
-  the host (trusted or not), and an address the system did not open. Nothing throws for what another wrote.
-- `trusted` are hosts the app names, in either form, case and a final dot aside: that host alone, no host under it, on any port.
+  the host (trusted or not), a host as above, and an address the system did not open. Nothing throws for what another wrote.
+- **A text** (`openAddressText`) that is no address, or holds a space, a control, a backslash or a hidden character, is shown as
+  written, those shown as `<U+202E>`, and copied so.
+- **`mail`** (off) offers a `mailto` with someone in it: the hosts after each `@` set off, read under it where in other letters.
+- `trusted` are hosts the app names, in either form, case and a final dot aside: that host alone, no host under it, on any port,
+  over `https` alone.
+- Left while the system is opening it, the answer is still the system's.
 - It needs a `Navigator` above `context`.
 
 ## Ask before removing

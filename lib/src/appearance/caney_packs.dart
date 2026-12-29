@@ -96,7 +96,10 @@ const _english = <String, String>{
       'It has a name before its host, which hides where it goes.',
   'shell.addressRefused':
       'The system did not open it. Copy it and open it yourself.',
-  'shell.addressHostReads': 'Its host reads as {host}',
+  'shell.addressHostReads': 'Its host reads as',
+  'shell.addressHostEnds': 'Its host ends in {end}',
+  'shell.addressHost': 'host: {host}',
+  'shell.addressNotRead': 'It is not written as an address that can be opened.',
   'shell.copyRefused': 'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.',
   'shell.secretShow': 'Show {name}',
   'shell.secretHide': 'Hide {name}',
@@ -377,7 +380,11 @@ const _spanish = <String, String>{
   'shell.addressNamesUser':
       'Tiene un nombre antes del sitio, que oculta adónde lleva.',
   'shell.addressRefused': 'El sistema no la abrió. Cópiala y ábrela tú.',
-  'shell.addressHostReads': 'El nombre del sitio se lee {host}',
+  'shell.addressHostReads': 'El nombre del sitio se lee',
+  'shell.addressHostEnds': 'El nombre del sitio termina en {end}',
+  'shell.addressHost': 'sitio: {host}',
+  'shell.addressNotRead':
+      'No está escrita como una dirección que se pueda abrir.',
   'shell.copyRefused': 'No se pudo copiar. Selecciónalo (mantén pulsado en una pantalla táctil) y cópialo tú.',
   'shell.secretShow': 'Mostrar {name}',
   'shell.secretHide': 'Ocultar {name}',

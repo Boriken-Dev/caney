@@ -238,8 +238,16 @@ final class _Shell extends ShellWords {
   @override
   String get addressRefused => _word('addressRefused');
   @override
-  String addressHostReads(String host) =>
-      _word('addressHostReads', {'host': host});
+  String get addressHostReads => _word('addressHostReads');
+
+  @override
+  String addressHostEnds(String end) => _word('addressHostEnds', {'end': end});
+
+  @override
+  String addressHost(String host) => _word('addressHost', {'host': host});
+
+  @override
+  String get addressNotRead => _word('addressNotRead');
   @override
   String get copyRefused => _word('copyRefused');
   @override

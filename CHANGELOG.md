@@ -24,10 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `ShellWords.partLoading`, `partFailed`, `partUpdated` and `reloadPage`.
 - `confirmRemoval` (`package:caney/shell.dart`): asks before something is taken away, the keys on keeping, the removing button
   named and in the colour of danger. With `ShellWords.keepIt`.
-- `openAddress` (`package:caney/shell.dart`): another's address shown whole, its host set off and in both forms where it is in
-  other letters, before it is opened; hosts the app names are not asked about; only `http` and `https` with no user name. With
-  its words in `ShellWords` (`openAddressAsk`, `open`, `cancel`, `addressNotOpened`, `addressNotWeb`, `addressNamesUser`,
-  `addressRefused`, `addressHostReads`).
+- `openAddress` and `openAddressText` (`package:caney/shell.dart`): another's address shown whole before it is opened, its
+  host set off, said again at its end where it is long, and written as a browser goes to it (a number as its four parts, other
+  letters in ASCII with how they read); a host a browser would refuse or map to another is not opened. A button copies it.
+  Hosts the app names are not asked about over `https`; only `http` and `https` with no user name, and `mailto` where the app
+  says `mail`. `openAddressText` takes a text and shows one that is no address. With its words in `ShellWords`
+  (`openAddressAsk`, `open`, `cancel`, `addressNotOpened`, `addressNotWeb`, `addressNamesUser`, `addressNotRead`,
+  `addressRefused`, `addressHostReads`, `addressHostEnds`, `addressHost`).
 - `CopyButton`, `CopyableText` and `copyAndSay` (`package:caney/shell.dart`): copy and say so, in the window pressed in; where
   the system refuses, the text stays on screen, selected. With the words `ShellWords.copy` and `notCopied`.
 - Ages, spans, sizes and counts in words (`package:caney_core/measures.dart`, plain Dart; `package:caney/measures.dart`):

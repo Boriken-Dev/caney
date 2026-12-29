@@ -19,7 +19,8 @@ String asciiHost(String host) => [
 /// [host] as it reads: a label that is `xn--` and Punycode, decoded. One that is not stays as it is.
 String unicodeHost(String host) => [
   for (final label in host.split('.'))
-    label.toLowerCase().startsWith(_prefix)
+    // A part of a name is no longer than 63, and one that is would take long to read.
+    label.length <= 63 && label.toLowerCase().startsWith(_prefix)
         ? _decode(label.substring(_prefix.length).toLowerCase()) ?? label
         : label,
 ].join('.');

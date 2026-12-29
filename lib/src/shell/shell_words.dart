@@ -157,7 +157,11 @@ class ShellWords {
       'It has a name before its host, which hides where it goes.';
   String get addressRefused =>
       'The system did not open it. Copy it and open it yourself.';
-  String addressHostReads(String host) => 'Its host reads as $host';
+  String get addressHostReads => 'Its host reads as';
+  String addressHostEnds(String end) => 'Its host ends in $end';
+  String addressHost(String host) => 'host: $host';
+  String get addressNotRead =>
+      'It is not written as an address that can be opened.';
 
   /// The answer that keeps what was about to be removed.
   String get keepIt => 'Keep it';
