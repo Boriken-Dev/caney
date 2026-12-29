@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../../windows.dart';
+import '../windows/frames.dart';
 import 'arrow_keys.dart';
 import 'arrow_scroll.dart';
 import 'breakpoints.dart';
@@ -304,6 +305,8 @@ class _ShellFrameState extends State<ShellFrame>
 
   // Panels out in a window, and the placement each had before it went.
   final _out = <_PanelId, AppWindowHandle>{};
+  // Those whose window is being made.
+  final _opening = <_PanelId>{};
   final _before = <_PanelId, PanelPlacement?>{};
   // Panels whose window is open and whose body is still in the frame, for the one frame in which what
   // a field of it has in the frame's overlay goes.
@@ -692,28 +695,46 @@ class _ShellFrameState extends State<ShellFrame>
     final panel = _panelOf(id);
     final windows = AppWindows.maybeOf(context);
     if (panel == null || !panel.windowed) return;
-    if (windows == null || _out.containsKey(id)) return;
+    if (windows == null || _out.containsKey(id) || _opening.contains(id)) {
+      return;
+    }
+    // Asked from inside a frame a desktop's window is made after it, and the body would leave this one before the window
+    // is there to take it: so the whole of this waits. A browser is asked in a click, outside any frame.
+    if (!kIsWeb && inFrame) {
+      afterFrame(() {
+        if (mounted) openWindow(slot);
+      });
+      return;
+    }
     final pinned = _layout.panelPlacement(slot);
     AppWindowHandle? opened;
-    opened = windows.open(
-      WindowRequest(
-        kind: 'panel',
-        title: panel.windowTitle ?? panel.title,
-        size: panel.windowSize,
-        builder: (_) => PanelWindow(
-          selectable: widget.selectableText,
-          panel: () => mounted ? _panelOf(id) : null,
-          app: () => _placed ? context : null,
-          changes: _changes,
-          wrap: () => widget.wrapWindow,
-          carry: _carry,
-          notices: () => _notices,
-          bodyKey: () => _leaving.contains(id) ? null : _bodyKey(id),
-          onBack: () => _out[id]?.close(),
+    // Making the window draws a frame, in which this may be asked again, or the window closed.
+    _opening.add(id);
+    try {
+      opened = windows.open(
+        WindowRequest(
+          kind: 'panel',
+          title: panel.windowTitle ?? panel.title,
+          size: panel.windowSize,
+          builder: (_) => PanelWindow(
+            selectable: widget.selectableText,
+            panel: () => mounted ? _panelOf(id) : null,
+            app: () => _placed ? context : null,
+            changes: _changes,
+            wrap: () => widget.wrapWindow,
+            carry: _carry,
+            notices: () => _notices,
+            bodyKey: () => _leaving.contains(id) ? null : _bodyKey(id),
+            onBack: () => _out[id]?.close(),
+          ),
+          onClosed: () => _windowGone(id, opened),
         ),
-        onClosed: () => _windowGone(id, opened),
-      ),
-    );
+      );
+    } finally {
+      _opening.remove(id);
+    }
+    // Closed as it was made: the panel stays where it is.
+    if (opened?.isClosed ?? false) return;
     if (opened == null) {
       // Shown where it was: a refusal is no choice of the person's to remember.
       if (pinned == PanelPlacement.hidden) {

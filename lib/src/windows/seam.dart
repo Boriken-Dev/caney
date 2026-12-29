@@ -20,6 +20,7 @@ import 'app_life.dart';
 import 'app_windows.dart';
 import 'close_guard.dart' show closeGuards;
 import 'ending_area.dart';
+import 'frames.dart';
 import 'main_end_io.dart' if (dart.library.js_interop) 'main_end_web.dart';
 import 'main_keeper.dart';
 import 'main_window.dart';
@@ -145,23 +146,7 @@ final class _FlutterWindow implements AppWindowHandle {
     required this.request,
     required this.owner,
     required this.tab,
-  }) {
-    final delegate = _Delegate(close, _gone);
-    // A browser gives a tab the size of its own window.
-    final places = tab ? null : owner._places;
-    controller = WindowController(
-      size: places?.sizeFor(request.kind, request.size) ?? request.size,
-      title: request.title,
-      delegate: delegate,
-    );
-    _delegates[controller] = delegate;
-    _kept = places?.add(request.kind, _Placed(controller));
-    entry = WindowEntry(
-      controller: controller,
-      builder: (context) =>
-          EndingArea(child: Builder(builder: request.builder)),
-    );
-  }
+  }) : _title = request.title;
 
   @override
   final String id;
@@ -171,24 +156,84 @@ final class _FlutterWindow implements AppWindowHandle {
 
   final FlutterWindows owner;
   final bool tab;
-  late final WindowController controller;
-  late final WindowEntry entry;
+
+  // Null until the system has answered for the window; what is asked for until then is kept and given to it.
+  WindowController? _controller;
+  WindowEntry? _entry;
+  String _title;
+  Size? _asked;
   KeptWindow? _kept;
   final _closed = Completer<void>();
+
+  /// Makes the window the system shows. A native one draws a frame meanwhile, in which this handle may be used, closed too.
+  void make() {
+    if (_closed.isCompleted) return;
+    final delegate = _Delegate(close, _gone);
+    // A browser gives a tab the size of its own window.
+    final places = tab ? null : owner._places;
+    final title = _title;
+    final controller = WindowController(
+      size: places?.sizeFor(request.kind, request.size) ?? request.size,
+      title: title,
+      delegate: delegate,
+    );
+    if (_closed.isCompleted) {
+      controller.destroy();
+      return _disposeLater(controller);
+    }
+    _delegates[controller] = delegate;
+    _controller = controller;
+    if (_title != title) controller.setTitle(_title);
+    if (_asked case final size?) controller.setSize(size);
+    if (_closed.isCompleted) return;
+    final entry = _entry = WindowEntry(
+      controller: controller,
+      builder: (context) =>
+          EndingArea(child: Builder(builder: request.builder)),
+    );
+    _kept = places?.add(request.kind, _Placed(controller));
+    // Maximising one that was kept so draws a frame too.
+    if (_closed.isCompleted) {
+      _kept?.end();
+      return;
+    }
+    owner._registry.register(entry);
+  }
+
+  /// [make], for a window whose [FlutterWindows.open] has answered already: a failure has nobody to go to.
+  void makeLate() {
+    try {
+      make();
+    } catch (error, stack) {
+      _report(error, stack, 'while making a window asked for during a frame');
+      close();
+    }
+  }
+
+  /// Ends one that [FlutterWindows.open] does not hand out: no [WindowRequest.onClosed], since none opened.
+  void abandon() {
+    if (!_closed.isCompleted) _closed.complete();
+  }
 
   @override
   WindowPlacement get placement =>
       tab ? WindowPlacement.tab : WindowPlacement.window;
 
   @override
-  String get title => _closed.isCompleted || controller.isDestroyed
-      ? request.title
-      : controller.title;
+  String get title => switch (_controller) {
+    _ when _closed.isCompleted => request.title,
+    null => _title,
+    final controller when controller.isDestroyed => request.title,
+    final controller => controller.title,
+  };
 
   @override
-  Size get size => _closed.isCompleted || controller.isDestroyed
-      ? Size.zero
-      : controller.contentSize;
+  Size get size => switch (_controller) {
+    _ when _closed.isCompleted => Size.zero,
+    null => _asked ?? request.size,
+    final controller when controller.isDestroyed => Size.zero,
+    final controller => controller.contentSize,
+  };
 
   @override
   bool get isClosed => _closed.isCompleted;
@@ -198,21 +243,35 @@ final class _FlutterWindow implements AppWindowHandle {
 
   @override
   void setTitle(String title) {
-    if (!_closed.isCompleted && !controller.isDestroyed) {
-      controller.setTitle(title);
+    if (_closed.isCompleted) return;
+    switch (_controller) {
+      case null:
+        _title = title;
+      case final controller when !controller.isDestroyed:
+        controller.setTitle(title);
+      case _:
     }
   }
 
   @override
   void setSize(Size size) {
-    if (!_closed.isCompleted && !controller.isDestroyed) {
-      controller.setSize(size);
+    if (_closed.isCompleted) return;
+    switch (_controller) {
+      case null:
+        _asked = size;
+      case final controller when !controller.isDestroyed:
+        controller.setSize(size);
+      case _:
     }
   }
 
+  // One still being made comes to the front with its first frame.
   @override
   void activate() {
-    if (!_closed.isCompleted && !controller.isDestroyed) controller.activate();
+    if (_controller case final controller?
+        when !_closed.isCompleted && !controller.isDestroyed) {
+      controller.activate();
+    }
   }
 
   // The registry lets go of a window before its native window is destroyed.
@@ -220,32 +279,39 @@ final class _FlutterWindow implements AppWindowHandle {
   void close() {
     if (_closed.isCompleted) return;
     _kept?.end();
-    owner._registry.unregister(entry);
-    if (!controller.isDestroyed) controller.destroy();
+    if (_entry case final entry?) owner._registry.unregister(entry);
+    if (_controller case final controller? when !controller.isDestroyed) {
+      controller.destroy();
+    }
     _gone();
   }
 
-  void _gone() {
-    if (_closed.isCompleted) return;
-    _kept?.end();
-    owner._registry.unregister(entry);
-    _closed.complete();
-    // The window's widget leaves the tree in the frame this change draws, and only then may the controller go.
-    unawaited(
-      WidgetsBinding.instance.endOfFrame.then((_) => controller.dispose()),
-    );
-    owner.untrack(this);
-    try {
-      request.onClosed?.call();
-    } catch (error, stack) {
+  // The window's widget leaves the tree in the frame this change draws, and only then may the controller go.
+  void _disposeLater(WindowController controller) => unawaited(
+    WidgetsBinding.instance.endOfFrame.then((_) => controller.dispose()),
+  );
+
+  void _report(Object error, StackTrace stack, String doing) =>
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
           stack: stack,
           library: 'caney',
-          context: ErrorDescription('while running a window\'s onClosed'),
+          context: ErrorDescription(doing),
         ),
       );
+
+  void _gone() {
+    if (_closed.isCompleted) return;
+    _kept?.end();
+    if (_entry case final entry?) owner._registry.unregister(entry);
+    _closed.complete();
+    if (_controller case final controller?) _disposeLater(controller);
+    owner.untrack(this);
+    try {
+      request.onClosed?.call();
+    } catch (error, stack) {
+      _report(error, stack, 'while running a window\'s onClosed');
     }
   }
 }
@@ -289,23 +355,35 @@ final class FlutterWindows extends AppWindowList {
     final owner = WidgetsBinding.instance.windowingOwner;
     final web = owner is WebWindowingOwner ? owner : null;
     web?.openAsTab = request.placement == WindowPlacement.tab;
-    final _FlutterWindow window;
+    final window = _FlutterWindow(
+      id: 'window-${_next++}',
+      request: request,
+      owner: this,
+      tab: web?.openAsTab ?? false,
+    );
+    // Making a native window draws a frame, in which the app may ask for it: it is listed first. A browser's draws none.
+    if (web == null) {
+      track(window);
+      if (inFrame) {
+        // Made here, its frame would be drawn inside this one.
+        afterFrame(window.makeLate);
+        return window;
+      }
+    }
     try {
-      window = _FlutterWindow(
-        id: 'window-${_next++}',
-        request: request,
-        owner: this,
-        tab: web?.openAsTab ?? false,
-      );
+      window.make();
     } on WindowBlockedException {
       return refuse(WindowRefusal.blocked);
     } on UnsupportedError {
+      untrack(window..abandon());
       return refuse(WindowRefusal.unavailable);
+    } catch (_) {
+      untrack(window..abandon());
+      rethrow;
     } finally {
       web?.openAsTab = false;
     }
-    _registry.register(window.entry);
-    return track(window);
+    return web == null ? window : track(window);
   }
 
   /// The place the windows are drawn: beside the app, in the same view tree, so that they see what is above it.
@@ -962,4 +1040,78 @@ final class _ViewWindowController extends WindowController {
     _disposed = true;
     super.dispose();
   }
+}
+
+/// Makes each native window draw a Flutter frame before its constructor returns, as Windows' engine does, from when it is
+/// made until [dispose]; one at a time.
+final class TestWindowOpening {
+  TestWindowOpening({this.onOpening}) {
+    final binding = WidgetsBinding.instance;
+    if (binding.windowingOwner is _OpeningWindowingOwner) {
+      throw StateError('A TestWindowOpening is in place already.');
+    }
+    _previous = binding.windowingOwner;
+    binding.windowingOwner = _OpeningWindowingOwner(_previous, this);
+  }
+
+  late final WindowingOwner _previous;
+
+  /// Runs in each window's creation before its frame; what it throws, the creation throws.
+  VoidCallback? onOpening;
+
+  /// How many native windows have been created while this was in place.
+  int get count => _count;
+  int _count = 0;
+
+  bool _disposed = false;
+
+  void _created() {
+    _count++;
+    onOpening?.call();
+    final binding = WidgetsBinding.instance;
+    binding.handleBeginFrame(null);
+    binding.handleDrawFrame();
+  }
+
+  /// Puts the previous windowing owner back.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    final binding = WidgetsBinding.instance;
+    if (binding.windowingOwner case final _OpeningWindowingOwner owner
+        when identical(owner._test, this)) {
+      binding.windowingOwner = _previous;
+    }
+  }
+}
+
+final class _OpeningWindowingOwner extends WindowingOwner {
+  _OpeningWindowingOwner(this._inner, this._test);
+
+  final WindowingOwner _inner;
+  final TestWindowOpening _test;
+
+  @override
+  WindowController createWindowController({
+    required WindowControllerDelegate delegate,
+    Size? size,
+    BoxConstraints? constraints,
+    required bool resizable,
+    String? title,
+  }) {
+    final controller = _inner.createWindowController(
+      delegate: delegate,
+      size: size,
+      constraints: constraints,
+      resizable: resizable,
+      title: title,
+    );
+    _test._created();
+    return controller;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'TestWindowOpening supports regular windows only.',
+  );
 }

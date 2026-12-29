@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../presence/person_here.dart';
 import '../windows/app_life.dart';
 import '../windows/app_windows.dart';
+import '../windows/frames.dart';
 import '../windows/seam.dart' show QuickView, quickViewIn;
 import 'quick_show.dart';
 import 'quick_show_web.dart' if (dart.library.io) 'quick_show_io.dart';
@@ -114,6 +115,12 @@ final class QuickWindow {
     if (_disposed || appLife.isEnding) return QuickOpening.notHere;
     if (_show.locked) return QuickOpening.locked;
     if (_current != this) await _current?._closed(giveBack: true);
+    // Making or showing its window draws a frame, which cannot be inside another.
+    if (inFrame) {
+      final over = Completer<void>();
+      afterFrame(over.complete);
+      await over.future;
+    }
     final token = appLife.takeToken();
     final view = _view ??= _make();
     if (view == null) return QuickOpening.notHere;
