@@ -100,7 +100,7 @@ class CopyButton extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
-  /// Told after each press whether the text is on the clipboard.
+  /// Told after a press whether the text is on the clipboard, while the button is there and says the same text.
   final ValueChanged<bool>? onCopied;
 
   @override

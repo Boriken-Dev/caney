@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'text_clipboard_io.dart'
+    if (dart.library.js_interop) 'text_clipboard_web.dart';
 
 /// The field that shows a text to be copied by hand: its text, what of it is selected, and whether the keys are there.
 (String, String, bool) _byHand(WidgetTester tester) {
@@ -17,6 +21,13 @@ import 'package:material_ui/material_ui.dart';
   );
 }
 
+/// Settles after a copy that was refused. A browser's copy command borrows the page's focus, which the engine tells
+/// Flutter outside the test's clock: what Flutter schedules for it there runs first, or no focus moves again.
+Future<void> _settleRefusal(WidgetTester tester) async {
+  await tester.runAsync(() async {});
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final copied = <Object?>[];
   var refuses = false;
@@ -26,6 +37,10 @@ void main() {
     copied.clear();
     refuses = false;
     waits = null;
+    standForTheBrowsers((text) {
+      if (refuses) throw StateError('refused');
+      copied.add(text);
+    });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
           if (call.method != 'Clipboard.setData') return null;
@@ -94,7 +109,7 @@ void main() {
       app(CopyButton('one two\nthree', onCopied: told.add)),
     );
     await tester.tap(button());
-    await tester.pumpAndSettle();
+    await _settleRefusal(tester);
     expect(told, [false]);
     expect(find.text('Not copied'), findsOneWidget);
     expect(find.text(const ShellWords().copyRefused), findsOneWidget);
@@ -146,7 +161,8 @@ void main() {
     waits!.complete();
     await tester.pumpAndSettle();
     expect(_byHand(tester), ('kept', 'kept', true));
-  });
+    // The stand-in for a browser's clipboard answers at once.
+  }, skip: kIsWeb);
 
   testWidgets('a text shown to be copied is selected where it is when the copy '
       'is refused', (tester) async {
@@ -161,7 +177,7 @@ void main() {
 
     refuses = true;
     await tester.tap(button());
-    await tester.pumpAndSettle();
+    await _settleRefusal(tester);
     expect(find.byType(ShellDialog), findsNothing);
     expect(find.text('Not copied'), findsNothing);
     expect(_byHand(tester), ('ABCD-1234', 'ABCD-1234', true));
