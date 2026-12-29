@@ -2,6 +2,7 @@
 import 'package:caney/anywhere_keys.dart';
 import 'package:caney/shell.dart';
 import 'package:caney/testing.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -197,6 +198,7 @@ void main() {
       expect(await back(), [false, false]);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
+    skip: kIsWeb,
   );
 
   testWidgets('Escape and going away change nothing', (tester) async {

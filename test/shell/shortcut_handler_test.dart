@@ -369,45 +369,56 @@ void main() {
       return handled;
     }
 
-    testWidgets('of a handler that takes it is taken whole, and acts once', (
-      tester,
-    ) async {
-      var times = 0;
-      await tester.pumpWidget(
-        app(table().handler({'back': () => ++times > 0})),
-      );
-      expect(await held(tester), [true, true, true]);
-      expect(times, 1);
-      expect(await held(tester), [true, true, true]);
-      expect(times, 2);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    testWidgets(
+      'of a handler that takes it is taken whole, and acts once',
+      (tester) async {
+        var times = 0;
+        await tester.pumpWidget(
+          app(table().handler({'back': () => ++times > 0})),
+        );
+        expect(await held(tester), [true, true, true]);
+        expect(times, 1);
+        expect(await held(tester), [true, true, true]);
+        expect(times, 2);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      skip: kIsWeb,
+    );
 
-    testWidgets('that an action refuses is left whole to the system', (
-      tester,
-    ) async {
-      var times = 0;
-      await tester.pumpWidget(
-        app(table().handler({'back': () => ++times < 0})),
-      );
-      expect(await held(tester), [false, false, false]);
-      expect(times, 1);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    testWidgets(
+      'that an action refuses is left whole to the system',
+      (tester) async {
+        var times = 0;
+        await tester.pumpWidget(
+          app(table().handler({'back': () => ++times < 0})),
+        );
+        expect(await held(tester), [false, false, false]);
+        expect(times, 1);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      skip: kIsWeb,
+    );
 
-    testWidgets('of a binding is taken whole, and acts once', (tester) async {
-      var times = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: CallbackShortcuts(
-            bindings: table().bindings({'back': () => times++}),
-            child: const Focus(autofocus: true, child: SizedBox()),
+    testWidgets(
+      'of a binding is taken whole, and acts once',
+      (tester) async {
+        var times = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CallbackShortcuts(
+              bindings: table().bindings({'back': () => times++}),
+              child: const Focus(autofocus: true, child: SizedBox()),
+            ),
           ),
-        ),
-      );
-      await tester.pump();
-      expect(await held(tester), [true, true, true]);
-      expect(times, 1);
-      expect(await held(tester), [true, true, true]);
-      expect(times, 2);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+        );
+        await tester.pump();
+        expect(await held(tester), [true, true, true]);
+        expect(times, 1);
+        expect(await held(tester), [true, true, true]);
+        expect(times, 2);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      skip: kIsWeb,
+    );
   });
 }

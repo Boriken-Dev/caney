@@ -1534,9 +1534,49 @@ void main() {
 
   group('Back', () {
     for (final systemFirst in [false, true]) {
-      testWidgets('Android Back counts once with system first: $systemFirst', (
-        tester,
-      ) async {
+      testWidgets(
+        'Android Back counts once with system first: $systemFirst',
+        (tester) async {
+          var steps = 0;
+          await _show(
+            tester,
+            _App(lists: _channels(onBack: () => ++steps == 1)),
+            reach: _remote,
+            pushed: true,
+          );
+          await _open(tester);
+
+          Future<void> press() async {
+            if (systemFirst) await tester.binding.handlePopRoute();
+            await tester.sendKeyEvent(
+              LogicalKeyboardKey.goBack,
+              physicalKey: _physical(LogicalKeyboardKey.goBack),
+            );
+            if (!systemFirst) await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+          }
+
+          await press();
+          expect(steps, 1);
+          expect(_layers.openList, 'channels');
+          await press();
+          expect(steps, 2);
+          expect(_layers.openList, isNull);
+          expect(_controls(), isTrue);
+          await press();
+          expect(_controls(), isFalse);
+          expect(find.text('before'), findsNothing);
+          await press();
+          expect(find.text('before'), findsOneWidget);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+        skip: kIsWeb,
+      );
+    }
+
+    testWidgets(
+      "a press of Android's Back key takes one step",
+      (tester) async {
         var steps = 0;
         await _show(
           tester,
@@ -1545,53 +1585,21 @@ void main() {
           pushed: true,
         );
         await _open(tester);
-
-        Future<void> press() async {
-          if (systemFirst) await tester.binding.handlePopRoute();
-          await tester.sendKeyEvent(
-            LogicalKeyboardKey.goBack,
-            physicalKey: _physical(LogicalKeyboardKey.goBack),
-          );
-          if (!systemFirst) await tester.binding.handlePopRoute();
-          await tester.pumpAndSettle();
-        }
-
-        await press();
+        await _androidBack(tester);
         expect(steps, 1);
         expect(_layers.openList, 'channels');
-        await press();
-        expect(steps, 2);
+        await _androidBack(tester);
         expect(_layers.openList, isNull);
         expect(_controls(), isTrue);
-        await press();
+        await _androidBack(tester);
         expect(_controls(), isFalse);
         expect(find.text('before'), findsNothing);
-        await press();
+        await _androidBack(tester);
         expect(find.text('before'), findsOneWidget);
-      }, variant: TargetPlatformVariant({TargetPlatform.android}));
-    }
-
-    testWidgets("a press of Android's Back key takes one step", (tester) async {
-      var steps = 0;
-      await _show(
-        tester,
-        _App(lists: _channels(onBack: () => ++steps == 1)),
-        reach: _remote,
-        pushed: true,
-      );
-      await _open(tester);
-      await _androidBack(tester);
-      expect(steps, 1);
-      expect(_layers.openList, 'channels');
-      await _androidBack(tester);
-      expect(_layers.openList, isNull);
-      expect(_controls(), isTrue);
-      await _androidBack(tester);
-      expect(_controls(), isFalse);
-      expect(find.text('before'), findsNothing);
-      await _androidBack(tester);
-      expect(find.text('before'), findsOneWidget);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      skip: kIsWeb,
+    );
 
     testWidgets(
       "Android's Back key goes to the app where the frame has no use",
