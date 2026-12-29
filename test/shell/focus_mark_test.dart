@@ -1283,6 +1283,37 @@ void main() {
       },
     );
 
+    for (final after in [Steering.pointer, Steering.automatic]) {
+      testWidgets(
+        'on a phone no mark is left where arrows go to ${after.name} with no '
+        'key pressed',
+        (tester) async {
+          final manager = FocusManager.instance;
+          final before = manager.highlightStrategy;
+          addTearDown(() => manager.highlightStrategy = before);
+          Widget screen(Steering steering) => _app(
+            Center(
+              child: TextButton(
+                autofocus: true,
+                onPressed: () {},
+                child: const Text('one'),
+              ),
+            ),
+            reach: ShellReach(steering: steering),
+          );
+          expect(manager.highlightMode, FocusHighlightMode.touch);
+          await tester.pumpWidget(screen(Steering.arrows));
+          await tester.pumpAndSettle();
+          expect(manager.highlightMode, FocusHighlightMode.traditional);
+          await tester.pumpWidget(screen(after));
+          await tester.pumpAndSettle();
+          expect(manager.highlightStrategy, before);
+          expect(manager.highlightMode, FocusHighlightMode.touch);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+      );
+    }
+
     testWidgets(
       'preserves highlightStrategy set by the app before or while shown',
       (tester) async {

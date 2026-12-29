@@ -70,6 +70,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   static final _shown = <ArrowKeysState>{};
   static final _always = <ArrowKeysState>{};
   static FocusHighlightStrategy? _before;
+  static bool _wasTouch = false;
 
   /// Flutter's own widgets show the focus only after a key it takes for a keyboard's. On Android one that comes from no device (a
   /// television's remote over HDMI) is not, so where arrows are all there is its keys light the focus here, until a touch.
@@ -152,6 +153,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       return;
     }
     _before = manager.highlightStrategy;
+    _wasTouch = manager.highlightMode == FocusHighlightMode.touch;
     manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   }
 
@@ -232,6 +234,10 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       final manager = FocusManager.instance;
       if (manager.highlightStrategy ==
           FocusHighlightStrategy.alwaysTraditional) {
+        // `automatic` keeps the mode it finds while nothing was pressed, so a phone's is given back first.
+        if (_wasTouch) {
+          manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+        }
         manager.highlightStrategy = before;
       }
     }
