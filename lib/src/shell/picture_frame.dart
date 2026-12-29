@@ -289,7 +289,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   final _top = _group('top'),
       _bottom = _group('bottom'),
       _ground = _group('ground');
-  final _lists = FocusScopeNode(debugLabel: 'PictureFrame list');
+  final _lists = OwnKeysScopeNode(debugLabel: 'PictureFrame list');
 
   static FocusNode _group(String name) => FocusNode(
     debugLabel: 'PictureFrame $name',
@@ -677,6 +677,8 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   // As a menu of caney's, so that the system's Back is had before any `PopScope` hears of it. First in the list: a menu
   // is over what is here, and closes before it.
   void _sync() {
+    final list = _list;
+    _lists.ownsKeys = list != null && !list.walk && list.takesKeys;
     if (!_takes) {
       openMenus.remove(this);
     } else if (!openMenus.contains(this)) {

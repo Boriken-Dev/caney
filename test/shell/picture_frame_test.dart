@@ -1313,6 +1313,41 @@ void main() {
       expect(_inControls(tester), isFalse);
     });
 
+    for (final first in [
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.select,
+    ]) {
+      testWidgets('with its own walk hears the first ${first.keyLabel}', (
+        tester,
+      ) async {
+        final heard = <LogicalKeyboardKey>[];
+        await _show(
+          tester,
+          _App(
+            lists: _channels(
+              walk: false,
+              builder: (_) => TextButton(
+                autofocus: first == LogicalKeyboardKey.select,
+                onPressed: () => _pressed.add('Channel'),
+                child: const Text('Channel'),
+              ),
+            ),
+            onKey: (_, event) {
+              if (event is KeyDownEvent) heard.add(event.logicalKey);
+              return KeyEventResult.handled;
+            },
+          ),
+          reach: const ShellReach(steering: Steering.automatic),
+        );
+        await _open(tester);
+        final focus = FocusManager.instance.primaryFocus;
+        await _key(tester, first);
+        expect(heard, [first]);
+        expect(_pressed, isEmpty);
+        expect(FocusManager.instance.primaryFocus, same(focus));
+      });
+    }
+
     testWidgets('that takes no keys stands while they go on to the app', (
       tester,
     ) async {

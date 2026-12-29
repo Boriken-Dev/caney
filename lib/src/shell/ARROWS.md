@@ -20,7 +20,7 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
 - **Where the app or a terminal has a use for a key** (at a `Focus(onKeyEvent:)` of the app's that itself has focus, a terminal, a text field, a divider of a `SplitPane`), a key that only a remote
   or a pad has turns it and is theirs, down, repeats and up: nothing is taken. So an app that draws its home itself opens dialogs from it that come up marked, where the first arrow moves and the first
   OK presses. When such an OK has moved the focus, as by opening a dialog, the rest of that press (its repeats and its up) is heard by nobody.
-  An arrow turns nothing there, since a keyboard has it too.
+  An arrow turns nothing there, since a keyboard has it too. A `PictureList` with `walk: false` claims these keys throughout its focus scope.
 - An unmodified arrow bound by `ShortcutTable.handler` acts; where its action moves the focus, it turns the steering to arrows and marks what has the focus, so the OK after it presses. One whose
   action answers false does the same where the focus has a way to go. Where the focus does not move it turns nothing (a player's volume on a desktop). Arrows an app handles without `handler`, or
   with a modifier, turn nothing.

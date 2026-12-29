@@ -87,7 +87,7 @@ open closes.
 - Its ground is the theme's `raised` and reaches the edges it comes from; what it holds keeps clear of the safe area.
 - `scrolls`: the frame scrolls what `builder` gives. False for a body that scrolls itself (a `ListView`, a grid), which then has the height that there is.
 - `onBack`: asked first by Back; true where the list took a step of its own.
-- `walk: false`: the focus takes the list as one thing. No arrow is moved by the walk, and what the list leaves goes to `onKey`.
+- `walk: false`: the list's arrows and OK are its own, from the first press under `Steering.automatic` too. No arrow is moved by the walk, and what the list leaves goes to `onKey`.
 - `takesKeys: false`: a panel that stands while the keys go on to the app. No focus, by Tab and arrows neither (a mouse or a finger still presses its buttons), a tap outside goes to the
   picture, and it goes by Back or `close()`.
 - A long list on a phone closes by the handle at its top: a pull on a row scrolls it. A list that is `all` has no outside to tap: where there is no Back (by touch, in a browser) give it a close

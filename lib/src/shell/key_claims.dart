@@ -30,6 +30,13 @@ bool androidBackKey(LogicalKeyboardKey key) =>
     defaultTargetPlatform == TargetPlatform.android &&
     key == LogicalKeyboardKey.goBack;
 
+/// A scope whose content handles its own navigation keys when [ownsKeys] is true.
+class OwnKeysScopeNode extends FocusScopeNode {
+  OwnKeysScopeNode({super.debugLabel});
+
+  bool ownsKeys = false;
+}
+
 /// The keys whose press a shortcut without repeats took. Their repeats reach nothing: not a shortcut that the key is
 /// with the modifiers held now, and not what the action gave the focus to.
 final _spent = <PhysicalKeyboardKey>{};
