@@ -180,7 +180,8 @@ void main() => WindowsHost.run(
 - A window opens where it was while its top can be taken hold of on some display. Otherwise (a display taken away, a title bar out of reach) it is moved whole into the work area of the nearest one, no
   larger than that; what was kept stays, so it is back in its place when the display is. The size is in logical pixels, whatever the scale of the display.
   macOS also brings a window that hangs over the bottom of the work area up into it as it shows it; what was kept stays. On X11 the title bar is the window
-  manager's and known only once the window is on the screen: one brought into the work area as it opens can hang over the bottom by its height. `setPlace` counts it.
+  manager's and known only once the window is on the screen: the bringing in of one as it opens does not count it, so where the window manager does not hold windows to
+  the screen (openbox does) it may end over the bottom by that height. `setPlace` counts it.
   On macOS a window that fills the work area counts as maximised: it is kept so, and `setPlace` restores it first.
 - A store that fails is told to `onError` and nothing is thrown; a text that could not be read is asked for again before anything is written over it, and one that is no such text counts as none.
 

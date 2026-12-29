@@ -482,6 +482,9 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   answers false. **Wayland** opens the window and `setPlace` answers false. The windows of last time open again after `quitApp`, after a close of the main window by the window manager and after a kill:
   their places on X11, and under openbox the maximised one maximised. `--only places` passed in the same run. On X11 with `GDK_SCALE=2` under openbox, one start of the app alone: every point held in
   GTK's logical pixels.
+- **The title bar on X11** (the same system, 2026-12-30), `check_linux.sh --only place` with the point "with its title bar in the work area too", which asks GDK
+  where a window brought back into a work area of 1600x1000 ends: without the window manager's frame counted it ended at 1025 under openbox, with the runner's main
+  window and with one made in Dart; counted, at 1000, also with no window manager and with `GDK_SCALE=2`. `--only place` and `--only places` had no point failed.
 - Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays.
 
 ## Full screen on macOS
