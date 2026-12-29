@@ -85,7 +85,7 @@ Widget flowApp({
   Widget Function(BuildContext, Widget)? frame,
   SignInBackground? background,
   ThemeMode mode = ThemeMode.light,
-  SignInBrand brand = const SignInBrand(name: 'Canoa'),
+  SignInBrand brand = const SignInBrand(name: 'Acme'),
 }) => MaterialApp(
   debugShowCheckedModeBanner: false,
   theme: ThemeData(brightness: Brightness.light),

@@ -414,7 +414,7 @@ void main() {
             .isHeader,
         isTrue,
       );
-      expect(find.text('Canoa'), findsOneWidget);
+      expect(find.text('Acme'), findsOneWidget);
       handle.dispose();
     });
 
@@ -431,7 +431,7 @@ void main() {
               methods: const [passwordMethod],
               callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
               brand: const SignInBrand(
-                name: 'Canoa',
+                name: 'Acme',
                 wordmark: SizedBox(
                   key: ValueKey('wordmark'),
                   width: 120,
@@ -443,9 +443,9 @@ void main() {
           ),
         );
         expect(find.byKey(const ValueKey('wordmark')), findsOneWidget);
-        expect(find.text('Canoa'), findsNothing);
+        expect(find.text('Acme'), findsNothing);
         expect(find.text('Welcome back'), findsOneWidget);
-        expect(find.bySemanticsLabel('Canoa'), findsOneWidget);
+        expect(find.bySemanticsLabel('Acme'), findsOneWidget);
         handle.dispose();
       },
     );

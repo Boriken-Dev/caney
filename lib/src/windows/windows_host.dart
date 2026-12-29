@@ -10,7 +10,7 @@ import 'platform_io.dart'
 import 'seam.dart' show managedWindowsRoot;
 import 'window_places.dart';
 
-/// A main window the app makes itself, as Outer Office does: Flutter's `WindowManager` draws it and the app's other windows
+/// A main window the app makes itself: Flutter's `WindowManager` draws it and the app's other windows
 /// from one registry, and the stock runner makes no view of its own.
 @immutable
 class MainWindow {

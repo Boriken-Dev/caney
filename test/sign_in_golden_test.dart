@@ -140,7 +140,7 @@ void main() {
       tester,
       'wordmark',
       brand: const SignInBrand(
-        name: 'Canoa',
+        name: 'Acme',
         accent: Color(0xFF1E6FD9),
         wordmark: SizedBox(
           width: 140,

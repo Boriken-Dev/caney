@@ -349,7 +349,7 @@ void main() {
               password: (_, _) => const SignedIn(),
               totp: (_, _) => const SignedIn(),
             ),
-            brand: const SignInBrand(name: 'Canoa'),
+            brand: const SignInBrand(name: 'Acme'),
           ),
         ),
       );

@@ -15,7 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'shell/frame_support.dart';
 
 const _command =
-    'outer-office pools sign-in --pool "first floor" --with a-very-long-name-that-has-no-space-to-break-at-0123456789';
+    'acme-studio pools sign-in --pool "first floor" --with a-very-long-name-that-has-no-space-to-break-at-0123456789';
 
 /// The command's text, in as many pieces as it is drawn in.
 final _words = find.descendant(

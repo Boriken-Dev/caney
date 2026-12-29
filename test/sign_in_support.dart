@@ -20,7 +20,7 @@ const certificateMethod = SignInMethod(
   'Certificate',
 );
 
-const testBrand = SignInBrand(name: 'Canoa');
+const testBrand = SignInBrand(name: 'Acme');
 
 final class FakePasskeys implements PasskeyAuthenticator {
   FakePasskeys({this.available = true});
