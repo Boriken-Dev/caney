@@ -63,6 +63,9 @@ abstract interface class PageAddress {
   /// The `history.state` of the entry shown.
   Object? get state;
 
+  /// How many entries the history holds (`history.length`).
+  int get length;
+
   /// Adds an entry for [route] with [state] after the one shown.
   void push(Object? state, String route);
 
@@ -81,6 +84,20 @@ void stepBack(PlatformRouteInformationProvider information) =>
     information is _AddressProvider
     ? information._address?.back()
     : platform.stepBack();
+
+/// How many entries the history [information] writes to holds; 0 off the web.
+int historyLength(PlatformRouteInformationProvider information) =>
+    information is _AddressProvider
+    ? information._address?.length ?? 0
+    : platform.historyLength();
+
+/// [historyLength] once what [information] was told is written: Flutter's
+/// engine takes what it is told one at a time, after the call.
+Future<int> writtenHistoryLength(
+  PlatformRouteInformationProvider information,
+) => information is _AddressProvider
+    ? SynchronousFuture(historyLength(information))
+    : platform.writtenHistoryLength();
 
 /// [route] as a URI; `/` for an address that is none (`//x:y`), which a person may type or a page link to.
 Uri _parse(String route) => Uri.tryParse(route) ?? Uri(path: '/');

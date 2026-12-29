@@ -18,6 +18,9 @@ final class _Page implements PageAddress {
   Object? get state => null;
 
   @override
+  int get length => entries.length;
+
+  @override
   void push(Object? state, String route) => entries.add(route);
 
   @override

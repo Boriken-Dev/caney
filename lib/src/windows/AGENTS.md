@@ -252,6 +252,7 @@ abstract interface class PageAddress {
   String get route; Object? get state;                 // the entry shown: its route, `/` for none, and its history.state
   void push(Object? state, String route); void replace(Object? state, String route);
   void back();                                         // one entry back, as the browser's button; `listen` tells of it
+  int get length;                                      // how many entries the history holds (history.length)
   VoidCallback listen(VoidCallback popped);            // another entry is shown: back, forward, an address typed; returns the stop
 }
 ```

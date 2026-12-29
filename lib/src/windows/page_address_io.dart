@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
+
 import 'page_address.dart';
 
 // Off the web the platform gives the first route, and Flutter's own provider keeps it.
@@ -10,6 +12,10 @@ PageAddress? pageAddress() => null;
 
 /// There is no page to go back in.
 void stepBack() {}
+
+/// There is no history.
+int historyLength() => 0;
+Future<int> writtenHistoryLength() => SynchronousFuture(0);
 
 /// There is no history entry.
 Object? entryState() => null;

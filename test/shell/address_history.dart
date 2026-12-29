@@ -35,6 +35,9 @@ final class History implements PageAddress {
   Object? get state => entries[at].$2;
 
   @override
+  int get length => entries.length;
+
+  @override
   void push(Object? state, String route) {
     pushes++;
     entries

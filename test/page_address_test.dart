@@ -23,6 +23,9 @@ final class _History implements PageAddress {
   String get route => entries[at].$1;
 
   @override
+  int get length => entries.length;
+
+  @override
   Object? get state => entries[at].$2;
 
   @override
