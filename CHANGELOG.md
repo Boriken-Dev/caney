@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ClockTimer` and `LongTimer` (`package:caney/timers.dart`): waits of any length, past the 24.8 days a browser's timer counts,
   by the time of day (the computer's sleep counted, `until` a moment too) or by elapsed time.
 - `DeferredPart` and `DeferredView` (`package:caney/shell.dart`): a part of the app loaded when it is first asked for, one load
-  for all who ask, nothing drawn for 250 ms, a retry where it failed and in a browser the page loaded again. With
+  for all who ask, nothing drawn for 250 ms, a retry where it failed or has not answered in 20 s, and in a browser the page loaded again. With
   `ShellWords.partLoading`, `partFailed`, `partUpdated` and `reloadPage`.
 - `confirmRemoval` (`package:caney/shell.dart`): asks before something is taken away, the keys on keeping, the removing button
   named and in the colour of danger. With `ShellWords.keepIt`.

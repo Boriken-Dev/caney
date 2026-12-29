@@ -133,6 +133,26 @@ void main() {
       expect(timer.isActive, isFalse);
     });
 
+    testWidgets('one called off has not ticked', (tester) async {
+      for (final Timer Function() start in [
+        () => ClockTimer(const Duration(seconds: 1), () {}),
+        () => LongTimer(const Duration(seconds: 1), () {}),
+      ]) {
+        final timer = start()..cancel();
+        expect([timer.isActive, timer.tick], [false, 0]);
+        await tester.pump(const Duration(seconds: 3));
+        expect(timer.tick, 0);
+      }
+    });
+
+    testWidgets('when it last looked at the clock is its own affair', (
+      tester,
+    ) async {
+      final Object timer = ClockTimer(Duration.zero, () {});
+      expect(() => (timer as dynamic).ran, throwsNoSuchMethodError);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
     testWidgets('no time, or less, ends at once, though not in the call', (
       tester,
     ) async {

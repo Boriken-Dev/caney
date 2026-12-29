@@ -223,4 +223,127 @@ void main() {
     server.asked.last.complete();
     await tester.pumpAndSettle();
   });
+
+  group('a load that does not answer', () {
+    final again = find.widgetWithText(TextButton, 'Try again');
+    final turning = find.byType(CircularProgressIndicator);
+
+    /// Twenty seconds with no answer.
+    Future<void> hang(WidgetTester tester, Widget shown) async {
+      await tester.pumpWidget(shown);
+      await tester.pump(const Duration(seconds: 19));
+      expect(again, findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('can be asked for again after twenty seconds, beside the wait, '
+        'by all who show it', (tester) async {
+      await hang(tester, app([view('one'), view('two')]));
+      expect(again, findsNWidgets(2));
+      expect(turning, findsNWidgets(2));
+      expect(server.asked.length, 1);
+      await tester.tap(again.first);
+      await settle(tester);
+      expect(server.asked.length, 2);
+      expect(again, findsNothing);
+      expect(turning, findsNWidgets(2));
+      server.asked.last.complete();
+      await settle(tester);
+      expect(find.text('one'), findsOneWidget);
+      // The old answer comes late, and is nothing.
+      server.asked.first.completeError(StateError('late'));
+      await settle(tester);
+      expect(tester.takeException(), isStateError);
+      expect(find.text('two'), findsOneWidget);
+      expect(part.error, isNull);
+    });
+
+    testWidgets('counts if it answers before the new one', (tester) async {
+      var done = 0;
+      unawaited(part.load().then((_) => done++));
+      await hang(tester, app([view()]));
+      await tester.tap(again);
+      await settle(tester);
+      server.asked.first.complete();
+      await settle(tester);
+      expect(find.text('the part'), findsOneWidget);
+      expect((part.isReady, done), (true, 1));
+      server.asked.last.complete();
+      await settle(tester);
+    });
+
+    testWidgets('its failure does not end the new one, and it may still answer '
+        'after the new one failed', (tester) async {
+      await hang(tester, app([view()]));
+      await tester.tap(again);
+      await settle(tester);
+      server.asked.first.completeError(StateError('old'));
+      await settle(tester);
+      expect(tester.takeException(), isStateError);
+      expect(part.error, isNull);
+      expect(find.text('This part could not be loaded.'), findsNothing);
+      await tester.pump(const Duration(seconds: 21));
+      await tester.tap(again);
+      await settle(tester);
+      server.asked.last.completeError(StateError('new'));
+      await settle(tester);
+      expect(tester.takeException(), isStateError);
+      expect(find.text('This part could not be loaded.'), findsOneWidget);
+      server.asked[1].complete();
+      await settle(tester);
+      expect(find.text('the part'), findsOneWidget);
+    });
+
+    testWidgets('a load asked for after twenty seconds is a new one, and both '
+        'who asked are answered', (tester) async {
+      var done = 0;
+      unawaited(part.load().then((_) => done++));
+      await tester.pump(const Duration(seconds: 19));
+      unawaited(part.load().then((_) => done++));
+      await tester.pump();
+      expect(server.asked.length, 1);
+      await tester.pump(const Duration(seconds: 1));
+      unawaited(part.load().then((_) => done++));
+      await tester.pump();
+      expect(server.asked.length, 2);
+      server.asked.last.complete();
+      await settle(tester);
+      expect(done, 3);
+    });
+
+    testWidgets('offers to load the page again too, and in a low room', (
+      tester,
+    ) async {
+      pageReload = () => reloaded.add(1);
+      await tester.binding.setSurfaceSize(const Size(240, 120));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await hang(tester, app([view()]));
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Load the page again'));
+      await tester.tap(find.text('Load the page again'));
+      expect(reloaded, [1]);
+      server.asked.single.complete();
+      await settle(tester);
+    });
+  });
+
+  testWidgets('a part let go while it loads still loads', (tester) async {
+    Object? failed;
+    var done = false;
+    part.load().then((_) => done = true, onError: (e) => failed = e).ignore();
+    await tester.pump();
+    part.dispose();
+    server.asked.single.complete();
+    await tester.pump();
+    await tester.pump();
+    expect((done, failed, part.isReady), (true, null, true));
+  });
 }

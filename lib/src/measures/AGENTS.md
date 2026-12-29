@@ -24,7 +24,8 @@ CountingText((now) => 'Closes in ${AppWords.of(context).span(closing.difference(
 - **One timer, a second long, for all of them**, and none while nothing counts: a text with `counting` false, one that
   `TickerMode` hides (a page covered by another, a section not shown) and every one while the app has no window on the screen.
   Shown again, they say the time at once.
-- A text is drawn again only when its words, tooltip or label changed.
+- A text is drawn again only when its words, tooltip or label changed. One whose words throw is reported to
+  `FlutterError`, and the others count on.
 - The time is the `clock` package's, so a widget test's `pump(duration)` moves it.
 - `AgeText` with `exact` puts `dayTime` in a tooltip and after the age for a screen reader. A change is not announced.
 - `ElapsedText`: a time not begun is nothing (`0 s`, `0:00`); `until` makes it stand still; a clock has figures of one width.

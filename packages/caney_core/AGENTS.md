@@ -42,7 +42,7 @@ extension Measures on AppWords {
   String span(Duration time, {int units = 2});         // 1 h 20 min, 3 days 4 h, 45 s
   String dayTime(DateTime at, {required DateTime now}); // today at 12:02, 2026-03-01 at 12:02
   String byteSize(int bytes, {bool thousands = false}); // 512 bytes, 4.2 MiB; thousands: 4.4 MB
-  String compactCount(num count);                      // 950, 1.5k, 120k, 2.4M
+  String compactCount(num count);                      // 950, 1.5k, 120k, 2.4M; no number: ArgumentError
 }
 ```
 

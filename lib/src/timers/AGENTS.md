@@ -1,12 +1,11 @@
 # Waits of any length
 
-`package:caney/timers.dart` (also in `caney.dart`). Both are a `Timer`: `cancel`, `isActive`, `tick` (0, then 1). The callback
+`package:caney/timers.dart` (also in `caney.dart`). Both are a `Timer`: `cancel`, `isActive`, `tick` (0, and 1 once it has ended; 0 still for one called off). The callback
 never runs inside the call that makes one, for a time of nothing or less too.
 
 ```dart
 ClockTimer(Duration time, void Function() then);        // by the time of day: ends `time` from now
 ClockTimer.until(DateTime moment, void Function() then);
-DateTime get ran;                                       // a ClockTimer's: when it last looked at the clock
 LongTimer(Duration time, void Function() then);         // by elapsed time, as a Timer
 ```
 

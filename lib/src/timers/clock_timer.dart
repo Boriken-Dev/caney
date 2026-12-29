@@ -3,6 +3,10 @@ import 'dart:async';
 /// The time of day a [ClockTimer] and the like go by; a test's own in caney's tests.
 DateTime Function() timeOfDay = DateTime.now;
 
+/// When [timer] last looked at the clock, as it was made too: much longer ago than two seconds, nothing ran
+/// meanwhile. For caney's own watch of a person's absence; `timers.dart` does not give it out.
+DateTime lastLooked(ClockTimer timer) => timer._ran;
+
 /// A wait by the time of day, of any length: it counts the time the computer slept, which a [Timer] does not on every system,
 /// and ends within two seconds of the waking. A clock that is set forward ends it sooner; one set back does not lengthen it.
 ///
@@ -30,9 +34,8 @@ final class ClockTimer implements Timer {
   Duration _left;
   Timer? _timer;
 
-  /// When it last looked at the clock, as it was made too: much longer ago than two seconds, nothing ran meanwhile.
-  DateTime get ran => _ran;
   DateTime _ran = timeOfDay();
+  int _ticks = 0;
 
   void _wait() {
     _ran = timeOfDay();
@@ -41,6 +44,7 @@ final class ClockTimer implements Timer {
       _left -= next;
       if (_left > Duration.zero && timeOfDay().isBefore(_until)) return _wait();
       _timer = null;
+      _ticks = 1;
       _then();
     });
   }
@@ -55,5 +59,5 @@ final class ClockTimer implements Timer {
   bool get isActive => _timer != null;
 
   @override
-  int get tick => isActive ? 0 : 1;
+  int get tick => _ticks;
 }

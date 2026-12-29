@@ -94,9 +94,11 @@ extension Measures on AppWords {
     return words('measure.${units[unit]}', {'n': _number(number)});
   }
 
-  /// A count in a few characters: `950`, `1.5k`, `120k`, `2.4M`.
+  /// A count in a few characters: `950`, `1.5k`, `120k`, `2.4M`. What is no number is an [ArgumentError].
   String compactCount(num count) {
-    if (count.abs() < 999.5) return _number(count.roundToDouble());
+    if (!count.isFinite) throw ArgumentError.value(count, 'count');
+    // A zero with a sign, what rounds up to none, is written without it.
+    if (count.abs() < 999.5) return _number(count.roundToDouble() + 0.0);
     const units = ['thousand', 'million', 'billion', 'trillion'];
     final (number, unit) = _scaled(count / 1000, 1000, units.length);
     return _measures(this)('measure.${units[unit]}', {'n': _number(number)});

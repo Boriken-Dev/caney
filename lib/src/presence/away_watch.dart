@@ -91,7 +91,7 @@ final class AwayWatch {
     final timer = _timer;
     if (timer == null || _reach == IdleReach.none) return;
     final now = _time.now;
-    _rule.stood(now - timeOfDay().difference(timer.ran), now);
+    _rule.stood(now - timeOfDay().difference(lastLooked(timer)), now);
   }
 
   // Every touch of the app's own is told here.

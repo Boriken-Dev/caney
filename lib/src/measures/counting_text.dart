@@ -151,7 +151,19 @@ final class _Seconds with WidgetsBindingObserver {
 
   void _tell() {
     for (final text in _texts.toList()) {
-      text();
+      // One that throws does not stop the others.
+      try {
+        text();
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'caney',
+            context: ErrorDescription('while saying a text that counts'),
+          ),
+        );
+      }
     }
   }
 

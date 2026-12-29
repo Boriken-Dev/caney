@@ -262,4 +262,30 @@ void main() {
       'Copied, cleared in 5 minutes',
     );
   });
+
+  testWidgets('one whose words throw does not stop those after it', (
+    tester,
+  ) async {
+    var seconds = 0, broken = false;
+    await tester.pumpWidget(
+      _app(
+        Column(
+          children: [
+            CountingText((now) {
+              if (broken) throw StateError('no words');
+              return 'first';
+            }),
+            CountingText((now) => 'second ${seconds++}'),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('second 0'), findsOneWidget);
+    broken = true;
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isStateError);
+    expect(find.textContaining('second 0'), findsNothing);
+    broken = false;
+    await tester.pumpWidget(const SizedBox());
+  });
 }

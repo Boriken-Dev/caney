@@ -175,6 +175,14 @@ void main() {
       expect(_en.compactCount(-1500), '-1.5k');
     });
 
+    test('of less than half of one is none, and of no number is refused', () {
+      expect(_en.compactCount(-0.4), '0');
+      expect(_en.compactCount(-0.0), '0');
+      for (final number in [double.nan, double.infinity, -double.infinity]) {
+        expect(() => _en.compactCount(number), throwsArgumentError);
+      }
+    });
+
     test('is said in Spanish', () {
       expect(_es.compactCount(120000), '120 mil');
       expect(_es.compactCount(2400000), '2,4 M');
