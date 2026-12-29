@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
+- `HeldBack` (`package:caney/shell.dart`): a button that takes no press for half a second after it appears, by pointer, key,
+  remote or screen reader; `confirmRemoval` and `openAddress` hold theirs so. A key that is down as a `showShellDialog` opens
+  or closes does not repeat until it is let go.
 - `SearchField` (`package:caney/shell.dart`): a magnifier, the text and a button that clears; Escape clears first and goes on
   next. With `ShellWords.search` and `clearSearch`.
 - `ClockTimer` and `LongTimer` (`package:caney/timers.dart`): waits of any length, past the 24.8 days a browser's timer counts,

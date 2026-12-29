@@ -32,6 +32,7 @@ import 'shell/frame_builds_test.dart' as frame_builds;
 import 'shell/frame_leaves_test.dart' as frame_leaves;
 import 'shell/frame_test.dart' as frame;
 import 'shell/frame_turned_test.dart' as frame_turned;
+import 'shell/held_back_test.dart' as held_back;
 import 'shell/held_by_arrows_test.dart' as held_by_arrows;
 import 'shell/item_table_far_test.dart' as item_table_far;
 import 'shell/item_table_test.dart' as item_table;
@@ -107,6 +108,7 @@ void main() {
   group('frame_leaves', frame_leaves.main);
   group('frame', frame.main);
   group('frame_turned', frame_turned.main);
+  group('held_back', held_back.main);
   group('held_by_arrows', held_by_arrows.main);
   group('item_table', item_table.main);
   group('item_table_far', item_table_far.main);

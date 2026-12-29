@@ -89,9 +89,11 @@ void main() {
     ),
   );
 
+  /// Presses, and waits until Open takes a press.
   Future<void> go(WidgetTester tester) async {
     await tester.tap(find.text('Go'));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
   }
 
   group('a host in the letters of its language', () {
@@ -339,6 +341,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 500));
     // Where they do not fit beside each other, Open is above Cancel; beside it, to its left.
     final above =
         tester.getCenter(find.text('Open')).dy <

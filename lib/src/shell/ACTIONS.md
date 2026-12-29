@@ -42,7 +42,8 @@ onTap: () => openAddress(context, link, trusted: {'docs.example.org'})   // of a
 
 - For an address that is **another's**: in a message, a document, what a server said. One of the app's own goes to `openLink`.
 - **The person sees it whole** first, from left to right, its host in bold, with Cancel (which has the keys) and Open. Escape and
-  Back cancel. Open opens in its own press, so a browser gives the tab.
+  Back cancel. Open opens in its own press, so a browser gives the tab, and is a `HeldBack` (below): no press in the
+  dialog's first half second.
 - **A host in other letters is not refused**: it is written and opened in ASCII (`xn--`, RFC 3492), with `Its host reads as
   bücher.example` under it, hidden characters shown. So is one that was written in ASCII. Lower case and the dots of CJK are all
   the mapping made: a browser that would map more refuses the address rather than go elsewhere.
@@ -65,8 +66,27 @@ if (!await confirmRemoval(context, title: 'Delete the run?', body: 'Its 14 frame
 - **The keys are on keeping** (`keep`, else `ShellWords.keepIt`): Enter and OK keep, as do Escape, Back and a press beside it.
 - The removing button is filled in `LookTokens.danger` and **named by what it does**, never "OK" or "Yes".
 - `content` for more than words (what depends on it, a list); it scrolls. It is shown in place of `body`.
+- The removing button is a `HeldBack` (below): it takes no press in the dialog's first half second.
 - A `showShellDialog`: a sheet at the bottom of a narrow window, its words selectable, in the window of `context`. It needs a
   `Navigator` above it.
+
+## A button that was just put under the pointer
+
+```dart
+HeldBack({required Widget child, Duration time = const Duration(milliseconds: 500)});
+```
+
+```dart
+actions: [TextButton(autofocus: true, ..., child: Text('Not yet')), HeldBack(child: FilledButton(onPressed: send, child: Text('Send')))]
+```
+
+- For the button of a dialog that removes, opens or sends; `confirmRemoval` and `openAddress` have it. The button that keeps
+  is not held back.
+- For `time` from when it is first built, `child` takes no pointer, no key that presses (Enter, Space, a remote's OK, a pad's
+  A) and no action of a screen reader, and looks as always: a press then does nothing. So the second press of a double click
+  does not land on what the first one brought. A held key never presses it, however long.
+- **A held key opens one dialog**: `showShellDialog` stops the repeats of every key that is down as a dialog opens or closes,
+  until it is let go.
 
 ## A search field
 

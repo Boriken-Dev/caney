@@ -61,6 +61,13 @@ const messageEntries = [
     builder: removal,
     size: Size(560, 120),
   ),
+  GalleryEntry(
+    'held',
+    'A button held back',
+    widgets: {'HeldBack'},
+    builder: held,
+    size: Size(560, 160),
+  ),
 ];
 
 //> dialog
@@ -275,6 +282,30 @@ Widget removal(BuildContext context) => Held(
         set(yes ? 'It is gone.' : 'It was kept.');
       },
       child: Text('$text Delete…'),
+    ),
+  ),
+);
+//<
+
+//> held
+Widget held(BuildContext context) => Held(
+  () => 0,
+  builder: (context, sent, set) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        // A new key makes a new button, held back again: the second press of
+        // a double click does nothing. In a dialog's actions, the same.
+        HeldBack(
+          key: ValueKey(sent),
+          child: FilledButton(
+            onPressed: () => set(sent + 1),
+            child: const Text('Send'),
+          ),
+        ),
+        Text('Sent $sent times'),
+      ],
     ),
   ),
 );

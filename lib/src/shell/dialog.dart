@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'held_keys.dart';
 import 'menu_back.dart';
 import 'selectable_text_area.dart';
 import 'shell_words.dart';
@@ -41,6 +42,9 @@ enum ShellDismissal {
 /// [label] is what a screen reader calls it; a [ShellDialog] says its title.
 ///
 /// The words of the dialog can be selected and copied, but not its actions; [selectableText] false for none.
+///
+/// A key that is down as the dialog opens or closes does not repeat until it is let go, so that one held key
+/// opens one dialog. A button that removes or opens something goes in a `HeldBack`.
 Future<T?> showShellDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -52,6 +56,7 @@ Future<T?> showShellDialog<T>(
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final words = ShellWords.of(context);
+  spendHeldKeys();
   return navigator.push(
     _ShellDialogRoute<T>(
       builder: (_) => PartText(
@@ -88,6 +93,12 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
   final ShellWords words;
   final CapturedThemes themes;
   final bool still;
+
+  @override
+  void didComplete(T? result) {
+    spendHeldKeys();
+    super.didComplete(result);
+  }
 
   @override
   Color get barrierColor => Colors.black54;

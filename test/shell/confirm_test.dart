@@ -44,9 +44,11 @@ void main() {
     ),
   );
 
+  /// Asks, and waits until the removing button takes a press.
   Future<void> ask(WidgetTester tester) async {
     await tester.tap(find.text('Go'));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
   }
 
   testWidgets('it asks, with the keys on keeping: Enter keeps', (tester) async {
@@ -149,6 +151,7 @@ void main() {
     expect(answers, [false]);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     final above =
         tester.getCenter(find.text('Delete the run')).dy <
         tester.getCenter(find.text('Keep it')).dy;

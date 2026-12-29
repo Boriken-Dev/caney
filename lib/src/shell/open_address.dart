@@ -7,6 +7,7 @@ import '../../look.dart';
 import '../../window_files.dart' show openLink;
 import 'copy.dart';
 import 'dialog.dart';
+import 'held_back.dart';
 import 'punycode.dart';
 import 'shell_words.dart';
 
@@ -156,7 +157,9 @@ class _AddressState extends State<_Address> {
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(words.cancel),
           ),
-          FilledButton(onPressed: _open, child: Text(words.open)),
+          HeldBack(
+            child: FilledButton(onPressed: _open, child: Text(words.open)),
+          ),
         ] else ...[
           CopyButton('${target.address}', label: words.linkCopy),
           TextButton(
