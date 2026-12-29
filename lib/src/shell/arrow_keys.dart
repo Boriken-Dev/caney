@@ -618,13 +618,15 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   static bool _isOpen(FocusNode node) => entryOf([node]) != null;
 
   /// What is to have the focus, which the manager gives it a moment later.
-  static FocusNode _next() {
+  static FocusNode nextFocus() {
     FocusNode node = FocusManager.instance.rootScope;
     while (node is FocusScopeNode && node.focusedChild != null) {
       node = node.focusedChild!;
     }
     return node;
   }
+
+  static FocusNode _next() => nextFocus();
 
   void _arrived() {
     if (!widget.arrows) return;

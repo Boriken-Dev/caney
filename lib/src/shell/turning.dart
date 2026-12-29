@@ -1,5 +1,7 @@
 // What `Steering.automatic` is at this moment, said by the keys and the pointer: one answer for every scope that said it,
 // as one person steers them all. caney's own: no library exports it.
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +20,7 @@ final turnedToArrows = ValueNotifier(false);
 bool turnedByTouch = false;
 
 int _following = 0;
+int _pointerEvents = 0;
 
 /// The key whose press turned it, and does nothing else until it comes up.
 PhysicalKeyboardKey? _taken;
@@ -137,13 +140,74 @@ void unfollowSteering() {
 void _forgetTaken() => _taken = null;
 
 void _pointer(PointerEvent event) {
-  if (!turnedToArrows.value) return;
   final moved = event is PointerHoverEvent && event.delta != Offset.zero;
   if (!moved && event is! PointerDownEvent) return;
+  _pointerEvents++;
+  if (!turnedToArrows.value) return;
   turnedByTouch = isTouch(event.kind);
   turnedToArrows.value = false;
   ArrowKeysState.unlight();
 }
+
+/// Turns `Steering.automatic` to arrows and marks what has the focus.
+void turnToArrows() {
+  if (_following == 0 || turnedToArrows.value) return;
+  turnedByTouch = false;
+  turnedToArrows.value = true;
+  ArrowKeysState.light();
+  focusKeyed(marks: true);
+}
+
+/// What is to have the focus before an action runs.
+FocusNode focusBeforeArrow() => ArrowKeysState.nextFocus();
+
+/// Turns `Steering.automatic` to arrows when an unmodified arrow of `ShortcutTable.handler` moved the focus.
+void noteHandledArrow(FocusNode node, FocusNode before, KeyEvent event) {
+  if (_following == 0 || turnedToArrows.value) return;
+  if (_arrowDirection(event.logicalKey) == null) return;
+  final keys = HardwareKeyboard.instance;
+  if (keys.isShiftPressed ||
+      keys.isControlPressed ||
+      keys.isMetaPressed ||
+      keys.isAltPressed) {
+    return;
+  }
+  final at = before is FocusScopeNode ? node : before;
+  final context = at.context;
+  if (context == null ||
+      !context.mounted ||
+      context
+              .findAncestorWidgetOfExactType<ShellReachScope>()
+              ?.reach
+              .steering !=
+          Steering.automatic) {
+    return;
+  }
+  bool moved() {
+    final after = ArrowKeysState.nextFocus();
+    return after != before && after is! FocusScopeNode;
+  }
+
+  if (moved()) {
+    turnToArrows();
+    return;
+  }
+  // An action that opens a dialog or rebuilds moves the focus in the frame, after its own post-frame autofocus.
+  final mark = _pointerEvents;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    scheduleMicrotask(() {
+      if (_pointerEvents == mark && moved()) turnToArrows();
+    });
+  });
+}
+
+TraversalDirection? _arrowDirection(LogicalKeyboardKey key) => switch (key) {
+  LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+  LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+  LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+  LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+  _ => null,
+};
 
 KeyEventResult _key(KeyEvent event) {
   if (event.physicalKey == _taken) {
@@ -156,13 +220,7 @@ KeyEventResult _key(KeyEvent event) {
   if (isRestOfLeftOk(event)) return KeyEventResult.handled;
   if (event is! KeyDownEvent) return KeyEventResult.ignored;
   final key = event.logicalKey;
-  final direction = switch (key) {
-    LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-    LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-    LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-    LogicalKeyboardKey.arrowRight => TraversalDirection.right,
-    _ => null,
-  };
+  final direction = _arrowDirection(key);
   final ok =
       key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.gameButtonA;
   final remote =

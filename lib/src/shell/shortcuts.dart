@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chord_id.dart';
 import 'key_claims.dart';
+import 'turning.dart';
 
 bool get _onMac => defaultTargetPlatform == TargetPlatform.macOS;
 
@@ -289,9 +290,13 @@ class ShortcutTable {
         // A repeat that comes here is of a press that was not taken.
         if (event is KeyRepeatEvent && !spec.repeats) continue;
         if (!activator.accepts(event, HardwareKeyboard.instance)) continue;
+        final before = focusBeforeArrow();
         // Spent before the action, which may throw.
         if (!spec.repeats) spendKey(event.physicalKey);
-        if (action()) return KeyEventResult.handled;
+        if (action()) {
+          noteHandledArrow(node, before, event);
+          return KeyEventResult.handled;
+        }
         if (!spec.repeats) unspendKey(event.physicalKey);
         break;
       }

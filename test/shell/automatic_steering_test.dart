@@ -549,6 +549,226 @@ void main() {
       }
     },
   );
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'an arrow of ShortcutTable.handler that moves the focus turns it, '
+      'marks where it went, and the OK after it presses (${direction.name})',
+      (tester) async {
+        final manager = FocusManager.instance;
+        final before = manager.highlightStrategy;
+        addTearDown(() => manager.highlightStrategy = before);
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+        final nodes = [FocusNode(), FocusNode(), FocusNode()];
+        for (final node in nodes) {
+          addTearDown(node.dispose);
+        }
+        var at = 0;
+        final pressed = <int>[];
+        final table = ShortcutTable([
+          ShortcutSpec(
+            id: 'next',
+            what: 'Next',
+            also: {LogicalKeyboardKey.arrowDown},
+          ),
+        ]);
+        await tester.pumpWidget(
+          _app(
+            Focus(
+              canRequestFocus: false,
+              onKeyEvent: table.handler({
+                'next': () {
+                  nodes[++at].requestFocus();
+                  return true;
+                },
+              }),
+              child: Column(
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    TextButton(
+                      focusNode: nodes[i],
+                      autofocus: i == 0,
+                      onPressed: () => pressed.add(i),
+                      child: Text('item $i'),
+                    ),
+                ],
+              ),
+            ),
+            direction: direction,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(_steered, Steering.pointer);
+        expect(manager.highlightMode, FocusHighlightMode.touch);
+
+        await _key(tester, _down);
+        expect(nodes[1].hasPrimaryFocus, isTrue);
+        expect(_steered, Steering.arrows);
+        expect(manager.highlightMode, FocusHighlightMode.traditional);
+        await _key(tester, _ok);
+        expect(pressed, [1]);
+
+        // After a touch it turns back, and the next arrow acts and marks again.
+        await tester.tapAt(const Offset(500, 500));
+        await tester.pumpAndSettle();
+        expect(_steered, Steering.pointer);
+        expect(manager.highlightMode, FocusHighlightMode.touch);
+        await _key(tester, _down);
+        expect(nodes[2].hasPrimaryFocus, isTrue);
+        expect(_steered, Steering.arrows);
+        expect(manager.highlightMode, FocusHighlightMode.traditional);
+        await _key(tester, _ok);
+        expect(pressed, [1, 2]);
+      },
+    );
+  }
+
+  testWidgets(
+    'an arrow of ShortcutTable.handler that opens a dialog turns it and marks '
+    'what opened',
+    (tester) async {
+      final manager = FocusManager.instance;
+      final before = manager.highlightStrategy;
+      addTearDown(() => manager.highlightStrategy = before);
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+      final pressed = <String>[];
+      final table = ShortcutTable([
+        ShortcutSpec(
+          id: 'open',
+          what: 'Open',
+          also: {LogicalKeyboardKey.arrowDown},
+        ),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => Focus(
+              canRequestFocus: false,
+              onKeyEvent: table.handler({
+                'open': () {
+                  showShellDialog<void>(
+                    context,
+                    builder: (context) => ShellDialog(
+                      title: 'Ask',
+                      body: const Text('?'),
+                      actions: [
+                        TextButton(
+                          autofocus: true,
+                          onPressed: () {
+                            pressed.add('Yes');
+                            Navigator.pop(context);
+                          },
+                          child: const Text('Yes'),
+                        ),
+                      ],
+                    ),
+                  );
+                  return true;
+                },
+              }),
+              child: const _Two(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _key(tester, _down);
+      await tester.pumpAndSettle();
+      expect(_steered, Steering.arrows);
+      expect(manager.highlightMode, FocusHighlightMode.traditional);
+      await _key(tester, _ok);
+      await tester.pumpAndSettle();
+      expect(pressed, ['Yes']);
+    },
+  );
+
+  testWidgets(
+    'an arrow of ShortcutTable.handler that leaves the focus where it is, a '
+    'modified arrow, or a plain Focus handler turns nothing',
+    (tester) async {
+      final manager = FocusManager.instance;
+      final before = manager.highlightStrategy;
+      addTearDown(() => manager.highlightStrategy = before);
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+      final first = FocusNode(), second = FocusNode(), own = FocusNode();
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      addTearDown(own.dispose);
+      var volume = 0;
+      final table = ShortcutTable([
+        ShortcutSpec(
+          id: 'vol',
+          what: 'Volume',
+          also: {LogicalKeyboardKey.arrowUp},
+        ),
+        const ShortcutSpec(id: 'jump', what: 'Jump', keys: 'Shift+Down'),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          Focus(
+            canRequestFocus: false,
+            onKeyEvent: table.handler({
+              'vol': () {
+                volume++;
+                first.requestFocus();
+                return true;
+              },
+              'jump': () {
+                second.requestFocus();
+                return true;
+              },
+            }),
+            child: Column(
+              children: [
+                TextButton(
+                  focusNode: first,
+                  autofocus: true,
+                  onPressed: () {},
+                  child: const Text('first'),
+                ),
+                TextButton(
+                  focusNode: second,
+                  onPressed: () {},
+                  child: const Text('second'),
+                ),
+                Focus(
+                  focusNode: own,
+                  onKeyEvent: (_, event) {
+                    if (event is KeyDownEvent &&
+                        event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                      second.requestFocus();
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: const Text('own'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Same focus: turns nothing.
+      await _key(tester, LogicalKeyboardKey.arrowUp);
+      expect(volume, 1);
+      expect(_steered, Steering.pointer);
+      expect(manager.highlightMode, FocusHighlightMode.touch);
+      // Modified arrow: turns nothing.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await _key(tester, _down);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(second.hasPrimaryFocus, isTrue);
+      expect(_steered, Steering.pointer);
+      // Plain Focus handler (not ShortcutTable.handler): turns nothing.
+      own.requestFocus();
+      await tester.pumpAndSettle();
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(second.hasPrimaryFocus, isTrue);
+      expect(_steered, Steering.pointer);
+    },
+  );
 }
 
 /// Whether what has the focus is inside what has [key].
