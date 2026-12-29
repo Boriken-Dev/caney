@@ -168,8 +168,8 @@ void main() => WindowsHost.run(
   without. `at` is measured from the top left of the display's work area, in that display's logical pixels, to the window's top left
   corner, its title bar with it, so the same `WindowPlace` is the same spot at any scale. With no `display`, a new window goes to the one
   of the app's window in use (the one with the keyboard, else the main one), and a window that is there stays on its own. Name one with
-  `View.of(context).display`, or another of `PlatformDispatcher.instance.displays`. One that is gone since counts as none named; X11
-  may take another of the same size and scale for it.
+  `View.of(context).display`, or another of `PlatformDispatcher.instance.displays`. One that is gone since counts as none named, on X11
+  however many of the same size and scale there are.
 - **Which wins**: the place asked for, then the one kept, then the system's. A window opened in a place asked for is not maximised; that
   it was stays kept. The size kept for its kind still holds. `setPlace` is a change like any other: the place is kept.
 - `setPlace` answers whether the system has a way, not whether the window has arrived: asked in a frame it is true before the window has

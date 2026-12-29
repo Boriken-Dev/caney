@@ -11,6 +11,7 @@ import 'package:caney/src/windows/place_system.dart';
 import 'package:caney/src/windows/platform_io.dart' show opensBesideStockView;
 import 'package:caney/src/windows/seam.dart';
 import 'package:caney/src/windows/window_places.dart';
+import 'package:caney/src/windows/x11_places.dart' show monitorOf;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,6 +124,20 @@ void main() {
     expect(place, isNot(const WindowPlace(Offset(1, 2), display: _Screen(2))));
     expect('$place', contains('display: 1'));
   });
+
+  test(
+    'on X11 two displays alike are told apart by the order they are told in',
+    () {
+      // Numbered 2 and 3: the first of the two has been plugged in again.
+      const displays = [_Screen(2), _Screen(3)];
+      expect(monitorOf(2, displays, 2), 0);
+      expect(monitorOf(3, displays, 2), 1);
+      // One that is gone is none, however much another is like it.
+      expect(monitorOf(1, displays, 2), isNull);
+      // Lists that do not agree name nothing.
+      expect(monitorOf(2, displays, 1), isNull);
+    },
+  );
 
   group('a window', () {
     late _Desktop desktop;

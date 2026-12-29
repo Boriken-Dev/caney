@@ -1,6 +1,8 @@
 import 'dart:ffi' hide Size;
 import 'dart:math' as math;
-import 'dart:ui' show Display, Rect, Size;
+import 'dart:ui' show Display, PlatformDispatcher, Rect, Size;
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../files/linux_gtk.dart' show gtkViewOf;
 import 'place_fit.dart';
@@ -82,15 +84,6 @@ final _primaryMonitor = _process
     .lookupFunction<_Ptr Function(_Ptr), _Ptr Function(_Ptr)>(
       'gdk_display_get_primary_monitor',
     );
-final _monitorScale = _process
-    .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
-      'gdk_monitor_get_scale_factor',
-    );
-final _geometry = _process
-    .lookupFunction<
-      Void Function(_Ptr, Pointer<_Rectangle>),
-      void Function(_Ptr, Pointer<_Rectangle>)
-    >('gdk_monitor_get_geometry');
 final _isActive = _process
     .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
       'gtk_window_is_active',
@@ -119,6 +112,15 @@ bool get onX11 {
             )(),
           ) !=
           0;
+}
+
+/// Which of GDK's [monitors] is the display [id] of [displays], the engine's; null where it cannot be told. The engine numbers a
+/// monitor as it first sees it, but says them all in GDK's order each time one comes or goes, and [displays] keeps that order.
+@visibleForTesting
+int? monitorOf(int id, Iterable<Display> displays, int monitors) {
+  final ids = [for (final it in displays) it.id];
+  final at = ids.indexOf(id);
+  return at < 0 || ids.length != monitors ? null : at;
 }
 
 /// The places of X11, in GTK's units: logical pixels, the same on every display.
@@ -210,21 +212,18 @@ final class X11Places implements PlaceSystem {
     return areas;
   }
 
-  // The engine numbers the monitors from 1 as it first sees them, and says their geometry: the one of that number where its size and
-  // scale are the display's, else the first whose are.
   @override
   WorkArea? areaOf(Display display) {
+    final gdk = _display();
+    final at = monitorOf(
+      display.id,
+      PlatformDispatcher.instance.displays,
+      _monitorCount(gdk),
+    );
+    if (at == null) return null;
     WorkArea? found;
-    _eachMonitor(_display(), (monitor, at, memory) {
-      _geometry(monitor, memory);
-      final size = memory.ref;
-      final scale = _monitorScale(monitor);
-      if (size.width != display.size.width.round() ||
-          size.height != display.size.height.round() ||
-          scale != display.devicePixelRatio.round()) {
-        return;
-      }
-      if (found != null && at + 1 != display.id) return;
+    _eachMonitor(gdk, (monitor, number, memory) {
+      if (number != at) return;
       _workArea(monitor, memory);
       found = _areaIn(memory);
     });
