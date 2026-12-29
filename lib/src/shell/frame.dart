@@ -733,8 +733,9 @@ class _ShellFrameState extends State<ShellFrame>
     } finally {
       _opening.remove(id);
     }
-    // Closed as it was made: the panel stays where it is.
-    if (opened?.isClosed ?? false) return;
+    // The shell went meanwhile, or the window was closed as it was made: the panel stays where it is.
+    if (!mounted) opened?.close();
+    if (!mounted || (opened?.isClosed ?? false)) return;
     if (opened == null) {
       // Shown where it was: a refusal is no choice of the person's to remember.
       if (pinned == PanelPlacement.hidden) {

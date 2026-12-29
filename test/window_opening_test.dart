@@ -631,6 +631,63 @@ void main() {
     expect(control.placement(PanelSlot.right), isNot(PanelPlacement.window));
   });
 
+  testWidgets('the shell may go in the frame that openWindow draws', (
+    tester,
+  ) async {
+    final windows = FlutterWindows();
+    final opening = TestWindowOpening();
+    addTearDown(() {
+      opening.dispose();
+      windows.dispose();
+    });
+    late ShellFrameControl control;
+    final layout = ShellLayout(store: MemoryLayoutStore());
+    final signedIn = ValueNotifier(true);
+    addTearDown(signedIn.dispose);
+    await tester.pumpWidget(
+      WindowsHost.wrap(
+        windows: windows,
+        material.MaterialApp(
+          home: ValueListenableBuilder(
+            valueListenable: signedIn,
+            builder: (_, on, _) => on
+                ? ShellFrame(
+                    layout: layout,
+                    sections: [
+                      AppSection(
+                        id: 'a',
+                        label: 'A',
+                        icon: material.Icons.home,
+                        main: (context) {
+                          control = ShellFrame.of(context);
+                          return const Text('main');
+                        },
+                      ),
+                    ],
+                    right: ShellPanel(
+                      title: 'Inspector',
+                      body: (_) => const Text('panel'),
+                    ),
+                  )
+                : const Text('signed out'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Drawn by the frame inside openWindow.
+    signedIn.value = false;
+    control.openWindow(PanelSlot.right);
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(windows.windows, isEmpty);
+    expect(layout.panelPlacement(PanelSlot.right), isNull);
+    expect(find.text('signed out'), findsOneWidget);
+  });
+
   testWidgets('a panel sent out from inside a frame keeps its state', (
     tester,
   ) async {
