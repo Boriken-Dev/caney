@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../windows/page_address.dart';
 
+part 'page_stack.dart';
+
 /// What a change of the address does to the browser's history.
 enum AddressStep {
   /// A new entry.
@@ -107,7 +109,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   Future<bool> Function()? _popUnder;
 
   @override
-  final navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<NavigatorState> navigatorKey = GlobalKey();
 
   /// Nothing for the [Router] to report: the history is written here.
   @override
@@ -201,7 +203,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   void _follow() {
     _scheduled = false;
-    if (_disposed || !_follows || _opening || _expected != null) return;
+    if (_disposed || _opening || _expected != null) return;
+    if (!_follows) {
+      _settled?.call();
+      return;
+    }
     final shown = _shown();
     if (shown == null) return;
     final to = _written(shown);

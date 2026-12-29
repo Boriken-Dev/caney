@@ -1,0 +1,447 @@
+import 'dart:async';
+
+import 'package:caney/shell.dart';
+import 'package:caney/testing.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'address_history.dart';
+
+/// A page is its address here: `/`, `/films`, `/item/1`, `/item/1/play`.
+Uri _address(String page) => Uri.parse(page);
+
+/// What an address names: nothing for `/no/...`; `/old/1` is `/item/1` written another way.
+String? _read(Uri address) {
+  final path = address.path.replaceFirst('/old/', '/item/');
+  if (path.startsWith('/no/')) return null;
+  return address.hasQuery ? '$path?${address.query}' : path;
+}
+
+/// Home and Films are feet; a player has its item under it.
+List<String> _under(String page) => switch (Uri.parse(page).pathSegments) {
+  [] || ['films'] => const [],
+  ['item', final id, 'play'] => ['/', '/item/$id'],
+  _ => const ['/'],
+};
+
+void main() {
+  late History history;
+  late PageStack<String> stack;
+  late RouterConfig<RouteInformation> config;
+  late List<String> read;
+  final disposed = <PageStack<String>>{};
+
+  List<String> pages() => [for (final page in stack.pages) page.page];
+
+  NavigatorState navigator(WidgetTester tester) =>
+      tester.state<NavigatorState>(find.byKey(const ValueKey('pages')));
+
+  Future<void> start(
+    WidgetTester tester, {
+    String route = '/',
+    History? over,
+    List<String> Function(String page)? under = _under,
+    bool follows = true,
+    ValueListenable<String>? also,
+  }) async {
+    history = over ?? History(route);
+    final asked = read = <String>[];
+    stack = PageStack<String>(
+      foot: '/',
+      address: _address,
+      read: (address) {
+        asked.add('$address');
+        return _read(address);
+      },
+      under: under,
+    );
+    final navigatorKey = GlobalObjectKey(stack);
+    config = stack.config(
+      information: addressRouteInformationProvider(history),
+      follows: follows,
+      also: also,
+      home: (context) => KeyedSubtree(
+        key: navigatorKey,
+        child: Navigator(
+          key: const ValueKey('pages'),
+          pages: [
+            for (final page in stack.pages)
+              MaterialPage<void>(
+                key: page.key,
+                child: PopScope(
+                  canPop: page.page != '/keep',
+                  child: Scaffold(
+                    appBar: AppBar(title: Text(page.page)),
+                    body: Text('held ${page.held} ${also?.value ?? ''}'),
+                  ),
+                ),
+              ),
+          ],
+          onDidRemovePage: (page) => stack.removed(page.key!),
+        ),
+      ),
+    );
+    final made = stack;
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      if (disposed.add(made)) made.dispose();
+    });
+    await tester.pumpWidget(MaterialApp.router(routerConfig: config));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> push(WidgetTester tester, String page, {Object? held}) async {
+    unawaited(stack.push(page, held: held));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a push is an entry; a back in the app goes back in the browser '
+      'and closes the page', (tester) async {
+    await start(tester);
+    var closed = false;
+    unawaited(stack.push('/item/1').then((_) => closed = true));
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '>/item/1']);
+    expect(closed, isFalse);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(pages(), ['/']);
+    expect(closed, isTrue);
+    expect(history.routes, ['>/', '/item/1']);
+    expect(history.asked, 1);
+    history.personForward();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1']);
+  });
+
+  testWidgets('a page opened by its address has the pages under gives, and a '
+      'back replaces the entry', (tester) async {
+    await start(tester, route: '/item/1/play');
+    expect(pages(), ['/', '/item/1', '/item/1/play']);
+    expect(history.routes, ['>/item/1/play']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(history.routes, ['>/item/1']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(history.routes, ['>/']);
+    expect(history.pushes + history.asked, 0);
+  });
+
+  testWidgets('after a reload a back goes back in the browser', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    final kept = history;
+    await tester.pumpWidget(const SizedBox());
+    await start(tester, over: kept);
+    expect(pages(), ['/', '/item/1']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(history.routes, ['>/', '/item/1']);
+    expect(history.asked, 1);
+  });
+
+  testWidgets('an address come to that is in the stack takes off what is over '
+      'it; another is pushed', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    await push(tester, '/item/2');
+    final under = stack.pages[1];
+    history.personBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1']);
+    expect(stack.top, same(under));
+    history.type('/item/3');
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1', '/item/3']);
+    history.type('/item/1');
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1']);
+  });
+
+  for (final (name, under) in [
+    ('given by under', _under),
+    ('by default', null),
+  ]) {
+    testWidgets('a foot $name takes the place of the whole stack', (
+      tester,
+    ) async {
+      await start(tester, under: under);
+      stack.showFoot('/films');
+      await tester.pumpAndSettle();
+      await push(tester, '/item/1');
+      expect(history.routes, ['/', '/films', '>/item/1']);
+      history.personBack();
+      await tester.pumpAndSettle();
+      expect(pages(), ['/films']);
+      history.personBack();
+      await tester.pumpAndSettle();
+      expect(pages(), ['/']);
+      expect(history.routes, ['>/', '/films', '/item/1']);
+    });
+  }
+
+  testWidgets('without under, a page opened by its address has the foot under '
+      'it', (tester) async {
+    await start(tester, route: '/item/1/play', under: null);
+    expect(pages(), ['/', '/item/1/play']);
+  });
+
+  testWidgets('showFoot is an entry, and goes back to a foot that is under', (
+    tester,
+  ) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    await push(tester, '/item/2');
+    var closed = false;
+    unawaited(stack.top.closed.then((_) => closed = true));
+    stack.showFoot('/');
+    await tester.pumpAndSettle();
+    expect(pages(), ['/']);
+    expect(closed, isTrue);
+    expect(history.routes, ['/', '/item/1', '/item/2', '>/']);
+    stack.showFoot('/films');
+    await tester.pumpAndSettle();
+    stack.showFoot('/');
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '/item/1', '/item/2', '>/', '/films']);
+  });
+
+  testWidgets('a push never goes back, whatever is under', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    await push(tester, '/item/2');
+    await push(tester, '/item/1');
+    expect(history.routes, ['/', '/item/1', '/item/2', '>/item/1']);
+    expect(history.asked, 0);
+  });
+
+  testWidgets('replace changes what a page shows, with no entry of its own', (
+    tester,
+  ) async {
+    await start(tester);
+    await push(tester, '/search');
+    final key = stack.top.key;
+    stack.replace('/search?q=n');
+    await tester.pumpAndSettle();
+    stack.replace('/search?q=no');
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '>/search?q=no']);
+    expect(history.pushes, 1);
+    expect(stack.top.key, key);
+    expect(find.text('/search?q=no'), findsOneWidget);
+
+    // A page under another: nothing to write, and it is come back to as it is now.
+    await push(tester, '/item/1');
+    stack.replace('/search?q=nor', of: stack.pages[1]);
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '/search?q=no', '>/item/1']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(history.routes.take(2), ['/', '>/search?q=nor']);
+  });
+
+  testWidgets('replace does not go back to what is under', (tester) async {
+    await start(tester);
+    await push(tester, '/list');
+    await push(tester, '/list?n=1');
+    stack.replace('/list');
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '/list', '>/list']);
+    expect(history.asked, 0);
+  });
+
+  group('several pages leaving', () {
+    Future<void> three(WidgetTester tester) async {
+      await start(tester);
+      await push(tester, '/item/1');
+      await push(tester, '/item/2');
+      await push(tester, '/item/3');
+      read.clear();
+    }
+
+    testWidgets('two at once', (tester) async {
+      await three(tester);
+      stack.removed(stack.pages[2].key);
+      await tester.pumpAndSettle();
+      expect(history.routes, ['/', '>/item/1', '/item/2', '/item/3']);
+      expect(history.asked, 2);
+      expect(read, isEmpty, reason: 'our own steps back are not shown');
+    });
+
+    testWidgets('three at once', (tester) async {
+      await three(tester);
+      navigator(tester).popUntil((route) => route.isFirst);
+      await tester.pumpAndSettle();
+      expect(pages(), ['/']);
+      expect(history.routes, ['>/', '/item/1', '/item/2', '/item/3']);
+      expect(history.asked, 3);
+      expect(read, isEmpty);
+    });
+
+    testWidgets('two backs within one frame', (tester) async {
+      await three(tester);
+      navigator(tester)
+        ..pop()
+        ..pop();
+      await tester.pumpAndSettle();
+      expect(pages(), ['/', '/item/1']);
+      expect(history.routes, ['/', '>/item/1', '/item/2', '/item/3']);
+      expect(read, isEmpty);
+    });
+
+    testWidgets('a browser slow to answer is asked one step at a time', (
+      tester,
+    ) async {
+      await three(tester);
+      history.holds = true;
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(history.asked, 1);
+      history.answer();
+      await tester.pumpAndSettle();
+      expect(history.asked, 2);
+      history.answer();
+      await tester.pumpAndSettle();
+      expect(history.routes, ['/', '>/item/1', '/item/2', '/item/3']);
+      expect(read, isEmpty);
+    });
+
+    testWidgets("a person's Back in between is shown", (tester) async {
+      await three(tester);
+      history.holds = true;
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      history.personBack();
+      await tester.pumpAndSettle();
+      history.answer();
+      await tester.pumpAndSettle();
+      expect(pages(), ['/', '/item/1']);
+      expect(history.routes, ['/', '>/item/1', '/item/2', '/item/3']);
+    });
+
+    testWidgets('a browser that never answers has its entry replaced', (
+      tester,
+    ) async {
+      await three(tester);
+      history.holds = true;
+      navigator(tester).popUntil((route) => route.isFirst);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(history.routes, ['/', '/item/1', '/item/2', '>/']);
+      expect(history.asked, 1);
+    });
+
+    testWidgets('leave nothing running when the stack is disposed', (
+      tester,
+    ) async {
+      await three(tester);
+      history.holds = true;
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      disposed.add(stack);
+      stack.dispose();
+    });
+  });
+
+  testWidgets('what is held never reaches the history, can be set while the '
+      'page is shown, and ends as the page leaves', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1', held: 'secret');
+    expect(find.text('held secret '), findsOneWidget);
+    final writes = history.pushes + history.replaces;
+    final page = stack.top;
+    page.held = 'other';
+    await tester.pumpAndSettle();
+    expect(find.text('held other '), findsOneWidget);
+    expect(history.pushes + history.replaces, writes);
+    expect('${history.entries}', isNot(contains('secret')));
+    expect('${history.entries}', isNot(contains('other')));
+    stack.removed(page.key);
+    await tester.pumpAndSettle();
+    expect(page.held, isNull);
+  });
+
+  testWidgets('forget drops what every page holds, and they are built again', (
+    tester,
+  ) async {
+    await start(tester);
+    await push(tester, '/item/1', held: 'one');
+    await push(tester, '/item/2', held: 'two');
+    final before = [for (final page in stack.pages) page.key];
+    final state = tester.state(find.byType(Scaffold).last);
+    var closed = false;
+    unawaited(stack.top.closed.then((_) => closed = true));
+    stack.forget();
+    await tester.pumpAndSettle();
+    expect([for (final page in stack.pages) page.held], [null, null, null]);
+    expect(find.text('held null '), findsOneWidget);
+    expect([for (final page in stack.pages) page.key], isNot(before));
+    expect(tester.state(find.byType(Scaffold).last), isNot(same(state)));
+    expect(closed, isFalse);
+    expect(history.routes, ['/', '/item/1', '>/item/2']);
+  });
+
+  testWidgets("the system's Back takes the top page, a page may keep it, and "
+      'at the foot it is not handled', (tester) async {
+    await start(tester);
+    await push(tester, '/keep');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/keep']);
+    stack.removed(stack.top.key);
+    await push(tester, '/item/1');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/']);
+    expect(await config.routerDelegate.popRoute(), isFalse);
+  });
+
+  testWidgets('an address that names nothing leaves the stack, and is written '
+      'back', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    history.type('/no/such');
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1']);
+    expect(history.routes, ['/', '/item/1', '>/item/1']);
+  });
+
+  testWidgets('an address written another way is written the one way', (
+    tester,
+  ) async {
+    await start(tester, route: '/old/1');
+    expect(pages(), ['/', '/item/1']);
+    expect(history.routes, ['>/item/1']);
+  });
+
+  testWidgets('also is heard: the home is built again', (tester) async {
+    final also = ValueNotifier('a');
+    addTearDown(also.dispose);
+    await start(tester, also: also);
+    expect(find.text('held null a'), findsOneWidget);
+    also.value = 'b';
+    await tester.pumpAndSettle();
+    expect(find.text('held null b'), findsOneWidget);
+  });
+
+  testWidgets('off the web the stack is in memory, and a link handed over is '
+      'shown', (tester) async {
+    await start(tester, follows: false);
+    await push(tester, '/item/1');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await (config.routeInformationProvider! as PlatformRouteInformationProvider)
+        .didPushRouteInformation(
+          RouteInformation(uri: Uri.parse('myapp://host/item/5')),
+        );
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/5']);
+    expect(history.pushes + history.replaces + history.asked, 0);
+  });
+}
