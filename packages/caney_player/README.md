@@ -35,6 +35,9 @@ await player.open([
 PictureSurface(host: player.host);        // from package:caney/playback.dart, in any window
 ```
 
+In a browser the first list or manifest waits for its library to be fetched. An app that knows one is coming has it fetched before:
+`AppPlayer.prepare([Packaging.hls])`. Elsewhere that does nothing.
+
 In an app's own tests, `package:caney_player/testing.dart` has `StandInPlayer` and `standIn`: under `flutter test` `AppPlayer()` throws
 unless `standIn` answers for it. It returns the function that takes it away: `addTearDown(standIn(player: StandInPlayer.new));`.
 

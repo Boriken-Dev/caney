@@ -9,7 +9,7 @@ next when one fails. It has no page, no button and no text for a person.
 | libmpv | Windows, Linux, macOS | `media_kit`, with a libmpv this package fetches by its SHA-256 |
 | the system's | Android, iOS | `video_player_android`, `video_player_avfoundation` |
 | the browser's element | web, for a file | `package:web` |
-| hls.js (the full build: the light one is silent where a list has its sound apart), dash.js | web, for a list or a manifest | pinned text, loaded when first needed |
+| hls.js (the full build: the light one is silent where a list has its sound apart), dash.js | web, for a list or a manifest | pinned text, loaded when first needed, or ahead by `AppPlayer.prepare` |
 
 **Only the web's two rows are here yet:** everywhere else every way is `unsupported`.
 
@@ -31,6 +31,11 @@ abstract interface class AppPlayer {
   static Future<Plays> plays(Packaging packaging, String? codecs);
   /// What this platform's engine does with [packaging], for an app that asks its server for one or another.
   static PackagingUse use(Packaging packaging);
+  /// Fetches what [packagings] are played with ahead of the first [open] that needs it, and answers when that has come or
+  /// failed to: in a browser hls.js and dash.js, each once, and an [open] meanwhile waits for the same fetch. Elsewhere, under
+  /// `flutter test`, and for `file` and `stream` there is nothing to fetch. It throws for no failure: the [open] that needs a
+  /// library asks for it again.
+  static Future<void> prepare(Iterable<Packaging> packagings);
 
   /// Its picture, for every [PictureSurface]; the player makes and disposes it. A browser's element that begins anew in another window goes on
   /// with the same way at the same place, playing or paused as it was, a live item at its newest.
@@ -154,7 +159,7 @@ final class StandInPlayer implements AppPlayer { final List<String> asked; void 
 void Function() standIn({Plays Function(Packaging, String?)? plays, PackagingUse Function(Packaging)? use, AppPlayer Function()? player});
 ```
 
-Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlayer`, and `plays` and `use` do too, unless `standIn` answers for them.
+Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlayer`, and `plays` and `use` do too, unless `standIn` answers for them. `prepare` does nothing there.
 
 ## What it promises
 
