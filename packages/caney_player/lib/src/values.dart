@@ -45,7 +45,8 @@ final class PackagingUse {
 final class LiveEdge {
   const LiveEdge({this.behind, this.catchUp = 1}) : assert(catchUp >= 1);
 
-  /// How far behind the newest it is played; null: as the list or manifest asks. With one, each time it stands it may be
+  /// How far behind the newest it is played; null: as the list or manifest asks. It takes the place of what the list asks
+  /// for (`PART-HOLD-BACK`), and one shorter than that leaves too little in hand. With one, each time it stands it may be
   /// played a second further behind, and is never left more than four times this, or a second where that is more.
   final Duration? behind;
 
