@@ -76,7 +76,9 @@ abstract interface class EngineReports {
   void failed(PlayerProblem problem, {int? status, String detail = ''});
 
   void facts(EngineFacts facts);
-  void position(Duration position);
+
+  /// [blank]: there is nothing to show or hear at [position], or the engine is on its way there unasked.
+  void position(Duration position, {bool blank = false});
   void buffered(PlayerStretch? stretch);
   void seekable(PlayerStretch? stretch);
 

@@ -187,6 +187,9 @@ final class BrowserSession {
   bool _waiting = false;
   bool _played = false;
   bool _openingSeek = false;
+
+  /// A seek under way that the app asked for.
+  bool _sought = false;
   Source? source;
   Timer? _tick;
 
@@ -254,6 +257,7 @@ final class BrowserSession {
     ]) {
       listen(video, type, (_) {
         if (type != 'loadedmetadata') _waiting = false;
+        if (type == 'seeked' && !video.seeking) _sought = false;
         _ready(playing: false);
         report();
       });
@@ -428,7 +432,11 @@ final class BrowserSession {
       }
       _anew = false;
     }
-    reports.position(_now);
+    // Below HAVE_CURRENT_DATA there is nothing at the place, and a library that seeks goes on to no picture.
+    reports.position(
+      _now,
+      blank: video.readyState < 2 || (video.seeking && !_sought),
+    );
     reports.buffered(_stretch(video.buffered));
     reports.seekable(source?.seekable());
     _lines();
@@ -525,6 +533,7 @@ final class BrowserSession {
     if ((source?.isLive ?? false) &&
         kept != null &&
         video.currentTime < kept.from.inMicroseconds / 1e6) {
+      _sought = true;
       video.currentTime = kept.from.inMicroseconds / 1e6 + 0.5;
     }
     unawaited(begin());
@@ -546,6 +555,7 @@ final class BrowserSession {
       startAt = to;
       _elsewhere = 0;
     }
+    _sought = true;
     video.currentTime = shown ? to.inMicroseconds / 1e6 : _held(to);
   }
 
@@ -600,6 +610,7 @@ final class BrowserSession {
     // Before anything showed, and while loading again already, the element's place is not the item's.
     if (shown && !_anew) startAt = (source?.isLive ?? false) ? null : at;
     _anew = shown;
+    _sought = false;
     _elsewhere = 0;
   }
 

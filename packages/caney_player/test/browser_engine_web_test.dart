@@ -131,7 +131,8 @@ class Reported implements EngineReports {
   @override
   void facts(EngineFacts facts) => last = facts;
   @override
-  void position(Duration position) => positions.add(position);
+  void position(Duration position, {bool blank = false}) =>
+      positions.add(position);
   @override
   void buffered(PlayerStretch? stretch) {}
   PlayerStretch? reach;
@@ -1367,6 +1368,43 @@ void main() {
     await opening;
     await until(() => video().currentTime > 0.5);
   }, skip: skip);
+
+  /// Plays the list in parts, then has its pieces answered late as [held] says.
+  Future<void> heldBack(Duration? behind, String held) async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    await opens(way('/parts/list.m3u8', liveEdge: LiveEdge(behind: behind)));
+    await until(() => video().currentTime > 1);
+    await web.window.fetch('$media/parts/held?$held'.toJS).toDart;
+  }
+
+  test(
+    'a list in parts that cannot keep up stands, though its place moves on',
+    () async {
+      // Wished at its very newest, hls.js seeks forward at each reading of the list.
+      await heldBack(Duration.zero, 'times=1.5');
+      DateTime? since;
+      var from = 0.0;
+      await until(
+        () {
+          if (video().readyState >= 2) {
+            since = null;
+            return false;
+          }
+          if (since == null) {
+            since = DateTime.now();
+            from = video().currentTime;
+          }
+          return DateTime.now().difference(since!) > const Duration(seconds: 6);
+        },
+        within: const Duration(seconds: 40),
+        what: 'six seconds with nothing to show',
+      );
+      expect(video().currentTime, greaterThan(from + 3), reason: 'moved on');
+      expect(player.stoodStill.value, greaterThan(const Duration(seconds: 5)));
+    },
+    skip: skip,
+    timeout: long,
+  );
 
   test('a manifest in parts is fetched with no fetch that would leave the cookies behind', () async {
     final asked = <String>{};

@@ -64,6 +64,7 @@ void main() {
     List<PlayerWay> ways, {
     Duration? start,
     bool paused = false,
+    bool hasPicture = true,
     TrackChoice? sound,
     TrackChoice? subtitles,
   }) {
@@ -73,6 +74,7 @@ void main() {
           ways,
           start: start,
           paused: paused,
+          hasPicture: hasPicture,
           sound: sound,
           subtitles: subtitles,
         )
@@ -925,6 +927,58 @@ void main() {
       async.elapse(const Duration(seconds: 3));
       expect(player.stoodStill.value, const Duration(seconds: 3));
     }
+
+    /// The engine's place moves a second every quarter second, with [blank] as given.
+    void jumps(FakeAsync async, {required bool blank, int from = 0}) {
+      for (var i = from + 1; i <= from + 8; i++) {
+        async.elapse(const Duration(milliseconds: 250));
+        report(async, (r) => r.position(Duration(seconds: i), blank: blank));
+      }
+    }
+
+    test('counts a place that moves with nothing to show there', () {
+      run((async) {
+        open(async, [way('a')]);
+        shows(async);
+        jumps(async, blank: true);
+        expect(player.position.value, const Duration(seconds: 8));
+        expect(player.stoodStill.value, const Duration(seconds: 2));
+        // There again where it jumped to: it stands until it moves from there.
+        report(async, (r) => r.position(const Duration(seconds: 8)));
+        async.elapse(const Duration(milliseconds: 250));
+        expect(player.stoodStill.value, const Duration(milliseconds: 2250));
+        report(async, (r) => r.position(const Duration(seconds: 9)));
+        expect(player.stoodStill.value, Duration.zero);
+      });
+    });
+
+    test('a seek asked for counts from the seek, pause and end not at all', () {
+      run((async) {
+        stood(async);
+        player.seek(const Duration(seconds: 9));
+        report(
+          async,
+          (r) => r.position(const Duration(seconds: 9), blank: true),
+        );
+        expect(player.stoodStill.value, Duration.zero);
+        async.elapse(const Duration(seconds: 1));
+        expect(player.stoodStill.value, const Duration(seconds: 1));
+        for (final phase in [StreamPhase.paused, StreamPhase.ended]) {
+          report(async, (r) => r.facts(EngineFacts(phase: phase)));
+          jumps(async, blank: true, from: 9);
+          expect(player.stoodStill.value, Duration.zero);
+        }
+      });
+    });
+
+    test('sound alone counts by its place alone', () {
+      run((async) {
+        open(async, [way('a')], hasPicture: false);
+        shows(async);
+        jumps(async, blank: true);
+        expect(player.stoodStill.value, Duration.zero);
+      });
+    });
 
     test('pause ends it at once, and it does not come back before the engine says paused', () {
       run((async) {

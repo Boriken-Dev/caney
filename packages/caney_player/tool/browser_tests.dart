@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 /// What a request carried, for the tests to ask about.
 final _log = <Map<String, Object?>>[];
@@ -21,6 +22,16 @@ const _liveSegments = 60;
 
 /// The pieces of a live list that has only begun.
 var _young = 1;
+
+/// When the list in parts was first asked for: it begins then, with sixteen parts.
+DateTime? _partsFrom;
+
+/// How late a piece of the list in parts is answered: so long, and so many times its own length.
+var _heldFor = Duration.zero;
+var _heldTimes = 0.0;
+
+const _partMilliseconds = 500;
+const _partsInPiece = 4;
 const _segmentSeconds = 2;
 const _seconds = 12;
 
@@ -159,7 +170,7 @@ Future<void> _make(String ffmpeg, Directory media) async {
 
   for (final folder in [
     'hls/low', 'hls/high', 'hls/en', 'hls/es', 'hls/subs', 'live', 'dash', //
-    'long', 'dlive', 'enc',
+    'long', 'dlive', 'enc', 'parts',
   ]) {
     await Directory('${media.path}/$folder').create(recursive: true);
   }
@@ -232,6 +243,26 @@ Future<void> _make(String ffmpeg, Directory media) async {
     ...aac, //
     ...hls('s'),
   ], 'live');
+  // The parts of a list in parts: each a file, and four of them in a row a whole piece.
+  await run([
+    ...picture('160x90', 120),
+    ...tone(440, 120),
+    ...h264,
+    '-g',
+    '15',
+    '-keyint_min',
+    '15',
+    '-b:v',
+    '100k',
+    ...aac, //
+    '-f',
+    'hls',
+    '-hls_time',
+    '${_partMilliseconds / 1000}',
+    '-hls_playlist_type',
+    'vod',
+    '-hls_segment_filename', 's%03d.ts', 'all.m3u8',
+  ], 'parts');
   await run([
     ...picture('320x180'), ...picture('640x360'), ...tone(440), ...tone(880), //
     '-map', '0:v', '-map', '1:v', '-map', '2:a', '-map', '3:a',
@@ -393,6 +424,47 @@ String _live() {
   ].join('\n');
 }
 
+/// The list in parts as it is now, or once it has what `_HLS_msn` and `_HLS_part` ask for.
+Future<String> _parts(Map<String, String> asked) async {
+  // Long enough begun to have some pieces to start on.
+  final from = _partsFrom ??= DateTime.now().subtract(
+    const Duration(seconds: 8),
+  );
+  final sequence = int.tryParse(asked['_HLS_msn'] ?? '');
+  if (sequence != null) {
+    final part = int.tryParse(asked['_HLS_part'] ?? '') ?? _partsInPiece - 1;
+    final wanted = sequence * _partsInPiece + part + 1;
+    final wait = from
+        .add(Duration(milliseconds: wanted * _partMilliseconds))
+        .difference(DateTime.now());
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
+  }
+  final made =
+      DateTime.now().difference(from).inMilliseconds ~/ _partMilliseconds;
+  final whole = made ~/ _partsInPiece;
+  final first = max(0, whole - 6);
+  const seconds = _partMilliseconds / 1000;
+  String part(int i) =>
+      '#EXT-X-PART:DURATION=$seconds,URI="s${'$i'.padLeft(3, '0')}.ts",INDEPENDENT=YES';
+  return [
+    '#EXTM3U',
+    '#EXT-X-VERSION:6',
+    '#EXT-X-TARGETDURATION:$_segmentSeconds',
+    '#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.5',
+    '#EXT-X-PART-INF:PART-TARGET=$seconds',
+    '#EXT-X-MEDIA-SEQUENCE:$first',
+    for (var piece = first; piece < whole; piece++) ...[
+      if (piece >= whole - 4)
+        for (var i = 0; i < _partsInPiece; i++) part(piece * _partsInPiece + i),
+      '#EXTINF:$_segmentSeconds.0,',
+      'w$piece.ts',
+    ],
+    for (var i = whole * _partsInPiece; i < made; i++) part(i),
+    '#EXT-X-PRELOAD-HINT:TYPE=PART,URI="s${'$made'.padLeft(3, '0')}.ts"',
+    '',
+  ].join('\n');
+}
+
 const _types = {
   'm3u8': 'application/vnd.apple.mpegurl',
   'ts': 'video/mp2t',
@@ -496,7 +568,37 @@ Future<void> _answer(
     _liveFrom = null;
     _manifestFrom = null;
     _young = 1;
+    _partsFrom = null;
+    _heldFor = Duration.zero;
+    _heldTimes = 0;
     return say(200, 'text/plain', 'reset');
+  }
+  if (path == '/parts/held') {
+    final asked = request.uri.queryParameters;
+    _heldFor = Duration(milliseconds: int.parse(asked['ms'] ?? '0'));
+    _heldTimes = double.parse(asked['times'] ?? '0');
+    return say(200, 'text/plain', 'held');
+  }
+  if (path == '/parts/list.m3u8') {
+    return say(200, list, await _parts(request.uri.queryParameters));
+  }
+  // `s012.ts` is a part, `w3.ts` the whole piece of parts 12 to 15.
+  if (path.startsWith('/parts/') && path.endsWith('.ts')) {
+    final name = path.substring('/parts/'.length, path.length - '.ts'.length);
+    final count = name.startsWith('w') ? _partsInPiece : 1;
+    final number = int.parse(name.substring(1));
+    await Future<void>.delayed(
+      _heldFor +
+          Duration(
+            milliseconds: (_heldTimes * count * _partMilliseconds).round(),
+          ),
+    );
+    response.headers.set('Content-Type', _types['ts']!);
+    for (var i = 0; i < count; i++) {
+      final at = '${number * count + i}'.padLeft(3, '0');
+      response.add(await File('${media.path}/parts/s$at.ts').readAsBytes());
+    }
+    return response.close();
   }
   // A live list of one piece, until it is asked to grow.
   if (path == '/young/grow') {

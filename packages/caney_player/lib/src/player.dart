@@ -61,8 +61,8 @@ final class _Attempt implements EngineReports {
   }
 
   @override
-  void position(Duration position) {
-    if (live) player._moved(position);
+  void position(Duration position, {bool blank = false}) {
+    if (live) player._moved(position, blank);
   }
 
   @override
@@ -546,11 +546,16 @@ final class EnginePlayer implements AppPlayer {
     }
   }
 
-  void _moved(Duration position) {
+  void _moved(Duration position, bool blank) {
     if (position != _position.value) {
       _position.value = position;
-      _movedAt = clock.now();
-      _stoodStill.value = Duration.zero;
+      // A place gone to with nothing to show is not moving. Sound alone goes by its place only.
+      if (blank && _hasPicture) {
+        _lookedAt = position;
+      } else {
+        _movedAt = clock.now();
+        _stoodStill.value = Duration.zero;
+      }
     }
     if (_file != null) _lines();
   }
