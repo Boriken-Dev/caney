@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:caney/shell.dart';
 import 'package:caney/testing.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -556,6 +557,67 @@ void main() {
     expect(read, isEmpty);
     expect(history.routes, ['>/']);
   });
+
+  testWidgets(
+    'the system is told there is something to go back to, with no '
+    'Navigator under the home',
+    (tester) async {
+      final told = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+            told.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final plain = PageStack<String>(
+        foot: '/',
+        address: _address,
+        read: _read,
+      );
+      final router = plain.config(
+        information: addressRouteInformationProvider(History()),
+        follows: false,
+        home: (context) => Text(plain.top.page),
+      );
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        plain.dispose();
+      });
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      unawaited(plain.push('/item/1'));
+      await tester.pumpAndSettle();
+      expect(told.lastOrNull, isTrue);
+      // The navigator the dialog was in has nothing left, and the pages have.
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.text('/item/1')),
+          builder: (_) => const AlertDialog(title: Text('Asks')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(plain.pages.length, 2);
+      expect(told.lastOrNull, isTrue);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(plain.pages.length, 1);
+      expect(told.lastOrNull, isFalse);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    skip: kIsWeb,
+  );
 
   testWidgets('also is heard: the home is built again', (tester) async {
     final also = ValueNotifier('a');

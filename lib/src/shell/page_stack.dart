@@ -146,7 +146,8 @@ class PageStack<T> extends ChangeNotifier {
       show: (_) {},
       home: (context) => ListenableBuilder(
         listenable: changes,
-        builder: (context, _) => home(context),
+        builder: (context, _) =>
+            _TellsBack(more: _pages.length > 1, child: home(context)),
       ),
     );
     screen
@@ -313,4 +314,40 @@ class PageStack<T> extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// Tells the system as there comes to be, or stops being, a page to go back to:
+/// no `Navigator` under the home need say it.
+class _TellsBack extends StatefulWidget {
+  const _TellsBack({required this.more, required this.child});
+
+  final bool more;
+  final Widget child;
+
+  @override
+  State<_TellsBack> createState() => _TellsBackState();
+}
+
+class _TellsBackState extends State<_TellsBack> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.more) _tell();
+  }
+
+  @override
+  void didUpdateWidget(_TellsBack old) {
+    super.didUpdateWidget(old);
+    if (old.more != widget.more) _tell();
+  }
+
+  // After the frame, when what is below says its own.
+  void _tell() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) {
+      NavigationNotification(canHandlePop: widget.more).dispatch(context);
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -371,10 +371,22 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   @override
   Widget build(BuildContext context) => _BackKeys(
     onKey: _backKey,
-    child: Navigator(
-      key: navigatorKey,
-      pages: [MaterialPage<void>(child: Builder(builder: _home))],
-      onDidRemovePage: (_) {},
+    child: Builder(
+      // The system is told of a Back that only what is under the home has.
+      builder: (context) => NotificationListener<NavigationNotification>(
+        onNotification: (notification) {
+          if (notification.canHandlePop || !(_canPopUnder?.call() ?? false)) {
+            return false;
+          }
+          const NavigationNotification(canHandlePop: true).dispatch(context);
+          return true;
+        },
+        child: Navigator(
+          key: navigatorKey,
+          pages: [MaterialPage<void>(child: Builder(builder: _home))],
+          onDidRemovePage: (_) {},
+        ),
+      ),
     ),
   );
 
