@@ -884,10 +884,13 @@ void main() {
                 selection: TextSelection.collapsed(offset: 5),
               );
               await tester.pump();
-              if (shift)
+              if (shift) {
                 await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+              }
               await tester.sendKeyEvent(key);
-              if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+              if (shift) {
+                await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+              }
               await tester.pump();
               final now = text.selection;
               went.add('${key.keyLabel} ${now.baseOffset} ${now.extentOffset}');
