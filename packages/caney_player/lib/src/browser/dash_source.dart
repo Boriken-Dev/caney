@@ -250,8 +250,8 @@ final class DashSource extends Source {
           return;
         }
         // dash.js sets availabilityStartTime = mpd.AST + presentationEndTime - availabilityTimeOffset, on the server's
-        // clock; startDate is on this computer's.
-        final completeMs = availMs + (ato * 1000).round();
+        // clock; startDate is on this computer's. The server's may be known by a `Date` header alone, to the second.
+        final completeMs = availMs + (ato * 1000).round() + 1000;
         if (startMs + _serverAheadMs < completeMs) return;
       }
     }

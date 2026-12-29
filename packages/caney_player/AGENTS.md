@@ -183,7 +183,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
   close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished media pieces from hls.js and
   dash.js, the parts of an HLS list in parts among them (hls.js asks only for parts the list names, not for the one it says is
-  coming): no DASH segment asked for before its end (a low-latency manifest), and no lists, manifests, init segments or subtitles.
+  coming): no DASH segment asked for before its end or within the second after it (a low-latency manifest), and no lists, manifests, init segments or subtitles.
   Pieces from the browser's cache are left out by
   `LinkMeasure`'s bound of 20 ms. Each piece is recorded under the origin it really came from (after any redirect): where a list or
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
