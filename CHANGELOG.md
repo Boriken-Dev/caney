@@ -34,9 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Changed with it: the time in `ShellWords.secretCopied` is said by `span` (`1 min 30 s`, was `90 s`), and caney's word pack no
   longer has `shell.seconds` and `shell.minutes`.
 - `showHidden` and `oneLine` (`package:caney_core/text.dart`, plain Dart; `package:caney/text.dart`): somebody else's text with
-  every invisible and direction character shown as `<U+XXXX>`, or made one line for a name or a notice. The joiners of emoji and
-  of words, the selectors of emoji and ideographs, flags and right-to-left text stay as they are. The list and its exceptions,
-  by Unicode 17.0, are in `packages/caney_core/test/hidden_text.json`.
+  what draws nothing, turns the order of a text or acts on a screen shown as `<U+XXXX>`, with half a surrogate pair and the
+  marks past the fifth on one character, or made one line for a name or a notice. The joiners of emoji and of words, the
+  selectors of emoji and ideographs, flags and right-to-left text stay as they are. The list, its exceptions and samples, by
+  Unicode 17.0, are in `packages/caney_core/test/hidden_text.json`, for a program in another language.
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that

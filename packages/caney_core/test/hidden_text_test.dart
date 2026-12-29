@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:caney_core/src/hidden_ranges.dart';
 import 'package:caney_core/text.dart';
@@ -42,8 +43,9 @@ List<(int, int)> _parsed(String text) => [
     ),
 ];
 
-String _code(int rune) =>
-    '<U+${rune.toRadixString(16).toUpperCase().padLeft(4, '0')}>';
+String _hex(int rune) => rune.toRadixString(16).toUpperCase().padLeft(4, '0');
+
+String _code(int rune) => '<U+${_hex(rune)}>';
 
 void main() {
   test('the file names the ranges the code judges by, of one Unicode', () {
@@ -60,6 +62,17 @@ void main() {
       expect(range['why'], isNotEmpty, reason: '${range['first']}');
     }
     expect(_joined(listed), _joined(_parsed(hiddenRanges)));
+    final stacked = _file['stacked_marks'] as Map;
+    expect(
+      (stacked['ranges'] as List).join(' '),
+      _parsed(
+        stackedRanges,
+      ).map((range) => '${_hex(range.$1)}-${_hex(range.$2)}').join(' '),
+    );
+    expect(
+      showHidden('a${'\u0301' * 9}'),
+      'a${'\u0301' * (stacked['most'] as int)}${'<U+0301>' * (9 - (stacked['most'] as int))}',
+    );
   });
 
   group('each sample', () {
@@ -69,6 +82,83 @@ void main() {
         expect(showHidden(input), sample['shown'], reason: 'shown');
         expect(oneLine(input), sample['line'], reason: 'as one line');
       });
+    }
+  });
+
+  group('each sample of one line', () {
+    for (final sample in (_file['line_samples'] as List).cast<Map>()) {
+      test('${sample['what']}', () {
+        final line = oneLine(
+          sample['input'] as String,
+          most: sample['most'] as int,
+          keepEnd: sample['keep_end'] as bool,
+        );
+        expect(line, sample['line']);
+      });
+    }
+  });
+
+  group('each sample of half a pair', () {
+    for (final sample
+        in ((_file['utf16_only'] as Map)['samples'] as List).cast<Map>()) {
+      test('${sample['what']}', () {
+        final input = String.fromCharCodes([
+          for (final unit in (sample['units'] as List).cast<String>())
+            int.parse(unit, radix: 16),
+        ]);
+        expect(showHidden(input), sample['shown'], reason: 'shown');
+        expect(oneLine(input), sample['line'], reason: 'as one line');
+      });
+    }
+  });
+
+  test('a line holds nothing that would be shown, whatever was written', () {
+    // Letters, joiners, selectors, marks, emoji, half pairs and what hides.
+    const pool = [
+      0x61,
+      0x20,
+      0x31,
+      0x2E,
+      0x22,
+      0x628,
+      0x647,
+      0x915,
+      0x94D,
+      0x1820,
+      0x845B,
+      0x200B,
+      0x200C,
+      0x200D,
+      0x180B,
+      0xFE0F,
+      0xFE00,
+      0xE0100,
+      0x20E3,
+      0x301,
+      0x1F468,
+      0x1F3FD,
+      0x1F3F4,
+      0xE0067,
+      0xE0062,
+      0xE007F,
+      0xD800,
+      0x0D,
+      0x0A,
+      0x3164,
+      0x2800,
+    ];
+    final random = Random(1);
+    for (var round = 0; round < 20000; round++) {
+      final text = String.fromCharCodes([
+        for (var i = random.nextInt(24); i > 0; i--)
+          pool[random.nextInt(pool.length)],
+      ]);
+      for (final keepEnd in [false, true]) {
+        final line = oneLine(text, most: 6, keepEnd: keepEnd);
+        if (showHidden(line) != line) {
+          fail('${text.codeUnits.map(_hex)} gave ${line.codeUnits.map(_hex)}');
+        }
+      }
     }
   });
 
@@ -110,6 +200,8 @@ void main() {
     const marks = 'e\u0301\u0302\u0303\u0304';
     expect(showHidden(marks, marks: 3), 'e\u0301\u0302\u0303<U+0304>');
     expect(showHidden(marks, marks: 0), 'e<U+0301><U+0302><U+0303><U+0304>');
+    expect(showHidden('$marks\u0305'), '$marks\u0305');
+    expect(showHidden('$marks\u0305\u0306'), '$marks\u0305<U+0306>');
     expect(() => showHidden('a', marks: -1), throwsArgumentError);
   });
 

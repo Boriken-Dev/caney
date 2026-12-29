@@ -6,10 +6,11 @@ import 'hidden_ranges.dart';
 /// Left as it is, where it belongs: a selector that chooses how an emoji, an ideograph or a Mongolian letter is drawn, the
 /// joiners of emoji and of the words of scripts that join, and the tags of a flag. Text of a right-to-left script is ordinary
 /// text. A character with more than [marks] combining marks has the rest shown, so that a line cannot be stacked out of its
-/// row. With [spellTags] a run of tag characters is the ASCII it spells, `<tags: ...>`.
+/// row. Half of a surrogate pair is shown, since no text can be drawn with one. With [spellTags] a run of tag characters is
+/// the ASCII it spells, `<tags: ...>`.
 ///
 /// Throws [ArgumentError] for a negative [marks].
-String showHidden(String text, {int marks = 4, bool spellTags = false}) {
+String showHidden(String text, {int marks = 5, bool spellTags = false}) {
   RangeError.checkNotNegative(marks, 'marks');
   if (_plain.hasMatch(text)) return text;
   final runes = text.runes.toList();
@@ -37,15 +38,17 @@ String showHidden(String text, {int marks = 4, bool spellTags = false}) {
 /// [text], which somebody else may have written, as one line that cannot pass for more: for a name, a title or a notice.
 ///
 /// What [showHidden] would show is left out, but a control or a line or paragraph separator is a space; runs of spaces and
-/// line ends are one space and the ends are trimmed. A text of more than [most] code points is cut there, with `…`; with
-/// [keepEnd] the start is what goes, for an address or a path, whose end says what it is. Text that is all hidden is empty.
+/// line ends are one space and the ends are trimmed. What is left is judged again until it holds nothing that would be
+/// shown. A text of more than [most] code points is cut there, with `…`; with [keepEnd] the start is what goes, for an
+/// address or a path, whose end says what it is. Only the first (or last) 4 × [most] code points are looked at. Text that
+/// is all hidden is empty.
 ///
 /// Throws [ArgumentError] where [most] is under 1.
 String oneLine(
   String text, {
   int most = 160,
   bool keepEnd = false,
-  int marks = 4,
+  int marks = 5,
 }) {
   if (most < 1) throw ArgumentError.value(most, 'most', 'must be 1 or more');
   RangeError.checkNotNegative(marks, 'marks');
@@ -60,14 +63,34 @@ String oneLine(
         ? runes.sublist(runes.length - limit)
         : runes.sublist(0, limit);
   }
-  var line = _line(runes, marks);
+  var line = _settled(runes, marks);
   if (line.length <= most && !long) return String.fromCharCodes(line);
   if (line.length > most) {
     line = keepEnd ? line.sublist(line.length - most) : line.sublist(0, most);
   }
-  // A joiner or a flag may have been cut in two.
-  final cut = String.fromCharCodes(_line(line, marks));
+  // A joiner or a flag may have been cut in two, and a mark parted from its letter.
+  final cut = String.fromCharCodes(_settled(line, marks, headless: keepEnd));
   return keepEnd ? '…$cut' : '$cut…';
+}
+
+/// [runes] made a line until that changes nothing: what is left out makes new neighbours. With [headless] it starts
+/// with no space and no combining mark, which would sit on what is written before it.
+List<int> _settled(List<int> runes, int marks, {bool headless = false}) {
+  while (true) {
+    var line = _line(runes, marks);
+    if (headless) {
+      final start = line.indexWhere(
+        (rune) => rune != 0x20 && !_combining.has(rune),
+      );
+      line = start < 0 ? const [] : line.sublist(start);
+    }
+    var same = line.length == runes.length;
+    for (var at = 0; same && at < line.length; at++) {
+      same = line[at] == runes[at];
+    }
+    if (same) return line;
+    runes = line;
+  }
 }
 
 // Nothing here is in the list or a mark.
@@ -97,13 +120,17 @@ List<bool> _judge(List<int> runes, int marks) {
   var run = 0;
   for (var at = 0; at < runes.length; at++) {
     final rune = runes[at];
-    if (_hidden.has(rune)) {
+    // Half a pair: `runes` gives it as itself.
+    if (rune >= 0xD800 && rune <= 0xDFFF) {
+      shown[at] = true;
+      run = 0;
+    } else if (_hidden.has(rune)) {
       if (flags.contains(at) || _belongs(runes, at)) continue;
       shown[at] = true;
       run = 0;
-    } else if (_isMark(rune)) {
+    } else if (_stacked.has(rune)) {
       shown[at] = ++run > marks;
-    } else if (rune != _keycap) {
+    } else {
       run = 0;
     }
   }
@@ -122,7 +149,7 @@ bool _belongs(List<int> runes, int at) {
     if (before == 0x23 || before == 0x2A || before >= 0x30 && before <= 0x39) {
       return rune == 0xFE0F && after == _keycap;
     }
-    return _pictographic.has(before) ||
+    return rune >= 0xFE0E && _pictographic.has(before) ||
         rune <= 0xFE02 && _ideograph.has(before);
   }
   if (rune >= 0xE0100 && rune <= 0xE01EF) return _ideograph.has(before);
@@ -130,8 +157,15 @@ bool _belongs(List<int> runes, int at) {
     return _mongolian.has(before);
   }
   if (rune == 0x200C || rune == 0x200D) {
+    if (_virama.has(before)) return true;
     if (_joining.has(before) && _joining.has(after)) return true;
-    if (rune != 0x200D || !_pictographic.has(after)) return false;
+    if (rune == 0x200C) {
+      // Before a letter, not a mark, of a script that joins.
+      return _beforeNonJoiner.has(before) &&
+          _joining.has(after) &&
+          !_combining.has(after);
+    }
+    if (!_pictographic.has(after)) return false;
     if (_pictographic.has(before)) return true;
     final toned = before >= 0x1F3FB && before <= 0x1F3FF || before == 0xFE0F;
     return toned && at > 1 && _pictographic.has(runes[at - 2]);
@@ -187,22 +221,15 @@ bool _isSpace(int rune) =>
     rune == 0x205F ||
     rune == 0x3000;
 
-/// The combining marks of the alphabets that stack them without end. Those the list holds are judged by it alone.
-bool _isMark(int rune) =>
-    rune >= 0x0300 && rune <= 0x036F ||
-    rune >= 0x0483 && rune <= 0x0489 ||
-    rune >= 0x0591 && rune <= 0x05BD ||
-    rune >= 0x064B && rune <= 0x065F ||
-    rune >= 0x1AB0 && rune <= 0x1AFF ||
-    rune >= 0x1DC0 && rune <= 0x1DFF ||
-    rune >= 0x20D0 && rune <= 0x20FF && rune != _keycap ||
-    rune >= 0xFE20 && rune <= 0xFE2F;
-
 final _hidden = _Ranges(hiddenRanges);
 final _pictographic = _Ranges(pictographicRanges);
 final _joining = _Ranges(joiningRanges);
 final _ideograph = _Ranges(ideographRanges);
 final _mongolian = _Ranges(mongolianRanges);
+final _combining = _Ranges(markRanges);
+final _stacked = _Ranges(stackedRanges);
+final _virama = _Ranges(viramaRanges);
+final _beforeNonJoiner = _Ranges(beforeNonJoinerRanges);
 
 /// Ranges of code points as a generated text has them, `first-last` in hex and in order.
 final class _Ranges {

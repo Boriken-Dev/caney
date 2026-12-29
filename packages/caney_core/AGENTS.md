@@ -7,24 +7,31 @@ brand through `package:caney/appearance.dart` and `package:caney/language_names.
 ## `package:caney_core/text.dart`
 
 ```dart
-String showHidden(String text, {int marks = 4, bool spellTags = false});
-String oneLine(String text, {int most = 160, bool keepEnd = false, int marks = 4});
+String showHidden(String text, {int marks = 5, bool spellTags = false});
+String oneLine(String text, {int most = 160, bool keepEnd = false, int marks = 5});
 ```
 
 - `showHidden` writes each character that draws nothing, turns the order of a text or acts on a screen as `<U+XXXX>`, and leaves
   tabs and line ends. `spellTags`: a run of tag characters is the ASCII it spells, `<tags: obey>`.
 - `oneLine` is for a name, a title or a notice from somebody else: what would be shown is left out (a control or a line separator
   is a space), runs of spaces and line ends are one space, the ends are trimmed, and a text over `most` code points is cut with
-  `…`. `keepEnd` cuts the start, for an address or a path. Text that is all hidden is empty. `most < 1` or `marks < 0` throws.
-- **One list**, of Unicode 17.0: `Default_Ignorable_Code_Point`, `Bidi_Control`, `Cc` but tab and line feed, `Zl`, `Zp`, and
-  U+FFF9 to U+FFFB. Left where they belong: a selector that chooses a form of an emoji, a unified ideograph or a Mongolian
-  letter; the joiner between emoji; the joiners between letters of a script that joins (Arabic, Syriac, the Indic scripts and the
-  others named); the tags of a well formed flag; a carriage return before a line feed. A joiner at the end of a word is shown.
-  Right-to-left letters and points are ordinary text.
-- A character with more than `marks` combining marks (of Latin, Cyrillic, Hebrew, Arabic and the symbols) has the rest shown.
+  `…`. What is left is judged again until `showHidden` would change nothing in it. `keepEnd` cuts the start, for an address or a
+  path, and leaves no combining mark on the `…`. Only the first (or last) `4 * most` code points are looked at. Text that is all
+  hidden is empty. `most < 1` or `marks < 0` throws.
+- **One list**, of Unicode 17.0: `Default_Ignorable_Code_Point`, `Bidi_Control`, `Cc` but tab and line feed, `Zl`, `Zp`, the
+  format controls of the Egyptian hieroglyphs, U+2800 (the Braille blank), U+FFF9 to U+FFFB and U+1D159. Left where they
+  belong: U+FE0E or U+FE0F after an emoji; a selector of an ideograph's or a Mongolian letter's form; the joiner between
+  emoji; a joiner after a virama; the joiners between letters of a script that joins (Arabic, Syriac, the Indic scripts and
+  the others named); U+200C before such a letter after a digit, a closing quote or bracket or a Latin letter; the tags of a
+  well formed flag; a carriage return before a line feed. Any other joiner at the end of a word is shown. Right-to-left
+  letters and points are ordinary text.
+- A character with more than `marks` combining marks (Mn, Me) has the rest shown. Five is what real text was found to need.
+- Half of a surrogate pair is shown, and left out of a line.
 - **Every range, rule and sample** is in `test/hidden_text.json`, readable by a program in another language: `dangerous` is the
-  list (what a program that refuses such text takes), `exceptions` what a reader leaves alone. The tests hold the code to it.
-  `node tool/hidden_text.mjs` writes `lib/src/hidden_ranges.dart` again from the Unicode properties of that Node.
+  list (what a program that refuses such text takes), `exceptions` what a reader leaves alone, `stacked_marks`, `one_line`,
+  `samples`, `line_samples` (with `most` and `keep_end`) and `utf16_only`. The tests hold the code to it.
+  `node tool/hidden_text.mjs` writes it and `lib/src/hidden_ranges.dart` from the Unicode properties of that Node: the rules
+  and samples are changed in the tool, never in the file.
 
 ## `package:caney_core/measures.dart`
 
