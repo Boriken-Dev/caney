@@ -185,11 +185,13 @@ void main() {
       String title, {
       Map<String, String> args = const {},
       WindowPlacement placement = WindowPlacement.auto,
+      WindowPlace? place,
     }) => WindowRequest(
       kind: kind,
       title: title,
       args: args,
       placement: placement,
+      place: place,
       size: const Size(400, 300),
       builder: (_) => Builder(
         builder: (context) {
@@ -318,6 +320,206 @@ void main() {
         'size': [450.0, 350.0],
         'at': [20.0, 30.0],
       });
+    });
+
+    testWidgets('one opened plain at a place is not written as maximised', (
+      tester,
+    ) async {
+      start('{"windows":{"run":{"size":[500,400],"maximized":true}}}');
+      await draw(tester);
+      final run = windows.open(
+        request('run', 'Run 1', place: const WindowPlace(Offset(40, 50))),
+      )!;
+      await tester.pump(placesQuiet);
+      expect(store.open.single['maximized'], isNull);
+      expect(store.open.single['at'], [40, 50]);
+      run.setPlace(const WindowPlace(Offset(600, 100)));
+      await tester.pump(placesQuiet);
+      expect(store.open.single['maximized'], isNull);
+      expect(store.open.single['at'], [600, 100]);
+    });
+
+    testWidgets('a maximised one is written with where it goes back to', (
+      tester,
+    ) async {
+      start();
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 1'))!;
+      await tester.pump();
+      final view = View.of(contexts['Run 1']!).viewId;
+      desktop.frames[view] = const Rect.fromLTWH(100, 80, 500, 300);
+      run.setSize(const Size(500, 300));
+      await tester.pump(placesQuiet);
+      desktop.frames[view] = _area.area;
+      changeAsPerson(contexts['Run 1']!, maximized: true);
+      await tester.pump(placesQuiet);
+      expect(store.open.single['at'], [100, 80]);
+      expect(store.open.single['size'], [500, 300]);
+      expect(store.open.single['maximized'], isTrue);
+    });
+
+    testWidgets('one closed while a write failed does not come back', (
+      tester,
+    ) async {
+      start();
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      store.fails = true;
+      run.close();
+      await tester.pump(placesQuiet);
+      store.fails = false;
+      // The app ends.
+      for (final settle in [...appLife.placesKept]) {
+        await settle();
+      }
+      expect(store.titles, isEmpty);
+    });
+
+    testWidgets('are not opened twice when asked for again as one is made', (
+      tester,
+    ) async {
+      start(_two);
+      await draw(tester);
+      var asked = false;
+      final opening = TestWindowOpening(
+        onOpening: () {
+          if (asked) return;
+          asked = true;
+          places.openAgain(windows, byKind);
+        },
+      );
+      addTearDown(opening.dispose);
+      places.openAgain(windows, byKind);
+      await tester.pump();
+      expect(asked, isTrue);
+      expect(
+        [for (final it in windows.windows) it.title]..sort(),
+        ['Log', 'Run 1'],
+      );
+      expect(places.lastOpen, isEmpty);
+    });
+
+    testWidgets('one that fails while it is made after a frame is offered '
+        'still', (tester) async {
+      start(_two);
+      await draw(tester);
+      final opening = TestWindowOpening(
+        onOpening: () => throw StateError('no window'),
+      );
+      addTearDown(opening.dispose);
+      tester.binding
+        ..addPostFrameCallback((_) {
+          places.openAgain(
+            windows,
+            (it) => it.kind == 'run' ? byKind(it) : null,
+          );
+        })
+        ..scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isA<StateError>());
+      expect(windows.windows, isEmpty);
+      expect([for (final it in places.lastOpen) it.title], ['Run 1']);
+      await tester.pump(placesQuiet);
+      expect(store.titles, ['Run 1']);
+    });
+
+    testWidgets('one closed before it was made does not come back', (
+      tester,
+    ) async {
+      start(_two);
+      await draw(tester);
+      tester.binding
+        ..addPostFrameCallback((_) {
+          places.openAgain(windows, byKind);
+          expect(places.lastOpen, isEmpty);
+          windows.windows.first.close();
+        })
+        ..scheduleFrame();
+      await tester.pump();
+      await tester.pump(placesQuiet);
+      expect(places.lastOpen, isEmpty);
+      expect(store.titles, ['Log']);
+    });
+
+    testWidgets('that a store holds too many of are the newest thirty-two', (
+      tester,
+    ) async {
+      start(
+        jsonEncode({
+          'open': [
+            for (var i = 0; i < 40; i++) {'kind': 'run', 'title': 'Run $i'},
+          ],
+        }),
+      );
+      expect(places.lastOpen, hasLength(32));
+      expect(places.lastOpen.first.title, 'Run 8');
+    });
+
+    testWidgets('opened again and closed untouched leave a maximised kind '
+        'maximised', (tester) async {
+      start(
+        '{"windows":{"run":{"size":[450,350],"at":[20,30],"maximized":true}},'
+        '"open":[{"kind":"run","title":"Run 1","size":[500,400],"at":[100,80]}]}',
+      );
+      await draw(tester);
+      places.openAgain(windows, byKind);
+      await tester.pump();
+      windows.windows.single.close();
+      await tester.pump(placesQuiet);
+      expect(store.of('run'), {
+        'size': [450.0, 350.0],
+        'at': [20.0, 30.0],
+        'maximized': true,
+      });
+    });
+
+    testWidgets('opened again maximised and closed untouched leave a plain kind '
+        'plain', (tester) async {
+      start(
+        '{"windows":{"log":{"size":[450,350],"at":[20,30]}},'
+        '"open":[{"kind":"log","title":"Log","size":[600,300],"at":[300,200],'
+        '"maximized":true}]}',
+      );
+      await draw(tester);
+      places.openAgain(windows, byKind);
+      await tester.pump(placesQuiet);
+      expect(isMaximizedOf(contexts['Log']!), isTrue);
+      windows.windows.single.close();
+      await tester.pump(placesQuiet);
+      expect(store.of('log'), {
+        'size': [450.0, 350.0],
+        'at': [20.0, 30.0],
+      });
+    });
+
+    testWidgets('open in the place the app asks for rather than the last one', (
+      tester,
+    ) async {
+      start(_two);
+      await draw(tester);
+      places.openAgain(
+        windows,
+        (it) => it.kind == 'run'
+            ? request(it.kind, it.title, place: const WindowPlace(Offset(40, 50)))
+            : null,
+      );
+      await tester.pump();
+      final view = View.of(contexts['Run 1']!).viewId;
+      expect(desktop.frames[view]!.topLeft, const Offset(40, 50));
+    });
+
+    testWidgets('are not said aloud by what is offered of them', (tester) async {
+      start(_two);
+      expect('${places.lastOpen.first}', 'LastWindow(run, window)');
+    });
+
+    testWidgets('are forgotten as the store is read once they are not '
+        'remembered any more', (tester) async {
+      start(_two, false);
+      await tester.pump();
+      expect(store.open, isEmpty);
     });
 
     testWidgets('drop one the app has no window for any more', (tester) async {

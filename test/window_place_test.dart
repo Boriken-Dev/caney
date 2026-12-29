@@ -413,6 +413,51 @@ void main() {
       },
     );
 
+    testWidgets('asked into a place before the system tells its frame is as '
+        'large there as the display makes it', (tester) async {
+      desktop
+        ..toldOnceShown = true
+        ..onScreen = false;
+      await open(
+        tester,
+        const WindowPlace(Offset(40, 50), display: _Screen(2)),
+      );
+      // The kept 500 by 400 logical pixels, at twice the scale.
+      expect(desktop.moves.first, const Rect.fromLTWH(2000, 140, 1000, 800));
+    });
+
+    testWidgets('moved before it is on the screen is not maximised after all', (
+      tester,
+    ) async {
+      desktop
+        ..showsPlain = true
+        ..onScreen = false;
+      final window = await open(tester);
+      expect(window.setPlace(const WindowPlace(Offset(600, 100))), isTrue);
+      desktop.onScreen = true;
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(isMaximizedOf(inside!), isFalse);
+      await tester.pump(placesQuiet);
+      expect(store.of('doc')!['at'], [600, 100]);
+      expect(store.of('doc')!['maximized'], isNull);
+    });
+
+    testWidgets('that the system puts elsewhere as it shows it, and nobody '
+        'touched, keeps nothing', (tester) async {
+      store.kept = null;
+      windows = FlutterWindows(WindowPlaces(store));
+      desktop.onScreen = false;
+      final window = await open(tester);
+      final view = View.of(inside!).viewId;
+      desktop
+        ..frames[view] = desktop.frames[view]!.shift(const Offset(30, 40))
+        ..onScreen = true;
+      await tester.pump(const Duration(milliseconds: 100));
+      window.close();
+      await tester.pump(placesQuiet);
+      expect(store.kept, isNull);
+    });
+
     testWidgets('keeps where the app moves it', (tester) async {
       final window = await open(tester, const WindowPlace(Offset(40, 50)));
       window.setPlace(const WindowPlace(Offset(600, 100)));

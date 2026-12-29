@@ -29,6 +29,7 @@ export 'placing.dart' show placeSystemForTesting;
 final class WindowPlaces {
   /// [onError] is told of a store that failed; nothing here throws it. With [rememberOpen], the kind, the title, the
   /// `WindowRequest.args`, the size and the place of each open window are written to [store] too: put nothing secret in them.
+  /// Without it, what a store holds of open windows is forgotten as it is read.
   WindowPlaces(
     LayoutStore store, {
     bool rememberOpen = false,
@@ -48,7 +49,9 @@ final class WindowPlaces {
   /// The windows open as the app last ran that have not been opened again, oldest first. One the person or the app closed is
   /// not among them; those that went with the app are, an app's that was killed too. Empty without `rememberOpen`, and until
   /// a store that is not a `SyncLayoutStore` has been read.
-  List<LastWindow> get lastOpen => List.unmodifiable(_keeper._last);
+  List<LastWindow> get lastOpen => List.unmodifiable(
+    _keeper._last.where((it) => !_keeper._taken.contains(it)),
+  );
 
   /// Opens the windows of [lastOpen] in [windows], each as [request] says, at the size and place it was left in, maximised if
   /// it was. A window [request] answers null for is dropped. Returns those that could not be opened, which stay in
@@ -82,7 +85,7 @@ final class LastWindow {
   final _Kept? _place;
 
   @override
-  String toString() => 'LastWindow($kind, $title, $args, ${placement.name})';
+  String toString() => 'LastWindow($kind, ${placement.name})';
 }
 
 /// The keeper of [places].
@@ -170,8 +173,10 @@ final class PlaceKeeper with WidgetsBindingObserver {
   final _kept = <String?, _Kept>{};
   final _open = <KeptWindow>[];
 
-  // The windows of last time not opened again yet, those open now, and the one being opened again.
+  // The windows of last time not opened again yet, those open now, and the one being opened again. A taken one is being made:
+  // it is offered no more, and stays written as it was until its window is there.
   final _last = <LastWindow>[];
+  final _taken = <LastWindow>{};
   final _notes = <OpenNote>[];
   LastWindow? _again;
   Timer? _noting;
@@ -206,6 +211,8 @@ final class PlaceKeeper with WidgetsBindingObserver {
       }
     }
     _read = true;
+    // Not remembered any more: what was is not left in the store. Later, for a store read before the app has started.
+    if (!_rememberOpen && json?['open'] != null) scheduleMicrotask(_writeNow);
   }
 
   /// The size a window of [kind] is made in: that of [again], else the one kept, no larger than the largest display.
@@ -234,7 +241,15 @@ final class PlaceKeeper with WidgetsBindingObserver {
     _watch();
     final kept = _kept[kind];
     final first = !_open.any((it) => it.kind == kind);
-    final added = KeptWindow._(this, kind, window, kept, note, first: first);
+    final added = KeptWindow._(
+      this,
+      kind,
+      window,
+      kept,
+      note,
+      first: first,
+      again: again,
+    );
     _open.add(added);
     final last = again?._place;
     if (kept != null || asked != null || last != null) {
@@ -266,11 +281,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
     LastWindow? again,
   }) {
     if (!_rememberOpen) return null;
-    if (again == null) {
-      _offerNoMore(request.kind, request.args);
-    } else {
-      _last.remove(again);
-    }
+    if (again == null) _offerNoMore(request.kind, request.args);
     _watch();
     final note = OpenNote._(
       this,
@@ -279,6 +290,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
       tab,
       title,
       again?._place,
+      again,
     );
     _notes.add(note);
     _writeNow();
@@ -288,7 +300,8 @@ final class PlaceKeeper with WidgetsBindingObserver {
   // One the app has opened itself is not one to open again.
   void _offerNoMore(String kind, Map<String, String> args) {
     final found = _last.indexWhere(
-      (it) => it.kind == kind && mapEquals(it.args, args),
+      (it) =>
+          !_taken.contains(it) && it.kind == kind && mapEquals(it.args, args),
     );
     if (found >= 0) _last.removeAt(found);
   }
@@ -297,34 +310,54 @@ final class PlaceKeeper with WidgetsBindingObserver {
     AppWindows windows,
     WindowRequest? Function(LastWindow window) request,
   ) {
+    _watch();
     final refused = <LastWindow>[];
+    bool offered(LastWindow it) => _last.contains(it) && !_taken.contains(it);
     for (final last in [..._last]) {
-      if (!_last.contains(last)) continue;
+      if (!offered(last)) continue;
       final asked = request(last);
+      // [request] may have opened it itself, or asked for them all again.
+      if (!offered(last)) continue;
       if (asked == null) {
-        _last.remove(last);
-        _writeNow();
+        opened(last);
         continue;
       }
+      // Taken before it is made: a frame drawn as it is may ask again.
+      _taken.add(last);
       _again = last;
-      final AppWindowHandle? window;
+      AppWindowHandle? window;
+      var untaken = false;
       try {
         window = windows.open(asked);
       } finally {
+        // Still here: who opened it knows nothing of the windows of last time.
+        untaken = identical(_again, last);
         _again = null;
+        if (window == null) giveBack(last);
       }
       if (window == null) {
         refused.add(last);
-      } else {
-        _last.remove(last);
+      } else if (untaken) {
+        opened(last);
       }
     }
     return refused;
   }
 
+  /// [last] has its window, or is to have none: it is not offered again.
+  void opened(LastWindow last) {
+    _taken.remove(last);
+    if (_last.remove(last)) _writeNow();
+  }
+
+  /// The window of [last] could not be made: it is offered still.
+  void giveBack(LastWindow last) => _taken.remove(last);
+
   void _forgetLast() {
     if (_last.isEmpty) return;
+    _watch();
     _last.clear();
+    _taken.clear();
     _writeNow();
   }
 
@@ -357,7 +390,10 @@ final class PlaceKeeper with WidgetsBindingObserver {
     // An end of the app that comes before this is written has to wait for it, with no window left as well.
     unawaited(
       _write().whenComplete(() {
-        if (_open.isNotEmpty || _notes.isNotEmpty || !_watching) return;
+        // What a failed write left is written at the app's end.
+        if (_open.isNotEmpty || _notes.isNotEmpty || _dirty || !_watching) {
+          return;
+        }
         _watching = false;
         WidgetsBinding.instance.removeObserver(this);
         appLife.placesKept.remove(settle);
@@ -366,11 +402,13 @@ final class PlaceKeeper with WidgetsBindingObserver {
   }
 
   /// Keeps every window as it is now, and completes when that is written or the store failed.
-  Future<void> settle() {
+  Future<void> settle() async {
     for (final window in _open) {
       window._look();
     }
-    return _write();
+    await _write();
+    // A write that was under way and failed is tried once more: nothing may come after.
+    if (_dirty && _read) await _write();
   }
 
   // One write at a time, and the last holds the latest.
@@ -388,14 +426,18 @@ final class PlaceKeeper with WidgetsBindingObserver {
           _encode(_kept, [
             if (_rememberOpen) ...[
               for (final it in _last)
-                _entry(it.kind, it.title, it.args, it.placement, it._place),
+                if (!_notes.any((note) => identical(note._again, it)))
+                  _entry(it.kind, it.title, it.args, it.placement, it._place),
               for (final it in _notes)
                 _entry(it.kind, it._title, it.args, it._placement, it._place),
             ],
           ]),
         );
       } on Object catch (error, stack) {
+        // Not written: the next change, or the app's end, tries again.
+        _dirty = true;
         onError?.call(error, stack);
+        break;
       }
     }
     _writing = null;
@@ -420,6 +462,7 @@ final class OpenNote {
     this._tab,
     this._title,
     this._place,
+    this._again,
   );
 
   final PlaceKeeper _keeper;
@@ -428,6 +471,9 @@ final class OpenNote {
   final bool _tab;
   String _title;
   _Kept? _place;
+
+  // The window of last time it opens again.
+  final LastWindow? _again;
 
   WindowPlacement get _placement =>
       _tab ? WindowPlacement.tab : WindowPlacement.window;
@@ -465,7 +511,9 @@ final class KeptWindow {
     this._opened,
     this._note, {
     required this._first,
-  });
+    LastWindow? again,
+  }) : _stands = again != null,
+       _againMaximized = again?._place?.maximized ?? false;
 
   final OpenNote? _note;
 
@@ -477,14 +525,21 @@ final class KeptWindow {
   final _Kept? _opened;
   final bool _first;
 
-  // As it was once open: what nobody changed since stays as it was kept.
+  // As it was once open: what nobody changed since stays as it was kept. [_seen]: the corner was read with the window on the screen.
   late final Size _firstSize;
   Offset? _firstCorner;
-  Timer? _timer, _maximizing;
+  Timer? _timer, _maximizing, _showing;
   bool _ended = false;
 
   // Whether it is still to be maximised as it was kept: one that starts hidden is so only once it is shown.
   bool _owed = false;
+
+  // Whether what its kind keeps stands until the window is changed, as for one opened again or plain in a place asked for; and
+  // whether it was opened again as a maximised one.
+  bool _stands, _againMaximized;
+
+  // The app moved it: wherever it is now is where it was put.
+  bool _sent = false, _seen = false;
 
   PlaceSystem? get _system => _keeper._system;
 
@@ -522,13 +577,19 @@ final class KeptWindow {
       }
     }
     if (again?.maximized ?? (_first && (kept?.maximized ?? false))) {
-      _owed = true;
-      if (asked == null) _window.whenShown(_maximize);
+      if (asked != null) {
+        _stands = true;
+        _againMaximized = false;
+      } else {
+        _owed = _stands = true;
+        _window.whenShown(_maximize);
+      }
     }
   }
 
   void _maximize() {
-    if (_ended || _window.isGone) return;
+    // Not to be any more where the app has moved it meanwhile.
+    if (_ended || _window.isGone || !_owed) return;
     final system = _system;
     final view = _window.view;
     if (system == null || !system.showsPlain) return _window.maximize();
@@ -538,7 +599,10 @@ final class KeptWindow {
       if (!shown && !_window.isGone && timer.tick < 600) return;
       timer.cancel();
       _maximizing = null;
-      if (shown) _window.maximize();
+      if (!shown) return;
+      // Read before it is maximised: the place it goes back to.
+      _readShown();
+      _window.maximize();
     });
   }
 
@@ -546,9 +610,36 @@ final class KeptWindow {
     // Closed by a frame that placing it drew: nothing is asked of a window that is gone.
     if (_window.isGone) return;
     _firstSize = _window.size;
-    _firstCorner = _system?.frameOf(_window.view)?.area.topLeft;
     _window.addListener(_changed);
+    final frame = _system?.frameOf(_window.view);
+    _firstCorner = frame?.area.topLeft;
+    // One not on the screen yet is read again once it is: a system may put it elsewhere as it shows it, which is nobody's
+    // move. One that tells no frame before that is read at the first look, and one still to be maximised by [_maximize].
+    if (!_owed && frame != null && !_system!.shown(_window.view)) {
+      _window.whenShown(_readOnceShown);
+    }
     _noteNow();
+  }
+
+  void _readOnceShown() {
+    if (_ended) return;
+    final system = _system!;
+    final view = _window.view;
+    _showing = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      final shown = !_window.isGone && system.shown(view);
+      if (!shown && !_window.isGone && timer.tick < 600) return;
+      timer.cancel();
+      if (!shown) return;
+      _readShown();
+      _noteNow();
+      unawaited(_keeper._write());
+    });
+  }
+
+  void _readShown() {
+    if (_seen || _sent) return;
+    _seen = true;
+    _firstCorner = _system?.frameOf(_window.view)?.area.topLeft ?? _firstCorner;
   }
 
   // The window as it is, for the next time: where a maximised one goes back to, not where it is.
@@ -568,8 +659,14 @@ final class KeptWindow {
     );
   }
 
-  /// The app moved the window itself: read once it is quiet, as a change the window told of is.
-  void moved() => _changed();
+  /// The app moved the window itself: kept as a change the window told of is, and it is not to be maximised any more.
+  void moved() {
+    _sent = true;
+    _owed = false;
+    _maximizing?.cancel();
+    _maximizing = null;
+    _changed();
+  }
 
   // Read once it is quiet: a window tells of a new size before it says that it is maximised.
   void _changed() {
@@ -583,7 +680,12 @@ final class KeptWindow {
   void _look() {
     if (_ended || _maximizing != null) return;
     if (_window.isGone || _window.isMinimized || _window.isFullscreen) return;
+    _keepKind();
     _noteNow();
+  }
+
+  // What the next window of its kind opens as.
+  void _keepKind() {
     final before = _keeper._kept[kind];
     final frame = _system?.frameOf(_window.view);
     final corner = frame?.area.topLeft;
@@ -591,6 +693,9 @@ final class KeptWindow {
     _firstCorner ??= corner;
     if (_window.isMaximized) {
       _owed = false;
+      // Maximised as it was opened again: nobody changed it.
+      if (_againMaximized) return;
+      _stands = false;
       _keeper._keep(kind, (
         size: before?.size ?? _firstSize,
         at: _onSameDisplay(before?.at ?? _firstCorner, frame),
@@ -598,13 +703,15 @@ final class KeptWindow {
       ));
       return;
     }
+    // One opened again maximised that is not now was made plain.
+    if (_againMaximized && !_owed) _againMaximized = _stands = false;
     final size = _window.size;
     final sameSize =
         (size.width - _firstSize.width).abs() < 1 &&
         (size.height - _firstSize.height).abs() < 1;
-    final samePlace = corner == _firstCorner;
-    if (sameSize && samePlace && (before == null || !_first || _owed)) return;
-    _owed = false;
+    final samePlace = !_sent && corner == _firstCorner;
+    if (sameSize && samePlace && (before == null || !_first || _stands)) return;
+    _owed = _stands = _againMaximized = false;
     _keeper._keep(kind, (
       size: sameSize ? _opened?.size ?? size : size,
       at: samePlace ? _opened?.at ?? corner : corner,
@@ -629,6 +736,7 @@ final class KeptWindow {
     _ended = true;
     _timer?.cancel();
     _maximizing?.cancel();
+    _showing?.cancel();
     _window.removeListener(_changed);
     _keeper._removed(this);
   }
@@ -644,7 +752,13 @@ Map<Object?, Object?>? _object(String? text) {
   }
 }
 
-List<LastWindow> _decodeOpen(Map<Object?, Object?>? json) => [
+// The newest [mostOpen] of them, however many a store holds.
+List<LastWindow> _decodeOpen(Map<Object?, Object?>? json) {
+  final open = _entries(json);
+  return open.sublist(math.max(0, open.length - mostOpen));
+}
+
+List<LastWindow> _entries(Map<Object?, Object?>? json) => [
   if (json?['open'] case final List<Object?> open)
     for (final it in open)
       if (it case {'kind': final String kind})

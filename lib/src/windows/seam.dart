@@ -211,8 +211,8 @@ final class _FlutterWindow implements AppWindowHandle {
     this.again,
   }) : _title = request.title;
 
-  // The window of last time this one opens again.
-  final LastWindow? again;
+  // The window of last time this one is opening again, until it is made.
+  LastWindow? again;
   OpenNote? _note;
 
   @override
@@ -297,6 +297,8 @@ final class _FlutterWindow implements AppWindowHandle {
       return;
     }
     owner._registry.register(entry);
+    if (again case final it?) owner._places?.opened(it);
+    again = null;
   }
 
   /// [make], for a window whose [FlutterWindows.open] has answered already: a failure has nobody to go to.
@@ -305,6 +307,9 @@ final class _FlutterWindow implements AppWindowHandle {
       make();
     } catch (error, stack) {
       _report(error, stack, 'while making a window asked for during a frame');
+      // One of last time is offered still.
+      if (again case final it?) owner._places?.giveBack(it);
+      again = null;
       close();
     }
   }
@@ -454,7 +459,10 @@ final class _FlutterWindow implements AppWindowHandle {
     if (!appLife.isEnding && !owner._leaving) {
       // A browser that goes closes its pop-ups as a person does.
       _note?.forget(later: _controller is _ViewWindowController);
+      // One of last time closed before it was made is not offered again either.
+      if (again case final it?) owner._places?.opened(it);
     }
+    again = null;
     _kept?.end();
     if (_entry case final entry?) owner._registry.unregister(entry);
     _live?.destroy();
