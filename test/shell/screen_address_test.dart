@@ -614,6 +614,26 @@ void main() {
     });
   });
 
+  testWidgets('what shown gives is written as a path, whatever it names', (
+    tester,
+  ) async {
+    await start(tester);
+    screen.at = Uri.parse('a/..//evil.test');
+    screen.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(history.route, '//evil.test');
+  });
+
+  testWidgets('a typed address with a scheme is taken for a link: it is shown, '
+      'and written over with what is shown', (tester) async {
+    await start(tester);
+    history.type('javascript:alert(1)');
+    await tester.pumpAndSettle();
+    expect(screen.asked.last, 'javascript:alert(1)');
+    expect(history.routes, ['/', '>javascript:alert(1)']);
+    expect(history.state, isNull);
+  });
+
   group('a browser that has not answered', () {
     Future<void> three(WidgetTester tester) async {
       await start(tester);
