@@ -299,6 +299,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   Timer? _timer;
   var _byKeys = false, _began = false;
   var _reader = false, _arrows = false, _front = true;
+
+  /// Whether the steering is [Steering.automatic], and whether a key of [PictureFrame.opens] put the focus in the
+  /// controls, with no pointer used since: Back then takes them, turned or not.
+  var _turns = false, _keyed = false;
   ModalRoute<Object?>? _route;
 
   /// The bars a mouse is in, and the fingers that are down on them.
@@ -355,6 +359,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _arrows = byArrows(context);
+    _turns = steeringTurns(context);
     _front = Visibility.of(context) && KeptAlive.shownOf(context);
     _route = ModalRoute.of(context);
     if (!_began) {
@@ -383,6 +388,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       if (widget.mayHide?.value == false) _later(_showIfThere);
     }
     if ((old.picture == null) != (widget.picture == null)) {
+      _keyed = false;
       if (widget.picture != null) {
         _groundFocus = _ground.hasFocus
             ? FocusManager.instance.primaryFocus
@@ -543,6 +549,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     }
     if (_layers._shown != _wasShown) {
       _wasShown = _layers._shown;
+      _keyed &= _wasShown;
       if (!_wasShown && _inControls && widget.picture != null) {
         _picture.requestFocus();
       }
@@ -637,7 +644,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       _front &&
       (_layers._open != null ||
           widget.picture != null &&
-              _arrows &&
+              (_arrows || _turns && _keyed) &&
               _hasControls &&
               _layers._shown &&
               !_layers._held);
@@ -746,11 +753,19 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
             : opens.contains(key))) {
       // What the press brings hears no more of it.
       spendKey(event.physicalKey);
+      _setKeyed(true);
       _layers.showControls();
       _later(() => _enterControls(shown: true));
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  void _setKeyed(bool value) {
+    if (_keyed == value) return;
+    _keyed = value;
+    _sync();
+    _redraw();
   }
 
   // The pointer.
@@ -765,12 +780,14 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
 
   void _touched(PointerEvent event) {
     _byKeys = false;
+    _setKeyed(false);
     _count();
   }
 
   void _moved(PointerHoverEvent event) {
     if (widget.picture == null || event.delta == Offset.zero) return;
     _byKeys = false;
+    _setKeyed(false);
     _layers.showControls();
   }
 

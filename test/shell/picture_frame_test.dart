@@ -1301,6 +1301,99 @@ void main() {
       });
     }
 
+    group('where steering is not known, and no key has turned it', () {
+      const automatic = ShellReach(steering: Steering.automatic);
+      Future<void> pushed(WidgetTester tester) async {
+        _layers.hideControls();
+        await _show(
+          tester,
+          _App(lists: _channels()),
+          reach: automatic,
+          pushed: true,
+        );
+      }
+
+      Steering inForce(WidgetTester tester) =>
+          ShellReach.of(tester.element(find.byType(PictureFrame))).steering;
+
+      for (final watched in [true, false]) {
+        final how = watched ? '' : ', in an app not started by WindowsHost';
+        testWidgets('takes the controls an Enter showed$how', (tester) async {
+          if (watched) {
+            watchMenuBack();
+            addTearDown(unwatchMenuBack);
+          }
+          for (final MapEntry(key: name, value: way) in ways.entries) {
+            await pushed(tester);
+            await _key(tester, LogicalKeyboardKey.enter);
+            expect(_focused(tester, 'Play'), isTrue);
+            expect(inForce(tester), Steering.pointer, reason: 'not turned');
+            await way(tester);
+            expect(find.text('before'), findsNothing, reason: name);
+            expect(_controls(), isFalse, reason: name);
+            // With the controls away it is as anywhere. A remote's key is no system's Back.
+            if (name != "a remote's key") {
+              await way(tester);
+              expect(find.text('before'), findsOneWidget, reason: name);
+            }
+            await tester.pumpWidget(const SizedBox());
+            _layers.showControls();
+          }
+        });
+      }
+
+      testWidgets('takes them after a list, and as Enter found them shown', (
+        tester,
+      ) async {
+        await _show(
+          tester,
+          _App(lists: _channels()),
+          reach: automatic,
+          pushed: true,
+        );
+        await _key(tester, LogicalKeyboardKey.enter);
+        await _key(tester, LogicalKeyboardKey.tab);
+        await _key(tester, LogicalKeyboardKey.enter);
+        expect(_layers.openList, 'channels');
+        await _back(tester);
+        expect(_layers.openList, isNull);
+        await _back(tester);
+        expect(_controls(), isFalse);
+        expect(find.text('before'), findsNothing);
+      });
+
+      testWidgets('leaves at once once a mouse is used, as before an Enter', (
+        tester,
+      ) async {
+        for (final entered in [false, true]) {
+          await pushed(tester);
+          if (entered) await _key(tester, LogicalKeyboardKey.enter);
+          final mouse = await _mouse(tester, const Offset(400, 200));
+          await mouse.moveBy(const Offset(20, 20));
+          await _wait(tester);
+          expect(_controls(), isTrue);
+          await _back(tester);
+          expect(find.text('before'), findsOneWidget, reason: '$entered');
+          await mouse.removePointer();
+          await tester.pumpWidget(const SizedBox());
+          _layers.showControls();
+        }
+      });
+
+      testWidgets('leaves at once where the controls went since the Enter', (
+        tester,
+      ) async {
+        await pushed(tester);
+        await _key(tester, LogicalKeyboardKey.enter);
+        _layers.hideControls();
+        await _wait(tester);
+        _layers.showControls();
+        await _wait(tester);
+        await _back(tester);
+        expect(find.text('before'), findsOneWidget);
+      });
+    });
+
     testWidgets('with a pointer leaves at once, controls shown or not', (
       tester,
     ) async {

@@ -97,8 +97,8 @@ open closes.
 
 ## Back
 
-The system's Back, a remote's key and Escape do one thing each press: the open list (its `onBack` first); else, where arrows steer, the controls if they are shown and not held; else the app's or the
-route's turn, as anywhere. With a pointer or touch the controls are not taken off first. A dialog or a menu over the frame closes before any of it, and so does a menu of Flutter's own in the
+The system's Back, a remote's key and Escape do one thing each press: the open list (its `onBack` first); else the controls, if shown and not held, where arrows steer, or under
+`Steering.automatic` not yet turned once a key of `opens` put the focus in them; else the app's or the route's turn, as anywhere. With a pointer or touch the controls are not taken off first. A dialog or a menu over the frame closes before any of it, and so does a menu of Flutter's own in the
 controls or a list, where arrows steer or a list is open; else the system's Back passes such a menu by, as Flutter's does anywhere, and `layers.back()` closes it.
 
 - Of two frames on one route each Back serves one, in no order to count on: a list of one may wait while Back takes the controls of the other.
