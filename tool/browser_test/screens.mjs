@@ -1,6 +1,7 @@
 // `ScreenAddress` and `PageStack` against a browser's own history: a push, the app's back, the browser's back and forward, two backs
 // at once, Back held down, a reload in the middle, a typed address, an address written another way, ten quick changes, a dialog with
-// an address, what is held, a remote's Back keys, a restored tab, and channels passed. The page is `app/` (build it first), served
+// an address, what is held, a remote's Back keys, a circle of pages, another page's entry under, a restored and a duplicated tab,
+// and channels passed. The page is `app/` (build it first), served
 // under `/some/prefix/`; the server sets `window.caneyScreens` in `flutter_bootstrap.js` to say which app the page is. Each case has
 // a tab of its own, so that its history is its own.
 //
@@ -32,6 +33,11 @@ const server = http.createServer((request, response) => {
     return;
   }
   let name = decodeURIComponent(url.slice(prefix.length)) || "index.html";
+  // A document that is not the app, for a history that has one.
+  if (name === "another.html") {
+    response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>another</title><p>another page");
+    return;
+  }
   let file = path.join(root, name);
   if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
     if (path.extname(name) && name !== "index.html") {
@@ -300,6 +306,19 @@ try {
       for (let n = 1; n <= 10; n++) await walk(1, stackOf(n), `/item/${n}`);
     });
 
+    await check(`[${how}] a typed address is put over the page shown, and the app's back goes back to it`, async () => {
+      await open("", mode);
+      await push("/item/1");
+      const start = await length();
+      await page.navigate(`${base}#/item/9`);
+      await settles("/ /item/1 /item/9", "/item/9");
+      expect((await length()) === start + 1, `history.length ${await length()}, was ${start}`);
+      await clickWayOut();
+      await settles("/ /item/1", "/item/1");
+      expect((await length()) === start + 1, `history.length ${await length()}`);
+      await walk(1, "/ /item/1 /item/9", "/item/9");
+    });
+
     await check(`[${how}] a page with an address in a dialog`, async () => {
       await open("", mode);
       await push("/item/1");
@@ -330,19 +349,6 @@ try {
     await settles("/", "/", 1500);
     expect((await length()) === full, `history.length ${await length()}, was ${full}`);
     for (let n = 1; n <= 8; n++) await walk(1, stackOf(n), `/item/${n}`);
-  });
-
-  await check("a typed address is put over the page shown, and the app's back goes back to it", async () => {
-    await open("", {});
-    await push("/item/1");
-    const start = await length();
-    await page.navigate(`${base}#/item/9`);
-    await settles("/ /item/1 /item/9", "/item/9");
-    expect((await length()) === start + 1, `history.length ${await length()}, was ${start}`);
-    await clickWayOut();
-    await settles("/ /item/1", "/item/1");
-    expect((await length()) === start + 1, `history.length ${await length()}`);
-    await walk(1, "/ /item/1 /item/9", "/item/9");
   });
 
   await check("a foot takes the place of the stack, and back and back in the browser end at home alone", async () => {
@@ -405,8 +411,64 @@ try {
     await walk(-1, "/ /item/1", "/item/1");
   });
 
+  await check("after a reload the browser's back takes the place of what is above, and the app's back never walks forward", async () => {
+    await open("", {});
+    for (const n of [1, 2, 3]) await push(`/item/${n}`);
+    await reload();
+    await settles("/ /item/3", "/item/3");
+    const full = await length();
+    await walk(-1, "/ /item/2", "/item/2");
+    await walk(-1, "/ /item/1", "/item/1");
+    await clickWayOut();
+    await settles("/", "/", 1000);
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    await walk(1, "/ /item/1", "/item/1");
+  });
+
+  await check("pages in a circle: forward opens the copy it was", async () => {
+    await open("", {});
+    for (const n of [1, 2, 1]) await push(`/item/${n}`);
+    const full = await length();
+    await walk(-1, "/ /item/1 /item/2", "/item/2");
+    await walk(1, "/ /item/1 /item/2 /item/1", "/item/1");
+    await clickWayOut();
+    await settles("/ /item/1 /item/2", "/item/2");
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+  });
+
   // The screen over ScreenAddress, its channels passed (watched after 3 seconds).
   const screen = { mode: "screen" };
+
+  await check("the Back of a watched channel with a PopScope is one step, to what is under it", async () => {
+    await open("", screen);
+    await does("go /channel/1");
+    await settles("/channel/1", "/channel/1");
+    await sleep(3200);
+    const full = await length();
+    expect(await key("BrowserBack"), "the key was not taken over a channel");
+    await settles("/", "/", 1000);
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    expect(!(await key("BrowserBack")), "the key was taken at home");
+    await walk(1, "/channel/1", "/channel/1");
+  });
+
+  await check("an entry under that is another's, or says nothing of the app's, is not gone back to", async () => {
+    await open("#/a", screen);
+    await page.navigate(`${base}another.html`);
+    await page.navigate(`${base}#/a`);
+    await ready();
+    await settles("/a", "/a");
+    // As a version of the app that wrote nothing would have left them.
+    await page.run("history.replaceState(null, ''); history.pushState(null, '', '#/b')");
+    await reload();
+    await settles("/b", "/b");
+    await walk(-1, "/a", "/a");
+    await does("go /b");
+    await sleep(1500);
+    expect(await page.run("typeof window.probeScreens === 'function'"), `the app went back out of itself, to ${await page.run("location.href")}`);
+    await settles("/b", "/b");
+    await walk(-1, "/a", "/a");
+  });
 
   await check("channels passed quickly are one entry, and one watched is a step of its own", async () => {
     await open("", screen);
@@ -523,6 +585,29 @@ try {
     await settles("/ /item/2", "/item/2");
     await clickWayOut();
     await settles("/", "/", 1500);
+    await walk(-1, "/ /item/1", "/item/1");
+  });
+
+  await check("a duplicated tab keeps its history", async () => {
+    if (driver !== "bidi") throw new NotMeasurable("this driver has no command that duplicates a tab");
+    await open("", {});
+    await push("/item/1");
+    await push("/item/2");
+    await sleep(1000);
+    await page.front();
+    const known = (await chrome.listPages()).map((each) => each.id);
+    await page.inBrowserWindow("(gBrowser.duplicateTab(gBrowser.selectedTab), true)");
+    const id = await waitFor("the duplicate", async () => (await chrome.listPages()).find((each) => !known.includes(each.id) && each.url.includes("#/item/2"))?.id);
+    const original = page;
+    page = await chrome.attach(id);
+    await chrome.closePage(original.id);
+    await page.front();
+    await ready();
+    await settles("/ /item/2", "/item/2");
+    const full = await length();
+    await clickWayOut();
+    await settles("/", "/", 1500);
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
     await walk(-1, "/ /item/1", "/item/1");
   });
 

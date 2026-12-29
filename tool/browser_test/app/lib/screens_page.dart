@@ -217,7 +217,14 @@ class _ScreenAppState extends State<_ScreenApp> {
       return Scaffold(
         body: ValueListenableBuilder(
           valueListenable: _screen,
-          builder: (context, screen, _) => Text('shows $screen'),
+          // A channel's own Back goes home.
+          builder: (context, screen, _) => PopScope(
+            canPop: !screen.path.startsWith('/channel/'),
+            onPopInvokedWithResult: (popped, _) {
+              if (!popped) _screen.value = Uri(path: '/');
+            },
+            child: Text('shows $screen'),
+          ),
         ),
       );
     },
