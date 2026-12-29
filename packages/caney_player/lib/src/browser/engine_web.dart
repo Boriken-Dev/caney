@@ -196,6 +196,54 @@ final class BrowserSession {
   Source? source;
   Timer? _tick;
 
+  /// What an opening way waits for before it begins; null: nothing.
+  bool Function()? _enough;
+
+  /// The longest it waits once it shows its picture, and the timer of that; null: until [_enough].
+  Duration? _atMost;
+  Timer? _longest;
+
+  /// Whether one asked to stand paused is said to be there only after the wait.
+  bool _keepsBack = false;
+
+  /// Keeps an opening way from beginning until [enough] says so, or for [atMost] after its picture is there. Its picture
+  /// shows meanwhile. Nothing once the way has been shown.
+  void waitFor(
+    bool Function() enough, {
+    Duration? atMost,
+    bool keepsBack = false,
+  }) {
+    if (shown) return;
+    _stopWaiting();
+    _enough = enough;
+    _atMost = atMost;
+    _keepsBack = keepsBack;
+  }
+
+  /// Looks whether the wait is over: called when something it goes by may have changed.
+  void check() {
+    final enough = _enough;
+    if (ended || enough == null) return;
+    if (enough()) return _goAhead();
+    final atMost = _atMost;
+    if (atMost == null || _longest != null || video.readyState < 2) return;
+    _longest = Timer(atMost, _goAhead);
+    reports.holding(atMost);
+  }
+
+  void _goAhead() {
+    if (ended) return;
+    _stopWaiting();
+    unawaited(begin());
+    _ready(playing: false);
+  }
+
+  void _stopWaiting() {
+    _longest?.cancel();
+    _longest = null;
+    _enough = null;
+  }
+
   /// Text tracks a script left in the element for an earlier way: an element lets none of them go.
   final left = <web.TextTrack>{};
 
@@ -271,10 +319,12 @@ final class BrowserSession {
       listen(video, type, (_) {
         if (type != 'loadedmetadata') _waiting = false;
         if (type == 'seeked' && !video.seeking) _sought = false;
+        check();
         _ready(playing: false);
         report();
       });
     }
+    listen(video, 'progress', (_) => check());
     for (final type in const [
       'pause',
       'ended',
@@ -317,7 +367,7 @@ final class BrowserSession {
 
   /// Starts what the person did not ask to be held. A browser that gives a page no sound before a press gets it muted.
   Future<void> begin() async {
-    if (ended || wantPaused) return;
+    if (ended || wantPaused || _enough != null) return;
     try {
       await video.play().toDart;
     } on Object catch (error) {
@@ -354,6 +404,7 @@ final class BrowserSession {
     }
     if (!playing) {
       if (!wantPaused || video.seeking || video.readyState < 2) return;
+      if (_enough != null && _keepsBack) return;
       // One that stays elsewhere for some two seconds is shown where it is.
       final start = startAt;
       if (start != null &&
@@ -364,6 +415,7 @@ final class BrowserSession {
       }
     }
     shown = true;
+    _stopWaiting();
     reports.position(_now);
     report();
     reports.shown();
@@ -434,6 +486,7 @@ final class BrowserSession {
     if (ended) return;
     source?.tick();
     if (!shown) {
+      check();
       _reach();
       _ready(playing: false);
       return;
@@ -555,6 +608,8 @@ final class BrowserSession {
   void pause() {
     wantPaused = true;
     video.pause();
+    // Whoever pauses has what there is to see at once.
+    _keepsBack = false;
     _ready(playing: false);
   }
 
@@ -611,6 +666,7 @@ final class BrowserSession {
     wantPaused = !playing;
     _played = false;
     _loadingAgain(at);
+    _stopWaiting();
     source = old.anew();
     old.destroy();
     unawaited(_attach(source!));
@@ -642,6 +698,7 @@ final class BrowserSession {
     if (ended) return;
     ended = true;
     _tick?.cancel();
+    _stopWaiting();
     for (final (target, type, listener) in _listening) {
       target.removeEventListener(type, listener);
     }

@@ -14,12 +14,22 @@ final class ElementSource extends Source {
 
   bool _placed = false;
 
+  /// The seconds in hand a live stream begins with: about two, which what arrives does not add up to exactly.
+  static const _inHand = 1.9;
+
+  /// The longest its picture stands for them: a source that sends no faster than it plays takes that long to give them.
+  static const _longest = Duration(seconds: 3);
+
   @override
   Future<void> attach() {
     session.listen(video, 'loadedmetadata', (_) => _place());
     video
       ..src = way.address.toString()
       ..load();
+    // Begun on its first bytes it has nothing in hand, and stands at once.
+    if (way.packaging == Packaging.stream) {
+      session.waitFor(() => session.ahead >= _inHand, atMost: _longest);
+    }
     unawaited(session.begin());
     return Future.value();
   }

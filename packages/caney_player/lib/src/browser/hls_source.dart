@@ -62,6 +62,7 @@ extension type _Details._(JSObject _) implements JSObject {
 }
 
 extension type _Fragment._(JSObject _) implements JSObject {
+  external int get sn;
   external double get start;
   external double get duration;
   external bool? get gap;
@@ -114,9 +115,6 @@ final class HlsSource extends Source {
               'enableCEA708Captions': false,
               'liveDurationInfinity': true,
               if (session.wholePieces) 'lowLatencyMode': false,
-              // Begun on its only piece, a live list runs dry before the next is listed, and a browser may then stand
-              // with that next one buffered. A way that says how near the end to be has asked for the one.
-              'initialLiveManifestSize': delay == null ? 2 : 1,
               'abrEwmaDefaultEstimate': ?link,
               'maxLiveSyncPlaybackRate': ?edge?.catchUp,
               if (delay case (final wished, final most)) ...{
@@ -161,8 +159,16 @@ final class HlsSource extends Source {
     // After hls.js has picked its own default, which it does right after saying what there is.
     on('AUDIO_TRACKS_UPDATED', (_) => scheduleMicrotask(_applySound));
     on('SUBTITLE_TRACKS_UPDATED', (_) => scheduleMicrotask(_applySubtitles));
+    // A way that says how near the end to be is begun on whatever its list names.
+    if (delay == null) session.waitFor(_mayBegin, keepsBack: true);
     // Said at each reading of a list before hls.js asks for a piece of it, which LEVEL_LOADED comes too late for.
-    on('LEVEL_UPDATED', (_) => _beginWhole());
+    on('LEVEL_UPDATED', (_) {
+      _beginWhole();
+      session.check();
+    });
+    on('FRAG_BUFFERED', (data) {
+      if (data != null) _buffered(data);
+    });
     on('LEVEL_LOADED', (_) {
       _place();
       session.report();
@@ -182,6 +188,36 @@ final class HlsSource extends Source {
     on('ERROR', (data) => _failed(data! as _ErrorData));
     hls.loadSource(way.address.toString());
     hls.attachMedia(video);
+  }
+
+  /// The number of the one piece a live list named when first read; -1: it named more. Null: not read yet.
+  int? _only;
+
+  /// Whether a piece after [_only] is in the element.
+  bool _next = false;
+
+  /// hls.js is left to fetch a live list's only piece, whose picture then shows, but it is not begun on it alone: it
+  /// would run dry before the next is listed, and a browser may then stand with that next one buffered.
+  bool _mayBegin() {
+    final details = _details;
+    if (details == null) return false;
+    if (!details.live || _next) return true;
+    final pieces = details.fragments.toDart;
+    if (pieces.isEmpty) return false;
+    return (_only ??= pieces.length == 1 ? pieces.first.sn : -1) == -1;
+  }
+
+  void _buffered(JSObject data) {
+    final only = _only;
+    final frag = data['frag'];
+    if (only == null || frag == null || !frag.isA<JSObject>()) return;
+    final fragment = frag as JSObject;
+    if ((fragment['type'] as JSString?)?.toDart != 'main') return;
+    final sn = fragment['sn'];
+    if (sn == null || !sn.isA<JSNumber>()) return;
+    if ((sn as JSNumber).toDartInt <= only) return;
+    _next = true;
+    session.check();
   }
 
   /// Reports a finished media piece from `FRAG_LOADED` to the player's link measure: a whole fragment, or one part of a

@@ -131,6 +131,8 @@ class Reported implements EngineReports {
   @override
   void facts(EngineFacts facts) => last = facts;
   @override
+  void holding(Duration atMost) {}
+  @override
   void tookWholePieces() {}
   @override
   void position(Duration position, {bool blank = false}) =>
@@ -1370,14 +1372,212 @@ void main() {
     }, skip: skip);
   }
 
-  test('a live list of one piece is not begun until it has two', () async {
+  /// Opens a live list of one piece, and waits until its picture is there and the list has been read [times] more.
+  Future<(Future<void>,)> onePiece({bool paused = false, int times = 2}) async {
     await web.window.fetch('$media/live/reset'.toJS).toDart;
-    final opening = opens(way('/young/list.m3u8'));
-    await pass(3000);
-    expect(video().buffered.length, 0);
-    await web.window.fetch('$media/young/grow'.toJS).toDart;
+    final opening = opens(way('/young/list.m3u8'), paused: paused);
+    await until(() => video().readyState >= 2, what: 'a picture');
+    await requests();
+    for (var read = 0; read < times;) {
+      await pass(200);
+      read += (await requests())
+          .where((asked) => asked['path'] == '/young/list.m3u8')
+          .length;
+    }
+    return (opening,);
+  }
+
+  Future<void> grow() => web.window.fetch('$media/young/grow'.toJS).toDart;
+
+  /// The seconds in the element past its place.
+  double inHand() {
+    final read = video().buffered;
+    return read.length == 0
+        ? 0
+        : read.end(read.length - 1) - video().currentTime;
+  }
+
+  test('a live list of one piece shows it, and begins with a second', () async {
+    final (opening,) = await onePiece();
+    expect(video().paused, isTrue);
+    expect(player.state.value.phase, PlayerPhase.opening);
+    expect(player.stoodStill.value, Duration.zero);
+    await grow();
     await opening;
+    expect(inHand(), greaterThan(3), reason: 'both pieces');
     await until(() => video().currentTime > 0.5);
+  }, skip: skip);
+
+  test('a live list of one piece opened paused is there with two', () async {
+    var there = false;
+    final opening = (await onePiece(paused: true)).$1.then((_) => there = true);
+    expect(there, isFalse);
+    await grow();
+    await opening;
+    expect(player.state.value.phase, PlayerPhase.paused);
+    expect(video().paused, isTrue);
+  }, skip: skip);
+
+  test('a pause while a list waits for its second piece is taken', () async {
+    final (opening,) = await onePiece(times: 1);
+    await player.pause();
+    await opening;
+    expect(player.state.value.phase, PlayerPhase.paused);
+    await grow();
+    await player.play();
+    await until(() => video().currentTime > 0.5);
+  }, skip: skip);
+
+  test(
+    'a seek while a list waits for its second piece does not end it',
+    () async {
+      final (opening,) = await onePiece(times: 1);
+      await player.seek(const Duration(seconds: 1));
+      expect(player.state.value.phase, PlayerPhase.opening);
+      expect(video().paused, isTrue);
+      await grow();
+      await opening;
+      await until(() => video().currentTime > 0.5);
+    },
+    skip: skip,
+  );
+
+  /// A stream that sends its first [lead] seconds and no more until [goOn].
+  PlayerWay heldStream(double lead, {Duration? patience}) => way(
+    '/stream/live?held&lead=$lead',
+    packaging: Packaging.stream,
+    patience: patience,
+  );
+
+  Future<void> goOn() => web.window.fetch('$media/stream/go'.toJS).toDart;
+
+  /// Opens a held stream and waits until its picture is there.
+  Future<(Future<void>,)> opensHeld(double lead, {Duration? patience}) async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final opening = opens(heldStream(lead, patience: patience));
+    await until(() => video().readyState >= 2, what: 'a picture');
+    return (opening,);
+  }
+
+  /// The seconds in hand as the element first plays; asked for before it does.
+  List<double> heldAtStart() {
+    final held = <double>[];
+    final listener = ((web.Event _) {
+      if (held.isEmpty) held.add(inHand());
+    }).toJS;
+    // Ahead of the player's own: its `open` completes between one listener and the next.
+    video().addEventListener('playing', listener, true.toJS);
+    addTearDown(
+      () => video().removeEventListener('playing', listener, true.toJS),
+    );
+    return held;
+  }
+
+  test(
+    'a live stream shows its picture, and begins with 2 s in hand',
+    () async {
+      final (opening,) = await opensHeld(0.5);
+      final held = heldAtStart();
+      expect(video().paused, isTrue);
+      expect(player.state.value.phase, PlayerPhase.opening);
+      expect(player.stoodStill.value, Duration.zero);
+      await goOn();
+      await opening;
+      expect(held.single, greaterThanOrEqualTo(1.9));
+      expect(player.state.value.phase, PlayerPhase.playing);
+    },
+    skip: skip,
+  );
+
+  test('a live stream that sends no more begins after 3 s', () async {
+    // A patience shorter than the wait: it counts anew once the picture is there.
+    final (opening,) = await opensHeld(
+      0.8,
+      patience: const Duration(seconds: 2),
+    );
+    final waited = Stopwatch()..start();
+    final held = heldAtStart();
+    await opening;
+    expect(waited.elapsed, greaterThan(const Duration(milliseconds: 2500)));
+    expect(held.single, lessThan(1.9));
+    expect(player.state.value.failures, isEmpty);
+  }, skip: skip);
+
+  test('a live stream that sends ahead begins with its picture', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final waited = Stopwatch();
+    final listener = ((web.Event _) => waited.start()).toJS;
+    video().addEventListener('loadeddata', listener);
+    addTearDown(() => video().removeEventListener('loadeddata', listener));
+    await opens(way('/stream/live?lead=6', packaging: Packaging.stream));
+    expect(waited.elapsed, lessThan(const Duration(seconds: 1)));
+  }, skip: skip);
+
+  test('a pause while a stream waits is taken at once', () async {
+    final (opening,) = await opensHeld(0.8);
+    await player.pause();
+    await opening;
+    expect(player.state.value.phase, PlayerPhase.paused);
+    expect(player.stoodStill.value, Duration.zero);
+    await goOn();
+    await player.play();
+    await until(() => video().currentTime > 0.5);
+  }, skip: skip);
+
+  test('a pause and a play while a stream waits keep it waiting', () async {
+    final (opening,) = await opensHeld(0.8);
+    final held = heldAtStart();
+    // Play alone, of one that was not paused, begins nothing early.
+    await player.play();
+    expect(video().paused, isTrue);
+    expect(player.state.value.phase, PlayerPhase.opening);
+    await goOn();
+    await opening;
+    expect(held.single, greaterThanOrEqualTo(1.9));
+  }, skip: skip);
+
+  test('a seek while a stream waits does not end the wait', () async {
+    final (opening,) = await opensHeld(0.8);
+    await player.seek(const Duration(milliseconds: 200));
+    expect(player.state.value.phase, PlayerPhase.opening);
+    expect(video().paused, isTrue);
+    await goOn();
+    await opening;
+    await until(() => video().currentTime > 0.8);
+  }, skip: skip);
+
+  test('another way takes the place of a stream that waits', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final first = player.open([heldStream(0.8)]);
+    await until(() => video().readyState >= 2, what: 'a picture');
+    await opens(film);
+    expect(await first, isNull);
+    // Longer than the stream would have waited.
+    await pass(3500);
+    expect(player.state.value.way, film);
+    expect(player.state.value.phase, PlayerPhase.playing);
+    expect(player.state.value.failures, isEmpty);
+  }, skip: skip);
+
+  test('a dispose while a stream waits ends it', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final opening = player.open([heldStream(0.8)]);
+    await until(() => video().readyState >= 2, what: 'a picture');
+    await player.dispose();
+    expect(await opening, isNull);
+    // Longer than it would have waited: nothing begins the element again.
+    await pass(3500);
+    expect(video().paused, isTrue);
+    expect(video().getAttribute('src'), isNull);
+  }, skip: skip);
+
+  test('a file opened as before begins with its picture', () async {
+    final waited = Stopwatch();
+    final listener = ((web.Event _) => waited.start()).toJS;
+    video().addEventListener('loadeddata', listener);
+    addTearDown(() => video().removeEventListener('loadeddata', listener));
+    await opens(film);
+    expect(waited.elapsed, lessThan(const Duration(seconds: 1)));
   }, skip: skip);
 
   /// Plays the list in parts, then has its pieces answered late as [held] says.

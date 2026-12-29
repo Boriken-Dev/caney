@@ -198,6 +198,25 @@ void main() {
     });
   });
 
+  test('a way that holds its picture has its patience anew after that', () {
+    run((async) {
+      final done = open(async, [way('a'), way('b')]);
+      async.elapse(const Duration(seconds: 14));
+      report(async, (r) => r.holding(const Duration(seconds: 3)));
+      expect(player.state.value.phase, PlayerPhase.opening);
+      // The wait and then the patience: 18 s from here.
+      async.elapse(const Duration(seconds: 17));
+      expect(engine.opened, hasLength(1));
+      expect(done, isEmpty);
+      async.elapse(const Duration(seconds: 2));
+      expect(engine.opening, 'b');
+      expect(
+        player.state.value.failures.single.problem,
+        PlayerProblem.unreachable,
+      );
+    });
+  });
+
   test('a way that showed is not held to the patience', () {
     run((async) {
       open(async, [way('a'), way('b')]);

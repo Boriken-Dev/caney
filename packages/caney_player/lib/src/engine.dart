@@ -82,6 +82,9 @@ abstract interface class EngineReports {
 
   void facts(EngineFacts facts);
 
+  /// The way has its picture and waits, [atMost] at most, before it begins: its patience counts anew after that wait.
+  void holding(Duration atMost);
+
   /// A live list in parts has stood and is read in whole pieces: said again each time it stands so.
   void tookWholePieces();
 

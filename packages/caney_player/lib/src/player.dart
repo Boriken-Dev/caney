@@ -70,6 +70,11 @@ final class _Attempt implements EngineReports {
   }
 
   @override
+  void holding(Duration atMost) {
+    if (live && !began) player._allow(this, atMost);
+  }
+
+  @override
   void tookWholePieces() {
     if (live) player._partsStood(player._ways[index]);
   }
@@ -330,12 +335,7 @@ final class EnginePlayer implements AppPlayer {
     _clearPicture();
     if (opening != _opening) return;
     final attempt = _attempt = _Attempt(this, index);
-    attempt.patience = Timer(way.patience ?? patience, () {
-      attempt.failed(
-        PlayerProblem.unreachable,
-        detail: 'nothing showed within the patience',
-      );
-    });
+    _allow(attempt, Duration.zero);
     // What a way that fails at once carries to the next.
     _start = start;
     _carried = carried;
@@ -363,6 +363,18 @@ final class EnginePlayer implements AppPlayer {
 
   Duration? _start;
   bool _carried = false;
+
+  /// Gives [attempt] the patience of its way, after [first], to begin in.
+  void _allow(_Attempt attempt, Duration first) {
+    attempt.patience?.cancel();
+    attempt.patience = Timer(
+      first + (_ways[attempt.index].patience ?? patience),
+      () => attempt.failed(
+        PlayerProblem.unreachable,
+        detail: 'nothing showed within the patience',
+      ),
+    );
+  }
 
   void _partsStood(PlayerWay way) =>
       _stoodAt[_originOf(way.address)] = clock.now();

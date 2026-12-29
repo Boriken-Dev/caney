@@ -22,7 +22,7 @@ caneys. It shows the picture with `PictureSurface(host: player.host)`.
 
 ```dart
 abstract interface class AppPlayer {
-  /// This platform's. A way that shows nothing for [patience] has failed, where the way says no other. The player goes up a size only with [aheadToRise] in hand: a server
+  /// This platform's. A way that shows nothing for [patience] has failed, where the way says no other (see "A live item's start"). The player goes up a size only with [aheadToRise] in hand: a server
   /// may make a piece only once it is asked for, so a slow first byte is not taken for a slow link.
   /// dash.js asks for more only when about 16 s are left in hand: with [aheadToRise] of 16 s or more a manifest may never go up a size.
   factory AppPlayer({Duration patience = const Duration(seconds: 15), Duration aheadToRise = const Duration(seconds: 10)});
@@ -47,7 +47,7 @@ abstract interface class AppPlayer {
   ValueListenable<Duration> get stoodStill;        // how long a picture once shown has stood, and was not paused; zero when it moves
   ValueListenable<List<String>> get subtitles;     // the lines of the chosen ones now, plain text, for the app to draw. See "Subtitles"
 
-  /// Plays the first of [ways] that plays, in place of what is open. Completes with it once it shows or is heard ([paused]: once it stands
+  /// Plays the first of [ways] that plays, in place of what is open. Completes with it once it plays, seen or heard ([paused]: once it stands
   /// at [start]); with null when none is left, or when another [open], a [close] or a [dispose] took its place. It throws for no way
   /// that fails: [PlayerState.failures] says why. [start] null: a live item's newest, any other's beginning. It begins with the
   /// tracks that [sound] and [subtitles] name, so that none is heard or read before them; [subtitles] null: none.
@@ -179,7 +179,13 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   come slower than they play on a link that carries the item. It is then some seconds further behind, and is no longer hurried to catch up. Not where
   the most `liveEdge` allows is under two whole pieces, nor for a list that names no part to come (`EXT-X-PRELOAD-HINT`).
   The next way opened on that player at the same origin (of the address the app gave) begins so, on the same terms, until ten minutes after one last stood.
-- **A live list's start** in a browser waits for two pieces, unless the way names `liveEdge.behind`.
+- **A live item's start** in a browser may wait with its first picture showing: the state stays `opening`, `open` has not completed and `stoodStill`
+  counts nothing. An app that covers the picture while a way opens covers that one too.
+  - `stream`: it begins once about two seconds are in the element, or three seconds after its picture with what there is; the patience counts anew
+    after that. `file` does not wait.
+  - `hls`: a list that names one piece when first read is begun once a later one is in the element, opened paused too; one that names more, or a
+    way with `liveEdge.behind`, at once.
+  - A `pause` in the wait ends it, where there is a picture: the way is there, paused, and `play` begins at once. A `seek` does not end it.
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
   close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished media pieces from hls.js and
   dash.js, the parts of an HLS list in parts among them (hls.js asks only for parts the list names, not for the one it says is
