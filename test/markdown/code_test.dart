@@ -107,6 +107,20 @@ void main() {
     );
   });
 
+  test('a Lua block comment is one', () {
+    final lua = languageForInfo('lua')!;
+    final (spans, after) = lexLine(lua, 'x = 1 --[[ note ]] y = 2');
+    expect(
+      spans.where((span) => span.kind == CodeKind.comment).toList().join(),
+      'CodeKind.comment[6,18)',
+    );
+    expect(after, 0);
+    final (_, open) = lexLine(lua, '--[[ starts');
+    final (inside, closed) = lexLine(lua, 'ends ]] z = 3', open);
+    expect(inside.first.toString(), 'CodeKind.comment[0,7)');
+    expect(closed, 0);
+  });
+
   group('a code block', () {
     const rust = 'fn main() {\n    let x = 42; // answer\n    f("hi");\n}';
     const message =

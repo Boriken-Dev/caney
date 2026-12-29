@@ -493,7 +493,15 @@ const Map<String, String> _byFileName = {
 CodeLanguage? languageForInfo(String? info) {
   if (info == null) return null;
   var word = info.trim().split(RegExp(r'[\s,]+')).first.toLowerCase();
-  word = word.replaceAll(RegExp(r'^[{.]+|[}]+$'), '');
+  // Braces and dots around it, trimmed by hand: a pattern for the end takes quadratic time.
+  var from = 0, to = word.length;
+  while (from < to && (word[from] == '{' || word[from] == '.')) {
+    from++;
+  }
+  while (to > from && word[to - 1] == '}') {
+    to--;
+  }
+  word = word.substring(from, to);
   if (word.startsWith('language-')) word = word.substring(9);
   if (word.startsWith('lang-')) word = word.substring(5);
   return word.isEmpty ? null : _byName[word];
@@ -644,8 +652,10 @@ bool _isNameChar(int c) => _isNameStart(c) || _isDigit(c);
       i++;
       continue;
     }
+    // A block comment may open as a line comment does, Lua's `--[[`.
+    final opensBlock = block != null && line.startsWith(block.$1, i);
     for (final marker in language.lineComments) {
-      if (line.startsWith(marker, i)) {
+      if (!opensBlock && line.startsWith(marker, i)) {
         // A `#` that is part of a shell word or `$#` is not a comment.
         if (marker == '#' &&
             i > 0 &&
