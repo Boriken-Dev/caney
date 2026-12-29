@@ -485,6 +485,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On Windows a native window draws a frame while it is made: a window was not in `AppWindows.windows` until it was, so an app that asked there opened a second and lost the first, and `AppWindows.open`, `ShellFrame.openWindow` or `QuickWindow.open` called while a frame was drawn broke that frame ("Null check operator used on a null value"). The window is now listed first, and one asked for during a frame is made after it. `TestWindowOpening` (`package:caney/testing.dart`) makes a test's windows draw that frame.
 - `package:caney/windows.dart` exports `WindowFullscreen`, as its page says; only `caney.dart` did.
 - With `Steering.arrows` a held OK that the app's own keys answered by opening a dialog pressed its button too.
 - Sign in: a password that was revealed is hidden again once the screen clears it (a refusal, another method, another step, starting again), so the next one is not typed in the clear.

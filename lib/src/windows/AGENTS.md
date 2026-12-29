@@ -68,6 +68,7 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
 
 - `open` is synchronous: a browser opens a pop-up only inside the click that asked, so call it from the handler and `await`
   nothing first.
+- On a desktop a window is in `windows` while the system is still making it (Windows draws a frame meanwhile); asked for while a frame is drawn, it is made right after that frame, and one that then fails is closed (`onClosed` runs) and reported. An app's tests get that frame from `TestWindowOpening({VoidCallback? onOpening})` (`package:caney/testing.dart`; `count`, `dispose`; what `onOpening` throws, the creation throws).
 - `placement`: `auto` is a native window on the desktop, a browser window that is another view of the running app on the web, and
   null elsewhere. `tab` is a browser tab on the web and a window elsewhere. `inline` never opens: `open` returns null.
 - `WindowsHost.wrap` is for the stock runner: its one view is the main window and the windows are drawn beside the app

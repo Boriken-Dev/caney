@@ -171,6 +171,7 @@ abstract interface class AppWindows implements Listenable {
   ValueListenable<bool> get attended;
 
   /// Opens a window for [request], or returns null when the content must be shown inline: [lastRefusal] says why.
+  /// Called while a frame is drawn, on a desktop, the window is made right after it: one that then fails is closed and reported.
   AppWindowHandle? open(WindowRequest request);
 
   /// [app] with the place this platform draws its windows.
