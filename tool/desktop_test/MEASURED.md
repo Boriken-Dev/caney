@@ -460,10 +460,10 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## Tiled windows on Linux
 
-- Fedora 44, arm64, sway 1.11 headless, Mesa 26.2.5 drawing with the processor (`llvmpipe`), release builds. "Hung" is the engine's deadlock of `lib/src/windows/AGENTS.md`, known by the
+- Fedora 44, arm64, sway 1.11 headless, Mesa 26.2.5 drawing with the processor (`llvmpipe`), release builds. "Hung" is a deadlock of Flutter's engine (flutter/flutter#196945, mended in 3.52.0-0.1.pre), known by the
   stacks of the app's threads. **A plain Flutter app, without caney**, on Wayland:
 
-  | The app's window | Flutter of `tool/flutter.lock` | the same, `FLUTTER_LINUX_RENDERER=software` | Flutter 3.52.0-0.2.pre |
+  | The app's window | Flutter 3.51.0-1.0.pre-291 | the same, `FLUTTER_LINUX_RENDERER=software` | Flutter 3.52.0-0.2.pre |
   | --- | --- | --- | --- |
   | tiled as it opens, made in Dart, animating | hung in 4 of 10 starts, and in 2 of 10 more | 0 of 20 | 0 of 20 |
   | tiled as it opens, made in Dart, still | 1 of 10 | | |
@@ -476,7 +476,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   The smallest repeat: a page that animates, tiled by sway, and `swaymsg gaps outer current set N` with another N a few times a second.
 - **caney's windows**, `check_linux.sh --only tiled`: the main window (the runner's and one made in Dart) and a second one, drawn to the edges of the tile, a press near the far corner
   and a key, as they open, after two resizes by sway and after the second closed; with the default renderer and the software one on Wayland, and on X11 (Xwayland).
-  6 runs of 120 checks on the Flutter of `tool/flutter.lock`, none failed; the engine hung in 6 of the 18 starts with the default renderer and in none of
+  6 runs of 120 checks on Flutter 3.51.0-1.0.pre-291, none failed; the engine hung in 6 of the 18 starts with the default renderer and in none of
   the 12 with the software one. The script counts such a start, says so, and makes
   another. On Flutter 3.52.0-0.2.pre, Wayland alone, 8 runs: no hang in the 16 starts with the default renderer; one check failed, a frame that came late, for which the script now waits up to 15 seconds.
 - Under Xwayland a press in a tiled window came at another point than where it was made, in a GTK program without Flutter too, so there the script asks the main window only whether it
@@ -567,7 +567,7 @@ The same held on 2026-12-28 with Flutter 3.52.0-0.2.pre and 3.52.0-1.0.pre-438.
 
 ## A newer Flutter on macOS
 
-macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it), 2026-12-28: Flutter 3.52.0-1.0.pre-438 (commit `1077695f12`, engine `2ebd4b405d`) beside the one in `tool/flutter.lock`, the same sources on both.
+macOS 15.7.7 (x86_64, a virtual machine with no Metal, over the stand-in for it), 2026-12-28: Flutter 3.52.0-1.0.pre-438 (commit `1077695f12`, engine `2ebd4b405d`) beside 3.51.0-1.0.pre-291, the same sources on both.
 
 - `flutter analyze` found nothing, and `flutter test` had 3208 passed and 27 skipped, on each.
 - The test app built. `check_macos.sh --shown --runs 2`, `--only fullscreen`, `--only places` and `--only clipboard`: none failed, on either; 128 native points, 19 of the places and 25 of the clipboard on both, and on the newer one 86 of the app in each run and 54 in full screen.
