@@ -10,7 +10,7 @@ final class QuickWindow {
   Future<void> close();
   Future<void> toggle();                          // for a key: closes one that is open with the keyboard, else opens it
   ValueListenable<bool> get isOpen;
-  void setSize(Size size);                        // open or not
+  void setSize(Size size);                        // open or not; asked in a frame, done right after it
   Future<void> dispose();
 }
 enum QuickOpening { open, behind, locked, notHere }

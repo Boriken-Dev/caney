@@ -68,7 +68,15 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
 
 - `open` is synchronous: a browser opens a pop-up only inside the click that asked, so call it from the handler and `await`
   nothing first.
-- On a desktop a window is in `windows` while the system is still making it (Windows draws a frame meanwhile); asked for while a frame is drawn, it is made right after that frame, and one that then fails is closed (`onClosed` runs) and reported. An app's tests get that frame from `TestWindowOpening({VoidCallback? onOpening})` (`package:caney/testing.dart`; `count`, `dispose`; what `onOpening` throws, the creation throws).
+- On a desktop a window is in `windows` while the system is still making it. Windows runs the engine's tasks meanwhile (frames,
+  timers, answers from the system), so `open` may give back a window that is closed already (`isClosed`): look before the handle
+  is kept. Asked for while a frame is drawn, or in an app's first build, it is made right after; one that then fails is closed
+  (`onClosed` runs) and reported.
+- Windows runs them at every change of a native window's size too, so `setSize`, `activate` and `WindowFullscreen.request` asked
+  for in a frame or a first build are done right after it, and `size` says the old one until then.
+- An app's tests get those frames from `TestWindowOpening({VoidCallback? onOpening})` (`package:caney/testing.dart`; `count`,
+  `dispose`): a window made while it is in place draws one as it is made and at each change of its size, full screen and
+  `activate` among them; what `onOpening` throws, the creation throws.
 - `placement`: `auto` is a native window on the desktop, a browser window that is another view of the running app on the web, and
   null elsewhere. `tab` is a browser tab on the web and a window elsewhere. `inline` never opens: `open` returns null.
 - `WindowsHost.wrap` is for the stock runner: its one view is the main window and the windows are drawn beside the app

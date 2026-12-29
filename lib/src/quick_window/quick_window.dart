@@ -251,7 +251,8 @@ final class QuickWindow {
     ),
   );
 
-  /// Gives it another size in logical pixels, open or not: its top edge and its middle stay where they are.
+  /// Gives it another size in logical pixels, open or not: its top edge and its middle stay where they are. Asked in a frame,
+  /// it is done right after that frame.
   void setSize(Size size) {
     if (size == _size) return;
     _size = size;

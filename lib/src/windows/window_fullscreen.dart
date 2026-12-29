@@ -33,6 +33,6 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {
   /// Asks for full screen, or to leave it. The system may refuse: then [value] stays, and no error is thrown.
   ///
   /// [display] is the screen to fill, by default the one the window is on. Only Windows honours it. In a browser the call has to
-  /// come from a click or a key, with nothing awaited before it.
+  /// come from a click or a key, with nothing awaited before it. On a desktop, asked in a frame, it is done right after that frame.
   void request(bool on, {Display? display});
 }

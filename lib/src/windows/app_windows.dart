@@ -97,6 +97,7 @@ abstract interface class AppWindowHandle {
 
   void setTitle(String title);
 
+  /// On a desktop, asked in a frame, it is done right after that frame, as [activate] is.
   void setSize(Size size);
 
   /// Brings the window to the front and gives it the keyboard. A browser may ignore this.
@@ -171,7 +172,7 @@ abstract interface class AppWindows implements Listenable {
   ValueListenable<bool> get attended;
 
   /// Opens a window for [request], or returns null when the content must be shown inline: [lastRefusal] says why.
-  /// Called while a frame is drawn, on a desktop, the window is made right after it: one that then fails is closed and reported.
+  /// On a desktop one asked for in a frame or a first build is made right after it, and any may be closed already as it is returned.
   AppWindowHandle? open(WindowRequest request);
 
   /// [app] with the place this platform draws its windows.
