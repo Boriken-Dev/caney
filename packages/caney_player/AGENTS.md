@@ -177,6 +177,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **A live list in parts that stands** is read by hls.js in whole pieces from then on: each part waits for a round trip of its own, so parts can
   come slower than they play on a link that carries the item. It is then some seconds further behind, and is no longer hurried to catch up. Not where
   the most `liveEdge` allows is under two whole pieces, nor for a list that names no part to come (`EXT-X-PRELOAD-HINT`).
+  The next way opened on that player at the same origin (of the address the app gave) begins so, on the same terms, until ten minutes after one last stood.
 - **A live list's start** in a browser waits for two pieces, unless the way names `liveEdge.behind`.
 - **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.
 - **Cookies** of a browser's page go with what hls.js and dash.js ask of the page's own server, as with any request of the page.
