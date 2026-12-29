@@ -50,6 +50,8 @@ do that, `open` returns null and the caller shows the content inline.
 
 ![Plots: a grid of levels and a series with a range](docs/gallery/plots.png)
 
+![A Markdown text, and code in colours in the dark look](docs/gallery/markdown.png)
+
 `tool/gallery` is an app that shows every widget with the code that makes it; `flutter test tool/gallery/pictures.dart` draws these pictures.
 
 ## A new app

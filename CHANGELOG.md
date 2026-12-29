@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   marks past the fifth on one character, or made one line for a name or a notice. The joiners of emoji and of words, the
   selectors of emoji and ideographs, flags and right-to-left text stay as they are. The list, its exceptions and samples, by
   Unicode 17.0, are in `packages/caney_core/test/hidden_text.json`, for a program in another language.
+- `package:caney/markdown.dart`, not in `caney.dart`: `MarkdownView` and `SliverMarkdown` draw a Markdown text (GitHub's), one that grows too, with
+  `MarkdownStyle`, `MarkdownWords` and `plainMarkdown`. For a text from a stranger: nothing is fetched or opened without a press, HTML is shown as text,
+  characters that are not seen are written `<U+XXXX>`. See `lib/src/markdown/AGENTS.md`. It adds a dependency on `package:markdown`.
+- `package:caney/code.dart`: `codeColours` colours the reader's code blocks by the look, over a small lexer (`lexLine`, `codeLanguages`).
+- `ShellWords.markdownAddress`, `markdownPicture`, `markdownCopyCode` and `markdownFootnote`, in English and Spanish.
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that
