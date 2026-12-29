@@ -202,7 +202,7 @@ final class _Shell extends ShellWords {
   @override
   String get linkNotCopied => _word('linkNotCopied');
   @override
-  String get markdownAddress => _word('markdownAddress');
+  String get markdownShowAddress => _word('markdownShowAddress');
   @override
   String get markdownPicture => _word('markdownPicture');
   @override

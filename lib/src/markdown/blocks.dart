@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../files/calls.dart' show copyText;
 import '../shell/focus_ring.dart';
 import '../shell/shell_words.dart';
-import 'hidden.dart';
+import 'inline.dart' show drawn;
 import 'prepare.dart';
 import 'prose.dart';
 import 'room.dart';
@@ -465,7 +465,7 @@ class _Code extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = ReaderScope.of(context),
         sheet = Sheet.of(context, scope.style);
-    final shown = scope.showHidden ? reveal(code) : drawable(code);
+    final shown = drawn(code, hidden: scope.showHidden);
     final coloured = scope.code?.call(context, shown, info, sheet.code);
     final radius = BorderRadius.circular(sheet.look.controlRadius);
     final Widget text = _Sideways(

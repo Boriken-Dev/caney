@@ -50,7 +50,7 @@ List<String> _shell(ShellWords words) => [
   words.linkNewWindow,
   words.linkCopy,
   words.linkNotCopied,
-  words.markdownAddress,
+  words.markdownShowAddress,
   words.markdownPicture,
   words.markdownCopyCode,
   words.markdownFootnote(2),

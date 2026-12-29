@@ -86,12 +86,14 @@ String? _focused(WidgetTester tester) {
   return found;
 }
 
-List<SemanticsData> _links(WidgetTester tester) {
-  final links = <SemanticsData>[];
+List<SemanticsData> _links(WidgetTester tester) => [
+  for (final node in _linkNodes(tester)) node.getSemanticsData(),
+];
+
+List<SemanticsNode> _linkNodes(WidgetTester tester) {
+  final links = <SemanticsNode>[];
   void visit(SemanticsNode node) {
-    if (node.getSemanticsData().flagsCollection.isLink) {
-      links.add(node.getSemanticsData());
-    }
+    if (node.getSemanticsData().flagsCollection.isLink) links.add(node);
     node.visitChildren((child) {
       visit(child);
       return true;
@@ -126,6 +128,13 @@ class _Rings extends Fake implements Canvas {
 
   @override
   void drawRRect(RRect rrect, Paint paint) => rings.add(rrect.outerRect);
+}
+
+/// Presses the dialog's Open, which takes a press only after a moment.
+Future<void> _open(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.tap(find.widgetWithText(FilledButton, 'Open'));
+  await tester.pumpAndSettle();
 }
 
 const _three =
@@ -165,7 +174,7 @@ void main() {
       expect(launcher.launched, isEmpty);
     });
 
-    testWidgets('with no callback shows the address, and opens nothing', (
+    testWidgets('with no callback asks about the address, and opens nothing', (
       tester,
     ) async {
       final copies = Copies(tester);
@@ -174,25 +183,25 @@ void main() {
       await _show(tester, '[safe words]($address)');
       await tapWords(tester, 'safe words');
       await tester.pumpAndSettle();
+      // The question every address of an app's is asked by.
       final dialog = find.byType(ShellDialog);
+      expect(find.text('Open this address?'), findsOneWidget);
       expect(shown(tester, dialog), contains(address));
       // The host stands out of the rest.
+      expect(styleOf(tester, 'docs.example.org').fontWeight, FontWeight.bold);
       expect(
-        styleOf(tester, 'docs.example.org:8443').fontWeight,
-        FontWeight.bold,
+        find.ancestor(of: find.text('Open'), matching: find.byType(HeldBack)),
+        findsOneWidget,
       );
       expect(copies.all, isEmpty);
       expect(launcher.launched, isEmpty);
-      // The focus begins on Copy.
-      await _key(tester, LogicalKeyboardKey.enter);
+      await tester.tap(find.byType(CopyButton));
+      await tester.pump();
       expect(copies.all, [address]);
-      expect(find.text('Copied'), findsOneWidget);
       expect(launcher.launched, isEmpty);
-      expect(find.widgetWithText(FilledButton, 'Open'), findsOneWidget);
       // In a browser the press would leave the test for the address itself.
       if (kIsWeb) return;
-      await tester.tap(find.widgetWithText(FilledButton, 'Open'));
-      await tester.pumpAndSettle();
+      await _open(tester);
       expect(launcher.launched, [address]);
       expect(dialog, findsNothing);
     });
@@ -213,8 +222,7 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Open'), findsOneWidget);
       // In a browser the press could open the mail program.
       if (kIsWeb) return;
-      await tester.tap(find.widgetWithText(FilledButton, 'Open'));
-      await tester.pumpAndSettle();
+      await _open(tester);
       expect(launcher.launched, ['mailto:a@example.org']);
     });
 
@@ -540,7 +548,9 @@ void main() {
     await tapWords(tester, 'x');
     await tester.pumpAndSettle();
     final bold = <String>[];
-    for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+    for (final rich in tester.widgetList<RichText>(
+      find.byWidgetPredicate((widget) => widget is RichText),
+    )) {
       rich.text.visitChildren((span) {
         if (span is TextSpan && span.style?.fontWeight == FontWeight.bold) {
           bold.add(span.text ?? '');
@@ -640,6 +650,68 @@ void main() {
     handle.dispose();
   });
 
+  group('a screen reader asks where a link goes:', () {
+    const text =
+        'see [the *one*](https://example.org/1), [two](https://example.org/2) and '
+        '[![three](https://example.org/i.png)](https://example.org/3)';
+    final asked = isSemantics(
+      isLink: true,
+      hasTapAction: true,
+      hasLongPressAction: true,
+      onLongPressHint: 'show the address',
+    );
+
+    testWidgets('by the long press of one the app takes', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        page(
+          MarkdownView(
+            text,
+            onLink: _follow,
+            picture: (context, address, alt) =>
+                const SizedBox(width: 20, height: 20),
+          ),
+        ),
+      );
+      final nodes = _linkNodes(tester);
+      expect(nodes, hasLength(3));
+      for (final node in nodes) {
+        expect(node, asked);
+      }
+      tester.binding.renderViews.first.owner!.semanticsOwner!.performAction(
+        nodes[1].id,
+        SemanticsAction.longPress,
+      );
+      await tester.pumpAndSettle();
+      expect(_followed, isEmpty);
+      expect(
+        shown(tester, find.byType(ShellDialog)),
+        contains('https://example.org/2'),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('and of one that has the focus', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _show(tester, _three, onLink: _follow);
+      await _key(tester, LogicalKeyboardKey.tab);
+      for (final node in _linkNodes(tester)) {
+        expect(node, asked);
+      }
+      handle.dispose();
+    });
+
+    testWidgets('with no onLink the tap already asks', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _show(tester, _three);
+      expect(
+        _links(tester).map((data) => data.hasAction(SemanticsAction.longPress)),
+        everyElement(isFalse),
+      );
+      handle.dispose();
+    });
+  });
+
   group('what cannot be seen', () {
     testWidgets('a return written as a number, and a blank that is drawn', (
       tester,
@@ -699,12 +771,22 @@ void main() {
       expect(shown(tester), ['pa<U+202E>ypal']);
       await tapWords(tester, 'pa');
       await tester.pumpAndSettle();
+      // As it is sent.
       expect(
         shown(tester, find.byType(ShellDialog)),
         contains('https://example.org/%E2%80%AE%E2%80%8Bx'),
       );
-      await _key(tester, LogicalKeyboardKey.enter);
+      await tester.tap(find.byType(CopyButton));
+      await tester.pump();
       expect(copies.last, 'https://example.org/%E2%80%AE%E2%80%8Bx');
+    });
+
+    testWidgets('is what showHidden shows, stacked marks too', (tester) async {
+      const text = 'z\u0301\u0301\u0301\u0301\u0301\u0301\u0301';
+      const expected = 'z\u0301\u0301\u0301\u0301\u0301<U+0301><U+0301>';
+      expect(showHidden(text), expected);
+      expect(await drawn(tester, text), expected);
+      expect(plainMarkdown(text), expected);
     });
 
     testWidgets('is copied as it is shown', (tester) async {

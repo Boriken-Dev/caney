@@ -1,10 +1,17 @@
 // The words of a block: the parser's inline nodes as pieces, each with its style and the link it is part of.
+import 'package:caney_core/text.dart' as core;
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
-import 'hidden.dart';
 import 'prepare.dart' show joinedLines;
 import 'scope.dart';
+
+final _half = RegExp(r'\p{Cs}', unicode: true);
+
+/// [text] as it is drawn: with [hidden], what is not seen is written out; else only half of a character, which nothing
+/// can draw, is replaced.
+String drawn(String text, {required bool hidden}) =>
+    hidden ? core.showHidden(text) : text.replaceAll(_half, '\uFFFD');
 
 /// A stretch of the words in one style, or a picture of the app's in their line.
 class Piece {
@@ -81,7 +88,7 @@ class Inline {
 
   Run? _link;
 
-  String _shown(String text) => showHidden ? reveal(text) : drawable(text);
+  String _shown(String text) => drawn(text, hidden: showHidden);
 
   void _add(Piece piece) {
     var run = _link;

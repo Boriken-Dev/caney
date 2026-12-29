@@ -142,9 +142,9 @@ class ShellWords {
   /// The address follows, to be read off or selected.
   String get linkNotCopied => 'It could not be copied:';
 
-  /// In the Markdown reader: the title of the dialog that shows a link's address, what stands for a picture with no words
-  /// of its own, a code block's button, and what a screen reader is told of a footnote's [number].
-  String get markdownAddress => 'Link address';
+  /// In the Markdown reader: what a screen reader is told a long press on a link does, what stands for a picture with no
+  /// words of its own, a code block's button, and what a screen reader is told of a footnote's [number].
+  String get markdownShowAddress => 'show the address';
   String get markdownPicture => 'Picture';
   String get markdownCopyCode => 'Copy the code';
   String markdownFootnote(int number) => 'Footnote $number';

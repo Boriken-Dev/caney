@@ -1,18 +1,20 @@
 // A paragraph of words that flows, with its links: pressed where they stand, and a focus stop each, with caney's ring around
 // every line of it.
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:caney_core/text.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../shell/focus_mark.dart';
+import '../shell/open_address.dart';
 import '../shell/reach.dart';
 import '../shell/shell_words.dart';
 import 'address.dart';
-import 'hidden.dart';
 import 'inline.dart';
 import 'scope.dart';
 
@@ -75,7 +77,8 @@ class _ProseState extends State<Prose> {
     if (!show && follow != null && taken) {
       follow(context, address, link.label);
     } else {
-      showAddress(context, address);
+      // Shows it first, and opens it only at a press there.
+      unawaited(openAddressText(context, address, mail: true));
     }
   }
 
@@ -127,6 +130,8 @@ class _ProseState extends State<Prose> {
     final scope = ReaderScope.of(context),
         sheet = Sheet.of(context, scope.style);
     final words = ShellWords.of(context);
+    // A tap that the app takes shows no address: a screen reader is given the long press that does.
+    final hint = scope.onLink == null ? null : words.markdownShowAddress;
     final inline = Inline.of(
       context,
       scope,
@@ -163,7 +168,8 @@ class _ProseState extends State<Prose> {
       ranges.add(TextSelection(baseOffset: start, extentOffset: at));
       final tap = _tap(id);
       final children = [
-        for (final piece in run.pieces) _span(piece, id: id, tap: tap),
+        for (final piece in run.pieces)
+          _span(piece, id: id, tap: tap, hint: hint),
       ];
       // A link with a picture in it is told piece by piece, as the picture has nodes of its own.
       spans.add(
@@ -183,7 +189,8 @@ class _ProseState extends State<Prose> {
     final direction = _directionOf(inline.written.toString()) ?? ambient;
     final registrar = SelectionContainer.maybeOf(context);
     final selection = DefaultSelectionStyle.of(context);
-    Widget result = RichText(
+    Widget result = _Paragraph(
+      hint: links.isEmpty ? null : hint,
       text: TextSpan(style: widget.style, children: spans),
       textDirection: direction,
       textAlign: widget.align ?? TextAlign.start,
@@ -216,11 +223,13 @@ class _ProseState extends State<Prose> {
               focused: _focused == id,
               onFocus: (focused) => _focus(id, focused),
               onPress: () => _press(id),
+              hint: hint,
+              onHeld: () => _press(id, show: true),
             ),
           if (shown != null && Overlay.maybeOf(context) != null)
             _Bubble(
               key: const ValueKey('address'),
-              address: reveal(links[shown]!.address!),
+              address: showHidden(links[shown]!.address!),
               style: sheet.body.copyWith(
                 fontSize: sheet.size * .85,
                 decoration: TextDecoration.none,
@@ -250,14 +259,18 @@ class _ProseState extends State<Prose> {
     return result;
   }
 
-  InlineSpan _span(Piece piece, {_LinkId? id, _LinkTap? tap}) {
+  InlineSpan _span(Piece piece, {_LinkId? id, _LinkTap? tap, String? hint}) {
     if (piece.picture case final Widget picture) {
+      final told = id != null && hint != null;
       return WidgetSpan(
         alignment: PlaceholderAlignment.middle,
         style: piece.style,
         child: Semantics(
           image: true,
+          link: id != null,
           label: piece.spoken,
+          onLongPress: told ? () => _press(id, show: true) : null,
+          onLongPressHint: told ? hint : null,
           child: id == null
               ? picture
               : GestureDetector(
@@ -265,6 +278,7 @@ class _ProseState extends State<Prose> {
                   onTap: () => _press(id),
                   child: GestureDetector(
                     supportedDevices: const {PointerDeviceKind.touch},
+                    excludeFromSemantics: true,
                     onLongPress: () => _press(id, show: true),
                     child: picture,
                   ),
@@ -299,9 +313,11 @@ TextDirection? _directionOf(String text) {
 
 /// A press on a link: a tap follows it, and a touch that is held shows where it leads, where no pointer can.
 class _LinkTap extends TapGestureRecognizer {
-  _LinkTap(VoidCallback onHeld) {
+  _LinkTap(this.onHeld) {
     _held.onLongPress = onHeld;
   }
+
+  final VoidCallback onHeld;
 
   final _held = LongPressGestureRecognizer(
     supportedDevices: const {PointerDeviceKind.touch},
@@ -338,6 +354,93 @@ class _LinkSpan extends TextSpan {
     collector.add(
       InlineSpanSemanticsInformation(text.toString(), recognizer: tap),
     );
+  }
+}
+
+/// A paragraph that with a [hint] gives a screen reader the long press of each link in it: `RichText` gives a link its
+/// tap alone.
+class _Paragraph extends RichText {
+  _Paragraph({
+    required this.hint,
+    required super.text,
+    super.textAlign,
+    super.textDirection,
+    super.textScaler,
+    super.selectionRegistrar,
+    super.selectionColor,
+  });
+
+  final String? hint;
+
+  @override
+  RenderParagraph createRenderObject(BuildContext context) {
+    final paragraph = _RenderParagraph(text, textDirection: textDirection!);
+    updateRenderObject(context, paragraph);
+    return paragraph;
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, RenderParagraph renderObject) {
+    super.updateRenderObject(context, renderObject);
+    (renderObject as _RenderParagraph).hint = hint;
+  }
+}
+
+class _RenderParagraph extends RenderParagraph {
+  _RenderParagraph(super.text, {required super.textDirection});
+
+  String? get hint => _hint;
+  String? _hint;
+  set hint(String? value) {
+    if (value == _hint) return;
+    _hint = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void assembleSemanticsNode(
+    SemanticsNode node,
+    SemanticsConfiguration config,
+    Iterable<SemanticsNode> children,
+  ) {
+    super.assembleSemanticsNode(node, config, children);
+    if (hint == null) return;
+    // The links with a node, in order: as above, one of which nothing is drawn has none.
+    final links = <_LinkTap>[];
+    var at = 0;
+    for (final info in text.getSemanticsInformation()) {
+      final range = TextSelection(
+        baseOffset: at,
+        extentOffset: at += info.text.length,
+      );
+      if (info.recognizer case final _LinkTap link
+          when getBoxesForSelection(range).isNotEmpty) {
+        links.add(link);
+      }
+    }
+    var next = 0;
+    node.visitChildren((child) {
+      final data = child.getSemanticsData();
+      // A picture's node is its widget's, which says this itself.
+      final picture =
+          child.tags?.any((tag) => tag is PlaceholderSpanIndexSemanticsTag) ??
+          false;
+      if (data.flagsCollection.isLink && !picture) {
+        final link = links[next++];
+        child.updateWith(
+          config: SemanticsConfiguration()
+            ..sortKey = child.sortKey
+            ..textDirection = data.textDirection
+            ..attributedLabel = data.attributedLabel
+            ..isLink = true
+            ..isHidden = data.flagsCollection.isHidden
+            ..onTap = link.onTap
+            ..onLongPress = link.onHeld
+            ..hintOverrides = SemanticsHintOverrides(onLongPressHint: hint),
+        );
+      }
+      return true;
+    });
   }
 }
 
@@ -501,13 +604,18 @@ class _Stop extends StatelessWidget {
     required this.focused,
     required this.onFocus,
     required this.onPress,
+    required this.hint,
+    required this.onHeld,
   });
 
   final FocusNode node;
   final String label;
   final bool focused;
   final ValueChanged<bool> onFocus;
-  final VoidCallback onPress;
+  final VoidCallback onPress, onHeld;
+
+  /// What a screen reader is told of the long press; null where there is none to tell.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => Actions(
@@ -532,6 +640,8 @@ class _Stop extends StatelessWidget {
               focusable: true,
               focused: true,
               onTap: onPress,
+              onLongPress: hint == null ? null : onHeld,
+              onLongPressHint: hint,
               child: const SizedBox.expand(),
             )
           : const SizedBox.expand(),

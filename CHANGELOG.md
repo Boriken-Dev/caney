@@ -46,10 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Unicode 17.0, are in `packages/caney_core/test/hidden_text.json`, for a program in another language.
 - `package:caney/markdown.dart`, not in `caney.dart`: `MarkdownView` and `SliverMarkdown` draw a Markdown text (GitHub's), one that grows too, with
   `MarkdownStyle`, `MarkdownWords` and `plainMarkdown`. For a text from a stranger: nothing is fetched or opened without a press, HTML is shown as text,
-  characters that are not seen are written `<U+XXXX>`. Its work on a long or hostile text is bounded. See `lib/src/markdown/AGENTS.md`. It adds a dependency on
+  characters that are not seen are written `<U+XXXX>`. A link the app does not take is shown by `openAddressText` before it is opened, and with `onLink`
+  a screen reader has each link's long press, which shows it too. Its work on a long or hostile text is bounded. See `lib/src/markdown/AGENTS.md`. It adds a dependency on
   `package:markdown` 7.4.0 or later.
 - `package:caney/code.dart`: `codeColours` colours the reader's code blocks by the look, over a small lexer (`lexLine`, `codeLanguages`).
-- `ShellWords.markdownAddress`, `markdownPicture`, `markdownCopyCode` and `markdownFootnote`, in English and Spanish.
+- `ShellWords.markdownShowAddress`, `markdownPicture`, `markdownCopyCode` and `markdownFootnote`, in English and Spanish.
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that

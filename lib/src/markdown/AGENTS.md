@@ -71,14 +71,13 @@ link. The address is the app's own: it goes to `onLink` as it is.
 - **`followsAlso` is still asked about** every other address: a relative path (`..` in it too), `//host/path`, and any other scheme (`tel:`, one of an app's own). Its
   answer is the app's whole check of those.
 - A press goes to the link that was under it. Where the text changes so that the link is no longer there, the press is dropped, and the focus goes to no link.
-- Every other press, and every press with no `onLink`, shows the whole address in a dialog, its host in bold: Copy, which has the focus, and Open for `http`, `https` and `mailto`
-  with no user name. Escape and Back close it. Nothing is copied without the press on Copy, and what is copied is what is shown.
+- Every other press, and every press with no `onLink`, is `openAddressText(context, address, mail: true)`: what it shows, copies and opens is in
+  `lib/src/shell/ACTIONS.md`. The address in it is as it is sent, percent-encoded.
 - The address is shown by a link while the pointer or the focus is on it, cut after 12 lines; the dialog has all of it. A link with no words shows its address.
   By touch, a link that is held shows the dialog, with an `onLink` or without: an app that opens a link at a tap shows the person nothing else first.
 - HTML is the text it is, never drawn.
-- With `showHidden`, direction marks, characters of no width and controls are written `<U+XXXX>`, in words, code and addresses. Left as they are: tabs and line ends,
-  joiners within an emoji and within Arabic, Indic and the like words, the selectors after an emoji, a Han or a Mongolian character, the three flags of tags, and the
-  Arabic number marks. A return written as a number and the blank of Braille (U+2800) are written too.
+- With `showHidden`, what is not seen is written `<U+XXXX>` in words, code and addresses, as `showHidden` of `package:caney/text.dart` writes it
+  (`packages/caney_core/AGENTS.md` has what that is and what stays).
 - **Not drawn**: the title of a link or a picture, a link reference or a footnote that nothing refers to, the cells of a table's row past its header's, and what a fence says
   after its language (`code` is given it). Where a person approves a text, show them its source too.
 - **Bounds**:
@@ -105,7 +104,8 @@ footnotes (numbered in the order of their use and drawn at the end; a number is 
 
 - Every link is a stop for Tab and for a remote's arrows, with caney's ring on each of its lines; Enter and OK press it. A long list in stretches is told as several lists. A long text with no link scrolls by the arrows where
   its scroll view does (`lib/src/shell/ARROWS.md`).
-- A screen reader hears headings with their level, links, lists and their items, checked or not, and tables as rows and cells.
+- A screen reader hears headings with their level, links, lists and their items, checked or not, and tables as rows and cells. With an `onLink` a link also has
+  the long press as its action, hinted `markdownShowAddress`: the address before it is followed.
 - Selected and copied as caney's text is (`lib/src/shell/TEXT.md`): a block a line, a table's cells by tab, list marks left out, code exactly as it is.
 
 ## A text that grows
@@ -131,8 +131,8 @@ class MarkdownStyle extends ThemeExtension<MarkdownStyle> {
 In a theme's `extensions`, or as `style:`, which is over the theme's. What is null is made from the theme's `bodyMedium`; `headings` is from level 1 on; `blockGap` is 8.
 Colours are `LookTokens`'s: `text`, `muted` (quotes, the sixth heading), `accent` (links), `raised` (code in a line, a table's head), `surface` (a code block), `border`, `focus`.
 
-Words are `ShellWords`'s: `markdownAddress` ('Link address'), `markdownPicture` ('Picture'), `markdownCopyCode` ('Copy the code'), `markdownFootnote(int)` ('Footnote 1'),
-and `linkCopy`, `linkOpen`, `copied`, `copyRefused`. caney's own pack has them in English and Spanish.
+Words are `ShellWords`'s: `markdownShowAddress` ('show the address'), `markdownPicture` ('Picture'), `markdownCopyCode` ('Copy the code'), `markdownFootnote(int)` ('Footnote 1'),
+`copied`, `copyRefused`, and those of `openAddressText`'s dialog. caney's own pack has them in English and Spanish.
 
 ## `code.dart`
 

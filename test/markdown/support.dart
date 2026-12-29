@@ -49,7 +49,7 @@ List<String> shown(WidgetTester tester, [Finder? of]) => [
       in find
           .descendant(
             of: of ?? find.byType(MarkdownView),
-            matching: find.byType(RichText),
+            matching: find.byWidgetPredicate((widget) => widget is RichText),
           )
           .evaluate())
     if (element.findAncestorWidgetOfExactType<Icon>() == null)
@@ -83,7 +83,9 @@ TextStyle styleOf(WidgetTester tester, String text) {
     return true;
   }
 
-  for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+  for (final rich in tester.widgetList<RichText>(
+    find.byWidgetPredicate((widget) => widget is RichText),
+  )) {
     if (!visit(rich.text, const TextStyle())) break;
   }
   expect(found, isNotNull, reason: 'a span with the text "$text"');
