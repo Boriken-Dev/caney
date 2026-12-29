@@ -1410,6 +1410,130 @@ void main() {
       player.state.value.failures.map((failure) => failure.problem),
       List.filled(Packaging.values.length, PlayerProblem.unsupported),
     );
+    expect(player.linkTo(ways.first.address), isNull);
     expect(await platformPlays(Packaging.file, null), Plays.unknown);
+  });
+
+  group('linkTo', () {
+    DateTime at(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+
+    test('measures per origin across ways and lives on after close', () {
+      run((async) {
+        final media = Uri.parse('http://media.example/a.m3u8');
+        expect(player.linkTo(media), isNull);
+        expect(player.linkTo(Uri.parse('file:///film.mp4')), isNull);
+
+        open(async, [way('a', address: '$media')]);
+        shows(async);
+        // Overlapping picture and sound from media.example: 600,000 bytes over [1000, 2000] = 4.8 Mbps, lag 110 ms.
+        report(
+          async,
+          (r) => r
+            ..piece(
+              from: Uri.parse('http://media.example/v0.ts'),
+              asked: at(900),
+              firstByte: at(1000),
+              lastByte: at(2000),
+              bytes: 500000,
+            )
+            ..piece(
+              from: Uri.parse('http://media.example/a0.ts'),
+              asked: at(880),
+              firstByte: at(1000),
+              lastByte: at(1500),
+              bytes: 100000,
+            ),
+        );
+
+        final first = player.linkTo(Uri.parse('http://MEDIA.example:80/other'));
+        expect(first, isNotNull);
+        expect(first!.bitsPerSecond, closeTo(4.8e6, 1e-3));
+        expect(first.lag, const Duration(milliseconds: 110));
+        expect(first.measured, at(2000));
+        expect(player.linkTo(Uri.parse('http://other.example/x')), isNull);
+
+        // Lives on after close.
+        player.close();
+        async.flushMicrotasks();
+        expect(player.linkTo(media), equals(first));
+
+        // Accumulates across a later open on the same origin.
+        open(async, [way('b', address: 'http://media.example/b.m3u8')]);
+        shows(async);
+        report(
+          async,
+          (r) => r.piece(
+            from: Uri.parse('http://media.example/v1.ts'),
+            asked: at(3000),
+            firstByte: at(3050),
+            lastByte: at(4050),
+            bytes: 400000,
+          ),
+        );
+        final second = player.linkTo(media)!;
+        // Total 1,000,000 bytes over 2.0 s -> 4.0 Mbps; waits [50, 100, 120] -> median 100 ms.
+        expect(second.bitsPerSecond, closeTo(4.0e6, 1e-3));
+        expect(second.lag, const Duration(milliseconds: 100));
+        expect(second.measured, at(4050));
+      });
+    });
+
+    test('records by the origin the piece actually came from', () {
+      run((async) {
+        final listOrigin = Uri.parse('http://list.example/master.m3u8');
+        final cdnOrigin = Uri.parse('http://cdn.example/seg0.ts');
+        open(async, [way('a', address: '$listOrigin')]);
+        shows(async);
+        report(
+          async,
+          (r) => r.piece(
+            from: cdnOrigin,
+            asked: at(0),
+            firstByte: at(80),
+            lastByte: at(580),
+            bytes: 250000,
+          ),
+        );
+        expect(player.linkTo(listOrigin), isNull);
+        final link = player.linkTo(Uri.parse('http://cdn.example/another'))!;
+        expect(link.bitsPerSecond, closeTo(4.0e6, 1e-3));
+        expect(link.lag, const Duration(milliseconds: 80));
+      });
+    });
+
+    test('ignores pieces reported after close or replacement and honours serverWaited', () {
+      run((async) {
+        final origin = Uri.parse('http://media.example/a.m3u8');
+        open(async, [way('a', address: '$origin')]);
+        final stale = engine.reports!;
+        player.close();
+        async.flushMicrotasks();
+        stale.piece(
+          from: Uri.parse('http://media.example/s0.ts'),
+          asked: at(0),
+          firstByte: at(50),
+          lastByte: at(550),
+          bytes: 250000,
+        );
+        expect(player.linkTo(origin), isNull);
+
+        open(async, [way('a', address: '$origin')]);
+        shows(async);
+        report(
+          async,
+          (r) => r.piece(
+            from: Uri.parse('http://media.example/s1.ts'),
+            asked: at(1000),
+            firstByte: at(2500),
+            lastByte: at(3000),
+            bytes: 250000,
+            serverWaited: true,
+          ),
+        );
+        final measured = player.linkTo(origin)!;
+        expect(measured.lag, isNull);
+        expect(measured.bitsPerSecond, closeTo(4.0e6, 1e-3));
+      });
+    });
   });
 }

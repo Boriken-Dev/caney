@@ -53,6 +53,7 @@ extension type _Track._(JSObject _) implements JSObject {
 
 extension type _Details._(JSObject _) implements JSObject {
   external bool get live;
+  external int get endSN;
   external double get targetduration;
   external double get totalduration;
   external JSArray<_Fragment> get fragments;
@@ -173,13 +174,100 @@ final class HlsSource extends Source {
     ]) {
       on(name, (_) => session.report());
     }
-    on('FRAG_LOADED', (_) {
+    on('FRAG_LOADED', (data) {
       _measured = true;
+      if (data != null) _reportPiece(data);
       session.report();
     });
     on('ERROR', (data) => _failed(data! as _ErrorData));
     hls.loadSource(way.address.toString());
     hls.attachMedia(video);
+  }
+
+  /// Reports a finished whole media fragment from `FRAG_LOADED` to the player's link measure.
+  void _reportPiece(JSObject data) {
+    // Parts of a list in parts are still being made or are too short; in-memory replays have no networkDetails.
+    if (data['part'] != null) return;
+    final net = data['networkDetails'];
+    if (net == null || !net.isA<JSObject>()) return;
+    final frag = data['frag'];
+    if (frag == null || !frag.isA<JSObject>()) return;
+    final fragment = frag as JSObject;
+    // Init segments carry the string 'initSegment' as `sn`; whole media fragments carry a number.
+    final sn = fragment['sn'];
+    if (sn == null || !sn.isA<JSNumber>()) return;
+    final type = (fragment['type'] as JSString?)?.toDart;
+    if (type != 'main' && type != 'audio') return;
+    // A fragmentHint (not yet named as whole in the playlist) has an empty relurl and sn > endSN.
+    final relurl = (fragment['relurl'] as JSString?)?.toDart;
+    if (relurl == null || relurl.isEmpty) return;
+    final details = _details;
+    if (type == 'main' &&
+        details != null &&
+        (sn as JSNumber).toDartInt > details.endSN) {
+      return;
+    }
+
+    final statsAny = fragment['stats'];
+    if (statsAny == null || !statsAny.isA<JSObject>()) return;
+    final stats = statsAny as JSObject;
+    if ((stats['aborted'] as JSBoolean?)?.toDart == true) return;
+    final loadingAny = stats['loading'];
+    if (loadingAny == null || !loadingAny.isA<JSObject>()) return;
+    final loading = loadingAny as JSObject;
+    final start = (loading['start'] as JSNumber?)?.toDartDouble;
+    final first = (loading['first'] as JSNumber?)?.toDartDouble;
+    final end = (loading['end'] as JSNumber?)?.toDartDouble;
+    final bytes = (stats['loaded'] as JSNumber?)?.toDartInt;
+    if (start == null ||
+        first == null ||
+        end == null ||
+        bytes == null ||
+        bytes <= 0 ||
+        !start.isFinite ||
+        !first.isFinite ||
+        !end.isFinite ||
+        start <= 0 ||
+        first < start ||
+        end < first) {
+      return;
+    }
+
+    final netObj = net as JSObject;
+    final rawUrl =
+        _nonEmpty(netObj['responseURL']) ??
+        _nonEmpty(netObj['url']) ??
+        _nonEmpty(fragment['url']);
+    if (rawUrl == null) return;
+    final from = _resolveUri(rawUrl);
+    if (from == null) return;
+
+    final origin = web.window.performance.timeOrigin;
+    DateTime at(double ms) => DateTime.fromMicrosecondsSinceEpoch(
+      ((origin + ms) * 1000).round(),
+      isUtc: true,
+    );
+    session.reports.piece(
+      from: from,
+      asked: at(start),
+      firstByte: at(first),
+      lastByte: at(end),
+      bytes: bytes,
+    );
+  }
+
+  static String? _nonEmpty(JSAny? value) {
+    if (value == null || !value.isA<JSString>()) return null;
+    final text = (value as JSString).toDart;
+    return text.isEmpty ? null : text;
+  }
+
+  static Uri? _resolveUri(String raw) {
+    try {
+      return Uri.tryParse(web.URL(raw, web.document.baseURI).href);
+    } on Object {
+      return Uri.tryParse(raw);
+    }
   }
 
   /// How far within its end a list is begun that was asked to begin at or past it.

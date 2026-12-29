@@ -142,6 +142,15 @@ class Reported implements EngineReports {
   void seekable(PlayerStretch? stretch) => reach = stretch;
   @override
   void subtitles(List<String> lines) {}
+  @override
+  void piece({
+    required Uri from,
+    required DateTime asked,
+    required DateTime firstByte,
+    required DateTime lastByte,
+    required int bytes,
+    bool serverWaited = false,
+  }) {}
 }
 
 Future<void> pass(int milliseconds) =>
@@ -1980,6 +1989,129 @@ void main() {
         expect(await requests(), isEmpty);
       },
       skip: skip,
+    );
+  });
+
+  group('linkTo', () {
+    for (final (label, path, packaging) in [
+      ('hls', '/shaped/200/200000/hls/master.m3u8', Packaging.hls),
+      ('dash', '/shaped/200/200000/dash/manifest.mpd', Packaging.dash),
+    ]) {
+      test(
+        '$label measures held-back answers and known speed and lives on after close',
+        () async {
+          const targetLagMs = 200;
+          const targetBps = 1600000.0; // 200,000 B/s
+          await opens(way(path, packaging: packaging));
+          await until(
+            () =>
+                player.position.value > const Duration(seconds: 3) &&
+                player.linkTo(Uri.parse(media)) != null,
+            within: const Duration(seconds: 30),
+            what: 'measured link for $label',
+          );
+          final measured = player.linkTo(Uri.parse(media))!;
+          final lagMs = measured.lag?.inMilliseconds;
+          final speedErr =
+              (measured.bitsPerSecond - targetBps) / targetBps * 100;
+          final lagErr = lagMs == null ? null : lagMs - targetLagMs;
+          debugPrint(
+            'LINK MEASURE ($label): speed=${measured.bitsPerSecond.round()} bit/s '
+            '(target ${targetBps.round()}, error: ${speedErr.toStringAsFixed(1)}%), '
+            'lag=$lagMs ms (target $targetLagMs ms, error: $lagErr ms)',
+          );
+          expect(lagMs, isNotNull);
+          expect(lagMs, inInclusiveRange(140, 350));
+          expect(measured.bitsPerSecond, inInclusiveRange(1.1e6, 2.3e6));
+
+          // Lives on after close.
+          await player.close();
+          expect(player.linkTo(Uri.parse(media)), equals(measured));
+        },
+        skip: skip,
+        timeout: long,
+      );
+    }
+
+    test('file and stream answer null', () async {
+      await opens(film);
+      await until(() => player.position.value > const Duration(seconds: 1));
+      expect(player.linkTo(film.address), isNull);
+      await player.close();
+
+      final stream = way('/stream/film', packaging: Packaging.stream);
+      await opens(stream);
+      await until(() => player.position.value > const Duration(seconds: 1));
+      expect(player.linkTo(stream.address), isNull);
+    }, skip: skip);
+
+    test(
+      'a list or redirect leading to another server records under the piece origin',
+      () async {
+        for (final path in [
+          '/shaped-away/list.m3u8',
+          '/shaped-redirect/list.m3u8',
+        ]) {
+          final freshEngine = BrowserEngine(
+            scriptAddress: (script) =>
+                '$media/${script.asset.substring('packages/caney_player/'.length)}',
+          );
+          final freshPlayer = EnginePlayer(freshEngine);
+          addTearDown(freshPlayer.dispose);
+          expect(await freshPlayer.open([way(path)]), way(path));
+          await until(
+            () =>
+                freshPlayer.position.value > const Duration(seconds: 2) &&
+                freshPlayer.linkTo(Uri.parse(elsewhere)) != null,
+            within: const Duration(seconds: 25),
+            what: 'measured link on elsewhere for $path',
+          );
+          expect(freshPlayer.linkTo(Uri.parse(media)), isNull, reason: path);
+          final link = freshPlayer.linkTo(Uri.parse(elsewhere))!;
+          expect(link.lag!.inMilliseconds, inInclusiveRange(140, 350));
+          expect(link.bitsPerSecond, inInclusiveRange(1.1e6, 2.3e6));
+          await freshPlayer.dispose();
+        }
+      },
+      skip: skip,
+      timeout: long,
+    );
+
+    test(
+      'parts of a list in parts do not count',
+      () async {
+        await web.window.fetch('$media/live/reset'.toJS).toDart;
+        await opens(
+          way(
+            '/shaped/50/100000/parts/list.m3u8',
+            liveEdge: const LiveEdge(behind: Duration(seconds: 1)),
+          ),
+        );
+        await until(() => player.position.value > const Duration(seconds: 2));
+        await pass(1500);
+        expect(player.linkTo(Uri.parse(media)), isNull);
+      },
+      skip: skip,
+      timeout: long,
+    );
+
+    test(
+      'a DASH low-latency segment asked for before its end does not count',
+      () async {
+        await web.window.fetch('$media/live/reset'.toJS).toDart;
+        await opens(
+          way(
+            '/shaped/50/100000/dlive/low.mpd',
+            packaging: Packaging.dash,
+            liveEdge: const LiveEdge(behind: Duration(milliseconds: 200)),
+          ),
+        );
+        await until(() => player.position.value > Duration.zero);
+        await pass(2500);
+        expect(player.linkTo(Uri.parse(media)), isNull);
+      },
+      skip: skip,
+      timeout: long,
     );
   });
 }

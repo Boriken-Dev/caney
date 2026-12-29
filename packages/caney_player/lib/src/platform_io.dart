@@ -18,6 +18,15 @@ PackagingUse platformUse(Packaging packaging) =>
 /// No library is fetched here.
 Future<void> platformPrepare(Iterable<Packaging> packagings) => Future.value();
 
+/// Canonical key for an http or https origin; null for any other scheme or an empty host.
+String? originKey(Uri address) {
+  final scheme = address.scheme.toLowerCase();
+  if (scheme != 'http' && scheme != 'https') return null;
+  final host = address.host.toLowerCase();
+  if (host.isEmpty) return null;
+  return '$scheme://$host:${address.port}';
+}
+
 /// Whether two addresses have one origin.
 bool sameOrigin(String a, String b) {
   try {

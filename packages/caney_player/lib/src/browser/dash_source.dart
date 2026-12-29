@@ -22,6 +22,7 @@ extension type _Player._(JSObject _) implements JSObject {
   external void updateSettings(JSObject settings);
   external void clearDefaultUTCTimingSources();
   external void addRequestInterceptor(JSFunction interceptor);
+  external void addResponseInterceptor(JSFunction interceptor);
   external void on(String event, JSFunction heard);
   external bool isDynamic();
   external void seekToOriginalLive();
@@ -131,6 +132,24 @@ final class DashSource extends Source {
         return Future.value(request).toJS;
       }).toJS,
     );
+    final responseUrls = (globalContext['WeakMap']! as JSFunction)
+        .callAsConstructor<JSObject>();
+    player.addResponseInterceptor(
+      ((JSObject response) {
+        final url = _nonEmpty(response['url']);
+        final req = response['request'];
+        if (url != null && req != null && req.isA<JSObject>()) {
+          final custom = (req as JSObject)['customData'];
+          if (custom != null && custom.isA<JSObject>()) {
+            final frag = (custom as JSObject)['request'];
+            if (frag != null && frag.isA<JSObject>()) {
+              responseUrls.callMethod('set'.toJS, frag, url.toJS);
+            }
+          }
+        }
+        return Future.value(response).toJS;
+      }).toJS,
+    );
     void on(String name, void Function(JSObject data) heard) {
       player.on(
         event(name),
@@ -164,6 +183,7 @@ final class DashSource extends Source {
         final request = data['request'] as JSObject?;
         if ((request?['type'] as JSString?)?.toDart == 'MediaSegment') {
           _missed.remove((request?['mediaType'] as JSString?)?.toDart);
+          _reportPiece(data, responseUrls);
         }
         _measured = true;
         session.report();
@@ -182,6 +202,149 @@ final class DashSource extends Source {
     );
     // Without a place to draw them it keeps no TTML cue at all. This one is in no page.
     player.attachTTMLRenderingDiv(web.document.createElement('div'));
+  }
+
+  /// Reports a finished media segment from `FRAGMENT_LOADING_COMPLETED` to the player's link measure.
+  void _reportPiece(JSObject data, JSObject responseUrls) {
+    final requestAny = data['request'];
+    if (requestAny == null || !requestAny.isA<JSObject>()) return;
+    final request = requestAny as JSObject;
+    final mediaType = _nonEmpty(request['mediaType']);
+    if (mediaType != 'video' && mediaType != 'audio') return;
+    if ((request['isPartialSegmentRequest'] as JSBoolean?)?.toDart == true) {
+      return;
+    }
+
+    final startDate = request['startDate'];
+    final startMs = _dateMs(startDate);
+    // In a live manifest, skip any segment asked for before its end (low-latency manifests with
+    // availabilityTimeComplete=false or availabilityTimeOffset > 0).
+    if (_player?.isDynamic() ?? false) {
+      final complete =
+          (request['availabilityTimeComplete'] as JSBoolean?)?.toDart ?? true;
+      final rep = request['representation'];
+      final atoRaw = rep != null && rep.isA<JSObject>()
+          ? (rep as JSObject)['availabilityTimeOffset']
+          : null;
+      final ato = atoRaw != null && atoRaw.isA<JSNumber>()
+          ? (atoRaw as JSNumber).toDartDouble
+          : 0.0;
+      if (!complete || ato > 0) {
+        final availMs = _dateMs(request['availabilityStartTime']);
+        if (!ato.isFinite || availMs == null || startMs == null) return;
+        // dash.js sets availabilityStartTime = mpd.AST + presentationEndTime - availabilityTimeOffset.
+        final completeMs = availMs + (ato * 1000).round();
+        if (startMs < completeMs) return;
+      }
+    }
+
+    final bytes = _bytesOf(data, request);
+    if (bytes == null || bytes <= 0) return;
+
+    final rawUrl =
+        _nonEmpty(responseUrls.callMethod<JSAny?>('get'.toJS, request)) ??
+        _nonEmpty(request['url']);
+    if (rawUrl == null) return;
+    final from = _resolveUri(rawUrl);
+    if (from == null) return;
+
+    // Prefer ResourceTiming when exposed (same-origin or Timing-Allow-Origin): it has exact responseStart even for
+    // single-chunk responses and excludes cached entries (transferSize == 0).
+    final rtAny = request['resourceTimingValues'];
+    if (rtAny != null && rtAny.isA<JSObject>()) {
+      final rt = rtAny as JSObject;
+      final transfer = (rt['transferSize'] as JSNumber?)?.toDartDouble ?? 0;
+      final reqStart = (rt['requestStart'] as JSNumber?)?.toDartDouble ?? 0;
+      final rtStartTime = (rt['startTime'] as JSNumber?)?.toDartDouble ?? 0;
+      final respStart = (rt['responseStart'] as JSNumber?)?.toDartDouble ?? 0;
+      final respEnd = (rt['responseEnd'] as JSNumber?)?.toDartDouble ?? 0;
+      final rtStart = reqStart > 0 ? reqStart : rtStartTime;
+      if (transfer > 0 &&
+          rtStart > 0 &&
+          respStart >= rtStart &&
+          respEnd >= respStart) {
+        final origin = web.window.performance.timeOrigin;
+        DateTime at(double ms) => DateTime.fromMicrosecondsSinceEpoch(
+          ((origin + ms) * 1000).round(),
+          isUtc: true,
+        );
+        session.reports.piece(
+          from: from,
+          asked: at(rtStart),
+          firstByte: at(respStart),
+          lastByte: at(respEnd),
+          bytes: bytes,
+        );
+        return;
+      }
+    }
+
+    final firstByteDate = request['firstByteDate'];
+    final endDate = request['endDate'];
+    if (startDate == null || firstByteDate == null || endDate == null) return;
+    // dash.js falls back to `firstByteDate = startDate` (the same Date object) when no separate progress event fired
+    // before completion; skip those so TTFB is not reported as 0 ms and merged into transfer time.
+    final sameDate = (globalContext['Object']! as JSObject)
+        .callMethod<JSBoolean>('is'.toJS, firstByteDate, startDate)
+        .toDart;
+    if (sameDate) return;
+
+    final firstMs = _dateMs(firstByteDate);
+    final endMs = _dateMs(endDate);
+    if (startMs == null ||
+        firstMs == null ||
+        endMs == null ||
+        firstMs < startMs ||
+        endMs < firstMs) {
+      return;
+    }
+
+    session.reports.piece(
+      from: from,
+      asked: DateTime.fromMillisecondsSinceEpoch(startMs, isUtc: true),
+      firstByte: DateTime.fromMillisecondsSinceEpoch(firstMs, isUtc: true),
+      lastByte: DateTime.fromMillisecondsSinceEpoch(endMs, isUtc: true),
+      bytes: bytes,
+    );
+  }
+
+  static int? _bytesOf(JSObject data, JSObject request) {
+    final response = data['response'];
+    if (response != null && response.isA<JSObject>()) {
+      final len = (response as JSObject)['byteLength'];
+      if (len != null && len.isA<JSNumber>()) {
+        final count = (len as JSNumber).toDartInt;
+        if (count > 0) return count;
+      }
+    }
+    final loaded = request['bytesLoaded'];
+    if (loaded != null && loaded.isA<JSNumber>()) {
+      final count = (loaded as JSNumber).toDartDouble;
+      if (count.isFinite && count > 0) return count.round();
+    }
+    return null;
+  }
+
+  static int? _dateMs(JSAny? value) {
+    if (value == null || !value.isA<JSObject>()) return null;
+    final raw = (value as JSObject).callMethod<JSAny?>('getTime'.toJS);
+    if (raw == null || !raw.isA<JSNumber>()) return null;
+    final ms = (raw as JSNumber).toDartDouble;
+    return ms.isFinite ? ms.round() : null;
+  }
+
+  static String? _nonEmpty(JSAny? value) {
+    if (value == null || !value.isA<JSString>()) return null;
+    final text = (value as JSString).toDart;
+    return text.isEmpty ? null : text;
+  }
+
+  static Uri? _resolveUri(String raw) {
+    try {
+      return Uri.tryParse(web.URL(raw, web.document.baseURI).href);
+    } on Object {
+      return Uri.tryParse(raw);
+    }
   }
 
   static const _noTime = 16;

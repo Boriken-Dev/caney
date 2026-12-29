@@ -1,4 +1,5 @@
 import 'package:caney/playback.dart';
+import 'package:caney_core/links.dart';
 import 'package:flutter/foundation.dart';
 
 import 'platform.dart';
@@ -115,6 +116,10 @@ abstract interface class AppPlayer {
 
   /// Of what plays now, only what the engine knows, in no language.
   Future<Map<PlayerDetail, String>> details();
+
+  /// What this player has measured of the link to [address]'s origin across all ways it has opened; lives on as ways
+  /// close. Null until known, off the web, and for `file` and `stream`.
+  PlayerLink? linkTo(Uri address);
 
   /// Lets the stream go, and keeps the player.
   Future<void> close();

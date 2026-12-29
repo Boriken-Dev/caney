@@ -47,6 +47,18 @@ Future<void> platformPrepare(
   ]);
 }
 
+/// Canonical key for an http or https origin as this browser reads it; null for any other scheme.
+String? originKey(Uri address) {
+  final scheme = address.scheme.toLowerCase();
+  if (scheme != 'http' && scheme != 'https') return null;
+  try {
+    final origin = web.URL('$address', web.document.baseURI).origin;
+    return origin == 'null' ? null : origin;
+  } on Object {
+    return null;
+  }
+}
+
 /// Whether two addresses have one origin, as this browser reads them: a host has many ways of being written.
 bool sameOrigin(String a, String b) {
   try {

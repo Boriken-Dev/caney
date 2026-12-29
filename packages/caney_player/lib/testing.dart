@@ -2,9 +2,11 @@
 library;
 
 import 'package:caney/playback.dart';
+import 'package:caney_core/links.dart';
 import 'package:flutter/foundation.dart';
 
 import 'src/app_player.dart';
+import 'src/platform.dart';
 import 'src/stand_in_override.dart';
 import 'src/values.dart';
 
@@ -31,6 +33,8 @@ final class StandInPlayer implements AppPlayer {
   /// What [details] answers.
   Map<PlayerDetail, String> knows = const {};
 
+  final _links = <String, PlayerLink>{};
+
   bool _disposed = false;
 
   void show(PlayerState state) => _state.value = state;
@@ -39,6 +43,17 @@ final class StandInPlayer implements AppPlayer {
   void reaches(PlayerStretch? stretch) => _seekable.value = stretch;
   void stands(Duration still) => _stoodStill.value = still;
   void says(List<String> lines) => _subtitles.value = lines;
+
+  /// Sets what [linkTo] answers for [address]'s origin; null clears it.
+  void linkOf(Uri address, PlayerLink? link) {
+    final origin = originKey(address);
+    if (origin == null) return;
+    if (link == null) {
+      _links.remove(origin);
+    } else {
+      _links[origin] = link;
+    }
+  }
 
   @override
   ValueListenable<PlayerState> get state => _state;
@@ -105,6 +120,12 @@ final class StandInPlayer implements AppPlayer {
   Future<Map<PlayerDetail, String>> details() {
     asked.add('details');
     return Future.value(knows);
+  }
+
+  @override
+  PlayerLink? linkTo(Uri address) {
+    final origin = originKey(address);
+    return origin == null ? null : _links[origin];
   }
 
   @override

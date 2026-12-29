@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:caney/playback.dart';
+import 'package:caney_core/links.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
@@ -96,6 +97,27 @@ final class _Attempt implements EngineReports {
   }
 
   @override
+  void piece({
+    required Uri from,
+    required DateTime asked,
+    required DateTime firstByte,
+    required DateTime lastByte,
+    required int bytes,
+    bool serverWaited = false,
+  }) {
+    if (live) {
+      player._piece(
+        from: from,
+        asked: asked,
+        firstByte: firstByte,
+        lastByte: lastByte,
+        bytes: bytes,
+        serverWaited: serverWaited,
+      );
+    }
+  }
+
+  @override
   void shown() {
     if (live) player._shown(this);
   }
@@ -147,6 +169,9 @@ final class EnginePlayer implements AppPlayer {
 
   /// When a list in parts last stood, by the origin of the address the app gave for its way.
   final _stoodAt = <(String, String, int), DateTime>{};
+
+  /// What has been measured of the link to each origin, kept in memory across ways.
+  final _links = <String, LinkMeasure>{};
   double _speed = 1, _volume = 1;
 
   /// The subtitle file chosen, by its place in the way's [PlayerWay.subtitles].
@@ -341,6 +366,31 @@ final class EnginePlayer implements AppPlayer {
 
   void _partsStood(PlayerWay way) =>
       _stoodAt[_originOf(way.address)] = clock.now();
+
+  void _piece({
+    required Uri from,
+    required DateTime asked,
+    required DateTime firstByte,
+    required DateTime lastByte,
+    required int bytes,
+    required bool serverWaited,
+  }) {
+    final origin = originKey(from);
+    if (origin == null) return;
+    (_links[origin] ??= LinkMeasure()).piece(
+      asked: asked,
+      firstByte: firstByte,
+      lastByte: lastByte,
+      bytes: bytes,
+      serverWaited: serverWaited,
+    );
+  }
+
+  @override
+  PlayerLink? linkTo(Uri address) {
+    final origin = originKey(address);
+    return origin == null ? null : _links[origin]?.link;
+  }
 
   bool _wholePieces(PlayerWay way) {
     if (_stoodAt.isEmpty) return false;

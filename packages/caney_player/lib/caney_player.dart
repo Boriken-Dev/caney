@@ -4,5 +4,7 @@
 /// which, and goes on to the next when one fails.
 library;
 
+export 'package:caney_core/links.dart' show PlayerLink;
+
 export 'src/app_player.dart';
 export 'src/values.dart';

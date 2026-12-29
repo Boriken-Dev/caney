@@ -96,6 +96,26 @@ void main() {
       ['hola'],
     ]);
   });
+
+  test('a stand-in answers linkTo for the origin given to linkOf', () {
+    final player = StandInPlayer();
+    addTearDown(player.dispose);
+    final media = Uri.parse('http://media.example/hls/list.m3u8');
+    expect(player.linkTo(media), isNull);
+
+    final link = PlayerLink(
+      lag: const Duration(milliseconds: 60),
+      bitsPerSecond: 5e6,
+      measured: DateTime.utc(2026, 12, 29),
+    );
+    player.linkOf(Uri.parse('http://media.example'), link);
+    expect(player.linkTo(media), link);
+    expect(player.linkTo(Uri.parse('http://MEDIA.example:80/other')), link);
+    expect(player.linkTo(Uri.parse('http://other.example/x')), isNull);
+
+    player.linkOf(media, null);
+    expect(player.linkTo(media), isNull);
+  });
 }
 
 Matcher _names(String what) => isA<StateError>().having(

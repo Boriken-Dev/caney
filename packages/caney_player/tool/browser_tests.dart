@@ -36,6 +36,20 @@ var _hinted = true;
 /// Until when the live manifest's server drops every connection.
 DateTime? _goneUntil;
 
+/// Next instant each server's shaped link is free to send more bytes, so concurrent requests share one bottleneck.
+final _linkFree = <String, DateTime>{};
+
+Future<void> _pace(String server, int bytes, int bytesPerSecond) async {
+  final now = DateTime.now();
+  final free = _linkFree[server];
+  final start = free != null && free.isAfter(now) ? free : now;
+  final span = Duration(microseconds: (bytes * 1000000) ~/ bytesPerSecond);
+  final done = start.add(span);
+  _linkFree[server] = done;
+  final wait = done.difference(now);
+  if (wait > Duration.zero) await Future<void>.delayed(wait);
+}
+
 const _partMilliseconds = 500;
 const _partsInPiece = 4;
 const _segmentSeconds = 2;
@@ -576,6 +590,35 @@ Future<void> _answer(
   if (path.startsWith('/503/')) return say(503, 'text/plain', 'busy');
   if (path.startsWith('/never/')) return;
   if (path.startsWith('/broken/')) return say(200, list, 'this is no list');
+  // /shaped/<lagMs>/<bytesPerSec>/... holds media pieces by lagMs and paces their bodies over one shared server link.
+  var shapeLagMs = 0;
+  var shapeBytesPerSec = 0;
+  final shaped = RegExp(r'^/shaped/(\d+)/(\d+)(/.*)$').firstMatch(path);
+  if (shaped != null) {
+    shapeLagMs = int.parse(shaped[1]!);
+    shapeBytesPerSec = int.parse(shaped[2]!);
+    path = shaped[3]!;
+  }
+  // List on this server whose pieces live on `elsewhere` under /shaped/200/200000/.
+  if (path == '/shaped-away/list.m3u8') {
+    final own = await File('${media.path}/hls/high/list.m3u8').readAsString();
+    return say(
+      200,
+      list,
+      own.replaceAllMapped(
+        RegExp(r'^s\d+\.ts$', multiLine: true),
+        (m) => '$elsewhere/shaped/200/200000/hls/high/${m[0]}',
+      ),
+    );
+  }
+  if (path == '/shaped-redirect/list.m3u8') {
+    response.statusCode = 302;
+    response.headers.set(
+      'Location',
+      '$elsewhere/shaped/200/200000/hls/high/list.m3u8',
+    );
+    return response.close();
+  }
   // What follows /late, with pieces that come so late that a live list has moved on past its first ones.
   if (path.startsWith('/late/')) {
     path = path.substring('/late'.length);
@@ -607,9 +650,12 @@ Future<void> _answer(
   }
   // `s012.ts` is a part, `w3.ts` the whole piece of parts 12 to 15.
   if (path.startsWith('/parts/') && path.endsWith('.ts')) {
-    final name = path.substring('/parts/'.length, path.length - '.ts'.length);
-    final count = name.startsWith('w') ? _partsInPiece : 1;
-    final number = int.parse(name.substring(1));
+    final pieceName = path.substring(
+      '/parts/'.length,
+      path.length - '.ts'.length,
+    );
+    final count = pieceName.startsWith('w') ? _partsInPiece : 1;
+    final number = int.parse(pieceName.substring(1));
     await Future<void>.delayed(
       _heldFor +
           Duration(
@@ -617,10 +663,30 @@ Future<void> _answer(
           ),
     );
     response.headers.set('Content-Type', _types['ts']!);
+    final bytes = <int>[];
     for (var i = 0; i < count; i++) {
       final at = '${number * count + i}'.padLeft(3, '0');
-      response.add(await File('${media.path}/parts/s$at.ts').readAsBytes());
+      bytes.addAll(await File('${media.path}/parts/s$at.ts').readAsBytes());
     }
+    if (shapeBytesPerSec > 0) {
+      response.bufferOutput = false;
+      response.contentLength = bytes.length;
+      if (shapeLagMs > 0) {
+        await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
+      }
+      var offset = min(512, bytes.length);
+      response.add(bytes.sublist(0, offset));
+      await response.flush();
+      while (offset < bytes.length) {
+        final end = min(offset + 4096, bytes.length);
+        await _pace(name, end - offset, shapeBytesPerSec);
+        response.add(bytes.sublist(offset, end));
+        await response.flush();
+        offset = end;
+      }
+      return response.close();
+    }
+    response.add(bytes);
     return response.close();
   }
   // A live list of one piece, until it is asked to grow.
@@ -822,6 +888,27 @@ Future<void> _answer(
     response.headers.set('Content-Range', 'bytes $from-$to/$length');
   }
   response.contentLength = to - from + 1;
+  final isMediaPiece =
+      path.endsWith('.ts') ||
+      (path.endsWith('.m4s') && !path.contains('init-stream'));
+  if (shapeBytesPerSec > 0 && isMediaPiece) {
+    response.bufferOutput = false;
+    final data = (await file.readAsBytes()).sublist(from, to + 1);
+    if (shapeLagMs > 0) {
+      await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
+    }
+    var offset = min(512, data.length);
+    response.add(data.sublist(0, offset));
+    await response.flush();
+    while (offset < data.length) {
+      final end = min(offset + 4096, data.length);
+      await _pace(name, end - offset, shapeBytesPerSec);
+      response.add(data.sublist(offset, end));
+      await response.flush();
+      offset = end;
+    }
+    return response.close();
+  }
   if (inTwo) {
     final half = (from + to + 1) ~/ 2;
     await response.addStream(file.openRead(from, half));

@@ -92,6 +92,18 @@ abstract interface class EngineReports {
 
   /// The lines of the engine's own chosen subtitles now.
   void subtitles(List<String> lines);
+
+  /// A finished media piece fetched from [from]: [asked] when requested, [firstByte] when the first byte arrived,
+  /// [lastByte] when the last arrived, and [bytes] its size. [serverWaited] is true where the server may have held the
+  /// response rather than the link being slow.
+  void piece({
+    required Uri from,
+    required DateTime asked,
+    required DateTime firstByte,
+    required DateTime lastByte,
+    required int bytes,
+    bool serverWaited = false,
+  });
 }
 
 /// One engine: it opens one way at a time and reports. What to try, for how long and what next is the player's.

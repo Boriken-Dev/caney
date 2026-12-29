@@ -13,6 +13,8 @@ dependencies:
   # An app names caney and this package by the same git url and ref, and this path is then caney's in that checkout.
   caney:
     path: ../..
+  caney_core:
+    path: ../caney_core
   clock: ^1.1.1
   flutter:
     sdk: flutter
