@@ -7,3 +7,6 @@ bool get engineKeepsAddress => true;
 
 /// Never asked where [engineKeepsAddress] is true.
 PageAddress? pageAddress() => null;
+
+/// There is no page to go back in.
+void stepBack() {}

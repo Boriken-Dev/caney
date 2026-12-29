@@ -46,6 +46,9 @@ final class _History implements PageAddress {
     return () => _listeners.remove(popped);
   }
 
+  @override
+  void back() => go(-1);
+
   void go(int delta) {
     at += delta;
     for (final each in [..._listeners]) {

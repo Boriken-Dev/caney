@@ -54,7 +54,16 @@ abstract interface class PageAddress {
 
   /// Calls [popped] when another entry is shown (back, forward, an address typed); the answer stops it.
   VoidCallback listen(VoidCallback popped);
+
+  /// Goes one entry back, as the browser's button does: [listen]'s callback says when it has.
+  void back();
 }
+
+/// Takes the page one entry back in the history [information] writes to. Nothing off the web.
+void stepBack(PlatformRouteInformationProvider information) =>
+    information is _AddressProvider
+    ? information._address?.back()
+    : platform.stepBack();
 
 /// [route] as a URI; `/` for an address that is none (`//x:y`), which a person may type or a page link to.
 Uri _parse(String route) => Uri.tryParse(route) ?? Uri(path: '/');

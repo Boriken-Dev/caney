@@ -29,6 +29,7 @@ final class _Page implements PageAddress {
     return () => this.popped = null;
   }
 
+  @override
   void back() {
     entries.removeLast();
     popped!();

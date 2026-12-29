@@ -12,6 +12,9 @@ PageAddress? pageAddress() {
   return strategy == null ? null : _StrategyAddress(strategy);
 }
 
+/// Goes one entry back where Flutter's engine keeps the address.
+void stepBack() => ui_web.urlStrategy?.go(-1);
+
 final class _StrategyAddress implements PageAddress {
   _StrategyAddress(this._strategy);
 
@@ -35,4 +38,7 @@ final class _StrategyAddress implements PageAddress {
   @override
   VoidCallback listen(VoidCallback popped) =>
       _strategy.addPopStateListener((_) => popped());
+
+  @override
+  void back() => _strategy.go(-1);
 }
