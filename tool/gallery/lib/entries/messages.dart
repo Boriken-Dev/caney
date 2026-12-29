@@ -47,6 +47,13 @@ const messageEntries = [
     builder: copy,
     size: Size(560, 200),
   ),
+  GalleryEntry(
+    'address',
+    'Open an address',
+    widgets: {},
+    builder: address,
+    size: Size(560, 160),
+  ),
 ];
 
 //> dialog
@@ -220,5 +227,28 @@ Widget copy(BuildContext context) => const Column(
     CopyButton('flutter pub add caney', tooltip: 'Copy the command'),
     CopyButton('The report, whole.', label: 'Copy the report'),
   ],
+);
+//<
+
+//> address
+Widget address(BuildContext context) => Center(
+  child: Wrap(
+    spacing: 8,
+    children: [
+      for (final (label, link) in const [
+        ('Ask first', 'https://bücher.example/catalogue?page=2'),
+        ('A trusted host', 'https://docs.example.org/start'),
+        ('Refused', 'https://bank.example@elsewhere.test/sign-in'),
+      ])
+        OutlinedButton(
+          onPressed: () => openAddress(
+            context,
+            Uri.parse(link),
+            trusted: const {'docs.example.org'},
+          ),
+          child: Text(label),
+        ),
+    ],
+  ),
 );
 //<

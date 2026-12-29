@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
+- `openAddress` (`package:caney/shell.dart`): another's address shown whole, its host set off and in both forms where it is in
+  other letters, before it is opened; hosts the app names are not asked about; only `http` and `https` with no user name. With
+  its words in `ShellWords` (`openAddressAsk`, `open`, `cancel`, `addressNotOpened`, `addressNotWeb`, `addressNamesUser`,
+  `addressRefused`, `addressHostReads`).
 - `CopyButton`, `CopyableText` and `copyAndSay` (`package:caney/shell.dart`): copy and say so, in the window pressed in; where
   the system refuses, the text stays on screen, selected. With the words `ShellWords.copy` and `notCopied`.
 - Ages, spans, sizes and counts in words (`package:caney_core/measures.dart`, plain Dart; `package:caney/measures.dart`):

@@ -79,7 +79,7 @@ void main() {
       tester.getSemantics(button()),
       isSemantics(label: 'Copied', isLiveRegion: true),
     );
-    expect(find.byType(Dialog), findsNothing);
+    expect(find.byType(ShellDialog), findsNothing);
     await tester.pump(const Duration(seconds: 3));
     expect(find.byIcon(Icons.copy), findsOneWidget);
     semantics.dispose();
@@ -162,7 +162,7 @@ void main() {
     refuses = true;
     await tester.tap(button());
     await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
+    expect(find.byType(ShellDialog), findsNothing);
     expect(find.text('Not copied'), findsNothing);
     expect(_byHand(tester), ('ABCD-1234', 'ABCD-1234', true));
     final words = find.text(const ShellWords().copyRefused);

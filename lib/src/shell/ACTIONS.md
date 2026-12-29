@@ -1,7 +1,7 @@
 # What a person does with one press
 
 `package:caney/shell.dart` (also in `caney.dart`). Words are `ShellWords`' (`copy`, `copied`, `notCopied`, `copyRefused`,
-`closeDialog`).
+`closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`).
 
 ## Copy and say so
 
@@ -29,3 +29,24 @@ ShellMenuItem(label: 'Copy the address', onPressed: () => copyAndSay(context, ad
 - **Not for a secret.** A password, a key or a code goes by `copySecret` and `SecretText` ([SECRETS.md](../files/SECRETS.md)):
   marked private, cleared again, never shown by a refusal. What is copied here is in no notice and no log, and `done` names what
   was copied, never holds it.
+
+## Open an address, or show it first
+
+```dart
+Future<bool> openAddress(BuildContext context, Uri address, {Set<String> trusted = const {}});   // true: asked to open
+```
+
+```dart
+onTap: () => openAddress(context, link, trusted: {'docs.example.org'})   // of another's text: no other host unasked
+```
+
+- For an address that is **another's**: in a message, a document, what a server said. One of the app's own goes to `openLink`.
+- **The person sees it whole** first, from left to right, its host in bold, with Cancel (which has the keys) and Open. Escape and
+  Back cancel. Open opens in its own press, so a browser gives the tab.
+- **A host in other letters is not refused**: it is written and opened in ASCII (`xn--`, RFC 3492), with `Its host reads as
+  bücher.example` under it, hidden characters shown. So is one that was written in ASCII. Lower case and the dots of CJK are all
+  the mapping made: a browser that would map more refuses the address rather than go elsewhere.
+- **Not opened**, and shown with why and a button that copies it: a scheme but `http` and `https`, no host, a user name before
+  the host (trusted or not), and an address the system did not open. Nothing throws for what another wrote.
+- `trusted` are hosts the app names, in either form, case and a final dot aside: that host alone, no host under it, on any port.
+- It needs a `Navigator` above `context`.

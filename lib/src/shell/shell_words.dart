@@ -146,6 +146,18 @@ class ShellWords {
   String get copy => 'Copy';
   String get copied => 'Copied';
   String get notCopied => 'Not copied';
+
+  /// The question before an address is opened, the two answers, and why one is not opened.
+  String get openAddressAsk => 'Open this address?';
+  String get open => 'Open';
+  String get cancel => 'Cancel';
+  String get addressNotOpened => 'This address is not opened';
+  String get addressNotWeb => 'Only http and https addresses are opened.';
+  String get addressNamesUser =>
+      'It has a name before its host, which hides where it goes.';
+  String get addressRefused =>
+      'The system did not open it. Copy it and open it yourself.';
+  String addressHostReads(String host) => 'Its host reads as $host';
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 
