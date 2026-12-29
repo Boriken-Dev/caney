@@ -840,6 +840,100 @@ void main() {
       expect(_focused(tester, 'Channel 1'), isTrue);
     });
 
+    group('scrolls into sight the row that asks for the focus', () {
+      Widget row(int i, int asked) => SizedBox(
+        height: 48,
+        child: TextButton(
+          autofocus: i == asked,
+          onPressed: () {},
+          child: Text('Channel $i'),
+        ),
+      );
+      Future<void> opened(
+        WidgetTester tester,
+        int asked, {
+        required bool scrolls,
+        required WidgetBuilder builder,
+      }) async {
+        for (final size in [_window, const Size(400, 800)]) {
+          await _show(
+            tester,
+            _App(
+              lists: _channels(scrolls: scrolls, builder: builder),
+            ),
+            size: size,
+          );
+          await _open(tester);
+          // A row that is built and not seen is offstage to a finder.
+          final words = find.text('Channel $asked', skipOffstage: false);
+          expect(
+            Focus.of(tester.element(words)).hasPrimaryFocus,
+            isTrue,
+            reason: '$size',
+          );
+          final at = tester.getRect(
+            find.ancestor(
+              of: words,
+              matching: find.byType(TextButton, skipOffstage: false),
+            ),
+          );
+          expect(at.bottom, lessThanOrEqualTo(size.height), reason: '$size');
+          expect(at.top, greaterThanOrEqualTo(0), reason: '$size');
+          expect(_within('Channel $asked'), isTrue, reason: '$size');
+          _layers.close();
+          await _wait(tester);
+        }
+      }
+
+      testWidgets('in what the frame scrolls', (tester) async {
+        await opened(
+          tester,
+          50,
+          scrolls: true,
+          builder: (context) =>
+              Column(children: [for (var i = 0; i < 60; i++) row(i, 50)]),
+        );
+      });
+
+      testWidgets('in a lazy list where it is built', (tester) async {
+        await opened(
+          tester,
+          17,
+          scrolls: false,
+          builder: (context) => ListView.builder(
+            itemCount: 1000,
+            itemBuilder: (context, i) => row(i, 17),
+          ),
+        );
+      });
+
+      testWidgets('far down, where the app gives the offset', (tester) async {
+        final controllers = <ScrollController>[];
+        addTearDown(() {
+          for (final each in controllers) {
+            each.dispose();
+          }
+        });
+        await opened(
+          tester,
+          500,
+          scrolls: false,
+          builder: (context) => _Scrolled(
+            // Short of it: the row is built, and below what is seen.
+            offset: 500 * 48 - 900,
+            made: controllers.add,
+            builder: (context, scroll) => ListView.builder(
+              controller: scroll,
+              itemExtent: 48,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+              itemCount: 1000,
+              itemBuilder: (context, i) => row(i, 500),
+            ),
+          ),
+        );
+      });
+    });
+
     testWidgets('gives it back to the picture', (tester) async {
       var page = 0;
       await _show(
@@ -2693,6 +2787,35 @@ void main() {
     await _key(tester, LogicalKeyboardKey.select);
     expect((builds, layouts), before);
   });
+}
+
+/// Keeps a scroll of its own, which begins at [offset].
+class _Scrolled extends StatefulWidget {
+  const _Scrolled({
+    required this.offset,
+    required this.made,
+    required this.builder,
+  });
+
+  final double offset;
+  final ValueChanged<ScrollController> made;
+  final Widget Function(BuildContext context, ScrollController scroll) builder;
+
+  @override
+  State<_Scrolled> createState() => _ScrolledState();
+}
+
+class _ScrolledState extends State<_Scrolled> {
+  late final _scroll = ScrollController(initialScrollOffset: widget.offset);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.made(_scroll);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _scroll);
 }
 
 /// Sorts what is off before what is on.

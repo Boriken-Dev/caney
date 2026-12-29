@@ -11,6 +11,7 @@ import '../../look.dart';
 import '../../windows.dart' show WindowFullscreen;
 import '../appearance/in_force.dart' show LookInForce, LookSideOf;
 import '../web/picture_catch.dart';
+import 'arrow_scroll.dart' show reveal;
 import 'breakpoints.dart';
 import 'edges.dart' show fieldOf;
 import 'escape_leaves.dart';
@@ -481,9 +482,15 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
     _later(() {
       if (!mounted || _layers._open != id) return;
       if (!_lists.hasFocus) _lists.requestFocus();
-      // After what the list itself asks for by `autofocus`.
+      // After what the list itself asks for by `autofocus`, which takes the focus without scrolling to it.
       scheduleMicrotask(() {
-        if (mounted && list.walk && _lists.hasPrimaryFocus) _lists.nextFocus();
+        if (!mounted) return;
+        if (list.walk && _lists.hasPrimaryFocus) {
+          _lists.nextFocus();
+          return;
+        }
+        final row = FocusManager.instance.primaryFocus;
+        if (row != null && _lists.hasFocus && _asks(row)) reveal(row);
       });
     });
   }

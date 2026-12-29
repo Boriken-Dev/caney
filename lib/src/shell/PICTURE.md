@@ -78,7 +78,7 @@ look's), and under a list always.
 
 ## Lists
 
-`layers.open(id)` shows `lists[id]`. It has the focus (at its `autofocus`, else its first stop), which does not leave it; closed, the focus is where it was. A tap outside closes it, the rest is
+`layers.open(id)` shows `lists[id]`. It has the focus (at its `autofocus`, scrolled into sight, else its first stop), which does not leave it; closed, the focus is where it was. A tap outside closes it, the rest is
 out of a screen reader's reach, and it is built again whenever the frame is, so a list whose rows change is drawn anew. An `id` not in `lists` yet is kept until it is; one that leaves `lists` while
 open closes.
 
