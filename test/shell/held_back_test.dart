@@ -1,4 +1,5 @@
 import 'package:caney/shell.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,12 +12,13 @@ void main() {
     asked = 0;
   });
 
+  // In a browser a remote's OK presses no plain button, and a test has no pad to press there.
   const keys = [
     LogicalKeyboardKey.enter,
     LogicalKeyboardKey.numpadEnter,
     LogicalKeyboardKey.space,
-    LogicalKeyboardKey.select,
-    LogicalKeyboardKey.gameButtonA,
+    if (!kIsWeb) LogicalKeyboardKey.select,
+    if (!kIsWeb) LogicalKeyboardKey.gameButtonA,
   ];
 
   Widget app(Future<bool> Function(BuildContext context) ask) => MaterialApp(

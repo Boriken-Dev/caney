@@ -621,7 +621,8 @@ void main() {
     expect(copied, ['https://xn--bcher-kva.example/a?b=1']);
     expect(find.text('Open'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
-  });
+    // A browser's clipboard is its own, not the one stood in for here.
+  }, skip: kIsWeb);
 
   group('an address that is still a text', () {
     Widget text(String address, {bool mail = false}) => MaterialApp(
@@ -666,9 +667,12 @@ void main() {
         expect(find.text('This address is not opened'), findsOneWidget);
         expect(find.text('Open'), findsNothing, reason: seen);
         expect(_shown(tester).$1, seen);
-        await tester.tap(find.text('Copy the address'));
-        await tester.pump();
-        expect(copied, [seen]);
+        // A browser's clipboard is its own, not the one stood in for here.
+        if (!kIsWeb) {
+          await tester.tap(find.text('Copy the address'));
+          await tester.pump();
+          expect(copied, [seen]);
+        }
         await tester.tap(find.text('Close'));
         await tester.pumpAndSettle();
         await tester.pump(const Duration(seconds: 3));
