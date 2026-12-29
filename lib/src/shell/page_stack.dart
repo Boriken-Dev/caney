@@ -307,8 +307,12 @@ class PageStack<T> extends ChangeNotifier {
     return true;
   }
 
+  /// Every page leaves: each [StackPage.closed] completes and drops what it holds.
   @override
   void dispose() {
+    for (final entry in _pages) {
+      entry._close();
+    }
     for (final screen in _screens) {
       screen.dispose();
     }

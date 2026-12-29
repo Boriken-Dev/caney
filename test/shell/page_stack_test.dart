@@ -558,6 +558,25 @@ void main() {
     expect(history.routes, ['>/']);
   });
 
+  testWidgets('dispose closes every page and drops what they hold', (
+    tester,
+  ) async {
+    await start(tester);
+    var closed = 0;
+    unawaited(stack.push('/item/1', held: 'one').then((_) => closed++));
+    await tester.pumpAndSettle();
+    final [foot, top] = stack.pages;
+    unawaited(foot.closed.then((_) => closed++));
+    await tester.pumpWidget(const SizedBox());
+    disposed.add(stack);
+    stack.dispose();
+    await tester.pumpAndSettle();
+    expect(closed, 2);
+    expect(top.held, isNull);
+    top.held = 'late';
+    expect(top.held, isNull);
+  });
+
   testWidgets(
     'the system is told there is something to go back to, with no '
     'Navigator under the home',
