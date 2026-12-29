@@ -45,6 +45,9 @@ final class _Desktop implements PlaceSystem {
   bool get showsPlain => false;
 
   @override
+  bool get restoresSlowly => false;
+
+  @override
   bool shown(int view) => true;
 }
 

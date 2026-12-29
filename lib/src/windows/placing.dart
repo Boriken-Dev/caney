@@ -1,5 +1,7 @@
 // Where a window asked into a place goes, in a system's own units.
-import 'dart:ui' show Offset, PlatformDispatcher, Size;
+import 'dart:ui' show Offset, Size;
+
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 import 'app_life.dart';
 import 'app_windows.dart';
@@ -31,17 +33,21 @@ Spot? spotOf(PlaceSystem system, WindowPlace place, {WorkArea? from}) {
   return (corner: home.area.topLeft + place.at * home.scale, home: home);
 }
 
-/// The work area the window of [view] is on; null while the system tells no frame of it.
+/// The work area the window of [view] is on; null while the system tells no frame of it, or one that is on none, as Windows does
+/// of a minimised window.
 WorkArea? areaOfView(PlaceSystem system, int view) {
   final areas = system.areas;
   final frame = system.frameOf(view);
-  return frame == null || areas.isEmpty ? null : homeOf(frame.area, areas);
+  return frame == null || !areas.any((it) => it.area.overlaps(frame.area))
+      ? null
+      : homeOf(frame.area, areas);
 }
 
 /// The work area of the app's window in use: the one with the keyboard, else the main one.
 WorkArea? openerArea(PlaceSystem system) {
   final views = [
-    for (final view in PlatformDispatcher.instance.views) view.viewId,
+    for (final view in WidgetsBinding.instance.platformDispatcher.views)
+      view.viewId,
   ];
   final view =
       views.where(system.isActive).firstOrNull ??

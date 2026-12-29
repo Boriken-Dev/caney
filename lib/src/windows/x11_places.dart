@@ -110,6 +110,9 @@ final class X11Places implements PlaceSystem {
     return widget == 0 ? nullptr : _toplevel(Pointer.fromAddress(widget));
   }
 
+  @override
+  bool get restoresSlowly => false;
+
   // GTK keeps what it was told for the time the window is shown.
   @override
   bool get showsPlain => false;

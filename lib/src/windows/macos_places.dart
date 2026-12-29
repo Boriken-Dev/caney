@@ -122,6 +122,10 @@ final class MacPlaces implements PlaceSystem {
   @override
   bool get showsPlain => false;
 
+  // AppKit zooms back with an animation, which puts the window where it was going until it is done.
+  @override
+  bool get restoresSlowly => true;
+
   _Id? _window(int view) {
     final address = macWindowOfView(view);
     return address == 0 ? null : Pointer.fromAddress(address);

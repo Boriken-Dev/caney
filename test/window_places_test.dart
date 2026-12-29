@@ -98,6 +98,9 @@ final class _Desktop implements PlaceSystem {
   }
 
   @override
+  bool get restoresSlowly => false;
+
+  @override
   bool shown(int view) => windows[view]!.shown;
 
   @override

@@ -37,9 +37,16 @@ final class _Desktop implements PlaceSystem {
   Rect frameAt(int view) =>
       frames[view] ??= const Rect.fromLTWH(7, 7, 400, 300 + _bar);
 
+  /// Whether the windows are on the screen.
+  bool onScreen = true;
+
+  /// Whether it tells no frame of a window that is not on the screen, as X11.
+  bool toldOnceShown = false;
+
   @override
-  WorkArea? frameOf(int view) =>
-      (area: frameAt(view), scale: scales[view] ?? 1);
+  WorkArea? frameOf(int view) => toldOnceShown && !onScreen
+      ? null
+      : (area: frameAt(view), scale: scales[view] ?? 1);
 
   @override
   void place(int view, Rect frame) {
@@ -66,11 +73,16 @@ final class _Desktop implements PlaceSystem {
     _ => null,
   };
 
+  /// Whether showing a window undoes a maximise, as on Windows.
   @override
-  bool get showsPlain => false;
+  bool showsPlain = false;
+
+  /// Whether a maximised window goes on changing after it was told not to be, as on macOS.
+  @override
+  bool restoresSlowly = false;
 
   @override
-  bool shown(int view) => true;
+  bool shown(int view) => onScreen;
 }
 
 final class _Screen implements Display {
@@ -167,6 +179,49 @@ void main() {
       await open(tester, const WindowPlace(Offset(40, 50)));
       // Twice the scale: the offset and the size are the same logical pixels.
       expect(desktop.moved, const Rect.fromLTWH(2000, 140, 800, 660));
+    });
+
+    testWidgets('opens on the display of the window with the keyboard, when '
+        'that is not the main one', (tester) async {
+      await open(tester);
+      final first = View.of(inside!).viewId;
+      desktop
+        ..frames[0] = const Rect.fromLTWH(100, 100, 800, 600)
+        ..frames[first] = const Rect.fromLTWH(2000, 100, 800, 600)
+        ..scales[first] = 2
+        ..active = first;
+      windows.open(request(kind: 'other', place: const WindowPlace(Offset.zero)));
+      await tester.pump();
+      expect(View.of(inside!).viewId, isNot(first));
+      expect(
+        desktop.frames[View.of(inside!).viewId]!.topLeft,
+        const Offset(1920, 40),
+      );
+    });
+
+    testWidgets('opens on the main display while the window in use is '
+        'nowhere, as a minimised one is', (tester) async {
+      desktop
+        ..areas = [_right, _left]
+        ..frames[0] = const Rect.fromLTWH(-32000, -32000, 160, 28);
+      await open(tester, const WindowPlace(Offset.zero));
+      expect(desktop.moved.topLeft, const Offset(1920, 40));
+    });
+
+    testWidgets('maximised on a system that restores it over time moves once '
+        'it has', (tester) async {
+      final window = await open(tester);
+      final view = View.of(inside!).viewId;
+      desktop.restoresSlowly = true;
+      changeAsPerson(inside!, maximized: true);
+      expect(window.setPlace(const WindowPlace(Offset(100, 100))), isTrue);
+      // The system goes on restoring it, and has the last word until it is done.
+      for (var i = 1; i <= 5; i++) {
+        desktop.frames[view] = Rect.fromLTWH(10.0 * i, 10, 500, 400);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(seconds: 2));
+      expect(desktop.frames[view]!.topLeft, const Offset(100, 100));
     });
 
     testWidgets('opens on the display of the first window with none in use', (

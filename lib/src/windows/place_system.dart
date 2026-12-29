@@ -24,6 +24,10 @@ abstract interface class PlaceSystem {
   /// Whether showing a window undoes that it was maximised before.
   bool get showsPlain;
 
+  /// Whether a maximised window goes on changing after it was told to be maximised no more, so that a place it is then put
+  /// in would be undone.
+  bool get restoresSlowly;
+
   /// Whether the window is on the screen.
   bool shown(int view);
 }
