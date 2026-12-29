@@ -33,6 +33,9 @@ var _heldTimes = 0.0;
 /// Whether that list names the part to come after its last.
 var _hinted = true;
 
+/// Until when the live manifest's server drops every connection.
+DateTime? _goneUntil;
+
 const _partMilliseconds = 500;
 const _partsInPiece = 4;
 const _segmentSeconds = 2;
@@ -539,6 +542,19 @@ Future<void> _answer(
     'ticket': request.headers.value('x-ticket'),
   });
 
+  if (path == '/link/gone') {
+    _goneUntil = DateTime.now().add(
+      Duration(seconds: int.parse(request.uri.queryParameters['seconds']!)),
+    );
+    response.write('gone');
+    return response.close();
+  }
+  if (path.startsWith('/dlive/') &&
+      (_goneUntil?.isAfter(DateTime.now()) ?? false)) {
+    final socket = await response.detachSocket(writeHeaders: false);
+    return socket.destroy();
+  }
+
   Future<void> say(int status, String type, String body) {
     response.statusCode = status;
     response.headers.set('Content-Type', type);
@@ -576,6 +592,7 @@ Future<void> _answer(
     _heldFor = Duration.zero;
     _heldTimes = 0;
     _hinted = true;
+    _goneUntil = null;
     return say(200, 'text/plain', 'reset');
   }
   if (path == '/parts/held') {

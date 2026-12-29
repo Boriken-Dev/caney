@@ -1455,6 +1455,90 @@ void main() {
     );
   }
 
+  test('dash.js is told a second further each time a live item stands, up to four times', () async {
+    final library = await loadScript(
+      PlayerScript.dash,
+      address: engine.scriptAddress,
+    );
+    final real = library['MediaPlayer']! as JSFunction;
+    addTearDown(() => library['MediaPlayer'] = real);
+    late JSObject dash;
+    final kept = (() {
+      final factory = real.callAsFunction()! as JSObject;
+      final create = factory['create']! as JSFunction;
+      factory['create'] =
+          (() => dash = create.callAsFunction(factory)! as JSObject).toJS;
+      return factory;
+    }).toJS;
+    kept['events'] = (real as JSObject)['events'];
+    library['MediaPlayer'] = kept;
+    double behind() {
+      var at = dash.callMethod<JSObject>('getSettings'.toJS);
+      at = at['streaming']! as JSObject;
+      at = at['delay']! as JSObject;
+      return (at['liveDelay']! as JSNumber).toDartDouble;
+    }
+
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    await opens(
+      way(
+        '/dlive/manifest.mpd',
+        packaging: Packaging.dash,
+        liveEdge: const LiveEdge(behind: Duration(seconds: 2)),
+      ),
+    );
+    await until(() => video().currentTime > 0 && !video().seeking);
+    expect(behind(), 2);
+    void say(String type) => video().dispatchEvent(web.Event(type));
+    final said = <double>[];
+    // With no await between, nothing the element says of itself comes in.
+    for (var i = 0; i < 8; i++) {
+      say('playing');
+      say('waiting');
+      // One stand, however often the element says so.
+      say('waiting');
+      said.add(behind());
+    }
+    expect(said, [3, 4, 5, 6, 7, 8, 8, 8]);
+  }, skip: skip);
+
+  for (final (name, what) in [
+    ('manifest', 'a live manifest'),
+    ('low', 'a live manifest in parts'),
+  ]) {
+    test(
+      '$what with a liveEdge outlasts a link gone for some seconds, and without one gives up',
+      () async {
+        for (final edge in [const LiveEdge(), null]) {
+          await web.window.fetch('$media/live/reset'.toJS).toDart;
+          await opens(
+            way('/dlive/$name.mpd', packaging: Packaging.dash, liveEdge: edge),
+          );
+          await until(() => video().currentTime > 0);
+          await pass(1000);
+          await web.window.fetch('$media/link/gone?seconds=5'.toJS).toDart;
+          if (edge == null) {
+            await until(
+              () => player.state.value.phase == PlayerPhase.failed,
+              what: 'given up: ${player.state.value.phase}',
+            );
+          } else {
+            await pass(8000);
+            final at = player.position.value;
+            await until(
+              () => player.position.value > at + const Duration(seconds: 2),
+              what: 'playing on after the link came back: ${failures()}',
+            );
+            expect(player.state.value.failures, isEmpty);
+          }
+          await player.close();
+        }
+      },
+      skip: skip,
+      timeout: long,
+    );
+  }
+
   test('a manifest in parts is fetched with no fetch that would leave the cookies behind', () async {
     final asked = <String>{};
     final was = globalContext['fetch']! as JSFunction;
