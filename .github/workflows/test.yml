@@ -44,6 +44,12 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --fatal-infos
       - run: flutter test
+      - name: Analyze and test the package for coqui-access hosts
+        working-directory: packages/caney_access
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
       - name: Analyze and test the player's package
         working-directory: packages/caney_player
         run: |

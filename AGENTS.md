@@ -56,6 +56,7 @@ for a program without Flutter.
 | `markdown.dart`, not in `caney.dart` | `MarkdownView`, `SliverMarkdown`, `MarkdownStyle`, `MarkdownWords`, `plainMarkdown`: a Markdown text from anywhere, one that grows too | `lib/src/markdown/AGENTS.md` |
 | `code.dart`, not in `caney.dart` | `codeColours`, `lexLine`, `codeLanguages`: code in colours | `lib/src/markdown/AGENTS.md`, "`code.dart`" |
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
+| `package:caney_access/`, a package of its own | `AccessSignIn`: the sign-in flow's backend over a host built on coqui-access, with the app's requests | `packages/caney_access/AGENTS.md` |
 | `package:caney_player/`, a package of its own | `AppPlayer`: one video and sound player over the ways to get an item, its picture in any window; on the web only so far | `packages/caney_player/AGENTS.md` |
 | `testing.dart` | for an app's own tests: `TestDesktopFiles`, `TestTray`, `TestOneApp`, `TestKeepAwake`, `TestNowPlaying`, `TestWindowOpening` (`lib/src/windows/AGENTS.md`), `addressRouteInformationProvider`, `checkContrast`, `pageWithLookGrounds` (`lib/src/appearance/AGENTS.md`), `walkWithArrows` (`lib/src/shell/ARROWS.md`) | with the part each is for |
 

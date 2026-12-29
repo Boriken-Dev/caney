@@ -23,7 +23,8 @@ do that, `open` returns null and the caller shows the content inline.
   background picture (or an SVG drawn in the theme's colours) under a panel that keeps 4.5:1 text contrast; a wordmark slot, a button that
   follows what is typed, a show-password toggle, inline refusal notices announced to screen readers, a start-again action and a picture credit.
 - **The app's half of a sign-in**: `SignInFlow` turns what a server offers into the screen: loading, "cannot reach the server" with a retry, a later step
-  (also when the page is loaded in the middle of one), refusals in words, a waiting sign-in that ends, a factor to set up. The product writes a `SignInBackend`.
+  (also when the page is loaded in the middle of one), refusals in words, a waiting sign-in that ends, a factor to set up. The product writes a `SignInBackend`;
+  for a host built on [coqui-access](https://github.com/Boriken-Dev/coqui-access), `packages/caney_access` is that backend.
 - **A page that paints at once** — a loading splash (the app's mark, light and dark, reduced motion, a live region) that goes at the first
   frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
   content security policy such a page needs. See `tool/web/AGENTS.md`.
