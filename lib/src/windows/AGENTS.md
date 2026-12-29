@@ -194,7 +194,7 @@ In a browser a place is measured in the available part of the screen of the wind
 person has granted the site window management; a browser may also offset or ignore it, and a phone's has no pop-ups to place. None of
 that is an error: the window opens, and `setPlace` has answered true.
 
-- On Windows Flutter tells an app of a size and of the focus, not of a move: a move alone is kept with the next of those, or as the window closes. An app that is killed loses it.
+- On Windows Flutter tells an app of a size and of the focus, not of a move: a move by the person alone is kept with the next of those, or as the window closes, and an app that is killed loses it. One by `setPlace` is kept.
 - What was run and what was not: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEASURED.md`, "Size and place".
 
 ### The windows of last time
@@ -222,7 +222,7 @@ places.openAgain(windows, (last) => switch (last.kind) {
 - A browser opens a window only for a click, and as a rule one window a click: show `lastOpen` with a button and call `openAgain` from it.
   What it returns was refused (`lastRefusal` `blocked`), stays in `lastOpen`, and opens at the next click. A browser is not told a window's
   place. A pop-up closed just as the person leaves the page, or within half a second before, may be offered again.
-- Windows tells no app that a window was moved: after a kill, a window is where it was at its last change of size or focus.
+- Windows tells no app that a window was moved: one the person moved and nothing else is, after a kill, where it was at its last change of size or focus.
 
 ### The page's address
 

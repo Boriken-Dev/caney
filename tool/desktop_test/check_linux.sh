@@ -7,7 +7,7 @@
 # app's windows take typed text in two terminals, go full screen and back, asked by the app and by sway, hold sway's own keys and
 # the pointer, and are tiled and resized by sway. The person's displays, clipboard and session bus are never touched.
 #
-#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|input|terminal|tiled|clipboard|hang|notices|person|restart]
+#   sh tool/desktop_test/check_linux.sh [--runs N] [--bundle DIR] [--work DIR] [--flutter DIR] [--only drops|pastes|scale|fullscreen|places|place|input|terminal|tiled|clipboard|hang|notices|person|restart]
 #       [--apps "wayland x11"] [--debug-bundle DIR] [--wm COMMAND]
 #
 # `--wm openbox` checks where windows open again under that X11 window manager too, which is not needed otherwise.
@@ -178,6 +178,7 @@ for_window [title="^caney-source-x11\$"] floating enable, resize set 240 200, mo
 for_window [title="^caney-cover\$"] floating enable, resize set 400 300, move position 100 100
 for_window [title="^caney full screen check( 2)?\$"] floating enable
 for_window [title="^caney places (main|side)\$"] floating enable
+for_window [title="^(place [abc]|run|log|gone)\$"] floating enable
 EOF
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$log/sway.log" 2>&1 &
 pids+=($!)
@@ -1426,6 +1427,72 @@ places() {
   check "$t ... and their places are kept for when it is back" cmp -s "$appdir/places.json" "$appdir/places.kept"
 }
 
+# place BACKEND [WM]: windows opened where the app says and moved, then left open and opened again by the next start
+# (`place_check.dart`, which checks itself). `x11` is the X server of its own that `places` uses. A start that waits is ended as a
+# person ends it, by closing its main window.
+place_run() { # place_run BACKEND STEP
+  local env=(CANEY_DESKTOP_PLACE="$appdir" CANEY_DESKTOP_PLACE_STEP="$2" GDK_BACKEND="$1" LIBGL_ALWAYS_SOFTWARE=1)
+  [ "$3" = dart ] && env+=(CANEY_DESKTOP_MAIN=dart)
+  [ -z "$4" ] && env+=(CANEY_DESKTOP_PLACE_STATES=none)
+  [ "$1" = x11 ] && env+=(DISPLAY=:77 FLUTTER_LINUX_RENDERER=software)
+  rm -f "$appdir/place.txt"
+  env "${env[@]}" "$bundle/caney_desktop_test" >>"$appdir/app.log" 2>&1 &
+  app=$!
+  pids+=("$app")
+  until_ok 60 grep -qx done "$appdir/place.txt"
+  if [ "$2" = wait ]; then
+    if [ "$1" = x11 ]; then
+      DISPLAY=:77 "$bin/caney-xplace" caney_desktop_test close
+    else
+      swaymsg '[title="^caney_desktop_test$"] kill' >/dev/null
+    fi
+  fi
+  until_ok 15 bash -c "! kill -0 $app" || { kill -9 "$app" 2>/dev/null; echo "FAIL: it did not end" >>"$appdir/place.txt"; }
+  wait "$app" 2>/dev/null
+  app_status=$?
+  app=
+  echo "exit $app_status" >>"$appdir/place.txt"
+  cat "$appdir/place.txt" >>"$appdir/place.all"
+}
+
+place() {
+  local t="$1 app, place${2:+ under $(basename "$2")}:" main step line wm_pid=
+  backend=$1
+  appdir=$work/app-$1-place${2:+-wm}
+  mkdir -p "$appdir"
+  if [ "$1" = x11 ]; then
+    if [ ! -S /tmp/.X11-unix/X77 ]; then
+      Xwayland :77 -geometry 1600x1000 -noreset >"$log/xwayland-77.log" 2>&1 &
+      pids+=($!)
+      until_ok 10 test -S /tmp/.X11-unix/X77
+    fi
+    if [ -n "${2:-}" ]; then
+      DISPLAY=:77 "$2" >"$log/wm-place.log" 2>&1 &
+      wm_pid=$!
+      pids+=("$wm_pid")
+      sleep 1.5
+      kill -0 "$wm_pid" 2>/dev/null || { fail "$t the window manager runs"; return; }
+    fi
+  fi
+  for main in runner dart; do
+  for step in "" quit again wait again kill again; do
+    case $step in quit | wait | kill) rm -f "$appdir/last.json" ;; esac
+    place_run "$1" "$step" "$main" "${2:-}"
+    while IFS= read -r line; do
+      case $line in
+        "ok: "*) pass "$t $main main, ${step:-places}: ${line#ok: }" ;;
+        "FAIL: "*) fail "$t $main main, ${step:-places}: ${line#FAIL: }" ;;
+        done | exit\ *) ;;
+        *) say "$t $main main, ${step:-places}: $line" ;;
+      esac
+    done <"$appdir/place.txt"
+    grep -qx done "$appdir/place.txt" || fail "$t $main main, ${step:-places}: the app says it is done"
+    check "$t $main main, ${step:-places}: the app ends" eval '[ "$app_status" = '"$([ "$step" = kill ] && echo 137 || echo 0)"' ]'
+  done
+  done
+  [ -n "$wm_pid" ] && kill "$wm_pid" 2>/dev/null
+}
+
 # attach: `flutter attach` to the debug app just started, its input on attach_fd.
 attach() {
   local uri
@@ -2070,8 +2137,10 @@ done
 for backend in $apps; do
   case_set fullscreen && fullscreens "$backend"
   case_set places && places "$backend"
+  case_set place && place "$backend"
 done
 [ -n "$wm" ] && case_set places && places x11 "$wm"
+[ -n "$wm" ] && case_set place && place x11 "$wm"
 
 for backend in $apps; do
   case_set input && inputs "$backend"

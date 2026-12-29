@@ -20,6 +20,8 @@
 // With CANEY_DESKTOP_ANYWHERE set to a folder, it has a key that works in every program and a quick window (`anywhere_check.dart`; `anywhere.ps1`,
 // `tray_linux.py`).
 // With CANEY_DESKTOP_PLACES set to a folder, its windows open again where they were (`places_check.dart`).
+// With CANEY_DESKTOP_PLACE set to a folder, its windows open in places asked for and are moved (`place_check.dart`; `place.ps1`,
+// `check_linux.sh --only place`, `check_macos.sh --only place`).
 // With CANEY_DESKTOP_OPENING set to a folder, it opens and resizes windows while frames are drawn (`opening_check.dart`, Windows;
 // `opening.ps1`).
 // With CANEY_DESKTOP_CLIPBOARD set to a folder, it reads, writes and watches the clipboard as commands there say
@@ -53,6 +55,7 @@ import 'life_check.dart';
 import 'notify_check.dart';
 import 'opening_check.dart';
 import 'person_check.dart';
+import 'place_check.dart';
 import 'places_check.dart';
 import 'terminal_check.dart';
 import 'tray_check.dart';
@@ -138,6 +141,13 @@ void main(List<String> args) {
   }
   final opening = Platform.environment['CANEY_DESKTOP_OPENING'];
   if (opening != null) return runOpeningCheck(opening, _mainWindow);
+  final place = Platform.environment['CANEY_DESKTOP_PLACE'];
+  if (place != null) {
+    return runPlaceCheck(
+      place,
+      Platform.isMacOS ? _macMainWindow : _mainWindow,
+    );
+  }
   final places = Platform.environment['CANEY_DESKTOP_PLACES'];
   if (places != null) return runPlacesCheck(places);
   final clipboard = Platform.environment['CANEY_DESKTOP_CLIPBOARD'];

@@ -464,6 +464,18 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **The icon** on Windows Server 2025 (x86-64, a virtual machine), with an icon 101 whose every size had a colour of its own: a main window made in Dart and the stock runner's show the app's own, alike. At 100 % the title bar has the 16 px
   picture as it is, the taskbar and Alt+Tab the 32 px one made smaller (to 24 and 16); at 150 % the title bar has the 24 px one as it is, the taskbar and Alt+Tab the 48 px one made smaller (to 36 and 24).
   When the scale changes to 125 % under an open window its title bar has the 16 px one made larger (to 20), until the app starts again.
+- **A window asked for in a place, and those of last time**, `check_macos.sh --only place`: written and not run on a Mac. Neither is the keeping of places on macOS, which `--only places` now checks too.
+- **Windows 11** (Arm64, one display of 3270 by 2180 at 200 %, Flutter 3.52 e54f9a8d5d, release build), `place.ps1` on a desktop never shown, one run, with the runner's main window and with one made in
+  Dart, no point failed. A window opens at the place asked for to the pixel, and is there, not yet shown, as its contents are first built. `setPlace` moves it, restores a maximised one first, answers false for a
+  minimised, full screen or closed one, and brings a place out of reach into the work area; asked in a frame it answers true with the window still where it was, and moves it after. **A move alone draws no frame
+  inside the call; a move with another size draws one.** Then seven starts: two windows left open by `quitApp`, by a `WM_CLOSE` to the main window and by ending the process at once each open again at the next
+  start, where and in the state they were, and a closed one does not. Not measured: two displays, or two scales; a move onto another scale is by the engine's source alone (`WM_DPICHANGED`, then a new size).
+- **Linux** (Debian 13, sway 1.10 headless with Xwayland, openbox 3.6, one display of 1600x1000 at 1.0, the software renderer), `check_linux.sh --only place`, one run, on Wayland and on X11, the X11 app
+  alone and under openbox, with the runner's main window and with one made in Dart, no point failed. **X11** opens and moves a window to the pixel; asked in a frame, `setPlace` answers true with the
+  window still where it was, and moves it after; no frame is drawn inside a move, alone or with another size; under openbox a maximised window is restored and moved, and a minimised or full screen one
+  answers false. **Wayland** opens the window and `setPlace` answers false. The windows of last time open again after `quitApp`, after a close of the main window by the window manager and after a kill:
+  their places on X11, and under openbox the maximised one maximised. `--only places` passed in the same run. On X11 with `GDK_SCALE=2` under openbox, one start of the app alone: every point held in
+  GTK's logical pixels.
 - Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays.
 
 ## Full screen on macOS

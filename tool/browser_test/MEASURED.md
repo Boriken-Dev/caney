@@ -26,7 +26,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - `places.mjs` (the test app with `?places`; 5 cases, twice), headless on Windows 11 (Arm64): in Firefox 162 a pop-up sized with `resizeTo` is kept, opens again in that size twice and after a
   reload, another kind opens in the size asked for, and one nobody sized keeps nothing. Chrome 159 and Edge 159 give every headless window a size of their own: the size the browser gave
   the window over the DevTools protocol is kept, and what the page then asks `window.open` for is that size.
-- Not measured: a Chrome or Edge window on a screen opening in that size, Safari, a pop-up the person maximised (a page is not told: it is kept as a large one).
+- `placed.mjs` (the test app with `?placed`; 7 cases: a pop-up at the place asked for, moved, a place out of reach, and the windows of last time offered after a reload and opened by one click and
+  the next). On Debian 13, on an X server of its own (1600x1000) under openbox: 7 of 7 in Chromium 156, each pop-up at the place asked, to the pixel. That browser, driven, gives a pop-up a size of
+  its own whatever is asked (`places.mjs` passed there on what was asked, 5 of 5), so no size on a screen was measured. Firefox 162 headless on Windows 11 (Arm64): 7 of 7. Chrome 159 and Edge 159
+  headless there put every window at 0,0: the four cases of reopening pass, the three of places cannot be judged.
+- Not measured: a Chrome or Edge window on a screen opening in the size kept, a browser a person drives, Safari, a second display, a pop-up the person maximised (a page is not told: it is kept as a
+  large one).
 
 ## Links
 

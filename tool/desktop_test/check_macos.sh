@@ -5,7 +5,7 @@
 #
 #   (in tool/desktop_test/app, with windowing on)  FLUTTER_WINDOWING=true flutter build macos
 #   sh tool/desktop_test/check_macos.sh --shown [--runs 5] [--app path/to/caney_desktop_test.app] [--no-native]
-#       [--centre | --ask | --only fullscreen | --only places | --only clipboard | --only lock [--no-motion | --rehearse]]
+#       [--centre | --ask | --only fullscreen | --only places | --only place | --only clipboard | --only lock [--no-motion | --rehearse]]
 #
 # `--only fullscreen` checks full screen alone (app/lib/fullscreen_check.dart): each of the app's two windows goes in and out by the
 # app's call, by the View menu's item and by the window's green button. The screen is covered while it runs: some 24
@@ -13,6 +13,9 @@
 #
 # `--only places` checks that windows open again in the size they were left in, and zoomed when they were (app/lib/places_check.dart):
 # nine starts of the app, which sizes, zooms and closes its own windows through its runner, so nothing asks for a permission.
+#
+# `--only place` checks windows opened where the app says and moved, then left open and opened again by the next start
+# (app/lib/place_check.dart, which checks itself): seven starts of the app for each run.
 #
 # `--only clipboard` checks the clipboard of every kind (app/lib/clipboard_check.dart) between the app and macos_native/board.swift as the
 # other program, on a pasteboard of this check's own name: the app does not start without one, and the plug-in takes no name for no pasteboard.
@@ -62,8 +65,8 @@ while [ $# -gt 0 ]; do
     --only)
       only=$2
       case "$only" in
-        fullscreen | places | clipboard | lock) ;;
-        *) echo "--only takes fullscreen, places, clipboard or lock, not $only"; exit 2 ;;
+        fullscreen | places | place | clipboard | lock) ;;
+        *) echo "--only takes fullscreen, places, place, clipboard or lock, not $only"; exit 2 ;;
       esac
       native=0
       shift 2
@@ -183,6 +186,51 @@ places_is() { # places_is WHAT FOUND WANTED
   fi
 }
 
+# The store without the places in it: where a window is put is the system's choice.
+placeless() { sed -E 's/,"at":\[[^]]*\]//g' "$1" 2> /dev/null; }
+
+if [ "$only" = place ]; then
+  failed=0
+  run=1
+  while [ "$run" -le "$runs" ]; do
+    folder="$work/place-$run"
+    mkdir -p "$folder"
+    for step in places quit again window again kill again; do
+      case $step in
+        places) asked= ;;
+        *) asked=$step ;;
+      esac
+      case $step in quit | window | kill) rm -f "$folder/last.json" ;; esac
+      echo "--- run $run, $step"
+      rm -f "$folder/place.txt"
+      /usr/bin/env CANEY_DESKTOP_PLACE="$folder" CANEY_DESKTOP_PLACE_STEP="$asked" \
+        ${insert:+DYLD_INSERT_LIBRARIES="$insert"} "$binary" >> "$folder/app.log" 2>&1 &
+      pid=$!
+      waited=0
+      while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 180 ]; do
+        sleep 1
+        waited=$((waited + 1))
+      done
+      if kill -0 "$pid" 2> /dev/null; then kill "$pid"; echo "FAIL: the app did not end in 180 s"; failed=1; fi
+      wait "$pid"
+      code=$?
+      sed 's/^/  /' "$folder/place.txt" 2> /dev/null
+      echo "  exit code $code"
+      # The start that kills itself ends by signal 9.
+      wanted=0
+      [ "$step" = kill ] && wanted=137
+      if grep -q '^FAIL' "$folder/place.txt" 2> /dev/null || ! grep -qx done "$folder/place.txt" 2> /dev/null || [ "$code" != "$wanted" ]; then
+        failed=1
+        tail -20 "$folder/app.log" | sed 's/^/  log: /'
+      fi
+    done
+    run=$((run + 1))
+  done
+  [ "$failed" = 0 ] && echo "DONE $runs run(s), place PASSED" || echo "DONE $runs run(s), place FAILED"
+  [ "$failed" = 0 ]
+  exit
+fi
+
 if [ "$only" = places ]; then
   places_passed=0
   places_failed=0
@@ -199,8 +247,9 @@ if [ "$only" = places ]; then
     places_start size
     places_is "a start after that still opens in the sizes asked for" "$before" "$asked"
     places_is "both windows are sized" "$after" "$sized"
-    places_is "the sizes are in the store, and no place" "$(cat "$folder/places.json" 2> /dev/null)" \
+    places_is "the sizes are in the store" "$(placeless "$folder/places.json")" \
       '{"main":{"size":[900.0,640.0]},"windows":{"side":{"size":[510.0,390.0]}}}'
+    places_is "a place is kept for each" "$(grep -o '"at":' "$folder/places.json" 2> /dev/null | grep -c .)" 2
     cp "$folder/places.json" "$folder/places.kept" 2> /dev/null
     for start in 1 2 3; do
       places_start leave
@@ -211,7 +260,7 @@ if [ "$only" = places ]; then
     zoomed=$after
     echo "  NOTE zoomed, the windows are $zoomed"
     places_is "the main window is zoomed" "$(echo "$zoomed" | cut -d' ' -f3)" true
-    places_is "that it is zoomed is kept, with the size it goes back to" "$(cat "$folder/places.json" 2> /dev/null)" \
+    places_is "that it is zoomed is kept, with the size it goes back to" "$(placeless "$folder/places.json")" \
       '{"main":{"size":[900.0,640.0],"maximized":true},"windows":{"side":{"size":[510.0,390.0]}}}'
     places_start leave
     places_is "it opens zoomed" "$before" "$zoomed"

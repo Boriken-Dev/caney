@@ -7,7 +7,7 @@
 // `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`), and with `window.caneyAddressMode` set
 // `address_page.dart` (a router over the page's address, driven by `address.mjs`), and with `?link` `link_page.dart` (a link to
 // another tab over a page channel, driven by `instance_link.mjs`), and with `?fullscreen` `fullscreen_page.dart` (driven by
-// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?clipboard` `clipboard_page.dart` (`clipboard.mjs`), with `?places` `places_page.dart` (`places.mjs`), with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`), with `?tree` `tree_page.dart`
+// `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?clipboard` `clipboard_page.dart` (`clipboard.mjs`), with `?places` `places_page.dart` (`places.mjs`), with `?placed` `placed_page.dart` (`placed.mjs`), with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`), with `?tree` `tree_page.dart`
 // (`item_tree.mjs`), with `?shortcuts` `shortcuts_page.dart` (`shortcuts.mjs`), with `?copy` `copy_page.dart` (`copy.mjs`), with `?secret` `secret_page.dart` (`secret.mjs`), with `?person` `person_page.dart` (`person_here.mjs`), and with `?terminal` `terminal_page.dart` (`terminal.mjs`), a library of its own so that the rest of the page has
 // none of a terminal.
 //
@@ -35,6 +35,7 @@ import 'input_page.dart';
 import 'link_page.dart';
 import 'notify_page.dart';
 import 'person_page.dart';
+import 'placed_page.dart';
 import 'places_page.dart';
 import 'playback_page.dart';
 import 'secret_page.dart';
@@ -241,6 +242,8 @@ void main() {
         ? clipboardPage()
         : placesMode
         ? placesPage()
+        : placedMode
+        ? placedPage()
         : fullscreenMode
         ? fullscreenPage()
         : addressMode != null
@@ -266,7 +269,11 @@ void main() {
         : shellMode
         ? shellPage()
         : const _Panel(),
-    places: placesMode ? pagePlaces : null,
+    places: placesMode
+        ? pagePlaces
+        : placedMode
+        ? pagePlaced
+        : null,
   );
 }
 
