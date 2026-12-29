@@ -169,6 +169,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   player changes no way because of it. It counts in a hidden page too; counting starts again after a gap of two seconds or more (the machine slept).
   An engine that gives up says `stalled`.
 - **A live list's start** in a browser waits for two pieces, unless the way names `liveEdge.behind`.
+- **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.
 - **Cookies** of a browser's page go with what hls.js and dash.js ask of the page's own server, as with any request of the page.
 - **A stream that fails** is asked about with `HEAD`, never opened a second time.
 - **A live item** has `isLive`, a `position` on the item's own clock and `seekable` where the server keeps some of it. After a pause longer than the
