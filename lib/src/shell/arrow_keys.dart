@@ -807,9 +807,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final resting = focused == _resting;
     final key = event.logicalKey;
     if (_directionOf(key) case final direction?) {
-      if (keeps(event) || _stopsArrows(field.context)) {
-        return KeyEventResult.ignored;
-      }
+      if (keeps(event)) return KeyEventResult.ignored;
       // While typing, a held key stops at the end of the text.
       if (resting || event is KeyDownEvent) go(direction);
       return KeyEventResult.handled;
