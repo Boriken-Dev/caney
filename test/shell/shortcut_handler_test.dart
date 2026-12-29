@@ -336,4 +336,78 @@ void main() {
       expect(nodes.first.hasFocus, isTrue);
     },
   );
+
+  // Android, with predictive back off, runs its own Back where the release of the key is nobody's, whoever took the
+  // press: a shortcut on the key takes all of it.
+  group("Android's Back key", () {
+    const back = LogicalKeyboardKey.goBack;
+    const physical = PhysicalKeyboardKey.f20;
+    ShortcutTable table() => ShortcutTable([
+      ShortcutSpec(id: 'back', what: 'Back', also: {back}),
+    ]);
+
+    /// What of a held press was handled: its key-down, a repeat and its release.
+    Future<List<bool>> held(WidgetTester tester) async {
+      final handled = [
+        await tester.sendKeyDownEvent(
+          back,
+          platform: 'android',
+          physicalKey: physical,
+        ),
+        await tester.sendKeyRepeatEvent(
+          back,
+          platform: 'android',
+          physicalKey: physical,
+        ),
+        await tester.sendKeyUpEvent(
+          back,
+          platform: 'android',
+          physicalKey: physical,
+        ),
+      ];
+      await tester.pump();
+      return handled;
+    }
+
+    testWidgets('of a handler that takes it is taken whole, and acts once', (
+      tester,
+    ) async {
+      var times = 0;
+      await tester.pumpWidget(
+        app(table().handler({'back': () => ++times > 0})),
+      );
+      expect(await held(tester), [true, true, true]);
+      expect(times, 1);
+      expect(await held(tester), [true, true, true]);
+      expect(times, 2);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('that an action refuses is left whole to the system', (
+      tester,
+    ) async {
+      var times = 0;
+      await tester.pumpWidget(
+        app(table().handler({'back': () => ++times < 0})),
+      );
+      expect(await held(tester), [false, false, false]);
+      expect(times, 1);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('of a binding is taken whole, and acts once', (tester) async {
+      var times = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CallbackShortcuts(
+            bindings: table().bindings({'back': () => times++}),
+            child: const Focus(autofocus: true, child: SizedBox()),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(await held(tester), [true, true, true]);
+      expect(times, 1);
+      expect(await held(tester), [true, true, true]);
+      expect(times, 2);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
 }

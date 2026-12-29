@@ -199,19 +199,32 @@ PhysicalKeyboardKey? _physical(LogicalKeyboardKey key) => switch (key) {
 };
 
 Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyEvent(key, physicalKey: _physical(key));
+  await tester.sendKeyEvent(
+    key,
+    platform: 'android',
+    physicalKey: _physical(key),
+  );
   await tester.pumpAndSettle();
 }
 
 /// A key held for a while: down, its repeats, up.
 Future<void> _held(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyDownEvent(key, physicalKey: _physical(key));
+  final physical = _physical(key);
+  await tester.sendKeyDownEvent(
+    key,
+    platform: 'android',
+    physicalKey: physical,
+  );
   await tester.pumpAndSettle();
   for (var i = 0; i < 3; i++) {
-    await tester.sendKeyRepeatEvent(key, physicalKey: _physical(key));
+    await tester.sendKeyRepeatEvent(
+      key,
+      platform: 'android',
+      physicalKey: physical,
+    );
     await tester.pumpAndSettle();
   }
-  await tester.sendKeyUpEvent(key, physicalKey: _physical(key));
+  await tester.sendKeyUpEvent(key, platform: 'android', physicalKey: physical);
   await tester.pumpAndSettle();
 }
 
@@ -225,6 +238,25 @@ Future<TestGesture> _mouse(WidgetTester tester, Offset at) async {
 
 Future<void> _back(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+}
+
+/// A remote's Back as Android tells it with predictive back off: the key, then the system's own Back where nothing
+/// took its release, also where something took the press.
+Future<void> _androidBack(WidgetTester tester) async {
+  const key = LogicalKeyboardKey.goBack;
+  await tester.sendKeyDownEvent(
+    key,
+    platform: 'android',
+    physicalKey: _physical(key),
+  );
+  if (!await tester.sendKeyUpEvent(
+    key,
+    platform: 'android',
+    physicalKey: _physical(key),
+  )) {
+    await tester.binding.handlePopRoute();
+  }
   await tester.pumpAndSettle();
 }
 
@@ -1366,6 +1398,96 @@ void main() {
   });
 
   group('Back', () {
+    for (final systemFirst in [false, true]) {
+      testWidgets('Android Back counts once with system first: $systemFirst', (
+        tester,
+      ) async {
+        var steps = 0;
+        await _show(
+          tester,
+          _App(lists: _channels(onBack: () => ++steps == 1)),
+          reach: _remote,
+          pushed: true,
+        );
+        await _open(tester);
+
+        Future<void> press() async {
+          if (systemFirst) await tester.binding.handlePopRoute();
+          await tester.sendKeyEvent(
+            LogicalKeyboardKey.goBack,
+            physicalKey: _physical(LogicalKeyboardKey.goBack),
+          );
+          if (!systemFirst) await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+
+        await press();
+        expect(steps, 1);
+        expect(_layers.openList, 'channels');
+        await press();
+        expect(steps, 2);
+        expect(_layers.openList, isNull);
+        expect(_controls(), isTrue);
+        await press();
+        expect(_controls(), isFalse);
+        expect(find.text('before'), findsNothing);
+        await press();
+        expect(find.text('before'), findsOneWidget);
+      }, variant: TargetPlatformVariant({TargetPlatform.android}));
+    }
+
+    testWidgets("a press of Android's Back key takes one step", (tester) async {
+      var steps = 0;
+      await _show(
+        tester,
+        _App(lists: _channels(onBack: () => ++steps == 1)),
+        reach: _remote,
+        pushed: true,
+      );
+      await _open(tester);
+      await _androidBack(tester);
+      expect(steps, 1);
+      expect(_layers.openList, 'channels');
+      await _androidBack(tester);
+      expect(_layers.openList, isNull);
+      expect(_controls(), isTrue);
+      await _androidBack(tester);
+      expect(_controls(), isFalse);
+      expect(find.text('before'), findsNothing);
+      await _androidBack(tester);
+      expect(find.text('before'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets(
+      "Android's Back key goes to the app where the frame has no use",
+      (tester) async {
+        var heard = 0;
+        await _show(
+          tester,
+          _App(lists: _channels()),
+          around: (frame) => Focus(
+            canRequestFocus: false,
+            onKeyEvent: (_, event) {
+              if (event.logicalKey != LogicalKeyboardKey.goBack) {
+                return KeyEventResult.ignored;
+              }
+              if (event is KeyDownEvent) heard++;
+              return KeyEventResult.handled;
+            },
+            child: frame,
+          ),
+        );
+        await _androidBack(tester);
+        expect(heard, 1);
+        // With a list open the key is the frame's, by the system's Back.
+        await _open(tester);
+        await _androidBack(tester);
+        expect(heard, 1);
+        expect(_layers.openList, isNull);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
     /// The system's Back, Escape and a remote's own key.
     final ways = <String, Future<void> Function(WidgetTester)>{
       "the system's": _back,
@@ -1411,7 +1533,7 @@ void main() {
           await tester.pumpWidget(const SizedBox());
           _layers.showControls();
         }
-      });
+      }, variant: TargetPlatformVariant({TargetPlatform.windows}));
     }
 
     group('where steering is not known, and no key has turned it', () {
@@ -1452,7 +1574,7 @@ void main() {
             await tester.pumpWidget(const SizedBox());
             _layers.showControls();
           }
-        });
+        }, variant: TargetPlatformVariant({TargetPlatform.windows}));
       }
 
       testWidgets('takes them after a list, and as Enter found them shown', (
@@ -2460,7 +2582,7 @@ void main() {
           await _wait(tester, 5);
           expect(_layers.controlsShown, isFalse);
         }
-      });
+      }, variant: TargetPlatformVariant({TargetPlatform.windows}));
     }
   });
 

@@ -724,8 +724,15 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (_fieldHas(event)) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    // Android's Back key: the frame hears the system's Back that follows it, where it has a use for one, and then
+    // nothing above takes the key. See [androidBackKey].
+    if (androidBackKey(key)) {
+      return _takes
+          ? KeyEventResult.skipRemainingHandlers
+          : KeyEventResult.ignored;
+    }
+    if (_fieldHas(event)) return KeyEventResult.ignored;
     final onKey = widget.onKey;
     if (onKey != null &&
         (_picture.hasPrimaryFocus ||

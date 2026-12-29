@@ -17,10 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `PictureFrame` (`package:caney/shell.dart`): a picture that fills the window, edge to edge, with the app's controls that go by themselves, lists over it, a ground where there is no picture
   and one Back, for a pointer, touch and a remote. Over a picture a dark bar fades into it; where there is no picture the controls are always shown. With `PictureLayers`, `PictureList`, `PictureEdge`, `PictureStart`, `PictureSide`, `WebPointer` and the new word `ShellWords.showControls`.
   See `lib/src/shell/PICTURE.md`.
-  What its `picture` holds, a platform view's focus node too, is no stop for arrows or Tab; a control with `autofocus` in a bar (`ToolButton` takes one) has the focus each time the start or a key shows the bars; `PictureLayers.covered` counts the fade beyond a dark bar; under `Steering.automatic` Back after an OK that entered them hides them first.
+  What its `picture` holds, a platform view's focus node too, is no stop for arrows or Tab; a control with `autofocus` in a bar (`ToolButton` takes one) has the focus each time the start or a key shows the bars; `PictureLayers.covered` counts the fade beyond a dark bar; under `Steering.automatic` Back after an OK that entered them hides them first. One press of Android's Back takes one step, though the system tells of it twice.
 - `ShortcutSpec.also` adds fixed unmodified keys alongside the editable chord, or on their own. `ShortcutSpec.repeats` can make a held key act once. `ShortcutTable.handler` takes boolean
   actions for `Focus.onKeyEvent` so that a shortcut can leave a key to the next focus handler. `ShortcutSettings` names the owner of a fixed key when an edit conflicts, with the new word
-  `ShellWords.shortcutKept`.
+  `ShellWords.shortcutKept`. A shortcut on Android's Back key acts once a press and takes all of it, and that key only ends the wait of `ShortcutSettings` for new keys.
 - `ShellNotices.show(replace: true)` replaces the current notice and starts its timer again while the queue waits; a replaced notice that stays until dismissed, or has an action, comes back in
   front of the queue. `NoticeView.plain` shows live-region text in the app's style over a picture, with no controls or focus. See the television example in `lib/src/shell/ARROWS.md` and in the
   gallery.

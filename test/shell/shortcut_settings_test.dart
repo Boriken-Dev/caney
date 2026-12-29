@@ -170,6 +170,35 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Android's Back ends the wait, and none of it is left to the system",
+    (tester) async {
+      await pump(tester);
+      await tester.tap(find.text('Ctrl+K'));
+      await tester.pump();
+      Future<List<bool>> back() async {
+        final handled = [
+          await tester.sendKeyDownEvent(
+            LogicalKeyboardKey.goBack,
+            physicalKey: PhysicalKeyboardKey.f20,
+          ),
+          await tester.sendKeyUpEvent(
+            LogicalKeyboardKey.goBack,
+            physicalKey: PhysicalKeyboardKey.f20,
+          ),
+        ];
+        await tester.pump();
+        return handled;
+      }
+
+      expect(await back(), [true, true]);
+      expect(find.text('Press the keys'), findsNothing);
+      expect(table.overrides, isEmpty);
+      expect(await back(), [false, false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('Escape and going away change nothing', (tester) async {
     await pump(tester);
     await tester.tap(find.text('Ctrl+K'));

@@ -101,10 +101,13 @@ The system's Back, a remote's key and Escape do one thing each press: the open l
 `Steering.automatic` not yet turned once a key of `opens` put the focus in them; else the app's or the route's turn, as anywhere. With a pointer or touch the controls are not taken off first. A dialog or a menu over the frame closes before any of it, and so does a menu of Flutter's own in the
 controls or a list, where arrows steer or a list is open; else the system's Back passes such a menu by, as Flutter's does anywhere, and `layers.back()` closes it.
 
+- **Android's Back key** (`goBack`, given to an app only where predictive back is off) is followed by the system's Back, and that is the one the frame takes. Where the frame has a use for it nothing
+  above the frame is given the key, and where it has none the key goes on. `onKey` is not asked for it. A handler of the app's that takes this key takes its release too, or Android runs its own
+  Back as well; `ShortcutTable`'s do.
 - Of two frames on one route each Back serves one, in no order to count on: a list of one may wait while Back takes the controls of the other.
 - A route's `PopScope` hears the Back that the frame leaves. In an app not started by `WindowsHost.run`, it is also told of one the frame takes (`didPop` false), as for caney's menus.
 - **An arrow in a title bar leaves by itself and does not ask the frame**: call `Navigator.pop`. `maybePop` is a Back, and would close the list or hide the controls first.
-- In a browser's full screen Escape is the browser's, and a browser's own Back changes the address and is not asked.
+- In a browser's full screen Escape is the browser's. The browser's own Back follows its history: Flutter can deliver it as a route pop with single-entry history, or read the new address with a router.
 
 ## A platform view in a browser
 
