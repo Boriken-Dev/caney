@@ -173,7 +173,8 @@ class PageStack<T> extends ChangeNotifier {
       .._left = ((below) =>
           [..._gone, ...top._was].any((each) => _same(each, below)))
       .._settled = _settle
-      .._popUnder = () => _back(screen.navigatorKey.currentContext);
+      .._popUnder = (() => _back(screen.navigatorKey.currentContext))
+      .._canPopUnder = () => _canBack(screen.navigatorKey.currentContext);
     _screens.add(screen);
     return screen.config;
   }
@@ -250,10 +251,8 @@ class PageStack<T> extends ChangeNotifier {
         : [_foot];
   }
 
-  /// The system's Back where the navigator of [ScreenAddress] has nothing to
-  /// close: the navigator under it that holds the page shown is asked, so that
-  /// a dialog there and the page's `PopScope` have their say.
-  Future<bool> _back(BuildContext? context) async {
+  /// The navigator under [context] that holds the page shown.
+  NavigatorState? _navigatorUnder(BuildContext? context) {
     NavigatorState? found;
     final shown = top.key;
     void visit(Element element) {
@@ -267,9 +266,23 @@ class PageStack<T> extends ChangeNotifier {
     }
 
     context?.visitChildElements(visit);
-    if (found case final navigator?) return navigator.maybePop();
+    return found;
+  }
+
+  /// Whether [_back] would do something.
+  bool _canBack(BuildContext? context) {
+    final navigator = _navigatorUnder(context);
+    return navigator == null ? _pages.length > 1 : _hasBack(navigator);
+  }
+
+  /// The system's Back where the navigator of [ScreenAddress] has nothing to
+  /// close: the navigator under it that holds the page shown is asked, so that
+  /// a dialog there and the page's `PopScope` have their say.
+  Future<bool> _back(BuildContext? context) async {
+    final navigator = _navigatorUnder(context);
+    if (navigator != null) return navigator.maybePop();
     if (_pages.length < 2) return false;
-    removed(shown);
+    removed(top.key);
     return true;
   }
 

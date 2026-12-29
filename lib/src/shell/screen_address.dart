@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../windows/page_address.dart';
+import 'key_claims.dart';
+import 'open_menus.dart';
 
 part 'page_stack.dart';
 
@@ -107,6 +110,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   bool Function(Uri below)? _left;
   void Function()? _settled;
   Future<bool> Function()? _popUnder;
+  bool Function()? _canPopUnder;
 
   @override
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey();
@@ -278,11 +282,49 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   }
 
   @override
-  Widget build(BuildContext context) => Navigator(
-    key: navigatorKey,
-    pages: [MaterialPage<void>(child: Builder(builder: _home))],
-    onDidRemovePage: (_) {},
+  Widget build(BuildContext context) => _BackKeys(
+    onKey: _backKey,
+    child: Navigator(
+      key: navigatorKey,
+      pages: [MaterialPage<void>(child: Builder(builder: _home))],
+      onDidRemovePage: (_) {},
+    ),
   );
+
+  /// A browser's Back keys, where nothing with the focus took one. Where the
+  /// app has something to go back to, the key is taken, which cancels the
+  /// browser's own Back: one press is one step.
+  KeyEventResult _backKey(KeyEvent event, int view) {
+    final key = event.logicalKey;
+    if (!(kIsWeb || _follows) ||
+        event is! KeyDownEvent ||
+        key != LogicalKeyboardKey.goBack &&
+            key != LogicalKeyboardKey.browserBack ||
+        androidBackKey(key) ||
+        modifierHeld) {
+      return KeyEventResult.ignored;
+    }
+    // A window of the app's own has pages of its own.
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus != null && focus.mounted && View.maybeOf(focus)?.viewId != view) {
+      return KeyEventResult.ignored;
+    }
+    final menu = openMenus.reversed
+        .where((each) => inFront(each.route))
+        .firstOrNull;
+    if (menu == null &&
+        !_hasBack(navigatorKey.currentState) &&
+        !(_canPopUnder?.call() ?? false)) {
+      return KeyEventResult.ignored;
+    }
+    spendKey(event.physicalKey);
+    if (menu != null) {
+      menu.close();
+    } else {
+      unawaited(popRoute());
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   Future<bool> popRoute() async =>
@@ -297,6 +339,56 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _information.dispose();
     super.dispose();
   }
+}
+
+/// Whether [navigator] has a use for a Back: a page or a dialog over another,
+/// or one that asks before it goes.
+bool _hasBack(NavigatorState? navigator) {
+  Route<Object?>? top;
+  navigator?.popUntil((route) {
+    top = route;
+    return true;
+  });
+  return top != null && top!.popDisposition != RoutePopDisposition.bubble;
+}
+
+/// Hears the keys that nothing with the focus took.
+class _BackKeys extends StatefulWidget {
+  const _BackKeys({required this.onKey, required this.child});
+
+  final KeyEventResult Function(KeyEvent event, int view) onKey;
+  final Widget child;
+
+  @override
+  State<_BackKeys> createState() => _BackKeysState();
+}
+
+class _BackKeysState extends State<_BackKeys> {
+  FocusManager? _listening;
+  late int _view;
+
+  @override
+  void initState() {
+    super.initState();
+    _listening = FocusManager.instance..addLateKeyEventHandler(_key);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _view = View.of(context).viewId;
+  }
+
+  @override
+  void dispose() {
+    _listening?.removeLateKeyEventHandler(_key);
+    super.dispose();
+  }
+
+  KeyEventResult _key(KeyEvent event) => widget.onKey(event, _view);
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// [uri] as it is written in the history: its path, query and fragment.
