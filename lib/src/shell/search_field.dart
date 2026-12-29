@@ -7,7 +7,8 @@ import 'tool_button.dart';
 
 /// A field to search a list or a page with: a magnifier, the text, and a button that clears it once there is some.
 ///
-/// Escape clears it first; with nothing in it the key goes on, to close a dialog or leave a page. By arrows alone it is a
+/// Escape clears it first; with nothing in it the key goes on, to close a dialog or leave a page. With a word being
+/// composed the first Escape only ends the composing. By arrows alone it is a
 /// field as any other below a `ShellReachScope`.
 class SearchField extends StatefulWidget {
   const SearchField({
@@ -81,10 +82,9 @@ class _SearchFieldState extends State<SearchField> {
     }
     final keys = HardwareKeyboard.instance;
     final value = _text.value;
-    // A word being composed is the keyboard's, and an open menu of the field closes first.
+    // An open menu of the field closes first.
     _cleared =
         value.text.isNotEmpty &&
-        !(value.composing.isValid && !value.composing.isCollapsed) &&
         !(fieldOf(
               FocusManager.instance.primaryFocus,
               // ignore: invalid_use_of_visible_for_testing_member
@@ -95,7 +95,12 @@ class _SearchFieldState extends State<SearchField> {
         !keys.isAltPressed &&
         !keys.isMetaPressed;
     if (!_cleared) return KeyEventResult.ignored;
-    _clear();
+    if (value.composing.isValid && !value.composing.isCollapsed) {
+      // The first ends the word being composed: passed on, it would close what the field is in, its text still there.
+      _text.value = value.copyWith(composing: TextRange.empty);
+    } else {
+      _clear();
+    }
     return KeyEventResult.handled;
   }
 
@@ -109,31 +114,35 @@ class _SearchFieldState extends State<SearchField> {
       onKeyEvent: _key,
       child: ValueListenableBuilder(
         valueListenable: _text,
-        builder: (context, value, _) => TextField(
-          controller: _text,
-          focusNode: _node,
-          autofocus: widget.autofocus,
-          enabled: widget.enabled,
-          onChanged: widget.onChanged,
-          onSubmitted: widget.onSubmitted,
-          textInputAction: TextInputAction.search,
-          // Beside an icon taller than its line, a field with a line under it sets its text at the top.
-          textAlignVertical: TextAlignVertical.center,
-          decoration: InputDecoration(
-            isDense: true,
-            border: widget.border,
-            hintText: widget.hint ?? words.search,
-            prefixIcon: Icon(
-              Icons.search,
-              size: ToolButton.iconSizeOf(context),
+        builder: (context, value, _) => Semantics(
+          // With text in it the hint is gone, and with it the field's name for a screen reader.
+          label: value.text.isEmpty ? null : widget.hint ?? words.search,
+          child: TextField(
+            controller: _text,
+            focusNode: _node,
+            autofocus: widget.autofocus,
+            enabled: widget.enabled,
+            onChanged: widget.onChanged,
+            onSubmitted: widget.onSubmitted,
+            textInputAction: TextInputAction.search,
+            // Beside an icon taller than its line, a field with a line under it sets its text at the top.
+            textAlignVertical: TextAlignVertical.center,
+            decoration: InputDecoration(
+              isDense: true,
+              border: widget.border,
+              hintText: widget.hint ?? words.search,
+              prefixIcon: Icon(
+                Icons.search,
+                size: ToolButton.iconSizeOf(context),
+              ),
+              suffixIcon: value.text.isEmpty || !widget.enabled
+                  ? null
+                  : ToolButton(
+                      icon: Icons.close,
+                      tooltip: words.clearSearch,
+                      onPressed: _clear,
+                    ),
             ),
-            suffixIcon: value.text.isEmpty || !widget.enabled
-                ? null
-                : ToolButton(
-                    icon: Icons.close,
-                    tooltip: words.clearSearch,
-                    onPressed: _clear,
-                  ),
           ),
         ),
       ),

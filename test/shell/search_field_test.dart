@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
 import 'package:flutter/foundation.dart';
@@ -127,20 +129,62 @@ void main() {
     expect(find.byType(ShellDialog), findsNothing);
   });
 
-  testWidgets('Escape is left to a word being composed', (tester) async {
-    await tester.pumpWidget(app(const SearchField(autofocus: true)));
-    await tester.pump();
+  testWidgets('Escape ends a word being composed, and clears it next', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(const Text('under')));
+    unawaited(
+      showShellDialog<void>(
+        tester.element(find.text('under')),
+        builder: (context) => ShellDialog(
+          title: 'Find',
+          body: SearchField(autofocus: true, onChanged: said.add),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
-        text: 'ni',
-        selection: TextSelection.collapsed(offset: 2),
-        composing: TextRange(start: 0, end: 2),
+        text: 'dome',
+        selection: TextSelection.collapsed(offset: 4),
+        composing: TextRange(start: 0, end: 4),
       ),
     );
     await tester.pump();
+    said.clear();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    expect(field(tester).controller.text, 'ni');
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsOneWidget);
+    expect(field(tester).controller.text, 'dome');
+    expect(field(tester).controller.value.composing, TextRange.empty);
+    expect(said, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsOneWidget);
+    expect(field(tester).controller.text, '');
+    expect(said, ['']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsNothing);
+  });
+
+  testWidgets('a screen reader calls it by its hint, with text in it too', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    for (final hint in ['Find a run', null]) {
+      await tester.pumpWidget(app(SearchField(key: UniqueKey(), hint: hint)));
+      String called() => tester.getSemantics(find.byType(EditableText)).label;
+      final name = hint ?? 'Search';
+      expect(called(), name);
+      await tester.enterText(find.byType(TextField), 'x');
+      await tester.pumpAndSettle();
+      expect(called(), name);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+      expect(called(), name);
+    }
+    semantics.dispose();
   });
 
   testWidgets('its words are the app\'s', (tester) async {

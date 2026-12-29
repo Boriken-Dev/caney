@@ -117,6 +117,6 @@ SearchField(hint: 'Find a run', onChanged: (text) => setState(() => query = text
 - A magnifier, the text and, once there is some, a button that clears it and leaves the keys in the field. `onChanged` is told
   of that too. `hint` (else `ShellWords.search`) is what a screen reader calls it.
 - **Escape clears first and goes on next**: with text it empties the field, one press once, however long it is held; empty, the
-  key is whoever's above, so a dialog closes and a page in an [EscapeLeaves](PIECES.md) is left. A word being composed and the
-  field's own menu have it before that.
+  key is whoever's above, so a dialog closes and a page in an [EscapeLeaves](PIECES.md) is left. The field's own menu has it
+  before that, and with a word being composed the first Escape only ends the composing.
 - By arrows it is a field as any other ([ARROWS.md](ARROWS.md)): they pass it, OK or a letter begins to type.

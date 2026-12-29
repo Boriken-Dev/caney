@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `HeldBack` (`package:caney/shell.dart`): a button that takes no press for half a second after it appears, by pointer, key,
   remote or screen reader; `confirmRemoval` and `openAddress` hold theirs so. A key that is down as a `showShellDialog` opens
   or closes does not repeat until it is let go.
-- `SearchField` (`package:caney/shell.dart`): a magnifier, the text and a button that clears; Escape clears first and goes on
-  next. With `ShellWords.search` and `clearSearch`.
+- `SearchField` (`package:caney/shell.dart`): a magnifier, the text and a button that clears; Escape ends a word being
+  composed, clears the field next and goes on after. With `ShellWords.search` and `clearSearch`.
 - `ClockTimer` and `LongTimer` (`package:caney/timers.dart`): waits of any length, past the 24.8 days a browser's timer counts,
   by the time of day (the computer's sleep counted, `until` a moment too) or by elapsed time.
 - `DeferredPart` and `DeferredView` (`package:caney/shell.dart`): a part of the app loaded when it is first asked for, one load
