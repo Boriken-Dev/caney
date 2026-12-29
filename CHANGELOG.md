@@ -446,7 +446,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `AppWindows` has a `main`: a class of the app's own that implements it needs the member (one that extends `AppWindowList` has it).
 - `MainWindowHandle` has `title` and `setTitle`: a class of the app's own that implements it, as a test's, needs both.
 - `openLink` and `openLinkWhen` answer `false` for an address with a user name before its host (`https://bank.example@elsewhere.test`), which most people read as another place: show the address then.
-- caney names cabuya f4ed5d98: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.
+- caney names cabuya 8ae5fbe8: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.
 - For a pointer (`LookTokens.density`) `SidePane`, `SideRow`, the command palette and `ItemTable` are lower and their text is a step smaller: a pane's title is on a line as
   high as a panel's bar, a command is one line, a row of a table is 32 high. `ItemTable.minRowHeight` and `SidePane.titlePadding` are null for that, and a value given is kept.
 - For a pointer an entry of the rail is 35 high, a `SegmentedChoice(compact: true)` 28, and the title of a `ShellDialog` in `titleMedium`; for a finger they are as they were.
