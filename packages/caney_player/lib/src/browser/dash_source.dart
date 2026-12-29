@@ -111,7 +111,7 @@ final class DashSource extends Source {
           }.jsify()!
           as JSObject,
     );
-    if (edge?.behind case final behind?) _further(behind);
+    if (liveDelay case (final wished, final most)) _further(wished, most);
     // Its own is a time server elsewhere; the manifest's and the server's clock are enough.
     player.clearDefaultUTCTimingSources();
     player.addRequestInterceptor(
@@ -195,8 +195,7 @@ final class DashSource extends Source {
       'enabled': edge.catchUp > 1,
       'playbackRate': {'min': 1 - edge.catchUp, 'max': edge.catchUp - 1},
     },
-    if (edge.behind case final behind?)
-      'delay': {'liveDelay': behind.inMicroseconds / 1e6},
+    if (liveDelay case (final wished, _)) 'delay': {'liveDelay': wished},
     'retryAttempts': {
       'MPD': 12,
       'MediaSegment': _retries,
@@ -206,10 +205,9 @@ final class DashSource extends Source {
     'retryIntervals': {'lowLatencyReductionFactor': 2},
   };
 
-  /// A live item that stands is too near its end for the link: each time, a second further, up to four times [behind].
-  void _further(Duration behind) {
-    var at = behind.inMicroseconds / 1e6;
-    final most = at * 4;
+  /// A live item that stands is too near its end for the link: each time, a second further, up to [most].
+  void _further(double wished, double most) {
+    var at = wished;
     var moved = false;
     session.listen(video, 'playing', (_) => moved = true);
     session.listen(video, 'waiting', (_) {

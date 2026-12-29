@@ -1351,6 +1351,13 @@ void main() {
     skip: skip,
   );
 
+  for (final behind in [Duration.zero, const Duration(seconds: -1)]) {
+    test('a live list wished $behind behind its newest is played', () async {
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      await opens(way('/live/list.m3u8', liveEdge: LiveEdge(behind: behind)));
+    }, skip: skip);
+  }
+
   test('a live list of one piece is not begun until it has two', () async {
     await web.window.fetch('$media/live/reset'.toJS).toDart;
     final opening = opens(way('/young/list.m3u8'));

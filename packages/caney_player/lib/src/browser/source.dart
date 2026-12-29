@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:web/web.dart' as web;
 
 import '../values.dart';
@@ -12,6 +14,15 @@ abstract class Source {
 
   web.HTMLVideoElement get video => session.video;
   PlayerWay get way => session.request.way;
+
+  /// How far behind its newest a live item is wished and the farthest it may be left, in seconds; null: not said.
+  /// hls.js ends with an error where the second is not above the first.
+  (double, double)? get liveDelay {
+    final behind = way.liveEdge?.behind;
+    if (behind == null) return null;
+    final wished = math.max(0, behind.inMicroseconds / 1e6).toDouble();
+    return (wished, math.max(wished * 4, wished + 1));
+  }
 
   /// Gives the element the way; it may fetch a library first.
   Future<void> attach();

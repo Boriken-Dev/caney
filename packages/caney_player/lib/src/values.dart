@@ -46,7 +46,7 @@ final class LiveEdge {
   const LiveEdge({this.behind, this.catchUp = 1}) : assert(catchUp >= 1);
 
   /// How far behind the newest it is played; null: as the list or manifest asks. With one, each time it stands it may be
-  /// played a second further behind, and is never left more than four times this.
+  /// played a second further behind, and is never left more than four times this, or a second where that is more.
   final Duration? behind;
 
   /// The fastest it is played to get back there (1.1: a tenth faster); 1: never hurried.

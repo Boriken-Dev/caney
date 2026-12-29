@@ -99,7 +99,7 @@ final class HlsSource extends Source {
     String event(String name) => (events[name]! as JSString).toDart;
     final link = session.request.linkBitsPerSecond;
     final edge = way.liveEdge;
-    final behind = edge?.behind;
+    final delay = liveDelay;
     final config =
         <String, Object?>{
               'autoStartLoad': false,
@@ -110,12 +110,12 @@ final class HlsSource extends Source {
               'liveDurationInfinity': true,
               // Begun on its only piece, a live list runs dry before the next is listed, and a browser may then stand
               // with that next one buffered. A way that says how near the end to be has asked for the one.
-              'initialLiveManifestSize': behind == null ? 2 : 1,
+              'initialLiveManifestSize': delay == null ? 2 : 1,
               'abrEwmaDefaultEstimate': ?link,
               'maxLiveSyncPlaybackRate': ?edge?.catchUp,
-              if (behind != null) ...{
-                'liveSyncDuration': behind.inMicroseconds / 1e6,
-                'liveMaxLatencyDuration': behind.inMicroseconds / 1e6 * 4,
+              if (delay case (final wished, final most)) ...{
+                'liveSyncDuration': wished,
+                'liveMaxLatencyDuration': most,
               },
             }.jsify()!
             as JSObject;

@@ -87,7 +87,7 @@ final class PlayerWay {
 final class LiveEdge {                             // == by both
   const LiveEdge({this.behind, this.catchUp = 1});
   final Duration? behind;                          // null: as the list or manifest asks. With one, each time it stands it
-                                                   // may be played a second further, never left more than four times this
+                                                   // may be played a second further, never left more than four times this, or 1 s more
   final double catchUp;                            // the fastest it plays to get back (1.1); 1: never hurried
 }
 /// Subtitles in a file of their own, SubRip or WebVTT. [toString] as a way's. The player asks for [address] itself: see "Headers".
