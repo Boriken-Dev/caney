@@ -39,7 +39,7 @@ abstract interface class AppPlayer {
   ValueListenable<Duration> get position;          // about four times a second while it plays
   ValueListenable<PlayerStretch?> get buffered;    // the unbroken stretch read around [position]; null: the engine does not say
   ValueListenable<PlayerStretch?> get seekable;    // where [seek] can go; it moves on with a live item. Null: nowhere
-  ValueListenable<Duration> get stoodStill;        // how long a picture once shown has not moved, and was not paused; zero when it moves
+  ValueListenable<Duration> get stoodStill;        // how long a picture once shown has stood, and was not paused; zero when it moves
   ValueListenable<List<String>> get subtitles;     // the lines of the chosen ones now, plain text, for the app to draw. See "Subtitles"
 
   /// Plays the first of [ways] that plays, in place of what is open. Completes with it once it shows or is heard ([paused]: once it stands
@@ -83,7 +83,7 @@ final class PlayerWay {
   final LiveEdge? liveEdge;                        // of a live list or manifest; null: the library's own ways
 }
 /// How near its newest a live item is kept: hls.js and dash.js in a browser; an engine with no say in it takes no notice.
-/// A way that has one waits longer for a link that is gone before it gives up.
+/// A manifest that has one waits longer for a link that is gone before it gives up.
 final class LiveEdge {                             // == by both
   const LiveEdge({this.behind, this.catchUp = 1});
   final Duration? behind;                          // null: as the list or manifest asks. With one, each time it stands it
@@ -166,8 +166,12 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   sound, ends the way.
 - **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
-  player changes no way because of it. It counts in a hidden page too; counting starts again after a gap of two seconds or more (the machine slept).
-  An engine that gives up says `stalled`.
+  player changes no way because of it. A picture stands also where its place moves on with nothing to show there, or with the engine seeking unasked
+  (a library going after a live item's newest); sound alone goes by its place only. It counts in a hidden page too; counting starts again after a gap
+  of two seconds or more (the machine slept). An engine that gives up says `stalled`.
+- **A live list in parts that stands** is read by hls.js in whole pieces from then on: each part waits for a round trip of its own, so parts can
+  come slower than they play on a link that carries the item. It is then some seconds further behind, and is no longer hurried to catch up. Not where
+  the most `liveEdge` allows is under two whole pieces, nor for a list that names no part to come (`EXT-X-PRELOAD-HINT`).
 - **A live list's start** in a browser waits for two pieces, unless the way names `liveEdge.behind`.
 - **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.
 - **Cookies** of a browser's page go with what hls.js and dash.js ask of the page's own server, as with any request of the page.
