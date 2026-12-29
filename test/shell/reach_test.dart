@@ -1001,5 +1001,203 @@ void main() {
         expect(pressed, 5);
       },
     );
+
+    // As `hold`, with the screen settled at each step, so that the repeats
+    // come to what the press opened.
+    Future<void> holdOn(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(key);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyRepeatEvent(key);
+        await tester.pumpAndSettle();
+      }
+      await tester.sendKeyUpEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    // Under automatic steering, turned by an OK before what is tried.
+    Future<void> arrive(
+      WidgetTester tester,
+      Steering steering,
+      Widget home,
+    ) async {
+      await tester.pumpWidget(steered(steering, home));
+      await tester.pumpAndSettle();
+      if (steering == Steering.automatic) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.channelUp);
+        await tester.pumpAndSettle();
+      }
+      if (FocusManager.instance.primaryFocus is FocusScopeNode) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    void ask(BuildContext context, VoidCallback yes) => showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        actions: [
+          TextButton(autofocus: true, onPressed: yes, child: const Text('Yes')),
+        ],
+      ),
+    );
+
+    Widget go(VoidCallback? open) => TextButton(
+      autofocus: true,
+      onPressed: open ?? () {},
+      child: const Text('Go'),
+    );
+
+    const select = LogicalKeyboardKey.select;
+    const enter = LogicalKeyboardKey.enter;
+    final openers = <String, Widget Function(VoidCallback open)>{
+      'a TextButton': go,
+      'ItemTable.onOpen': (open) => ItemTable<String>(
+        rows: const ['a', 'b'],
+        rowId: (row) => row,
+        current: 'a',
+        onOpen: (_) => open(),
+        columns: [
+          ItemColumn(id: 'n', label: 'Name', cell: (_, row) => Text(row)),
+        ],
+      ),
+      'ShortcutTable.handler above a button': (open) => Focus(
+        canRequestFocus: false,
+        onKeyEvent:
+            ShortcutTable([
+              ShortcutSpec(id: 'o', what: 'Open', also: {select}),
+            ]).handler({
+              'o': () {
+                open();
+                return true;
+              },
+            }),
+        child: go(null),
+      ),
+      'CallbackShortcuts without repeats': (open) => CallbackShortcuts(
+        bindings: {const SingleActivator(select, includeRepeats: false): open},
+        child: const Focus(autofocus: true, child: Text('Go')),
+      ),
+      'the app\'s own Shortcuts to ActivateIntent': (open) => Shortcuts(
+        shortcuts: const {SingleActivator(select): ActivateIntent()},
+        child: go(open),
+      ),
+    };
+
+    for (final steering in [Steering.arrows, Steering.automatic]) {
+      for (final MapEntry(key: name, value: opener) in openers.entries) {
+        testWidgets(
+          'a held OK presses nothing in what $name opened (${steering.name})',
+          (tester) async {
+            var yes = 0;
+            await arrive(
+              tester,
+              steering,
+              Builder(
+                builder: (context) => opener(() => ask(context, () => yes++)),
+              ),
+            );
+            await holdOn(tester, select);
+            expect(find.text('Yes'), findsOneWidget);
+            expect(yes, 0);
+            await tester.sendKeyEvent(select);
+            await tester.pumpAndSettle();
+            expect(yes, 1);
+          },
+        );
+      }
+
+      testWidgets(
+        'a held A of a pad presses nothing in what a MenuItemButton opened '
+        '(${steering.name})',
+        (tester) async {
+          var yes = 0;
+          await arrive(
+            tester,
+            steering,
+            Builder(
+              builder: (context) => MenuAnchor(
+                menuChildren: [
+                  MenuItemButton(
+                    autofocus: true,
+                    onPressed: () => ask(context, () => yes++),
+                    child: const Text('Item'),
+                  ),
+                ],
+                builder: (_, menu, _) => go(menu.open),
+              ),
+            ),
+          );
+          await tester.sendKeyEvent(select);
+          await tester.pumpAndSettle();
+          await holdOn(tester, LogicalKeyboardKey.gameButtonA);
+          expect(find.text('Yes'), findsOneWidget);
+          expect(yes, 0);
+        },
+        // A browser tells no such key to a test.
+        skip: kIsWeb,
+      );
+
+      testWidgets('an Enter held on a CommandPalette that closes presses nothing under it '
+          '(${steering.name})', (tester) async {
+        var ran = 0, under = 0;
+        await arrive(tester, steering, Center(child: go(() => under++)));
+        showDialog<void>(
+          context: tester.element(find.text('Go')),
+          builder: (context) => Dialog(
+            child: CommandPalette(
+              items: [CommandItem(label: 'Run', run: () => ran++)],
+              onClose: () => Navigator.pop(context),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await holdOn(tester, enter);
+        expect(ran, 1);
+        expect(under, 0);
+      });
+
+      testWidgets(
+        'an Enter held on PictureFrame.onKey that opens a list presses nothing '
+        'in it (${steering.name})',
+        (tester) async {
+          final layers = PictureLayers();
+          addTearDown(layers.dispose);
+          var item = 0;
+          final table = ShortcutTable([
+            ShortcutSpec(id: 'list', what: 'List', also: {enter}),
+          ]);
+          await arrive(
+            tester,
+            steering,
+            PictureFrame(
+              layers: layers,
+              start: PictureStart.picture,
+              picture: const ColoredBox(color: Colors.black),
+              bottom: const Text('bar'),
+              onKey: table.handler({
+                'list': () {
+                  layers.open('l');
+                  return true;
+                },
+              }),
+              lists: {
+                'l': PictureList(
+                  edge: PictureEdge.end,
+                  builder: (_) => TextButton(
+                    autofocus: true,
+                    onPressed: () => item++,
+                    child: const Text('item'),
+                  ),
+                ),
+              },
+            ),
+          );
+          await holdOn(tester, enter);
+          expect(layers.openList, 'l');
+          expect(item, 0);
+        },
+      );
+    }
   });
 }
