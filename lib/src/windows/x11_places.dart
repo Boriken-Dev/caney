@@ -139,7 +139,7 @@ final class X11Places implements PlaceSystem {
   }
 
   // What the window manager draws around the window, its title bar above all: GTK's own size and resizing leave it out.
-  // Nothing before the window is on the screen, or for one that draws its own title bar.
+  // Nothing before the window is on the screen; a title bar GTK draws itself is inside its window and is not found here.
   Size _around(_Ptr window) {
     if (_mapped(window) == 0) return Size.zero;
     final inside = _gdkWindow(window);
