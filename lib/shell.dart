@@ -13,11 +13,11 @@ export 'src/shell/dialog.dart'
 export 'src/shell/edge_bar.dart';
 export 'src/shell/empty_state.dart';
 export 'src/shell/escape_leaves.dart';
-export 'src/shell/held_back.dart';
 export 'src/shell/file_layout_store_io.dart'
     if (dart.library.js_interop) 'src/shell/file_layout_store_web.dart'
     show fileLayoutStore;
 export 'src/shell/frame.dart';
+export 'src/shell/held_back.dart';
 export 'src/shell/item_table.dart';
 export 'src/shell/item_tree.dart';
 export 'src/shell/kept_alive.dart' show KeptAlive;
