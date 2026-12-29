@@ -62,7 +62,8 @@ look's), and under a list always.
 
 ## Keys and the focus
 
-- `start` is where the focus begins each time a picture appears: `controls` (shown, the first at the bottom, else at the top) where arrows steer (`ShellReach.steering`), else `picture`.
+- `start` is where the focus begins each time a picture appears: `controls` (shown) where arrows steer (`ShellReach.steering`), else `picture`. Controls shown by the start or a key give the focus
+  to the one with `autofocus`, else to the one used last, else to the first at the bottom, else at the top.
   With a remote the controls then stay until Back, since the focus is in them. **A picture that is to begin bare** takes `start: PictureStart.picture` and `layers.hideControls()` before the frame
   is built.
 - While the picture has the focus, the keys of `opens` show the controls and put the focus in them: OK (Enter, the remote's, a pad's A) and the four arrows where `opens` is null, none for `{}`.

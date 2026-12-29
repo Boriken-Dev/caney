@@ -267,6 +267,14 @@ final _edits = {
   LogicalKeyboardKey.end,
 };
 
+/// Whether the control of [node] asked for the focus by `autofocus`: a text field says it on its `EditableText`.
+bool _asks(FocusNode node) => switch (node.context) {
+  null => false,
+  BuildContext(widget: Focus(autofocus: true)) => true,
+  final context =>
+    context.findAncestorWidgetOfExactType<EditableText>()?.autofocus ?? false,
+};
+
 class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   // A node with a handler of its own: where steering is not known, the first OK on the picture acts.
   // What the picture holds, as a platform view's own node over all of it, is no stop of the walk; it can
@@ -431,15 +439,19 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       return;
     }
     _layers.showControls();
-    _later(_enterControls);
+    _later(() => _enterControls(shown: true));
   }
 
-  /// Gives a control the focus: the one that had it last, else the first at the bottom, else at the top.
-  void _enterControls() {
-    if (!mounted || _inControls) return;
+  /// Gives a control the focus: with [shown], at the start or by a key, one that asks for it by `autofocus`; else
+  /// the one that had it last, else the first at the bottom, else at the top.
+  void _enterControls({bool shown = false}) {
+    if (!mounted) return;
     final all = [..._bottom.traversalDescendants, ..._top.traversalDescendants];
-    final to = all.contains(_lastControl) ? _lastControl : all.firstOrNull;
-    (to ?? _picture).requestFocus();
+    final asked = shown ? all.where(_asks).firstOrNull : null;
+    // The one that asks has it over another, as over the one the focus fell back to as the ground was hidden.
+    if (asked == null && _inControls) return;
+    final last = all.contains(_lastControl) ? _lastControl : null;
+    (asked ?? last ?? all.firstOrNull ?? _picture).requestFocus();
   }
 
   void _backToGround() {
@@ -735,7 +747,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       // What the press brings hears no more of it.
       spendKey(event.physicalKey);
       _layers.showControls();
-      _later(_enterControls);
+      _later(() => _enterControls(shown: true));
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;

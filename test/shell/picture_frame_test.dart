@@ -164,6 +164,9 @@ bool _controls() {
 bool _focused(WidgetTester tester, String words) =>
     Focus.of(tester.element(find.text(words))).hasPrimaryFocus;
 
+void _focusOn(WidgetTester tester, String words) =>
+    Focus.of(tester.element(find.text(words))).requestFocus();
+
 /// Whether a control has the focus.
 bool _inControls(WidgetTester tester) =>
     ['Leave', 'Play', 'Channels'].any((words) => _focused(tester, words));
@@ -1900,6 +1903,105 @@ void main() {
       await _key(tester, LogicalKeyboardKey.tab);
       expect(turned(tester), isFalse);
       expect(_inControls(tester) || _focused(tester, 'Subtitles'), isTrue);
+    });
+  });
+
+  group('a control of the bars that asks for the focus', () {
+    Widget asks(String words) => TextButton(
+      autofocus: true,
+      onPressed: () => _pressed.add(words),
+      child: Text(words),
+    );
+    Widget row() => Row(children: [_button('Play'), asks('Subtitles')]);
+
+    testWidgets('has it at a start that shows them', (tester) async {
+      _layers.hideControls();
+      await _show(tester, _App(bottom: row()), reach: _remote);
+      expect(_focused(tester, 'Subtitles'), isTrue);
+    });
+
+    testWidgets('has it each time a key shows them', (tester) async {
+      await _show(tester, _App(bottom: row()), reach: _remote);
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(_focused(tester, 'Play'), isTrue);
+      for (var i = 0; i < 2; i++) {
+        _layers.hideControls();
+        await _wait(tester);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(_focused(tester, 'Subtitles'), isTrue, reason: 'time $i');
+        await _key(tester, LogicalKeyboardKey.arrowLeft);
+      }
+    });
+
+    testWidgets('has it at a picture that comes later, in the top bar too', (
+      tester,
+    ) async {
+      final app = _App(
+        picture: null,
+        top: Row(children: [_button('Leave'), asks('Info')]),
+        ground: (context) => _button('Home'),
+      );
+      await _show(tester, app, reach: _remote);
+      // Another control was used over the ground.
+      _focusOn(tester, 'Leave');
+      await _wait(tester);
+      _focusOn(tester, 'Home');
+      await _wait(tester);
+      app.picture = _picture;
+      app.change();
+      await _wait(tester);
+      expect(_focused(tester, 'Info'), isTrue);
+    });
+
+    testWidgets('has it where it is a text field', (tester) async {
+      _layers.hideControls();
+      await _show(
+        tester,
+        _App(
+          bottom: Row(
+            children: [
+              _button('Play'),
+              const SizedBox(width: 200, child: TextField(autofocus: true)),
+            ],
+          ),
+        ),
+      );
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(
+        tester.state<EditableTextState>(find.byType(EditableText)),
+        isA<EditableTextState>().having(
+          (field) => field.widget.focusNode.hasPrimaryFocus,
+          'focused',
+          isTrue,
+        ),
+      );
+    });
+
+    testWidgets('leaves a start on the picture, and a control that had gone', (
+      tester,
+    ) async {
+      var gone = false;
+      Widget bar() => Row(
+        children: [
+          asks('Subtitles'),
+          if (!gone)
+            KeyedSubtree(key: const Key('play'), child: _button('Play')),
+          KeyedSubtree(key: const Key('next'), child: _button('Next')),
+        ],
+      );
+      final app = _App(bottom: bar(), start: PictureStart.picture);
+      await _show(tester, app, reach: _remote);
+      expect(_focused(tester, 'Subtitles'), isFalse);
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(_focused(tester, 'Subtitles'), isTrue);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focused(tester, 'Play'), isTrue);
+      // Where what had the focus goes while they are shown, they are not shown anew.
+      gone = true;
+      app.bottom = bar();
+      app.change();
+      await _wait(tester);
+      expect(_focused(tester, 'Subtitles'), isTrue, reason: 'the first');
     });
   });
 
