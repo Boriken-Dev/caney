@@ -1,5 +1,7 @@
 // SegmentedChoice: segments where all of them fit whole, a menu of the same where they do not; by pointer, keyboard and screen reader.
+import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
+import 'package:caney/sign_in.dart' show contrastRatio;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -290,6 +292,54 @@ void main() {
     await tester.pump();
     await send(tester, LogicalKeyboardKey.tab);
     expect(at(), 'Table');
+  });
+
+  testWidgets('the icon and the words of the option with the focus read on '
+      'its ground, chosen or not', (tester) async {
+    for (final look in BasicLooks.all) {
+      for (final side in Brightness.values) {
+        for (final chosen in [1, 2]) {
+          final why = '${look.id} ${side.name}, $chosen chosen';
+          await tester.pumpWidget(
+            MaterialApp(
+              key: UniqueKey(),
+              theme: look.theme(side),
+              home: ShellReachScope(
+                reach: const ShellReach.television(),
+                child: _Page(start: chosen),
+              ),
+            ),
+          );
+          Focus.of(tester.element(find.text('Table'))).requestFocus();
+          await tester.pumpAndSettle();
+          final icon = tester.element(find.byIcon(Icons.table_rows));
+          final focus = LookTokens.of(icon).focus;
+          final ground = tester
+              .widget<Material>(
+                find
+                    .ancestor(
+                      of: find.text('Table'),
+                      matching: find.byType(Material),
+                    )
+                    .first,
+              )
+              .color;
+          expect(ground, focus, reason: why);
+          for (final color in [
+            IconTheme.of(icon).color!,
+            DefaultTextStyle.of(tester.element(find.text('Table')))
+                .style
+                .color!,
+          ]) {
+            expect(
+              contrastRatio(color, focus),
+              greaterThanOrEqualTo(4.5),
+              reason: why,
+            );
+          }
+        }
+      }
+    }
   });
 
   testWidgets('a tooltip says why one is off', (tester) async {

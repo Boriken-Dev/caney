@@ -164,6 +164,10 @@ class SegmentedChoice<T> extends StatelessWidget {
               ? look.onSelected
               : null,
         ),
+        // Null: the theme's own.
+        iconColor: WidgetStateProperty.resolveWith(
+          (states) => focused(states) ? _onFocus(LookTokens.of(context)) : null,
+        ),
       ),
       segments: [
         for (final each in options)
