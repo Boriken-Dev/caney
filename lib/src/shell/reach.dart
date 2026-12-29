@@ -164,6 +164,7 @@ class _ShellReachScopeState extends State<ShellReachScope> {
           child: DefaultTextEditingShortcuts(
             child: ArrowKeys(
               arrows: reach.steering == Steering.arrows,
+              turns: _follows,
               opensField: !(_follows && turnedByTouch),
               child: Theme(
                 data: reach.steering == Steering.arrows

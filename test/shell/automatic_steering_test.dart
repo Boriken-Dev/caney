@@ -769,6 +769,235 @@ void main() {
       expect(_steered, Steering.pointer);
     },
   );
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'on Android up and down leave a single-line field, turn it and mark '
+      'where it went; left and right stay in the field (${direction.name})',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final manager = FocusManager.instance;
+        final before = manager.highlightStrategy;
+        addTearDown(() => manager.highlightStrategy = before);
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+        final text = TextEditingController(text: 'abc');
+        final above = FocusNode(), below = FocusNode(), field = FocusNode();
+        addTearDown(text.dispose);
+        addTearDown(above.dispose);
+        addTearDown(below.dispose);
+        addTearDown(field.dispose);
+        var pressed = 0;
+        await tester.pumpWidget(
+          _app(
+            Column(
+              children: [
+                TextButton(
+                  focusNode: above,
+                  onPressed: () {},
+                  child: const Text('above'),
+                ),
+                TextField(focusNode: field, autofocus: true, controller: text),
+                TextButton(
+                  focusNode: below,
+                  onPressed: () => pressed++,
+                  child: const Text('below'),
+                ),
+              ],
+            ),
+            direction: direction,
+          ),
+        );
+        await tester.pumpAndSettle();
+        text.selection = const TextSelection.collapsed(offset: 2);
+        for (final key in [
+          LogicalKeyboardKey.arrowLeft,
+          LogicalKeyboardKey.arrowRight,
+        ]) {
+          await _key(tester, key);
+          expect(field.hasPrimaryFocus, isTrue, reason: '$key');
+          expect(_steered, Steering.pointer, reason: '$key');
+        }
+        await _key(tester, _down);
+        expect(below.hasPrimaryFocus, isTrue);
+        expect(_steered, Steering.arrows);
+        expect(manager.highlightMode, FocusHighlightMode.traditional);
+        await _key(tester, _ok);
+        expect(pressed, 1);
+
+        // Turn back to pointer by touch, focus field again, and leave upward.
+        await tester.tap(find.byType(TextField));
+        await tester.pumpAndSettle();
+        expect(_steered, Steering.pointer);
+        expect(field.hasPrimaryFocus, isTrue);
+        await _key(tester, LogicalKeyboardKey.arrowUp);
+        expect(above.hasPrimaryFocus, isTrue);
+        expect(_steered, Steering.arrows);
+      },
+    );
+  }
+
+  testWidgets(
+    'on Android a single-line field keeps up and down when Autocomplete, a '
+    'walk: false list, or an app binding has a use for them, and multi-line '
+    'fields keep them',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final below = FocusNode();
+      addTearDown(below.dispose);
+
+      // Multi-line field keeps up and down.
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              const TextField(autofocus: true, maxLines: 3),
+              TextButton(
+                focusNode: below,
+                onPressed: () {},
+                child: const Text('below'),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _key(tester, _down);
+      expect(below.hasPrimaryFocus, isFalse);
+      expect(_steered, Steering.pointer);
+
+      // Autocomplete with options open keeps down; with none open leaves.
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              Autocomplete<String>(
+                optionsBuilder: (value) => value.text == 'a'
+                    ? const ['apple', 'apricot']
+                    : const Iterable<String>.empty(),
+              ),
+              TextButton(
+                focusNode: below,
+                onPressed: () {},
+                child: const Text('below'),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'a');
+      await tester.pumpAndSettle();
+      expect(find.text('apple'), findsOneWidget);
+      await _key(tester, _down);
+      expect(below.hasPrimaryFocus, isFalse);
+      expect(_steered, Steering.pointer);
+      await tester.enterText(find.byType(TextField), 'z');
+      await tester.pumpAndSettle();
+      await _key(tester, _down);
+      expect(below.hasPrimaryFocus, isTrue);
+      expect(_steered, Steering.arrows);
+
+      // Reset to pointer and unfocus before mounting the next tree.
+      await tester.tapAt(const Offset(500, 500));
+      below.unfocus();
+      await tester.pumpAndSettle();
+
+      // App's own binding around the field keeps down.
+      var bound = 0;
+      await tester.pumpWidget(
+        _app(
+          CallbackShortcuts(
+            bindings: {const SingleActivator(_down): () => bound++},
+            child: Column(
+              children: [
+                const TextField(autofocus: true),
+                TextButton(
+                  focusNode: below,
+                  onPressed: () {},
+                  child: const Text('below'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(below.hasPrimaryFocus, isFalse);
+      await _key(tester, _down);
+      expect(bound, 1);
+      expect(below.hasPrimaryFocus, isFalse);
+      expect(_steered, Steering.pointer);
+
+      // PictureFrame list with walk: false keeps down.
+      final layers = PictureLayers()..open('search');
+      addTearDown(layers.dispose);
+      await tester.pumpWidget(
+        _app(
+          PictureFrame(
+            layers: layers,
+            picture: const ColoredBox(color: Colors.black),
+            lists: {
+              'search': PictureList(
+                edge: PictureEdge.start,
+                walk: false,
+                builder: (_) => Column(
+                  children: [
+                    const TextField(autofocus: true),
+                    TextButton(
+                      focusNode: below,
+                      onPressed: () {},
+                      child: const Text('below'),
+                    ),
+                  ],
+                ),
+              ),
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(below.hasPrimaryFocus, isFalse);
+      await _key(tester, _down);
+      expect(below.hasPrimaryFocus, isFalse);
+      expect(_steered, Steering.pointer);
+    },
+  );
+
+  for (final platform in [
+    TargetPlatform.windows,
+    TargetPlatform.macOS,
+    TargetPlatform.linux,
+  ]) {
+    testWidgets(
+      'off Android (${platform.name}) up and down stay in a single-line field',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final below = FocusNode();
+        addTearDown(below.dispose);
+        await tester.pumpWidget(
+          _app(
+            Column(
+              children: [
+                const TextField(autofocus: true),
+                TextButton(
+                  focusNode: below,
+                  onPressed: () {},
+                  child: const Text('below'),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _key(tester, _down);
+        expect(below.hasPrimaryFocus, isFalse);
+        expect(_steered, Steering.pointer);
+      },
+    );
+  }
 }
 
 /// Whether what has the focus is inside what has [key].

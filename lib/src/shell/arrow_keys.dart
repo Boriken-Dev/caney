@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,7 @@ import 'edges.dart';
 import 'focus_mark.dart';
 import 'key_claims.dart';
 import 'reach.dart';
+import 'turning.dart' show turnToArrows;
 
 /// What a remote's arrows do below it, an app's own widgets among them: they go from one thing to the next that lies that way,
 /// and at the edge of a part where its [ArrowEdge] says. A held arrow stays within the part.
@@ -20,12 +23,16 @@ class ArrowKeys extends StatefulWidget {
   const ArrowKeys({
     super.key,
     required this.arrows,
+    this.turns = false,
     this.opensField = true,
     required this.child,
   });
 
   /// Whether arrows are all there is. Otherwise nothing here is different.
   final bool arrows;
+
+  /// Whether [arrows] is turning under `Steering.automatic`.
+  final bool turns;
 
   /// Whether a field that has the focus is typed into as [arrows] ends. Not after a touch, which would raise the
   /// keyboard on the screen over what was touched.
@@ -305,7 +312,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   }
 
   /// Moves the focus as an arrow does. False where nothing lies that way.
-  bool go(TraversalDirection direction) {
+  bool go(TraversalDirection direction, {bool turning = false}) {
     final from = FocusManager.instance.primaryFocus;
     if (from?.context == null) return false;
     final went = _isGone(from!)
@@ -314,7 +321,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
             final FocusScopeNode scope => _begin(scope, direction),
             _ => _beginIn(from, direction) || _leave(from, direction),
           };
-    if (went && _next() != from) _arrived();
+    if (went && _next() != from) _arrived(turning: turning);
     return went;
   }
 
@@ -628,8 +635,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   static FocusNode _next() => nextFocus();
 
-  void _arrived() {
-    if (!widget.arrows) return;
+  void _arrived({bool turning = false}) {
+    if (!widget.arrows && !turning) return;
     final node = _next();
     // Without its token, and with a caret already, what is typed into asks for no keyboard as it gets the focus.
     node.consumeKeyboardToken();
@@ -734,7 +741,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       if (_held) return KeyEventResult.handled;
       _spent = null;
     }
-    if (!widget.arrows || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (!widget.arrows) return _leaveOneLine(event);
     final focused = FocusManager.instance.primaryFocus;
     final field = fieldOf(focused);
     if (field == null) return KeyEventResult.ignored;
@@ -745,7 +753,9 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     final resting = focused == _resting;
     final key = event.logicalKey;
     if (_directionOf(key) case final direction?) {
-      if (keeps(event)) return KeyEventResult.ignored;
+      if (keeps(event) || _stopsArrows(field.context)) {
+        return KeyEventResult.ignored;
+      }
       // While typing, a held key stops at the end of the text.
       if (resting || event is KeyDownEvent) go(direction);
       return KeyEventResult.handled;
@@ -778,6 +788,54 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       SelectionChangedCause.keyboard,
     );
     return KeyEventResult.handled;
+  }
+
+  /// On Android a remote has no Tab, so an unclaimed up or down in a single-line field turns `Steering.automatic`
+  /// and leaves the field, as once arrows are in force.
+  KeyEventResult _leaveOneLine(KeyEvent event) {
+    if (!widget.turns ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final direction = _directionOf(event.logicalKey);
+    if (direction == null ||
+        direction != TraversalDirection.up &&
+            direction != TraversalDirection.down) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (keys.isShiftPressed ||
+        keys.isControlPressed ||
+        keys.isMetaPressed ||
+        keys.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    final field = fieldOf(FocusManager.instance.primaryFocus);
+    if (field == null || field.widget.maxLines != 1) {
+      return KeyEventResult.ignored;
+    }
+    final composing = field.textEditingValue.composing;
+    if (composing.isValid && !composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
+    if (_stopsArrows(field.context)) return KeyEventResult.ignored;
+    turnToArrows();
+    go(direction, turning: true);
+    return KeyEventResult.handled;
+  }
+
+  /// Whether something between [from] and this scope claims directional focus itself, as a `walk: false` list does.
+  bool _stopsArrows(BuildContext from) {
+    var stopped = false;
+    from.visitAncestorElements((element) {
+      if (element.widget case Actions(:final actions)
+          when actions.containsKey(DirectionalFocusIntent)) {
+        stopped = true;
+      }
+      return !stopped && element != context;
+    });
+    return stopped;
   }
 
   void _type(EditableTextState field) {
