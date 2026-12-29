@@ -1,7 +1,7 @@
 # Measured on Android
 
 Waydroid (Android 13, API 33, arm64, a screen of 3270x2084 at 360 dpi) in WSL on an arm64 Windows laptop: no real device and no video decoder.
-Flutter's upstream commit c0205700e0 (the one of `tool/flutter.lock`), Impeller over Vulkan, a release build for `android-arm64`.
+Flutter's upstream commit c0205700e0 (3.51.0-1.0.pre-291), Impeller over Vulkan, a release build for `android-arm64`.
 
 ## Again
 
@@ -168,7 +168,7 @@ Not tried: a key that the app takes itself; the keys of a real remote, a headset
 ## The newer Flutter, on both televisions
 
 Flutter 3.52.0-1.0.pre-438, 2026-12-29: the Google TV Streamer and the Shield above, one release build for `android-arm,android-arm64`. What
-differed between the two, or from the sections above, was tried with 3.52.0-0.2.pre (c0205700e0) too.
+differed between the two, or from the sections above, was tried with 3.51.0-1.0.pre-291 (c0205700e0) too.
 
 | | Streamer (Android 14, OpenGL ES) | Shield (Android 11, Vulkan) |
 | --- | --- | --- |
