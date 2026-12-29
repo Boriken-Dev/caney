@@ -5,7 +5,8 @@
 // `shell_page.dart` (a frame whose panel goes out to a window and back, driven by `shell_frame.mjs`), with `?playback`
 // `playback_page.dart` (a video's picture in the page, a window and a panel, driven by `playback.mjs`), and with `?notify`
 // `notify_page.dart` (buttons that ask for leave and show notices, driven by `notify.mjs`), and with `window.caneyAddressMode` set
-// `address_page.dart` (a router over the page's address, driven by `address.mjs`), and with `?link` `link_page.dart` (a link to
+// `address_page.dart` (a router over the page's address, driven by `address.mjs`), with `window.caneyScreens` set
+// `screens_page.dart` (`ScreenAddress` and `PageStack`, driven by `screens.mjs`), and with `?link` `link_page.dart` (a link to
 // another tab over a page channel, driven by `instance_link.mjs`), and with `?fullscreen` `fullscreen_page.dart` (driven by
 // `fullscreen.mjs`), and with `?tabs` `tabs_page.dart` (a tab strip and links, driven by `tabs.mjs`), with `?guard` `guard_page.dart` (`close_guard.mjs`), with `?input` `input_page.dart` (`input.mjs`), with `?clipboard` `clipboard_page.dart` (`clipboard.mjs`), with `?places` `places_page.dart` (`places.mjs`), with `?placed` `placed_page.dart` (`placed.mjs`), with `?table` `table_page.dart` (a table, a row of choices and a command to copy, driven by `item_table.mjs`), with `?tree` `tree_page.dart`
 // (`item_tree.mjs`), with `?shortcuts` `shortcuts_page.dart` (`shortcuts.mjs`), with `?copy` `copy_page.dart` (`copy.mjs`), with `?secret` `secret_page.dart` (`secret.mjs`), with `?person` `person_page.dart` (`person_here.mjs`), and with `?terminal` `terminal_page.dart` (`terminal.mjs`), a library of its own so that the rest of the page has
@@ -38,6 +39,7 @@ import 'person_page.dart';
 import 'placed_page.dart';
 import 'places_page.dart';
 import 'playback_page.dart';
+import 'screens_page.dart';
 import 'secret_page.dart';
 import 'shell_page.dart';
 import 'shortcuts_page.dart';
@@ -230,6 +232,7 @@ void main() {
   // Opens a window with no click behind it: a browser that blocks pop-ups refuses it, and the content is shown inline.
   _globals['probeOpenWithoutClick'] = (() => _open().toJS).toJS;
   startAddressMode();
+  startScreensMode();
   if (linkMode) startLink();
   WindowsHost.run(
     linkMode
@@ -246,6 +249,8 @@ void main() {
         ? placedPage()
         : fullscreenMode
         ? fullscreenPage()
+        : screensMode != null
+        ? screensPage()
         : addressMode != null
         ? addressPage()
         : playbackMode
