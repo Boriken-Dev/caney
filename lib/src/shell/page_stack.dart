@@ -10,9 +10,11 @@ class StackPage<T> {
   LocalKey _key = UniqueKey();
   final Completer<void> _closed = Completer();
 
-  /// Addresses it had when it was changed under another page: its history
-  /// entry may still say one of them.
-  final _was = <Uri>[];
+  /// The number of the history entry that shows it, null where none does.
+  int? _entry;
+
+  /// Pushed, and not yet in the history.
+  bool _new = false;
 
   /// What the page shows; [PageStack.replace] changes it.
   T get page => _page;
@@ -39,10 +41,6 @@ class StackPage<T> {
     if (!_closed.isCompleted) _closed.complete();
   }
 }
-
-/// What has changed in a stack since its address was last written, the one that
-/// counts most last.
-enum _Change { none, replaced, removed, foot, push }
 
 /// Pages one over the other, each with an address.
 ///
@@ -75,11 +73,6 @@ class PageStack<T> extends ChangeNotifier {
   late List<StackPage<T>> _pages;
   final _screens = <ScreenAddress>[];
 
-  _Change _change = _Change.none;
-
-  /// The addresses of the pages a back took off, until the address says so.
-  final _gone = <Uri>[];
-
   /// The pages, the foot first.
   List<StackPage<T>> get pages => List.unmodifiable(_pages);
 
@@ -89,9 +82,9 @@ class PageStack<T> extends ChangeNotifier {
   /// Puts [page] over the one shown, with a history entry of its own; [held] is
   /// what the app has of it in memory. Completes when the page leaves.
   Future<void> push(T page, {Object? held}) {
-    final entry = StackPage._(this, page, held);
+    final entry = StackPage._(this, page, held).._new = true;
     _set([..._pages, entry]);
-    _changed(_Change.push);
+    notifyListeners();
     return entry.closed;
   }
 
@@ -101,8 +94,8 @@ class PageStack<T> extends ChangeNotifier {
       replace(page);
       return;
     }
-    _set([StackPage._(this, page)]);
-    _changed(_Change.foot);
+    _set([StackPage._(this, page).._new = true]);
+    notifyListeners();
   }
 
   /// What a page shows changed (a filter, a text): the one shown, or [of]. Its
@@ -110,9 +103,8 @@ class PageStack<T> extends ChangeNotifier {
   void replace(T page, {StackPage<T>? of}) {
     final entry = of ?? top;
     if (!_pages.contains(entry)) return;
-    if (entry != top) entry._was.add(_written(address(entry.page)));
     entry._page = page;
-    _changed(_Change.replaced);
+    notifyListeners();
   }
 
   /// Takes off the page of [key] and those over it, as a back in the app: for
@@ -120,11 +112,8 @@ class PageStack<T> extends ChangeNotifier {
   void removed(LocalKey key) {
     final at = _pages.indexWhere((entry) => entry.key == key);
     if (at <= 0) return;
-    _gone.addAll([
-      for (final entry in _pages.skip(at)) _written(address(entry.page)),
-    ]);
     _set(_pages.sublist(0, at));
-    _changed(_Change.removed);
+    notifyListeners();
   }
 
   /// Drops what every page holds. The pages get new keys, so they are built
@@ -153,26 +142,19 @@ class PageStack<T> extends ChangeNotifier {
       follows: follows,
       changes: changes,
       shown: () => address(top.page),
-      show: _come,
-      step: (from, to) => switch (_change) {
-        _Change.push || _Change.foot => AddressStep.enter,
-        _ => AddressStep.replace,
-      },
+      // In its place, [_come].
+      show: (_) {},
       home: (context) => ListenableBuilder(
         listenable: changes,
         builder: (context, _) => home(context),
       ),
     );
     screen
+      .._target = _target
+      .._come = _come
       .._openNow = _open
       .._opened = notifyListeners
-      // A page put over another has an entry of its own, and a filter as it
-      // is typed none: neither is a way back.
-      .._mayGoBack = (() =>
-          _change != _Change.push && _change != _Change.replaced)
-      .._left = ((below) =>
-          [..._gone, ...top._was].any((each) => _same(each, below)))
-      .._settled = _settle
+      .._settled = _noneNew
       .._popUnder = (() => _back(screen.navigatorKey.currentContext))
       .._canPopUnder = () => _canBack(screen.navigatorKey.currentContext);
     _screens.add(screen);
@@ -189,20 +171,42 @@ class PageStack<T> extends ChangeNotifier {
     _pages = pages;
   }
 
-  void _changed(_Change change) {
-    if (change.index > _change.index) _change = change;
-    notifyListeners();
+  /// What the entry [shownAt], whose address is [at], is to be followed by:
+  /// every page pushed has an entry of its own over that of the page under it.
+  _Target _target(int shownAt, Uri at) {
+    final first = _pages.indexWhere((entry) => entry._new);
+    var page = first < 0 ? top : _pages[first];
+    var pushed = false;
+    if (first > 0) {
+      final under = _pages[first - 1];
+      pushed = under._entry == shownAt && _isAt(under, at);
+      if (!pushed) page = under;
+    }
+    return (
+      at: address(page.page),
+      entry: page._entry,
+      // A new foot is entered, or gone back to where it lies under.
+      step: first == 0 ? AddressStep.enter : AddressStep.replace,
+      pushed: pushed,
+      wrote: (entry) => _wrote(page, entry),
+    );
   }
 
-  /// The entry shown says what is shown.
-  void _settle() {
-    _forgetChanges();
-    top._was.clear();
+  /// The history's [entry] shows [page]: what was over it there is gone.
+  bool _wrote(StackPage<T> page, int entry) {
+    for (final each in _pages) {
+      if ((each._entry ?? -1) >= entry) each._entry = null;
+    }
+    page
+      .._entry = entry
+      .._new = false;
+    return _pages.any((each) => each._new);
   }
 
-  void _forgetChanges() {
-    _change = _Change.none;
-    _gone.clear();
+  void _noneNew() {
+    for (final entry in _pages) {
+      entry._new = false;
+    }
   }
 
   void _tell() => notifyListeners();
@@ -220,24 +224,40 @@ class PageStack<T> extends ChangeNotifier {
     ]);
   }
 
-  /// An address come to: what is over its page is taken off, or it is put on.
-  void _come(Uri uri) {
-    _forgetChanges();
+  /// An address come to, in the history's [entry] if it has a number, [after]
+  /// the one that was shown or before it. The page of that entry, or of that
+  /// address, has what is over it taken off; another is put on. One gone back to
+  /// takes the place of what is not under it.
+  void _come(Uri uri, int? entry, bool? after) {
+    _noneNew();
     final page = read(uri);
     if (page == null) return;
     final at = _written(address(page));
-    var index = _pages.lastIndexWhere((entry) => _isAt(entry, at));
-    if (index < 0) {
-      index = _pages.lastIndexWhere(
-        (entry) => entry._was.any((each) => _same(each, at)),
-      );
+    var index = entry == null
+        ? -1
+        : _pages.indexWhere((each) => each._entry == entry);
+    // Forward leads on to a page of its own, though one like it is under.
+    if (index < 0 && after != true) {
+      index = _pages.lastIndexWhere((each) => _isAt(each, at));
     }
+    final under = index < 0 ? _pagesUnder(page) : <T>[];
     if (index >= 0) {
       _set(_pages.sublist(0, index + 1));
+    } else if (under.isEmpty) {
+      _set([StackPage._(this, page)]);
+    } else if (after != false) {
+      _set([..._pages, StackPage._(this, page)]);
     } else {
+      // Gone back to: what is not under it goes.
+      var kept = 0;
+      while (kept < under.length &&
+          kept < _pages.length &&
+          _isAt(_pages[kept], _written(address(under[kept])))) {
+        kept++;
+      }
       _set([
-        if (_pagesUnder(page).isNotEmpty) ..._pages,
-        StackPage._(this, page),
+        ..._pages.take(kept),
+        for (final each in [...under.skip(kept), page]) StackPage._(this, each),
       ]);
     }
     notifyListeners();

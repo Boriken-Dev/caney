@@ -27,13 +27,27 @@ enum AddressStep {
 /// How long the browser is given to answer a step back.
 const _answerWait = Duration(seconds: 2);
 
+/// What the history is to say next: an address and, of a [PageStack], the number
+/// of the entry that showed its page, what a change to it does, whether it is a
+/// page just pushed, and what is to be told as the entry says it: the answer is
+/// whether there is more to write.
+typedef _Target = ({
+  Uri at,
+  int? entry,
+  AddressStep? step,
+  bool pushed,
+  bool Function(int entry) wrote,
+});
+
+bool _nothingMore(int entry) => false;
+
 /// Keeps a page's address and the screen saying the same: an address opened,
 /// typed or come to by back and forward is shown, and what the screen shows is
 /// written there.
 ///
 /// Give [config] to `MaterialApp.router`, and dispose this with the app. Each
-/// history entry knows the address under it, so going there in the app goes
-/// back in the browser and forward still leads on.
+/// history entry has a number and knows the address under it, so going there in
+/// the app goes back in the browser and forward still leads on.
 class ScreenAddress extends RouterDelegate<RouteInformation>
     with ChangeNotifier, PopNavigatorRouterDelegateMixin<RouteInformation> {
   /// [home] is drawn at every address, under a navigator its dialogs open in.
@@ -78,11 +92,16 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     backButtonDispatcher: RootBackButtonDispatcher(),
   );
 
-  /// The address of the history's entry shown.
+  /// The address of the history's entry shown, and its number: one more than
+  /// that of the entry under it.
   Uri _at = Uri(path: '/');
+  int _n = 0;
 
-  /// The address of the entry under it, where this app knows it.
+  /// The address of the entry under it, where that entry is known to be ours.
   Uri? _below;
+
+  /// The history's length, null while what was written has not reached it.
+  int? _length;
 
   /// Whether the entry shown was made by [AddressStep.pass].
   bool _byPass = false;
@@ -96,18 +115,29 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// The opening address is not yet taken: nothing is written.
   bool _opening = true;
 
-  /// Where the browser was asked to go back to, until it answers.
-  Uri? _expected;
+  /// The number of the entry the browser was asked to go back to, until it answers.
+  int? _expected;
   Timer? _answer;
 
   bool _scheduled = false;
   bool _disposed = false;
 
-  // What a PageStack adds: it knows which change led to the address it shows.
+  // What a PageStack changes: it knows its pages and the entry of each.
+  late _Target? Function(int entry, Uri at) _target = (_, _) {
+    final at = _shown();
+    return at == null
+        ? null
+        : (at: at, entry: null, step: null, pushed: false, wrote: _nothingMore);
+  };
+  late void Function(Uri address, int? entry, bool? after) _come = (
+    address,
+    _,
+    _,
+  ) => _show(address);
   void Function(Uri address)? _openNow;
   void Function()? _opened;
-  bool Function()? _mayGoBack;
-  bool Function(Uri below)? _left;
+
+  /// Where no address is written.
   void Function()? _settled;
   Future<bool> Function()? _popUnder;
   bool Function()? _canPopUnder;
@@ -153,48 +183,71 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _stopWaiting();
     _opening = false;
     final from = _at;
+    final shownAt = _n;
+    final length = historyLength(_information);
+    // The browser added an entry, which then lies over the one shown.
+    final added = _length != null && length > _length!;
+    _length = length;
     _at = _written(uri);
-    final ours = _read(configuration.state);
-    if (expected != null && !uri.hasScheme && _same(_at, expected)) {
+    final entry = _read(configuration.state);
+    if (expected != null && entry == expected) {
       // The step asked for, not shown: what is shown is compared again.
       _later();
       return SynchronousFuture(null);
     }
-    if (!ours && expected == null && !uri.hasScheme) {
-      // An entry with nothing of ours was added by the browser over the one
-      // shown: an address typed, a link within the page.
-      _below = from;
-      if (_follows) _report(replace: true);
+    if (entry == null) {
+      // Nothing of ours: an address typed, a link within the page, an entry
+      // written by another version. A link handed over has a scheme.
+      _n = shownAt + 1;
+      if (!uri.hasScheme) {
+        if (added) _below = from;
+        if (_follows) _report(replace: true);
+      }
     }
-    _take(uri);
+    _take(uri, entry: entry, after: entry == null ? null : entry > shownAt);
     return SynchronousFuture(null);
   }
 
-  void _take(Uri uri) {
+  /// Shows an address come to; [entry] and [after] are its entry's number and
+  /// whether that is after the one shown before, null where it has none.
+  void _take(Uri uri, {int? entry, bool? after}) {
     _settling = true;
-    _show(uri);
+    _come(uri, entry, after);
     _later();
   }
 
-  /// What the entry's [state] says of it; false where it holds nothing of ours.
-  bool _read(Object? state) {
-    final held = state is Map && state.containsKey('below') ? state : null;
-    final below = held?['below'];
-    _below = below is String ? Uri.tryParse(below) : null;
-    _byPass = held?['pass'] == true;
+  /// The number in the entry's [state]; null where it holds nothing of ours, or
+  /// something of another form.
+  int? _read(Object? state) {
     _stopPassing();
-    return held != null;
+    if (state case {'n': final num n, 'below': final String? below}
+        when n.isFinite && n >= 0 && n == n.roundToDouble()) {
+      _below = below == null ? null : Uri.tryParse(below);
+      _byPass = state['pass'] == true;
+      return _n = n.toInt();
+    }
+    _below = null;
+    _byPass = false;
+    return null;
   }
 
   void _report({required bool replace}) {
+    _length = null;
     _information.routerReportsNewRouteInformation(
       RouteInformation(
         uri: _at,
-        state: {'below': _below?.toString(), if (_byPass) 'pass': true},
+        state: {
+          'n': _n,
+          'below': _below?.toString(),
+          if (_byPass) 'pass': true,
+        },
       ),
       type: replace
           ? RouteInformationReportingType.neglect
           : RouteInformationReportingType.navigate,
+    );
+    unawaited(
+      writtenHistoryLength(_information).then((length) => _length = length),
     );
   }
 
@@ -212,54 +265,61 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       _settled?.call();
       return;
     }
-    final shown = _shown();
-    if (shown == null) return;
-    final to = _written(shown);
-    if (_same(to, _at)) {
-      _settling = false;
-      _settled?.call();
-      return;
-    }
-    if (!_settling && (_mayGoBack?.call() ?? true) && _isUnder(to)) {
+    _write();
+  }
+
+  void _write() {
+    final target = _target(_n, _at);
+    if (target == null) return;
+    final to = _written(target.at);
+    final entry = target.entry;
+    // Only to an entry known to be ours, and never for a page just pushed.
+    final mayGoBack = !target.pushed && !_settling && _below != null;
+    // The page shown has an entry before this one.
+    if (mayGoBack && entry != null && entry < _n) {
       _goBack();
       return;
     }
-    final kind = _settling
-        ? AddressStep.replace
-        : _step?.call(_at, to) ??
-              (_samePath(_at, to) ? AddressStep.replace : AddressStep.enter);
-    var replace = true;
-    switch (kind) {
-      case AddressStep.replace:
-        break;
-      case AddressStep.enter:
-        replace = false;
+    if (!target.pushed && _same(to, _at)) {
+      _settling = false;
+    } else if (mayGoBack && entry != _n && _isUnder(to)) {
+      _goBack();
+      return;
+    } else {
+      final kind = target.pushed
+          ? AddressStep.enter
+          : _settling
+          ? AddressStep.replace
+          : target.step ??
+                _step?.call(_at, to) ??
+                (_samePath(_at, to) ? AddressStep.replace : AddressStep.enter);
+      final push =
+          kind == AddressStep.enter ||
+          kind == AddressStep.pass && _fresh == null;
+      if (push) {
         _below = _at;
-        _byPass = false;
+        _n++;
+      }
+      if (kind != AddressStep.replace) {
+        _byPass = kind == AddressStep.pass;
         _stopPassing();
-      case AddressStep.pass:
-        replace = _fresh != null;
-        if (!replace) _below = _at;
-        _byPass = true;
-        _stopPassing();
-        _fresh = Timer(_passingFor, () => _fresh = null);
+        if (_byPass) _fresh = Timer(_passingFor, () => _fresh = null);
+      }
+      _settling = false;
+      _at = to;
+      _report(replace: !push);
     }
-    _settling = false;
-    _at = to;
-    _report(replace: replace);
-    _settled?.call();
+    if (target.wrote(_n)) _later();
   }
 
-  /// Whether going to [to] is going back. An entry made by passing that was
-  /// shown for long is a step of its own.
-  bool _isUnder(Uri to) {
-    final below = _below;
-    if (below == null || (_byPass && _fresh == null)) return false;
-    return _same(to, below) || (_left?.call(below) ?? false);
-  }
+  /// Whether [to] is what the entry under shows. An entry made by passing that
+  /// was shown for long is a step of its own against the next passed one alone.
+  bool _isUnder(Uri to) =>
+      _same(to, _below!) &&
+      (!_byPass || _fresh != null || _step?.call(_at, to) != AddressStep.pass);
 
   void _goBack() {
-    _expected = _below;
+    _expected = _n - 1;
     _stopPassing();
     _answer = Timer(_answerWait, () {
       _expected = null;

@@ -1,5 +1,6 @@
 import 'package:caney/shell.dart';
 import 'package:caney/testing.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -76,17 +77,24 @@ void main() {
       home: (context) => Scaffold(
         body: ListenableBuilder(
           listenable: screen,
-          builder: (context, _) => Column(
-            children: [
-              Text('at ${screen.at}'),
-              TextButton(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => const AlertDialog(title: Text('Asks')),
+          builder: (context, _) => PopScope(
+            // A channel's Back goes to the list.
+            canPop: !(screen.at?.path.startsWith('/channel/') ?? false),
+            onPopInvokedWithResult: (popped, _) {
+              if (!popped) screen.go('/');
+            },
+            child: Column(
+              children: [
+                Text('at ${screen.at}'),
+                TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const AlertDialog(title: Text('Asks')),
+                  ),
+                  child: const Text('ask'),
                 ),
-                child: const Text('ask'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -404,6 +412,102 @@ void main() {
       await tester.pump(const Duration(seconds: 59));
       await go(tester, '/channel/2');
       expect(history.routes, ['/', '>/channel/2']);
+    });
+  });
+
+  Future<void> watch(WidgetTester tester) =>
+      tester.pump(const Duration(seconds: 6));
+
+  group('a watched channel', () {
+    testWidgets('is gone back from by the app, to what is under it', (
+      tester,
+    ) async {
+      await start(tester, step: _channels);
+      await go(tester, '/channel/1');
+      await watch(tester);
+      await go(tester, '/');
+      expect(history.routes, ['>/', '/channel/1']);
+      expect(history.asked, 1);
+    });
+
+    testWidgets(
+      "with a PopScope, the remote's Back reaches what is under once, and the "
+      'next press is the browser\'s',
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+      (tester) async {
+        await start(tester, step: _channels);
+        await go(tester, '/channel/1');
+        await watch(tester);
+        Future<bool> back() async {
+          final taken = await tester.sendKeyDownEvent(
+            LogicalKeyboardKey.browserBack,
+            platform: 'web',
+            physicalKey: PhysicalKeyboardKey.browserBack,
+          );
+          await tester.pumpAndSettle();
+          await tester.sendKeyUpEvent(
+            LogicalKeyboardKey.browserBack,
+            platform: 'web',
+            physicalKey: PhysicalKeyboardKey.browserBack,
+          );
+          await tester.pumpAndSettle();
+          return taken;
+        }
+
+        expect(await back(), isTrue);
+        expect(history.routes, ['>/', '/channel/1']);
+        expect(await back(), isFalse);
+      },
+    );
+  });
+
+  group('an entry under that is not known to be ours is not gone back to', () {
+    /// Another site's entry and two an older version of the app wrote nothing
+    /// of ours in.
+    History older([Object? state]) => History('/other')
+      ..entries.addAll([('/a', state), ('/b', state)])
+      ..at = 2;
+
+    for (final (name, state) in [
+      ('with no state', null),
+      ('with state of another form', {'below': '/a'}),
+    ]) {
+      testWidgets(name, (tester) async {
+        await start(tester, over: older(state));
+        history.personBack();
+        await tester.pumpAndSettle();
+        await go(tester, '/b');
+        expect(history.asked, 0);
+        expect(history.routes, ['/other', '/a', '>/b']);
+      });
+    }
+
+    testWidgets('nor one typed with entries after it, which the browser may '
+        'have added or not', (tester) async {
+      await start(tester);
+      await go(tester, '/a');
+      history.personBack();
+      await tester.pumpAndSettle();
+      history.type('/c');
+      await tester.pumpAndSettle();
+      await go(tester, '/');
+      expect(history.asked, 0);
+      expect(history.routes, ['/', '/c', '>/']);
+    });
+
+    testWidgets('one typed while a back is awaited is known to be added', (
+      tester,
+    ) async {
+      await start(tester);
+      await go(tester, '/a');
+      await go(tester, '/b');
+      history.holds = true;
+      await go(tester, '/a');
+      history.type('/y');
+      await tester.pumpAndSettle();
+      expect(screen.asked.last, '/y');
+      await go(tester, '/b');
+      expect(history.asked, 2);
     });
   });
 

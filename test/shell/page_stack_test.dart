@@ -44,6 +44,7 @@ void main() {
     List<String> Function(String page)? under = _under,
     bool follows = true,
     ValueListenable<String>? also,
+    void Function(PageStack<String> stack)? before,
   }) async {
     history = over ?? History(route);
     final asked = read = <String>[];
@@ -56,6 +57,7 @@ void main() {
       },
       under: under,
     );
+    before?.call(stack);
     final navigatorKey = GlobalObjectKey(stack);
     config = stack.config(
       information: addressRouteInformationProvider(history),
@@ -418,6 +420,124 @@ void main() {
     await start(tester, route: '/old/1');
     expect(pages(), ['/', '/item/1']);
     expect(history.routes, ['>/item/1']);
+  });
+
+  testWidgets('after a reload, a page back in the history takes the place of '
+      'what is over it, and the app never walks forward', (tester) async {
+    await start(tester, under: null);
+    await push(tester, '/a');
+    await push(tester, '/b');
+    await push(tester, '/c');
+    final kept = history;
+    await tester.pumpWidget(const SizedBox());
+    await start(tester, over: kept, under: null);
+    expect(pages(), ['/', '/c']);
+    history.personBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/b']);
+    history.personBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/a']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/']);
+    expect(history.routes, ['>/', '/a', '/b', '/c']);
+    history.personForward(2);
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/b']);
+  });
+
+  testWidgets('going round in a circle, forward opens the copy it was', (
+    tester,
+  ) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    await push(tester, '/item/2');
+    await push(tester, '/item/1');
+    history.personBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1', '/item/2']);
+    history.personForward();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1', '/item/2', '/item/1']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '/item/1', '>/item/2', '/item/1']);
+  });
+
+  testWidgets('every push has an entry, two in one turn too', (tester) async {
+    await start(tester);
+    unawaited(stack.push('/item/1'));
+    unawaited(stack.push('/item/2'));
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '/item/1', '>/item/2']);
+    history.personBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1']);
+  });
+
+  testWidgets('a push of the page shown is an entry too, gone back one at a '
+      'time', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    await push(tester, '/item/1');
+    expect(history.routes, ['/', '/item/1', '>/item/1']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/item/1']);
+    expect(history.routes, ['/', '>/item/1', '/item/1']);
+    expect(history.asked, 1);
+  });
+
+  testWidgets('a push taken off with the page under it in one turn adds no '
+      'entry', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    final under = stack.top.key;
+    unawaited(stack.push('/item/2'));
+    stack.removed(under);
+    await tester.pumpAndSettle();
+    expect(history.routes, ['>/', '/item/1']);
+  });
+
+  testWidgets('pushes and pops while a back is awaited add no entry too many', (
+    tester,
+  ) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    await push(tester, '/item/2');
+    history.holds = true;
+    stack.removed(stack.top.key);
+    await tester.pumpAndSettle();
+    unawaited(stack.push('/item/3'));
+    stack.removed(stack.top.key);
+    stack.removed(stack.top.key);
+    await tester.pumpAndSettle();
+    history.holds = false;
+    history.answer();
+    await tester.pumpAndSettle();
+    expect(history.routes, ['>/', '/item/1', '/item/2']);
+  });
+
+  testWidgets('a page taken off and another pushed in one turn: the browser\'s '
+      'Back does not bring the first back', (tester) async {
+    await start(tester);
+    await push(tester, '/item/1');
+    stack.removed(stack.top.key);
+    unawaited(stack.push('/item/2'));
+    await tester.pumpAndSettle();
+    expect(history.routes, ['/', '>/item/2']);
+    history.personBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/']);
+  });
+
+  testWidgets('a push before the first frame is an entry of its own', (
+    tester,
+  ) async {
+    await start(tester, before: (stack) => unawaited(stack.push('/item/1')));
+    expect(pages(), ['/', '/item/1']);
+    expect(history.routes, ['/', '>/item/1']);
   });
 
   testWidgets('also is heard: the home is built again', (tester) async {
