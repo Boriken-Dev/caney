@@ -102,13 +102,18 @@ final class _Popup implements ViewWindowBackend {
   @override
   bool get isActivated => false;
   @override
-  bool get isFullscreen => false;
+  bool isFullscreen = false;
+  final moves = <Offset>[];
   @override
   void setTitle(String title) {}
   @override
   void setSize(Size size) {}
   @override
-  bool setPlace(Offset at) => true;
+  bool setPlace(Offset at) {
+    moves.add(at);
+    return true;
+  }
+
   @override
   void activate() {}
   @override
@@ -681,6 +686,14 @@ void main() {
       expect(store.titles, ['Run 1']);
       await tester.pump(placesQuiet);
       expect(store.titles, isEmpty);
+    });
+
+    testWidgets('a pop-up in full screen is not put anywhere', (tester) async {
+      final window = windows.open(request('Run 1'))!;
+      await tester.pump(placesQuiet);
+      browser.windows.single.isFullscreen = true;
+      expect(window.setPlace(const WindowPlace(Offset(40, 50))), isFalse);
+      expect(browser.windows.single.moves, isEmpty);
     });
 
     testWidgets('those a browser would not open are given back, to be offered '

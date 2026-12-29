@@ -374,7 +374,7 @@ final class _FlutterWindow implements AppWindowHandle {
     if (_closed.isCompleted) return false;
     final live = _live;
     if (live case final _ViewWindowController web) {
-      return web._backend.setPlace(place.at);
+      return !web.isFullscreen && web._backend.setPlace(place.at);
     }
     final system = tab ? null : placeSystem();
     if (system == null) return false;
