@@ -151,6 +151,25 @@ Future<void> _wait(WidgetTester tester, [int seconds = 0]) async {
   await tester.pumpAndSettle();
 }
 
+/// How often each [Focus] is built in [change] and in what it sets going, by its node's label.
+Future<Map<String, int>> _focusBuilds(
+  WidgetTester tester,
+  VoidCallback change,
+) async {
+  final built = <String, int>{};
+  debugOnRebuildDirtyWidget = (element, _) {
+    if (element.widget case Focus(:final focusNode)) {
+      final label = focusNode?.debugLabel ?? '';
+      built[label] = (built[label] ?? 0) + 1;
+    }
+  };
+  addTearDown(() => debugOnRebuildDirtyWidget = null);
+  change();
+  await tester.pumpAndSettle();
+  debugOnRebuildDirtyWidget = null;
+  return built;
+}
+
 /// Whether what says [words] can be pressed.
 bool _within(String words) =>
     find.text(words).hitTestable().evaluate().isNotEmpty;
@@ -1988,6 +2007,57 @@ void main() {
       await _key(tester, LogicalKeyboardKey.select);
       expect(_focused(tester, 'Channels'), isTrue, reason: 'as it was left');
       expect(_pressed, ['Channels']);
+    });
+  });
+
+  group('bars that are not shown', () {
+    const other = ColoredBox(color: Colors.blue, child: SizedBox.expand());
+    int all(Map<String, int> built) => built.values.fold(0, (a, b) => a + b);
+
+    testWidgets('are not built again as another picture comes', (tester) async {
+      Future<int> builds(_App app) async {
+        await _show(tester, app);
+        _layers.hideControls();
+        await _wait(tester);
+        final built = await _focusBuilds(tester, () {
+          app.picture = other;
+          app.change();
+        });
+        return all(built);
+      }
+
+      final without = await builds(
+        _App()
+          ..top = null
+          ..bottom = null,
+      );
+      await tester.pumpWidget(const SizedBox());
+      expect(await builds(_App()), without);
+    });
+
+    testWidgets('take what the app gives them anew', (tester) async {
+      final app = _App();
+      await _show(tester, app);
+      _layers.hideControls();
+      await _wait(tester);
+      app.picture = other;
+      app.change();
+      await _wait(tester);
+      app.bottom = SizedBox(
+        height: 48,
+        child: Row(children: [_button('Next')]),
+      );
+      app.change();
+      await _wait(tester);
+      expect(find.text('Play'), findsNothing);
+      expect(find.text('Next'), findsOneWidget);
+
+      _layers.showControls();
+      await _wait(tester);
+      expect(_within('Next'), isTrue);
+      _layers.hideControls();
+      await _wait(tester);
+      expect(_within('Next'), isFalse);
     });
   });
 

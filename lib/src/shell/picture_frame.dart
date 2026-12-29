@@ -854,19 +854,29 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
         child: child,
       );
 
+  /// The bars as they were last built while not shown, with all of the frame's widget that went into them: the same
+  /// instance again is not built again.
+  final _away = <FocusNode, ((Widget, WebPointer), Widget)>{};
+
   Widget _bar(
     Widget? bar,
     FocusNode node, {
     required bool top,
     required ValueChanged<double> onHeight,
   }) {
-    if (bar == null) return const SizedBox.shrink();
+    if (bar == null) {
+      _away.remove(node);
+      return const SizedBox.shrink();
+    }
+    final from = (bar, widget.webPointer);
+    final away = _away[node];
+    if (!_barsShown && away != null && away.$1 == from) return away.$2;
     void press(PointerEvent event, {required bool down}) {
       down ? _down.add(event.pointer) : _down.remove(event.pointer);
       _count();
     }
 
-    return _Comes(
+    final built = _Comes(
       shown: _barsShown,
       from: Offset(0, top ? -1 : 1),
       child: _sided(
@@ -911,6 +921,12 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
         ),
       ),
     );
+    if (_barsShown) {
+      _away.remove(node);
+    } else {
+      _away[node] = (from, built);
+    }
+    return built;
   }
 
   /// A bar's ground, to the edges, as a list's: its words are read over a picture of any colour. A dark one lets the
