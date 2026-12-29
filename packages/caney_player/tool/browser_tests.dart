@@ -750,7 +750,9 @@ Future<void> _answer(
   }
   if (path.startsWith('/dlive/') && path.endsWith('.mpd')) {
     final from = _manifestFrom ??= DateTime.now().toUtc().subtract(
-      const Duration(seconds: 30),
+      path == '/dlive/edge.mpd'
+          ? const Duration(milliseconds: 28500)
+          : const Duration(seconds: 30),
     );
     var body = (await read('dlive/manifest.mpd'))
         .replaceFirst(
@@ -760,10 +762,11 @@ Future<void> _answer(
         )
         .replaceFirst(RegExp(r'\s+mediaPresentationDuration="[^"]*"'), '');
     // Pieces that may be asked for before they are whole: a manifest in parts.
-    if (path == '/dlive/low.mpd') {
+    if (path == '/dlive/low.mpd' || path == '/dlive/edge.mpd') {
+      final offset = path == '/dlive/edge.mpd' ? '1.8' : '1.5';
       body = body.replaceAll(
         '<SegmentTemplate ',
-        '<SegmentTemplate availabilityTimeOffset="1.5" availabilityTimeComplete="false" ',
+        '<SegmentTemplate availabilityTimeOffset="$offset" availabilityTimeComplete="false" ',
       );
     }
     if (path == '/dlive/location.mpd') {

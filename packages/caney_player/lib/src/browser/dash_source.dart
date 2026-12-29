@@ -223,15 +223,18 @@ final class DashSource extends Source {
       final complete =
           (request['availabilityTimeComplete'] as JSBoolean?)?.toDart ?? true;
       final rep = request['representation'];
-      final atoRaw = rep != null && rep.isA<JSObject>()
-          ? (rep as JSObject)['availabilityTimeOffset']
+      final ato = rep != null && rep.isA<JSObject>()
+          ? _doubleOf((rep as JSObject)['availabilityTimeOffset'])
           : null;
-      final ato = atoRaw != null && atoRaw.isA<JSNumber>()
-          ? (atoRaw as JSNumber).toDartDouble
-          : 0.0;
-      if (!complete || ato > 0) {
+      if (!complete || (ato != null && (!ato.isFinite || ato > 0))) {
         final availMs = _dateMs(request['availabilityStartTime']);
-        if (!ato.isFinite || availMs == null || startMs == null) return;
+        if (ato == null ||
+            !ato.isFinite ||
+            ato <= 0 ||
+            availMs == null ||
+            startMs == null) {
+          return;
+        }
         // dash.js sets availabilityStartTime = mpd.AST + presentationEndTime - availabilityTimeOffset.
         final completeMs = availMs + (ato * 1000).round();
         if (startMs < completeMs) return;
@@ -321,6 +324,15 @@ final class DashSource extends Source {
     if (loaded != null && loaded.isA<JSNumber>()) {
       final count = (loaded as JSNumber).toDartDouble;
       if (count.isFinite && count > 0) return count.round();
+    }
+    return null;
+  }
+
+  static double? _doubleOf(JSAny? value) {
+    if (value == null) return null;
+    if (value.isA<JSNumber>()) return (value as JSNumber).toDartDouble;
+    if (value.isA<JSString>()) {
+      return double.tryParse((value as JSString).toDart);
     }
     return null;
   }

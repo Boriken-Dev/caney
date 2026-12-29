@@ -2101,7 +2101,7 @@ void main() {
         await web.window.fetch('$media/live/reset'.toJS).toDart;
         await opens(
           way(
-            '/shaped/50/100000/dlive/low.mpd',
+            '/shaped/50/100000/dlive/edge.mpd',
             packaging: Packaging.dash,
             liveEdge: const LiveEdge(behind: Duration(milliseconds: 200)),
           ),
