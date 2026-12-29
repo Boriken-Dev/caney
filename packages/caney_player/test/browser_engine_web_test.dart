@@ -2095,23 +2095,28 @@ void main() {
       timeout: long,
     );
 
-    test(
-      'a DASH low-latency segment asked for before its end does not count',
-      () async {
-        await web.window.fetch('$media/live/reset'.toJS).toDart;
-        await opens(
-          way(
-            '/shaped/50/100000/dlive/edge.mpd',
-            packaging: Packaging.dash,
-            liveEdge: const LiveEdge(behind: Duration(milliseconds: 200)),
-          ),
-        );
-        await until(() => player.position.value > Duration.zero);
-        await pass(2500);
-        expect(player.linkTo(Uri.parse(media)), isNull);
-      },
-      skip: skip,
-      timeout: long,
-    );
+    for (final (server, manifest) in [
+      ('', 'edge'),
+      (', on a server whose clock is behind this one', 'behind'),
+    ]) {
+      test(
+        'a DASH low-latency segment asked for before its end does not count$server',
+        () async {
+          await web.window.fetch('$media/live/reset'.toJS).toDart;
+          await opens(
+            way(
+              '/shaped/50/100000/dlive/$manifest.mpd',
+              packaging: Packaging.dash,
+              liveEdge: const LiveEdge(behind: Duration(milliseconds: 200)),
+            ),
+          );
+          await until(() => player.position.value > Duration.zero);
+          await pass(2500);
+          expect(player.linkTo(Uri.parse(media)), isNull);
+        },
+        skip: skip,
+        timeout: long,
+      );
+    }
   });
 }

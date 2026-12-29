@@ -83,6 +83,9 @@ final class DashSource extends Source {
   bool _brief = false;
   String? _version;
 
+  /// What dash.js adds to this computer's clock to have the server's, on which a manifest's times are.
+  int _serverAheadMs = 0;
+
   @override
   Future<void> attach() async {
     final library = await loadScript(
@@ -191,6 +194,14 @@ final class DashSource extends Source {
     });
     on('ERROR', _failed);
     on('PLAYBACK_ERROR', _failed);
+    // Not among the events `MediaPlayer.events` names.
+    player.on(
+      'updateTimeSyncOffset',
+      ((JSObject data) {
+        final offset = _doubleOf(data['offset']);
+        if (offset != null && offset.isFinite) _serverAheadMs = offset.round();
+      }).toJS,
+    );
     final start = session.startAt;
     if (start != null) _retry(1);
     _brief = start != null;
@@ -235,9 +246,10 @@ final class DashSource extends Source {
             startMs == null) {
           return;
         }
-        // dash.js sets availabilityStartTime = mpd.AST + presentationEndTime - availabilityTimeOffset.
+        // dash.js sets availabilityStartTime = mpd.AST + presentationEndTime - availabilityTimeOffset, on the server's
+        // clock; startDate is on this computer's.
         final completeMs = availMs + (ato * 1000).round();
-        if (startMs < completeMs) return;
+        if (startMs + _serverAheadMs < completeMs) return;
       }
     }
 

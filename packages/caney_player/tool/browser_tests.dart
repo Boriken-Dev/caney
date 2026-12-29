@@ -749,10 +749,14 @@ Future<void> _answer(
     );
   }
   if (path.startsWith('/dlive/') && path.endsWith('.mpd')) {
-    final from = _manifestFrom ??= DateTime.now().toUtc().subtract(
-      path == '/dlive/edge.mpd'
-          ? const Duration(milliseconds: 28500)
-          : const Duration(seconds: 30),
+    // Of `behind.mpd` the server's clock is ten seconds behind this computer's, and the manifest says so.
+    final behind = path == '/dlive/behind.mpd';
+    final edge = behind || path == '/dlive/edge.mpd';
+    final now = DateTime.now().toUtc().subtract(
+      behind ? const Duration(seconds: 10) : Duration.zero,
+    );
+    final from = _manifestFrom ??= now.subtract(
+      edge ? const Duration(milliseconds: 28500) : const Duration(seconds: 30),
     );
     var body = (await read('dlive/manifest.mpd'))
         .replaceFirst(
@@ -762,11 +766,17 @@ Future<void> _answer(
         )
         .replaceFirst(RegExp(r'\s+mediaPresentationDuration="[^"]*"'), '');
     // Pieces that may be asked for before they are whole: a manifest in parts.
-    if (path == '/dlive/low.mpd' || path == '/dlive/edge.mpd') {
-      final offset = path == '/dlive/edge.mpd' ? '1.8' : '1.5';
+    if (path == '/dlive/low.mpd' || edge) {
+      final offset = edge ? '1.8' : '1.5';
       body = body.replaceAll(
         '<SegmentTemplate ',
         '<SegmentTemplate availabilityTimeOffset="$offset" availabilityTimeComplete="false" ',
+      );
+    }
+    if (behind) {
+      body = body.replaceFirst(
+        '</MPD>',
+        '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014" value="${now.toIso8601String()}"/></MPD>',
       );
     }
     if (path == '/dlive/location.mpd') {
