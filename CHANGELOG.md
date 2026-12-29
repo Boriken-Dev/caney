@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   again whatever the reason, says it, and for a hold counts it on the screen that follows. `SignInScreen.initialWait` is a wait a screen begins with.
 - `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Going back in the app goes back in the browser, so forward still leads on; a
   change enters, replaces or passes; a browser's `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
+- `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Going back in the app goes back in the browser where the entry under is known to
+  be the app's, so forward still leads on; a change enters, replaces or passes; a dialog left over another screen is closed; a browser's
+  `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
 - `PageStack` and `StackPage` (`package:caney/shell.dart`): pages one over the other with an address each, over `ScreenAddress`, with what the app holds of a page in memory alone.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
