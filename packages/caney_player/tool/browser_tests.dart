@@ -271,8 +271,9 @@ Future<void> _make(String ffmpeg, Directory media) async {
     ...hls('s'),
   ], 'live');
   // The parts of a list in parts: each a file, and four of them in a row a whole piece.
+  // Large enough that a part takes well over the 20 ms a measure of the link needs.
   await run([
-    ...picture('160x90', 120),
+    ...picture('320x180', 120),
     ...tone(440, 120),
     ...h264,
     '-g',
@@ -280,7 +281,7 @@ Future<void> _make(String ffmpeg, Directory media) async {
     '-keyint_min',
     '15',
     '-b:v',
-    '100k',
+    '400k',
     ...aac, //
     '-f',
     'hls',
@@ -451,8 +452,13 @@ String _live() {
   ].join('\n');
 }
 
-/// The list in parts as it is now, or once it has what `_HLS_msn` and `_HLS_part` ask for.
-Future<String> _parts(Map<String, String> asked) async {
+/// The file of part [i] of the list in parts.
+String _part(Directory media, int i) =>
+    '${media.path}/parts/s${'$i'.padLeft(3, '0')}.ts';
+
+/// The list in parts as it is now, or once it has what `_HLS_msn` and `_HLS_part` ask for. With [sizes], the lengths of the
+/// part files, each part is a byte range of its whole piece.
+Future<String> _parts(Map<String, String> asked, [List<int>? sizes]) async {
   // Long enough begun to have some pieces to start on.
   final from = _partsFrom ??= DateTime.now().subtract(
     const Duration(seconds: 8),
@@ -471,8 +477,16 @@ Future<String> _parts(Map<String, String> asked) async {
   final whole = made ~/ _partsInPiece;
   final first = max(0, whole - 6);
   const seconds = _partMilliseconds / 1000;
-  String part(int i) =>
-      '#EXT-X-PART:DURATION=$seconds,URI="s${'$i'.padLeft(3, '0')}.ts",INDEPENDENT=YES';
+  String part(int i) {
+    var from = 'URI="s${'$i'.padLeft(3, '0')}.ts"';
+    if (sizes != null) {
+      final first = i - i % _partsInPiece;
+      final before = sizes.sublist(first, i).fold(0, (sum, size) => sum + size);
+      from = 'URI="w${i ~/ _partsInPiece}.ts",BYTERANGE="${sizes[i]}@$before"';
+    }
+    return '#EXT-X-PART:DURATION=$seconds,$from,INDEPENDENT=YES';
+  }
+
   return [
     '#EXTM3U',
     '#EXT-X-VERSION:6',
@@ -561,6 +575,7 @@ Future<void> _answer(
     'path': path,
     'authorization': request.headers.value('authorization'),
     'ticket': request.headers.value('x-ticket'),
+    'range': request.headers.value('range'),
   });
 
   if (path == '/link/gone') {
@@ -655,6 +670,13 @@ Future<void> _answer(
   if (path == '/parts/list.m3u8') {
     return say(200, list, await _parts(request.uri.queryParameters));
   }
+  if (path == '/parts/ranged.m3u8') {
+    final sizes = [
+      for (var i = 0; File(_part(media, i)).existsSync(); i++)
+        File(_part(media, i)).lengthSync(),
+    ];
+    return say(200, list, await _parts(request.uri.queryParameters, sizes));
+  }
   // `s012.ts` is a part, `w3.ts` the whole piece of parts 12 to 15.
   if (path.startsWith('/parts/') && path.endsWith('.ts')) {
     final pieceName = path.substring(
@@ -670,10 +692,17 @@ Future<void> _answer(
           ),
     );
     response.headers.set('Content-Type', _types['ts']!);
-    final bytes = <int>[];
+    var bytes = <int>[];
     for (var i = 0; i < count; i++) {
-      final at = '${number * count + i}'.padLeft(3, '0');
-      bytes.addAll(await File('${media.path}/parts/s$at.ts').readAsBytes());
+      bytes.addAll(await File(_part(media, number * count + i)).readAsBytes());
+    }
+    final range = RegExp(r'^bytes=(\d+)-(\d+)$')
+        .firstMatch(request.headers.value('range') ?? '');
+    if (range != null) {
+      final from = int.parse(range[1]!), to = int.parse(range[2]!);
+      response.statusCode = 206;
+      response.headers.set('Content-Range', 'bytes $from-$to/${bytes.length}');
+      bytes = bytes.sublist(from, to + 1);
     }
     if (shapeBytesPerSec > 0) {
       response.bufferOutput = false;

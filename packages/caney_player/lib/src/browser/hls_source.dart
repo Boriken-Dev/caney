@@ -184,10 +184,11 @@ final class HlsSource extends Source {
     hls.attachMedia(video);
   }
 
-  /// Reports a finished whole media fragment from `FRAG_LOADED` to the player's link measure.
+  /// Reports a finished media piece from `FRAG_LOADED` to the player's link measure: a whole fragment, or one part of a
+  /// list in parts. hls.js asks only for parts that `EXT-X-PART` names, which the server has whole, and not for the one
+  /// `EXT-X-PRELOAD-HINT` says is coming.
   void _reportPiece(JSObject data) {
-    // Parts of a list in parts are still being made or are too short; in-memory replays have no networkDetails.
-    if (data['part'] != null) return;
+    // In-memory replays have no networkDetails.
     final net = data['networkDetails'];
     if (net == null || !net.isA<JSObject>()) return;
     final frag = data['frag'];
@@ -198,17 +199,23 @@ final class HlsSource extends Source {
     if (sn == null || !sn.isA<JSNumber>()) return;
     final type = (fragment['type'] as JSString?)?.toDart;
     if (type != 'main' && type != 'audio') return;
-    // A fragmentHint (not yet named as whole in the playlist) has an empty relurl and sn > endSN.
-    final relurl = (fragment['relurl'] as JSString?)?.toDart;
-    if (relurl == null || relurl.isEmpty) return;
-    final details = _details;
-    if (type == 'main' &&
-        details != null &&
-        (sn as JSNumber).toDartInt > details.endSN) {
-      return;
+    final part = data['part'];
+    final isPart = part != null && part.isA<JSObject>();
+    if (!isPart) {
+      // A fragmentHint (not yet named as whole in the playlist) has an empty relurl and sn > endSN.
+      final relurl = (fragment['relurl'] as JSString?)?.toDart;
+      if (relurl == null || relurl.isEmpty) return;
+      final details = _details;
+      if (type == 'main' &&
+          details != null &&
+          (sn as JSNumber).toDartInt > details.endSN) {
+        return;
+      }
     }
 
-    final statsAny = fragment['stats'];
+    // What was asked for. A part has its own times and bytes: its fragment's are those of all its parts, added up.
+    final asked = isPart ? part as JSObject : fragment;
+    final statsAny = asked['stats'];
     if (statsAny == null || !statsAny.isA<JSObject>()) return;
     final stats = statsAny as JSObject;
     if ((stats['aborted'] as JSBoolean?)?.toDart == true) return;
@@ -237,7 +244,7 @@ final class HlsSource extends Source {
     final rawUrl =
         _nonEmpty(netObj['responseURL']) ??
         _nonEmpty(netObj['url']) ??
-        _nonEmpty(fragment['url']);
+        _nonEmpty(asked['url']);
     if (rawUrl == null) return;
     final from = _resolveUri(rawUrl);
     if (from == null) return;

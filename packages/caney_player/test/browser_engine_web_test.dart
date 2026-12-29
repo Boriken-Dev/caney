@@ -2178,23 +2178,46 @@ void main() {
       timeout: long,
     );
 
-    test(
-      'parts of a list in parts do not count',
-      () async {
-        await web.window.fetch('$media/live/reset'.toJS).toDart;
-        await opens(
-          way(
-            '/shaped/50/100000/parts/list.m3u8',
-            liveEdge: const LiveEdge(behind: Duration(seconds: 1)),
-          ),
-        );
-        await until(() => player.position.value > const Duration(seconds: 2));
-        await pass(1500);
-        expect(player.linkTo(Uri.parse(media)), isNull);
-      },
-      skip: skip,
-      timeout: long,
-    );
+    for (final (what, name) in [('files', 'list'), ('byte ranges', 'ranged')]) {
+      test(
+        'a list in parts, its parts $what, measures the link',
+        () async {
+          await web.window.fetch('$media/live/reset'.toJS).toDart;
+          await requests();
+          await opens(
+            way(
+              '/shaped/200/200000/parts/$name.m3u8',
+              liveEdge: const LiveEdge(behind: Duration(seconds: 2)),
+            ),
+          );
+          // Some twelve parts, more than the measure keeps.
+          await pass(6000);
+          final pieces = [
+            for (final it in await requests())
+              if ('${it['path']}'.endsWith('.ts')) it,
+          ];
+          expect(pieces, hasLength(greaterThan(8)), reason: failures());
+          // Parts alone were read: nothing else was there to measure.
+          for (final it in pieces) {
+            if (name == 'list') {
+              expect(it['path'], contains('/parts/s'));
+            } else {
+              expect(it['range'], isNotNull, reason: '${it['path']}');
+            }
+          }
+          final link = player.linkTo(Uri.parse(media));
+          debugPrint(
+            'LINK MEASURE (hls parts, $what): speed=${link?.bitsPerSecond.round()} bit/s (target 1600000), '
+            'lag=${link?.lag?.inMilliseconds} ms (target 200 ms)',
+          );
+          expect(link, isNotNull);
+          expect(link!.lag!.inMilliseconds, inInclusiveRange(140, 350));
+          expect(link.bitsPerSecond, inInclusiveRange(1.1e6, 2.3e6));
+        },
+        skip: skip,
+        timeout: long,
+      );
+    }
 
     for (final (server, manifest) in [
       ('', 'edge'),

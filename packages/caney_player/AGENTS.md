@@ -181,9 +181,10 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   The next way opened on that player at the same origin (of the address the app gave) begins so, on the same terms, until ten minutes after one last stood.
 - **A live list's start** in a browser waits for two pieces, unless the way names `liveEdge.behind`.
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
-  close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished whole media pieces from hls.js and
-  dash.js: no parts of a list in parts, no fragment a list does not name as whole yet, no DASH segment asked for before its end (a
-  low-latency manifest), and no lists, manifests, init segments or subtitles. Pieces from the browser's cache are left out by
+  close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished media pieces from hls.js and
+  dash.js, the parts of an HLS list in parts among them (hls.js asks only for parts the list names, not for the one it says is
+  coming): no DASH segment asked for before its end (a low-latency manifest), and no lists, manifests, init segments or subtitles.
+  Pieces from the browser's cache are left out by
   `LinkMeasure`'s bound of 20 ms. Each piece is recorded under the origin it really came from (after any redirect): where a list or
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
   came from it too.

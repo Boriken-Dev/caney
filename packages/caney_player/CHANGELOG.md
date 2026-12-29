@@ -21,5 +21,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Off the web every way is `unsupported`: there is no engine there yet.
 - `PlayerWay.liveEdge`: how far behind the newest a live list or manifest is played in a browser, and how fast it catches up.
 - `AppPlayer.linkTo(Uri address)` (re-exporting `PlayerLink` from `package:caney_core/links.dart`): measured speed and lag per origin
-  across all ways opened on the player, kept as ways close, fed from finished whole media pieces in hls.js and dash.js (null off the
+  across all ways opened on the player, kept as ways close, fed from finished media pieces in hls.js (parts of a list in parts among them) and dash.js (null off the
   web, for `file` and `stream`, and until known). `StandInPlayer.linkOf` sets what `linkTo` answers in tests.
