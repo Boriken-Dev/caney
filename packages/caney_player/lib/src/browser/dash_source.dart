@@ -524,8 +524,15 @@ final class DashSource extends Source {
   void destroy() {
     _destroyed = true;
     _ready = false;
-    _player?.destroy();
+    final player = _player;
+    if (player == null) return;
     _player = null;
+    // dash.js puts a change of speed off to `canplay` while the element has too little, and its `destroy` leaves that
+    // listener, which then throws on the next item's. It runs now, the player still whole. Sent whatever `readyState`
+    // says: the element's own `canplay` may be on its way, and loading the element anew drops it.
+    session.tellLibrary('canplay');
+    player.destroy();
+    video.playbackRate = video.defaultPlaybackRate;
   }
 
   _Player? get _started => _ready ? _player : null;

@@ -221,16 +221,26 @@ final class BrowserSession {
   web.HTMLVideoElement get video => engine.video;
   Duration get aheadToRise => engine.aheadToRise;
 
+  /// Set while the element is sent an event for a library's listeners alone.
+  bool _deaf = false;
+
   void listen(
     web.EventTarget target,
     String type,
     void Function(web.Event) heard,
   ) {
     final listener = ((web.Event event) {
-      if (!ended) heard(event);
+      if (!ended && !_deaf) heard(event);
     }).toJS;
     target.addEventListener(type, listener);
     _listening.add((target, type, listener));
+  }
+
+  /// Sends the element a [type] that this session does not hear.
+  void tellLibrary(String type) {
+    _deaf = true;
+    video.dispatchEvent(web.Event(type));
+    _deaf = false;
   }
 
   void start() {

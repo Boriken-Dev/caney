@@ -1550,6 +1550,107 @@ void main() {
     );
   }
 
+  /// What reaches the window uncaught from here to the end of the test.
+  List<String> uncaught() {
+    final found = <String>[];
+    final heard = ((web.ErrorEvent event) => found.add(event.message)).toJS;
+    web.window.addEventListener('error', heard);
+    addTearDown(() => web.window.removeEventListener('error', heard));
+    return found;
+  }
+
+  /// How many listeners for `canplay` the element is given while [act] runs.
+  int waitsForCanPlay(void Function() act) {
+    final element = video() as JSObject;
+    final add = element['addEventListener']! as JSFunction;
+    var waits = 0;
+    element['addEventListener'] = ((JSString type, JSFunction heard) {
+      if (type.toDart == 'canplay') waits++;
+      add.callAsFunction(element, type, heard);
+    }).toJS;
+    act();
+    element.delete('addEventListener'.toJS);
+    return waits;
+  }
+
+  // dash.js puts a change of speed off until `canplay` while the element has too little.
+  for (final how in ['replaced by another item', 'closed', 'loaded again']) {
+    test(
+      'a live manifest that stands while it catches up, $how, throws nothing later',
+      () async {
+        await web.window.fetch('$media/live/reset'.toJS).toDart;
+        await opens(
+          way(
+            '/dlive/manifest.mpd',
+            packaging: Packaging.dash,
+            liveEdge: const LiveEdge(
+              behind: Duration(seconds: 2),
+              catchUp: 1.5,
+            ),
+          ),
+        );
+        await until(() => video().currentTime > 0 && !video().seeking);
+        await web.window.fetch('$media/link/gone?seconds=30'.toJS).toDart;
+        await until(() => video().readyState < 3, what: 'standing');
+        // dash.js reckons its speed anew at each `progress`.
+        expect(
+          waitsForCanPlay(() => video().dispatchEvent(web.Event('progress'))),
+          greaterThan(0),
+          reason: 'no change of speed was put off',
+        );
+        final errors = uncaught();
+        if (how == 'loaded again') {
+          await web.window.fetch('$media/live/reset'.toJS).toDart;
+          await engine.resume!(
+            const PictureRestart(at: Duration.zero, playing: true),
+          );
+          await until(() => video().readyState >= 3, what: failures());
+        } else {
+          if (how == 'closed') await player.close();
+          await opens(film);
+        }
+        await pass(1000);
+        expect(errors, isEmpty);
+      },
+      skip: skip,
+      timeout: long,
+    );
+  }
+
+  test(
+    'a way closed before it shows leaves nothing to fail in the next',
+    () async {
+      final errors = uncaught();
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      for (final first in [
+        manifest,
+        list,
+        way('/late/live/list.m3u8', liveEdge: const LiveEdge(catchUp: 1.5)),
+        film,
+      ]) {
+        for (final later in [0, 200]) {
+          unawaited(player.open([first], start: const Duration(seconds: 5)));
+          for (
+            var i = 0;
+            i < 500 &&
+                video().networkState == web.HTMLMediaElement.NETWORK_EMPTY;
+            i++
+          ) {
+            await pass(10);
+          }
+          await pass(later);
+          await player.close();
+          await opens(film);
+          await player.close();
+        }
+      }
+      await pass(1000);
+      expect(errors, isEmpty);
+    },
+    skip: skip,
+    timeout: long,
+  );
+
   /// The pieces of the list in parts asked for since the log was last read.
   Future<List<String>> pieces() async => [
     for (final it in await requests())
