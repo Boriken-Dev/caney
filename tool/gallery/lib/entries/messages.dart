@@ -33,6 +33,13 @@ const messageEntries = [
     builder: away,
     size: Size(560, 120),
   ),
+  GalleryEntry(
+    'times',
+    'Ages, spans and sizes',
+    widgets: {'AgeText', 'ElapsedText', 'CountingText'},
+    builder: times,
+    size: Size(560, 260),
+  ),
 ];
 
 //> dialog
@@ -173,5 +180,26 @@ Widget away(BuildContext context) => Held(
     onBack: () => set('You are back.'),
     child: Center(child: Text(text)),
   ),
+);
+//<
+
+//> times
+Widget times(BuildContext context) => Held(
+  DateTime.now,
+  builder: (context, opened, _) {
+    // In the words of the app: AppWords.of(context).
+    final words = AppWords.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AgeText(opened.subtract(const Duration(minutes: 3))),
+        ElapsedText(opened),
+        ElapsedText(opened, asClock: true),
+        // One timer counts for all of them.
+        CountingText((now) => 'Open for ${words.span(now.difference(opened))}'),
+        Text('${words.byteSize(4404019)} · ${words.compactCount(120400)} rows'),
+      ],
+    );
+  },
 );
 //<

@@ -9,6 +9,9 @@
 ///
 /// Look: [LookTokens], the semantic colours and sizes a shell, widgets and an app's theme share. See `look.dart`.
 ///
+/// Ages, spans, sizes and counts in words, and texts that count on: [AgeText], [ElapsedText], [CountingText]. See
+/// `measures.dart`.
+///
 /// Appearance: [AppLook], a look in a light side and a dark one, [AppBrand] and [AppWords]. See `appearance.dart`.
 ///
 /// Shell: [AppSection], [SectionRail], [SplitPane], [ShellLayout], [CommandPalette] and the rest of the pieces a shell is built
@@ -59,6 +62,7 @@ export 'instance_link.dart';
 export 'links.dart';
 export 'login_start.dart';
 export 'look.dart';
+export 'measures.dart';
 export 'notify.dart';
 export 'one_app.dart';
 export 'person_here.dart';

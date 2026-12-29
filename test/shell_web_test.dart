@@ -14,6 +14,7 @@ import 'shell/automatic_steering_test.dart' as automatic_steering;
 import 'shell/breakpoints_test.dart' as breakpoints;
 import 'shell/carried_test.dart' as carried;
 import 'shell/command_palette_test.dart' as command_palette;
+import 'shell/counting_text_test.dart' as counting_text;
 import 'shell/dead_ends_test.dart' as dead_ends;
 import 'shell/dialog_test.dart' as dialog;
 import 'shell/edge_bar_test.dart' as edge_bar;
@@ -83,6 +84,7 @@ void main() {
   group('breakpoints', breakpoints.main);
   group('carried', carried.main);
   group('command_palette', command_palette.main);
+  group('counting_text', counting_text.main);
   group('dead_ends', dead_ends.main);
   group('dialog', dialog.main);
   group('edge_bar', edge_bar.main);

@@ -1,3 +1,4 @@
+import 'package:caney_core/measures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../plots/plot_words.dart';
@@ -101,9 +102,6 @@ final class _Shell extends ShellWords {
       words('shell.$key', args);
   String _count(String key, num n, [Map<String, Object?> args = const {}]) =>
       words.count('shell.$key', n, args);
-  String _time(Duration time) => time.inSeconds < 120
-      ? _word('seconds', {'n': time.inSeconds})
-      : _word('minutes', {'n': time.inMinutes});
 
   @override
   String get sections => _word('sections');
@@ -227,10 +225,10 @@ final class _Shell extends ShellWords {
   String get secretNotCopied => _word('secretNotCopied');
   @override
   String secretCopied(Duration after) =>
-      _word('secretCopied', {'time': _time(after)});
+      _word('secretCopied', {'time': words.span(after)});
   @override
   String secretCopiedIfFocused(Duration after) =>
-      _word('secretCopiedIfFocused', {'time': _time(after)});
+      _word('secretCopiedIfFocused', {'time': words.span(after)});
   @override
   String get secretCopiedStays => _word('secretCopiedStays');
   @override

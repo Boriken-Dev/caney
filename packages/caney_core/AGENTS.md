@@ -26,6 +26,29 @@ String oneLine(String text, {int most = 160, bool keepEnd = false, int marks = 4
   list (what a program that refuses such text takes), `exceptions` what a reader leaves alone. The tests hold the code to it.
   `node tool/hidden_text.mjs` writes `lib/src/hidden_ranges.dart` again from the Unicode properties of that Node.
 
+## `package:caney_core/measures.dart`
+
+```dart
+String clockText(Duration time);                       // 1:02:03, 2:05
+extension Measures on AppWords {
+  String ago(DateTime then, {required DateTime now, Duration justNow = const Duration(minutes: 1)});   // 3 min ago, in 5 min
+  String span(Duration time, {int units = 2});         // 1 h 20 min, 3 days 4 h, 45 s
+  String dayTime(DateTime at, {required DateTime now}); // today at 12:02, 2026-03-01 at 12:02
+  String byteSize(int bytes, {bool thousands = false}); // 512 bytes, 4.2 MiB; thousands: 4.4 MB
+  String compactCount(num count);                      // 950, 1.5k, 120k, 2.4M
+}
+```
+
+- **No clock is read**: `now` is given.
+- **Words** are `measure.` keys, key by key from the look, the app, a library's base, then caney's English and Spanish, so any
+  `AppWords` says them, one with no packs too: `justNow`, `soon`, `ago` and `ahead` (`{time}`), `seconds`, `minutes`, `hours`,
+  `days` and `bytes` (with `.one` or `.other`), `pair` (`{first}`, `{second}`), `today`, `tomorrow`, `yesterday` (`{time}`), `date`
+  (`{date}`, `{time}`), `KiB` to `PiB` and `kB` to `PB`, `thousand`, `million`, `billion`, `trillion` (`{n}`).
+- `ago` and `span` floor: 119 s is `1 min`. `byteSize` and `compactCount` round, one decimal under 100 of a unit, and go to the
+  next unit where that rounds to a whole one. The decimal mark is the language's (`4,2` in `es`, `4.2` in `es-PR`).
+- `dayTime` is in the zone `now` is written in, on a 24 hour clock, the date as `YYYY-MM-DD`.
+- `span` of a negative time is `0 s`; `units < 1` throws.
+
 ## `package:caney_core/caney_core.dart`
 
 ```dart

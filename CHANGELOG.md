@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
+- Ages, spans, sizes and counts in words (`package:caney_core/measures.dart`, plain Dart; `package:caney/measures.dart`):
+  `clockText`, and `ago`, `span`, `dayTime`, `byteSize` and `compactCount` on `AppWords`, in English and Spanish, each word the
+  app's where it has the `measure.` key. `AgeText`, `ElapsedText` and `CountingText` count on by themselves, with one timer for
+  all and none while nothing counts or the app is hidden.
+  Changed with it: the time in `ShellWords.secretCopied` is said by `span` (`1 min 30 s`, was `90 s`), and caney's word pack no
+  longer has `shell.seconds` and `shell.minutes`.
 - `showHidden` and `oneLine` (`package:caney_core/text.dart`, plain Dart; `package:caney/text.dart`): somebody else's text with
   every invisible and direction character shown as `<U+XXXX>`, or made one line for a name or a notice. The joiners of emoji and
   of words, the selectors of emoji and ideographs, flags and right-to-left text stay as they are. The list and its exceptions,

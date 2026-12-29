@@ -1,3 +1,5 @@
+import 'package:caney_core/caney_core.dart' show AppWords;
+import 'package:caney_core/measures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../windows.dart' show AppWindows, WindowRefusal;
@@ -159,16 +161,16 @@ class ShellWords {
 
   /// A secret was copied and goes from the clipboard [after] this time; in a browser only if its window is not left until then; and not by
   /// itself, with the button that clears the clipboard, whatever is there by then, and what is said once it did.
-  String secretCopied(Duration after) => 'Copied, cleared in ${_time(after)}';
+  String secretCopied(Duration after) => 'Copied, cleared in ${_span(after)}';
   String secretCopiedIfFocused(Duration after) =>
-      'Copied, cleared in ${_time(after)} if you stay on this page';
+      'Copied, cleared in ${_span(after)} if you stay on this page';
   String get secretCopiedStays =>
       'Copied. It stays on the clipboard until something else is copied.';
   String get secretClear => 'Clear the clipboard';
   String get secretCleared => 'Cleared';
 
-  static String _time(Duration time) =>
-      time.inSeconds < 120 ? '${time.inSeconds} s' : '${time.inMinutes} min';
+  static final _english = AppWords('en');
+  static String _span(Duration time) => _english.span(time);
 
   /// A table's checkbox for all the rows it shows, and the one of a row called [name], where it has a name.
   String get selectAll => 'Select all shown';
