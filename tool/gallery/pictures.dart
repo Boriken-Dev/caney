@@ -237,6 +237,24 @@ void main() {
         ],
       ),
     ),
+    'markdown': (
+      const Size(1200, 668),
+      _Side(
+        children: [
+          _Card(
+            size: const Size(564, 620),
+            child: Stage(entry: entries['reader']!),
+          ),
+          _Card(
+            size: const Size(564, 620),
+            child: Stage(
+              entry: entries['code_block']!,
+              look: const StageLook(dark: true),
+            ),
+          ),
+        ],
+      ),
+    ),
     'sign_in': (
       const Size(1200, 680),
       Stage(entry: entries['screen']!, look: const StageLook(dark: true)),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'entries/appearance.dart';
 import 'entries/input.dart';
 import 'entries/lists.dart';
+import 'entries/markdown.dart';
 import 'entries/messages.dart';
 import 'entries/plots.dart';
 import 'entries/shell.dart';
@@ -34,6 +35,12 @@ const List<GalleryGroup> galleryGroups = [
     label: 'Looks',
     icon: Icons.palette_outlined,
     entries: appearanceEntries,
+  ),
+  (
+    id: 'markdown',
+    label: 'Markdown',
+    icon: Icons.article_outlined,
+    entries: markdownEntries,
   ),
   (id: 'plots', label: 'Plots', icon: Icons.show_chart, entries: plotEntries),
   (

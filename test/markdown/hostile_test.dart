@@ -1,0 +1,66 @@
+// Texts made to hurt: each is drawn with no error and in bounded time, which is printed.
+import 'package:caney/code.dart';
+import 'package:caney/markdown.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support.dart';
+
+String _table(int rows, int columns) =>
+    '${'|h' * columns}|\n${'|-' * columns}|\n${'${'|c' * columns}|\n' * rows}';
+
+final _hostile = <String, String>{
+  'an unclosed fence': 'a\n\n```\n${'# line of an open fence\n' * 5000}',
+  '10,000 nested quotes': '${'>' * 10000} x',
+  '2,000 nested list items': '${'- ' * 2000}x',
+  'a table of 10,000 cells': _table(99, 100),
+  'a table of 10,000 rows': _table(10000, 2),
+  'a table of 10,000 columns': _table(1, 10000),
+  'a link with a hidden character':
+      '[pa\u202eypal](https://exa\u200bmple.org) <https://example.org/\u202e>',
+  'a very long line': 'word ' * 40000,
+  'a very long word': 'a' * 200000,
+  'a very long line of code': '```dart\n${'a + ' * 40000}\n```',
+  '5,000 links in a paragraph': '[a](https://example.org) ' * 5000,
+  '5,000 links in a list': '- [a](https://example.org)\n' * 5000,
+  'thousands of open brackets': '${'[' * 5000}${'[a](' * 5000}',
+  'thousands of stars': '*a' * 10000,
+  'thousands of footnotes':
+      '${List.generate(1000, (i) => '[^$i]').join(' ')}\n\n${List.generate(1000, (i) => '[^$i]: x').join('\n')}',
+  'characters that make no text': 'a\u0000b \ud800 \udc00 &#xd800; &#0;',
+};
+
+void main() {
+  for (final MapEntry(key: name, value: text) in _hostile.entries) {
+    testWidgets(name, (tester) async {
+      final handle = tester.ensureSemantics();
+      final watch = Stopwatch()..start();
+      await tester.pumpWidget(
+        page(
+          MarkdownView(text, scrolls: true, code: codeColours()),
+          bare: true,
+        ),
+      );
+      final first = watch.elapsedMilliseconds;
+      expect(tester.takeException(), isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final keyed = watch.elapsedMilliseconds - first;
+      await tester.pumpWidget(
+        page(
+          MarkdownView('$text more', scrolls: true, code: codeColours()),
+          bare: true,
+        ),
+      );
+      final grown = watch.elapsedMilliseconds - first - keyed;
+      expect(tester.takeException(), isNull);
+      debugPrint(
+        '$name: ${text.length} chars, drawn in $first ms, a Tab $keyed ms, grown $grown ms',
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 60)));
+      handle.dispose();
+    });
+  }
+}
