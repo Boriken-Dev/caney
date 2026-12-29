@@ -269,9 +269,12 @@ final _edits = {
 
 class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   // A node with a handler of its own: where steering is not known, the first OK on the picture acts.
+  // What the picture holds, as a platform view's own node over all of it, is no stop of the walk; it can
+  // still be given the focus.
   final _picture = FocusNode(
     debugLabel: 'PictureFrame picture',
     skipTraversal: true,
+    descendantsAreTraversable: false,
     onKeyEvent: (_, _) => KeyEventResult.ignored,
   );
   final _top = _group('top'),

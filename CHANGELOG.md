@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `PictureFrame` (`package:caney/shell.dart`): a picture that fills the window, edge to edge, with the app's controls that go by themselves, lists over it, a ground where there is no picture
   and one Back, for a pointer, touch and a remote. Over a picture a dark bar fades into it; where there is no picture the controls are always shown. With `PictureLayers`, `PictureList`, `PictureEdge`, `PictureStart`, `PictureSide`, `WebPointer` and the new word `ShellWords.showControls`.
   See `lib/src/shell/PICTURE.md`.
+  What its `picture` holds, a platform view's focus node too, is no stop for arrows or Tab.
 - `ShortcutSpec.also` adds fixed unmodified keys alongside the editable chord, or on their own. `ShortcutSpec.repeats` can make a held key act once. `ShortcutTable.handler` takes boolean
   actions for `Focus.onKeyEvent` so that a shortcut can leave a key to the next focus handler. `ShortcutSettings` names the owner of a fixed key when an edit conflicts, with the new word
   `ShellWords.shortcutKept`.

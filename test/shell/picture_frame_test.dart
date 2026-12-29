@@ -6,6 +6,7 @@ import 'package:caney/shell.dart';
 import 'package:caney/sign_in.dart' show contrastRatio;
 import 'package:caney/src/shell/open_menus.dart'
     show unwatchMenuBack, watchMenuBack;
+import 'package:caney/testing.dart' show walkWithArrows;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -1797,6 +1798,108 @@ void main() {
       await _key(tester, LogicalKeyboardKey.select);
       expect(_focused(tester, 'Channels'), isTrue, reason: 'as it was left');
       expect(_pressed, ['Channels']);
+    });
+  });
+
+  group('what the picture holds', () {
+    // As the focus node a platform view makes over itself, and a button of the picture's own.
+    late FocusNode inside;
+    setUp(() {
+      inside = FocusNode(debugLabel: 'the view');
+      addTearDown(inside.dispose);
+    });
+    Widget held() => Focus(
+      focusNode: inside,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _picture,
+          Center(child: _button('Turn')),
+        ],
+      ),
+    );
+    Widget row() => SizedBox(
+      height: 48,
+      child: Row(
+        children: [
+          _button('Play'),
+          _button('Channels'),
+          const Spacer(),
+          _button('Subtitles'),
+        ],
+      ),
+    );
+    bool turned(WidgetTester tester) =>
+        inside.hasPrimaryFocus || _focused(tester, 'Turn');
+
+    testWidgets('is no stop for the arrows', (tester) async {
+      await _show(
+        tester,
+        _App(picture: held(), bottom: row()),
+        reach: _remote,
+      );
+      expect(_focused(tester, 'Play'), isTrue);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focused(tester, 'Subtitles'), isTrue);
+      final walk = await walkWithArrows((key) => _key(tester, key));
+      expect(walk.reached, hasLength(4), reason: '$walk');
+      expect(walk.missed, isEmpty);
+      expect(walk.traps, isEmpty);
+      expect(walk.lost, isEmpty);
+    });
+
+    testWidgets('is no stop for Tab, from the bars and the app\'s own', (
+      tester,
+    ) async {
+      final app = _App(
+        picture: held(),
+        bottom: row(),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: _button('Banner'),
+        ),
+      );
+      await _show(tester, app);
+      final stops = <String>{};
+      for (var i = 0; i < 12; i++) {
+        await _key(tester, LogicalKeyboardKey.tab);
+        expect(turned(tester), isFalse, reason: 'press $i');
+        for (final words in [
+          'Leave',
+          'Play',
+          'Channels',
+          'Subtitles',
+          'Banner',
+        ]) {
+          if (_focused(tester, words)) stops.add(words);
+        }
+      }
+      expect(stops, {'Leave', 'Play', 'Channels', 'Subtitles', 'Banner'});
+    });
+
+    testWidgets('has the focus where it is given it, and its keys', (
+      tester,
+    ) async {
+      final heard = <LogicalKeyboardKey>[];
+      final app = _App(
+        picture: held(),
+        bottom: row(),
+        start: PictureStart.picture,
+        onKey: _hears(heard),
+      );
+      await _show(tester, app);
+      // As a click into a page does it.
+      inside.requestFocus();
+      await _wait(tester);
+      expect(inside.hasPrimaryFocus, isTrue);
+      await _key(tester, LogicalKeyboardKey.channelUp);
+      expect(heard, [LogicalKeyboardKey.channelUp]);
+      expect(inside.hasPrimaryFocus, isTrue);
+      // And it is no trap: Tab leaves it for a control.
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(turned(tester), isFalse);
+      expect(_inControls(tester) || _focused(tester, 'Subtitles'), isTrue);
     });
   });
 

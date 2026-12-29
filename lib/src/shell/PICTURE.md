@@ -35,6 +35,8 @@ enum WebPointer { flutter, frame, picture }
 - `ground` is what stands where `picture` is null. Under a picture it is kept built, not drawn, out of reach of touch, keys and a screen reader, and has its focus again as the picture goes.
 - **Where there is no picture, the controls the app gives are always shown.** No time, tap or `hideControls()` takes them off, and Back leaves them; an app that wants none over its ground gives
   null. `controlsShown`, `showControls()` and `hideControls()` are about the controls over a picture: a picture that comes has them as `controlsShown` says.
+- **What `picture` holds is no stop of the walk**, by arrows or Tab, a platform view's own node neither. Given the focus (a click into the view, `requestFocus`) it has it and its keys. A button
+  in `picture` is for a finger or a mouse alone: one that a keyboard or a remote is to reach goes in `child` or a bar.
 - `child` is the app's own over the picture and under the controls (a banner, captions). A press goes through it to the picture, which hears it too; its buttons take their own.
 
 ## The controls

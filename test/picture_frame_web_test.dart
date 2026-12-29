@@ -46,12 +46,53 @@ final _video = HtmlElementView.fromTagName(
       'width:100%;height:100%;border:0',
 );
 
+Widget _button(String words) =>
+    TextButton(onPressed: () {}, child: Text(words));
+
+/// Two buttons together and a third far along, so that the picture's middle is nearer than the third.
+Widget _row() => SizedBox(
+  height: 48,
+  child: Row(
+    children: [
+      _button('Play'),
+      _button('Forward'),
+      const Spacer(),
+      _button('Subtitles'),
+    ],
+  ),
+);
+
+/// Whether the focus is on the node a platform view makes for itself.
+bool _onView() =>
+    FocusManager.instance.primaryFocus?.debugLabel?.startsWith(
+      'PlatformView',
+    ) ??
+    false;
+
+/// The words of the button that has the focus; null where it is on something else.
+String? _focused(WidgetTester tester) {
+  for (final words in ['Play', 'Forward', 'Subtitles', 'Channel 0']) {
+    final at = find.text(words);
+    if (at.evaluate().isNotEmpty &&
+        Focus.of(tester.element(at)).hasPrimaryFocus) {
+      return words;
+    }
+  }
+  return null;
+}
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
 Future<PictureLayers> _show(
   WidgetTester tester, {
   WebPointer webPointer = WebPointer.frame,
   Duration hideAfter = const Duration(minutes: 1),
   Steering steering = Steering.pointer,
   GlobalKey<NavigatorState>? navigator,
+  Widget? bottom,
 }) async {
   _makePlatformViews();
   // What the page's events bring is dropped by a test unless it asks for them.
@@ -64,7 +105,7 @@ Future<PictureLayers> _show(
       picture: _video,
       webPointer: webPointer,
       hideAfter: hideAfter,
-      bottom: TextButton(onPressed: () {}, child: const Text('Play')),
+      bottom: bottom ?? _button('Play'),
       lists: {
         'channels': PictureList(
           edge: PictureEdge.start,
@@ -155,6 +196,56 @@ void main() {
       expect(layers.controlsShown, isTrue, reason: "a mouse's move shows them");
     },
   );
+
+  testWidgets(
+    'a platform view in the picture is no stop for the arrows or Tab',
+    (tester) async {
+      await _show(
+        tester,
+        webPointer: WebPointer.flutter,
+        steering: Steering.arrows,
+        bottom: _row(),
+      );
+      expect(web.document.querySelector('iframe'), isNotNull);
+      expect(_focused(tester), 'Play');
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focused(tester), 'Subtitles');
+      // Back with Shift+Tab, where the view's node, first in reading order, would be next.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      for (final words in ['Forward', 'Play']) {
+        await _key(tester, LogicalKeyboardKey.tab);
+        expect(_focused(tester), words);
+      }
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_onView(), isFalse);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    },
+  );
+
+  testWidgets("the frame's own elements under the controls and a list are no "
+      'stop either', (tester) async {
+    final layers = await _show(
+      tester,
+      webPointer: WebPointer.picture,
+      bottom: _row(),
+    );
+    final stops = <String?>{};
+    for (var i = 0; i < 8; i++) {
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_onView(), isFalse, reason: 'the bars, press $i');
+      stops.add(_focused(tester));
+    }
+    expect(stops..remove(null), {'Play', 'Forward', 'Subtitles'});
+    layers.open('channels');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_focused(tester), 'Channel 0');
+    for (var i = 0; i < 4; i++) {
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_onView(), isFalse, reason: 'the list, press $i');
+    }
+  });
 
   testWidgets('one with a use of its own keeps the pointer, and the controls '
       'stay', (tester) async {
