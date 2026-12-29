@@ -444,6 +444,49 @@ void main() {
     });
   });
 
+  group('never to the app, whatever it takes:', () {
+    for (final address in [
+      'https:user@evil.test',
+      'https:///user@evil.test',
+      'https:evil.test',
+      'http:/evil.test',
+      '%5C%5Cevil.test%5Cshare',
+      'docs/a%00b',
+      'docs/%E2%80%AEgnp.exe',
+      'docs/%e2%80%8bx',
+      'docs/a%0Ab%zz',
+    ]) {
+      testWidgets(address, (tester) async {
+        await _show(
+          tester,
+          '[words]($address)',
+          onLink: _follow,
+          opens: (_) => true,
+        );
+        await tapWords(tester, 'words');
+        await tester.pumpAndSettle();
+        expect(_followed, isEmpty);
+        expect(find.widgetWithText(FilledButton, 'Open'), findsNothing);
+      });
+    }
+  });
+
+  testWidgets('a mail address has its own host set off', (tester) async {
+    await _show(tester, '[x](mailto:me@evil.test?subject=//good.test/hello)');
+    await tapWords(tester, 'x');
+    await tester.pumpAndSettle();
+    final bold = <String>[];
+    for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+      rich.text.visitChildren((span) {
+        if (span is TextSpan && span.style?.fontWeight == FontWeight.bold) {
+          bold.add(span.text ?? '');
+        }
+        return true;
+      });
+    }
+    expect(bold, ['evil.test']);
+  });
+
   testWidgets('past 500 links in a block, a link is its words and address', (
     tester,
   ) async {
@@ -493,6 +536,14 @@ void main() {
   });
 
   group('what cannot be seen', () {
+    testWidgets('a return written as a number, and a blank that is drawn', (
+      tester,
+    ) async {
+      await _show(tester, 'a&#13;b c\u2800d');
+      expect(shown(tester), ['a<U+000D>b c<U+2800>d']);
+      expect(plainMarkdown('a&#13;b c\u2800d'), 'a<U+000D>b c<U+2800>d');
+    });
+
     Future<String> drawn(WidgetTester tester, String text) async {
       await _show(tester, text);
       return shown(tester).join('|');

@@ -1,5 +1,6 @@
 // Which addresses of a stranger's text may be opened, and the dialog that shows one before it is.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -25,21 +26,39 @@ bool offered(String address) {
 
 final _noise = RegExp(r'[\s\p{Cc}\p{Cf}]', unicode: true);
 final _scripted = RegExp(r'^(javascript|vbscript|data|file):');
+final _unsafe = RegExp(r'[\\\p{Cc}]', unicode: true);
+final _lineEnds = RegExp(r'[\t\r\n]');
+final _coded = RegExp(r'(?:%[0-9a-fA-F]{2})+');
+
+/// [address] with each `%XX` of it decoded; what is no such code stays as it is written.
+String _decoded(String address) => address.replaceAllMapped(_coded, (match) {
+  final codes = match[0]!;
+  return utf8.decode([
+    for (var at = 1; at < codes.length; at += 3)
+      int.parse(codes.substring(at, at + 2), radix: 16),
+  ], allowMalformed: true);
+});
 
 /// Whether a link of a text never reaches the app to be opened, whatever the app takes: an address that runs or reads
-/// something where it is opened, or that names a user, which shows one place and leads to another.
+/// something where it is opened, that names a user, which shows one place and leads to another, that is `http` with no
+/// `//host`, or that holds a backslash, a control or a hidden character, coded or not.
 bool barred(String address) {
-  var read = address;
-  try {
-    read = Uri.decodeFull(address);
-  } on Object {
-    // Left as it is written.
-  }
+  var read = _decoded(address);
   if (_scripted.hasMatch(read.replaceAll(_noise, '').toLowerCase())) {
     return true;
   }
   final uri = Uri.tryParse(address);
-  return uri == null || uri.userInfo.isNotEmpty;
+  if (uri == null || uri.userInfo.isNotEmpty) return true;
+  if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+      (uri.host.isEmpty || !address.startsWith('//', uri.scheme.length + 1))) {
+    return true;
+  }
+  // The text of a mail has lines, which its address codes.
+  if (uri.scheme == 'mailto') read = read.replaceAll(_lineEnds, ' ');
+  return address.contains(r'\') ||
+      reveal(address) != address ||
+      _unsafe.hasMatch(read) ||
+      reveal(read) != read;
 }
 
 /// Shows the whole of [address], to be copied, and opened where it is [offered].
@@ -57,6 +76,9 @@ class _Address extends StatefulWidget {
 }
 
 class _AddressState extends State<_Address> {
+  static final _slashes = RegExp(r'(?:[a-zA-Z][a-zA-Z0-9+.\-]*:)?//');
+  static final _afterHost = RegExp('[/?#]');
+
   /// Whether the last copy took, null before one.
   bool? _copied;
 
@@ -69,21 +91,22 @@ class _AddressState extends State<_Address> {
   (String, String, String) get _split {
     final address = reveal(widget.address);
     var start = 0, end = address.length;
-    final slashes = address.indexOf('//');
-    if (slashes >= 0) {
-      start = slashes + 2;
-      final path = address.indexOf(RegExp('[/?#]'), start);
-      if (path >= 0) end = path;
-    } else if (address.toLowerCase().startsWith('mailto:')) {
+    // By the scheme first: the query of a mail address may hold `//`.
+    final mail = address.toLowerCase().startsWith('mailto:');
+    if (mail) {
       final query = address.indexOf('?');
       if (query >= 0) end = query;
     } else {
-      return (address, '', '');
+      final slashes = _slashes.matchAsPrefix(address);
+      if (slashes == null) return (address, '', '');
+      start = slashes.end;
+      final path = address.indexOf(_afterHost, start);
+      if (path >= 0) end = path;
     }
     final at = address.substring(0, end).lastIndexOf('@');
     if (at >= start) {
       start = at + 1;
-    } else if (slashes < 0) {
+    } else if (mail) {
       return (address, '', '');
     }
     return (

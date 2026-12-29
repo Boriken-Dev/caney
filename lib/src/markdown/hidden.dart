@@ -21,16 +21,15 @@ final _half = RegExp(r'\p{Cs}', unicode: true);
 
 final _hidden = RegExp(
   r'(\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F})'
-  r'|[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]',
+  r'|[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]',
   unicode: true,
 );
 
-/// Line ends, the tab, and the number marks of Arabic and others, which are format characters that are seen.
+/// The line end, the tab, and the number marks of Arabic and others, which are format characters that are seen.
 bool _plain(String found) {
   final code = found.runes.first;
   return code == 0x09 ||
       code == 0x0A ||
-      code == 0x0D ||
       (code >= 0x0600 && code <= 0x0605) ||
       const {
         0x06DD,
