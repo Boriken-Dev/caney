@@ -31,6 +31,7 @@ extension type _Hls._(JSObject _) implements JSObject {
   external int get subtitleTrack;
   external set subtitleTrack(int id);
   external set subtitleDisplay(bool shown);
+  external set lowLatencyMode(bool on);
   external _Details? get latestLevelDetails;
   external double? get liveSyncPosition;
 }
@@ -55,6 +56,8 @@ extension type _Details._(JSObject _) implements JSObject {
   external double get targetduration;
   external double get totalduration;
   external JSArray<_Fragment> get fragments;
+  external JSAny? get partList;
+  external JSAny? get preloadHint;
 }
 
 extension type _Fragment._(JSObject _) implements JSObject {
@@ -108,6 +111,7 @@ final class HlsSource extends Source {
               'enableInterstitialPlayback': false,
               'enableCEA708Captions': false,
               'liveDurationInfinity': true,
+              if (session.wholePieces) 'lowLatencyMode': false,
               // Begun on its only piece, a live list runs dry before the next is listed, and a browser may then stand
               // with that next one buffered. A way that says how near the end to be has asked for the one.
               'initialLiveManifestSize': delay == null ? 2 : 1,
@@ -240,8 +244,28 @@ final class HlsSource extends Source {
     session.report();
   }
 
+  /// A list in parts that has stood is read in whole pieces from then on: each part waits for a round trip of its own,
+  /// so parts can come slower than they play on a link that carries the item. Not where the limit of the way leaves no
+  /// room for two whole pieces, nor for a list that names no part to come: hls.js 1.7.5 fails on one that ends with a
+  /// whole piece when it reads whole pieces.
+  void _wholePieces() {
+    final hls = _hls, details = _details;
+    if (hls == null || details == null || session.wholePieces) return;
+    if (!session.shown || !details.live) return;
+    if (details.partList == null || details.preloadHint == null) return;
+    final most = liveDelay?.$2;
+    if (most != null && most < 2 * details.targetduration) return;
+    session.wholePieces = true;
+    hls.lowLatencyMode = false;
+    // It may have been hurrying to its newest, which it does in parts only and so would not end.
+    video.playbackRate = video.defaultPlaybackRate;
+  }
+
   void _failed(_ErrorData data) {
-    if (!data.fatal) return;
+    if (!data.fatal) {
+      if (data.details == 'bufferStalledError') _wholePieces();
+      return;
+    }
     final code = data.response?.code;
     final message = data.error?['message'];
     final detail =

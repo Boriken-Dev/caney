@@ -1406,6 +1406,55 @@ void main() {
     timeout: long,
   );
 
+  test(
+    'a list in parts whose parts come too slowly is played on in whole pieces',
+    () async {
+      // Each request a second late: a part lasts half of one, a whole piece two.
+      await heldBack(const Duration(seconds: 2), 'ms=1000');
+      await pass(20000);
+      await requests();
+      final shown = await frames(video(), const Duration(seconds: 10));
+      final asked = [
+        for (final it in await requests())
+          if ('${it['path']}'.endsWith('.ts')) '${it['path']}',
+      ];
+      // Of the 300 there are in that time.
+      expect(shown, greaterThan(250), reason: '$asked');
+      expect(asked, everyElement(startsWith('/parts/w')));
+      // Never farther behind than the way allows.
+      expect(
+        player.seekable.value!.to - player.position.value,
+        lessThan(const Duration(seconds: 8)),
+      );
+      expect(player.state.value.failures, isEmpty);
+    },
+    skip: skip,
+    timeout: long,
+  );
+
+  for (final (what, behind, held) in [
+    // At most 2 s behind, and a whole piece is 2 s.
+    ('where the limit has no room for whole pieces', 500, 'ms=1000'),
+    // hls.js would fail on it in whole pieces.
+    ('that names no part to come', 2000, 'ms=1000&hint=no'),
+  ]) {
+    test(
+      'a list in parts $what is kept to its parts',
+      () async {
+        await heldBack(Duration(milliseconds: behind), held);
+        await pass(8000);
+        await requests();
+        await pass(4000);
+        expect([
+          for (final it in await requests()) '${it['path']}',
+        ], contains(startsWith('/parts/s')));
+        expect(player.state.value.failures, isEmpty);
+      },
+      skip: skip,
+      timeout: long,
+    );
+  }
+
   test('a manifest in parts is fetched with no fetch that would leave the cookies behind', () async {
     final asked = <String>{};
     final was = globalContext['fetch']! as JSFunction;

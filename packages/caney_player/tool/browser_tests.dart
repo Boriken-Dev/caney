@@ -30,6 +30,9 @@ DateTime? _partsFrom;
 var _heldFor = Duration.zero;
 var _heldTimes = 0.0;
 
+/// Whether that list names the part to come after its last.
+var _hinted = true;
+
 const _partMilliseconds = 500;
 const _partsInPiece = 4;
 const _segmentSeconds = 2;
@@ -460,7 +463,8 @@ Future<String> _parts(Map<String, String> asked) async {
       'w$piece.ts',
     ],
     for (var i = whole * _partsInPiece; i < made; i++) part(i),
-    '#EXT-X-PRELOAD-HINT:TYPE=PART,URI="s${'$made'.padLeft(3, '0')}.ts"',
+    if (_hinted)
+      '#EXT-X-PRELOAD-HINT:TYPE=PART,URI="s${'$made'.padLeft(3, '0')}.ts"',
     '',
   ].join('\n');
 }
@@ -571,12 +575,14 @@ Future<void> _answer(
     _partsFrom = null;
     _heldFor = Duration.zero;
     _heldTimes = 0;
+    _hinted = true;
     return say(200, 'text/plain', 'reset');
   }
   if (path == '/parts/held') {
     final asked = request.uri.queryParameters;
     _heldFor = Duration(milliseconds: int.parse(asked['ms'] ?? '0'));
     _heldTimes = double.parse(asked['times'] ?? '0');
+    _hinted = asked['hint'] != 'no';
     return say(200, 'text/plain', 'held');
   }
   if (path == '/parts/list.m3u8') {
