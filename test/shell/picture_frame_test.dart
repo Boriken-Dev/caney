@@ -43,6 +43,7 @@ class _App {
     this.tapArea,
     this.start,
     this.hideAfter = const Duration(seconds: 4),
+    this.hideWhileFocused = false,
   }) : top =
            top ??
            SizedBox(height: 48, child: Row(children: [_button('Leave')])),
@@ -68,6 +69,7 @@ class _App {
   Rect Function(Size size)? tapArea;
   PictureStart? start;
   Duration hideAfter;
+  bool hideWhileFocused;
 
   var mayHide = ValueNotifier(true);
   final _changed = ValueNotifier(0);
@@ -83,6 +85,7 @@ class _App {
       ground: ground,
       mayHide: mayHide,
       hideAfter: hideAfter,
+      hideWhileFocused: hideWhileFocused,
       top: top,
       bottom: bottom,
       lists: lists,
@@ -340,7 +343,7 @@ void main() {
     testWidgets('after hideAfter while they may, and not while they may not', (
       tester,
     ) async {
-      final app = _App()..mayHide.value = false;
+      final app = _App(hideWhileFocused: true)..mayHide.value = false;
       await _show(tester, app);
       await _wait(tester, 20);
       expect(_controls(), isTrue);
@@ -408,8 +411,102 @@ void main() {
       expect(_controls(), isFalse);
     });
 
+    testWidgets('with hideWhileFocused, a remote key restarts the timer', (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        _App(
+          hideWhileFocused: true,
+          bottom: Row(
+            children: [
+              _button('Play'),
+              TextButton(
+                autofocus: true,
+                onPressed: () => _pressed.add('Subtitles'),
+                child: const Text('Subtitles'),
+              ),
+            ],
+          ),
+        ),
+        reach: _remote,
+      );
+      expect(_focused(tester, 'Subtitles'), isTrue);
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(_focused(tester, 'Play'), isTrue);
+      await _wait(tester, 3);
+      await _key(tester, LogicalKeyboardKey.guide);
+      await _wait(tester, 3);
+      expect(_controls(), isTrue);
+      await _wait(tester, 2);
+      expect(_controls(), isFalse);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'PictureFrame picture',
+      );
+
+      await _held(tester, LogicalKeyboardKey.select);
+      expect(_controls(), isTrue);
+      expect(_focused(tester, 'Subtitles'), isTrue);
+      expect(_pressed, isEmpty);
+    });
+
+    testWidgets(
+      'with hideWhileFocused, a keyboard returns to the last control',
+      (tester) async {
+        final app = _App(hideWhileFocused: true)
+          ..opens = {LogicalKeyboardKey.keyO};
+        await _show(tester, app);
+        await _key(tester, LogicalKeyboardKey.tab);
+        _focusOn(tester, 'Channels');
+        await _wait(tester);
+        expect(_focused(tester, 'Channels'), isTrue);
+        await _wait(tester, 3);
+        await _key(tester, LogicalKeyboardKey.keyA);
+        await _wait(tester, 3);
+        expect(_controls(), isTrue);
+        await _wait(tester, 2);
+        expect(_controls(), isFalse);
+
+        await _key(tester, LogicalKeyboardKey.enter);
+        expect(_controls(), isFalse);
+        await _key(tester, LogicalKeyboardKey.keyO);
+        expect(_controls(), isTrue);
+        expect(_focused(tester, 'Channels'), isTrue);
+        expect(_pressed, isEmpty);
+      },
+    );
+
+    testWidgets('with hideWhileFocused, a focused field keeps the controls', (
+      tester,
+    ) async {
+      final field = FocusNode();
+      addTearDown(field.dispose);
+      await _show(
+        tester,
+        _App(
+          hideWhileFocused: true,
+          bottom: Row(
+            children: [
+              _button('Play'),
+              SizedBox(width: 200, child: TextField(focusNode: field)),
+            ],
+          ),
+        ),
+        reach: _remote,
+      );
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(field.hasPrimaryFocus, isTrue);
+      await _wait(tester, 10);
+      expect(_controls(), isTrue);
+      _focusOn(tester, 'Play');
+      await _wait(tester);
+      await _wait(tester, 5);
+      expect(_controls(), isFalse);
+    });
+
     testWidgets('not while a pointer is in them', (tester) async {
-      await _show(tester, _App());
+      await _show(tester, _App(hideWhileFocused: true));
       final mouse = await _mouse(tester, _middle);
       await mouse.moveTo(tester.getCenter(find.text('Play')));
       await _wait(tester, 30);
@@ -432,7 +529,7 @@ void main() {
     });
 
     testWidgets('not while a list is open', (tester) async {
-      await _show(tester, _App(lists: _channels()));
+      await _show(tester, _App(hideWhileFocused: true, lists: _channels()));
       await _open(tester);
       await _wait(tester, 30);
       expect(_layers.controlsShown, isTrue);
@@ -443,7 +540,7 @@ void main() {
 
     testWidgets('not while a screen reader is on', (tester) async {
       var reader = false;
-      final app = _App();
+      final app = _App(hideWhileFocused: true);
       await _show(
         tester,
         app,
@@ -464,6 +561,7 @@ void main() {
     testWidgets('not while a dialog is over the frame', (tester) async {
       late BuildContext context;
       final app = _App(
+        hideWhileFocused: true,
         bottom: Builder(
           builder: (inner) {
             context = inner;
@@ -484,6 +582,8 @@ void main() {
       await _wait(tester);
       await asked;
       expect(_focused(tester, 'Play'), isTrue);
+      await _wait(tester, 5);
+      expect(_controls(), isFalse);
     });
 
     testWidgets('after a bar that the app takes from under the mouse', (
@@ -2581,6 +2681,7 @@ void main() {
       ) async {
         final menu = MenuController();
         final app = _App(
+          hideWhileFocused: true,
           bottom: MenuAnchor(
             controller: menu,
             menuChildren: [

@@ -189,6 +189,7 @@ class PictureFrame extends StatefulWidget {
     this.ground,
     this.mayHide,
     this.hideAfter = const Duration(seconds: 4),
+    this.hideWhileFocused = false,
     this.top,
     this.bottom,
     this.lists = const {},
@@ -213,6 +214,10 @@ class PictureFrame extends StatefulWidget {
 
   /// How long the controls stay, counted anew at each key, tap or move of the mouse.
   final Duration hideAfter;
+
+  /// Lets the controls time out while a remote or keyboard has focus in them.
+  /// A focused text field still keeps them shown.
+  final bool hideWhileFocused;
 
   /// The controls, which come and go together; either may be null.
   final Widget? top, bottom;
@@ -606,8 +611,9 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       _over.isEmpty &&
       _down.isEmpty &&
       !(kIsWeb && widget.webPointer == WebPointer.picture) &&
-      !(_inControls &&
-          (_byKeys || fieldOf(FocusManager.instance.primaryFocus) != null));
+      (!_inControls ||
+          (widget.hideWhileFocused || !_byKeys) &&
+              fieldOf(FocusManager.instance.primaryFocus) == null);
 
   /// Counts the controls' time anew: at something the person did, or a change of what holds them.
   void _count() {
