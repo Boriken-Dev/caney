@@ -165,6 +165,8 @@ bool _belongs(List<int> runes, int at) {
           _joining.has(after) &&
           !_combining.has(after);
     }
+    // The first form of heh by itself: the Hijri calendar after a year.
+    if (before == 0x0647) return true;
     if (!_pictographic.has(after)) return false;
     if (_pictographic.has(before)) return true;
     final toned = before >= 0x1F3FB && before <= 0x1F3FF || before == 0xFE0F;

@@ -58,6 +58,7 @@
       {"id": "emoji_joiner", "rule": "U+200D directly before an Extended_Pictographic character and directly after either an Extended_Pictographic character, or a skin tone (U+1F3FB to U+1F3FF) or U+FE0F that itself directly follows one.", "why": "one picture made of several"},
       {"id": "virama_joiner", "rule": "U+200C or U+200D directly after a character of Canonical_Combining_Class 9 (a virama), whatever follows.", "why": "asks for the half or the final form of the consonant before it, at a word's end too"},
       {"id": "script_joiner", "rule": "U+200C or U+200D directly between two characters that each have General_Category L or M and a script of joining_scripts in their Script_Extensions.", "why": "shapes the letters of a word"},
+      {"id": "heh_joiner", "rule": "U+200D directly after U+0647, whatever follows.", "why": "asks for the first form of heh, which stands for the Hijri calendar after a year"},
       {"id": "joining_before", "rule": "U+200C directly before a character of General_Category L with a script of joining_scripts in its Script_Extensions, and directly after a character of General_Category Nd, Pe or Pf, U+0022, U+0027, U+2018, U+201C, or a character of General_Category L of the script Latin.", "why": "an ending written apart from a number, a quoted or bracketed word or a foreign one, as Persian writes it"},
       {"id": "flag", "rule": "U+E0030 to U+E007F where they are of this whole run: U+1F3F4; two tag small letters (U+E0061 to U+E007A); one to three tag small letters or tag digits (U+E0030 to U+E0039); U+E007F.", "why": "the flag of a part of a country, whose code is at most five characters"}
     ],
@@ -168,7 +169,9 @@
     {"what": "Sinhala", "input": "\u0D9A\u0DCA\u200D\u0DBB", "shown": "\u0D9A\u0DCA\u200D\u0DBB", "line": "\u0D9A\u0DCA\u200D\u0DBB"},
     {"what": "Devanagari and Bengali", "input": "\u0915\u094D\u200D\u0937 \u09B0\u200D\u09CD\u09AF", "shown": "\u0915\u094D\u200D\u0937 \u09B0\u200D\u09CD\u09AF", "line": "\u0915\u094D\u200D\u0937 \u09B0\u200D\u09CD\u09AF"},
     {"what": "two non-joiners in a row", "input": "\u0628\u200C\u200C\u0628", "shown": "\u0628<U+200C><U+200C>\u0628", "line": "\u0628\u0628"},
-    {"what": "a joiner at the end of a word", "input": "\u0647\u200D.\u0634", "shown": "\u0647<U+200D>.\u0634", "line": "\u0647.\u0634"},
+    {"what": "a joiner at the end of a word", "input": "\u0628\u200D.\u0634", "shown": "\u0628<U+200D>.\u0634", "line": "\u0628.\u0634"},
+    {"what": "a year of the Hijri calendar", "input": "\u06F1\u06F4\u06F0\u06F2 \u0647\u200D.\u0634", "shown": "\u06F1\u06F4\u06F0\u06F2 \u0647\u200D.\u0634", "line": "\u06F1\u06F4\u06F0\u06F2 \u0647\u200D.\u0634"},
+    {"what": "a second joiner after heh", "input": "\u0647\u200D\u200D", "shown": "\u0647\u200D<U+200D>", "line": "\u0647\u200D"},
     {"what": "pointed Hebrew", "input": "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD world", "shown": "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD world", "line": "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD world"},
     {"what": "a form of an ideograph", "input": "\u845B\uDB40\uDD00\u57CE \u4E00\uFE00", "shown": "\u845B\uDB40\uDD00\u57CE \u4E00\uFE00", "line": "\u845B\uDB40\uDD00\u57CE \u4E00\uFE00"},
     {"what": "a selector of ideographs after a letter", "input": "a\uDB40\uDD00", "shown": "a<U+E0100>", "line": "a"},

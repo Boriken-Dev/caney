@@ -23,7 +23,7 @@ String oneLine(String text, {int most = 160, bool keepEnd = false, int marks = 5
   belong: U+FE0E or U+FE0F after an emoji; a selector of an ideograph's or a Mongolian letter's form; the joiner between
   emoji; a joiner after a virama; the joiners between letters of a script that joins (Arabic, Syriac, the Indic scripts and
   the others named); U+200C before such a letter after a digit, a closing quote or bracket or a Latin letter; the tags of a
-  well formed flag; a carriage return before a line feed. Any other joiner at the end of a word is shown. Right-to-left
+  well formed flag; the joiner after U+0647, which writes the Hijri year; a carriage return before a line feed. Any other joiner at the end of a word is shown. Right-to-left
   letters and points are ordinary text.
 - A character with more than `marks` combining marks (Mn, Me) has the rest shown. Five is what real text was found to need.
 - Half of a surrogate pair is shown, and left out of a line.

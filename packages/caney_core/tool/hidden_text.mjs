@@ -71,6 +71,7 @@ const rules = [
   ["emoji_joiner", "U+200D directly before an Extended_Pictographic character and directly after either an Extended_Pictographic character, or a skin tone (U+1F3FB to U+1F3FF) or U+FE0F that itself directly follows one.", "one picture made of several"],
   ["virama_joiner", "U+200C or U+200D directly after a character of Canonical_Combining_Class 9 (a virama), whatever follows.", "asks for the half or the final form of the consonant before it, at a word's end too"],
   ["script_joiner", "U+200C or U+200D directly between two characters that each have General_Category L or M and a script of joining_scripts in their Script_Extensions.", "shapes the letters of a word"],
+  ["heh_joiner", "U+200D directly after U+0647, whatever follows.", "asks for the first form of heh, which stands for the Hijri calendar after a year"],
   ["joining_before", "U+200C directly before a character of General_Category L with a script of joining_scripts in its Script_Extensions, and directly after a character of General_Category Nd, Pe or Pf, U+0022, U+0027, U+2018, U+201C, or a character of General_Category L of the script Latin.", "an ending written apart from a number, a quoted or bracketed word or a foreign one, as Persian writes it"],
   ["flag", "U+E0030 to U+E007F where they are of this whole run: U+1F3F4; two tag small letters (U+E0061 to U+E007A); one to three tag small letters or tag digits (U+E0030 to U+E0039); U+E007F.", "the flag of a part of a country, whose code is at most five characters"],
 ];
@@ -111,7 +112,9 @@ const samples = [
   ["Sinhala", "\u0d9a\u0dca\u200d\u0dbb", "\u0d9a\u0dca\u200d\u0dbb", "\u0d9a\u0dca\u200d\u0dbb"],
   ["Devanagari and Bengali", "\u0915\u094d\u200d\u0937 \u09b0\u200d\u09cd\u09af", "\u0915\u094d\u200d\u0937 \u09b0\u200d\u09cd\u09af", "\u0915\u094d\u200d\u0937 \u09b0\u200d\u09cd\u09af"],
   ["two non-joiners in a row", "\u0628\u200c\u200c\u0628", "\u0628<U+200C><U+200C>\u0628", "\u0628\u0628"],
-  ["a joiner at the end of a word", "\u0647\u200d.\u0634", "\u0647<U+200D>.\u0634", "\u0647.\u0634"],
+  ["a joiner at the end of a word", "\u0628\u200d.\u0634", "\u0628<U+200D>.\u0634", "\u0628.\u0634"],
+  ["a year of the Hijri calendar", "\u06F1\u06F4\u06F0\u06F2 \u0647\u200D.\u0634", "\u06F1\u06F4\u06F0\u06F2 \u0647\u200D.\u0634", "\u06F1\u06F4\u06F0\u06F2 \u0647\u200D.\u0634"],
+  ["a second joiner after heh", "\u0647\u200D\u200D", "\u0647\u200D<U+200D>", "\u0647\u200D"],
   ["pointed Hebrew", "\u05e9\u05c1\u05b8\u05dc\u05d5\u05b9\u05dd world", "\u05e9\u05c1\u05b8\u05dc\u05d5\u05b9\u05dd world", "\u05e9\u05c1\u05b8\u05dc\u05d5\u05b9\u05dd world"],
   ["a form of an ideograph", "\u845b\udb40\udd00\u57ce \u4e00\ufe00", "\u845b\udb40\udd00\u57ce \u4e00\ufe00", "\u845b\udb40\udd00\u57ce \u4e00\ufe00"],
   ["a selector of ideographs after a letter", "a\udb40\udd00", "a<U+E0100>", "a"],
