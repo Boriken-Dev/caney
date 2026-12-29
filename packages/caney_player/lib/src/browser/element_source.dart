@@ -164,12 +164,17 @@ final class ElementSource extends Source {
   Future<void> _asked(int code, web.AbortController stop) async {
     final detail = 'the element gave up (MediaError $code)';
     final address = way.address.toString().toJS;
+    // A stream asked for again is a second one the server makes: its headers are all that is asked.
+    final method = way.packaging == Packaging.stream ? 'HEAD' : 'GET';
     try {
       final response = await web.window
-          .fetch(address, web.RequestInit(signal: stop.signal))
+          .fetch(address, web.RequestInit(method: method, signal: stop.signal))
           .toDart;
       stop.abort();
-      if (response.status >= 400) {
+      // A server that takes no HEAD has said nothing about the item.
+      if (response.status >= 400 &&
+          response.status != 405 &&
+          response.status != 501) {
         session.fail(
           PlayerProblem.refused,
           status: response.status,
@@ -183,7 +188,11 @@ final class ElementSource extends Source {
         await web.window
             .fetch(
               address,
-              web.RequestInit(mode: 'no-cors', signal: stop.signal),
+              web.RequestInit(
+                method: method,
+                mode: 'no-cors',
+                signal: stop.signal,
+              ),
             )
             .toDart;
         stop.abort();

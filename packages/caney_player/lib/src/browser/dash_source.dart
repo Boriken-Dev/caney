@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:math' as math;
 
 import 'package:web/web.dart' as web;
 
@@ -95,6 +96,7 @@ final class DashSource extends Source {
     final player = _player = created.callMethod<_Player>('create'.toJS);
     _version = (library['Version'] as JSString?)?.toDart;
     final link = session.request.linkBitsPerSecond;
+    final edge = way.liveEdge;
     player.updateSettings(
       {
             'debug': {'logLevel': 0},
@@ -104,26 +106,31 @@ final class DashSource extends Source {
                 'abr': {
                   'initialBitrate': {'video': link ~/ 1000},
                 },
+              if (edge != null) ..._near(edge),
             },
           }.jsify()!
           as JSObject,
     );
+    if (edge?.behind case final behind?) _further(behind);
     // Its own is a time server elsewhere; the manifest's and the server's clock are enough.
     player.clearDefaultUTCTimingSources();
-    if (way.headers.isNotEmpty) {
-      player.addRequestInterceptor(
-        ((JSObject request) {
-          if (atOrigin((request['url']! as JSString).toDart)) {
-            final headers = (request['headers'] ?? JSObject()) as JSObject;
-            for (final header in way.headers.entries) {
-              headers[header.key] = header.value.toJS;
-            }
-            request['headers'] = headers;
+    player.addRequestInterceptor(
+      ((JSObject request) {
+        // It fetches a piece in parts with 'omit': no cookie goes then, even to the page's own server.
+        if ((request['credentials'] as JSString?)?.toDart == 'omit') {
+          request['credentials'] = 'same-origin'.toJS;
+        }
+        if (way.headers.isNotEmpty &&
+            atOrigin((request['url']! as JSString).toDart)) {
+          final headers = (request['headers'] ?? JSObject()) as JSObject;
+          for (final header in way.headers.entries) {
+            headers[header.key] = header.value.toJS;
           }
-          return Future.value(request).toJS;
-        }).toJS,
-      );
-    }
+          request['headers'] = headers;
+        }
+        return Future.value(request).toJS;
+      }).toJS,
+    );
     void on(String name, void Function(JSObject data) heard) {
       player.on(
         event(name),
@@ -179,8 +186,46 @@ final class DashSource extends Source {
 
   static const _segment = 27;
 
-  /// dash.js's own number of times it asks for a piece again.
-  static const _retries = 3;
+  /// How often a piece is asked for again: dash.js's own, or enough to outlast a link gone for a few seconds.
+  int get _retries => way.liveEdge == null ? 3 : 8;
+
+  /// [edge] in dash.js's settings. Its own waits are short in a stream in parts, which gives up within two seconds.
+  Map<String, Object?> _near(LiveEdge edge) => {
+    'liveCatchup': {
+      'enabled': edge.catchUp > 1,
+      'playbackRate': {'min': 1 - edge.catchUp, 'max': edge.catchUp - 1},
+    },
+    if (edge.behind case final behind?)
+      'delay': {'liveDelay': behind.inMicroseconds / 1e6},
+    'retryAttempts': {
+      'MPD': 12,
+      'MediaSegment': _retries,
+      'InitializationSegment': 8,
+      'lowLatencyMultiplyFactor': 2,
+    },
+    'retryIntervals': {'lowLatencyReductionFactor': 2},
+  };
+
+  /// A live item that stands is too near its end for the link: each time, a second further, up to four times [behind].
+  void _further(Duration behind) {
+    var at = behind.inMicroseconds / 1e6;
+    final most = at * 4;
+    var moved = false;
+    session.listen(video, 'playing', (_) => moved = true);
+    session.listen(video, 'waiting', (_) {
+      if (_destroyed || !moved || video.seeking || at >= most) return;
+      moved = false;
+      at = math.min(most, at + 1);
+      _player?.updateSettings(
+        {
+              'streaming': {
+                'delay': {'liveDelay': at},
+              },
+            }.jsify()!
+            as JSObject,
+      );
+    });
+  }
 
   void _retry(int times) => _player?.updateSettings(
     {

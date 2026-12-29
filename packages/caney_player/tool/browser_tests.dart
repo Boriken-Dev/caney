@@ -18,6 +18,9 @@ DateTime? _liveFrom;
 DateTime? _manifestFrom;
 
 const _liveSegments = 60;
+
+/// The pieces of a live list that has only begun.
+var _young = 1;
 const _segmentSeconds = 2;
 const _seconds = 12;
 
@@ -454,6 +457,7 @@ Future<void> _answer(
   }
   _log.add({
     'server': name,
+    'method': request.method,
     'path': path,
     'authorization': request.headers.value('authorization'),
     'ticket': request.headers.value('x-ticket'),
@@ -491,7 +495,30 @@ Future<void> _answer(
   if (path == '/live/reset') {
     _liveFrom = null;
     _manifestFrom = null;
+    _young = 1;
     return say(200, 'text/plain', 'reset');
+  }
+  // A live list of one piece, until it is asked to grow.
+  if (path == '/young/grow') {
+    _young = 2;
+    return say(200, 'text/plain', 'grown');
+  }
+  if (path == '/young/list.m3u8') {
+    return say(
+      200,
+      list,
+      [
+        '#EXTM3U',
+        '#EXT-X-VERSION:3',
+        '#EXT-X-TARGETDURATION:$_segmentSeconds',
+        '#EXT-X-MEDIA-SEQUENCE:0',
+        for (var i = 0; i < _young; i++) ...[
+          '#EXTINF:$_segmentSeconds.0,',
+          '/live/s${'$i'.padLeft(3, '0')}.ts',
+        ],
+        '',
+      ].join('\n'),
+    );
   }
   // Lists here, pieces and media lists there.
   if (path == '/away/master.m3u8') {
@@ -541,6 +568,13 @@ Future<void> _answer(
               'minimumUpdatePeriod="PT2S" timeShiftBufferDepth="PT20S" suggestedPresentationDelay="PT6S"',
         )
         .replaceFirst(RegExp(r'\s+mediaPresentationDuration="[^"]*"'), '');
+    // Pieces that may be asked for before they are whole: a manifest in parts.
+    if (path == '/dlive/low.mpd') {
+      body = body.replaceAll(
+        '<SegmentTemplate ',
+        '<SegmentTemplate availabilityTimeOffset="1.5" availabilityTimeComplete="false" ',
+      );
+    }
     if (path == '/dlive/location.mpd') {
       body = body.replaceFirst(
         '<Period',

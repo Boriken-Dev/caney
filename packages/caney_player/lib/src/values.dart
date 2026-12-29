@@ -39,6 +39,30 @@ final class PackagingUse {
       'PackagingUse(reads: $reads, movesBetweenSizes: $movesBetweenSizes, readsParts: $readsParts)';
 }
 
+/// How near its newest a live item is kept, in a browser by hls.js or dash.js; an engine with no say in it takes no notice.
+/// A way that has it also waits longer for a link that is gone before it gives up.
+@immutable
+final class LiveEdge {
+  const LiveEdge({this.behind, this.catchUp = 1}) : assert(catchUp >= 1);
+
+  /// How far behind the newest it is played; null: as the list or manifest asks. With one, each time it stands it may be
+  /// played a second further behind, and is never left more than four times this.
+  final Duration? behind;
+
+  /// The fastest it is played to get back there (1.1: a tenth faster); 1: never hurried.
+  final double catchUp;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveEdge && other.behind == behind && other.catchUp == catchUp;
+
+  @override
+  int get hashCode => Object.hash(behind, catchUp);
+
+  @override
+  String toString() => 'LiveEdge(behind: $behind, catchUp: $catchUp)';
+}
+
 /// One way to get an item. [toString] names it and its packaging, never the address or the headers.
 @immutable
 final class PlayerWay {
@@ -51,6 +75,7 @@ final class PlayerWay {
     this.allAtOrigin = false,
     this.subtitles = const [],
     this.patience,
+    this.liveEdge,
   });
 
   /// The app's own name for it, for its messages.
@@ -75,6 +100,9 @@ final class PlayerWay {
   /// Of this way alone: a conversion may begin later than a file.
   final Duration? patience;
 
+  /// Of a live list or manifest; null: the library's own ways.
+  final LiveEdge? liveEdge;
+
   @override
   bool operator ==(Object other) =>
       other is PlayerWay &&
@@ -85,7 +113,8 @@ final class PlayerWay {
       mapEquals(other.headers, headers) &&
       other.allAtOrigin == allAtOrigin &&
       listEquals(other.subtitles, subtitles) &&
-      other.patience == patience;
+      other.patience == patience &&
+      other.liveEdge == liveEdge;
 
   @override
   int get hashCode => Object.hash(
@@ -97,6 +126,7 @@ final class PlayerWay {
     allAtOrigin,
     Object.hashAll(subtitles),
     patience,
+    liveEdge,
   );
 
   @override

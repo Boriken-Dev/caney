@@ -15,6 +15,9 @@ import 'values.dart';
 const _standing = Duration(milliseconds: 500);
 const _tick = Duration(milliseconds: 250);
 
+/// A gap this long between two looks is the machine's sleep: a hidden page's timers come once a second.
+const _asleep = Duration(seconds: 2);
+
 String _errorDetail(Object error) {
   try {
     return error.toString();
@@ -140,6 +143,7 @@ final class EnginePlayer implements AppPlayer {
   DateTime _movedAt = clock.now();
   late DateTime _lastLookAt;
   bool _missedLook = false;
+  Duration? _lookedAt;
 
   @override
   Future<PlayerWay?> open(
@@ -560,7 +564,7 @@ final class EnginePlayer implements AppPlayer {
     if (_missedLook && gap >= Duration.zero && gap < _tick ~/ 2) return;
     _lastLookAt = now;
     // A missed look breaks the run of observations.
-    if (gap < Duration.zero || gap >= _tick * 2) {
+    if (gap < Duration.zero || gap >= _asleep) {
       _missedLook = true;
       _stoodStill.value = Duration.zero;
       return;
@@ -571,8 +575,11 @@ final class EnginePlayer implements AppPlayer {
     }
     final phase = attempt.known?.phase;
     if (phase == StreamPhase.paused || phase == StreamPhase.ended) return;
+    // Standing is what two looks saw: a timer held back can come before the engine's own has told the new place.
+    final same = _position.value == _lookedAt;
+    _lookedAt = _position.value;
     final stood = now.difference(_movedAt);
-    _stoodStill.value = stood < _standing ? Duration.zero : stood;
+    _stoodStill.value = !same || stood < _standing ? Duration.zero : stood;
   }
 
   @override

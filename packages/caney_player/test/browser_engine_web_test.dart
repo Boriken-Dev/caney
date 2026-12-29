@@ -33,6 +33,7 @@ PlayerWay way(
   List<SubtitleFile> subtitles = const [],
   Duration? patience,
   String? name,
+  LiveEdge? liveEdge,
 }) => PlayerWay(
   name: name ?? path,
   address: Uri.parse('$base$path'),
@@ -41,6 +42,7 @@ PlayerWay way(
   allAtOrigin: allAtOrigin,
   subtitles: subtitles,
   patience: patience,
+  liveEdge: liveEdge,
 );
 
 final film = way('/film.mp4', packaging: Packaging.file);
@@ -1333,6 +1335,49 @@ void main() {
     timeout: long,
   );
 
+  test(
+    'a live list is played as far behind its newest as the way says',
+    () async {
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      await opens(
+        way(
+          '/live/list.m3u8',
+          liveEdge: const LiveEdge(behind: Duration(seconds: 8)),
+        ),
+      );
+      // The list has 12 s as it begins: 8 behind its end is 4, where the library's own three pieces are 6.
+      expect(player.position.value, lessThan(const Duration(seconds: 5)));
+    },
+    skip: skip,
+  );
+
+  test('a live list of one piece is not begun until it has two', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final opening = opens(way('/young/list.m3u8'));
+    await pass(3000);
+    expect(video().buffered.length, 0);
+    await web.window.fetch('$media/young/grow'.toJS).toDart;
+    await opening;
+    await until(() => video().currentTime > 0.5);
+  }, skip: skip);
+
+  test('a manifest in parts is fetched with no fetch that would leave the cookies behind', () async {
+    final asked = <String>{};
+    final was = globalContext['fetch']! as JSFunction;
+    globalContext['fetch'] = ((JSAny input, [JSAny? init]) {
+      if (input.isA<web.Request>()) {
+        final request = input as web.Request;
+        if (request.url.endsWith('.m4s')) asked.add(request.credentials);
+      }
+      return was.callAsFunction(globalContext, input, init);
+    }).toJS;
+    addTearDown(() => globalContext['fetch'] = was);
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    await opens(way('/dlive/low.mpd', packaging: Packaging.dash));
+    await until(() => asked.isNotEmpty);
+    expect(asked, isNot(contains('omit')));
+  }, skip: skip);
+
   group('what fails', () {
     Future<PlayerFailure> failed(PlayerWay bad) async {
       final played = await player.open([bad, film]);
@@ -1342,6 +1387,20 @@ void main() {
       expect(failure.next, film);
       return failure;
     }
+
+    test('a stream that is refused is not asked for a second time', () async {
+      await requests();
+      final failure = await failed(
+        way('/401/film', packaging: Packaging.stream),
+      );
+      expect((failure.problem, failure.status), (PlayerProblem.refused, 401));
+      final asked = [
+        for (final r in await requests())
+          if (r['path'] == '/401/film') r['method'],
+      ];
+      expect(asked.where((method) => method == 'GET'), hasLength(1));
+      expect(asked, contains('HEAD'));
+    }, skip: skip);
 
     test('a list that answers 401', () async {
       final failure = await failed(way('/401/list.m3u8'));

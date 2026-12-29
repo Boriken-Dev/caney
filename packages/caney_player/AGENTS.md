@@ -71,7 +71,7 @@ final class PackagingUse { final bool reads; final bool movesBetweenSizes; final
 /// One way to get an item. [toString] names it and its packaging, never the address or the headers.
 final class PlayerWay {
   const PlayerWay({required this.name, required this.address, required this.packaging, this.codecs, this.headers = const {},
-      this.allAtOrigin = false, this.subtitles = const [], this.patience});
+      this.allAtOrigin = false, this.subtitles = const [], this.patience, this.liveEdge});
   final String name;                               // the app's own, for its messages
   final Uri address;                               // http or https; anything else is unsupported
   final Packaging packaging;
@@ -80,6 +80,15 @@ final class PlayerWay {
   final bool allAtOrigin;                          // the app says that no list, piece, key or redirect leads elsewhere than [address]'s origin
   final List<SubtitleFile> subtitles;              // text beside the item: tracks like those inside it, after them
   final Duration? patience;                        // of this way alone: a conversion may begin later than a file
+  final LiveEdge? liveEdge;                        // of a live list or manifest; null: the library's own ways
+}
+/// How near its newest a live item is kept: hls.js and dash.js in a browser; an engine with no say in it takes no notice.
+/// A way that has one waits longer for a link that is gone before it gives up.
+final class LiveEdge {                             // == by both
+  const LiveEdge({this.behind, this.catchUp = 1});
+  final Duration? behind;                          // null: as the list or manifest asks. With one, each time it stands it
+                                                   // may be played a second further, never left more than four times this
+  final double catchUp;                            // the fastest it plays to get back (1.1); 1: never hurried
 }
 /// Subtitles in a file of their own, SubRip or WebVTT. [toString] as a way's. The player asks for [address] itself: see "Headers".
 final class SubtitleFile {
@@ -157,7 +166,11 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   sound, ends the way.
 - **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
-  player changes no way because of it. Counting starts again when a look was missed. An engine that gives up says `stalled`.
+  player changes no way because of it. It counts in a hidden page too; counting starts again after a gap of two seconds or more (the machine slept).
+  An engine that gives up says `stalled`.
+- **A live list's start** in a browser waits for two pieces, unless the way names `liveEdge.behind`.
+- **Cookies** of a browser's page go with what hls.js and dash.js ask of the page's own server, as with any request of the page.
+- **A stream that fails** is asked about with `HEAD`, never opened a second time.
 - **A live item** has `isLive`, a `position` on the item's own clock and `seekable` where the server keeps some of it. After a pause longer than the
   server keeps, `play` goes on at the oldest there is.
 - **Subtitles.** Text is given in `subtitles`, on every engine, and never drawn into the picture, so that it is as large and as placed as the app wants

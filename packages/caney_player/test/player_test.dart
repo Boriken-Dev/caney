@@ -977,6 +977,17 @@ void main() {
       });
     });
 
+    test('standing is counted where timers come once a second', () {
+      run((async) {
+        stood(async);
+        for (var i = 0; i < 5; i++) {
+          async.elapseBlocking(const Duration(seconds: 1));
+          async.elapse(Duration.zero);
+        }
+        expect(player.stoodStill.value, const Duration(seconds: 8));
+      });
+    });
+
     test('a gap while standing starts counting anew', () {
       run((async) {
         stood(async);
