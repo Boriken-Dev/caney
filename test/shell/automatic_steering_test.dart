@@ -1062,6 +1062,82 @@ void main() {
     );
   }
 
+  testWidgets(
+    'an arrow that ShortcutTable.handler refuses turns it where the focus goes '
+    'on, and the OK after it presses',
+    (tester) async {
+      final manager = FocusManager.instance;
+      final before = manager.highlightStrategy;
+      addTearDown(() => manager.highlightStrategy = before);
+      final second = FocusNode();
+      addTearDown(second.dispose);
+      var pressed = 0;
+      final table = ShortcutTable([
+        ShortcutSpec(id: 'next', what: 'Next', also: {_down}),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              Focus(
+                canRequestFocus: false,
+                // As at the end of a list, so that the key goes on.
+                onKeyEvent: table.handler({'next': () => false}),
+                child: TextButton(
+                  autofocus: true,
+                  onPressed: () {},
+                  child: const Text('list'),
+                ),
+              ),
+              TextButton(
+                focusNode: second,
+                onPressed: () => pressed++,
+                child: const Text('under'),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // As a remote over HDMI, whose keys light nothing by themselves.
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+      await _key(tester, _down);
+      expect(second.hasPrimaryFocus, isTrue);
+      expect(_steered, Steering.arrows);
+      expect(manager.highlightMode, FocusHighlightMode.traditional);
+      // An OK that a test can press on both.
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(pressed, 1);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets('an arrow in a pointer scope below turns nothing', (
+    tester,
+  ) async {
+    var inner = Steering.arrows;
+    await tester.pumpWidget(
+      _app(
+        ShellReachScope(
+          reach: const ShellReach(),
+          child: Builder(
+            builder: (context) {
+              inner = ShellReach.of(context).steering;
+              return const _Two();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _key(tester, _down);
+    expect(_steered, Steering.pointer);
+    expect(inner, Steering.pointer);
+  });
+
   for (final platform in [
     TargetPlatform.windows,
     TargetPlatform.macOS,

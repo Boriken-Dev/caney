@@ -144,16 +144,6 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     return false;
   }
 
-  /// Marks the focus from now on, as arrows alone do, also before there is a state of arrows to.
-  static void light() {
-    _onTouch = false;
-    final manager = FocusManager.instance;
-    if (_before != null) return;
-    _before = manager.highlightStrategy;
-    _wasTouch = manager.highlightMode == FocusHighlightMode.touch;
-    manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
-  }
-
   /// Whether a first key at [node] may only mark it, where arrows are all there is. Not at a field, which shows the
   /// focus by its border and its caret, nor at keys that are not caney's: a terminal's, those of an app's own `Focus`.
   static bool _shows(FocusNode? node) =>
@@ -177,6 +167,16 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       node.onKeyEvent != null &&
       (node.context?.mounted ?? false) &&
       node.context!.widget is! ControlFocus;
+
+  /// Marks the focus from now on, as arrows alone do, also before there is a state of arrows to.
+  static void light() {
+    _onTouch = false;
+    if (_before != null) return;
+    final manager = FocusManager.instance;
+    _before = manager.highlightStrategy;
+    _wasTouch = manager.highlightMode == FocusHighlightMode.touch;
+    manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+  }
 
   /// Undoes [light], unless a state of arrows is there.
   static void unlight() {
@@ -777,7 +777,7 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       _spent = null;
     }
     if (event is KeyUpEvent) return KeyEventResult.ignored;
-    if (!widget.arrows) return _leaveOneLine(event);
+    if (!widget.arrows) return _turnBy(event);
     final focused = FocusManager.instance.primaryFocus;
     final field = fieldOf(focused);
     if (field == null) {
@@ -831,30 +831,35 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
     return KeyEventResult.handled;
   }
 
-  /// On Android a remote has no Tab, so an unclaimed up or down in a single-line field turns `Steering.automatic`
-  /// and leaves the field, as once arrows are in force.
-  KeyEventResult _leaveOneLine(KeyEvent event) {
-    if (!widget.turns ||
-        defaultTargetPlatform != TargetPlatform.android ||
-        event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
+  /// An arrow under `Steering.automatic` that comes here unclaimed: one an app's handler refused, or up or down in a
+  /// field of one line on Android, where a remote has no Tab. It turns the steering where the focus has a way to go.
+  KeyEventResult _turnBy(KeyEvent event) {
     final direction = directionOf(event.logicalKey);
-    if (direction != TraversalDirection.up &&
-        direction != TraversalDirection.down) {
+    final focused = FocusManager.instance.primaryFocus;
+    final at = focused?.context;
+    if (!widget.turns ||
+        event is! KeyDownEvent ||
+        direction == null ||
+        modifierHeld ||
+        at == null ||
+        !at.mounted ||
+        // In a scope below, which steers its own way.
+        ArrowKeys.of(at) != this) {
       return KeyEventResult.ignored;
     }
-    if (modifierHeld) return KeyEventResult.ignored;
-    final field = fieldOf(FocusManager.instance.primaryFocus);
-    if (field == null || field.widget.maxLines != 1) {
+    final field = fieldOf(focused);
+    final theirs = field == null
+        ? !isSeen(focused) || hasOwnKeys(focused)
+        : defaultTargetPlatform != TargetPlatform.android ||
+              direction == TraversalDirection.left ||
+              direction == TraversalDirection.right ||
+              field.widget.maxLines != 1 ||
+              !field.textEditingValue.composing.isCollapsed;
+    if (theirs ||
+        _stopsArrows(field?.context ?? at) ||
+        !go(direction, turning: true)) {
       return KeyEventResult.ignored;
     }
-    final composing = field.textEditingValue.composing;
-    if (composing.isValid && !composing.isCollapsed) {
-      return KeyEventResult.ignored;
-    }
-    if (_stopsArrows(field.context)) return KeyEventResult.ignored;
-    if (!go(direction!, turning: true)) return KeyEventResult.ignored;
     turnToArrows();
     return KeyEventResult.handled;
   }
