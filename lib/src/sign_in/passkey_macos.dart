@@ -20,7 +20,14 @@ final class MacosPasskeys implements PasskeyAuthenticator {
 
   @override
   Future<PasskeyAssertion> get(PasskeyRequest request) async {
-    final rpId = requireRpId(request);
+    // Without an origin the system's own check stands: the app's associated domains.
+    final origin = request.origin;
+    final rpId = origin == null
+        ? request.rpId ?? ''
+        : siteOf(request, origin: origin);
+    if (rpId.isEmpty) {
+      throw ArgumentError.notNull('origin');
+    }
     final Map<Object?, Object?>? answer;
     try {
       answer = await channel.invokeMapMethod<Object?, Object?>('get', {

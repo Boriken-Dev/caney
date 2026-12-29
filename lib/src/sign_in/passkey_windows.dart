@@ -99,10 +99,14 @@ final class WindowsPasskeys implements PasskeyAuthenticator {
 
 /// [request] as the Windows call takes it.
 WebAuthnGetRequest mapWindowsRequest(PasskeyRequest request) {
-  final rpId = requireRpId(request);
+  // Windows compares nothing: what a browser checks is checked here, before the person is asked.
+  final origin = request.origin;
+  if (origin == null) {
+    throw ArgumentError.notNull('origin');
+  }
   return WebAuthnGetRequest(
-    rpId: rpId,
-    clientDataJson: clientDataJson(request, rpId),
+    rpId: siteOf(request, origin: origin),
+    clientDataJson: clientDataJson(request, statedOrigin(origin)),
     timeoutMs: request.timeout?.inMilliseconds ?? webAuthnDefaultTimeoutMs,
     userVerification: switch (request.userVerification) {
       'required' => webAuthnUserVerificationRequired,

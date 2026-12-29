@@ -408,7 +408,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`#a00001`, ...) that `colours` replaces with the theme's `ColorScheme` colours, so one drawing serves light and dark. It is
   recoloured once per theme change, takes the same panel, scrim, tint, gradient and reduced-motion rules as a picture, and falls
   back to the gradient when it cannot be read. `recolourSvg` is the replacement on its own.
-- `PasskeyAuthenticator`: passkeys through `navigator.credentials.get` on the web (`package:web`), through webauthn.dll on Windows (`dart:ffi`, on its own isolate) and through AuthenticationServices on macOS (a plugin under `macos/`); not available on Linux. `PasskeyRequest.origin` names the origin Windows signs in `clientDataJSON`, and a desktop request must name `rpId`.
+- `PasskeyAuthenticator`: passkeys through `navigator.credentials.get` on the web (`package:web`), through webauthn.dll on Windows (`dart:ffi`, on its own isolate) and through AuthenticationServices on macOS (a plugin under `macos/`); not available on Linux. `PasskeyRequest.origin` names the origin Windows signs in `clientDataJSON`.
 - Sign-in slots: `SignInBrand.wordmark` (a widget drawn in place of the visible name, which stays its accessible label) and
   `SignInStrings.heading` (the panel's heading, a semantics header); `SignInScreen.accountHints` for the account field's autofill
   hints; a show-password button on the password field (`showPassword`, `hidePassword`); `SignInScreen.notice`, a message shown above
@@ -438,6 +438,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A passkey on Windows is asked for the site of the app's own server only.** The app must give `PasskeyRequest.origin` there, the address of its server (an `ArgumentError` without; it was `https://<rpId>`), and an
+  `rpId` that is not its host or a parent domain of it is refused with the new `PasskeySiteRefused` (`SignInStrings.passkeySite`), as a browser refuses it. `PasskeyRequest.fromJson` takes `origin`.
 - Flutter 3.52.0-1.0.pre-438 or later is needed. `tool/flutter.lock` names a commit of Boriken-Dev/flutter over it, with patches of the web engine that its `flutter` command fetches by
   itself: password managers fill a sign-in's fields, a field goes on hearing the keyboard as its panel moves to another window or a button in it is pressed, and lists keep their place for a
   screen reader. On Wayland an app no longer stops for good as a window opens or is resized (flutter/flutter#196945).

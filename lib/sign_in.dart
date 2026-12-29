@@ -21,7 +21,8 @@ export 'src/sign_in/passkey.dart'
         PasskeyAssertion,
         PasskeyAuthenticator,
         PasskeyCancelled,
-        PasskeyRequest;
+        PasskeyRequest,
+        PasskeySiteRefused;
 export 'src/sign_in/sign_in_flow.dart' show SignInFlow;
 export 'src/sign_in/sign_in_screen.dart'
     show SignInScreen, signInMostTabs, signInNarrowWidth;

@@ -287,6 +287,7 @@ class SignInStrings {
     this.passkeyButton = 'Use a passkey',
     this.passkeyUnavailable = 'Passkeys are not available in this app yet.',
     this.passkeyCancelled = 'The passkey was not used.',
+    this.passkeySite = 'A passkey cannot be used with this server\'s address.',
     this.showPassword = 'Show password',
     this.hidePassword = 'Hide password',
     this.startAgain = 'Start again',
@@ -343,6 +344,9 @@ class SignInStrings {
   final String passkeyButton;
   final String passkeyUnavailable;
   final String passkeyCancelled;
+
+  /// For a [PasskeySiteRefused].
+  final String passkeySite;
   final String showPassword;
   final String hidePassword;
   final String startAgain;
@@ -423,6 +427,7 @@ class SignInStrings {
     passkeyButton: passkeyButton,
     passkeyUnavailable: passkeyUnavailable,
     passkeyCancelled: passkeyCancelled,
+    passkeySite: passkeySite,
     showPassword: showPassword,
     hidePassword: hidePassword,
     startAgain: startAgain,

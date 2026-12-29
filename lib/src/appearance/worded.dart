@@ -41,6 +41,7 @@ extension CaneyWords on AppWords {
       passkeyButton: word('passkeyButton'),
       passkeyUnavailable: word('passkeyUnavailable'),
       passkeyCancelled: word('passkeyCancelled'),
+      passkeySite: word('passkeySite'),
       showPassword: word('showPassword'),
       hidePassword: word('hidePassword'),
       startAgain: word('startAgain'),

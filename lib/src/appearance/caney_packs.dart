@@ -222,6 +222,7 @@ const _english = <String, String>{
   'signin.passkeyButton': 'Use a passkey',
   'signin.passkeyUnavailable': 'Passkeys are not available in this app yet.',
   'signin.passkeyCancelled': 'The passkey was not used.',
+  'signin.passkeySite': 'A passkey cannot be used with this server\'s address.',
   'signin.showPassword': 'Show password',
   'signin.hidePassword': 'Hide password',
   'signin.startAgain': 'Start again',
@@ -485,6 +486,8 @@ const _spanish = <String, String>{
   'signin.passkeyUnavailable':
       'Las llaves de acceso todavía no están disponibles en esta app.',
   'signin.passkeyCancelled': 'No se usó la llave de acceso.',
+  'signin.passkeySite':
+      'No se puede usar una llave de acceso con la dirección de este servidor.',
   'signin.showPassword': 'Mostrar contraseña',
   'signin.hidePassword': 'Ocultar contraseña',
   'signin.startAgain': 'Empezar de nuevo',

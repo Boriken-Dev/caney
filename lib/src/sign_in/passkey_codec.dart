@@ -27,24 +27,55 @@ String? canonicalBase64Url(String value) {
   }
 }
 
-/// The `rpId` a desktop request needs: there is no page whose host could stand in for it.
-String requireRpId(PasskeyRequest request) {
-  final rpId = request.rpId;
-  if (rpId == null || rpId.isEmpty) {
-    throw ArgumentError.value(
-      rpId,
-      'rpId',
-      'A desktop passkey request names its relying party; there is no page host to default to.',
-    );
+/// The relying party of a desktop request, checked as a browser checks it against its page: the host of
+/// [PasskeyRequest.origin], or a parent domain of it; the host where the request names none.
+///
+/// A server names the relying party, so without this one that turned bad could have a person sign for another site. Throws
+/// [PasskeySiteRefused], also for a server no passkey can belong to: one without https, or at an address of numbers.
+String siteOf(PasskeyRequest request, {required String origin}) {
+  final server = Uri.parse(statedOrigin(origin));
+  final host = server.host;
+  final numbers =
+      host.contains(':') ||
+      RegExp(r'(^|\.)(\d+|0x[0-9a-f]*)\.?$').hasMatch(host);
+  final secure = server.scheme == 'https' || host == 'localhost';
+  final rpId = request.rpId ?? host;
+  // Whole labels, and never the last one alone.
+  final parent =
+      !rpId.endsWith('.') && rpId.indexOf('.') > 0 && host.endsWith('.$rpId');
+  if (numbers || !secure || rpId != host && !parent) {
+    throw const PasskeySiteRefused();
   }
   return rpId;
 }
 
+/// [origin] as it is signed: scheme, host and a port that is not the scheme's own. An [ArgumentError] for what is no origin.
+String statedOrigin(String origin) {
+  final uri = Uri.tryParse(origin);
+  if (uri == null ||
+      uri.scheme != 'https' && uri.scheme != 'http' ||
+      uri.host.isEmpty ||
+      // What Dart escapes a browser would have turned into something else, or refused.
+      uri.host.contains('%') && !uri.host.contains(':') ||
+      uri.port < 1 ||
+      uri.port > 65535 ||
+      uri.userInfo.isNotEmpty ||
+      uri.path.length > 1 ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    throw ArgumentError.value(
+      origin,
+      'origin',
+      'A passkey request states the origin of its server: a scheme, a host in ASCII and a port',
+    );
+  }
+  return uri.origin;
+}
+
 /// `clientDataJSON` of an assertion, as WebAuthn defines it (the server verifies these bytes' hash against the signature).
 ///
-/// The origin is [PasskeyRequest.origin], or `https://` and the relying party id.
-Uint8List clientDataJson(PasskeyRequest request, String rpId) {
-  final origin = request.origin ?? 'https://$rpId';
+/// [origin] is the server's as the app knows it, never one the server's answer named.
+Uint8List clientDataJson(PasskeyRequest request, String origin) {
   return Uint8List.fromList(
     utf8.encode(
       jsonEncode({

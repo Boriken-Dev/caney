@@ -259,6 +259,7 @@ SignInScreen(
     password: (account, password) async =>
         await api.login(account, password) ? const SignedIn() : const SignInRefused('Wrong account or password.'),
     passkey: (account, passkeys) async {
+      // A PasskeyRequest whose `origin` is the app's own word for its server.
       final assertion = await passkeys.get(await api.passkeyChallenge());
       return await api.verify(assertion) ? const SignedIn() : const SignInRefused('The passkey was not accepted.');
     },
@@ -313,7 +314,8 @@ class DemoBackend extends SignInBackend {
   Future<void> startAgain() async => _waiting = false;
 
   // A passkey asks the server for WebAuthn's options, the device for the assertion, and posts it:
-  //   final request = PasskeyRequest.fromJson(await fetchOptions());
+  // The origin is the address of the server as the app knows it, never one from an answer.
+  //   final request = PasskeyRequest.fromJson(await fetchOptions(), origin: 'https://portal.example');
   //   final assertion = await authenticator.get(request);
   //   final ok = await post(assertion.toJson());
 }

@@ -414,12 +414,18 @@ class _SignInScreenState extends State<SignInScreen> {
         _say(strings.passkeyCancelled, error: false);
       });
       return;
-    } on Object {
+    } on Object catch (error, stack) {
+      // Told to the developer alone: the person can do nothing about a fault of the program.
+      if (kDebugMode && (error is Error || error is PasskeySiteRefused)) {
+        debugPrint('caney: a sign-in ended with $error\n$stack');
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
         _clearSecret();
-        _say(strings.failed);
+        _say(
+          error is PasskeySiteRefused ? strings.passkeySite : strings.failed,
+        );
       });
       _focusSecret();
       return;

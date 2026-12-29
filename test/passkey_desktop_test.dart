@@ -24,6 +24,7 @@ void main() {
         PasskeyRequest(
           challenge: encodeBase64Url(_bytes([1, 2, 3, 250])),
           rpId: 'portal.example',
+          origin: 'https://portal.example',
           allowCredentials: [
             encodeBase64Url(_bytes([9, 8])),
             encodeBase64Url(_bytes([7])),
@@ -50,7 +51,11 @@ void main() {
 
     test('a padded challenge is signed without its padding', () {
       final native = mapWindowsRequest(
-        const PasskeyRequest(challenge: 'AAECAw==', rpId: 'portal.example'),
+        const PasskeyRequest(
+          challenge: 'AAECAw==',
+          rpId: 'portal.example',
+          origin: 'https://portal.example',
+        ),
       );
       final data = jsonDecode(utf8.decode(native.clientDataJson)) as Map;
       expect(data['challenge'], 'AAECAw');
@@ -58,7 +63,11 @@ void main() {
 
     test('defaults: no timeout, preferred verification, no credentials', () {
       final native = mapWindowsRequest(
-        const PasskeyRequest(challenge: 'AAAA', rpId: 'portal.example'),
+        const PasskeyRequest(
+          challenge: 'AAAA',
+          rpId: 'portal.example',
+          origin: 'https://portal.example',
+        ),
       );
       expect(native.timeoutMs, webAuthnDefaultTimeoutMs);
       expect(native.userVerification, webAuthnUserVerificationPreferred);
@@ -81,9 +90,11 @@ void main() {
       );
     });
 
-    test('a request without a relying party id or with an odd verification is refused', () {
+    test('a request with no origin or with an odd verification is refused', () {
       expect(
-        () => mapWindowsRequest(const PasskeyRequest(challenge: 'AAAA')),
+        () => mapWindowsRequest(
+          const PasskeyRequest(challenge: 'AAAA', rpId: 'portal.example'),
+        ),
         throwsArgumentError,
       );
       expect(
@@ -91,11 +102,141 @@ void main() {
           const PasskeyRequest(
             challenge: 'AAAA',
             rpId: 'portal.example',
+            origin: 'https://portal.example',
             userVerification: 'always',
           ),
         ),
         throwsArgumentError,
       );
+    });
+  });
+
+  // What a browser checks of the page it shows, and Windows does not.
+  group('the site of a desktop request', () {
+    String? site(String origin, String? rpId) => mapWindowsRequest(
+      PasskeyRequest(challenge: 'AAAA', rpId: rpId, origin: origin),
+    ).rpId;
+
+    test('is the host of the origin, or a domain it is under', () {
+      expect(site('https://a.portal.example', null), 'a.portal.example');
+      for (final (origin, rpId) in [
+        ('https://portal.example', 'portal.example'),
+        ('https://a.portal.example:8443', 'a.portal.example'),
+        ('https://a.b.portal.example', 'portal.example'),
+        ('https://A.Portal.example/', 'portal.example'),
+        ('https://intranet', 'intranet'),
+        ('http://localhost:8080', 'localhost'),
+      ]) {
+        expect(site(origin, rpId), rpId, reason: '$origin, $rpId');
+      }
+    });
+
+    test('is no other, and nobody is asked', () async {
+      var asked = 0;
+      final passkeys = WindowsPasskeys(
+        available: true,
+        call: (_) async {
+          asked++;
+          throw const WebAuthnError(0x80090036);
+        },
+      );
+      for (final (origin, rpId) in [
+        ('https://portal.example', 'bank.example'),
+        ('https://portal.example', 'a.portal.example'),
+        ('https://evilportal.example', 'portal.example'),
+        ('https://portal.example.evil.example', 'portal.example'),
+        ('https://portal.example', 'example'),
+        ('https://portal.example', '.example'),
+        ('https://a.portal.example', '.portal.example'),
+        ('https://a.portal.example', 'portal.example.'),
+        ('https://a.portal.example.', 'example.'),
+        ('https://a.portal.example', 'Portal.Example'),
+        ('https://a.portal.example', 'https://portal.example'),
+        ('https://portal.example', ''),
+        ('https://127.0.0.1', '0.0.1'),
+        ('https://127.0.0.0x1', '0.0.0x1'),
+        ('https://[::ffff:1.2.3.4]', '2.3.4'),
+        // No passkey belongs to these, whatever is named.
+        ('https://127.0.0.1', '127.0.0.1'),
+        ('https://127.0.0.1', null),
+        ('https://127.1.', null),
+        ('https://[::1]', null),
+        ('http://portal.example', null),
+        ('http://intranet', 'intranet'),
+        ('http://localhost.evil.example', null),
+      ]) {
+        await expectLater(
+          passkeys.get(
+            PasskeyRequest(challenge: 'AAAA', rpId: rpId, origin: origin),
+          ),
+          throwsA(isA<PasskeySiteRefused>()),
+          reason: '$origin, $rpId',
+        );
+      }
+      expect(asked, 0);
+    });
+
+    test('an origin that is none is the app\'s mistake', () {
+      for (final origin in [
+        '',
+        'portal.example',
+        'https://portal.example ',
+        'https://portal.example\n',
+        'https://b\u00fccher.example',
+        'https://bank.example\u0000.evil.example',
+        'https://portal.example:99999',
+        'https://portal.example:-1',
+        'https://portal.example:0',
+        'https://portal.example/sign-in',
+        'https://portal.example?a',
+        'https://bank.example@portal.example',
+        'file:///portal.example',
+      ]) {
+        expect(
+          () => site(origin, 'portal.example'),
+          throwsArgumentError,
+          reason: origin,
+        );
+      }
+    });
+
+    test('what is signed is the origin the app gave', () {
+      final native = mapWindowsRequest(
+        PasskeyRequest.fromJson(const {
+          'challenge': 'AAAA',
+          'rpId': 'portal.example',
+        }, origin: 'https://A.portal.example:443/'),
+      );
+      expect(
+        (jsonDecode(utf8.decode(native.clientDataJson)) as Map)['origin'],
+        'https://a.portal.example',
+      );
+      expect(
+        () => PasskeyRequest.fromJson(const {
+          'challenge': 'AAAA',
+          'origin': 'https://bank.example',
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('macOS is held to an origin that is given', () async {
+      await expectLater(
+        MacosPasskeys().get(
+          const PasskeyRequest(
+            challenge: 'AAAA',
+            rpId: 'bank.example',
+            origin: 'https://portal.example',
+          ),
+        ),
+        throwsA(isA<PasskeySiteRefused>()),
+      );
+      for (final rpId in [null, '']) {
+        await expectLater(
+          MacosPasskeys().get(PasskeyRequest(challenge: 'AAAA', rpId: rpId)),
+          throwsArgumentError,
+        );
+      }
     });
   });
 
@@ -117,7 +258,11 @@ void main() {
           },
         );
         final assertion = await passkeys.get(
-          const PasskeyRequest(challenge: 'AAAA', rpId: 'portal.example'),
+          const PasskeyRequest(
+            challenge: 'AAAA',
+            rpId: 'portal.example',
+            origin: 'https://portal.example',
+          ),
         );
         expect(assertion.id, 'AQID');
         expect(assertion.rawId, 'AQID');
@@ -139,7 +284,11 @@ void main() {
         ),
       );
       final assertion = await passkeys.get(
-        const PasskeyRequest(challenge: 'AAAA', rpId: 'portal.example'),
+        const PasskeyRequest(
+          challenge: 'AAAA',
+          rpId: 'portal.example',
+          origin: 'https://portal.example',
+        ),
       );
       expect(assertion.userHandle, isNull);
     });
@@ -147,10 +296,17 @@ void main() {
     test(
       'a dismissed Windows dialog is a PasskeyCancelled, other errors stay',
       () async {
-        Future<PasskeyAssertion> failing(int code) => WindowsPasskeys(
-          available: true,
-          call: (_) async => throw WebAuthnError(code),
-        ).get(const PasskeyRequest(challenge: 'AAAA', rpId: 'portal.example'));
+        Future<PasskeyAssertion> failing(int code) =>
+            WindowsPasskeys(
+              available: true,
+              call: (_) async => throw WebAuthnError(code),
+            ).get(
+              const PasskeyRequest(
+                challenge: 'AAAA',
+                rpId: 'portal.example',
+                origin: 'https://portal.example',
+              ),
+            );
         await expectLater(
           failing(0x80090036),
           throwsA(isA<PasskeyCancelled>()),
@@ -171,7 +327,11 @@ void main() {
       expect(passkeys.available, isFalse);
       await expectLater(
         passkeys.get(
-          const PasskeyRequest(challenge: 'AAAA', rpId: 'portal.example'),
+          const PasskeyRequest(
+            challenge: 'AAAA',
+            rpId: 'portal.example',
+            origin: 'https://portal.example',
+          ),
         ),
         throwsUnsupportedError,
       );
@@ -187,6 +347,7 @@ void main() {
         PasskeyRequest(
           challenge: 'AAAA',
           rpId: 'portal.example',
+          origin: 'https://portal.example',
           allowCredentials: [
             encodeBase64Url(_bytes([9, 8, 7])),
           ],

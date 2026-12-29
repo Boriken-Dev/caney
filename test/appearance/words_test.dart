@@ -183,6 +183,7 @@ List<String?> _signIn(SignInStrings s) => [
   s.passkeyButton,
   s.passkeyUnavailable,
   s.passkeyCancelled,
+  s.passkeySite,
   s.showPassword,
   s.hidePassword,
   s.startAgain,

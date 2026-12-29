@@ -990,6 +990,43 @@ void main() {
     });
 
     testWidgets(
+      'a passkey that cannot belong to the server says so, and the console why',
+      (tester) async {
+        final console = <String>[];
+        final before = debugPrint;
+        debugPrint = (message, {wrapWidth}) => console.add(message ?? '');
+        try {
+          for (final (thrown, said) in [
+            (
+              const PasskeySiteRefused(),
+              'A passkey cannot be used with this server\'s address.',
+            ),
+            (ArgumentError.notNull('origin'), 'Sign in failed. Try again.'),
+            (Exception('offline'), 'Sign in failed. Try again.'),
+          ]) {
+            await tester.pumpWidget(const SizedBox());
+            await pumpSignIn(
+              tester,
+              methods: const [passwordMethod],
+              callbacks: SignInCallbacks(password: (_, _) => throw thrown),
+            );
+            await type(tester, accountField(), 'alice');
+            await type(tester, secretField(SignInMethodKind.password), 'pw-1');
+            await tester.tap(submitButton());
+            await tester.pump();
+            expect(find.text(said), findsOneWidget, reason: '$thrown');
+          }
+        } finally {
+          debugPrint = before;
+        }
+        expect(console, hasLength(2));
+        expect(console.first, contains('PasskeySiteRefused'));
+        expect(console.last, contains('origin'));
+        expect(console.join(), isNot(contains('pw-1')));
+      },
+    );
+
+    testWidgets(
       'while a callback runs the button is busy and takes no second press',
       (tester) async {
         final done = Completer<SignInResult>();

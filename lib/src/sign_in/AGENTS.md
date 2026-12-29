@@ -65,7 +65,7 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   `optional` keeps the button off while it is empty, and Enter in a field goes to it. Enter in an app field goes to an empty account or secret field first.
   `autofillHints` is what a password manager is told: none, and it is
   told nothing (a device's name). What was typed stays when a secret is cleared.
-- A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error.
+- A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error, and a `PasskeySiteRefused` `strings.passkeySite`.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code, recovery code and name alone. The password field has a
   show/hide button (`strings.showPassword`, `hidePassword` as tooltip and semantics label).
@@ -102,9 +102,14 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   (`AuthenticationResponseJSON`, `clientExtensionResults` empty, `userHandle` left out when null). `fromJson` makes `challenge` and each
   credential id unpadded base64url and throws a `FormatException` for one that is empty or not base64url (a `+`, a `/`, a `%`); it also throws
   naming a member that is invalid or that the class does not carry (a non-empty `extensions`, a member the
-  specification does not list); only `hints` and a credential's `transports`, hints to the specification, are ignored. The message names members, never values. A desktop request must name `rpId` (no page host to default to).
-  `PasskeyRequest.origin` (default `https://<rpId>`) is the origin Windows' `clientDataJSON` states, the one the server expects; the
-  browser and macOS state their own. `timeout` is honoured on the web and Windows (60 s when null there), not on macOS.
+  specification does not list); only `hints` and a credential's `transports`, hints to the specification, are ignored. The message names members, never values. `fromJson(json, origin: ...)` takes the origin beside it.
+  **`PasskeyRequest.origin` is the address of the server as the app knows it** (`https://portal.example`), never read from an answer: `http` or `https`, a host in ASCII (an international name in its `xn--` form)
+  and a port, with no path; anything else is an `ArgumentError`. Windows signs it and compares nothing itself, so there caney needs it (an `ArgumentError` without) and holds `rpId`, which the server names, to it
+  as a browser does to its page: the origin's host, or a parent domain of it by whole labels; none is the host. Else it throws `PasskeySiteRefused` before anybody is asked, and so for a server that can have
+  no passkeys: without https (but `http://localhost`), or at an address of numbers. The screen says `strings.passkeySite`. A site that names others in `.well-known/webauthn` is not asked. A suffix that many share
+  (`co.uk`) is not told from a domain: the origin that is signed is the true one all the same. macOS states an origin of its own and holds `rpId` to the app's associated domains, and to `origin` where it is given;
+  without one `rpId` is needed. A browser takes its page's. In a debug build the console says what a call threw where it was an `Error` or a `PasskeySiteRefused`.
+  `timeout` is honoured on the web and Windows (60 s when null there), not on macOS.
   macOS needs the app's Associated Domains entitlement `webcredentials:<rpId>` and the relying party's `apple-app-site-association`
   (macOS 12 or later). The Windows ceremony asks for a user-verification requirement and any passkey for the site; extensions,
   attachment and hybrid transports are not set.
@@ -212,6 +217,6 @@ class SignInFlow extends StatefulWidget {
 - `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer.
 - An answer that comes after the widget is gone, after a new backend, after "start again" or after the step's time is up changes nothing
   (an epoch counter); a second press while a call is out makes no second call. The flow keeps no password, code or token, shows no error's
-  text, and logs nothing; the screen under it keeps what is typed in its fields until the step ends.
+  text, and logs nothing but a fault of the program, in a debug build; the screen under it keeps what is typed in its fields until the step ends.
 - Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
   `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.

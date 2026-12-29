@@ -24,7 +24,9 @@ class PasskeyRequest {
   /// Throws a [FormatException] naming a member that is not valid, or that the request says and this class does not carry
   /// (a non-empty `extensions`, any member not listed in the specification), never dropping it. Only `hints` and a credential's
   /// `transports` are ignored: to the specification both are hints. The message names members, never their values.
-  factory PasskeyRequest.fromJson(Map<String, Object?> json) {
+  ///
+  /// [origin] is [PasskeyRequest.origin], the app's own word: it is never read from [json].
+  factory PasskeyRequest.fromJson(Map<String, Object?> json, {String? origin}) {
     var options = json;
     if (json['publicKey'] case final Map<String, Object?> inner) {
       for (final MapEntry(:key, :value) in json.entries) {
@@ -131,16 +133,18 @@ class PasskeyRequest {
       allowCredentials: ids,
       userVerification: (verification as String?) ?? 'preferred',
       timeout: timeout == null ? null : Duration(milliseconds: timeout as int),
+      origin: origin,
     );
   }
 
   final String challenge;
 
-  /// The relying party id; the page's host when null. A desktop app has no page, so it must name it.
+  /// The relying party id; the page's host when null, on the desktop that of [origin].
   final String? rpId;
 
-  /// The origin written into `clientDataJSON` where the app builds it (Windows): `https://` and [rpId] when null. The
-  /// browser and macOS state their own.
+  /// The origin of the server the app talks to, as the app knows it and not as an answer names it
+  /// (`https://portal.example`). Windows needs it: it is what the person signs, and [rpId] must be its host or a parent
+  /// domain of it, else [PasskeySiteRefused]. macOS holds [rpId] to it where it is given. A browser takes its page's.
   final String? origin;
 
   /// Credential ids the server accepts; empty lets the authenticator offer any it holds for the site.
@@ -195,6 +199,16 @@ class PasskeyCancelled implements Exception {
   String toString() => 'PasskeyCancelled: $message';
 }
 
+/// No passkey can be used with this server: the request names a relying party that is not the site of its
+/// [PasskeyRequest.origin], or that is without https or at an address of numbers. Nobody was asked, as in a browser.
+class PasskeySiteRefused implements Exception {
+  const PasskeySiteRefused();
+
+  @override
+  String toString() =>
+      'PasskeySiteRefused: the relying party is not the site of the origin, or the origin can have no passkeys.';
+}
+
 /// Passkeys through the platform: `navigator.credentials.get` in a browser, webauthn.dll on Windows, AuthenticationServices
 /// on macOS; Linux has no platform API.
 abstract interface class PasskeyAuthenticator {
@@ -206,8 +220,8 @@ abstract interface class PasskeyAuthenticator {
   /// Whether [get] can run here.
   bool get available;
 
-  /// Asks the authenticator to sign [request]. Throws [PasskeyCancelled] when the person dismissed it, [UnsupportedError]
-  /// when not [available].
+  /// Asks the authenticator to sign [request]. Throws [PasskeyCancelled] when the person dismissed it, [PasskeySiteRefused]
+  /// for another site's relying party on the desktop, [UnsupportedError] when not [available].
   Future<PasskeyAssertion> get(PasskeyRequest request);
 }
 
