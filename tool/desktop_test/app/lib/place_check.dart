@@ -11,6 +11,7 @@ import 'dart:io';
 import 'dart:ui' show Display, PlatformDispatcher;
 
 import 'package:caney/caney.dart';
+import 'package:caney/src/files/linux_gtk.dart' show gtkViewOf;
 import 'package:caney/src/files/win32_files.dart' show topLevelWindowOf;
 import 'package:caney/src/windows/place_fit.dart' show WorkArea;
 import 'package:caney/src/windows/place_system.dart';
@@ -91,6 +92,44 @@ void _closeWindow(int view) {
       >('PostMessageW');
   // WM_CLOSE.
   post(Pointer.fromAddress(topLevelWindowOf(view)), 0x10, 0, 0);
+}
+
+// Where the window of [view] ends below with what the window manager draws around it, asked of GDK itself.
+int _gdkBottom(int view) {
+  final process = DynamicLibrary.process();
+  final toplevel = process
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Void>),
+        Pointer<Void> Function(Pointer<Void>)
+      >('gtk_widget_get_toplevel');
+  final gdkWindow = process
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Void>),
+        Pointer<Void> Function(Pointer<Void>)
+      >('gtk_widget_get_window');
+  final extents = process
+      .lookupFunction<
+        Void Function(Pointer<Void>, Pointer<Void>),
+        void Function(Pointer<Void>, Pointer<Void>)
+      >('gdk_window_get_frame_extents');
+  final allocate = process
+      .lookupFunction<
+        Pointer<Void> Function(IntPtr),
+        Pointer<Void> Function(int)
+      >('g_malloc0');
+  final free = process
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('g_free');
+  final memory = allocate(16);
+  try {
+    extents(gdkWindow(toplevel(Pointer.fromAddress(gtkViewOf(view)))), memory);
+    final numbers = memory.cast<Int32>();
+    return numbers[1] + numbers[3];
+  } finally {
+    free(memory);
+  }
 }
 
 String _rect(Rect rect) =>
@@ -345,6 +384,14 @@ final class _Check {
           (there.width - size.width).abs() <= 2,
       'at ${_rect(there)} in ${_rect(area)}',
     );
+    if (Platform.isLinux) {
+      final bottom = _gdkBottom(view('place a'));
+      point(
+        'with its title bar in the work area too',
+        bottom <= area.bottom + 2,
+        'it ends at $bottom, the work area at ${area.bottom.round()}',
+      );
+    }
 
     final opened = Completer<void>();
     WidgetsBinding.instance.addPostFrameCallback((_) {

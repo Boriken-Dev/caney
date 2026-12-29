@@ -1,5 +1,6 @@
-import 'dart:ffi';
-import 'dart:ui' show Display, Rect;
+import 'dart:ffi' hide Size;
+import 'dart:math' as math;
+import 'dart:ui' show Display, Rect, Size;
 
 import '../files/linux_gtk.dart' show gtkViewOf;
 import 'place_fit.dart';
@@ -52,6 +53,23 @@ final _move = _process.lookupFunction<_SetPair, _SetPairDart>(
 final _resize = _process.lookupFunction<_SetPair, _SetPairDart>(
   'gtk_window_resize',
 );
+final _gdkWindow = _process
+    .lookupFunction<_Ptr Function(_Ptr), _Ptr Function(_Ptr)>(
+      'gtk_widget_get_window',
+    );
+final _frameExtents = _process
+    .lookupFunction<
+      Void Function(_Ptr, Pointer<_Rectangle>),
+      void Function(_Ptr, Pointer<_Rectangle>)
+    >('gdk_window_get_frame_extents');
+final _windowWidth = _process
+    .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
+      'gdk_window_get_width',
+    );
+final _windowHeight = _process
+    .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
+      'gdk_window_get_height',
+    );
 final _monitorCount = _process
     .lookupFunction<Int32 Function(_Ptr), int Function(_Ptr)>(
       'gdk_display_get_n_monitors',
@@ -120,6 +138,23 @@ final class X11Places implements PlaceSystem {
     return window != nullptr && _mapped(window) != 0;
   }
 
+  // What the window manager draws around the window, its title bar above all: GTK's own size and resizing leave it out.
+  // Nothing before the window is on the screen, or for one that draws its own title bar.
+  Size _around(_Ptr window) {
+    if (_mapped(window) == 0) return Size.zero;
+    final inside = _gdkWindow(window);
+    final memory = _malloc(sizeOf<_Rectangle>()).cast<_Rectangle>();
+    try {
+      _frameExtents(inside, memory);
+      return Size(
+        math.max(0, memory.ref.width - _windowWidth(inside)).toDouble(),
+        math.max(0, memory.ref.height - _windowHeight(inside)).toDouble(),
+      );
+    } finally {
+      _free(memory.cast());
+    }
+  }
+
   // The window manager decides where a window is as it is shown: before that there is nothing to tell.
   @override
   WorkArea? frameOf(int view) {
@@ -129,12 +164,13 @@ final class X11Places implements PlaceSystem {
     try {
       _position(window, numbers, numbers + 1);
       _size(window, numbers + 2, numbers + 3);
+      final around = _around(window);
       return (
         area: Rect.fromLTWH(
           numbers[0].toDouble(),
           numbers[1].toDouble(),
-          numbers[2].toDouble(),
-          numbers[3].toDouble(),
+          numbers[2] + around.width,
+          numbers[3] + around.height,
         ),
         scale: 1,
       );
@@ -147,8 +183,13 @@ final class X11Places implements PlaceSystem {
   void place(int view, Rect frame) {
     final window = _windowOf(view);
     if (window == nullptr) return;
+    final around = _around(window);
     _move(window, frame.left.round(), frame.top.round());
-    _resize(window, frame.width.round(), frame.height.round());
+    _resize(
+      window,
+      math.max(1, (frame.width - around.width).round()),
+      math.max(1, (frame.height - around.height).round()),
+    );
   }
 
   @override
