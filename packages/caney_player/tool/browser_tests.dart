@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 /// What a request carried, for the tests to ask about.
 final _log = <Map<String, Object?>>[];
@@ -22,6 +23,15 @@ const _liveSegments = 60;
 
 /// The pieces of a live list that has only begun.
 var _young = 1;
+
+/// When the cold channel's list was first asked for: it begins then, with one piece.
+DateTime? _coldFrom;
+
+/// Until it completes, a held stream sends no more than its first bytes.
+var _streamGo = Completer<void>();
+
+/// The length of `live.webm`, in seconds.
+const _streamSeconds = 20;
 
 /// When the list in parts was first asked for: it begins then, with sixteen parts.
 DateTime? _partsFrom;
@@ -377,6 +387,16 @@ Future<void> _make(String ffmpeg, Directory media) async {
     '-c:a', 'libvorbis', '-f', 'webm', '-live', '1', 'stream.webm',
   ]);
 
+  // What a live source sends: thick enough that a browser, which takes a response in blocks of some 32 KB, has it as
+  // it comes.
+  await run([
+    ...picture('320x180', _streamSeconds),
+    ...tone(440, _streamSeconds),
+    '-c:v', 'libvpx', '-deadline', 'realtime', //
+    '-b:v', '1500k', '-minrate', '1500k', '-maxrate', '1500k',
+    '-c:a', 'libvorbis', '-f', 'webm', '-live', '1', 'live.webm',
+  ]);
+
   // Cues for the whole length, so that any place has a line.
   String vtt(String line, {bool mapped = false}) =>
       'WEBVTT\n'
@@ -454,6 +474,58 @@ String _live() {
     ],
     '',
   ].join('\n');
+}
+
+/// A live list of a channel that has just begun: one piece, and one more for each piece's length that passes.
+String _cold() {
+  final from = _coldFrom ??= DateTime.now();
+  final passed =
+      DateTime.now().difference(from).inMilliseconds ~/
+      (_segmentSeconds * 1000);
+  final last = passed.clamp(0, _liveSegments - 1);
+  final first = max(0, last - 5);
+  return [
+    '#EXTM3U',
+    '#EXT-X-VERSION:3',
+    '#EXT-X-TARGETDURATION:$_segmentSeconds',
+    '#EXT-X-MEDIA-SEQUENCE:$first',
+    for (var i = first; i <= last; i++) ...[
+      '#EXTINF:$_segmentSeconds.0,',
+      '../live/s${'$i'.padLeft(3, '0')}.ts',
+    ],
+    '',
+  ].join('\n');
+}
+
+/// A live source: [bytes] in one response that does not end, its first [lead] seconds at once and the rest no faster than
+/// it plays, [step] seconds at a time, as one that sends each fragment when it has made it. With [held] the rest waits for
+/// `/stream/go`.
+Future<void> _liveStream(
+  HttpResponse response,
+  Uint8List bytes, {
+  required double lead,
+  required bool held,
+  required double step,
+}) async {
+  response.headers.set('Content-Type', 'video/webm');
+  response.bufferOutput = false;
+  final rate = bytes.length / _streamSeconds;
+  var sent = min(bytes.length, max(512, (rate * lead).round()));
+  response.add(Uint8List.sublistView(bytes, 0, sent));
+  await response.flush();
+  if (held) await _streamGo.future;
+  final from = DateTime.now();
+  final first = sent;
+  while (sent < bytes.length) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final passed = DateTime.now().difference(from).inMicroseconds / 1e6;
+    final made = (passed / step).floor() * step;
+    final due = min(bytes.length, first + (rate * made).round());
+    if (due == sent) continue;
+    response.add(Uint8List.sublistView(bytes, sent, due));
+    await response.flush();
+    sent = due;
+  }
 }
 
 /// The file of part [i] of the list in parts.
@@ -653,10 +725,32 @@ Future<void> _answer(
     }
   }
   if (path == '/live/list.m3u8') return say(200, list, _live());
+  if (path == '/cold/list.m3u8') {
+    await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
+    return say(200, list, _cold());
+  }
+  // `lead`: the seconds sent at once. `step`: the seconds sent together after them. `held`: no more until `/stream/go`.
+  if (path == '/stream/live') {
+    final asked = request.uri.queryParameters;
+    await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
+    return _liveStream(
+      response,
+      await File('${media.path}/live.webm').readAsBytes(),
+      lead: double.parse(asked['lead'] ?? '0.2'),
+      held: asked.containsKey('held'),
+      step: double.parse(asked['step'] ?? '0.1'),
+    );
+  }
+  if (path == '/stream/go') {
+    if (!_streamGo.isCompleted) _streamGo.complete();
+    return say(200, 'text/plain', 'going');
+  }
   if (path == '/live/reset') {
     _liveFrom = null;
     _manifestFrom = null;
     _young = 1;
+    _coldFrom = null;
+    _streamGo = Completer<void>();
     _partsFrom = null;
     _heldFor = Duration.zero;
     _heldTimes = 0;
