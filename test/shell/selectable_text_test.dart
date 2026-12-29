@@ -857,6 +857,95 @@ void main() {
       expect(button.hasPrimaryFocus, isTrue);
     }, variant: _desktop);
 
+    testWidgets(
+      'a field has each key of its caret as without the area',
+      (tester) async {
+        final text = TextEditingController();
+        addTearDown(text.dispose);
+        final field = TextField(controller: text, maxLines: 4, autofocus: true);
+
+        Future<List<String>> caret(Widget page) async {
+          await tester.pumpWidget(page);
+          await tester.pumpAndSettle();
+          final went = <String>[];
+          for (final shift in [false, true]) {
+            for (final key in [
+              LogicalKeyboardKey.arrowDown,
+              LogicalKeyboardKey.arrowUp,
+              LogicalKeyboardKey.arrowLeft,
+              LogicalKeyboardKey.arrowRight,
+              LogicalKeyboardKey.home,
+              LogicalKeyboardKey.end,
+              LogicalKeyboardKey.pageDown,
+              LogicalKeyboardKey.pageUp,
+            ]) {
+              text.value = const TextEditingValue(
+                text: 'one\ntwo\nthree',
+                selection: TextSelection.collapsed(offset: 5),
+              );
+              await tester.pump();
+              if (shift)
+                await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+              await tester.sendKeyEvent(key);
+              if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+              await tester.pump();
+              final now = text.selection;
+              went.add('${key.keyLabel} ${now.baseOffset} ${now.extentOffset}');
+            }
+          }
+          return went;
+        }
+
+        final without = await caret(_page(field));
+        expect(without.first, 'Arrow Down 9 9');
+        expect(await caret(_page(SelectableTextArea(child: field))), without);
+        expect(await caret(_page(_frame(field))), without);
+        // In a browser the caret's keys are the browser's own.
+      },
+      variant: _desktop,
+      skip: kIsWeb,
+    );
+
+    testWidgets('Shift and down take the line below into a selection', (
+      tester,
+    ) async {
+      final copies = Copies(tester);
+      await tester.pumpWidget(
+        _page(
+          SelectableTextArea(child: _lines(['alpha words', 'bravo words'])),
+        ),
+      );
+      await dragCopy(tester, copies, find.text('alpha words'));
+      expect(copies.last, 'alpha words');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      await copyKeys(tester);
+      expect(copies.last, contains('bravo'));
+    }, variant: _desktop);
+
+    testWidgets(
+      'a field of one line has up and down as without the area',
+      (tester) async {
+        final text = TextEditingController(text: 'words');
+        addTearDown(text.dispose);
+        await tester.pumpWidget(
+          _page(_frame(TextField(controller: text, autofocus: true))),
+        );
+        await tester.pumpAndSettle();
+        text.selection = const TextSelection.collapsed(offset: 2);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        expect(text.selection.extentOffset, 5);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        expect(text.selection.extentOffset, 0);
+        // In a browser the caret's keys are the browser's own.
+      },
+      variant: _desktop,
+      skip: kIsWeb,
+    );
+
     testWidgets('a table keeps its keys after a drag over its words', (
       tester,
     ) async {

@@ -539,8 +539,9 @@ class _AreaState extends State<_Area> {
         _caret<ExtendSelectionToNextWordBoundaryIntent>(),
     ExtendSelectionToLineBreakIntent:
         _caret<ExtendSelectionToLineBreakIntent>(),
+    // Of every caret intent, as the action a field gives for it: Flutter casts that one to this one's type.
     ExtendSelectionVerticallyToAdjacentLineIntent:
-        _caret<ExtendSelectionVerticallyToAdjacentLineIntent>(),
+        _caret<DirectionalCaretMovementIntent>(),
     ExtendSelectionToDocumentBoundaryIntent:
         _caret<ExtendSelectionToDocumentBoundaryIntent>(),
   };
