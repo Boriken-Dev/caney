@@ -214,8 +214,33 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// whether that is after the one shown before, null where it has none.
   void _take(Uri uri, {int? entry, bool? after}) {
     _settling = true;
+    // What is open over a screen that is left goes with it.
+    final over = _over();
+    final was = over == null ? null : _guard(_shown);
     if (_isText(uri)) _guard(() => _come(uri, entry, after));
     _later();
+    if (was == null) return;
+    final now = _guard(_shown);
+    if (now != null && _samePath(_written(was), _written(now))) return;
+    // After the frame, so that an app that closes its own has done it.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => unawaited(_close(over)))
+      ..ensureVisualUpdate();
+  }
+
+  /// The dialog, sheet or page on top of the home in [navigatorKey]'s navigator.
+  Route<Object?>? _over() {
+    final top = _top(navigatorKey.currentState);
+    return top == null || top.isFirst ? null : top;
+  }
+
+  /// Closes [route] and what is under it over the home, as far as each lets itself.
+  Future<void> _close(Route<Object?>? route) async {
+    while (!_disposed && route != null && route == _over()) {
+      await navigatorKey.currentState?.maybePop();
+      if (route.isActive) return;
+      route = _over();
+    }
   }
 
   /// The number in the entry's [state]; null where it holds nothing of ours, or
@@ -406,12 +431,17 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 /// Whether [navigator] has a use for a Back: a page or a dialog over another,
 /// or one that asks before it goes.
 bool _hasBack(NavigatorState? navigator) {
+  final top = _top(navigator);
+  return top != null && top.popDisposition != RoutePopDisposition.bubble;
+}
+
+Route<Object?>? _top(NavigatorState? navigator) {
   Route<Object?>? top;
   navigator?.popUntil((route) {
     top = route;
     return true;
   });
-  return top != null && top!.popDisposition != RoutePopDisposition.bubble;
+  return top;
 }
 
 /// What the app's own code throws is reported once and goes no further.

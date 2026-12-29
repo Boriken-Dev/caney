@@ -100,6 +100,16 @@ void main() {
                   ),
                   child: const Text('ask'),
                 ),
+                TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const PopScope(
+                      canPop: false,
+                      child: AlertDialog(title: Text('Holds')),
+                    ),
+                  ),
+                  child: const Text('hold'),
+                ),
               ],
             ),
           ),
@@ -567,6 +577,41 @@ void main() {
         expect(history.routes, ['/', '>/']);
       });
     }
+  });
+
+  group('a dialog over the screen', () {
+    testWidgets('goes with it as another address is come to', (tester) async {
+      await start(tester);
+      await go(tester, '/a');
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      history.personBack();
+      await tester.pumpAndSettle();
+      expect(screen.asked.last, '/');
+      expect(find.text('Asks'), findsNothing);
+      expect(find.text('at /'), findsOneWidget);
+    });
+
+    testWidgets('stays where only the query changes', (tester) async {
+      await start(tester);
+      await go(tester, '/a');
+      await go(tester, '/a?sort=age');
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      history.type('/a?sort=name');
+      await tester.pumpAndSettle();
+      expect(find.text('Asks'), findsOneWidget);
+    });
+
+    testWidgets('that holds with a PopScope has its say', (tester) async {
+      await start(tester);
+      await go(tester, '/a');
+      await tester.tap(find.text('hold'));
+      await tester.pumpAndSettle();
+      history.personBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Holds'), findsOneWidget);
+    });
   });
 
   group('a browser that has not answered', () {
