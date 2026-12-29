@@ -851,8 +851,8 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
       return KeyEventResult.ignored;
     }
     if (_stopsArrows(field.context)) return KeyEventResult.ignored;
+    if (!go(direction!, turning: true)) return KeyEventResult.ignored;
     turnToArrows();
-    go(direction!, turning: true);
     return KeyEventResult.handled;
   }
 

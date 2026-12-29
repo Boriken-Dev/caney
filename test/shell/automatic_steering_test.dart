@@ -1018,6 +1018,50 @@ void main() {
     },
   );
 
+  for (final (name, key, layout)
+      in <(String, LogicalKeyboardKey, Widget Function(Widget, Widget))>[
+        ('a field alone', LogicalKeyboardKey.arrowUp, (field, _) => field),
+        (
+          'a field with something below only',
+          LogicalKeyboardKey.arrowUp,
+          (field, button) => Column(children: [field, button]),
+        ),
+        (
+          'a field with something at its side only',
+          _down,
+          (field, button) => Row(
+            children: [
+              Expanded(child: field),
+              button,
+            ],
+          ),
+        ),
+      ]) {
+    testWidgets(
+      'on Android, $name with nothing that way keeps the arrow and turns '
+      'nothing',
+      (tester) async {
+        final text = TextEditingController(text: 'abc');
+        addTearDown(text.dispose);
+        await tester.pumpWidget(
+          _app(
+            layout(
+              TextField(autofocus: true, controller: text),
+              TextButton(onPressed: () {}, child: const Text('other')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        text.selection = const TextSelection.collapsed(offset: 2);
+        await _key(tester, key);
+        expect(_steered, Steering.pointer);
+        // The key is the field's: to the start of its one line, or its end.
+        expect(text.selection.baseOffset, key == _down ? 3 : 0);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
+
   for (final platform in [
     TargetPlatform.windows,
     TargetPlatform.macOS,
