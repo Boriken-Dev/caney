@@ -71,6 +71,7 @@ final class _Selector extends FileSelectorPlatform
   }) async {
     asked.add('getSaveLocation');
     suggested = options.suggestedName;
+    startedAt = options.initialDirectory;
     if (unimplementedSave) throw UnimplementedError();
     return location;
   }
@@ -322,6 +323,64 @@ void main() {
         selector.unimplementedDirectory = true;
         expect(await pickFolder(context), isA<FolderRefused>());
       });
+    });
+  });
+
+  group('pickNewFile', () {
+    testWidgets('the path the person chose, with nothing made there', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      selector.location = FileSaveLocation('${work.path}/new.db');
+      await tester.runAsync(() async {
+        final answer = await pickNewFile(
+          context,
+          name: 'notes.db',
+          start: '/tmp/a',
+        );
+        expect(selector.asked, ['getSaveLocation']);
+        expect(selector.suggested, 'notes.db');
+        expect(selector.startedAt, '/tmp/a');
+        expect((answer as PickedNewFile).path, '${work.path}/new.db');
+        expect(work.listSync(), isEmpty);
+      });
+    });
+
+    testWidgets('a file that is there is left as it is', (tester) async {
+      await pumpContext(tester);
+      final there = File('${work.path}/there.db')..writeAsStringSync('mine');
+      selector.location = FileSaveLocation(there.path);
+      await tester.runAsync(() async {
+        expect((await pickNewFile(context) as PickedNewFile).path, there.path);
+        expect(selector.suggested, isNull);
+        expect(there.readAsStringSync(), 'mine');
+        expect(work.listSync(), hasLength(1));
+      });
+    });
+
+    testWidgets('cancelled, and refused where there is no such dialog', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      await tester.runAsync(() async {
+        expect(await pickNewFile(context), isA<NewFileCancelled>());
+        selector.unimplementedSave = true;
+        expect(await pickNewFile(context), isA<NewFileRefused>());
+      });
+    });
+
+    testWidgets('a name with a place in it is an error, and nothing is asked', (
+      tester,
+    ) async {
+      await pumpContext(tester);
+      for (final name in ['', '..', 'a/b.db', r'a\b.db', 'C:b.db']) {
+        expect(
+          () => pickNewFile(context, name: name),
+          throwsArgumentError,
+          reason: name,
+        );
+      }
+      expect(selector.asked, isEmpty);
     });
   });
 

@@ -13,10 +13,11 @@ final class OpenAsk extends DialogAsk {
   final List<String> extensions;
 }
 
-/// A save dialog suggesting [name].
+/// A save dialog suggesting [name], opened at [start] when it is there.
 final class SaveAsk extends DialogAsk {
-  const SaveAsk(this.name);
-  final String name;
+  const SaveAsk(this.name, {this.start});
+  final String? name;
+  final String? start;
 }
 
 /// A dialog that chooses a folder, opened at [start] when it is there.
@@ -158,6 +159,12 @@ String? _extensionOf(String name) {
   return RegExp(r'^[^\s;*?]+$').hasMatch(extension) ? extension : null;
 }
 
+void _startAt(ComDialog dialog, String? start) {
+  if (start == null || start.isEmpty) return;
+  // The shell reads no forward slash.
+  dialog.setFolder(start.replaceAll('/', r'\'));
+}
+
 DialogOutcome _run(
   DialogThreadCalls calls,
   ComDialog dialog,
@@ -169,16 +176,19 @@ DialogOutcome _run(
   if (gone()) return const DialogCancelled();
   const always = fosForceFileSystem | fosNoChangeDir | fosPathMustExist;
   switch (ask) {
-    case SaveAsk():
-      final name = suggestedName(ask.name);
+    case SaveAsk(:final name, :final start):
       dialog.addOptions(always | fosOverwritePrompt);
-      // The default extension is what the dialog gives a name typed without one.
-      if (_extensionOf(name) case final extension?) {
-        dialog
-          ..setFilters(['*.$extension', '*.*'])
-          ..setDefaultExtension(extension);
+      if (name != null) {
+        final suggested = suggestedName(name);
+        // The default extension is what the dialog gives a name typed without one.
+        if (_extensionOf(suggested) case final extension?) {
+          dialog
+            ..setFilters(['*.$extension', '*.*'])
+            ..setDefaultExtension(extension);
+        }
+        dialog.setName(suggested);
       }
-      dialog.setName(name);
+      _startAt(dialog, start);
     case OpenAsk(:final multiple, :final extensions):
       dialog.addOptions(
         always | fosFileMustExist | (multiple ? fosAllowMultiSelect : 0),
@@ -188,10 +198,7 @@ DialogOutcome _run(
       }
     case FolderAsk(:final start):
       dialog.addOptions(always | fosPickFolders);
-      // The shell reads no forward slash.
-      if (start != null && start.isNotEmpty) {
-        dialog.setFolder(start.replaceAll('/', r'\'));
-      }
+      _startAt(dialog, start);
   }
   if (gone()) return const DialogCancelled();
   final stop = calls.every(() {

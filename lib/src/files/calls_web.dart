@@ -264,6 +264,13 @@ Future<FolderAnswer> pickFolderIn(
   required String? start,
 }) async => const FolderRefused();
 
+// Nor of a file.
+Future<NewFileAnswer> pickNewFileIn(
+  BuildContext context, {
+  required String? name,
+  required String? start,
+}) async => const NewFileRefused();
+
 Future<SaveAnswer> saveFileIn(
   BuildContext context, {
   required String name,

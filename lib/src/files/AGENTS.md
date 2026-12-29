@@ -28,11 +28,13 @@ Future<PasteAnswer> clipboardText(BuildContext context, {Duration? timeout});   
 Future<bool> copyText(BuildContext context, String text, {Duration timeout = const Duration(seconds: 5)});   // true: it is there
 Future<PickAnswer> pickFiles(BuildContext context, {bool multiple = true, List<String> accept = const []});
 Future<FolderAnswer> pickFolder(BuildContext context, {String? start});   // start: the folder it opens at
+Future<NewFileAnswer> pickNewFile(BuildContext context, {String? name, String? start});   // where a file is to be made; writes nothing
 Future<bool> openLink(BuildContext context, Uri address);            // true: asked for; false: refused, so show the address
 Future<bool> openLinkWhen(BuildContext context, Future<Uri> address);  // for an address not known yet at the click
 Future<SaveAnswer> saveFile(BuildContext context, {required String name, required Uint8List bytes, String? mimeType, String? folder});
 sealed class PickAnswer {}   // PickedFiles(files), PickCancelled(), PickRefused()
 sealed class FolderAnswer {} // PickedFolder(path), FolderCancelled(), FolderRefused()
+sealed class NewFileAnswer {} // PickedNewFile(path), NewFileCancelled(), NewFileRefused()
 sealed class PasteAnswer {}  // PastedText(text), '' for none; PasteRefused(), PasteUnanswered()
 sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 
@@ -74,6 +76,9 @@ final class TestDesktopFiles {
 - **`pickFolder`** answers the path of a folder the person chose. `start` is an absolute path; one that names nothing is no error, the
   system then chooses where its chooser opens. A browser gives no path of a folder: `FolderRefused` at once, with nothing shown. On
   macOS and Linux it is `file_selector`'s `getDirectoryPath`; Windows' is in [DIALOGS.md](DIALOGS.md).
+- **`pickNewFile`** answers the path of a file the app will make itself, chosen in the system's save dialog. It makes, empties and replaces nothing. The
+  dialog asks before it answers a file that is there, and that yes is only an answer: look before writing. `name` is the name suggested (the rule of
+  `saveFile`'s, else an `ArgumentError`), `start` as for `pickFolder`. In a browser, and on a platform with no save dialog, `NewFileRefused` at once.
 - **`clipboardFiles`** is for a Paste button, which has no key to hold and no paste event: it answers the files a paste would give now, by
   the paste's rules (files alone; beside text only with `alsoWithText`), whatever has the focus, and needs no `FilePasteArea`. On a desktop
   it reads through the paste's own reader (Windows' clipboard, macOS' pasteboard, GTK's clipboard), on no thread or lock of its own: a
@@ -106,7 +111,7 @@ final class TestDesktopFiles {
 - **`saveFile`** takes a file name and nothing with a place in it: an empty name, `.`, `..`, a `/`, a `\`, a `:` or a control character is an
   `ArgumentError`, on every platform. In a browser the bytes are downloaded through a link with `download` in the view's document;
   `Saved.path` is null because a browser says neither where nor whether the person kept it (`SaveRefused` when the document has no body).
-- **Desktop.** `pickFiles`, `pickFolder` and `saveFile` are `file_selector` (1.0.0 and later) on macOS and Linux and caney's own on
+- **Desktop.** `pickFiles`, `pickFolder`, `pickNewFile` and `saveFile` are `file_selector` (1.0.0 and later) on macOS and Linux and caney's own on
   Windows ([DIALOGS.md](DIALOGS.md)),
   `openLink` and `openLinkWhen` are `url_launcher` (6.2.0 and later; 6.3.3 with web 2.4.3, windows 3.1.6, macos 3.2.6, linux 3.2.3 and
   platform interface 2.3.2 is accepted). A `WindowFile` has its `path` and

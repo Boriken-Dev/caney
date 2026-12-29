@@ -352,6 +352,22 @@ void main() {
       expect(calls.filters, ['*.csv', '*.*']);
     });
 
+    test('a save dialog opens at the folder asked for, and one with no name '
+        'suggests none', () {
+      final calls = _Calls();
+      runDialog(calls, const SaveAsk('a.txt', start: 'C:/a/b'), 100);
+      expect(calls.folder, r'C:\a\b');
+      expect(calls.name, 'a.txt');
+      final bare = _Calls();
+      runDialog(bare, const SaveAsk(null), 100);
+      expect(bare.log, contains('show'));
+      expect(bare.log, isNot(contains('folder')));
+      expect(bare.name, isNull);
+      expect(bare.extension, isNull);
+      expect(bare.filters, isNull);
+      expect(bare.options & fosOverwritePrompt, fosOverwritePrompt);
+    });
+
     test('a suggested name with no extension gets none', () {
       for (final name in ['README', '.env', 'dot.']) {
         final calls = _Calls();
@@ -913,7 +929,30 @@ void main() {
       });
     });
 
-    testWidgets('a window has one dialog at a time, of any of the three', (
+    testWidgets('pickNewFile: what it suggests, its three answers, and '
+        'nothing written', (tester) async {
+      await pumpContext(tester);
+      await real(tester, () async {
+        final picked = pickNewFile(context, name: 'notes.db', start: r'C:\a');
+        final ask = host.dialogs.single.ask as SaveAsk;
+        expect(ask.name, 'notes.db');
+        expect(ask.start, r'C:\a');
+        expect(host.dialogs.single.owner, 100);
+        final target = '${work.path}/chosen.db';
+        host.dialogs.single.answer.complete(DialogChosen([target]));
+        expect((await picked as PickedNewFile).path, target);
+        expect(work.listSync(), isEmpty);
+        final cancelled = pickNewFile(context);
+        expect((host.dialogs.last.ask as SaveAsk).name, isNull);
+        host.dialogs.last.answer.complete(const DialogCancelled());
+        expect(await cancelled, isA<NewFileCancelled>());
+        final refused = pickNewFile(context);
+        host.dialogs.last.answer.complete(const DialogRefused('no'));
+        expect(await refused, isA<NewFileRefused>());
+      });
+    });
+
+    testWidgets('a window has one dialog at a time, of any of the four', (
       tester,
     ) async {
       await pumpContext(tester);
@@ -928,6 +967,7 @@ void main() {
           await saveFile(context, name: 'a.txt', bytes: Uint8List(0)),
           isA<SaveRefused>(),
         );
+        expect(await pickNewFile(context), isA<NewFileRefused>());
         host.dialogs.last.answer.complete(const DialogCancelled());
         expect(await folder, isA<FolderCancelled>());
       });

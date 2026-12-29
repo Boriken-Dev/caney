@@ -15,6 +15,7 @@ export 'src/files/calls.dart'
         openLinkWhen,
         pickFiles,
         pickFolder,
+        pickNewFile,
         saveFile;
 export 'src/files/clipboard_calls.dart';
 export 'src/files/clipboard_types.dart';

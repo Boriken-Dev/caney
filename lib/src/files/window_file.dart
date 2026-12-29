@@ -62,6 +62,28 @@ final class FolderRefused extends FolderAnswer {
   const FolderRefused();
 }
 
+/// What [pickNewFile] came back with.
+sealed class NewFileAnswer {
+  const NewFileAnswer();
+}
+
+/// The person chose [path] for a file to be made. Nothing was made there; a file may be there already.
+final class PickedNewFile extends NewFileAnswer {
+  const PickedNewFile(this.path);
+
+  final String path;
+}
+
+/// The person closed the chooser without choosing.
+final class NewFileCancelled extends NewFileAnswer {
+  const NewFileCancelled();
+}
+
+/// No path can be had: a browser gives none, or the platform did not open a chooser.
+final class NewFileRefused extends NewFileAnswer {
+  const NewFileRefused();
+}
+
 /// What [saveFile] came back with.
 sealed class SaveAnswer {
   const SaveAnswer();

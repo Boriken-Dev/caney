@@ -1,6 +1,6 @@
 # The open, folder and save dialogs on Windows
 
-What `pickFiles`, `pickFolder` and `saveFile` do on Windows; their signatures and answers are in [AGENTS.md](AGENTS.md). They show Windows' own `IFileOpenDialog` and
+What `pickFiles`, `pickFolder`, `pickNewFile` and `saveFile` do on Windows; their signatures and answers are in [AGENTS.md](AGENTS.md). They show Windows' own `IFileOpenDialog` and
 `IFileSaveDialog` through `dart:ffi`: no plug-in and no native code, so they work in an app whose runner makes no window (`file_selector`'s Windows plug-in ends such an
 app). macOS and Linux use `file_selector`.
 
@@ -8,15 +8,15 @@ app). macOS and Linux use `file_selector`.
 
 - The dialog belongs to the window of the `context` that asked, and holds back that window alone. Each dialog runs on a thread of its own, so Dart goes on, and the
   app's windows draw and answer while it is open.
-- A window has one dialog at a time, of any of the three: a second ask is refused at once. Windows have one each, answered in any order.
-- `PickCancelled`, `FolderCancelled` or `SaveCancelled`: the person closed it, or its window or the app went, or the main window was hidden. A window that goes takes its
+- A window has one dialog at a time, of any of the four: a second ask is refused at once. Windows have one each, answered in any order.
+- `PickCancelled`, `FolderCancelled`, `NewFileCancelled` or `SaveCancelled`: the person closed it, or its window or the app went, or the main window was hidden. A window that goes takes its
   dialog off the screen first, whoever destroys it: the person, caney, a plug-in. Nothing else of the app is touched by that.
 - **An app's end cancels its dialogs only once nobody has refused it**: an exit that is refused (a `CloseGuard`, an `AppLifecycleListener`) leaves them open. One
   asked for while the app is ending by `quitApp` or its main window's closing is refused.
 - **A hidden window has no dialog on the screen.** Hiding the main window (`MainWindowHandle.hide`, its closing with `MainClosing.hides`, or the person's minimise with `minimizeHides`) cancels the dialog over it,
   also where the window is only minimised for that, and one asked for while it is hidden is refused: also before a window that starts with `startShown: false` has been
   on the screen. Minimising is not hiding: the dialog leaves the screen with the window and comes back with it, as Windows does.
-- `PickRefused`, `FolderRefused` or `SaveRefused` otherwise: no window to ask over (the `context` is no longer mounted, or its view has no window: in an app whose
+- `PickRefused`, `FolderRefused`, `NewFileRefused` or `SaveRefused` otherwise: no window to ask over (the `context` is no longer mounted, or its view has no window: in an app whose
   runner makes none, the engine's implicit view), the window is hidden, or Windows gave no dialog or no path; `debugPrint` says which (`caney: no file dialog (…)`).
 
 ## A dialog that answers nothing

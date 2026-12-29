@@ -29,6 +29,23 @@ Future<PickAnswer> pickFiles(
 Future<FolderAnswer> pickFolder(BuildContext context, {String? start}) =>
     calls.pickFolderIn(context, start: start);
 
+/// Asks the person where a file is to be made, with the platform's save dialog, and answers its path. For a file the app makes itself;
+/// one whose bytes are there already is [saveFile]'s.
+///
+/// Nothing is written: no file is made, emptied or replaced. The dialog asks before it answers the path of a file that is there, and
+/// the person's yes is only an answer: look before writing. [name] is the file name suggested, and [start] the absolute path of the
+/// folder it opens at, as for [pickFolder]. A browser gives no path: the answer is [NewFileRefused] at once, with nothing shown. On
+/// Windows the dialog belongs to the window of [context] as that of [pickFiles] does.
+/// Throws an [ArgumentError] when [name] is given and is not a file name alone.
+Future<NewFileAnswer> pickNewFile(
+  BuildContext context, {
+  String? name,
+  String? start,
+}) {
+  if (name != null) checkFileName(name);
+  return calls.pickNewFileIn(context, name: name, start: start);
+}
+
 /// The files and the picture a paste would give now, for a Paste button: empty when the clipboard holds none.
 ///
 /// Call it from the click, with the [context] of what was clicked: a browser reads its clipboard only for the window that has the

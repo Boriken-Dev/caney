@@ -204,6 +204,40 @@ Future<FolderAnswer> pickFolderIn(
   return path == null ? const FolderCancelled() : PickedFolder(path);
 }
 
+Future<NewFileAnswer> pickNewFileIn(
+  BuildContext context, {
+  required String? name,
+  required String? start,
+}) async {
+  if (_dialogs case final dialogs?) {
+    final outcome = await dialogs.show(
+      _viewOf(context),
+      SaveAsk(name, start: start),
+    );
+    switch (outcome) {
+      case DialogChosen(paths: [final path, ...]):
+        return PickedNewFile(path);
+      case DialogChosen() || DialogCancelled():
+        return const NewFileCancelled();
+      case DialogRefused():
+        _say(outcome);
+        return const NewFileRefused();
+    }
+  }
+  final FileSaveLocation? location;
+  try {
+    location = await getSaveLocation(
+      suggestedName: name,
+      initialDirectory: start,
+    );
+  } on UnimplementedError {
+    return const NewFileRefused();
+  }
+  return location == null
+      ? const NewFileCancelled()
+      : PickedNewFile(location.path);
+}
+
 Future<List<WindowFile>> clipboardFilesIn(
   BuildContext context, {
   required bool alsoWithText,
