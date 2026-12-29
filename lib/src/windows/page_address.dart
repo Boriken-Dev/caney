@@ -20,6 +20,7 @@ import 'page_address_io.dart'
 /// Elsewhere (a desktop, a phone, a browser page of one view) it is Flutter's own [PlatformRouteInformationProvider] at
 /// the platform's first route. Give it to `MaterialApp.router` or a [RouterConfig], and dispose it with the app.
 PlatformRouteInformationProvider pageRouteInformationProvider() {
+  _needBinding();
   if (platform.engineKeepsAddress) {
     return PlatformRouteInformationProvider(
       initialRouteInformation: RouteInformation(
@@ -30,6 +31,20 @@ PlatformRouteInformationProvider pageRouteInformationProvider() {
     );
   }
   return _AddressProvider(platform.pageAddress());
+}
+
+/// Says what is missing where Flutter's binding was not started: a release build
+/// would end with a null check that names nothing.
+void _needBinding() {
+  try {
+    WidgetsBinding.instance;
+  } catch (_) {
+    throw StateError(
+      'The page\'s address needs Flutter\'s binding: call '
+      'WidgetsFlutterBinding.ensureInitialized() before making a ShellRoutes, '
+      'a ScreenAddress or a pageRouteInformationProvider().',
+    );
+  }
 }
 
 /// The provider over [address], which a test gives; null keeps the route in memory alone.
