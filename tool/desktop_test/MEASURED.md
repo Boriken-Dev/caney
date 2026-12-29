@@ -457,20 +457,20 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   into the one that is, and what was kept stays. Under openbox 3.6 there (`--wm`) the same again, and a window that was maximised opens maximised and keeps the size and place it goes back to. The main window's closing ends the app with exit code 0 while nothing else happens in it.
 - **macOS** 15.7.7 (x86_64, a virtual machine with no Metal, one display of 1920 by 1200), `check_macos.sh --only places` (19 checks a run of nine starts, 5 runs): the
   same two windows, sized, zoomed and closed by the app's own runner through AppKit (`setContentSize`, `performZoom`, `performClose`), open again in their sizes, and the zoomed one zoomed; zoomed
-  back it has the size from before. No place is in the store. Not seen: a person's hand on the window, tiling (macOS 15's halves of the screen), two displays, Cmd+Q, a Mac with Metal.
+  back it has the size from before. No place was kept there yet. Not seen: a person's hand on the window, tiling (macOS 15's halves of the screen), two displays, Cmd+Q, a Mac with Metal.
 - **Windows Server 2025** (x86-64, a virtual machine, one display of 1280 by 800), `places.ps1` (9 checks, one run): the main window made in Dart and an opened one, moved and sized by their handles, open three times in the same place and size,
   to the pixel, with nothing written over; a maximised one opens maximised and keeps the size and place it goes back to; windows left on a display that is gone come whole into sight. The rules over stand-ins: `test/window_places_test.dart`.
   Not run: a second display of another scale, which the script takes the windows to where there is one, and Arm64.
 - **The icon** on Windows Server 2025 (x86-64, a virtual machine), with an icon 101 whose every size had a colour of its own: a main window made in Dart and the stock runner's show the app's own, alike. At 100 % the title bar has the 16 px
   picture as it is, the taskbar and Alt+Tab the 32 px one made smaller (to 24 and 16); at 150 % the title bar has the 24 px one as it is, the taskbar and Alt+Tab the 48 px one made smaller (to 36 and 24).
   When the scale changes to 125 % under an open window its title bar has the 16 px one made larger (to 20), until the app starts again.
-- **macOS** 15.7.7 (x86_64, a virtual machine with no Metal, one display of 1920 by 1200 at 1.0, at a load of 30), one run of each, on the sources before the mends that
-  followed it. `check_macos.sh --only place`, no point failed: a window opens at the place asked for to the point and is there, not yet shown, as its contents are
-  first built; `setPlace` moves it, restores a zoomed one and moves it, answers false for a minimised, full screen or closed one, and brings a place out of reach into
-  the work area; a move alone draws no frame inside the call, a move with another size one; the windows of last time open again after `quitApp`, a close of the main
-  window and a kill, in their places, the zoomed one zoomed. `--only places`, 16 points held and 4 failed, all for one thing: the check had made the main window
-  larger, so that it hung 25 points over the bottom of the work area, macOS brought it up as it showed it, and that was written as if it had been moved. Mended in
-  the library, and the check now keeps its windows inside and leaves one hanging on purpose. **Neither has run on a Mac since.**
+- **macOS** 15 (x86_64, a virtual machine with no Metal, one display of 1920 by 1200 at 1.0), 2026-12-30, one run of each. `check_macos.sh --only place`, no point
+  failed: a window opens at the place asked for to the point and is there, not yet shown, as its contents are first built; `setPlace` moves it, restores a zoomed one
+  and moves it at once, answers false for a minimised, full screen or closed one, and brings a place out of reach into the work area; a move alone draws no frame
+  inside the call, a move with another size one; a window made to fill the work area is taken for a zoomed one; the windows of last time open again after `quitApp`,
+  a close of the main window and a kill, in their places, the zoomed one zoomed. `--only places`, 22 points held, none failed: the sizes and places of both windows are
+  kept through the starts, zoomed and back, and the main window left hanging with its top at 915, the work area ending at 1115, opens at 447, inside it, with the
+  store keeping 915. AppKit brings such a window in as it shows it, which is why a window's corner is read again once it is on the screen.
 - **Windows 11** (Arm64, one display of 3270 by 2180 at 200 %, Flutter 3.52 e54f9a8d5d, release build), `place.ps1` on a desktop never shown, one run, with the runner's main window and with one made in
   Dart, no point failed. A window opens at the place asked for to the pixel, and is there, not yet shown, as its contents are first built. `setPlace` moves it, restores a maximised one first, answers false for a
   minimised, full screen or closed one, and brings a place out of reach into the work area; asked in a frame it answers true with the window still where it was, and moves it after. **A move alone draws no frame

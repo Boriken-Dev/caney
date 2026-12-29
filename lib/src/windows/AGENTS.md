@@ -181,6 +181,7 @@ void main() => WindowsHost.run(
   larger than that; what was kept stays, so it is back in its place when the display is. The size is in logical pixels, whatever the scale of the display.
   macOS also brings a window that hangs over the bottom of the work area up into it as it shows it; what was kept stays. On X11 the title bar is the window
   manager's and known only once the window is on the screen: one brought into the work area as it opens can hang over the bottom by its height. `setPlace` counts it.
+  On macOS a window that fills the work area counts as maximised: it is kept so, and `setPlace` restores it first.
 - A store that fails is told to `onError` and nothing is thrown; a text that could not be read is asked for again before anything is written over it, and one that is no such text counts as none.
 
 | Kept, and asked for | Size | Maximised | Place kept | A place asked for |
