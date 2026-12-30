@@ -7,6 +7,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'shell/address_back_keys_test.dart' as address_back_keys;
+import 'shell/address_dialog_test.dart' as address_dialog;
 import 'shell/address_trail_test.dart' as address_trail;
 import 'shell/address_walk_test.dart' as address_walk;
 import 'shell/app_edges_test.dart' as app_edges;
@@ -91,6 +92,7 @@ import 'shell/two_views_test.dart' as two_views;
 
 void main() {
   group('address_back_keys', address_back_keys.main);
+  group('address_dialog', address_dialog.main);
   group('address_trail', address_trail.main);
   group('address_walk', address_walk.main);
   group('app_edges', app_edges.main);

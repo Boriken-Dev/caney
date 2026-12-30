@@ -92,7 +92,8 @@ final address = ScreenAddress(
 - **Off the web** (`follows` false) nothing is written. `show` is still handed the opening address and every link the system gives the app, which may have a scheme and a host: read its path and query. In a browser an address is a
   path: `item:3` typed after the hash is `/item:3`.
 - **A dialog with an address** is the app's own: `shown` gives its address while it is open, `show` opens and closes it (from `navigatorKey.currentContext`). Its `step` returns `back` for the address under it.
-- **A dialog over the screen goes with it.** When an address come to changes the path, what was open over `home` at that moment is closed after the frame, once `shown` is not null; one a `PopScope` holds stays. `home`
+- **A dialog over the screen goes with it.** When an address come to changes the path, what was open over `home` at that moment is closed after the frame, once `shown` is not null; one a `PopScope` holds stays, and
+  so does one that was shown at the new path before, with what is under it (`/settings` typed with `/settings/delivery` over it closes the upper one alone). `home`
   cannot be popped, but a `Navigator.pop()` that comes after caney closed the dialog takes what is then on top: an app that pops late pops its own (`Navigator.of(dialogContext).pop()` while `dialogContext.mounted`).
 - **What `show`, `shown` or `step` throws** goes to `FlutterError.reportError`, and the address names nothing. An address with a part that is no text (`%E9` alone) never reaches `show`.
 - **A browser's Back keys** (`GoBack`, `BrowserBack`: a television's remote) are the app's where it has something to go back to (a caney menu in front, a route over `home`, a `PopScope` there), and the browser's where

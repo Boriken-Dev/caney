@@ -152,10 +152,14 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   _Under? _expected;
   Timer? _answer;
 
-  /// The routes open over the home as an address was come to, and what was
-  /// shown then, until what is shown is known again.
-  ({Set<Route<Object?>> open, Uri was})? _left;
-  final _routes = _Routes();
+  /// The routes open over the home as an address was come to, each with the
+  /// addresses it was shown at, and what was shown then, until what is shown is
+  /// known again.
+  ({Map<Route<Object?>, Set<Uri>> open, Uri was})? _left;
+  late final _routes = _Routes(_began);
+
+  /// What is known of each route that opened over a screen.
+  final _seen = Expando<_Seen>();
 
   bool _scheduled = false;
   bool _disposed = false;
@@ -299,6 +303,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _trail = entry.under;
     if (answered) {
       // Our own step, not shown: what is shown is compared again.
+      _shownAt(_at);
       _later();
     } else {
       _take(uri, id: entry.id, under: forward ? entry.under : null);
@@ -328,6 +333,25 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         top == RoutePopDisposition.bubble && (_refusesUnder?.call() ?? false);
   }
 
+  /// [route] opened over a screen: the addresses it is shown at are kept.
+  void _began(Route<Object?> route) {
+    final seen = _seen[route] = _Seen();
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (_disposed) return;
+        final shown = _guard(_shown);
+        seen.at.add(shown == null ? _at : _written(shown));
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// What is open is now shown at [at] too.
+  void _shownAt(Uri at) {
+    for (final route in _routes.open) {
+      _seen[route]?.at.add(at);
+    }
+  }
+
   /// Shows an address come to: the entry of [id] where it is one of ours, come
   /// to forwards over [under], or [added] over the one shown.
   void _take(Uri uri, {String? id, List<_Under>? under, bool added = false}) {
@@ -335,7 +359,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     // What is open over a screen that is left goes with it.
     final open = {
       for (final route in _routes.open)
-        if (!route.isFirst) route,
+        if (!route.isFirst) route: {...?_seen[route]?.at},
     };
     if (open.isNotEmpty && _left == null) {
       if (_guard(_shown) case final was?) _left = (open: open, was: was);
@@ -358,7 +382,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     if (_samePath(_written(left.was), _written(now))) return;
     // After the frame, so that an app that closes its own has done it.
     WidgetsBinding.instance
-      ..addPostFrameCallback((_) => unawaited(_close(left.open)))
+      ..addPostFrameCallback((_) => unawaited(_close(left.open, now)))
       ..ensureVisualUpdate();
   }
 
@@ -368,10 +392,13 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     return top == null || top.isFirst ? null : top;
   }
 
-  /// Closes those of [open] that are on top, as far as each lets itself.
-  Future<void> _close(Set<Route<Object?>> open) async {
+  /// Closes those of [open] that are on top, as far as each lets itself, down
+  /// to one that was shown at [now]: it belongs to what is shown.
+  Future<void> _close(Map<Route<Object?>, Set<Uri>> open, Uri now) async {
     var route = _over();
-    while (!_disposed && route != null && open.contains(route)) {
+    while (!_disposed &&
+        route != null &&
+        (open[route]?.every((at) => !_samePath(at, _written(now))) ?? false)) {
       await navigatorKey.currentState?.maybePop();
       if (route.isActive) return;
       route = _over();
@@ -516,6 +543,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       }
       _settling = false;
       _at = to;
+      _shownAt(to);
       _report(replace: !push);
     }
     if (target.wrote(_id)) _later();
@@ -718,13 +746,26 @@ class _HomeRoute extends PageRoute<void>
   bool didPop(void result) => willHandlePopInternally && super.didPop(result);
 }
 
+/// What is known of something open over a screen.
+class _Seen {
+  /// The addresses shown while it was open.
+  final at = <Uri>{};
+}
+
 /// The routes a navigator has.
 class _Routes extends NavigatorObserver {
+  _Routes(this.began);
+
+  /// Told of each route that is not a page's.
+  final void Function(Route<Object?> route) began;
+
   final open = <Route<Object?>>{};
 
   @override
-  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
-      open.add(route);
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) {
+    open.add(route);
+    if (route.settings is! Page) began(route);
+  }
 
   @override
   void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
@@ -737,7 +778,9 @@ class _Routes extends NavigatorObserver {
   @override
   void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
     open.remove(oldRoute);
-    if (newRoute != null) open.add(newRoute);
+    if (newRoute == null) return;
+    open.add(newRoute);
+    if (newRoute.settings is! Page) began(newRoute);
   }
 }
 

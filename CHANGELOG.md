@@ -55,15 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `PasskeyRequest.fromJson` leaves out the extensions `appidExclude`, `credProps` and `uvm` instead of refusing the options, and names every member it refuses.
 - `SignInDenied.ended` and `SignInHeld.ended` (a named argument, and true for the reason `ended`): the waiting sign-in is gone, so `SignInFlow` starts
   again whatever the reason, says it, and for a hold counts it on the screen that follows. `SignInScreen.initialWait` is a wait a screen begins with.
-- `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Going back in the app goes back in the browser, so forward still leads on; a
-  change enters, replaces or passes; a browser's `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
-- `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Going back in the app goes back in the browser where the entry under is known to
-  be the app's, so forward still leads on; a change enters, replaces or passes; a dialog left over another screen is closed; a browser's
-  `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
 - `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Each history entry knows the entries under it, so
   going back in the app goes back in the browser and forward still leads on. A change enters, replaces, passes, or goes back to the entry that shows the address (`AddressStep.back`, a list's); a dialog left
-  over another screen is closed; the browser's Back asks a screen that refuses; a browser's `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the
-  browser's where not. See `lib/src/shell/ADDRESS.md`.
+  over another screen is closed; the browser's Back asks a screen that refuses; a browser's `GoBack` and `BrowserBack` keys take
+  one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
 - `PageStack` and `StackPage` (`package:caney/shell.dart`): pages one over the other with an address each, over `ScreenAddress`, with what the app holds of a page in memory alone.
 - `TestPageAddress` (`package:caney/testing.dart`): a browser's history over a stand-in, for an app's own test of its addresses.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
