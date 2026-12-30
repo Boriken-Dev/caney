@@ -232,8 +232,16 @@ class _NewSecretState extends State<NewSecret> {
   );
 }
 
-// showCaneyFormDialog(context, title: 'New secret', builder: (_) => const NewSecret());
+final added = await showCaneyFormDialog(
+  context,
+  title: 'New secret',
+  builder: (_) => const NewSecret(),
+);
 ```
+
+That is the whole dialog: Close and this one Save button. The app's name, kind,
+switches and ticks all stand in `above`, `aboveChanged` counts them and
+`onSave` reads them. Enter in a box of `above` does not save.
 
 - `above` stands above the fields, in a page and in a dialog. While a save is
   not answered it takes no press and no key, like the fields: the save has read
