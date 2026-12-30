@@ -378,6 +378,51 @@ class ShellWords {
       ? 'Not found'
       : '${at == 0 ? '–' : at} of $count${more ? '+' : ''}';
 
+  // A file shown (`viewers.dart`): the names of the ways to show one, its buttons, and what was not read or shown.
+  String get viewAs => 'Show as';
+  String get viewPreview => 'Preview';
+  String get viewSource => 'Source';
+  String get viewTree => 'Tree';
+  String get viewTable => 'Table';
+  String get viewChanges => 'Changes';
+  String get viewPicture => 'Picture';
+  String get viewDetails => 'Details';
+  String get viewText => 'Text';
+  String get viewCut => 'Only a part of this file was read';
+  String get viewReadRest => 'Read the rest';
+  String get viewEmpty => 'This file is empty';
+  String get viewSelectAll => 'Select all';
+  String get viewCopyAll => 'Copy all';
+  String get viewCopySelection => 'Copy the selection';
+  String get viewWrap => 'Wrap long lines';
+  String get viewFollow => 'Follow the end';
+  String get viewContents => 'Contents';
+  String get viewZoomIn => 'Zoom in';
+  String get viewZoomOut => 'Zoom out';
+  String get viewZoomFit => 'Fit';
+  String get viewZoomActual => 'Actual size';
+  String get viewShowSource => 'Show the source';
+  String get viewCopyValue => 'Copy the value';
+  String get viewCopyPath => 'Copy the path';
+  String viewPartly(String read, String size) =>
+      'Only the first $read of $size was read';
+  String viewLine(int line, String text) => 'Line $line: $text';
+  String viewUnreadable(String format, String reason) =>
+      'Not read as $format: $reason';
+  String viewTooLarge(String format) =>
+      'Too large or too deep to show as $format';
+  String viewTreeCut(int count) => count == 1
+      ? 'The tree shows the first value; the source has all'
+      : 'The tree shows the first $count values; the source has all';
+  String viewTreeMore(int count) =>
+      count == 1 ? '1 more not shown' : '$count more not shown';
+  String viewRowsCut(int count) => count == 1
+      ? 'The table shows the first row'
+      : 'The table shows the first $count rows';
+  String viewColumnsCut(int count) => count == 1
+      ? 'Only the first column is shown'
+      : 'Only the first $count columns are shown';
+
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';
 

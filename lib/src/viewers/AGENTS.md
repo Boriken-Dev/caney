@@ -2,6 +2,79 @@
 
 `package:caney/viewers.dart`, **not** in `caney.dart`: it brings the Markdown reader and the code lexer.
 
+## A file
+
+```dart
+FileView(name: 'notes/plan.txt', bytes: bytes)          // bytes, or text:, of a file the app read
+```
+
+```dart
+class FileView extends StatefulWidget {
+  const FileView({
+    required String name, Uint8List? bytes, String? text,   // bytes or text
+    int? size, String? mimeType, bool cut = false,          // the whole size in bytes where only a part was read
+    VoidCallback? onRest,                                    // "Read the rest"
+    int? line, String? section, bool follow = false,
+    List<FileKind> kinds = const [],
+    String? Function(String type)? chosen, void Function(String type, String kind)? onChoose,
+    List<ShellMenuItem> actions = const [],                  // "Open", "Save"
+  });
+}
+class ViewedFile {                                           // what a kind is given
+  ViewedFile(String name, {Uint8List? bytes, String? text, int? size, String? mimeType, bool cut = false});
+  String get name; Uint8List? get bytes; int? get size; String? get mimeType;
+  bool get cut;  int get read;                               // cut also where size is more than what is here
+  String get extension;                                      // 'md', lower case, without the dot
+  String get type;                                           // its MIME type
+  String? get text;                                          // null for what is not text
+}
+```
+
+- **Nothing is opened, run or fetched.** The name is shown and its ending read; the bytes are what the app gave.
+- **What it is** comes from its first bytes (PDF, zip, gzip, pictures), then `mimeType`, then the name, then how the text begins (a diff, JSON). `application/octet-stream` and `text/plain` say nothing.
+- **Text** is UTF-8, or UTF-16 with its mark. Bytes with a zero, many control characters or much that is no UTF-8 are no text, and get details: name, type, size and the `actions`. A PDF gets those.
+- It fills its room and scrolls itself, so it needs a bounded height. Two files of one name are told apart by a `key`.
+- **In part** (`cut`, or `size` above what is here) says so above the file, with `onRest` as "Read the rest".
+- `actions` with an icon are buttons with it in the bar; each runs in the click itself.
+
+### The text
+
+- Lines are numbered. Only the rows in view are laid out and coloured, so a file of many megabytes and a line of one open at once. A line past 2,000 code units is drawn in pieces: a piece has no
+  number and is copied without a break.
+- **The selection is the viewer's own**, by places in the text: it stays when its rows scroll away, and select all and copy give the text as it is, with its own line endings. Mouse (drag,
+  Shift+click, double and triple click), a held finger, Ctrl+C, Ctrl+A, Escape, and the menu. The copy button copies the selection, or all.
+- Characters that hide are shown as `<U+202E>`; what is copied is the file's.
+- **Wrap** is a button. Without it the lines scroll sideways and the numbers stay.
+- `line` (from 1) is marked and brought to the middle, again when the value changes. `follow` stays at the end of a text that grows, until the person scrolls up; a button goes back.
+- With a remote (`Steering.arrows`) the arrows scroll; the text takes the focus as it appears.
+- Code is coloured by the name, the type or how it begins (`lexLine`). Far from what was coloured, the lexer begins 300 rows above.
+- Tests: `test/viewers_text_test.dart`.
+
+### An app's own kind
+
+```dart
+class FileKind {
+  const FileKind({
+    required String id,                                      // what the person's choice is kept as
+    required String Function(BuildContext context) label,    // its name in the switch
+    required bool Function(ViewedFile file) shows,           // whether it can
+    required Widget Function(BuildContext context, ViewedFile file, FileViewing viewing) build,
+    bool Function(ViewedFile file) opens,                    // false: offered, not opened with; true by itself
+  });
+  static const FileKind text, details;                       // 'text', 'details'
+  static const List<FileKind> standard;
+}
+class FileViewing {                                          // what a kind's build is given
+  FindController get find;                                   // attach a FindSource: the bar is offered
+  ValueNotifier<List<Widget>> get tools;                     // the kind's buttons; set after a frame
+  void Function(String kind) get show;
+  int? get line;  String? get section;  bool get follow;  List<ShellMenuItem> get actions;
+}
+```
+
+The app's kinds are tried before caney's, and one with the id of one of caney's takes its place. The first that `opens` a file shows it, unless the person chose another: `onChoose` tells the app,
+which keeps it by type and gives it back by `chosen`.
+
 ## Finding
 
 ```dart

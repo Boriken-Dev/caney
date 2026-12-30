@@ -452,6 +452,76 @@ final class _Shell extends ShellWords {
           'total': count,
         });
   @override
+  String get viewAs => _word('viewAs');
+  @override
+  String get viewPreview => _word('viewPreview');
+  @override
+  String get viewSource => _word('viewSource');
+  @override
+  String get viewTree => _word('viewTree');
+  @override
+  String get viewTable => _word('viewTable');
+  @override
+  String get viewChanges => _word('viewChanges');
+  @override
+  String get viewPicture => _word('viewPicture');
+  @override
+  String get viewDetails => _word('viewDetails');
+  @override
+  String get viewText => _word('viewText');
+  @override
+  String get viewCut => _word('viewCut');
+  @override
+  String get viewReadRest => _word('viewReadRest');
+  @override
+  String get viewEmpty => _word('viewEmpty');
+  @override
+  String get viewSelectAll => _word('viewSelectAll');
+  @override
+  String get viewCopyAll => _word('viewCopyAll');
+  @override
+  String get viewCopySelection => _word('viewCopySelection');
+  @override
+  String get viewWrap => _word('viewWrap');
+  @override
+  String get viewFollow => _word('viewFollow');
+  @override
+  String get viewContents => _word('viewContents');
+  @override
+  String get viewZoomIn => _word('viewZoomIn');
+  @override
+  String get viewZoomOut => _word('viewZoomOut');
+  @override
+  String get viewZoomFit => _word('viewZoomFit');
+  @override
+  String get viewZoomActual => _word('viewZoomActual');
+  @override
+  String get viewShowSource => _word('viewShowSource');
+  @override
+  String get viewCopyValue => _word('viewCopyValue');
+  @override
+  String get viewCopyPath => _word('viewCopyPath');
+  @override
+  String viewPartly(String read, String size) =>
+      _word('viewPartly', {'read': read, 'size': size});
+  @override
+  String viewLine(int line, String text) =>
+      _word('viewLine', {'line': line, 'text': text});
+  @override
+  String viewUnreadable(String format, String reason) =>
+      _word('viewUnreadable', {'format': format, 'reason': reason});
+  @override
+  String viewTooLarge(String format) =>
+      _word('viewTooLarge', {'format': format});
+  @override
+  String viewTreeCut(int count) => _count('viewTreeCut', count);
+  @override
+  String viewTreeMore(int count) => _count('viewTreeMore', count);
+  @override
+  String viewRowsCut(int count) => _count('viewRowsCut', count);
+  @override
+  String viewColumnsCut(int count) => _count('viewColumnsCut', count);
+  @override
   String get diffLabel => _word('diffLabel');
   @override
   String diffAdded(int line, String text) =>

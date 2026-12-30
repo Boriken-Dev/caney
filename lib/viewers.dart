@@ -2,6 +2,8 @@
 /// lexer. See `src/viewers/AGENTS.md`.
 library;
 
+export 'src/viewers/file.dart' show ViewedFile;
+export 'src/viewers/file_view.dart' show FileKind, FileView, FileViewing;
 export 'src/viewers/find.dart'
     show FindController, FindQuery, FindSource, ListFind;
 export 'src/viewers/find_bar.dart' show FindBar;

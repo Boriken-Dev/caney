@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `package:caney/viewers.dart`, not in `caney.dart`: `FindBar` ("2 of 7", next and previous, match case, Escape gives the
   focus back) over a `FindSource`, `ListFind` for an app's own rows, searched by pieces, and `FindMarked`, which paints the
   matches over whatever text is under it. An app that `implements` `ShellWords` has to add its `find` members.
+- `FileView` in `viewers.dart`: a file the app read, shown for what it is. Text and code with line numbers, wrap, a line to
+  open at and a log that follows its end, laid out only where in view, with a selection that outlasts scrolling; details and
+  the app's actions for what is not text. `FileKind` adds an app's own. An app that `implements` `ShellWords` has to add
+  its `view` members.
 - `TableFilters` and `TableFilterBar` in `shell.dart`: address-ready search and facet choices, with local or host counts,
   removable filters. Folded, on a phone, the bar is one row: the count, then icons for the search, the filters, the sort
   (`columns`, `sort`, `onSort`) and the page's own `tools`, over chips of what holds. `TableSelection` gives bulk actions only the checked rows still shown.
