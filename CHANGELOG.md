@@ -76,8 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `package:caney/markdown.dart`, not in `caney.dart`: `MarkdownView` and `SliverMarkdown` draw a Markdown text (GitHub's), one that grows too, with
   `MarkdownStyle`, `MarkdownWords` and `plainMarkdown`. For a text from a stranger: nothing is fetched or opened without a press, HTML is shown as text,
   characters that are not seen are written `<U+XXXX>`. A link the app does not take is shown by `openAddressText` before it is opened, and with `onLink`
-  a screen reader has each link's long press, which shows it too. Its work on a long or hostile text is bounded. See `lib/src/markdown/AGENTS.md`. It adds a dependency on
-  `package:markdown` 7.4.0 or later.
+  a screen reader has each link's long press, which shows it too. Its text is copied in lines, in an app's `SelectionArea` as in caney's own. Its work on a long or
+  hostile text is bounded. See `lib/src/markdown/AGENTS.md`. It adds a dependency on `package:markdown` 7.4.0 or later.
 - `package:caney/code.dart`: `codeColours` colours the reader's code blocks by the look, over a small lexer (`lexLine`, `codeLanguages`).
 - `ShellWords.markdownShowAddress`, `markdownPicture`, `markdownCopyCode` and `markdownFootnote`, in English and Spanish.
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
@@ -578,6 +578,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `caney create` uses the Flutter whose Dart runs it before the one `FLUTTER_ROOT` names, which may be an older one.
 - An app's widget test opens its windows on macOS too: under `flutter test` a `WindowsHost.wrap` there opened none, a `QuickWindow` among them.
+- A widget's words among a paragraph's words are copied with no space added beside those that are there.
 - What a `showShellDialog` or a `PictureList` holds no longer finds the screen's edges in its `MediaQuery` that the dialog or the list keeps clear of: a `SwitchListTile` or a `ListView` stood in by
   them once more, on a television or a phone with a cut-out. A list with `fillsNarrow` keeps clear of both sides when it has the whole width.
 - A `WindowsHost` mounted again with windows open (a new key) no longer marks a widget for building while the tree is locked.

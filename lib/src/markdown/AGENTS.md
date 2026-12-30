@@ -108,7 +108,11 @@ footnotes (numbered in the order of their use and drawn at the end; a number is 
   its scroll view does (`lib/src/shell/ARROWS.md`).
 - A screen reader hears headings with their level, links, lists and their items, checked or not, and tables as rows and cells. With an `onLink` a link also has
   the long press as its action, hinted `markdownShowAddress`: the address before it is followed.
-- Selected and copied as caney's text is (`lib/src/shell/TEXT.md`): a block a line, a table's cells by tab, list marks left out, code exactly as it is.
+- Selected as caney's text is (`lib/src/shell/TEXT.md`), and copied in lines, in an app's `SelectionArea` as in caney's own areas: a paragraph, a list's item and a
+  line of code each to a line, a table's row to a line with its cells by tab, empty ones too, list marks left out, code exactly as it is. What is selected before or
+  after the reader is on other lines, another reader's too, where the two are in one container of the selection. A reader that is alone in a container of the app's
+  (a `SelectionContainer`, or a scroll view around it) is not set apart from what is outside that one: Flutter joins its containers with nothing. An app whose own
+  container puts line ends between what it holds gets two between the reader's blocks.
 
 ## A text that grows
 

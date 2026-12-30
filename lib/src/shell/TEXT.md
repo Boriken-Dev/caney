@@ -53,7 +53,7 @@ The part costs what Flutter's own `SelectionArea` costs, for each text on the sc
 ## What is copied
 
 The words as they stand: a line for each line and for each row of a table or a list, a tab between what stands apart on one line (a table's cells, a setting's name and value). No icon, and none of what only a
-screen reader is told. A `SelectionContainer` of the app's that says other words than it shows is copied as it says.
+screen reader is told. The Markdown reader's text is copied so in an app's own `SelectionArea` too ([../markdown/AGENTS.md](../markdown/AGENTS.md)). A `SelectionContainer` of the app's that says other words than it shows is copied as it says.
 
 ## The menu of a right press
 
