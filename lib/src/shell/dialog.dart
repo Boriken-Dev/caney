@@ -95,10 +95,74 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
   final CapturedThemes themes;
   final bool still;
 
+  final _coveredScopes = <FocusScopeNode>{};
+  static final _covers = Expando<int>();
+
+  void _coverPages() {
+    if (!isCurrent) return;
+    final owner = navigator!;
+    for (final scope in owner.focusNode.children.whereType<FocusScopeNode>()) {
+      final at = scope.context;
+      if (at == null || !at.mounted || _coveredScopes.contains(scope)) {
+        continue;
+      }
+      final page = ModalRoute.of(at);
+      if (page == null ||
+          page.navigator != owner ||
+          page == this ||
+          !page.isActive) {
+        continue;
+      }
+      final count = _covers[scope];
+      if (count == null && !scope.descendantsAreFocusable) continue;
+      _coveredScopes.add(scope);
+      _covers[scope] = (count ?? 0) + 1;
+      // Flutter skips covered routes in traversal, but still applies their pending autofocus.
+      scope.descendantsAreFocusable = false;
+    }
+  }
+
+  void _uncoverPages() {
+    for (final scope in _coveredScopes) {
+      final count = _covers[scope]!;
+      _covers[scope] = count == 1 ? null : count - 1;
+      if (count == 1 && scope.parent != null) {
+        scope.descendantsAreFocusable = true;
+      }
+    }
+    _coveredScopes.clear();
+  }
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    _coverPages();
+  }
+
+  @override
+  void didPopNext(Route<dynamic> nextRoute) {
+    super.didPopNext(nextRoute);
+    _coverPages();
+  }
+
+  @override
+  bool didPop(T? result) {
+    final popped = super.didPop(result);
+    if (popped) _uncoverPages();
+    return popped;
+  }
+
   @override
   void didComplete(T? result) {
+    _uncoverPages();
     spendHeldKeys();
     super.didComplete(result);
+  }
+
+  @override
+  void dispose() {
+    _uncoverPages();
+    super.dispose();
   }
 
   @override
@@ -131,29 +195,31 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
   );
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> _, _) =>
-      PopScope<Object?>(
-        canPop: false,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped && !menuTakesBack(context)) dismiss(ShellDismissal.back);
+  Widget buildPage(BuildContext context, Animation<double> _, _) {
+    _coverPages();
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !menuTakesBack(context)) dismiss(ShellDismissal.back);
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              dismiss(ShellDismissal.escape),
         },
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
-                dismiss(ShellDismissal.escape),
-          },
-          // Escape comes from the focus, which is in here from the start.
-          child: FocusScope(
-            autofocus: true,
-            child: themes.wrap(
-              _Place(
-                route: this,
-                content: Builder(builder: builder),
-              ),
+        // Escape comes from the focus, which is in here from the start.
+        child: FocusScope(
+          autofocus: true,
+          child: themes.wrap(
+            _Place(
+              route: this,
+              content: Builder(builder: builder),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   @override
   Widget buildTransitions(_, _, _, Widget child) => child;

@@ -56,6 +56,273 @@ Rect _dialog(WidgetTester tester) => tester.getRect(
 );
 
 void main() {
+  testWidgets('an autofocus behind the dialog leaves its field focused', (
+    tester,
+  ) async {
+    final lateControls = ValueNotifier(false);
+    final under = FocusNode();
+    final field = FocusNode();
+    final text = TextEditingController();
+    addTearDown(lateControls.dispose);
+    addTearDown(under.dispose);
+    addTearDown(field.dispose);
+    addTearDown(text.dispose);
+    late BuildContext page;
+    await tester.pumpWidget(
+      host(
+        Builder(
+          builder: (context) {
+            page = context;
+            return Scaffold(
+              body: ValueListenableBuilder(
+                valueListenable: lateControls,
+                builder: (_, show, _) => show
+                    ? TextField(autofocus: true, focusNode: under)
+                    : const SizedBox(),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    showShellDialog<void>(
+      page,
+      builder: (context) => _filters(
+        context,
+        body: TextField(focusNode: field, controller: text),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'dialog text');
+    expect(field.hasPrimaryFocus, isTrue);
+    final selection = text.selection;
+    var focusChanges = 0;
+    field.addListener(() => focusChanges++);
+
+    lateControls.value = true;
+    await tester.pumpAndSettle();
+    expect(field.hasPrimaryFocus, isTrue);
+    expect(under.hasFocus, isFalse);
+    expect(focusChanges, 0);
+    expect(text.selection, selection);
+    await tester.tap(find.text('done'));
+    await tester.pumpAndSettle();
+    under.requestFocus();
+    await tester.pump();
+    expect(under.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('a menu above a dialog keeps its keyboard action', (
+    tester,
+  ) async {
+    final showField = ValueNotifier(false);
+    addTearDown(showField.dispose);
+    late BuildContext page;
+    await tester.pumpWidget(
+      host(
+        Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: showField,
+            builder: (context, show, _) {
+              page = context;
+              return show ? const TextField(autofocus: true) : const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    String? chosen;
+    showShellDialog<void>(
+      page,
+      builder: (_) => ShellDialog(
+        title: 'Filters',
+        body: PopupMenuButton<String>(
+          tooltip: 'Filter options',
+          onSelected: (value) => chosen = value,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'recent', child: Text('Recent')),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Filter options'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    showField.value = true;
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(chosen, 'recent');
+    expect(find.byType(ShellDialog), findsOneWidget);
+  });
+
+  testWidgets('closing an animated dialog returns focus to the page below', (
+    tester,
+  ) async {
+    final opener = FocusNode();
+    addTearDown(opener.dispose);
+    await tester.pumpWidget(
+      host(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              focusNode: opener,
+              onPressed: () =>
+                  showShellDialog<void>(context, builder: _filters),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    opener.requestFocus();
+    await tester.pump();
+    expect(opener.hasPrimaryFocus, isTrue);
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(opener.hasFocus, isFalse);
+
+    await tester.tap(find.text('done'));
+    await tester.pump();
+    expect(opener.hasPrimaryFocus, isTrue);
+    await tester.pumpAndSettle();
+    expect(opener.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('a second dialog keeps the first and the page out of focus', (
+    tester,
+  ) async {
+    final pageLate = ValueNotifier(false);
+    final firstLate = ValueNotifier(false);
+    final pageField = FocusNode();
+    final firstField = FocusNode();
+    final topField = FocusNode();
+    addTearDown(pageLate.dispose);
+    addTearDown(firstLate.dispose);
+    addTearDown(pageField.dispose);
+    addTearDown(firstField.dispose);
+    addTearDown(topField.dispose);
+    late BuildContext page;
+    await tester.pumpWidget(
+      host(
+        Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: pageLate,
+            builder: (context, show, _) {
+              page = context;
+              return show
+                  ? TextField(autofocus: true, focusNode: pageField)
+                  : const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    showShellDialog<void>(
+      page,
+      builder: (context) => ShellDialog(
+        title: 'First',
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(focusNode: firstField),
+            ValueListenableBuilder(
+              valueListenable: firstLate,
+              builder: (_, show, _) =>
+                  show ? const TextField(autofocus: true) : const SizedBox(),
+            ),
+          ],
+        ),
+        actions: [_close(context, 'close first')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    firstField.requestFocus();
+    await tester.pump();
+    expect(firstField.hasPrimaryFocus, isTrue);
+
+    showShellDialog<void>(
+      page,
+      builder: (context) => ShellDialog(
+        title: 'Second',
+        body: TextField(focusNode: topField),
+        actions: [_close(context, 'close second')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    topField.requestFocus();
+    await tester.pump();
+    expect(topField.hasPrimaryFocus, isTrue);
+
+    firstLate.value = true;
+    await tester.pumpAndSettle();
+    expect(topField.hasPrimaryFocus, isTrue);
+
+    await tester.tap(find.text('close second'));
+    await tester.pumpAndSettle();
+    expect(firstField.hasPrimaryFocus, isTrue);
+
+    pageLate.value = true;
+    await tester.pumpAndSettle();
+    expect(firstField.hasPrimaryFocus, isTrue);
+    expect(pageField.hasFocus, isFalse);
+
+    await tester.tap(find.text('close first'));
+    await tester.pumpAndSettle();
+    pageField.requestFocus();
+    await tester.pump();
+    expect(pageField.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('a ToolMenu above a dialog keeps its keyboard action', (
+    tester,
+  ) async {
+    final showField = ValueNotifier(false);
+    addTearDown(showField.dispose);
+    late BuildContext page;
+    await tester.pumpWidget(
+      host(
+        Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: showField,
+            builder: (context, show, _) {
+              page = context;
+              return show ? const TextField(autofocus: true) : const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    var picked = false;
+    showShellDialog<void>(
+      page,
+      builder: (_) => ShellDialog(
+        title: 'Filters',
+        body: ToolMenu(
+          icon: Icons.more_vert,
+          tooltip: 'More',
+          items: () => [
+            ShellMenuItem(label: 'Apply', onPressed: () => picked = true),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    showField.value = true;
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(picked, isTrue);
+    expect(find.byType(ShellDialog), findsOneWidget);
+  });
+
   testWidgets('Tab goes through a long body before the actions, and back', (
     tester,
   ) async {
@@ -616,8 +883,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    ShellFrame.of(tester.element(find.byType(Counter).first))
-        .openWindow(PanelSlot.right);
+    ShellFrame.of(
+      tester.element(find.byType(Counter).first),
+    ).openWindow(PanelSlot.right);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ask'));
     await tester.pumpAndSettle();

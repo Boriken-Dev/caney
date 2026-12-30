@@ -72,6 +72,53 @@ Future<void> _tapIn(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('a dialog leaves another view free to autofocus', (tester) async {
+    final showField = ValueNotifier(false);
+    final field = FocusNode();
+    addTearDown(showField.dispose);
+    addTearDown(field.dispose);
+    late BuildContext page;
+    await tester.pumpWidget(
+      wrapWithView: false,
+      ViewCollection(
+        views: [
+          View(
+            view: tester.view,
+            child: host(
+              Builder(
+                builder: (context) {
+                  page = context;
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+          View(
+            view: _SecondView(tester.view),
+            child: host(
+              Scaffold(
+                body: ValueListenableBuilder(
+                  valueListenable: showField,
+                  builder: (_, show, _) => show
+                      ? TextField(autofocus: true, focusNode: field)
+                      : const SizedBox(),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    showShellDialog<void>(
+      page,
+      builder: (_) => const ShellDialog(title: 'Filters', body: SizedBox()),
+    );
+    await tester.pumpAndSettle();
+    showField.value = true;
+    await tester.pumpAndSettle();
+    expect(field.hasPrimaryFocus, isTrue);
+  });
+
   for (final (typedFirst, byPerson, keep) in [
     (false, false, true),
     (false, true, true),

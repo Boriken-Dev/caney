@@ -128,14 +128,14 @@ class _FirstFocusState extends State<FirstFocus> {
 
   /// [settled]: what this frame asked for has the focus by now.
   void _check({bool settled = false}) {
+    // Under a page or a dialog nothing is had or lost, including when the dialog keeps covered routes unfocusable.
+    if (!isInFront(context)) return;
     // Hidden, as a kept section behind another: what it had is forgotten, and back it takes only from nobody.
     if (_node.ancestors.any((node) => !node.descendantsAreFocusable)) {
       _owed |= _had != null;
       _had = _fellTo = null;
       return;
     }
-    // Under a page or a dialog nothing is had or lost.
-    if (!isInFront(context)) return;
     final now = ArrowKeysState.nextFocus();
     if (_isOurs(now)) return _has(now);
     final other = _other(now);

@@ -233,5 +233,5 @@ The system draws a frame of its own around the whole Flutter view at the first k
 - An `AppLink` opens by Enter, and not by a remote's `select` or a pad's A.
 - A field the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
 - With two `ShellFrame`s side by side, Right never goes from the first to the second.
-- A control with `autofocus` that appears on a page under a dialog takes the focus out of the dialog, where the page had it on nothing: that is Flutter's own, with or without `FirstFocus`.
+- Flutter dialogs can lose focus to a late `autofocus` on the page below. `showShellDialog` keeps the covered pages out of focus until it closes.
 - Only a scroll view is taken to hide what is in it: what another widget clips or covers counts as seen, and a scroll view with `clipBehavior: Clip.none` as one that clips.
