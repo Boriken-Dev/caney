@@ -1,8 +1,10 @@
 // FirstFocus: where arrows steer, what appears or takes another's place has a control with the focus, a field at rest,
 // and nothing is taken from anybody else.
 import 'dart:async';
+import 'dart:math';
 
 import 'package:caney/caney.dart';
+import 'package:caney/terminal.dart';
 import 'package:caney/testing.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -569,6 +571,91 @@ void main() {
     });
   });
 
+  // Flutter puts the focus back on the field beside as what had it goes, and nothing comes in its place yet.
+  group('what the person does meanwhile', () {
+    late ValueNotifier<String> shown;
+    late FocusNode beside;
+    setUp(() {
+      shown = ValueNotifier('old');
+      beside = FocusNode();
+    });
+    tearDown(() {
+      shown.dispose();
+      beside.dispose();
+    });
+
+    Future<void> waiting(WidgetTester tester) async {
+      await tester.pumpWidget(
+        _app(
+          _switching(
+            shown,
+            (value) => value == 'wait' ? const Text('wait') : _button(value),
+            beside: Column(
+              children: [
+                _button('outside'),
+                TextField(focusNode: beside, controller: text),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      beside.requestFocus();
+      await tester.pump();
+      Focus.of(tester.element(find.text('old'))).requestFocus();
+      await tester.pumpAndSettle();
+      shown.value = 'wait';
+      await tester.pumpAndSettle();
+      expect(beside.hasPrimaryFocus, isTrue);
+    }
+
+    Future<void> staysThere(WidgetTester tester) async {
+      shown.value = 'done';
+      await tester.pumpAndSettle();
+      expect(beside.hasPrimaryFocus, isTrue, reason: 'now at ${_where()}');
+    }
+
+    testWidgets('a press there keeps it there', (tester) async {
+      await waiting(tester);
+      await tester.tap(find.byType(TextField), kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      await staysThere(tester);
+    });
+
+    testWidgets('text that comes in by the text input does', (tester) async {
+      await waiting(tester);
+      tester
+          .state<EditableTextState>(find.byType(EditableText))
+          .updateEditingValue(const TextEditingValue(text: 'typed'));
+      await tester.pump();
+      await staysThere(tester);
+    });
+
+    testWidgets('a focus that goes away and comes back does', (tester) async {
+      await waiting(tester);
+      Focus.of(tester.element(find.text('outside'))).requestFocus();
+      await tester.pumpAndSettle();
+      beside.requestFocus();
+      await tester.pumpAndSettle();
+      await staysThere(tester);
+    });
+
+    testWidgets('and a focus the app gives in the same frame does', (
+      tester,
+    ) async {
+      await waiting(tester);
+      Focus.of(tester.element(find.text('outside'))).requestFocus();
+      shown.value = 'again';
+      await tester.pumpAndSettle();
+      shown.value = 'once more';
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => beside.requestFocus(),
+      );
+      await tester.pumpAndSettle();
+      expect(beside.hasPrimaryFocus, isTrue);
+    });
+  });
+
   group('takes nothing', () {
     testWidgets('from an app\'s own Focus that has keys', (tester) async {
       final own = FocusNode();
@@ -590,6 +677,154 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(own.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('from a terminal that is held', (tester) async {
+      final screen = TerminalScreen(onInput: (_) {});
+      final node = FocusNode();
+      final there = ValueNotifier(false);
+      addTearDown(screen.dispose);
+      addTearDown(node.dispose);
+      addTearDown(there.dispose);
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              Expanded(
+                child: TerminalScreenView(
+                  screen,
+                  focusNode: node,
+                  autofocus: true,
+                ),
+              ),
+              ValueListenableBuilder(
+                valueListenable: there,
+                builder: (context, value, _) => value
+                    ? FirstFocus(child: _button('next'))
+                    : const SizedBox(),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      there.value = true;
+      await tester.pumpAndSettle();
+      expect(node.hasFocus, isTrue);
+    });
+
+    testWidgets('from a menu or the command palette, as the page changes', (
+      tester,
+    ) async {
+      final shown = ValueNotifier('start');
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(_app(_switching(shown, _button)));
+      await tester.pumpAndSettle();
+      for (final open in <void Function(BuildContext)>[
+        (context) => unawaited(
+          showMenu<int>(
+            context: context,
+            position: const RelativeRect.fromLTRB(10, 10, 0, 0),
+            items: const [PopupMenuItem(value: 1, child: Text('entry'))],
+          ),
+        ),
+        (context) => unawaited(
+          showCommandPalette(
+            context,
+            items: [CommandItem(label: 'Find name', run: () {})],
+          ),
+        ),
+      ]) {
+        open(tester.element(find.text(shown.value)));
+        await tester.pumpAndSettle();
+        final held = FocusManager.instance.primaryFocus;
+        shown.value = '${shown.value} on';
+        await tester.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus, same(held));
+        Navigator.of(held!.context!).pop();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('from the one beside it that had something first', (
+      tester,
+    ) async {
+      final first = Completer<bool>(), second = Completer<bool>();
+      Widget region(Completer<bool> ready, String name) => FirstFocus(
+        child: FutureBuilder(
+          future: ready.future,
+          builder: (_, got) => got.hasData ? _button(name) : const Text('wait'),
+        ),
+      );
+      await tester.pumpWidget(
+        _app(Row(children: [region(first, 'a'), region(second, 'b')])),
+      );
+      second.complete(true);
+      await tester.pumpAndSettle();
+      _isAt(tester, 'b');
+      first.complete(true);
+      await tester.pumpAndSettle();
+      _isAt(tester, 'b');
+    });
+
+    testWidgets('from a field of another window, and waits for this one', (
+      tester,
+    ) async {
+      final second = _SecondView(tester.view);
+      final shown = ValueNotifier('old');
+      final field = FocusNode();
+      addTearDown(shown.dispose);
+      addTearDown(field.dispose);
+      await tester.pumpWidget(
+        wrapWithView: false,
+        ViewCollection(
+          views: [
+            View(view: tester.view, child: _app(_switching(shown, _button))),
+            View(
+              view: second,
+              child: _app(TextField(focusNode: field)),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(find.text('old'))).requestFocus();
+      await tester.pumpAndSettle();
+      field.requestFocus();
+      await tester.pumpAndSettle();
+      shown.value = 'new';
+      await tester.pumpAndSettle();
+      expect(field.hasPrimaryFocus, isTrue, reason: 'now at ${_where()}');
+    });
+
+    testWidgets('from another window that has the focus on nothing', (
+      tester,
+    ) async {
+      final second = _SecondView(tester.view);
+      final shown = ValueNotifier('old');
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        wrapWithView: false,
+        ViewCollection(
+          views: [
+            View(view: tester.view, child: _app(_switching(shown, _button))),
+            View(view: second, child: _app(const Text('words'))),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final ours = Focus.of(tester.element(find.text('old')));
+      ours.requestFocus();
+      await tester.pumpAndSettle();
+      final theirs = FocusScope.of(tester.element(find.text('words')))
+        ..requestFocus();
+      await tester.pumpAndSettle();
+      shown.value = 'new';
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, theirs);
+      Focus.of(tester.element(find.text('new'))).enclosingScope!.requestFocus();
+      await tester.pumpAndSettle();
+      _isAt(tester, 'new');
     });
 
     testWidgets('from a focus around it', (tester) async {
@@ -740,6 +975,215 @@ void main() {
     });
   });
 
+  group('hidden or nested', () {
+    testWidgets('a control put out of sight counts as gone', (tester) async {
+      final hidden = ValueNotifier(false);
+      addTearDown(hidden.dispose);
+      for (final hide in <Widget Function(bool, Widget)>[
+        (hidden, child) => Offstage(offstage: hidden, child: child),
+        (hidden, child) =>
+            Visibility(visible: !hidden, maintainState: true, child: child),
+      ]) {
+        hidden.value = false;
+        await tester.pumpWidget(
+          _app(
+            FirstFocus(
+              key: UniqueKey(),
+              child: Column(
+                children: [
+                  ValueListenableBuilder(
+                    valueListenable: hidden,
+                    builder: (context, value, _) => hide(value, _button('old')),
+                  ),
+                  _button('seen'),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        _isAt(tester, 'old');
+        hidden.value = true;
+        await tester.pumpAndSettle();
+        _isAt(tester, 'seen');
+      }
+    });
+
+    testWidgets('one within with nothing to give leaves it to the one around', (
+      tester,
+    ) async {
+      final shown = ValueNotifier('a');
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        _app(
+          FirstFocus(
+            child: Column(
+              children: [
+                _button('around'),
+                _switching(
+                  shown,
+                  (value) => value == 'a'
+                      ? _button('a', autofocus: true)
+                      : const Text('gone'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      _isAt(tester, 'a');
+      shown.value = 'b';
+      await tester.pumpAndSettle();
+      _isAt(tester, 'around');
+    });
+
+    testWidgets('a kept panel shown again takes nothing from the page', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1450, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final shown = ValueNotifier('panel A');
+      final layout = ShellLayout()..setPanelOpen(PanelSlot.right, true);
+      addTearDown(shown.dispose);
+      addTearDown(layout.dispose);
+      await tester.pumpWidget(
+        _app(
+          ShellFrame(
+            layout: layout,
+            sections: [
+              AppSection(
+                id: 'home',
+                label: 'Home',
+                icon: Icons.home,
+                main: (_) => _button('page'),
+              ),
+            ],
+            right: ShellPanel(
+              title: 'Tools',
+              body: (_) => _switching(shown, _button),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(find.text('panel A'))).requestFocus();
+      await tester.pumpAndSettle();
+      layout.setPanelOpen(PanelSlot.right, false);
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(find.text('page'))).requestFocus();
+      await tester.pumpAndSettle();
+      shown.value = 'panel B';
+      await tester.pumpAndSettle();
+      layout.setPanelOpen(PanelSlot.right, true);
+      await tester.pumpAndSettle();
+      _isAt(tester, 'page');
+    });
+
+    testWidgets('a kept place shown where nobody has the focus gets it', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              _button('outside'),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: shown,
+                  builder: (context, value, _) => KeptAlive(
+                    shown: value,
+                    child: FirstFocus(child: _button('kept')),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(find.text('outside'))).requestFocus();
+      await tester.pumpAndSettle();
+      shown.value = false;
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      shown.value = true;
+      await tester.pumpAndSettle();
+      _isAt(tester, 'kept');
+    });
+
+    testWidgets('what comes after an empty moment, one over another', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(0);
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        _app(
+          FirstFocus(
+            child: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (context, value, _) => AnimatedSwitcher(
+                duration: const Duration(milliseconds: 140),
+                child: KeyedSubtree(
+                  key: ValueKey(value),
+                  child: _button('item $value'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 1; i < 12; i++) {
+        shown.value = i;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+      _isAt(tester, 'item 11');
+    });
+
+    testWidgets('a SearchField that asks rests, and OK types', (tester) async {
+      await tester.pumpWidget(_app(_button('open', autofocus: true)));
+      await _open(
+        tester,
+        (_) => _dialog(const SearchField(autofocus: true, hint: 'Find names')),
+      );
+      _isAt(tester, 'field ', keyboard: false);
+      expect(find.bySemanticsLabel('Find names'), findsOneWidget);
+      await _press(tester, _ok);
+      expect(tester.testTextInput.isVisible, isTrue);
+    });
+  });
+
+  testWidgets('with a pointer an EmptyState is as ever: Tab comes to it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        EmptyState(title: 'Empty', actions: [_button('retry')]),
+        steering: Steering.pointer,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('retry'), findsOneWidget);
+    expect(_where(), isNull);
+    await _press(tester, LogicalKeyboardKey.tab);
+    _isAt(tester, 'retry');
+  });
+
+  testWidgets(
+    'a random walk takes nobody\'s focus and leaves none without it',
+    (tester) async {
+      for (var seed = 0; seed < _walks; seed++) {
+        await _walk(tester, seed);
+      }
+    },
+  );
+
   group('of rows that scroll', () {
     testWidgets('the first in view has it, and nothing scrolls', (
       tester,
@@ -847,3 +1291,245 @@ void main() {
 }
 
 Widget _rowCell(BuildContext context, int item) => Text('item $item');
+
+/// Walks of the random test: a few in the suite, many with `--dart-define=FIRST_FOCUS_WALKS=300`.
+const _walks = int.fromEnvironment('FIRST_FOCUS_WALKS', defaultValue: 4);
+
+/// Whether a person can be at [node].
+bool _usable(FocusNode node) {
+  final context = node.context;
+  return node is! FocusScopeNode &&
+      context != null &&
+      context.mounted &&
+      !node.skipTraversal &&
+      node.canRequestFocus &&
+      node.ancestors.every((around) => around.descendantsAreFocusable) &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      context.findAncestorWidgetOfExactType<Offstage>()?.offstage != true;
+}
+
+/// Content of one of several [kind]s; those that ask for the focus by `autofocus` do only where [asks].
+Widget _content(
+  int kind,
+  String name,
+  VoidCallback pressed, {
+  required bool asks,
+}) {
+  Widget button(String what, {bool autofocus = false, bool enabled = true}) =>
+      TextButton(
+        autofocus: autofocus,
+        onPressed: enabled ? pressed : null,
+        child: Text('$name $what'),
+      );
+  return switch (kind) {
+    0 => Column(children: [button('one'), button('two')]),
+    1 => Column(
+      children: [
+        button('above'),
+        TextField(autofocus: asks),
+      ],
+    ),
+    2 => const Text('loading'),
+    3 => EmptyState(title: 'none', actions: [button('retry')]),
+    4 => Column(
+      children: [
+        Offstage(child: button('off')),
+        button('on'),
+      ],
+    ),
+    5 => Column(children: [button('not', enabled: false), button('is')]),
+    6 => Column(
+      children: [
+        button('over'),
+        const FirstFocus(child: Text('nothing within')),
+      ],
+    ),
+    7 => Visibility(
+      visible: false,
+      maintainState: true,
+      child: button('unseen'),
+    ),
+    8 => FirstFocus(child: Column(children: [button('inner'), button('next')])),
+    _ => button('asks', autofocus: asks),
+  };
+}
+
+const _kinds = 10;
+
+Future<void> _walk(WidgetTester tester, int seed) async {
+  final random = Random(seed);
+  // Kind and generation of each of the two places whose content changes.
+  final places = [ValueNotifier((0, 0)), ValueNotifier((0, 0))];
+  final panel = ValueNotifier(true);
+  var pressed = 0;
+  var dialog = false;
+  void change(int place) {
+    final (_, generation) = places[place].value;
+    places[place].value = (
+      random.nextInt(_kinds),
+      // Half the time in place, on the same elements.
+      random.nextBool() ? generation : generation + 1,
+    );
+  }
+
+  Widget place(int i) => FirstFocus(
+    child: ValueListenableBuilder(
+      valueListenable: places[i],
+      builder: (context, value, _) => KeyedSubtree(
+        key: ValueKey(value.$2),
+        // Flutter's own `autofocus` under a dialog takes the focus out of it
+        // where the page has it on nothing, with no FirstFocus too.
+        child: _content(value.$1, 'p$i', asks: !dialog, () {
+          pressed++;
+          change(i);
+        }),
+      ),
+    ),
+  );
+
+  await tester.pumpWidget(
+    _app(
+      KeyedSubtree(
+        key: UniqueKey(),
+        child: FirstFocus(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    _button('beside'),
+                    const TextField(),
+                    _button('open'),
+                  ],
+                ),
+              ),
+              Expanded(child: place(0)),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: panel,
+                  builder: (context, shown, _) =>
+                      KeptAlive(shown: shown, child: place(1)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+
+  // What the person is at by their own doing, and whether they left the focus on nothing.
+  FocusNode? chosen;
+  var loose = false, looseUnder = false;
+  final steps = <String>[];
+  for (var step = 0; step < 80; step++) {
+    final before = FocusManager.instance.primaryFocus;
+    final presses = pressed;
+    final stops = [
+      ...FocusManager.instance.rootScope.descendants.where(_usable),
+    ];
+    var own = false, leaves = false;
+    final action = random.nextInt(12);
+    switch (action) {
+      case 0 || 1 || 2:
+        steps.add('change');
+        change(random.nextInt(2));
+      case 3:
+        steps.add('panel');
+        panel.value = !panel.value;
+      case 4:
+        chosen = null;
+        // A dialog that closes gives the page back as the person left it.
+        if (dialog) {
+          loose = looseUnder;
+          steps.add('close');
+          Navigator.of(tester.element(find.text('Edit'))).pop();
+        } else {
+          steps.add('dialog');
+          looseUnder = loose;
+          loose = false;
+          unawaited(
+            showShellDialog<void>(
+              tester.element(find.text('open')),
+              builder: (_) => _dialog(
+                const TextField(),
+                actions: [_button('cancel'), _button('save')],
+              ),
+            ),
+          );
+        }
+        dialog = !dialog;
+      case 5 || 6:
+        own = true;
+        final key = [
+          _down,
+          LogicalKeyboardKey.arrowUp,
+          LogicalKeyboardKey.arrowLeft,
+          LogicalKeyboardKey.arrowRight,
+        ][random.nextInt(4)];
+        steps.add(key.keyLabel);
+        await tester.sendKeyEvent(key);
+      case 7:
+        own = true;
+        steps.add('OK');
+        await tester.sendKeyEvent(_ok);
+      case 8:
+        final others = [...stops.where((node) => node != before)];
+        if (others.isNotEmpty) {
+          own = true;
+          steps.add('screen reader');
+          others[random.nextInt(others.length)].requestFocus();
+        }
+      case 9:
+        if (stops.isNotEmpty) {
+          own = true;
+          steps.add('mouse');
+          // A mouse that presses outside a field takes the focus from it.
+          leaves =
+              before?.context?.findAncestorStateOfType<EditableTextState>() !=
+              null;
+          await tester.tapAt(
+            stops[random.nextInt(stops.length)].rect.center,
+            kind: PointerDeviceKind.mouse,
+          );
+        }
+      default:
+        final at = before?.context
+            ?.findAncestorStateOfType<EditableTextState>();
+        if (at != null && _usable(before!)) {
+          own = true;
+          steps.add('type');
+          at.updateEditingValue(TextEditingValue(text: 'typed $step'));
+        }
+    }
+    await tester.pumpAndSettle();
+    final now = FocusManager.instance.primaryFocus!;
+    final reason =
+        'walk $seed, ${steps.length > 8 ? steps.sublist(steps.length - 8) : steps}, '
+        'places ${places.map((p) => p.value.$1).toList()}, panel ${panel.value}, at ${_where()}';
+    final changed = pressed != presses;
+    final kept = chosen;
+    if (!own && kept != null && _usable(kept)) {
+      expect(now, kept, reason: 'taken: $reason');
+    }
+    if (own) {
+      chosen = !changed && _usable(now) ? now : null;
+      loose = !_usable(now) && (loose || leaves || !changed);
+    } else {
+      if (now != chosen) chosen = null;
+      if (_usable(now)) loose = false;
+    }
+    if (!loose && FocusManager.instance.rootScope.descendants.any(_usable)) {
+      expect(_usable(now), isTrue, reason: 'nowhere: $reason');
+    }
+  }
+  if (dialog) {
+    Navigator.of(tester.element(find.text('Edit'))).pop();
+    await tester.pumpAndSettle();
+  }
+  for (final place in places) {
+    place.dispose();
+  }
+  panel.dispose();
+}

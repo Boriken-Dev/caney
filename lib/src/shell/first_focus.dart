@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,17 +46,17 @@ class _FirstFocusState extends State<FirstFocus> {
 
   var _arrows = false, _shown = true;
 
-  /// Something in [widget] is to be given the focus, once there is something and nobody else has it.
+  /// Something in it is to be given the focus, once there is something and nobody else has it.
   var _owed = false;
 
   var _afterFrame = false, _soon = false;
 
-  /// What in it had the focus last, until the person took it elsewhere, and the innermost `FirstFocus` it was in.
-  FocusNode? _had;
-  FocusNode? _within;
+  /// What in it had the focus last, until somebody took it elsewhere, and the innermost `FirstFocus` it was in.
+  FocusNode? _had, _within;
 
-  /// Where Flutter put the focus as [_had] went: nobody's choice until a key is pressed.
+  /// Where Flutter put the focus as [_had] went, and the text of a field there: nobody's until anything happens there.
   FocusNode? _fellTo;
+  String? _fellWith;
 
   @override
   void didChangeDependencies() {
@@ -63,15 +65,15 @@ class _FirstFocusState extends State<FirstFocus> {
     final shown = KeptAlive.shownOf(context);
     if (arrows && (!_arrows || shown && !_shown)) _owed = true;
     _shown = shown;
-    if (arrows == _arrows) return;
-    _arrows = arrows;
-    if (arrows) {
+    if (arrows && !_arrows) {
+      _arrows = true;
       FocusManager.instance.addListener(_checkSoon);
-      HardwareKeyboard.instance.addHandler(_acted);
-      _checkAfterFrames();
-    } else {
+      HardwareKeyboard.instance.addHandler(_keyed);
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_pointed);
+    } else if (!arrows) {
       _stop();
     }
+    _checkAfterFrames();
   }
 
   @override
@@ -82,28 +84,27 @@ class _FirstFocusState extends State<FirstFocus> {
   }
 
   void _stop() {
+    if (!_arrows) return;
     FocusManager.instance.removeListener(_checkSoon);
-    HardwareKeyboard.instance.removeHandler(_acted);
+    HardwareKeyboard.instance.removeHandler(_keyed);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointed);
     _arrows = _owed = false;
     _had = _within = _fellTo = null;
   }
 
-  void _has(FocusNode node) {
-    _had = node;
-    _within = node.ancestors.whereType<_Node>().firstOrNull;
-    _owed = false;
-    _fellTo = null;
-  }
-
-  bool _acted(KeyEvent event) {
+  bool _keyed(KeyEvent event) {
     if (event is KeyDownEvent) _fellTo = null;
     return false;
   }
 
-  // Asked after each frame that is drawn, and draws none: what takes another's place is there before Flutter gives it
-  // an `autofocus`, which would open the keyboard.
+  void _pointed(PointerEvent event) {
+    if (event is PointerDownEvent) _fellTo = null;
+  }
+
+  // Asked after each frame that is drawn while it has or is owed something, and draws none: what takes another's place is
+  // there before Flutter gives it an `autofocus`, which would open the keyboard.
   void _checkAfterFrames() {
-    if (_afterFrame) return;
+    if (_afterFrame || !_owed && _had == null) return;
     _afterFrame = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _afterFrame = false;
@@ -119,53 +120,56 @@ class _FirstFocusState extends State<FirstFocus> {
     _soon = true;
     scheduleMicrotask(() {
       _soon = false;
-      if (mounted && _arrows) _check(settled: true);
+      if (!mounted || !_arrows) return;
+      _check(settled: true);
+      _checkAfterFrames();
     });
   }
 
   /// [settled]: what this frame asked for has the focus by now.
   void _check({bool settled = false}) {
-    // Hidden, as a kept section behind another, or under a page or a dialog: nothing is had or lost there.
-    if (_node.ancestors.any((node) => !node.descendantsAreFocusable) ||
-        !isInFront(context)) {
+    // Hidden, as a kept section behind another: what it had is forgotten, and back it takes only from nobody.
+    if (_node.ancestors.any((node) => !node.descendantsAreFocusable)) {
+      _owed |= _had != null;
+      _had = _fellTo = null;
       return;
     }
+    // Under a page or a dialog nothing is had or lost.
+    if (!isInFront(context)) return;
     final now = ArrowKeysState.nextFocus();
     if (_isOurs(now)) return _has(now);
     final other = _other(now);
+    if (other != _fellTo ||
+        fieldOf(_fellTo)?.textEditingValue.text != _fellWith) {
+      _fellTo = null;
+    }
     if (_had case final had?) {
       if (!_holds(had)) {
         _had = null;
-        // One within that is still there gives it to what takes the place.
-        final inner = _within;
+        // One within that has something to give the focus to gives it.
         _owed =
-            inner == _node ||
-            !((inner?.context?.mounted ?? false) && inner?.parent != null);
+            _within == _node || _open(_within!).every((n) => n.skipTraversal);
         _fellTo = other;
-      } else if (other != null && _isBeside(other)) {
+        _fellWith = fieldOf(other)?.textEditingValue.text;
+      } else if (other != null && _isSomebodys(other)) {
         _had = null;
       }
     }
     // With the focus at the root the person is in no window of ours.
     if (!_owed || now == FocusManager.instance.rootScope) return;
-    if (other != null && other != _fellTo) {
-      if (_viewOf(other.context!) != _viewOf(context)) return;
-      // Else it is on a page under this one, which the focus is leaving for this.
-      if (isInFront(other.context!)) _owed = false;
-      return;
+    if (other != null) {
+      if (other != _fellTo) {
+        // Else it is on a page under this one, which the focus is leaving for this.
+        if (_isSomebodys(other)) _owed = false;
+        return;
+      }
+      if (_viewOf(other) != _viewOf(_node)) return;
     }
     _give(settled);
   }
 
   void _give(bool settled) {
-    final open = [
-      for (final node in _node.descendants)
-        if (node is! FocusScopeNode &&
-            _holds(node) &&
-            isInFront(node.context!) &&
-            !_isPictures(node))
-          node,
-    ];
+    final open = [..._open(_node)];
     final asked = open.where(asksFocus).firstOrNull;
     // A field that asks is taken at once, before Flutter would give it the focus with a keyboard.
     if (asked != null && (settled || fieldOf(asked) != null)) {
@@ -181,6 +185,22 @@ class _FirstFocusState extends State<FirstFocus> {
     if (first != null) _take(first);
   }
 
+  /// What in [within] can be given the focus.
+  Iterable<FocusNode> _open(FocusNode within) => within.descendants.where(
+    (node) =>
+        node is! FocusScopeNode &&
+        _holds(node) &&
+        isInFront(node.context!) &&
+        !_isPictures(node),
+  );
+
+  void _has(FocusNode node) {
+    _had = node;
+    _within = node.ancestors.whereType<_Node>().firstOrNull;
+    _owed = false;
+    _fellTo = null;
+  }
+
   void _take(FocusNode node, {bool asked = false}) {
     _has(node);
     final keys = ArrowKeys.of(context);
@@ -193,38 +213,54 @@ class _FirstFocusState extends State<FirstFocus> {
     }
   }
 
-  /// Whether [node] can still have the focus.
-  static bool _holds(FocusNode node) =>
-      (node.context?.mounted ?? false) &&
-      node.parent != null &&
-      node.canRequestFocus;
+  /// Whether [node] can still have the focus, and is not put `Offstage`.
+  static bool _holds(FocusNode node) {
+    final context = node.context;
+    if (context == null ||
+        !context.mounted ||
+        node.parent == null ||
+        !node.canRequestFocus) {
+      return false;
+    }
+    for (var at = context.findRenderObject(); at != null; at = at.parent) {
+      if (at
+          case RenderOffstage(offstage: true) ||
+              RenderSliverOffstage(offstage: true)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Whether [node] is a scope or a control, and not one that is only there to hold what nobody has.
+  static bool _counts(FocusNode node) =>
+      node is FocusScopeNode ||
+      !node.skipTraversal ||
+      ArrowKeysState.hasOwnKeys(node);
 
   bool _isOurs(FocusNode node) =>
       node is! FocusScopeNode &&
-      (!node.skipTraversal || ArrowKeysState.hasOwnKeys(node)) &&
+      _holds(node) &&
+      _counts(node) &&
       node.ancestors.contains(_node);
 
-  /// [node], which has the focus, where it is somebody else's: not in this, not around it, and not a node that is only
-  /// there to hold what nobody has.
-  FocusNode? _other(FocusNode node) {
-    if (!_holds(node) ||
-        _node.ancestors.contains(node) ||
-        node.ancestors.contains(_node)) {
-      return null;
-    }
-    final parks =
-        node is! FocusScopeNode &&
-        node.skipTraversal &&
-        !ArrowKeysState.hasOwnKeys(node);
-    return parks ? null : node;
-  }
+  /// [node], which has the focus, where it is somebody else's: not in this and not around it.
+  FocusNode? _other(FocusNode node) =>
+      _holds(node) &&
+          _counts(node) &&
+          !_node.ancestors.contains(node) &&
+          !node.ancestors.contains(_node)
+      ? node
+      : null;
 
-  /// Whether [node] is on the page this is on, in the same window.
-  bool _isBeside(FocusNode node) =>
-      _viewOf(node.context!) == _viewOf(context) && isInFront(node.context!);
+  /// Whether somebody is at [node]: it is on a page that is in front, and in another window it is more than a scope,
+  /// which is all a window nobody chose anything in has.
+  bool _isSomebodys(FocusNode node) =>
+      isInFront(node.context!) &&
+      (node is! FocusScopeNode || _viewOf(node) == _viewOf(_node));
 
-  static Object? _viewOf(BuildContext context) =>
-      context.findAncestorWidgetOfExactType<View>()?.view;
+  static Object? _viewOf(FocusNode node) =>
+      node.context?.findAncestorWidgetOfExactType<View>()?.view;
 
   /// Whether [node] is in a `PictureFrame` within this that has a picture: the frame says where its own focus begins.
   bool _isPictures(FocusNode node) {
