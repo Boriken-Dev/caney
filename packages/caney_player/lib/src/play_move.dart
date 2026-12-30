@@ -238,11 +238,10 @@ final class _Stopped implements Exception {
 /// so. [T] is the app's own id of an item, compared by `==`.
 final class PlayMove<T> {
   PlayMove({
-    required MoveEndpoint<T> here,
-    required MoveEndpoint<T> there,
+    required this._here,
+    required this._there,
     this.patience = const Duration(seconds: 10),
-  }) : _here = here,
-       _there = there {
+  }) {
     if (patience <= Duration.zero) {
       throw ArgumentError.value(patience, 'patience', 'must be above zero');
     }

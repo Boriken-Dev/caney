@@ -93,9 +93,9 @@ final class ElsewherePlayer implements PlayerControls {
   /// With no state for [quiet] the last one stands and is not counted on.
   ElsewherePlayer({
     required Stream<ElsewhereState> states,
-    required FutureOr<bool> Function(ElsewhereCommand) take,
+    required this._take,
     this.quiet = const Duration(minutes: 5),
-  }) : _take = take {
+  }) {
     _subscription = states.listen(
       _receive,
       onError: (Object error, StackTrace stack) => _unavailable(),
