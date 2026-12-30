@@ -266,9 +266,10 @@ List<String> fillApp(
 String _flutter() {
   final name = Platform.isWindows ? 'flutter.bat' : 'flutter';
   final roots = [
-    ?Platform.environment['FLUTTER_ROOT'],
     // <flutter>/bin/cache/dart-sdk/bin/dart
     File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path,
+    // Only then: a variable left from another Flutter has a Dart too old for the packages.
+    ?Platform.environment['FLUTTER_ROOT'],
   ];
   for (final root in roots) {
     final file = File('$root/bin/$name');

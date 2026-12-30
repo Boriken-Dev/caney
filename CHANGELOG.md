@@ -576,6 +576,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `caney create` uses the Flutter whose Dart runs it before the one `FLUTTER_ROOT` names, which may be an older one.
 - An app's widget test opens its windows on macOS too: under `flutter test` a `WindowsHost.wrap` there opened none, a `QuickWindow` among them.
 - What a `showShellDialog` or a `PictureList` holds no longer finds the screen's edges in its `MediaQuery` that the dialog or the list keeps clear of: a `SwitchListTile` or a `ListView` stood in by
   them once more, on a television or a phone with a cut-out. A list with `fillsNarrow` keeps clear of both sides when it has the whole width.
