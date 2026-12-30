@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ElsewherePlayer`: `PlayerControls` for a device that plays an item itself, from the states the app gives and a callback that
   takes its commands. It counts the place on, shows a command at once and says what became of each. `ScriptedElsewhere` in
   `testing.dart` drives it. See `ELSEWHERE.md`.
+- `HandOver`: moves an item to a device and back through callbacks the app gives, never with sound from both.
 - `AppPlayer`: the ways to get an item, tried in order, with what failed and why; position, buffered and seekable stretches, how long a picture has stood still (also one whose place moves on with nothing to show), subtitle lines as plain text, tracks, sizes and the details of what plays.
 - The browser's engines: its own element for a `file` or a `stream`, hls.js 1.7.5 for HLS and dash.js 5.3.0 for DASH, both carried in the package and fetched from the app's own files when first needed. A live list in parts that stands is read in whole pieces from then on, and the next one opened at its origin on the same player begins so, until ten minutes after one last stood. dash.js asks for each init segment once.
 - A live item in a browser begins once it has something in hand, its first picture showing meanwhile and its state `opening`: a `stream` about two seconds, an HLS list of one piece a later one, a DASH channel just tuned its delay. A browser that gives sound to a press alone keeps it through that wait.

@@ -72,6 +72,50 @@ and later states are ignored.
 `stoodStill` counts while the device says it is waiting after it has played or stood paused. A host that says nothing is not a stall.
 `buffered` is null and `subtitles` empty: the device draws its own.
 
+## `HandOver`: there and back
+
+```dart
+final class HandOver<T> {                        // T: the app's own choice of an item
+  HandOver({required HandOverEndpoint<T> here, required HandOverEndpoint<T> there,
+      Duration patience = const Duration(seconds: 15)});      // for each callback
+  Future<HandOverResult> there(T item, {required bool mayOverlap});
+  Future<HandOverResult> back(T item, {bool mayOverlap = true});
+  bool cancel();                                 // false once the destination is being given its sound
+}
+final class HandOverEndpoint<T> {
+  const HandOverEndpoint({required PlaybackPlace? Function() place,
+      required FutureOr<String?> Function(T item, PlaybackPlace? place) startSilently,
+      required FutureOr<String?> Function() enableSound,
+      required FutureOr<String?> Function() stop});           // each answers null for done, or why not
+}
+final class HandOverResult { final HandOverOutcome outcome; final HandOverFailure? failure, recoveryFailure; final bool sourceGoesOn; }
+final class HandOverFailure { final HandOverStep step; final HandOverProblem problem; final String? reason; }
+enum HandOverOutcome { moved, cancelled, failed, busy }
+enum HandOverStep { sourcePlace, sourceStop, destinationStart, destinationSound, destinationStop, sourceRestart, sourceSound }
+enum HandOverProblem { refused, timedOut, callbackFailed }
+```
+
+**What the callbacks promise**, on which never having sound from both rests:
+
+- `startSilently` gets the item going without being heard, muted or held paused, and answers once that is confirmed: for a device, once
+  its state says so. Nothing but `enableSound` may make it heard, however late it comes.
+- `enableSound` lets it play and be heard, at the volume and mute the person had.
+- `stop` answering null means stopped for good: nothing asked before starts it or gives it sound afterwards. A device that is gone has
+  nothing to stop, so it answers null.
+
+**There**, with `mayOverlap`: the device starts silently while the player here goes on; then here stops; then the device is given sound.
+The device is at the place asked for as the move began, so what played here while it loaded plays again. Without `mayOverlap`, for a host
+that cannot feed both: here stops first. **Back** is the same the other way round.
+
+**When a step fails or the person cancels,** the destination is stopped and a source that had been stopped starts again at its place,
+playing. `sourceGoesOn` is true where the source was never stopped or plays again. It is false where it may be stopped: a `stop` that did
+not answer, a restart that failed, or a destination that was told to be heard and did not confirm it stopped. Say so then, and let the
+person choose. A `recoveryFailure` with `sourceGoesOn` true is a destination that may still show the item, silently.
+
+**The place** is the endpoint's `place`: from the item's own beginning; for a live one the time of day of the picture, else how far behind
+the newest. `ElsewherePlayer.playhead` gives it for a device. A player here has its `position`, `state.value.isLive` and `seekable` to
+make it from.
+
 ## In an app's tests
 
 `package:caney_player/testing.dart`:

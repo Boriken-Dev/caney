@@ -5,8 +5,8 @@ The app gives the ways to get an item, in the order it wants them tried; the pla
 on to the next when one fails. It has no page, no button and no text for a person.
 
 Use `PlayerControls` for bars, menus and media keys. Read `PlayerState.can` to see which commands are available. `AppPlayer`
-adds the picture and opens ways on this device. `ElsewherePlayer` takes states and commands for a device the app manages.
-See [ELSEWHERE.md](ELSEWHERE.md) and the full interface in `AGENTS.md`.
+adds the picture and opens ways on this device. `ElsewherePlayer` takes states and commands for a device the app manages,
+and `HandOver` moves an item there and back. See [ELSEWHERE.md](ELSEWHERE.md) and the rest of the interface in `AGENTS.md`.
 
 **What plays today:** a web build. A `file` or a `stream` by the browser's own element, HLS by hls.js, DASH by dash.js. Everywhere else
 every way is `unsupported`; the other engines are not written yet.
