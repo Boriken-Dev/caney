@@ -56,8 +56,37 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
 - The scope answers `DirectionalFocusIntent` itself, so an app's own action for it set above the scope is not asked. With a pointer it is, as anywhere.
 - Every text field below the scope, the app's own too, is as a button is when an arrow comes to it: no keyboard comes onto the screen, and each arrow goes on. OK, or a letter of a keyboard, begins to
   type; then left and right are the caret's, up and down leave (in several lines at the text's start and end), and a held key stays. When the keyboard on the screen is closed the field is as it was.
-  A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed. In a browser the page's own field has the focus as soon as the app's has
-  it, and whether a keyboard comes is the browser's.
+  A press, Tab and `autofocus` open the keyboard at once, and so does a field that has the focus again after a dialog closed (but see [the first focus](#the-first-focus-firstfocus), where an `autofocus` rests).
+  In a browser the page's own field has the focus as soon as the app's has it, and whether a keyboard comes is the browser's.
+
+## The first focus: `FirstFocus`
+
+```dart
+FirstFocus({required Widget child})   // package:caney/shell.dart
+```
+
+caney opens a page with the focus on nothing, where OK does nothing and nothing shows where the person is. Where arrows steer, `FirstFocus` gives a control in `child` the focus: as it appears, and as
+what had the focus in it is taken down, hidden or disabled, to what takes its place. With a pointer or a keyboard it does nothing. With `Steering.automatic` nothing is moved until the steering has
+turned to arrows.
+
+```dart
+// The question takes the terminal's place, and OK answers it.
+FirstFocus(child: question == null ? TerminalScreenView(screen, autofocus: true) : QuestionView(question))
+```
+
+- **Which control**: the one with `autofocus`; else, of those in view, rows one of which is chosen, else the first in reading order. One scrolled away is taken only where none is seen.
+- **A text field rests**, one with `autofocus` too: no keyboard comes until OK, so a form needs no other code for a television. **To have a field typed into at once** (a search page), leave
+  `FirstFocus` off it, or give the field the focus yourself (`focusNode.requestFocus()` after the first frame, in place of `autofocus`): what the app asks for in that frame stands. A terminal with
+  `autofocus` is held from the start, as anywhere.
+- **Nothing is taken from anybody**: not from a control or a `Focus` with keys of its own beside it, another window, a dialog or a menu over it, or a `PictureList`; a `PictureFrame` in it begins
+  where the frame says. A `Focus` around it is no such thing: keys reach it from a control below all the same.
+- **What had the focus in it goes**: Flutter puts the focus back on what had it before, somewhere else on the page perhaps; `FirstFocus` takes it from there until a key has been pressed. What comes
+  later (a spinner, then buttons) gets it when it comes. While the focus is elsewhere, nothing moves. Under a dialog it waits for the dialog to close. One `FirstFocus` within another decides for
+  what is in it.
+- **Put it around the place whose content changes**, not around each content: one that is new knows nothing of what had the focus before it, and takes it only from nobody.
+- **What is drawn over something that stays** (an end over a terminal) takes nothing from it: keep what is covered out of the focus (`ExcludeFocus`), with `FirstFocus` around both.
+- `ShellDialog` and `EmptyState` have one of their own, so a dialog opens marked and a place with nothing to show has its first action under OK. A dialog that removes something gives the button that
+  keeps it `autofocus`, as `confirmRemoval` does: the first in reading order may be the body's, or the one that removes.
 
 ## Channel keys and a notice over the picture
 
@@ -124,8 +153,8 @@ The channel notice leaves on its own. Arrows and Tab pass by it, and presses go 
   to the first thing in it. The arrow to a line's end goes from the rail into the section or the open panel beside it, whichever had the focus last, and in a `ListDetail` from the list to the detail
   beside it; the one to its start goes back to the row, then to what of the rail is beside it. Up from a section comes to what is over it. A held arrow stays within its part, and where nothing lies
   that way the focus stays.
-- caney puts the focus on nothing as a page opens, so OK does nothing there until an arrow has been pressed. Give the control a person wants first `autofocus`: a button or a row, not a text
-  field, which opens the keyboard.
+- caney puts the focus on nothing as a page opens, so OK does nothing there until an arrow has been pressed. Put a [`FirstFocus`](#the-first-focus-firstfocus) around what a person begins in, or
+  give the control wanted first `autofocus`: a button or a row, since a text field of no `FirstFocus` opens the keyboard so.
 - A divider takes no focus, so a size stays as it is there.
 - Where the focus is left on what is no longer seen (a kept panel behind another section, a panel the app closed), the next arrow begins in the section that is seen. OK,
   Enter and the space bar do the same and press nothing, with a pointer too; where no frame is around, the next one is for the app's own shortcuts.

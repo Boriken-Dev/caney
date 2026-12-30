@@ -152,6 +152,7 @@ class ShellDialog extends StatelessWidget {
 - `ShellDialog` has its title in `titleMedium` for a pointer and `titleLarge` for a finger, keeps it and its actions in view and scrolls the body, with a line at the edge where the body goes on; `scrolls: false` for a body that scrolls itself. The main action is the last of `actions`; where they do not fit beside
   each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
 - To follow something that changes while it is open, put a `ListenableBuilder` around the `ShellDialog` in `builder`; a field in the body keeps its text.
+- With a remote a control in it has the focus as it opens, a field with no keyboard, its `autofocus` too: it has a `FirstFocus` of its own ([ARROWS.md](ARROWS.md), "The first focus"). Give the button that keeps what is there `autofocus`.
 - A screen reader hears it as a dialog named by its title (`label` for content of the app's own); in a browser the title is an `<h2>` in it as well; the ground and the handle are `ShellWords.closeDialog`.
 - **A form with text to select above it** (a page or a dialog) needs nothing: caney's parts are no stop for the focus ([TEXT.md](TEXT.md)). A `SelectableText` or a `SelectionArea` of the app's own does take it, so `FocusScope.of(context).nextFocus()` gives the keyboard to that text and what is typed goes nowhere: leave them out of a form, or give the first field a `FocusNode` and ask it for the focus.
 
@@ -273,6 +274,7 @@ class QrPicture extends StatefulWidget { const QrPicture(String data, {required 
   it, and a press anywhere on the row changes it.
 - `EmptyState` is in the middle of its room, scrolls where that is low, and leaves its picture out below a height of 200. `problem: true` is for what failed: said as it appears, its icon in
   `LookTokens.danger`. It has no retry of its own: give a button.
+  Where arrows steer and nobody has the focus, its first action gets it (a `FirstFocus`, [ARROWS.md](ARROWS.md), "The first focus").
   It measures its room, so it cannot say how high it would like to be: in slivers put it in a plain `SliverFillRemaining`, not in one with `hasScrollBody: false`, nor in an `IntrinsicHeight`.
 - `QrPicture` is black on white in every theme, in whole pixels of the screen, with an edge of 4 modules (error correction M). A screen reader hears `label` and never the data, which may be a
   secret. Above 2,331 bytes `tooLong` is shown.
