@@ -246,7 +246,9 @@ PieceLength pieceLength({required PlayerLink link, required double bitrate, requ
   of the stretch without a gap in which the most came, over that stretch: files side by side share the link and are counted once.
   Null under 1 MB, as the server's own pace then counts as much, and where the stretch was shorter than twice the round trips a
   young connection needs to come up to speed (it doubles from 14,600 bytes): so a fast link far away gives null and not a slow one,
-  and the link carries at most about twice what is said. `lag` is the shortest wait for a first byte, the server's own work in it.
+  and the link carries at most about twice what is said. `lag` is the shortest wait for a first byte, the server's own work in it. A
+  load held back by something else than the link (a stream of events, a film sent as it is watched) is left out where 1 MB or more came
+  within one load's time at over twice the speed of the whole stretch; one such load alone cannot be told from a slow link.
 - **`pieceLength`:** shortest `L` in whole `fragment`s with `lag + L * bitrate / speed <= share * L`, not under `least` and not
   over `most`. Returns `NoLengthKeepsUp` when `bitrate / speed >= share` or no whole-fragment length up to `most` keeps up, checked
   before `LagUnknown`. Returns `LagUnknown` when `link.lag` is null and speed alone keeps up. Keeps `inUse` unless the new length
