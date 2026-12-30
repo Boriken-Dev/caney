@@ -186,7 +186,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **A live item's start** in a browser may wait with its first picture showing: the state stays `opening`, `open` has not completed and `stoodStill`
   counts nothing. An app that covers the picture while a way opens uncovers it on `pictureThere`.
   - `stream`: it begins once about two seconds are in the element, or three seconds after its picture with what there is; the patience counts anew
-    after that. `file` does not wait.
+    after that. Sound alone, as the element finds it or `hasPicture: false` says, does not wait; nor does `file`.
   - `hls`: a list that names one piece when first read is begun once a later one is in the element, opened paused too; one that names more, or a
     way with `liveEdge.behind`, at once.
   - `dash`: a live manifest that has less than its delay to show when it opens, as of a channel just tuned, is begun once that delay is in hand

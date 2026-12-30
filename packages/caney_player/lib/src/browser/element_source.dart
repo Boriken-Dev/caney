@@ -26,13 +26,20 @@ final class ElementSource extends Source {
     video
       ..src = way.address.toString()
       ..load();
-    // Begun on its first bytes it has nothing in hand, and stands at once.
-    if (way.packaging == Packaging.stream) {
-      session.waitFor(() => session.ahead >= _inHand, atMost: _longest);
+    // A picture begun on its first bytes has nothing in hand, and stands at once. Sound alone is not kept: waiting
+    // saved it little or no standing, and could cost seconds.
+    if (way.packaging == Packaging.stream && session.request.hasPicture) {
+      session.waitFor(
+        () => _soundAlone || session.ahead >= _inHand,
+        atMost: _longest,
+      );
     }
     unawaited(session.begin());
     return Future.value();
   }
+
+  /// Whether the element has found no picture in what it reads.
+  bool get _soundAlone => video.readyState >= 1 && video.videoWidth == 0;
 
   void _place() {
     final start = session.startAt;

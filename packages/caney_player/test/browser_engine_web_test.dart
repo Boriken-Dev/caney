@@ -1735,6 +1735,31 @@ void main() {
     expect(player.pictureThere.value, isFalse);
   }, skip: skip);
 
+  test('a stream of sound alone is not kept waiting', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final waited = Stopwatch();
+    final listener = ((web.Event _) => waited.start()).toJS;
+    video().addEventListener('loadeddata', listener);
+    addTearDown(() => video().removeEventListener('loadeddata', listener));
+    // 1.75 s of it and no more: less than a stream with a picture waits for, and two of the browser's blocks.
+    await opens(
+      way('/stream/radio?held&lead=1.75', packaging: Packaging.stream),
+    );
+    expect(waited.elapsed, lessThan(const Duration(seconds: 1)));
+    expect(player.pictureThere.value, isFalse);
+  }, skip: skip);
+
+  test('a stream opened without a picture is not kept waiting', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final waited = Stopwatch();
+    final listener = ((web.Event _) => waited.start()).toJS;
+    video().addEventListener('loadeddata', listener);
+    addTearDown(() => video().removeEventListener('loadeddata', listener));
+    final only = heldStream(0.8);
+    expect(await player.open([only], hasPicture: false), only);
+    expect(waited.elapsed, lessThan(const Duration(seconds: 1)));
+  }, skip: skip);
+
   test('a seek while a stream waits does not end the wait', () async {
     final (opening,) = await opensHeld(0.8);
     await player.seek(const Duration(milliseconds: 200));

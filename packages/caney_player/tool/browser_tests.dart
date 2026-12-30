@@ -399,6 +399,11 @@ Future<void> _make(String ffmpeg, Directory media) async {
     '-b:v', '1500k', '-minrate', '1500k', '-maxrate', '1500k',
     '-c:a', 'libvorbis', '-f', 'webm', '-live', '1', 'live.webm',
   ]);
+  // A radio station, thick for the same reason.
+  await run([
+    ...tone(440, _streamSeconds),
+    '-c:a', 'libmp3lame', '-b:a', '320k', 'radio.mp3', //
+  ]);
 
   // Cues for the whole length, so that any place has a line.
   String vtt(String line, {bool mapped = false}) =>
@@ -552,8 +557,9 @@ Future<void> _liveStream(
   required double lead,
   required bool held,
   required double step,
+  String type = 'video/webm',
 }) async {
-  response.headers.set('Content-Type', 'video/webm');
+  response.headers.set('Content-Type', type);
   response.bufferOutput = false;
   final rate = bytes.length / _streamSeconds;
   var sent = min(bytes.length, max(512, (rate * lead).round()));
@@ -776,15 +782,19 @@ Future<void> _answer(
     return say(200, list, _cold());
   }
   // `lead`: the seconds sent at once. `step`: the seconds sent together after them. `held`: no more until `/stream/go`.
-  if (path == '/stream/live') {
+  // `/stream/radio` is the same of sound alone.
+  if (path == '/stream/live' || path == '/stream/radio') {
     final asked = request.uri.queryParameters;
+    final radio = path == '/stream/radio';
     await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
     return _liveStream(
       response,
-      await File('${media.path}/live.webm').readAsBytes(),
+      await File('${media.path}/${radio ? 'radio.mp3' : 'live.webm'}')
+          .readAsBytes(),
       lead: double.parse(asked['lead'] ?? '0.2'),
       held: asked.containsKey('held'),
       step: double.parse(asked['step'] ?? '0.1'),
+      type: radio ? 'audio/mpeg' : 'video/webm',
     );
   }
   if (path == '/stream/go') {
