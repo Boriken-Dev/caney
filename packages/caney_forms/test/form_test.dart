@@ -75,6 +75,8 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final files = TestDesktopFiles(pickersGivePaths: false);
+    addTearDown(files.dispose);
     final model = FormModel(schema: schema);
     addTearDown(model.dispose);
     await tester.pumpWidget(
@@ -148,6 +150,8 @@ void main() {
 
     await pick('file');
     await pick('output');
+    await tester.tap(find.text('A new file'));
+    await tester.pumpAndSettle();
     await pick('folder');
     expect(model.read('file'), '/library/one.txt');
     expect(model.read('output'), '/library/two.txt');
@@ -388,8 +392,9 @@ void main() {
     );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(find.text('Whole form rejected'), findsOneWidget);
-    expect(find.text('Hidden field rejected'), findsOneWidget);
+    // Both are said at the top, in one text.
+    expect(find.textContaining('Whole form rejected'), findsOneWidget);
+    expect(find.textContaining('Hidden field rejected'), findsOneWidget);
   });
 
   testWidgets('non-native picker uses form-pick key and skips choice fields', (

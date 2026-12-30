@@ -35,6 +35,7 @@ class _FormsGalleryState extends State<FormsGallery> {
         title: 'Edit connection',
         model: draft,
         folders: const ['/library', '/shared'],
+        proposePath: _propose,
         onSave: _save,
       );
     } finally {
@@ -44,6 +45,12 @@ class _FormsGalleryState extends State<FormsGallery> {
 
   Map<String, String> _save(FormModel model) =>
       model.read('name') == 'reserved' ? {'name': 'This name is in use.'} : {};
+
+  /// The output file follows the connection's name until another is written.
+  String? _propose(String path, Object? draft) {
+    final name = (draft! as Map)['name'];
+    return path == 'output' ? '${name ?? 'connection'}.conf' : null;
+  }
 
   @override
   Widget build(BuildContext context) => AppearanceBuilder(
@@ -76,6 +83,7 @@ class _FormsGalleryState extends State<FormsGallery> {
               CaneyForm(
                 model: _inline,
                 folders: const ['/library', '/shared'],
+                proposePath: _propose,
                 onSave: _save,
               ),
             ],
@@ -88,6 +96,7 @@ class _FormsGalleryState extends State<FormsGallery> {
 
 const schema = {
   'type': 'object',
+  'required': ['output'],
   'properties': {
     'name': {'type': 'string', 'title': 'Connection name'},
     'config': {'type': 'string', 'format': 'file-path', 'title': 'Config file'},

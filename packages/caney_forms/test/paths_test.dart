@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:caney/testing.dart';
 import 'package:caney_forms/caney_forms.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
@@ -22,32 +23,33 @@ const _paths = {
 };
 
 void main() {
-  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets('no system path button on $platform', (tester) async {
-      debugDefaultTargetPlatformOverride = platform;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final model = draftOf(_paths);
-      await pushPage(
-        tester,
-        (_) => ListView(children: [CaneyForm(model: model)]),
-      );
-      expect(field('file'), findsOneWidget);
-      expect(find.byType(IconButton), findsNothing);
-      // The app's own folders are offered all the same.
-      await back(tester);
-      await pushPage(
-        tester,
-        (_) => ListView(
-          children: [
-            CaneyForm(model: model, folders: const ['/library']),
-          ],
-        ),
-      );
-      expect(find.byType(IconButton), findsOneWidget);
-      expect(find.byKey(const Key('form-pick-folder')), findsOneWidget);
-      debugDefaultTargetPlatformOverride = null;
-    });
-  }
+  testWidgets('no system path button where the choosers give no path', (
+    tester,
+  ) async {
+    final files = TestDesktopFiles(pickersGivePaths: false);
+    addTearDown(files.dispose);
+    final model = draftOf(_paths);
+    await pushPage(
+      tester,
+      (_) => ListView(children: [CaneyForm(model: model)]),
+    );
+    expect(field('file'), findsOneWidget);
+    expect(find.byType(IconButton), findsNothing);
+    expect(find.text('Type the path.'), findsNWidgets(3));
+    // The app's own folders are offered all the same.
+    await back(tester);
+    await pushPage(
+      tester,
+      (_) => ListView(
+        children: [
+          CaneyForm(model: model, folders: const ['/library']),
+        ],
+      ),
+    );
+    expect(find.byType(IconButton), findsOneWidget);
+    expect(find.byKey(const Key('form-pick-folder')), findsOneWidget);
+    expect(find.text('Type the path.'), findsNWidgets(2));
+  });
 
   testWidgets('a chosen path survives typing in another field', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;

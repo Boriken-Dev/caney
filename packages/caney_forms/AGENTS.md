@@ -22,10 +22,19 @@ Future<bool?> showCaneyFormDialog(
   List<String> folders = const [],
   bool localPathPickers = true,
   ChoicesFor? choicesFor,
+  ProposePath? proposePath,
+  Listenable? proposeAgain,
 });
 
 typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
+typedef ProposePath = String? Function(String path, Object? draft);
 ```
+
+`CaneyForm` takes the same named arguments, without `title`.
+
+The schema as a whole is a record, with `properties`. A map, a variant without
+`properties` or a list goes in one of its fields: `FormModel` throws an
+`ArgumentError` for it otherwise.
 
 - Start a dialog with a fresh draft. Its result is true after a save or null
   when closed. The result comes when the route has left, so the caller can
@@ -40,14 +49,17 @@ typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
   whatever happened to the draft meanwhile; what `onSave` itself changes in
   the draft counts as saved.
 - The form goes to the first field it can show, in the map's order. A message
-  about the whole form, or one that names a hidden or unknown field, is written
-  above the fields, and is scrolled to, focused and read out.
+  about the whole form, or one for a path with no control (on the nearest
+  field above it, else at the top), is said by guatiao's view; where no field
+  takes the focus, the form scrolls to its top. A message goes once the person
+  changes what it was about, so the whole form's goes at any change.
 - Whatever `onSave` throws, an `Error` too, ends the saving, shows
   `form.saveRefused` and goes to `FlutterError.reportError`.
 - After a save a dialog closes. A page says `form.saved` once: as a notice of
   the `ShellNotices` in scope, else to a screen reader alone.
-- A draft with edits nobody saved asks before it is left, by caney's
-  `confirmRemoval`: on Back and Escape, and on closing its window
+- A draft that differs from what it began with, or has an add box with text
+  that would be added, asks before it is left, by caney's `confirmRemoval`: on
+  Back and Escape, and on closing its window
   (`CloseGuard`, in any window). A dialog also asks on Close, outside press
   and sheet dismissal. While a save is not answered, the editor and the window
   stay. The app owns any navigation that replaces the editor without asking
@@ -55,10 +67,10 @@ typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
 - One answer serves every form of a page, and any other `PopScope` of the
   route is still asked. On the app's first route Back is the system's and is
   not held.
-- The edits are remembered with the model: a form built again still asks, and
-  a changed form in a lazy list is kept alive while it is changed.
-- Text left in an add box, not added yet, is not an edit: leaving drops it
-  without a question.
+- The model says what changed, so a form built again still asks, and a
+  changed form in a lazy list is kept alive. A change taken back is none, nor
+  is what the app redraws (`partsChanged`). After a save the form calls
+  `model.settle()`; call `model.settle(path)` for a value the app puts in.
 - Fields follow `LookTokens`, including density and the control radius.
   They use guatiao's layout, controls, and screen reader labels.
   With `Steering.arrows`, focus starts on a control and text waits for OK.
@@ -68,14 +80,33 @@ typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
   `FormWords` metadata methods. The host sets the model's words after a
   frame. It keeps the draft, opened sections and focus across a language
   change. Use a model with one view at a time.
-- On desktop, `file-path`, `new-file-path` and `folder-path` use the window's
-  caney choosers. Android, iOS and the browser have no button for a system
-  chooser: on Android and iOS what such a chooser gives is not a path to keep
-  (a file's is a copy in the app's cache, and access to a folder is not kept).
-  An app can give `folders` to show a list of folders in a shell dialog, on
-  every system. Set `localPathPickers: false` for paths on another computer.
-  Typing stays available. A refusal says so at the field. Cancellation stays
-  quiet. A path chosen after the field's own text changed is dropped.
+- Where `pickersGivePaths` is true (Windows, macOS, Linux), `file-path` has
+  the window's file chooser, `folder-path` its folder chooser, and
+  `new-file-path` asks by `pickExistingOrNewFile`, in the words of the
+  `ShellWordsScope`. A refusal says so at the field. Cancellation stays quiet.
+  A path chosen after the field's own text changed is dropped.
+- Android, iOS and the browser have no system chooser that gives a path to
+  keep (a file's is a copy in the app's cache, and access to a folder is not
+  kept); `localPathPickers: false` says the same of paths on another computer.
+  There the form's own button offers what there is, and a path field with
+  nothing to offer says that the path has to be typed. Typing stays available
+  everywhere.
+- `folders` are the app's own: a `folder-path` lists them in a dialog, on every
+  system. A `new-file-path` with a proposal, where there is no system chooser,
+  takes the proposal's name in one of them, asked for where there are several.
+- `proposePath` answers the path the app proposes for the field at `path`, from
+  the draft as it is (`model.value()`, with `placeholder`); null for none. It
+  is called after a frame, not while building.
+  - A field that is required and empty begins with it. That is no change.
+  - Until anything else changes that field, it follows: it is asked again
+    after each change of the draft, and written only when the answer differs,
+    never while the field has the focus. After a save nothing follows.
+  - A field that had a path, or is not required, is not written. Where there is
+    no system chooser its button puts the proposal there, and it follows from
+    then. A save dialog suggests the proposal's name.
+  - A field folded away begins with it when it is first drawn.
+  - `proposeAgain` tells that something outside the draft changed, such as the
+    app's own name field.
 - Copy and cut from guatiao's secret controls use caney's `copySecret`,
   the same rule as `SecretField`. A system that refuses a private copy
   keeps the text in the field and says so through `ShellNotices` when one

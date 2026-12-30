@@ -125,11 +125,11 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Rejected').hitTestable(), findsOneWidget);
-      // One node says it, and it has the focus.
+      // One node says it, as it comes.
       expect(find.semantics.byLabel('Rejected'), findsOne);
       expect(
         tester.getSemantics(find.text('Rejected')),
-        isSemantics(label: 'Rejected', isLiveRegion: true, isFocused: true),
+        isSemantics(label: 'Rejected', isLiveRegion: true),
       );
       semantics.dispose();
     });

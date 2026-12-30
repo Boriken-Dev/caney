@@ -16,10 +16,6 @@ import 'words.dart';
 /// refusals, and the empty path for a message about the whole form.
 typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
 
-// The drafts with changes nobody saved, kept with the model: a form built
-// again still knows.
-final _unsaved = Expando<bool>();
-
 /// A form in the app's theme and language. Place it in a scrollable, on the
 /// route that should handle Back and Escape.
 class CaneyForm extends StatefulWidget {
@@ -31,6 +27,8 @@ class CaneyForm extends StatefulWidget {
     this.folders = const [],
     this.localPathPickers = true,
     this.choicesFor,
+    this.proposePath,
+    this.proposeAgain,
   }) : _title = null;
 
   const CaneyForm._dialog(
@@ -42,6 +40,8 @@ class CaneyForm extends StatefulWidget {
     required this.folders,
     required this.localPathPickers,
     required this.choicesFor,
+    required this.proposePath,
+    required this.proposeAgain,
   });
 
   /// The caller owns this draft and disposes it after the view leaves.
@@ -63,6 +63,12 @@ class CaneyForm extends StatefulWidget {
   /// Choices supplied by the app for a field.
   final ChoicesFor? choicesFor;
 
+  /// The path the app proposes for a path field.
+  final ProposePath? proposePath;
+
+  /// Tells that what [proposePath] goes by has changed outside the draft.
+  final Listenable? proposeAgain;
+
   final String? _title;
 
   @override
@@ -80,6 +86,8 @@ Future<bool?> showCaneyFormDialog(
   List<String> folders = const [],
   bool localPathPickers = true,
   ChoicesFor? choicesFor,
+  ProposePath? proposePath,
+  Listenable? proposeAgain,
 }) async {
   final form = GlobalKey<_CaneyFormState>();
   Future<Object?>? left;
@@ -101,6 +109,8 @@ Future<bool?> showCaneyFormDialog(
         folders: folders,
         localPathPickers: localPathPickers,
         choicesFor: choicesFor,
+        proposePath: proposePath,
+        proposeAgain: proposeAgain,
       );
     },
   );
@@ -115,22 +125,33 @@ class _CaneyFormState extends State<CaneyForm>
   static final _built = <_CaneyFormState>{};
 
   final _focus = FormFocusController();
-  final _message = FocusNode(debugLabel: 'form message', skipTraversal: true);
+  final _top = GlobalKey();
+  final _pathFields = <PathFieldState>{};
+  // The path fields a system chooser gave nothing for, with what each held.
+  final _noPath = <String, String?>{};
+  // By path: what the app proposes, and what has to be typed.
+  Map<String, String> _offered = const {};
+  Set<String> _toType = const {};
+  bool _lookQueued = false;
   late final _canPop = _CanPop(() => _blocksLeaving);
   ModalRoute<Object?>? _route;
   AppWords? _spoken;
   bool _worded = false;
   bool _wordsQueued = false;
-  bool _settingWords = false;
   bool _saving = false;
   bool _asking = false;
   bool _letGo = false;
   bool _picking = false;
+  // The refusals of one judgement: one map until the next, as guatiao's view
+  // takes another instance for another judgement. Never written into.
   Map<String, String> _problems = const {};
 
-  /// Changes nobody saved, or a save not answered yet.
+  /// Changes nobody saved, an entry not added yet, or a save not answered.
   bool get _toLose =>
-      widget.onSave != null && (_saving || (_unsaved[widget.model] ?? false));
+      widget.onSave != null &&
+      (_saving ||
+          widget.model.isChanged ||
+          widget.model.pendingEntries.isNotEmpty);
 
   // The first route has nothing to go back to: Back is the system's there.
   bool get _blocksLeaving => _route?.isFirst == false && _toLose && !_letGo;
@@ -153,7 +174,11 @@ class _CaneyFormState extends State<CaneyForm>
   void initState() {
     super.initState();
     _built.add(this);
-    widget.model.addListener(_edited);
+    widget.model.addListener(_changed);
+    widget.proposeAgain?.addListener(_queueLook);
+    // Typing in an add box tells nobody, and it has to be kept from the moment
+    // the focus moves on.
+    FocusManager.instance.addListener(_stateChanged);
   }
 
   @override
@@ -172,23 +197,35 @@ class _CaneyFormState extends State<CaneyForm>
   void didUpdateWidget(CaneyForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.model, widget.model)) {
-      oldWidget.model.removeListener(_edited);
-      widget.model.addListener(_edited);
+      oldWidget.model.removeListener(_changed);
+      widget.model.addListener(_changed);
       _saving = false;
       _problems = const {};
+      _noPath.clear();
       _worded = false;
       _queueWords();
+    }
+    if (oldWidget.proposeAgain != widget.proposeAgain) {
+      oldWidget.proposeAgain?.removeListener(_queueLook);
+      widget.proposeAgain?.addListener(_queueLook);
+      _queueLook();
+    }
+    if ((oldWidget.proposePath == null) != (widget.proposePath == null) ||
+        oldWidget.localPathPickers != widget.localPathPickers ||
+        !listEquals(oldWidget.folders, widget.folders)) {
+      _queueLook();
     }
     _stateChanged();
   }
 
   @override
   void dispose() {
-    widget.model.removeListener(_edited);
+    widget.model.removeListener(_changed);
+    widget.proposeAgain?.removeListener(_queueLook);
+    FocusManager.instance.removeListener(_stateChanged);
     _built.remove(this);
     _route?.unregisterPopEntry(this);
     _canPop.dispose();
-    _message.dispose();
     super.dispose();
   }
 
@@ -208,15 +245,10 @@ class _CaneyFormState extends State<CaneyForm>
       if (!mounted) return;
       if (!_hosted) {
         final current = widget.model.words;
-        _settingWords = true;
-        try {
-          widget.model.words = HostedWords(
-            _spoken!,
-            current is HostedWords ? current.schemaWords : current,
-          );
-        } finally {
-          _settingWords = false;
-        }
+        widget.model.words = HostedWords(
+          _spoken!,
+          current is HostedWords ? current.schemaWords : current,
+        );
       }
       if (!_worded) setState(() => _worded = true);
     });
@@ -227,11 +259,83 @@ class _CaneyFormState extends State<CaneyForm>
     _canPop.changed();
   }
 
-  void _edited() {
-    if (_settingWords) return;
-    _unsaved[widget.model] = true;
+  void _changed() {
     _stateChanged();
-    if (_problems.isNotEmpty) setState(() => _problems = const {});
+    _queueLook();
+  }
+
+  // After the frame: the app may tell during a build.
+  void _queueLook() {
+    if (_lookQueued) return;
+    _lookQueued = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _lookQueued = false;
+        if (mounted) _look();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  PathPickers _pickers(FormModel model) => PathPickers(
+    folders: widget.folders,
+    local: widget.localPathPickers,
+    refused: (path) {
+      if (!mounted || !identical(model, widget.model)) return;
+      setState(() => _noPath[path] = model.text(path));
+      _announce(formWords(context)('form.pickRefused'));
+    },
+  );
+
+  /// Asks the app for its proposals, writes those of the fields that follow
+  /// them, and finds the fields that have to be typed.
+  void _look() {
+    final model = widget.model;
+    final pickers = _pickers(model);
+    final ask = _saving ? null : widget.proposePath;
+    final offered = <String, String>{};
+    final toType = <String>{};
+    Object? draft;
+    for (final field in _pathFields.toList()) {
+      final slot = field.widget.slot;
+      final path = slot.path;
+      if (ask != null) {
+        final follows = followed[model] ??= {};
+        final now = model.text(path) ?? '';
+        if (follows[path] case final held? when held != now) {
+          follows[path] = null;
+        } else if (!follows.containsKey(path) &&
+            slot.required &&
+            !model.holds(path)) {
+          follows[path] = now;
+        }
+        final proposal = ask(
+          path,
+          draft ??= model.value(placeholder: widget.placeholder),
+        );
+        if (proposal != null && proposal.isNotEmpty) {
+          offered[path] = proposal;
+          // Never under the person's hands.
+          if (follows[path] != null &&
+              proposal != now &&
+              !field.node.hasFocus) {
+            follows[path] = proposal;
+            draft = null;
+            // The app's writing, not the person's.
+            model
+              ..setValue(path, proposal)
+              ..settle(path);
+          }
+        }
+      } else if (_offered[path] case final kept?) {
+        offered[path] = kept;
+      }
+      if (!pickers.offers(slot.widget, offered[path])) toType.add(path);
+    }
+    if (mapEquals(offered, _offered) && setEquals(toType, _toType)) return;
+    setState(() {
+      _offered = offered;
+      _toType = toType;
+    });
   }
 
   Future<bool> _ask(BuildContext context) async {
@@ -287,14 +391,16 @@ class _CaneyFormState extends State<CaneyForm>
         for (final MapEntry(:key, :value) in checked.entries)
           if (!pending.containsKey(key)) key: value,
       };
+      final paths = [...shown.keys, ...pending.keys];
       setState(() => _problems = shown);
-      await _show([...shown.keys, ...pending.keys]);
+      await _show(paths);
       return;
     }
 
     setState(() {
       _saving = true;
       _problems = const {};
+      _noPath.clear();
     });
     _stateChanged();
     Map<String, String> problems;
@@ -311,13 +417,18 @@ class _CaneyFormState extends State<CaneyForm>
       );
       problems = {'': mounted ? formWords(context)('form.saveRefused') : ''};
     }
-    if (problems.isEmpty) _unsaved[model] = null;
+    // The app may have disposed the draft of a form that is gone.
     if (!mounted || !identical(model, widget.model)) return;
+    if (problems.isEmpty) {
+      // What is saved no longer follows a name.
+      followed[model] = null;
+      model.settle();
+    }
     setState(() {
       _saving = false;
       _problems = problems;
     });
-    _stateChanged();
+    _changed();
     if (problems.isNotEmpty) return _show(problems.keys);
     if (widget._title == null) return _saySaved();
     final route = ModalRoute.of(context)!;
@@ -329,8 +440,8 @@ class _CaneyFormState extends State<CaneyForm>
     }
   }
 
-  /// Goes to a refusal: the message above the fields when it is about the
-  /// whole form, else the first field there is.
+  /// Goes to a refusal: the first field there is, else the top of the form,
+  /// where the view says what has no field, the whole form's first.
   Future<void> _show(Iterable<String> paths) async {
     final shown = _problems;
     if (!paths.contains('')) {
@@ -340,10 +451,8 @@ class _CaneyFormState extends State<CaneyForm>
       }
     }
     await WidgetsBinding.instance.endOfFrame;
-    final message = _message.context;
-    if (message == null || !message.mounted) return;
-    _message.requestFocus();
-    await Scrollable.ensureVisible(message, alignment: .5);
+    final top = _top.currentContext;
+    if (top != null && top.mounted) await Scrollable.ensureVisible(top);
   }
 
   void _saySaved() {
@@ -351,13 +460,65 @@ class _CaneyFormState extends State<CaneyForm>
     if (ShellNotices.maybeOf(context) case final notices?) {
       notices.show(said, kind: NoticeKind.success, replace: true);
     } else {
-      unawaited(
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          said,
-          Directionality.of(context),
-        ),
-      );
+      _announce(said);
+    }
+  }
+
+  void _announce(String said) => unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      said,
+      Directionality.of(context),
+    ),
+  );
+
+  /// The form's own button for a path field, where no system chooser gives a
+  /// path; null where the field has to be typed.
+  Widget? _button(FormFieldSlot slot, PathPickers pickers) {
+    final path = slot.path;
+    final proposal = _offered[path];
+    final folders = slot.widget == 'folder' && widget.folders.isNotEmpty;
+    if (!folders && proposal == null) return null;
+    final words = formWords(context);
+    return IconButton(
+      key: Key('form-pick-$path'),
+      tooltip: words(
+        folders
+            ? 'form.chooseFolder'
+            : slot.widget == 'new_file' && widget.folders.isNotEmpty
+            ? 'form.chooseNewFile'
+            : 'form.useProposed',
+      ),
+      onPressed: slot.enabled ? () => _take(slot, pickers, proposal) : null,
+      icon: Icon(folders ? Icons.folder_open : Icons.auto_fix_high),
+    );
+  }
+
+  Future<void> _take(
+    FormFieldSlot slot,
+    PathPickers pickers,
+    String? proposal,
+  ) async {
+    if (_picking) return;
+    _picking = true;
+    final model = widget.model;
+    final path = slot.path;
+    final before = model.text(path);
+    try {
+      final chosen = await pickers.offered(context, slot.widget, proposal);
+      if (chosen == null ||
+          !mounted ||
+          !identical(model, widget.model) ||
+          model.text(path) != before) {
+        return;
+      }
+      // The proposal taken again is followed again; a folder chosen is not.
+      if (followed[model] case final follows?) {
+        follows[path] = chosen == proposal ? chosen : null;
+      }
+      model.setValue(path, chosen);
+    } finally {
+      _picking = false;
     }
   }
 
@@ -396,61 +557,56 @@ class _CaneyFormState extends State<CaneyForm>
     super.build(context);
     final words = formWords(context);
     final model = widget.model;
-    final paths = PathPickers(
-      folders: widget.folders,
-      local: widget.localPathPickers,
-      choicesFor: widget.choicesFor,
-      refused: (path) {
-        if (!mounted || !identical(model, widget.model)) return;
-        setState(
-          () => _problems = {
-            ..._problems,
-            path: formWords(context)('form.pickRefused'),
-          },
-        );
-      },
-    );
-    final above = [
-      for (final MapEntry(:key, :value) in _problems.entries)
-        if (key.isEmpty || !_isShown(model, key)) value,
-    ];
+    final pickers = _pickers(model);
     final view = Material(
+      key: _top,
       type: MaterialType.transparency,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (above.isNotEmpty) _Messages(above, _message),
-          IntakeFormView(
-            key: ObjectKey(model),
-            model: model,
-            enabled: !_saving,
-            choicesFor: widget.choicesFor,
-            copySecret: _copySecret,
-            problems: _problems,
-            focusController: _focus,
-            onSubmitted: widget._title == null
-                ? null
-                : (_) => unawaited(_save()),
-            onPickPath: paths.allNative
-                ? (path, field, kind) async {
-                    if (_picking) return null;
-                    _picking = true;
-                    final text = model.text(path);
-                    try {
-                      final chosen = await paths.pick(context, path, kind);
-                      return mounted &&
-                              identical(model, widget.model) &&
-                              model.text(path) == text
-                          ? chosen
-                          : null;
-                    } finally {
-                      _picking = false;
-                    }
-                  }
-                : null,
-            fieldBuilder: paths.allNative ? null : paths.field,
-          ),
-        ],
+      child: IntakeFormView(
+        key: ObjectKey(model),
+        model: model,
+        enabled: !_saving,
+        choicesFor: widget.choicesFor,
+        copySecret: _copySecret,
+        problems: _problems,
+        notes: {
+          for (final path in _toType) path: words('form.typePath'),
+          for (final MapEntry(:key, :value) in _noPath.entries)
+            if (model.text(key) == value) key: words('form.pickRefused'),
+        },
+        focusController: _focus,
+        onSubmitted: widget._title == null ? null : (_) => unawaited(_save()),
+        onPickPath: pickers.system
+            ? (path, field, kind) async {
+                if (_picking) return null;
+                _picking = true;
+                final text = model.text(path);
+                try {
+                  final chosen = await pickers.pick(
+                    context,
+                    path,
+                    kind,
+                    name: fileName(_offered[path]) ?? fileName(text),
+                  );
+                  return mounted &&
+                          identical(model, widget.model) &&
+                          model.text(path) == text
+                      ? chosen
+                      : null;
+                } finally {
+                  _picking = false;
+                }
+              }
+            : null,
+        fieldBuilder: (context, slot, standard) =>
+            isPathField(slot, widget.choicesFor)
+            ? PathField(
+                slot: slot,
+                shown: _pathFields,
+                look: _queueLook,
+                button: pickers.system ? null : _button(slot, pickers),
+                child: standard,
+              )
+            : standard,
       ),
     );
     final save = FilledButton(
@@ -515,112 +671,4 @@ class _CanPop extends ChangeNotifier implements ValueListenable<bool> {
   bool get value => !_blocks();
 
   void changed() => notifyListeners();
-}
-
-/// What is said above the fields: read out as it comes, and gone to after a
-/// save.
-class _Messages extends StatelessWidget {
-  const _Messages(this.texts, this.node);
-
-  final List<String> texts;
-  final FocusNode node;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = LookTokens.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: look.gap),
-      child: Focus(
-        focusNode: node,
-        includeSemantics: false,
-        child: Builder(
-          builder: (context) {
-            final focused = Focus.of(context).hasFocus;
-            return Semantics(
-              container: true,
-              liveRegion: true,
-              focusable: true,
-              focused: focused,
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: focused ? look.focus : Colors.transparent,
-                    width: ShellReach.of(context).ring,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final text in texts)
-                        Text(text, style: TextStyle(color: look.danger)),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-bool _isShown(FormModel model, String path) {
-  if (path.isEmpty || model.field(path) == null) return false;
-  var owner = '';
-  var i = 0;
-  while (i < path.length) {
-    if (path[i] == '.') {
-      i++;
-      continue;
-    }
-    if (path[i] == '[') {
-      final end = _closingBracket(path, i);
-      if (end < 0) return false;
-      final segment = path.substring(i, end + 1);
-      final inner = path.substring(i + 1, end);
-      final ownerSchema = owner.isEmpty ? model.schema : model.field(owner);
-      if (ownerSchema != null && ownerSchema.hasMembers) {
-        final key =
-            inner.length >= 2 && inner.startsWith('"') && inner.endsWith('"')
-            ? inner
-                  .substring(1, inner.length - 1)
-                  .replaceAllMapped(RegExp(r'\\(.)'), (m) => m[1]!)
-            : inner;
-        if (!model.isVisible(owner, key)) return false;
-      }
-      owner = '$owner$segment';
-      i = end + 1;
-    } else {
-      var end = i;
-      while (end < path.length && path[end] != '.' && path[end] != '[') {
-        end++;
-      }
-      final key = path.substring(i, end);
-      if (!model.isVisible(owner, key)) return false;
-      owner = owner.isEmpty ? key : '$owner.$key';
-      i = end;
-    }
-  }
-  return true;
-}
-
-int _closingBracket(String path, int start) {
-  var quoted = false;
-  for (var i = start + 1; i < path.length; i++) {
-    final c = path[i];
-    if (c == r'\' && quoted) {
-      i++;
-      continue;
-    }
-    if (c == '"') {
-      quoted = !quoted;
-    } else if (c == ']' && !quoted) {
-      return i;
-    }
-  }
-  return -1;
 }
