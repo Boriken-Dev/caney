@@ -102,6 +102,7 @@ The system's Back, a remote's key and Escape do one thing each press: the open l
 `Steering.automatic` not yet turned once a key of `opens` put the focus in them; else the app's or the route's turn, as anywhere. With a pointer or touch the controls are not taken off first. A dialog or a menu over the frame closes before any of it, and so does a menu of Flutter's own in the
 controls or a list, where arrows steer or a list is open; else the system's Back passes such a menu by, as Flutter's does anywhere, and `layers.back()` closes it.
 
+- **A `BackHandler` or a `ListDetail` in the frame** (in `child`, a bar or a list) goes before all of this while it has somewhere to go back to.
 - **Android's Back key** (`goBack`, given to an app only where predictive back is off) is followed by the system's Back, and that is the one the frame takes. Where the frame has a use for it nothing
   above the frame is given the key, and where it has none the key goes on. `onKey` is not asked for it. A handler of the app's that takes this key takes its release too, or Android runs its own
   Back as well; `ShortcutTable`'s do.

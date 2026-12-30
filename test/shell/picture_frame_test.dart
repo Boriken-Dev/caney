@@ -2764,6 +2764,59 @@ void main() {
         expect(_layers.controlsShown, isTrue);
       });
     }
+    for (final watched in [true, false]) {
+      testWidgets('a BackHandler in the frame goes before its list and controls'
+          '${watched ? '' : ', in an app not started by WindowsHost'}', (
+        tester,
+      ) async {
+        if (watched) {
+          watchMenuBack();
+          addTearDown(unwatchMenuBack);
+        }
+        var stepped = 0;
+        final deep = ValueNotifier(true);
+        addTearDown(deep.dispose);
+        Widget step(Widget child) => ValueListenableBuilder(
+          valueListenable: deep,
+          builder: (_, taken, _) => BackHandler(
+            onBack: taken
+                ? () {
+                    stepped++;
+                    deep.value = false;
+                  }
+                : null,
+            child: child,
+          ),
+        );
+        for (final inList in [false, true]) {
+          stepped = 0;
+          deep.value = true;
+          await _show(
+            tester,
+            inList
+                ? _App(
+                    lists: _channels(
+                      builder: (context) => step(_rows(context)),
+                    ),
+                  )
+                : _App(child: step(const SizedBox())),
+            reach: _remote,
+            pushed: true,
+          );
+          if (inList) await _open(tester);
+          _layers.showControls();
+          await _wait(tester);
+          (int, bool, String?) now() =>
+              (stepped, _layers.controlsShown, _layers.openList);
+          final list = inList ? 'channels' : null;
+          await _back(tester);
+          expect(now(), (1, true, list), reason: 'in a list: $inList');
+          await _back(tester);
+          expect(now(), (1, inList, null), reason: 'in a list: $inList');
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
   });
 
   testWidgets('a panel that takes no keys has no focus, and takes a press', (

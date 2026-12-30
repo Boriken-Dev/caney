@@ -92,6 +92,18 @@ bool holdsBack(Route<Object?> route) =>
 bool stepTakesBack(Route<Object?> route) =>
     _takers.any((each) => each.route == route);
 
+/// Whether a step back within [context] takes on [route].
+bool stepTakesBackWithin(BuildContext context, Route<Object?>? route) =>
+    _takers.any((each) {
+      if (each.route != route) return false;
+      var within = false;
+      each.context.visitAncestorElements((element) {
+        within = element == context;
+        return !within;
+      });
+      return within;
+    });
+
 Route<Object?>? topRoute(NavigatorState? navigator) {
   Route<Object?>? top;
   navigator?.popUntil((route) {

@@ -11,7 +11,8 @@ import 'open_menus.dart';
 bool menuTakesBack(BuildContext context) {
   if (openMenus.isEmpty) return false;
   final route = ModalRoute.of(context);
-  return route != null && openMenus.any((menu) => menu.route == route);
+  return route != null &&
+      openMenus.any((menu) => menu.route == route && !menu.yields);
 }
 
 /// A [MenuAnchor] whose open menu the system's Back closes: of one opened from within another, the inner first. A menu
@@ -47,6 +48,9 @@ class _BackMenuAnchorState extends State<BackMenuAnchor> implements OpenMenu {
 
   @override
   ModalRoute<Object?>? get route => _route;
+
+  @override
+  bool get yields => false;
 
   @override
   void close() => _menu.close();

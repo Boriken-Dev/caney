@@ -819,7 +819,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       return KeyEventResult.ignored;
     }
     final menu = openMenus.reversed
-        .where((each) => inFront(each.route))
+        .where((each) => !each.yields && inFront(each.route))
         .firstOrNull;
     if (menu == null &&
         !_hasBack(navigatorKey.currentState) &&

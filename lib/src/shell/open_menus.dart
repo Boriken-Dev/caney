@@ -6,6 +6,9 @@ import 'package:flutter/widgets.dart';
 abstract interface class OpenMenu {
   /// The route it is on; null above the app's navigator.
   ModalRoute<Object?>? get route;
+
+  /// Whether it leaves a Back to something within it that takes one.
+  bool get yields;
   void close();
 }
 
@@ -38,7 +41,7 @@ final class _MenuBack with WidgetsBindingObserver {
   @override
   Future<bool> didPopRoute() async {
     for (final menu in openMenus.reversed) {
-      if (inFront(menu.route)) {
+      if (!menu.yields && inFront(menu.route)) {
         menu.close();
         return true;
       }

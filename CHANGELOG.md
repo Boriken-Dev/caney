@@ -62,7 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   dialogs, for a sign-out; a browser's `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
 - `BackHandler` (`package:caney/shell.dart`): where the app's own Back goes, for the system's Back, a remote, Escape where it stands for Back and `popRoute`, and the browser's where the history has no entry for
   the step (`hasEntry` says so where it cannot be seen, as of content that loads after its address). Unlike a `PopScope`, which is for what must not be left, it does not have the browser's Back refused. What is
-  nearer to the content goes first: a `PopScope` inside it before it, one around it (a route's own, a `ShellDialog`'s `dismissible`) once `onBack` is null.
+  nearer to the content goes first: a `PopScope` inside it before it, one around it (a route's own, a `ShellDialog`'s `dismissible`) once `onBack` is null. A `PictureFrame` leaves the Back to a step within it.
 - `PageStack` and `StackPage` (`package:caney/shell.dart`): pages one over the other with an address each, over `ScreenAddress`, with what the app holds of a page in memory alone.
 - `TestPageAddress` (`package:caney/testing.dart`): a browser's history over a stand-in, for an app's own test of its addresses.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its

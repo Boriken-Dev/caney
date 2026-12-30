@@ -12,6 +12,7 @@ import '../../windows.dart' show WindowFullscreen;
 import '../appearance/in_force.dart' show LookInForce, LookSideOf;
 import '../web/picture_catch.dart';
 import 'arrow_scroll.dart' show reveal;
+import 'back_handler.dart';
 import 'breakpoints.dart';
 import 'edges.dart' show asksFocus, fieldOf;
 import 'escape_leaves.dart';
@@ -687,6 +688,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   @override
   ModalRoute<Object?>? get route => _route;
 
+  // A step back in the frame is nearer to the content; a menu of Flutter's there is over it.
+  @override
+  bool get yields => _menu() == null && stepTakesBackWithin(context, _route);
+
   @override
   void close() => _back();
 
@@ -697,7 +702,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       (menu) => menu.route == _route,
       orElse: () => this,
     );
-    if (popped || last != this) return;
+    if (popped || last != this || yields) return;
     scheduleMicrotask(() => mounted ? _back() : null);
   }
 
@@ -754,7 +759,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
           kIsWeb &&
           key == LogicalKeyboardKey.escape &&
           (WindowFullscreen.of(context)?.value ?? false);
-      if (browsers || !_takes) return KeyEventResult.ignored;
+      if (browsers || !_takes || yields) return KeyEventResult.ignored;
       spendKey(event.physicalKey);
       _back();
       return KeyEventResult.handled;
