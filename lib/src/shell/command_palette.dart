@@ -8,6 +8,7 @@ import 'reach.dart';
 import 'reveal.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
+import 'table_filters.dart' show foldForSearch;
 import 'tool_button.dart' show compactnessOf;
 
 /// Something the palette can do.
@@ -190,7 +191,7 @@ class _CommandPaletteState extends State<CommandPalette> {
   }
 
   static List<CommandItem> _filter(List<CommandItem> items, String query) {
-    final text = query.trim().toLowerCase();
+    final text = foldForSearch(query).trim();
     // A copy: the app may change its list before it tells.
     if (text.isEmpty) return List.of(items);
     final words = text.split(RegExp(r'\s+'));
@@ -198,11 +199,11 @@ class _CommandPaletteState extends State<CommandPalette> {
         <(int, int, CommandItem)>[
           for (final (index, item) in items.indexed)
             if (words.every(
-              '${item.label} ${item.detail ?? ''} ${item.keywords.join(' ')}'
-                  .toLowerCase()
-                  .contains,
+              foldForSearch(
+                '${item.label} ${item.detail ?? ''} ${item.keywords.join(' ')}',
+              ).contains,
             ))
-              (_rank(item.label.toLowerCase(), text), index, item),
+              (_rank(foldForSearch(item.label), text), index, item),
         ]..sort(
           (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2),
         );

@@ -130,6 +130,21 @@ void main() {
       },
     );
 
+    testWidgets('finds letters with marks by the plain ones', (tester) async {
+      final items = [
+        CommandItem(label: 'Envíos de camión', run: () {}),
+        CommandItem(label: 'Camion', run: () {}),
+      ];
+      await tester.pumpWidget(
+        _host(CommandPalette(items: items, onClose: () {})),
+      );
+      await _type(tester, 'envios');
+      expect(_shown(tester), ['Envíos de camión']);
+      // The label that is the query comes first, mark or none.
+      await _type(tester, 'camión');
+      expect(_shown(tester), ['Camion', 'Envíos de camión']);
+    });
+
     testWidgets(
       'a label that is the query, then one that begins with it, come first',
       (tester) async {

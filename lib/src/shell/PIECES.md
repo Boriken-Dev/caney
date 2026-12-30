@@ -319,7 +319,7 @@ Future<void> showCommandPalette(BuildContext context, {List<CommandItem>? items,
 ```
 
 - For a pointer a command is one line, its `detail` beside its label; for a finger the detail is under it.
-- The palette's field takes the focus. Every word typed must be in a label, detail or keyword (any case); a label equal to the text comes first, then labels that begin with it, the rest in the
+- The palette's field takes the focus. Every word typed must be in a label, detail or keyword (any case, accents or none); a label equal to the text comes first, then labels that begin with it, the rest in the
   given order. Up and Down choose (wrapping), the chosen row is brought into view and is `selected` to a screen reader; Enter (or the keyboard's done) runs it; Escape calls `onClose`. While an input method composes a word these keys are its own. A
   choice calls `onClose` first, then `run`. A `source` is asked for the empty query when the palette opens and for each query after; it may answer at once or later, and the palette shows
   "searching" (no rows, Enter does nothing) until it answers; an answer to a query that is no longer the latest is dropped, and one that fails shows `ShellWords.paletteFailed`. A line under the

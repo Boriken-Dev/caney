@@ -1,5 +1,44 @@
 import 'dart:convert';
 
+/// [text] in lower case and without the marks of its Latin letters, so that "camion" finds "Camión" and "pina" finds
+/// "piña". What the searches of caney compare.
+String foldForSearch(String text) {
+  final folded = StringBuffer();
+  for (final rune in text.toLowerCase().runes) {
+    // A mark written after its letter.
+    if (rune >= 0x300 && rune <= 0x36f) continue;
+    folded.writeCharCode(_plain[rune] ?? rune);
+  }
+  return folded.toString();
+}
+
+const _marked = {
+  'a': 'àáâãäåāăąǎ',
+  'c': 'çćĉċč',
+  'd': 'ďđ',
+  'e': 'èéêëēĕėęě',
+  'g': 'ĝğġģǧ',
+  'h': 'ĥħ',
+  'i': 'ìíîïĩīĭįıǐ',
+  'j': 'ĵ',
+  'k': 'ķ',
+  'l': 'ĺļľŀł',
+  'n': 'ñńņňǹ',
+  'o': 'òóôõöøōŏőơǒ',
+  'r': 'ŕŗř',
+  's': 'śŝşšș',
+  't': 'ţťŧț',
+  'u': 'ùúûüũūŭůűųưǔ',
+  'w': 'ŵẁẃẅ',
+  'y': 'ýÿŷỳ',
+  'z': 'źżž',
+};
+
+final _plain = {
+  for (final MapEntry(key: plain, value: marked) in _marked.entries)
+    for (final rune in marked.runes) rune: plain.codeUnitAt(0),
+};
+
 /// One value offered by a facet, with its count in the current result.
 final class TableFacetValue {
   const TableFacetValue(this.id, {String? label, this.count = 0})
@@ -79,14 +118,15 @@ final class TableFilters {
     }
   }
 
-  /// Finds the rows and counts each value with its own facet's choice left out.
+  /// Finds the rows and counts each value with its own facet's choice left out. A row matches where its text has every
+  /// word of [query], both as [foldForSearch] gives them.
   TableFilterResult<T> apply<T>(
     Iterable<T> rows, {
     String Function(T row)? searchText,
     List<TableFacet> facets = const [],
     Iterable<String> Function(T row, String facet)? valuesOf,
   }) {
-    final words = query.trim().toLowerCase().split(RegExp(r'\s+'));
+    final words = foldForSearch(query).trim().split(RegExp(r'\s+'));
     final search = words.first.isNotEmpty;
     final counts = {
       for (final facet in facets)
@@ -100,7 +140,7 @@ final class TableFilters {
       final matchesText =
           !search ||
           (searchText != null &&
-              words.every(searchText(row).toLowerCase().contains));
+              words.every(foldForSearch(searchText(row)).contains));
       final values = {
         for (final id in counts.keys)
           id: valuesOf?.call(row, id).toSet() ?? <String>{},

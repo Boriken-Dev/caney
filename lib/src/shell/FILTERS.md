@@ -20,6 +20,7 @@ TableFilterResult<T> apply<T>(Iterable<T> rows, {String Function(T row)? searchT
 
 const TableFacet(String id, {required String label, List<TableFacetValue> values = const [], bool multiple = false})
 const TableFacetValue(String id, {String? label, int count = 0})
+String foldForSearch(String text);
 // TableFilterResult<T> members
 List<T> get rows;
 int get total;
@@ -48,7 +49,7 @@ final bar = TableFilterBar(
 ```
 
 Keep `filters` in the app's state. `changeFilters` stores the new value and redraws.
-For local search, every whitespace-separated word must occur in `searchText`, ignoring case. A row can have zero or more values per facet.
+For local search, every whitespace-separated word must occur in `searchText`, ignoring case and the marks of letters. A row can have zero or more values per facet.
 Any chosen value within a facet matches. All chosen facets and the text must match. A missing facet or value cannot match.
 `total` counts the input rows. The result keeps their order. Sort the input or the result as needed.
 Each facet value counts rows matching the text and the choices in the other facets. A row counts once per value.
@@ -68,6 +69,12 @@ final bar = TableFilterBar(
 The app keeps each new choice and asks its host. It supplies the `TableFacet` list with the host's labels and counts, the number of rows shown and
 the total before these filters. The app handles loading and applies the latest answer. Supply stable, unique facet IDs and unique value IDs within each facet.
 The bar does not apply filters to the host's rows. It sends each search edit and each facet choice as a new `TableFilters`.
+
+### Accents
+
+`foldForSearch` is `text` in lower case without the marks of its Latin letters: "camion" finds "Camión" and the other way round, and "pina" finds "piña". `apply`,
+a facet's search and the command palette compare what it gives. It knows the marked letters of the European languages and takes away combining marks. Letters that are not a
+plain one with a mark (`ß`, `æ`, `þ`) stay, and so do those of other alphabets. A host that filters says for itself what matches.
 
 ## The bar and the empty table
 
