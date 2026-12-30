@@ -117,7 +117,7 @@ enum PictureMove { continuous, restarts }
 - **Cost.** From the first window that shows a copy until `dispose`, Chromium copies every frame into the captured stream. In headless Chrome 159 and Edge 159, for a film drawn
   at 60 frames a second, the copy in the window presented 49.5 to 53.5 frames a second and the element in the page 40.5 to 48 (counted with
   `requestVideoFrameCallback` over 2 s); headless presents frames at its own pace, so this says nothing of a screen's.
-- What was measured, and where: `tool/browser_test/MEASURED.md`, "Playback".
+- What was measured, and where: `tool/browser_test/MEASURED_PLAYBACK.md`, "Playback".
 
 ## NowPlaying
 
@@ -175,7 +175,7 @@ final class PlayingKeys {
   with the page. Of several hosts, the element that moved out last of those still out has the session. With nothing shown a move touches no
   session, so a page's own use of `navigator.mediaSession` is left alone.
 - **Not tried:** a media key on a keyboard or a headset, and what a system shows (headless browsers have neither); Safari; Android and iOS
-  browsers. `tool/browser_test/MEASURED.md`, "Now playing".
+  browsers. `tool/browser_test/MEASURED_PLAYBACK.md`, "Now playing".
 - **In a test** `TestNowPlaying` (`package:caney/testing.dart`) stands in from when it is made until `dispose`, one at a time: what was
   told to the system, and its keys for the test to press. A press of a key the app does not offer is a `StateError`.
 
@@ -229,7 +229,7 @@ final class KeepAwake {
 - **On Android** it counts while the window shows, so `active` is false while the app is in the background and true again as it comes
   back; it needs no permission. A `FLAG_KEEP_SCREEN_ON` of the app or of another plug-in is apart from it: neither ends the other. `why` is not used.
 - **Not tried:** that a screen stays on, but on Android (elsewhere the calls and the system's own answers were checked, not a screen timing out); Linux; Safari;
-  a battery saver. `tool/browser_test/MEASURED.md`, "Keeping the screen on".
+  a battery saver. `tool/browser_test/MEASURED_PLAYBACK.md`, "Keeping the screen on".
 - **In a test** `TestKeepAwake` (`package:caney/testing.dart`) stands in from when it is made until `dispose`, one at a time.
 
 ```dart
