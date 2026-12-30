@@ -22,6 +22,13 @@ const plotEntries = [
     size: Size(760, 280),
   ),
   GalleryEntry(
+    'bars',
+    'Bars',
+    widgets: {'BarPlot'},
+    builder: bars,
+    size: Size(640, 280),
+  ),
+  GalleryEntry(
     'plot_words',
     'Words of a plot',
     widgets: {'PlotWordsScope'},
@@ -85,6 +92,20 @@ final _degrees = Float32List.fromList([
   for (var minute = 0; minute < 1440; minute++)
     12 + 6 * sin((minute - 500) / 229) + sin(minute / 17) * 0.6,
 ]);
+//<
+
+//> bars
+// NaN is a month with no count, which is not a month of none.
+Widget bars(BuildContext context) => BarPlot(
+  label: 'Shelves made',
+  labels: const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  series: const [
+    BarSeries(name: 'Oak', values: [12, 18, 9, 0, 14, 21]),
+    BarSeries(name: 'Pine', values: [7, 4, double.nan, 11, 16, 8]),
+  ],
+  valueAxis: PlotAxis(format: (count) => '${count.round()}'),
+  stacked: true,
+);
 //<
 
 //> plot_words

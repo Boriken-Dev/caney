@@ -158,6 +158,14 @@ List<String> _shell(ShellWords words) => [
 ];
 
 List<String> _plot(PlotWords words) => [
+  words.barsNone,
+  words.barsSummary(1, 'a', 'b'),
+  words.barsSummary(3, 'a', 'b'),
+  words.barsMissing(1),
+  words.barsMissing(2),
+  words.barsSeries('a', 'b'),
+  words.barsTotal('a'),
+  words.barsHint,
   words.cell('r', 'c', 'v'),
   words.point('a', 'v'),
   words.between('1', '2'),

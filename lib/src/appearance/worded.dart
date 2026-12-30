@@ -600,6 +600,23 @@ final class _Plots extends PlotWords {
   String get rangeEnd => _word('rangeEnd');
   @override
   String get seriesHint => _word('seriesHint');
+  @override
+  String get barsNone => _word('barsNone');
+  @override
+  String barsSummary(int count, String least, String greatest) => words.count(
+    'plot.barsSummary',
+    count,
+    {'least': least, 'greatest': greatest},
+  );
+  @override
+  String barsMissing(int count) => words.count('plot.barsMissing', count);
+  @override
+  String barsSeries(String name, String value) =>
+      _word('barsSeries', {'name': name, 'value': value});
+  @override
+  String barsTotal(String value) => _word('barsTotal', {'value': value});
+  @override
+  String get barsHint => _word('barsHint');
 
   @override
   bool operator ==(Object other) => other is _Plots && other.words == words;

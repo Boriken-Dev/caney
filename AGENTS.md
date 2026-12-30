@@ -48,7 +48,7 @@ for a program without Flutter.
 | `quick_window.dart` | `QuickWindow`: a small window over the others for a moment, with the keyboard | `lib/src/quick_window/AGENTS.md` |
 | `login_start.dart` | `LoginStart`: the app started as the person signs in | `lib/src/login_start/AGENTS.md` |
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
-| `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
+| `plots.dart` | `IntensityGrid`, `SeriesPlot`, `BarPlot` | `lib/src/plots/AGENTS.md` |
 | `pictures.dart` | `AppPicture`, `PictureLimits`: a picture from an address, bytes or a provider, refused when too large to decode and decoded no larger than drawn | `lib/src/pictures/AGENTS.md` |
 | `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `pickFolder`, `pickNewFile`, `pickersGivePaths`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |
 | `window_files.dart` | `pickFiles`, `pickFolder`, `pickNewFile`, `saveFile` on Windows: one dialog a window, what cancels it, a dialog that answers nothing | `lib/src/files/DIALOGS.md` |

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `BarPlot` and `BarSeries` in `plots.dart`: bars for labelled values, one series or several beside each other or stacked, from 0
+  up and down, a missing value apart from a zero, the value told at the pointer, a touch and the arrows, and one sentence for a
+  screen reader. An app that `implements` `PlotWords` has to add its `bars` members.
 - `package:caney/diff.dart`, not in `caney.dart`: `DiffView` draws a `TextDiff` in one column, with line numbers, a `+` or `-`
   that a screen reader hears as added or removed, the changed words, code colours, folded runs, next and previous change, and a
   selection that copies the lines alone. `DiffView.inline` is for a chat. An app that `implements` `ShellWords` has to add its

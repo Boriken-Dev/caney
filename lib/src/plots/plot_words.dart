@@ -45,6 +45,26 @@ class PlotWords {
   /// How the position and the handles are used, said after their name.
   String get seriesHint =>
       'Arrow keys move it, plus and minus zoom, zero shows all';
+
+  /// What a screen reader is told of bars with no value among them.
+  String get barsNone => 'no values';
+
+  /// The sentence about a bar plot: how many values it has, and the least and the greatest with their places.
+  String barsSummary(int count, String least, String greatest) => count == 1
+      ? '1 value, $greatest'
+      : '$count values, least $least, greatest $greatest';
+
+  /// Added to that sentence where some are missing.
+  String barsMissing(int count) => '$count missing';
+
+  /// One series' value in the readout of several.
+  String barsSeries(String name, String value) => '$name $value';
+
+  /// The whole of a stack.
+  String barsTotal(String value) => 'total $value';
+
+  /// How the position on a bar plot is used, said after its name.
+  String get barsHint => 'Arrow keys go from bar to bar';
 }
 
 /// Puts [words] in scope for the plots below it.

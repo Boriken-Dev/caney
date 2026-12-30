@@ -2,7 +2,7 @@
 
 ## Plots
 
-`package:caney/plots.dart` (also in `caney.dart`): a dense grid of cells drawn through a colour ramp, and one series with a range to brush. Numbers in, callbacks out; colours come
+`package:caney/plots.dart` (also in `caney.dart`): a dense grid of cells drawn through a colour ramp, one series with a range to brush, and [bars](#bars). Numbers in, callbacks out; colours come
 from `LookTokens`, words from `PlotWords`, and every value and label is written by the app's `format`.
 
 ```dart
@@ -53,4 +53,38 @@ class PlotWordsScope extends InheritedWidget { const PlotWordsScope({required Pl
   a phone with actions for the next and the previous column and row), and the position and the handles as sliders with a value to adjust.
 - **Right to left** text turns the readout's line and nothing of the plot: time and frequency go from left to right in every language. `direction: TextDirection.rtl` turns the columns or the axis, as for a calendar.
 - With no bounded size a plot is 640 by 240; in a small one the readout, the labels under it and those beside it are left out in turn.
+## Bars
+
+```dart
+class BarSeries { const BarSeries({String name = '', required List<double> values, Color? color}); }
+class BarPlot extends StatefulWidget {
+  const BarPlot({required String label, required List<String> labels, required List<BarSeries> series,
+      required PlotAxis valueAxis, bool stacked = false, TextDirection direction = TextDirection.ltr});
+}
+```
+
+```dart
+BarPlot(
+  label: 'Orders',
+  labels: const ['Jan', 'Feb', 'Mar'],
+  series: const [BarSeries(values: [3, double.nan, 7])],
+  valueAxis: PlotAxis(format: (value) => '${value.round()}'),
+)
+```
+
+- Each series has a value for each label. NaN is missing: no bar, and the readout says `no value`. A zero is a line at the base.
+  Lists are data as in the other plots: one changed in place is not looked at again.
+- **The scale always has 0 in it.** Its ends are the data's, rounded outward; `valueAxis.first` and `last` widen or narrow them,
+  never past 0. Values below 0 hang below the base. `valueAxis.ticks` places the labels.
+- **Several series** stand beside each other, or with `stacked` on each other, those below 0 downwards. A legend above names them
+  in the order they stand; it is left out in a small plot, and names that have no room are not shown. The readout names them all.
+  Colours are the accent and hues apart from it, or each series' `color`. With one series `name` may be empty.
+- **Labels** under the bars are picked evenly so that none touches another, and one longer than its room is cut with `…`.
+- **Many bars**: under 1.5 pixels a bar, each pixel shows the longest of those that share it, up and down, so no peak is lost.
+  There is no zoom.
+- **The value** is told in the line under the plot: at the pointer, at a touch or a sideways drag, and at the keyboard's place,
+  with `total` for a stack. Keys: left and right (10 with Shift), `Home`, `End`; with `Steering.arrows` after OK.
+- **A screen reader** hears `label. 3 values, least Jan: 3, greatest Mar: 7, 1 missing` and a slider, `Position`, whose value
+  it adjusts bar by bar.
+
 - Tests: `flutter test test/plots`; goldens `test/goldens/plots_*.png` by `test/plots/plots_golden_test.dart`. All but the ramp's and the goldens passed once in headless Chrome 159, from copies right under `test/`.
