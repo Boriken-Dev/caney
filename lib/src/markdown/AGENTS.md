@@ -64,13 +64,14 @@ link. The address is the app's own: it goes to `onLink` as it is.
 
 - **Nothing is fetched.** A picture is its words unless `picture` draws it, and what that loads is the app's to judge.
 - **Nothing opens without a person's press.** `onLink` is called in the click or key itself, with nothing awaited, so it may open a window or a link.
-- `onLink` gets `http` and `https` with a host, `mailto`, what `followsAlso` takes, and the addresses of `words`. An address with a space, a backslash, a control or a hidden
+- `onLink` gets `http` and `https` with a host, `mailto` with no `//`, what `followsAlso` takes, and the addresses of `words`. An address with a space, a backslash, a control or a hidden
   character in it is not among them.
 - **Never to `onLink`**, whatever `followsAlso` answers: `javascript:`, `vbscript:`, `data:`, `file:`; an address with a user name, or that is no address; `http` and
-  `https` with no `//host`; a backslash, a control or a hidden character, percent-coded or not (a mail's text may code its line ends).
+  `https` with no `//host`; a backslash, a control or a hidden character, percent-coded or not (the value of a mail's `body` may code line ends and tabs).
 - **`followsAlso` is still asked about** every other address: a relative path (`..` in it too), `//host/path`, and any other scheme (`tel:`, one of an app's own). Its
   answer is the app's whole check of those.
-- A press goes to the link that was under it. Where the text changes so that the link is no longer there, the press is dropped, and the focus goes to no link.
+- A press goes to the link that was under it, and a screen reader's action to the link its node stood for. Where the text changes so that the link is no longer there,
+  it is dropped, and the focus goes to no link.
 - Every other press, and every press with no `onLink`, is `openAddressText(context, address, mail: true)`: what it shows, copies and opens is in
   `lib/src/shell/ACTIONS.md`. The address in it is as it is sent, percent-encoded.
 - The address is shown by a link while the pointer or the focus is on it, cut after 12 lines; the dialog has all of it. A link with no words shows its address.
@@ -88,7 +89,8 @@ link. The address is the app's own: it goes to `onLink` as it is.
     the app's words only.
   - Link references put 100,000 characters of addresses and titles into one text, in its order; one that does not fit is left as written.
   - `codeColours` leaves code over `maxChars` plain. A text the parser cannot read is shown as it is.
-- **A long list, quote or table** (more than 75 items, paragraphs or lines) is built in stretches of about 50: with `scrolls`, and as `SliverMarkdown`, only those in view.
+- **A long list, quote or table** (more than 75 items, paragraphs or lines) is built in stretches, the first of 75 and then of 50: with `scrolls`, and as `SliverMarkdown`,
+  only those in view. A table within a list or a quote counts as one for each 20 of its cells. What is in a stretch stays in it as the text grows.
   **Without `scrolls` all of it is built**, so give a long text from a stranger `scrolls` or the sliver.
 
 ## What is drawn
@@ -102,7 +104,7 @@ footnotes (numbered in the order of their use and drawn at the end; a number is 
 
 ## Keys, screen readers, selection
 
-- Every link is a stop for Tab and for a remote's arrows, with caney's ring on each of its lines; Enter and OK press it. A long list in stretches is told as several lists. A long text with no link scrolls by the arrows where
+- Every link is a stop for Tab and for a remote's arrows, with caney's ring on each of its lines; Enter and OK press it. With `scrolls`, Tab reaches the links that are built. A long list in stretches is told as several lists. A long text with no link scrolls by the arrows where
   its scroll view does (`lib/src/shell/ARROWS.md`).
 - A screen reader hears headings with their level, links, lists and their items, checked or not, and tables as rows and cells. With an `onLink` a link also has
   the long press as its action, hinted `markdownShowAddress`: the address before it is followed.
@@ -117,7 +119,8 @@ While a text grows:
 
 - A link reference is used once its line has ended, as its address may still be growing; or after half a second with no more text.
 - Not every change is read where a read takes long (more than 4,096 characters: the last block, or an eighth of the text where that is more). The next one then waits 1 ms for
-  each 100 characters, so about 2 s for a single list or paragraph of 200,000. The last text is always read.
+  each 100 characters, so about 2 s for a single list or paragraph of 200,000. Where reading and drawing what was added took more than 50 ms, it waits three times as
+  long as that instead if that is longer, and no more than 5 s for this. The last text is always read.
 
 ## Looks and words
 
