@@ -63,6 +63,15 @@ AccessSignIn signInTo(
           ..headers['content-type'] = 'application/json'
           ..body = jsonEncode(request.body);
     final reply = await http.Response.fromStream(await requests.send(post));
+    final ok = reply.statusCode ~/ 100 == 2;
+    // The end of a sign-in has gone through only with a 2xx, or a 401: there was nothing to end. Anything else throws,
+    // and the backend tells the host again.
+    if (request.call == SignInCall.startAgain) {
+      if (reply.statusCode == 401) return null;
+      if (!ok) throw http.ClientException('status ${reply.statusCode}');
+    }
+    // A reply with nothing in it says what `null` says.
+    if (ok && reply.bodyBytes.isEmpty) return null;
     // A refusal is a reply too, whatever its status: the body says which it is.
     // What throws here reads as a server not reached, a reply of another shape as one that cannot be read.
     final answer = jsonDecode(utf8.decode(reply.bodyBytes));
@@ -75,5 +84,5 @@ AccessSignIn signInTo(
 );
 ```
 
-A host with another route for `start_again` (a DELETE of the session, say): send that in its place inside `send`, take a 401 as
-done (there was nothing to clear) and throw for any other failure. What `send` answers to it is not read.
+A host with another route for `start_again` (a DELETE of the session, say): send that in its place inside `send`, and keep its
+rule: `null` for a 2xx or a 401, a throw for anything else. Only a `refused` reply to it is read, as not gone through.
