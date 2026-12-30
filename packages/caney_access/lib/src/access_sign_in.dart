@@ -75,7 +75,7 @@ final class AccessAppDone {
 /// [SignInDenied], or a [SignInHeld] where the host says how long to wait. A request with no reply is `unreachable`, a reply
 /// that cannot be read `unreadable`: in both the waiting sign-in's token is kept and the same step can be tried again. One that
 /// took too long is ended at the host too, and the next step begins again from the first. A [SignInDenied] or [SignInHeld]
-/// that `send` throws or answers is the answer as it is.
+/// that `send` throws or answers is the answer as it is, with `ended: true` where it ends a sign-in that waits.
 ///
 /// A `done` is the end of the sign-in: while [onDone] runs nothing is offered or tried.
 ///
@@ -131,6 +131,9 @@ class AccessSignIn extends SignInBackend {
   /// The waiting sign-in's token, as last sent or read: the client drops its own before it sends `start_again`, and at a
   /// sign-in of the app's own.
   String? _token;
+
+  /// A sign-in waits at the host for its next step.
+  bool _waiting = false;
 
   /// A step had no reply, or one that cannot be read: the browser may hold its session all the same.
   bool _unsure = false;
@@ -259,6 +262,7 @@ class AccessSignIn extends SignInBackend {
   void _owe() {
     _unsure = false;
     _held = false;
+    _waiting = false;
     _owed = true;
     // What stops it is told where it is sent, and the end stays owed.
     _pay().ignore();
@@ -366,7 +370,12 @@ class AccessSignIn extends SignInBackend {
           _token = null;
         }
       }
-      if (sent.call == SignInCall.startAgain) _token = null;
+      if (data case {'kind': 'more'}) _waiting = data['next'] == true;
+      if (data case {'kind': 'done'}) _waiting = false;
+      if (sent.call == SignInCall.startAgain) {
+        _token = null;
+        _waiting = false;
+      }
       // A host's session takes the place of any the browser held.
       if (data case {'kind': 'done'} when request.signs) {
         _owed = _unsure = false;
@@ -416,9 +425,12 @@ class AccessSignIn extends SignInBackend {
     } on Object catch (error) {
       // Not the host's reply, so the client keeps its token and the host may have acted all the same.
       if (turn != _turn) return _gone;
+      final waited = _waiting;
       if (asking && (error is SignInDenied || error is SignInHeld)) {
         // The app refused what may have signed somebody in: told now, as a reload would forget that it is owed.
         _owe();
+        // That ends a sign-in that waits, so its steps are over: the flow is to begin again and say why.
+        if (waited) return _ending(error);
       } else {
         _unsure = _paying == null;
       }
@@ -447,6 +459,16 @@ class AccessSignIn extends SignInBackend {
         return _refusal(reply);
     }
   }
+
+  /// [refusal], a [SignInDenied] or a [SignInHeld], saying that the waiting sign-in is gone.
+  SignInAnswer _ending(Object refusal) => switch (refusal) {
+    SignInHeld(:final seconds, :final reason) => SignInHeld(
+      seconds,
+      reason: reason,
+      ended: true,
+    ),
+    _ => SignInDenied((refusal as SignInDenied).reason, ended: true),
+  };
 
   /// The answer for what a call threw.
   SignInAnswer _noAnswer(String call, Object error) {

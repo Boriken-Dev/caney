@@ -126,6 +126,23 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
   });
 
+  testWidgets('a step the app refuses ends the wait, and says why', (
+    tester,
+  ) async {
+    final run = await _atCode(tester);
+    run.host.on[SignInCall.code] = () =>
+        throw const SignInDenied('unavailable');
+    run.host.on[SignInCall.startAgain] = () => null;
+    await _code(tester);
+    expect(run.host.calls.skip(2), [
+      SignInCall.code,
+      SignInCall.startAgain,
+      SignInCall.offer,
+    ]);
+    expect(_secret(SignInMethodKind.password), findsOneWidget);
+    expect(find.textContaining('not available right now'), findsOneWidget);
+  });
+
   testWidgets(
     'a sign-in the host ended starts again with its reason and its count',
     (tester) async {

@@ -232,6 +232,7 @@ class _Walk {
           if (held?['id'] == sent.session && !refusedLate) {
             flag('start_again ended the session the app holds');
           }
+          refusedLate = false;
         }
         sent.cookies = () => jarPending = jarSession = null;
     }

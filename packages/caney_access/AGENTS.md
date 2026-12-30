@@ -57,8 +57,10 @@ cookie is still one. Keep it in a `State`, not made in `build`: a new backend be
   throws, an `Error` too. **After `timeLimit` it does not**: the host is told `start_again`, and the next step begins again from the first.
 - **A refusal of the app's own** ("this host is older than the app"): throw a `SignInDenied` or `SignInHeld` from `send`, or
   answer one. It is the call's answer, and `offer()` and `startAgain()` throw it. The host may have acted all the same, so after
-  a step it is told `start_again` at once, which ends the sign-in that waits there too. To refuse without having asked the host,
-  and end nothing, answer the reply itself: `{'kind': 'refused', 'reason': 'failed'}`.
+  a step it is told `start_again` at once, which ends the sign-in that waits there too: where one waited, the step's answer has
+  `ended: true`, and the flow begins again and says the reason. A refusal of the host's is passed on as its reply, never turned
+  into a `SignInDenied`. To refuse without having asked the host, and end nothing, answer the reply itself:
+  `{'kind': 'refused', 'reason': 'failed'}`.
 - **Refuse nothing once `givenUp` has completed**: the host is then told `start_again`, which ends the session of whoever has
   signed in since.
 - **A sign-in the app made itself** (a key typed in the password field, which the app checks): answer `AccessAppDone(data)`, not a
@@ -115,6 +117,7 @@ takes the backend (`abandon()`, `startAgain()`); a request is also given up afte
   host's that a newer call gets meanwhile takes the debt away.
 - **Until it gets through nothing else is asked, and no `done` is believed.** A `refused` reply to it has not got through. `send`
   must throw for any other answer that ended nothing (a 403 with a body of its own): whatever else it answers is taken as done.
+  A host with nothing to end answers it as one carried out, never `refused` with `ended`.
   Each call first sends it again: the first screen says the
   server cannot be reached, with Try again, and a step says the same and stays. No call waits for ever: each request has `timeLimit`.
   With a `send` that ignores `givenUp`, the next question waits until the old request has ended or its limit has passed.
