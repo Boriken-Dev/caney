@@ -32,7 +32,7 @@ class PictureFailure {
 
 - The picture's size is its box, never the picture's own: `width` and `height`, else all the constraints give. A side with neither takes the
   other's (a square), and with neither side 48. So nothing moves when it loads. For a picture's own shape, give it an `AspectRatio`.
-- It answers intrinsic sizes (`width`, `height`, else 0), so it can stand in a dialog.
+- It answers intrinsic sizes by the same rule, so it can stand in a dialog.
 
 ## Decoding
 

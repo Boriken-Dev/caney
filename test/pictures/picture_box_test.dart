@@ -178,6 +178,30 @@ void main() {
     expect(_drawn(tester), isNotNull);
   });
 
+  testWidgets('its intrinsic size is the size it takes', (tester) async {
+    await tester.pumpWidget(
+      _corner(
+        IntrinsicWidth(
+          child: IntrinsicHeight(child: AppPicture.bytes(wide, height: 40)),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.getSize(find.byType(AppPicture)), const Size(40, 40));
+    await tester.pumpWidget(
+      _corner(
+        IntrinsicHeight(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [AppPicture.bytes(wide, width: 40)],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.getSize(find.byType(AppPicture)), const Size(40, 40));
+  });
+
   testWidgets('fill decodes enough for both sides', (tester) async {
     _screen(tester);
     await tester.pumpWidget(

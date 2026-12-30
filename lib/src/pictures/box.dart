@@ -73,15 +73,23 @@ class _RenderPictureBox extends RenderProxyBox {
     TextBaseline baseline,
   ) => null;
 
-  @override
-  double computeMinIntrinsicWidth(double height) => _width ?? 0;
+  // A side by the rule of the layout, [other] being the other side as it is bounded.
+  static double _side(double? own, double? asked, double other) =>
+      own ?? asked ?? (other.isFinite ? other : _none);
 
   @override
-  double computeMaxIntrinsicWidth(double height) => _width ?? 0;
+  double computeMinIntrinsicWidth(double height) =>
+      _side(_width, _height, height);
 
   @override
-  double computeMinIntrinsicHeight(double width) => _height ?? 0;
+  double computeMaxIntrinsicWidth(double height) =>
+      _side(_width, _height, height);
 
   @override
-  double computeMaxIntrinsicHeight(double width) => _height ?? 0;
+  double computeMinIntrinsicHeight(double width) =>
+      _side(_height, _width, width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _side(_height, _width, width);
 }
