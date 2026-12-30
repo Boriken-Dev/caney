@@ -13,7 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `packages/caney_access`, a package of its own: `AccessSignIn`, the `SignInBackend` of a host built on coqui-access.
 - `SignInFlow` names with `debugPrint`, in a debug build, a refusal's reason that it shows as `SignInStrings.unknownReason`.
 - `SignInBackend.abandon`: `SignInFlow` calls it when it stops waiting for a call that is out (the step's time is up, another backend, the flow is gone),
-  so that a backend does not keep a session for an answer nobody waits for. The first offer is asked just after the flow's first frame.
+  so that a backend does not keep a session for an answer nobody waits for. The first offer is asked once the build that made the flow is done.
+  **An app that `implements` `SignInBackend` has to add `abandon()`** (one that `extends` it changes nothing).
+- `SignInBackendPerFlow`: a backend that keeps something for each flow gives each `SignInFlow` one of its own, so one flow's `abandon()` leaves another's calls.
+- The reason `unreadable`, "The server's answer could not be read.", in English and Spanish.
+- `PasskeyRequest.originOf`: the `origin` of a server's address, an international host in its ASCII form. A stated `origin` in other letters is signed
+  in that form too, where it was refused, and an error about an origin no longer holds it.
+- `PasskeyRequest.fromJson` leaves out the extensions `appidExclude`, `credProps` and `uvm` instead of refusing the options, and names every member it refuses.
 - `SignInDenied.ended` and `SignInHeld.ended` (a named argument, and true for the reason `ended`): the waiting sign-in is gone, so `SignInFlow` starts
   again whatever the reason, says it, and for a hold counts it on the screen that follows. `SignInScreen.initialWait` is a wait a screen begins with.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its

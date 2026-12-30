@@ -102,14 +102,23 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   (`PublicKeyCredentialRequestOptionsJSON`, with or without the outer `publicKey`) and `PasskeyAssertion.toJson()`
   (`AuthenticationResponseJSON`, `clientExtensionResults` empty, `userHandle` left out when null). `fromJson` makes `challenge` and each
   credential id unpadded base64url and throws a `FormatException` for one that is empty or not base64url (a `+`, a `/`, a `%`); it also throws
-  naming a member that is invalid or that the class does not carry (a non-empty `extensions`, a member the
-  specification does not list); only `hints` and a credential's `transports`, hints to the specification, are ignored. The message names members, never values. `fromJson(json, origin: ...)` takes the origin beside it.
-  **`PasskeyRequest.origin` is the address of the server as the app knows it** (`https://portal.example`), never read from an answer: `http` or `https`, a host in ASCII (an international name in its `xn--` form)
+  naming every member that is invalid or that the class does not carry (a member the specification does not list, an extension);
+  `hints` and a credential's `transports`, hints to the specification, are ignored. The message names members, never values. `fromJson(json, origin: ...)` takes the origin beside it.
+  **Extensions**: `appidExclude`, `credProps` and `uvm` are left out rather than refused: the first two are for making a passkey and
+  say nothing at a sign-in, and `uvm` only asks to be told how the person was verified; WebAuthn (Level 2, §9) makes every extension
+  optional for the browser and the authenticator, so a server cannot count on an answer. `appid` (§10.1) is refused: without it a
+  credential registered through the older U2F API does not work. Any other is refused, since it may change what is signed or what
+  the server is given.
+  `PasskeyRequest.originOf(Uri address)` is the `origin` of a server's address: scheme, host and port, the host in ASCII
+  (`https://bücher.example/app` is `https://xn--bcher-kva.example`); an `ArgumentError`, without the address in it, for one that
+  states none.
+  **`PasskeyRequest.origin` is the address of the server as the app knows it** (`https://portal.example`), never read from an answer: `http` or `https`, a host (one in other letters is signed in its `xn--` form)
   and a port, with no path; anything else is an `ArgumentError`. Windows signs it and compares nothing itself, so there caney needs it (an `ArgumentError` without) and holds `rpId`, which the server names, to it
   as a browser does to its page: the origin's host, or a parent domain of it by whole labels; none is the host. Else it throws `PasskeySiteRefused` before anybody is asked, and so for a server that can have
   no passkeys: without https (but `http://localhost`), or at an address of numbers. The screen says `strings.passkeySite`. A site that names others in `.well-known/webauthn` is not asked. A suffix that many share
   (`co.uk`) is not told from a domain: the origin that is signed is the true one all the same. macOS states an origin of its own and holds `rpId` to the app's associated domains, and to `origin` where it is given;
-  without one `rpId` is needed. A browser takes its page's. In a debug build the console says what a call threw where it was an `Error` or a `PasskeySiteRefused`.
+  without one `rpId` is needed. A browser takes its page's, and holds `rpId` to it itself: there one of another site is
+  `strings.failed`, not `strings.passkeySite`. In a debug build the console says what a call threw where it was an `Error` or a `PasskeySiteRefused`.
   `timeout` is honoured on the web and Windows (60 s when null there), not on macOS.
   macOS needs the app's Associated Domains entitlement `webcredentials:<rpId>` and the relying party's `apple-app-site-association`
   (macOS 12 or later). The Windows ceremony asks for a user-verification requirement and any passkey for the site; extensions,
@@ -179,6 +188,9 @@ abstract class SignInBackend {        // what fails throws; only `offer` must be
   Future<void> startAgain();
   void abandon();                    // the flow stopped waiting for a call that is out; does nothing unless overridden
 }
+abstract interface class SignInBackendPerFlow {   // optional: for a backend that keeps something for each flow
+  SignInBackend forFlow();           // what one flow calls, and no other: every call of it, abandon() too
+}
 sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason, {bool ended = false}),
                                      // SignInHeld(int seconds, {String? reason, bool ended = false}); `.ended` is true for the reason `ended` too
 
@@ -190,7 +202,8 @@ class SignInFlow extends StatefulWidget {
 }
 ```
 
-- Reasons are words a program compares: `failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `no_certificate`,
+- Reasons are words a program compares: `failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `unreadable`
+  (a server that answered what could not be read), `no_certificate`,
   `certificate_expired`, `certificate_not_enrolled`, `disabled`; any other word is the app's own and reads `SignInStrings.unknownReason`
   unless `reasonText` says otherwise. `reasonText` is given the method just tried, so "wrong code" and "that passkey was not accepted"
   differ while the server says `failed`; without it `SignInStrings.refusal` has English words for each reason and method.
@@ -222,13 +235,25 @@ class SignInFlow extends StatefulWidget {
   counts what is left of its seconds and takes no attempt meanwhile (`initialWait`).
 - `SignInDone` finishes the autofill context, then calls `onSignedIn`; an `offer()` of null calls `onSignedIn` without finishing it.
   No browser is assumed.
-- `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer.
+- `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer: keep it in a `State`.
+  One made in `build`, with an `onSignedIn` or a kept session that rebuilds that widget, begins again each time, without end.
+- A reason said on the screen that follows an ended sign-in stays there until the next screen that is not an error: an `offer()`
+  that fails in between does not lose it.
 - An answer that comes after the widget is gone, after a new backend, after "start again" or after the step's time is up changes nothing
   (an epoch counter); a second press while a call is out makes no second call. The flow keeps no password, code or token, shows no error's
   text, and logs nothing but a reason it has no words for and a fault of the program, both in a debug build; the screen under it keeps what is
   typed in its fields until the step ends.
 - With a call out, each of those also calls `abandon()` (for a new backend, on the old one; before `offer()` or `startAgain()`), so a backend that
   acts on an answer, as one that keeps a session does, can leave a late one alone. With no call out nothing is called. The first `offer()` is asked
-  just after the flow's first frame, so that a flow replacing another of the same backend asks after the old one's `abandon()`.
+  once the build that made the flow is done, so that a flow replacing another of the same backend at once asks after the old
+  one's `abandon()`.
+- **Two flows over one backend** (a route transition keeps both for a moment): `abandon()` is not told which flow it is for. A
+  backend that acts on it implements `SignInBackendPerFlow`; one that does not serves one flow at a time, transitions included.
+- **A sign-in that is being kept**: a backend that stores a session when a sign-in is done answers no `offer()` or step until that
+  has ended. The flow cannot stop the step's time when the answer is one it has not had yet, so a flow whose time is up then shows
+  that it is busy, and goes on as the `offer()` answers. A storing that never ends stays busy: give it a time limit.
+- **Signing out**: the first `offer()` may be answered `done` by what the browser or the app still holds. Show the flow only once
+  a sign-out was confirmed by the server; until then, a page that says it did not go through, with Try again. A sign-out that
+  failed (no network, a 5xx, refused) and a flow shown anyway signs the same person straight back in, without a word.
 - Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
   `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
