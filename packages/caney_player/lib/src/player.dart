@@ -246,7 +246,6 @@ final class EnginePlayer implements AppPlayer {
   /// Ends what is open and clears its values. Listeners are told last, and may open or close while they are.
   void _let() {
     _stop();
-    _pictureThere.value = false;
     _position.value = Duration.zero;
     _clearPicture();
   }
