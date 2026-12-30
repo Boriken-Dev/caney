@@ -30,50 +30,58 @@ class Settings extends ChangeNotifier {
   }
 
   final SyncLayoutStore _store;
+
+  /// What was read or written last.
   String? _text;
-  Map<String, Object?> _kept = {};
-  Future<void> _writing = Future<void>.value();
-  bool _closed = false;
 
-  AppearanceChoice get appearance => AppearanceChoice.fromMap(
-    _kept['appearance'] as Map<String, Object?>? ?? const {},
-  );
+  /// The look, the mode and the language.
+  AppearanceChoice appearance = const AppearanceChoice();
 
-  Future<void> keepAppearance(AppearanceChoice to) =>
-      _keep({'appearance': to.toMap()});
+  /// The person's own keys, by shortcut.
+  Map<String, String> keys = const {};
 
-  bool get names => _kept['names'] == true;
+  /// What the form keeps, by field.
+  Map<String, Object?> _general = const {};
 
-  Map<String, String> get keys =>
-      _kept['keys'] as Map<String, String>? ?? const {};
-  set keys(Map<String, String> to) => unawaited(_keep({'keys': to}));
+  bool get names => _general['names'] == true;
 
   FormModel draft() => FormModel(
     schema: _schema,
-    value: {for (final name in _fields.keys) name: ?_kept[name]},
+    value: {for (final name in _fields.keys) name: ?_general[name]},
   );
 
+  /// The form's save: what it shows is kept only once it is written, so a store
+  /// that refuses is said by the form.
   Future<Map<String, String>> saveForm(FormModel draft) async {
     final values = draft.value();
-    await _write({
+    final general = {
       for (final name in draft.schema.memberKeys) name: values[name],
-    });
+    };
+    await _write(general);
+    _general = general;
+    notifyListeners();
     return const {};
   }
 
   void _read(String? text) {
     _text = text;
     try {
-      final kept = jsonDecode(text ?? '{}') as Map<String, Object?>;
-      kept['keys'] = Map<String, String>.from(kept['keys'] as Map? ?? const {});
-      kept['appearance'] = Map<String, Object?>.from(
-        kept['appearance'] as Map? ?? const {},
+      final kept = jsonDecode(text ?? '{}') as Map;
+      appearance = AppearanceChoice.fromMap(
+        Map.from(kept['appearance'] as Map? ?? const {}),
       );
-      _kept = kept;
-    } on Object {
-      debugPrint('The settings could not be read.');
+      keys = Map.from(kept['keys'] as Map? ?? const {});
+      _general = {
+        for (final name in _fields.keys)
+          if (kept.containsKey(name)) name: kept[name],
+      };
+    } on Object catch (error) {
+      debugPrint('The settings could not be read: $error');
     }
   }
+
+  Future<void> keepAppearance(AppearanceChoice to) =>
+      change(() => appearance = to);
 
   /// Takes what the store has now, where another tab has changed it.
   void take() {
@@ -83,31 +91,24 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _keep(Map<String, Object?> changes) async {
+  /// In force at once, and written after.
+  Future<void> change(VoidCallback set) async {
+    set();
+    notifyListeners();
     try {
-      await _write(changes);
-    } on Object {
-      debugPrint('The settings could not be kept.');
+      await _write(_general);
+    } on Object catch (error) {
+      debugPrint('The settings could not be kept: $error');
     }
   }
 
-  Future<void> _write(Map<String, Object?> changes) {
-    final writing = _writing.then((_) async {
-      final next = {..._kept, ...changes};
-      final text = jsonEncode(next);
-      await _store.write(text);
-      _text = text;
-      _kept = next;
-      if (!_closed) notifyListeners();
+  Future<void> _write(Map<String, Object?> general) {
+    final text = jsonEncode({
+      ...general,
+      'appearance': appearance.toMap(),
+      'keys': keys,
     });
-    _writing = writing.then<void>((_) {}, onError: (Object _) {});
-    return writing;
-  }
-
-  @override
-  void dispose() {
-    _closed = true;
-    super.dispose();
+    return _store.write(text).then((_) => _text = text);
   }
 
   /// `Mod` is Cmd on a Mac and Ctrl elsewhere.
@@ -158,7 +159,7 @@ class SettingsPage extends StatelessWidget {
         builder: (context, _) => ShortcutSettings(
           title: 'Shortcuts',
           table: settings.shortcuts,
-          onChanged: (to) => settings.keys = to,
+          onChanged: (to) => settings.change(() => settings.keys = to),
         ),
       ),
     ],
