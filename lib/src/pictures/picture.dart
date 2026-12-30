@@ -422,7 +422,12 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     _SourceKind.provider =>
       widget._provider == null
           ? null
-          : SafeWrappedPictureProvider(widget._provider!, ask),
+          : SafeWrappedPictureProvider(
+              widget._provider!,
+              ask,
+              want: _want ??= networkPictureWant(widget._provider!, ask.limits)
+                ?..place = _place.index,
+            ),
   };
 
   PictureWant _newWant() => PictureWant(

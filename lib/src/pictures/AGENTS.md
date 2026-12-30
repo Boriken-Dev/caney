@@ -41,6 +41,9 @@ class PictureFailure {
 - A box that grows past its step decodes again, the old frame staying until the new one is there. It shrinks its decode only at half. An address
   is not fetched again for it: the widget keeps the bytes while it is there. So does one that found the picture in the image cache, while the
   bytes are among the last 32 MiB fetched; past that it fetches once.
+- When a larger decode is there, the widget's smaller ones leave the image cache.
+- **32 million pixels are decoded at once**, the rest wait their turn; a picture of more decodes alone. A JPEG off the web counts at the
+  size it is decoded to, the others whole.
 - A screen of less than one pixel a point (a browser zoomed out) is taken as one.
 - A picture the person zooms into is decoded for its box: give the box its largest size, or `fit: BoxFit.none`.
 - Decoded pictures are in Flutter's `ImageCache`. Two widgets that ask the same share one: the same bytes list, or the same address, headers,
@@ -55,6 +58,10 @@ class PictureFailure {
 - An AVIF or HEIF is read by its largest `ispe` or track.
 - A header that cannot be read is `unreadable`: one that is cut, or has more parts (65,536) than are walked.
 - So is any other format (ICO among them), and an AVIF or HEIF that says no size, unless `allowUnreadSizes`.
+- **A provider's bytes** get the header check where this part can read them: `MemoryImage`, `FileImage`, an asset's and `NetworkImage`,
+  each also inside a `ResizeImage`. **A `NetworkImage`'s address is fetched by this part**, with its headers and the limits and rules of
+  "Fetching"; its `webHtmlElementStrategy` is not read (give `AppPicture.address` with `webMode`).
+- **Any other provider is not checked by header**: only by what the engine says, which in a browser is after its first frame is decoded.
 - **The second check comes after a decode** in a browser, and for AVIF and HEIF on Android. There the header is the only check before one:
   `allowUnreadSizes` gives that up, and so does a file whose `ispe` says less than what it holds.
 - `maxBytes` is checked as the bytes arrive, on a `data:` address by its length, and on the app's own bytes too.
@@ -74,8 +81,8 @@ class PictureFailure {
   browser the browser follows redirects.
 - Of an address only the origin is in any `toString`, failure or log: no path, query or header. Give the app's `failed` widget care: the
   address is the app's to keep out of it.
-- `AppPicture.provider` has no rule of addresses: the app vouches for its provider. A provider that makes images without the engine's decode
-  callback is not held to the limits or the box.
+- `AppPicture.provider` has no rule of addresses: the app vouches for its provider. One that makes images without the engine's decode
+  callback is held to neither the limits nor the box.
 
 ## Fetching
 
