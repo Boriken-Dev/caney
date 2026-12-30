@@ -405,6 +405,62 @@ void main() {
     expect(_dialog(tester).bottom, 500);
   });
 
+  // A television's margin, or a phone on its side with a cut-out.
+  for (final (name, width) in [('in the middle', 960.0), ('a sheet', 560.0)]) {
+    testWidgets('$name, only the dialog keeps clear of the screen\'s edges', (
+      tester,
+    ) async {
+      setSize(tester, width, 540);
+      tester.view.padding = const FakeViewPadding(
+        left: 48,
+        top: 27,
+        right: 48,
+        bottom: 27,
+      );
+      addTearDown(tester.view.resetPadding);
+      late EdgeInsets left;
+      await _open(
+        tester,
+        (context) => showShellDialog<void>(
+          context,
+          builder: (context) {
+            left = MediaQuery.paddingOf(context);
+            return _filters(
+              context,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Above'),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Live only'),
+                    value: true,
+                    onChanged: (_) {},
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+      expect(left, EdgeInsets.zero);
+      expect(
+        tester.getTopLeft(find.text('Live only')).dx,
+        tester.getTopLeft(find.text('Above')).dx,
+      );
+      final dialog = _dialog(tester);
+      final button = tester.getRect(find.widgetWithText(FilledButton, 'done'));
+      if (width < 600) {
+        expect(dialog.bottom, 540);
+        expect(button.right, lessThanOrEqualTo(width - 48));
+        expect(button.bottom, lessThanOrEqualTo(540 - 27));
+      } else {
+        expect(dialog.top, greaterThanOrEqualTo(27));
+        expect(dialog.bottom, lessThanOrEqualTo(540 - 27));
+      }
+    });
+  }
+
   testWidgets('a body that scrolls itself has the height that is left', (
     tester,
   ) async {

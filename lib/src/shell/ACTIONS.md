@@ -101,6 +101,8 @@ actions: [TextButton(autofocus: true, ..., child: Text('Not yet')), HeldBack(chi
 - For `time` from when it is first built, `child` takes no pointer, no key that presses (Enter, Space, a remote's OK, a pad's
   A) and no action of a screen reader, and looks as always: a press then does nothing. So the second press of a double click
   does not land on what the first one brought. A held key never presses it, however long.
+- **In a widget test** `pumpAndSettle` may use up that time: before a press that is to work `pump` past it, and for a double
+  click that is to do nothing press again after short `pump`s.
 - **A held key opens one dialog**: `showShellDialog` stops the repeats of every key that is down as a dialog opens or closes,
   until it is let go.
 

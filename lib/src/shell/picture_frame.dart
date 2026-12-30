@@ -1068,8 +1068,10 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
         final side = edge == PictureEdge.start || edge == PictureEdge.end;
         final left = (edge == PictureEdge.start) == ltr;
         final padding = MediaQuery.paddingOf(context);
-        final width =
-            list.fillsNarrow && room.maxWidth < const ShellBreakpoints().compact
+        final whole =
+            list.fillsNarrow &&
+            room.maxWidth < const ShellBreakpoints().compact;
+        final width = whole
             ? room.maxWidth
             : math.min(
                 room.maxWidth,
@@ -1085,11 +1087,19 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
               builder: (context) => Material(
                 color: LookTokens.of(context).raised,
                 child: SafeArea(
-                  left: !side || left,
-                  right: !side || !left,
+                  left: !side || left || whole,
+                  right: !side || !left || whole,
                   top: edge != PictureEdge.bottom,
                   bottom: edge != PictureEdge.top,
-                  child: sheet ? _Pulled(body: body) : body,
+                  // The edges it does not reach are none of its content's.
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeLeft: true,
+                    removeTop: true,
+                    removeRight: true,
+                    removeBottom: true,
+                    child: sheet ? _Pulled(body: body) : body,
+                  ),
                 ),
               ),
             ),

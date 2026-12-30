@@ -3006,6 +3006,46 @@ void main() {
     });
   });
 
+  testWidgets('a list keeps clear of the edges it reaches, once', (
+    tester,
+  ) async {
+    for (final (edge, fills, left, right) in [
+      (PictureEdge.start, false, 48.0, 408.0),
+      (PictureEdge.end, false, 392.0, 752.0),
+      (PictureEdge.start, true, 48.0, 752.0),
+      (PictureEdge.top, false, 48.0, 752.0),
+    ]) {
+      late EdgeInsets inside;
+      await _show(
+        tester,
+        _App(
+          lists: _channels(
+            edge: edge,
+            fillsNarrow: fills,
+            builder: (context) {
+              inside = MediaQuery.paddingOf(context);
+              return SizedBox(
+                key: const Key('rows'),
+                width: double.infinity,
+                height: 100,
+                child: _button('Channel 0'),
+              );
+            },
+          ),
+        ),
+        media: (media) => media.copyWith(
+          padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 27),
+        ),
+      );
+      await _open(tester);
+      final rows = tester.getRect(find.byKey(const Key('rows')));
+      expect(inside, EdgeInsets.zero, reason: '$edge');
+      expect((rows.left, rows.right), (left, right), reason: '$edge $fills');
+      _layers.close();
+      await _wait(tester);
+    }
+  });
+
   group('a bar over a picture', () {
     MediaQueryData inset(MediaQueryData media) =>
         media.copyWith(padding: const EdgeInsets.fromLTRB(10, 30, 0, 20));

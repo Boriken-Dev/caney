@@ -85,7 +85,7 @@ open closes.
 
 - **Where.** `start` and `end`: 360 wide, the whole height, mirrored right to left; with `fillsNarrow` the whole width below `ShellBreakpoints.compact` (900). `top` and `bottom`: the whole width,
   as high as what they hold up to seven tenths. `all`: the whole window. Below `ShellBreakpoints.phone` (600) every one but `all` comes from the bottom and is closed by a drag down too.
-- Its ground is the theme's `raised` and reaches the edges it comes from; what it holds keeps clear of the safe area.
+- Its ground is the theme's `raised` and reaches the edges it comes from; what it holds keeps clear of the safe area, and finds none left in its `MediaQuery`.
 - `scrolls`: the frame scrolls what `builder` gives. False for a body that scrolls itself (a `ListView`, a grid), which then has the height that there is.
 - `onBack`: asked first by Back; true where the list took a step of its own.
 - `walk: false`: the list's arrows and OK are its own, from the first press under `Steering.automatic` too. No arrow is moved by the walk, and what the list leaves goes to `onKey`.

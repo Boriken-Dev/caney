@@ -268,7 +268,15 @@ class _PlaceState extends State<_Place> with SingleTickerProviderStateMixin {
             left: sheet,
             right: sheet,
             bottom: sheet && keyboard == 0,
-            child: widget.content,
+            // Kept clear of here: a list tile or a list in it would do so once more.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeLeft: true,
+              removeTop: true,
+              removeRight: true,
+              removeBottom: true,
+              child: widget.content,
+            ),
           ),
         ),
       ),

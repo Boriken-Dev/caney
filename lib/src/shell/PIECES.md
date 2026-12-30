@@ -144,7 +144,7 @@ class ShellDialog extends StatelessWidget {
 }
 ```
 
-- In the middle of the window; a sheet along the bottom of one narrower than `sheetBelow`. It changes between the two with the window, and its content keeps its `State`. The keyboard
+- In the middle of the window; a sheet along the bottom of one narrower than `sheetBelow`. It changes between the two with the window, and its content keeps its `State`. It keeps clear of the screen's edges, and its content finds none in its `MediaQuery`. The keyboard
   of a phone pushes it up. Close it with `Navigator.of(context).pop(answer)` from inside, which `dismissible` is not asked about.
 - `dismissible` is asked with what caused the dismissal: a press on the ground, Escape (only when nothing in the dialog took it), back, or the sheet pulled down (its handle pressed too). False
   leaves it open: to ask "Discard?" first, show another dialog from there, answer false, and pop this one when the answer comes.
