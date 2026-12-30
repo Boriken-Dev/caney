@@ -117,6 +117,41 @@ void main() {
     expect(done, ['new']);
   });
 
+  testWidgets('a bar that takes another\'s place takes the action too', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.reset);
+    Widget page(String tab) => MaterialApp(
+      home: Scaffold(
+        body: PageAction(
+          label: _label,
+          icon: Icons.add,
+          onPressed: () {},
+          child: Column(
+            children: [
+              TableFilterBar<int>(
+                key: ValueKey(tab),
+                filters: const TableFilters.empty(),
+                onChanged: (_) {},
+                shown: 1,
+                total: 1,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page('one'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(page('two'));
+    await tester.pumpAndSettle();
+    expect(_button, findsOneWidget);
+    expect(tester.getRect(_button).top, lessThan(60));
+  });
+
   testWidgets('wide with no bar, it floats', (tester) async {
     await _pump(tester, width: 1200, bar: false);
     expect(tester.getRect(_button).bottom, 800 - 16);
