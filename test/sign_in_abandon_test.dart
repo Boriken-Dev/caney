@@ -8,6 +8,22 @@ import 'package:material_ui/material_ui.dart';
 import 'sign_in_flow_support.dart';
 import 'sign_in_support.dart';
 
+/// A backend with one of its own for each flow, whose first question is never answered.
+final class _PerFlow extends SignInBackend implements SignInBackendPerFlow {
+  final flows = <FakeBackend>[];
+
+  @override
+  SignInBackend forFlow() {
+    final flow = FakeBackend()
+      ..onOffer = () => Completer<SignInOffer?>().future;
+    flows.add(flow);
+    return flow;
+  }
+
+  @override
+  Future<SignInOffer?> offer() => throw StateError('a flow calls its own');
+}
+
 void main() {
   group('the backend is told of a call the flow gave up', () {
     Future<FakeBackend> calling(
@@ -81,6 +97,38 @@ void main() {
       );
       await tester.pump();
       expect(backend.events, ['offer', 'abandon', 'offer']);
+    });
+
+    testWidgets('not another backend, of the old one\'s call', (tester) async {
+      final answer = Completer<SignInAnswer>();
+      final old = await calling(tester, answer);
+      final next = FakeBackend(first: passwordOffer);
+      await tester.pumpWidget(flowApp(backend: next));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      expect(old.abandons, 1);
+      expect(next.abandons, 0);
+      answer.complete(const SignInDone());
+      await tester.pump();
+    });
+
+    testWidgets('through the backend of its own flow alone', (tester) async {
+      final backend = _PerFlow();
+      await pumpFlow(tester, flowApp(backend: backend));
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('moved'),
+          child: flowApp(backend: backend),
+        ),
+      );
+      await tester.pump();
+      expect(backend.flows.map((flow) => flow.events), [
+        ['offer', 'abandon'],
+        ['offer'],
+      ]);
+      await tester.pumpWidget(const SizedBox());
+      expect(backend.flows.map((flow) => flow.abandons), [1, 1]);
     });
 
     testWidgets('never with no call out', (tester) async {

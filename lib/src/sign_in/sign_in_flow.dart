@@ -19,6 +19,18 @@ class _Superseded implements Exception {
   String toString() => 'The answer came too late.';
 }
 
+/// The backend one flow calls, and how many of its calls are still on their way.
+class _Calls {
+  _Calls(SignInBackend backend)
+    : backend = switch (backend) {
+        final SignInBackendPerFlow each => each.forFlow(),
+        _ => backend,
+      };
+
+  final SignInBackend backend;
+  int out = 0;
+}
+
 enum _Mode {
   loading,
   unreachable,
@@ -97,8 +109,8 @@ class _SignInFlowState extends State<SignInFlow> {
   /// refused step, the widget going. A continuation acts only if the epoch it began in is the present one.
   int _epoch = 0;
 
-  /// The backend's calls still on their way.
-  int _out = 0;
+  /// Another backend has another of these: a call of the old one still out is not the new one's.
+  late _Calls _calls = _Calls(widget.backend);
 
   /// The count of a hold that ended a sign-in, until a screen shows it, and what that screen begins with.
   ({Countdown countdown, String message})? _hold;
@@ -149,7 +161,7 @@ class _SignInFlowState extends State<SignInFlow> {
   void initState() {
     super.initState();
     final epoch = ++_epoch;
-    // After the frame: a flow that this one replaces is gone by then, and has told a shared backend of its own calls.
+    // Once this build is done: a flow that this one replaces in it is gone by then, and has told a shared backend.
     scheduleMicrotask(() {
       if (_current(epoch)) unawaited(_fetch(epoch));
     });
@@ -161,7 +173,8 @@ class _SignInFlowState extends State<SignInFlow> {
     if (!identical(old.backend, widget.backend)) {
       _noCertificate = false;
       _hold = null;
-      _supersede(old.backend);
+      _supersede();
+      _calls = _Calls(widget.backend);
       _restart();
     }
   }
@@ -176,19 +189,20 @@ class _SignInFlowState extends State<SignInFlow> {
 
   bool _current(int epoch) => mounted && epoch == _epoch;
 
-  /// Answers still on their way change nothing from here on. [backend], the present one when null, is told of them.
-  int _supersede([SignInBackend? backend]) {
-    if (_out > 0) (backend ?? widget.backend).abandon();
+  /// Answers still on their way change nothing from here on, and their backend is told of them.
+  int _supersede() {
+    if (_calls.out > 0) _calls.backend.abandon();
     return ++_epoch;
   }
 
   /// [call], counted as on its way until it answers or throws.
-  Future<T> _send<T>(Future<T> Function() call) async {
-    _out++;
+  Future<T> _send<T>(Future<T> Function(SignInBackend backend) call) async {
+    final calls = _calls;
+    calls.out++;
     try {
-      return await call();
+      return await call(calls.backend);
     } finally {
-      _out--;
+      calls.out--;
     }
   }
 
@@ -211,7 +225,7 @@ class _SignInFlowState extends State<SignInFlow> {
   Future<void> _fetch(int epoch) async {
     final SignInOffer? offer;
     try {
-      offer = await _send(widget.backend.offer);
+      offer = await _send((backend) => backend.offer());
     } on Object catch (error) {
       if (_current(epoch)) _noOffer(error);
       return;
@@ -300,7 +314,7 @@ class _SignInFlowState extends State<SignInFlow> {
     }
     final known = <SignInMethodKind>{
       for (final id in offer.methods) ?SignInMethodKind.fromId(id),
-    }.where(widget.backend.kinds.contains).toList();
+    }.where(_calls.backend.kinds.contains).toList();
     if (known.isEmpty) {
       return (mode: _Mode.notUsable, methods: const [], why: null);
     }
@@ -404,7 +418,7 @@ class _SignInFlowState extends State<SignInFlow> {
     final epoch = _epoch;
     final SignInAnswer answer;
     try {
-      answer = await _send(() => call(widget.backend));
+      answer = await _send(call);
     } on PasskeyCancelled {
       rethrow;
     } on Error {
@@ -486,7 +500,7 @@ class _SignInFlowState extends State<SignInFlow> {
     _holds?.cancel();
     _hold = null;
     final epoch = _supersede();
-    final backend = widget.backend;
+    final backend = _calls.backend;
     setState(() {
       _mode = _Mode.loading;
       _transient = null;
