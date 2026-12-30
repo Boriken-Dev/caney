@@ -315,6 +315,11 @@ class SignInStrings {
     this.accountMethod = 'Name only',
     this.showAccessKey = 'Show key',
     this.hideAccessKey = 'Hide key',
+    this.signOutHeading = 'Sign out',
+    this.signingOut = 'Signing out',
+    this.signedOut = 'Signed out.',
+    this.signOutFailed =
+        'The sign-out did not go through. You may still be signed in.',
     this.refusal = _refusal,
   });
 
@@ -394,6 +399,12 @@ class SignInStrings {
   /// What the tab of a [SignInMethodKind.account] says when the app gives no label.
   final String accountMethod;
 
+  /// [SignOutFlow]'s heading, what it says while it asks and once it went through, and where it did not.
+  final String signOutHeading;
+  final String signingOut;
+  final String signedOut;
+  final String signOutFailed;
+
   /// The words for a refusal reason (`failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `unreadable`,
   /// `no_certificate`, `certificate_expired`, `certificate_not_enrolled`, `disabled`) of the method just tried; null for a
   /// reason it does not know, which [unknownReason] then says.
@@ -452,6 +463,10 @@ class SignInStrings {
     accountMethod: accountMethod,
     showAccessKey: showAccessKey,
     hideAccessKey: hideAccessKey,
+    signOutHeading: signOutHeading,
+    signingOut: signingOut,
+    signedOut: signedOut,
+    signOutFailed: signOutFailed,
     refusal: refusal ?? this.refusal,
   );
 

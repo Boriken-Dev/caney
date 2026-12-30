@@ -199,8 +199,9 @@ class _SignInChromeState extends State<SignInChrome> {
 List<Widget> signInHeader(
   SignInBrand brand,
   SignInStrings strings,
-  ThemeData theme,
-) {
+  ThemeData theme, {
+  String? heading,
+}) {
   final text = theme.textTheme;
   final scheme = theme.colorScheme;
   return [
@@ -230,7 +231,7 @@ List<Widget> signInHeader(
     Semantics(
       header: true,
       child: Text(
-        strings.heading,
+        heading ?? strings.heading,
         textAlign: TextAlign.center,
         style: text.headlineSmall,
       ),
@@ -252,6 +253,7 @@ class SignInMessagePanel extends StatelessWidget {
     this.announced,
     this.retry,
     this.retryLabel,
+    this.heading,
     super.key,
   });
 
@@ -270,6 +272,9 @@ class SignInMessagePanel extends StatelessWidget {
   /// The button's words; [SignInStrings.retry] when null.
   final String? retryLabel;
 
+  /// The panel's heading; [SignInStrings.heading] when null.
+  final String? heading;
+
   @override
   Widget build(BuildContext context) {
     return SignInChrome(
@@ -279,7 +284,7 @@ class SignInMessagePanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ...signInHeader(brand, strings, theme),
+          ...signInHeader(brand, strings, theme, heading: heading),
           const SizedBox(height: 16),
           Semantics(
             liveRegion: true,

@@ -67,6 +67,10 @@ extension CaneyWords on AppWords {
       accountMethod: word('accountMethod'),
       showAccessKey: word('showAccessKey'),
       hideAccessKey: word('hideAccessKey'),
+      signOutHeading: word('signOutHeading'),
+      signingOut: word('signingOut'),
+      signedOut: word('signedOut'),
+      signOutFailed: word('signOutFailed'),
       refusal: (reason, method) => switch (reason) {
         'failed' => switch (method) {
           null => word('failed'),

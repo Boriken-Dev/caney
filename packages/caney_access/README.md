@@ -5,7 +5,7 @@
 reply into the flow's answer and holds the waiting sign-in's token. The app sends the requests and keeps the session.
 
 Sign out first, and show the flow only once the host confirmed it: the flow's first question is answered "signed in" while the
-browser's session cookie stands.
+browser's session cookie stands. caney's `SignOutFlow` is the screen until then.
 
 `AGENTS.md` has the whole interface.
 

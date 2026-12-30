@@ -29,6 +29,14 @@ const signInEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'leaving',
+    'A sign-out that did not go through',
+    widgets: {'SignOutFlow'},
+    builder: leaving,
+    size: Size(900, 640),
+    padded: false,
+  ),
+  GalleryEntry(
     'backdrop',
     'Background alone',
     widgets: {'SignInBackdrop'},
@@ -107,6 +115,26 @@ class Server extends SignInBackend {
   @override
   Future<SignInAnswer> code(String code, {required bool recovery}) async =>
       code == '000000' ? const SignInDone() : const SignInDenied('failed');
+}
+//<
+
+//> leaving
+Widget leaving(BuildContext context) => Held(
+  Session.new,
+  builder: (context, session, _) => SignOutFlow(
+    signOut: session.end,
+    brand: const SignInBrand(name: 'Observatory'),
+    onSignedOut: () => ShellNotices.maybeOf(context)?.show('Signed out'),
+  ),
+);
+
+/// Its server does not answer the first time.
+class Session {
+  var _asked = 0;
+
+  Future<void> end(Future<void> givenUp) async {
+    if (_asked++ == 0) throw StateError('no answer');
+  }
 }
 //<
 

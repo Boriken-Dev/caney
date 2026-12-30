@@ -252,7 +252,36 @@ class SignInFlow extends StatefulWidget {
   has ended. The flow cannot stop the step's time when the answer is one it has not had yet, so a flow whose time is up then shows
   that it is busy, and goes on as the `offer()` answers. A storing that never ends stays busy: give it a time limit.
 - **Signing out**: the first `offer()` may be answered `done` by what the browser or the app still holds. Show the flow only once
-  a sign-out was confirmed by the server; until then, a page that says it did not go through, with Try again. A sign-out that
-  failed (no network, a 5xx, refused) and a flow shown anyway signs the same person straight back in, without a word.
+  a sign-out was confirmed by the server, with `SignOutFlow` (below) until then. A sign-out that failed (no network, a 5xx,
+  refused) and a flow shown anyway signs the same person straight back in, without a word.
 - Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
   `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
+
+## Sign-out flow
+
+`SignOutFlow`, in the same library: what stands between a session a server holds and the next sign-in. It draws the flow's panel under
+`strings.signOutHeading`.
+
+```dart
+class SignOutFlow extends StatefulWidget {
+  const SignOutFlow({required Future<void> Function(Future<void> givenUp) signOut, required SignInBrand brand,
+      required VoidCallback onSignedOut, SignInStrings strings, SignInBackground? background,
+      String Function(String reason, SignInMethodKind? method)? reasonText, Duration timeLimit = const Duration(seconds: 30),
+      Widget Function(BuildContext, Widget panel)? frame});
+}
+```
+
+- `signOut` is the app's request. It **returns** once the server holds the session no more, also where it says there was none (a 401),
+  and **throws** when the session may still stand: no network, a 5xx, refused.
+- It is called once the build that made the screen is done, and again only by the person's "Try again": never by itself. A rebuild does not call it; the
+  next try calls the newest `signOut` given.
+- `givenUp` completes when the screen stops waiting, after `timeLimit` or as it is taken off the screen: end the request then. What
+  the call does after that is not read, a return included, so a request that ends quietly when cancelled signs nobody out.
+- `onSignedOut` is called once. Forget the token and whatever else is kept of the session there, not before. It is not called
+  for a screen that was taken off.
+- Where it failed it says `strings.signOutFailed`: the person may still be signed in. A `SignInDenied` that `signOut` throws adds the
+  words of `reasonText` after that (the method is null). Nothing else of an error is shown or logged.
+- The screen keeps nothing. An app that can be closed or reloaded with a sign-out not gone through remembers that itself and shows
+  this screen again, or the person is signed in as it opens.
+- The message is a live region and "Try again" takes the focus, for a keyboard and a remote. `frame` is for a way elsewhere (another
+  server): leaving by it leaves the session standing.

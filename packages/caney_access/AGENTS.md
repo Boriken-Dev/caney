@@ -121,8 +121,8 @@ the waiting sign-in and the session the request brings; where a signed-in person
 handed over in `done`'s data has nothing there to end. **A request the host has answered is not undone by aborting it**, and
 `start_again` may never arrive, so a waiting sign-in expires by itself.
 
-**Sign out before showing the flow again**, and only show it once the host confirmed the sign-out: the first `offer()` is answered
-`done` while the cookie stands.
+**Sign out before showing the flow again**, and only show it once the host confirmed the sign-out (caney's `SignOutFlow` is that
+screen): the first `offer()` is answered `done` while the cookie stands.
 
 ## Tests
 

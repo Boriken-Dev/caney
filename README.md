@@ -26,6 +26,7 @@ do that, `open` returns null and the caller shows the content inline.
 - **The app's half of a sign-in**: `SignInFlow` turns what a server offers into the screen: loading, "cannot reach the server" with a retry, a later step
   (also when the page is loaded in the middle of one), refusals in words, a waiting sign-in that ends, a factor to set up. The product writes a `SignInBackend`;
   for a host built on [coqui-access](https://github.com/Boriken-Dev/coqui-access), `packages/caney_access` is that backend.
+  `SignOutFlow` is the way out: it says where a sign-out did not go through, and offers to try again.
 - **A page that paints at once** — a loading splash (the app's mark, light and dark, reduced motion, a live region) that goes at the first
   frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
   content security policy such a page needs. See `tool/web/AGENTS.md`.
@@ -128,6 +129,7 @@ void openRun(BuildContext context, String id) {
 | `servedBase`, `viewDocument` | Where the page is served from (below `<base href>`), and the view's `ownerDocument`; null off the web |
 | `SignInScreen`, `SignInCallbacks`, `SignInResult` | The sign-in screen, one callback per method, and what a callback answers |
 | `SignInFlow`, `SignInBackend`, `SignInOffer`, `SignInAnswer` | The app's half of a sign-in over a backend: loads the offer, the panels, the later step, the refusals |
+| `SignOutFlow` | A sign-out that has to go through: says so while it asks, and where it failed, with Try again |
 | `SignInBrand`, `SignInBackground`, `SignInStep`, `SignInStrings` | The product's name and mark, the background design, the step, the texts |
 | `FileDropArea`, `FilePasteArea`, `WindowFile` | Take files dropped or pasted in the window they are drawn in (a browser, Windows, macOS and Linux) |
 | `clipboardFiles` | The files or the picture a paste would give, for a Paste button (in a browser, pictures) |
@@ -344,6 +346,18 @@ void main() => runApp(
 `passkey` takes `PasskeyAuthenticator.platform` unless `SignInFlow.passkeys` is given. A new `backend` makes the flow begin again with its
 offer; `frame` wraps every panel (for an app's own "another node" button); `onSetUp` is the button of a step that needs a code set up.
 `lib/src/sign_in/AGENTS.md` has the rules.
+
+A sign-out that did not go through leaves the session standing, so the flow would sign the same person back in. Show `SignOutFlow`
+in its place until the server has confirmed:
+
+```dart
+SignOutFlow(
+  brand: const SignInBrand(name: 'My app'),
+  // Your request: return once the session has ended (a 401 too), throw when it may not have; end it when `givenUp` completes.
+  signOut: (givenUp) => api.signOut(givenUp),
+  onSignedOut: showSignIn,
+)
+```
 
 ## Development
 
