@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'first_focus.dart';
 import 'held_keys.dart';
 import 'menu_back.dart';
 import 'selectable_text_area.dart';
@@ -334,6 +335,9 @@ class _Sheet extends InheritedWidget {
 ///
 /// To follow something that changes while it is open, build it again: put a `ListenableBuilder` around it in
 /// the dialog's builder.
+///
+/// Where arrows steer a control in it has the focus as it opens, a field with no keyboard until OK: it has a
+/// `FirstFocus` of its own. A dialog that removes something gives the button that keeps it `autofocus`.
 class ShellDialog extends StatelessWidget {
   const ShellDialog({
     super.key,
@@ -394,75 +398,79 @@ class ShellDialog extends StatelessWidget {
       ),
     );
     const sides = EdgeInsets.symmetric(horizontal: 20);
-    return LayoutBuilder(
-      builder: (context, box) {
-        // In a very low window the title and the actions give way too, each scrolling in its part.
-        BoxConstraints part(double share) =>
-            BoxConstraints(maxHeight: box.maxHeight * share);
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onVerticalDragUpdate: sheet?._pull,
-              onVerticalDragEnd: sheet?._letGo,
-              onVerticalDragCancel: sheet?._back,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (sheet != null) _Handle(sheet: sheet),
-                  ConstrainedBox(
-                    constraints: part(.35),
-                    child: SingleChildScrollView(primary: false, child: head),
-                  ),
-                ],
+    return FirstFocus(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // In a very low window the title and the actions give way too, each scrolling in its part.
+          BoxConstraints part(double share) =>
+              BoxConstraints(maxHeight: box.maxHeight * share);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onVerticalDragUpdate: sheet?._pull,
+                onVerticalDragEnd: sheet?._letGo,
+                onVerticalDragCancel: sheet?._back,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (sheet != null) _Handle(sheet: sheet),
+                    ConstrainedBox(
+                      constraints: part(.35),
+                      child: SingleChildScrollView(primary: false, child: head),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            // Tab goes by places on the page, and a field scrolled out of sight has one below the actions.
-            Flexible(
-              child: FocusTraversalGroup(
-                child: scrolls
-                    ? _MoreLines(
-                        child: SingleChildScrollView(
-                          primary: false,
-                          padding:
-                              sides + const EdgeInsets.only(top: 8, bottom: 16),
-                          child: DefaultTextStyle.merge(
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: look.text),
-                            child: body,
-                          ),
-                        ),
-                      )
-                    : body,
-              ),
-            ),
-            if (actions.isNotEmpty)
-              ConstrainedBox(
-                constraints: part(.4),
+              // Tab goes by places on the page, and a field scrolled out of sight has one below the actions.
+              Flexible(
                 child: FocusTraversalGroup(
-                  child: SingleChildScrollView(
-                    primary: false,
-                    padding: sides + const EdgeInsets.only(top: 4, bottom: 16),
-                    child: SelectionContainer.disabled(
-                      child: OverflowBar(
-                        alignment: MainAxisAlignment.end,
-                        overflowAlignment: OverflowBarAlignment.end,
-                        spacing: 8,
-                        // On lines of their own the main one is first, in view in a low window too.
-                        overflowDirection: VerticalDirection.up,
-                        overflowSpacing: 4,
-                        children: actions,
+                  child: scrolls
+                      ? _MoreLines(
+                          child: SingleChildScrollView(
+                            primary: false,
+                            padding:
+                                sides +
+                                const EdgeInsets.only(top: 8, bottom: 16),
+                            child: DefaultTextStyle.merge(
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: look.text),
+                              child: body,
+                            ),
+                          ),
+                        )
+                      : body,
+                ),
+              ),
+              if (actions.isNotEmpty)
+                ConstrainedBox(
+                  constraints: part(.4),
+                  child: FocusTraversalGroup(
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding:
+                          sides + const EdgeInsets.only(top: 4, bottom: 16),
+                      child: SelectionContainer.disabled(
+                        child: OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          overflowAlignment: OverflowBarAlignment.end,
+                          spacing: 8,
+                          // On lines of their own the main one is first, in view in a low window too.
+                          overflowDirection: VerticalDirection.up,
+                          overflowSpacing: 4,
+                          children: actions,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }

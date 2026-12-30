@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'first_focus.dart';
 import 'selectable_text_area.dart';
 
 /// What a place says while it has nothing to show: why, and what to do first.
 ///
 /// It is in the middle of its room and scrolls where that is low; a room lower than [iconFrom] leaves the icon out.
+/// Where arrows steer and nobody has the focus, a control in it gets it, by a `FirstFocus` of its own.
 ///
 /// It measures its room, so it has no intrinsic size: in slivers it goes in a plain `SliverFillRemaining`, not in one with
 /// `hasScrollBody: false`.
@@ -42,7 +44,8 @@ class EmptyState extends StatelessWidget {
   final bool problem;
 
   @override
-  Widget build(BuildContext context) => PartText(child: _built(context));
+  Widget build(BuildContext context) =>
+      PartText(child: FirstFocus(child: _built(context)));
 
   Widget _built(BuildContext context) {
     final look = LookTokens.of(context);

@@ -16,6 +16,7 @@ export 'src/shell/escape_leaves.dart';
 export 'src/shell/file_layout_store_io.dart'
     if (dart.library.js_interop) 'src/shell/file_layout_store_web.dart'
     show fileLayoutStore;
+export 'src/shell/first_focus.dart';
 export 'src/shell/frame.dart';
 export 'src/shell/held_back.dart';
 export 'src/shell/item_table.dart';

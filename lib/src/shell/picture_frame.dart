@@ -13,7 +13,7 @@ import '../appearance/in_force.dart' show LookInForce, LookSideOf;
 import '../web/picture_catch.dart';
 import 'arrow_scroll.dart' show reveal;
 import 'breakpoints.dart';
-import 'edges.dart' show fieldOf;
+import 'edges.dart' show asksFocus, fieldOf;
 import 'escape_leaves.dart';
 import 'kept_alive.dart';
 import 'key_claims.dart';
@@ -273,14 +273,6 @@ final _edits = {
   LogicalKeyboardKey.end,
 };
 
-/// Whether the control of [node] asked for the focus by `autofocus`: a text field says it on its `EditableText`.
-bool _asks(FocusNode node) => switch (node.context) {
-  null => false,
-  BuildContext(widget: Focus(autofocus: true)) => true,
-  final context =>
-    context.findAncestorWidgetOfExactType<EditableText>()?.autofocus ?? false,
-};
-
 class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   // A node with a handler of its own: where steering is not known, the first OK on the picture acts.
   // What the picture holds, as a platform view's own node over all of it, is no stop of the walk; it can
@@ -462,7 +454,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
   void _enterControls({bool shown = false}) {
     if (!mounted) return;
     final all = [..._bottom.traversalDescendants, ..._top.traversalDescendants];
-    final asked = shown ? all.where(_asks).firstOrNull : null;
+    final asked = shown ? all.where(asksFocus).firstOrNull : null;
     // The one that asks has it over another, as over the one the focus fell back to as the ground was hidden.
     if (asked == null && _inControls) return;
     final last = all.contains(_lastControl) ? _lastControl : null;
@@ -498,7 +490,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
           return;
         }
         final row = FocusManager.instance.primaryFocus;
-        if (row != null && _lists.hasFocus && _asks(row)) reveal(row);
+        if (row != null && _lists.hasFocus && asksFocus(row)) reveal(row);
       });
     });
   }

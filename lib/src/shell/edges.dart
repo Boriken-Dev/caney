@@ -9,6 +9,14 @@ EditableTextState? fieldOf(FocusNode? node) => node?.context?.mounted ?? false
     ? node!.context!.findAncestorStateOfType<EditableTextState>()
     : null;
 
+/// Whether the control of [node] asked for the focus by `autofocus`: a text field says it on its `EditableText`.
+bool asksFocus(FocusNode node) => switch (node.context) {
+  null => false,
+  BuildContext(widget: Focus(autofocus: true)) => true,
+  final context =>
+    context.findAncestorWidgetOfExactType<EditableText>()?.autofocus ?? false,
+};
+
 /// The `RangeSlider` [node] is the focus of an end of, or null.
 Element? rangeOf(FocusNode node) {
   final context = node.context;

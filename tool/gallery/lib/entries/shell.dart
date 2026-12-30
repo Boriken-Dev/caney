@@ -84,6 +84,13 @@ const shellEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'first_focus',
+    'Where a remote begins',
+    widgets: {'FirstFocus'},
+    builder: firstFocus,
+    size: Size(560, 200),
+  ),
+  GalleryEntry(
     'words',
     'Words of the app',
     widgets: {'ShellWordsScope'},
@@ -414,6 +421,37 @@ class RunPage extends StatelessWidget {
 Widget reach(BuildContext context) => const ShellReachScope(
   reach: ShellReach.television(),
   child: SafeArea(child: SampleRuns()),
+);
+//<
+
+//> first_focus
+/// With a remote: a question takes another content's place, and its first button has the focus, so OK answers it.
+Widget firstFocus(BuildContext context) => ShellReachScope(
+  reach: const ShellReach(steering: Steering.arrows),
+  child: Held(
+    () => false,
+    builder: (context, asking, ask) => FirstFocus(
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: asking
+              ? [
+                  const Text('The link is lost. Try again?'),
+                  TextButton(
+                    onPressed: () => ask(false),
+                    child: const Text('Try again'),
+                  ),
+                ]
+              : [
+                  TextButton(
+                    onPressed: () => ask(true),
+                    child: const Text('Lose the link'),
+                  ),
+                ],
+        ),
+      ),
+    ),
+  ),
 );
 //<
 
