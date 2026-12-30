@@ -128,11 +128,39 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(
-          find.byType(RichText).evaluate().length,
-          lessThan(name == 'the footnotes' ? 2000 : 600),
+          find.bySubtype<RichText>().evaluate().length,
+          inExclusiveRange(0, name == 'the footnotes' ? 2000 : 600),
           reason: '$n',
         );
       }
+    });
+  }
+
+  for (final (name, marker) in [('a quote', '> '), ('a list', '  ')]) {
+    testWidgets('tables in $name are built only where they are seen', (
+      tester,
+    ) async {
+      // Four tables of 990 cells.
+      final table = [
+        '${'|h' * 10}|',
+        '${'|-' * 10}|',
+        for (var i = 0; i < 98; i++) '${'|c' * 10}|',
+      ].join('\n$marker');
+      final head = marker == '> ' ? '> ' : '- item\n\n  ';
+      final between = marker == '> ' ? '\n>\n' : '\n\n';
+      await tester.pumpWidget(
+        page(
+          MarkdownView(
+            List.filled(4, '$head$table').join(between),
+            scrolls: true,
+          ),
+          bare: true,
+        ),
+      );
+      expect(
+        find.bySubtype<RichText>().evaluate().length,
+        inExclusiveRange(900, 2500),
+      );
     });
   }
 

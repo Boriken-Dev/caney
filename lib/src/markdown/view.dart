@@ -10,12 +10,9 @@ import 'prepare.dart';
 import 'scope.dart';
 import 'style.dart';
 
-/// Draws a Markdown [text] (GitHub's). Nothing in it is fetched, and nothing opens without a person's press.
-///
-/// A text that begins with the one before it keeps its blocks: only the last one, and what it could change, is read and
-/// built again. While there is much to read at each change, not every change is read; the last one is.
-class MarkdownView extends StatefulWidget {
-  const MarkdownView(
+/// What [MarkdownView] and [SliverMarkdown] are both given, and how each sets out the blocks.
+abstract class _Reader extends StatefulWidget {
+  const _Reader(
     this.text, {
     super.key,
     this.onLink,
@@ -27,9 +24,6 @@ class MarkdownView extends StatefulWidget {
     this.showHidden = true,
     this.copyCode = true,
     this.selectableText = true,
-    this.scrolls = false,
-    this.controller,
-    this.padding = EdgeInsets.zero,
     this.style,
   });
 
@@ -66,30 +60,25 @@ class MarkdownView extends StatefulWidget {
   /// False: no text of it is selected.
   final bool selectableText;
 
-  /// A list of its own, which builds only what is in view.
-  final bool scrolls;
-
-  /// With [scrolls].
-  final ScrollController? controller;
-  final EdgeInsetsGeometry padding;
-
   /// Over the theme's [MarkdownStyle].
   final MarkdownStyle? style;
 
+  Widget _setOut(List<_Entry> blocks, double gap);
+
   @override
-  State<MarkdownView> createState() => _MarkdownViewState();
+  State<_Reader> createState() => _ReaderState();
 }
 
-class _MarkdownViewState extends State<MarkdownView> {
+class _ReaderState extends State<_Reader> {
   late final _reading = _Reading(() {
     if (mounted) setState(() {});
   })..read(widget.text);
 
-  /// The blocks of one repaint boundary, as a change in one block paints all that are painted with it.
-  static const _together = 32;
+  /// Tells this reader's places of scrolling from another's, holding nothing.
+  final _place = Object();
 
   @override
-  void didUpdateWidget(MarkdownView old) {
+  void didUpdateWidget(_Reader old) {
     super.didUpdateWidget(old);
     _reading.read(widget.text);
   }
@@ -104,20 +93,71 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget build(BuildContext context) {
     final blocks = _reading.entries(widget.words, widget.lineBreaks);
     final gap = Sheet.of(context, widget.style).gap;
+    return ReaderScope(
+      style: widget.style,
+      words: widget.words,
+      lineBreaks: widget.lineBreaks,
+      showHidden: widget.showHidden,
+      copyCode: widget.copyCode,
+      picture: widget.picture,
+      code: widget.code,
+      onLink: widget.onLink,
+      followsAlso: widget.followsAlso,
+      place: _place,
+      child: widget._setOut(blocks, gap),
+    );
+  }
+}
+
+/// Draws a Markdown [text] (GitHub's). Nothing in it is fetched, and nothing opens without a person's press.
+///
+/// A text that begins with the one before it keeps its blocks: only the last one, and what it could change, is read and
+/// built again. While there is much to read at each change, not every change is read; the last one is.
+class MarkdownView extends _Reader {
+  const MarkdownView(
+    super.text, {
+    super.key,
+    super.onLink,
+    super.followsAlso,
+    super.picture,
+    super.code,
+    super.words,
+    super.lineBreaks,
+    super.showHidden,
+    super.copyCode,
+    super.selectableText,
+    this.scrolls = false,
+    this.controller,
+    this.padding = EdgeInsets.zero,
+    super.style,
+  });
+
+  /// A list of its own, which builds only what is in view.
+  final bool scrolls;
+
+  /// With [scrolls].
+  final ScrollController? controller;
+  final EdgeInsetsGeometry padding;
+
+  /// The blocks of one repaint boundary, as a change in one block paints all that are painted with it.
+  static const _together = 32;
+
+  @override
+  Widget _setOut(List<_Entry> blocks, double gap) {
     Widget spaced(int i) => Padding(
       key: blocks[i].block.key,
       padding: EdgeInsets.only(top: i == 0 ? 0 : blocks[i].space(gap)),
       child: blocks[i].block,
     );
-    final content = widget.scrolls
+    final content = scrolls
         ? ListView.builder(
-            controller: widget.controller,
-            padding: widget.padding,
+            controller: controller,
+            padding: padding,
             itemCount: blocks.length,
             itemBuilder: (_, i) => spaced(i),
           )
         : Padding(
-            padding: widget.padding,
+            padding: padding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,19 +180,7 @@ class _MarkdownViewState extends State<MarkdownView> {
               ],
             ),
           );
-    return ReaderScope(
-      style: widget.style,
-      words: widget.words,
-      lineBreaks: widget.lineBreaks,
-      showHidden: widget.showHidden,
-      copyCode: widget.copyCode,
-      picture: widget.picture,
-      code: widget.code,
-      onLink: widget.onLink,
-      followsAlso: widget.followsAlso,
-      place: _reading,
-      child: PartText(selectable: widget.selectableText, child: content),
-    );
+    return PartText(selectable: selectableText, child: content);
   }
 }
 
@@ -160,82 +188,36 @@ class _MarkdownViewState extends State<MarkdownView> {
 ///
 /// Its text is selected by an area above the scroll view: a caney page has one, and elsewhere it is a
 /// `SelectableTextArea`.
-class SliverMarkdown extends StatefulWidget {
+class SliverMarkdown extends _Reader {
   const SliverMarkdown(
-    this.text, {
+    super.text, {
     super.key,
-    this.onLink,
-    this.followsAlso,
-    this.picture,
-    this.code,
-    this.words = const [],
-    this.lineBreaks = false,
-    this.showHidden = true,
-    this.copyCode = true,
-    this.selectableText = true,
-    this.style,
+    super.onLink,
+    super.followsAlso,
+    super.picture,
+    super.code,
+    super.words,
+    super.lineBreaks,
+    super.showHidden,
+    super.copyCode,
+    super.selectableText,
+    super.style,
   });
 
-  final String text;
-  final MarkdownLinkPress? onLink;
-  final bool Function(String address)? followsAlso;
-  final MarkdownPicture? picture;
-  final MarkdownCode? code;
-  final List<MarkdownWords> words;
-  final bool lineBreaks, showHidden, copyCode, selectableText;
-  final MarkdownStyle? style;
-
   @override
-  State<SliverMarkdown> createState() => _SliverMarkdownState();
-}
-
-class _SliverMarkdownState extends State<SliverMarkdown> {
-  late final _reading = _Reading(() {
-    if (mounted) setState(() {});
-  })..read(widget.text);
-
-  @override
-  void didUpdateWidget(SliverMarkdown old) {
-    super.didUpdateWidget(old);
-    _reading.read(widget.text);
-  }
-
-  @override
-  void dispose() {
-    _reading.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final blocks = _reading.entries(widget.words, widget.lineBreaks);
-    final gap = Sheet.of(context, widget.style).gap;
-    return ReaderScope(
-      style: widget.style,
-      words: widget.words,
-      lineBreaks: widget.lineBreaks,
-      showHidden: widget.showHidden,
-      copyCode: widget.copyCode,
-      picture: widget.picture,
-      code: widget.code,
-      onLink: widget.onLink,
-      followsAlso: widget.followsAlso,
-      place: _reading,
-      child: SliverList.builder(
-        itemCount: blocks.length,
-        itemBuilder: (_, i) {
-          final Widget block = Padding(
-            key: blocks[i].block.key,
-            padding: EdgeInsets.only(top: i == 0 ? 0 : blocks[i].space(gap)),
-            child: blocks[i].block,
-          );
-          return widget.selectableText
-              ? block
-              : SelectionContainer.disabled(key: block.key, child: block);
-        },
-      ),
-    );
-  }
+  Widget _setOut(List<_Entry> blocks, double gap) => SliverList.builder(
+    itemCount: blocks.length,
+    itemBuilder: (_, i) {
+      final Widget block = Padding(
+        key: blocks[i].block.key,
+        padding: EdgeInsets.only(top: i == 0 ? 0 : blocks[i].space(gap)),
+        child: blocks[i].block,
+      );
+      return selectableText
+          ? block
+          : SelectionContainer.disabled(key: block.key, child: block);
+    },
+  );
 }
 
 /// A block of the view, or a stretch of a long one, as a widget.
@@ -248,11 +230,7 @@ class _Entry {
   final Slice slice;
   final MarkdownBlock block;
 
-  double space(double gap) => switch (slice.above) {
-    Above.block || Above.loose => gap,
-    Above.tight => gap / 4,
-    Above.none => 0,
-  };
+  double space(double gap) => slice.above.space(gap);
 }
 
 /// The text read, and its blocks as widgets, the same ones while what they draw is the same.
@@ -276,6 +254,7 @@ class _Reading {
   void dispose() => _paced.dispose();
 
   List<_Entry> entries(List<MarkdownWords> words, bool lineBreaks) {
+    _paced.drawing();
     if (lineBreaks != _lineBreaks || !listEquals(words, _words)) {
       _words = [...words];
       _lineBreaks = lineBreaks;

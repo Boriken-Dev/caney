@@ -1,5 +1,7 @@
 // What a block's nodes become before they are drawn: the app's words made links, no more links than can be laid out, a huge
 // table made lines of words, and a long list, quote or table cut into stretches that are built where they are seen.
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:markdown/markdown.dart' as md;
 
@@ -13,11 +15,27 @@ const mostLinks = 500;
 /// which takes seconds in a table of thousands.
 const mostCells = 2000;
 
-/// A list, a quote or the lines of a table of more than [_cutOver] items or paragraphs are cut into stretches of [_stretch].
-const _cutOver = 75, _stretch = 50;
+/// A list, a quote or the lines of a table of more than [_first] items or paragraphs are cut into stretches: one of that
+/// many, then of [_stretch].
+const _first = 75, _stretch = 50;
+
+/// A table counts as one item for this many of its cells.
+const _cellsAsOne = 20;
 
 /// What stands above a stretch: the space between blocks, between the items of a loose or a tight list, or none.
-enum Above { block, loose, tight, none }
+enum Above {
+  block,
+  loose,
+  tight,
+  none;
+
+  /// The space, where [gap] is the one between blocks.
+  double space(double gap) => switch (this) {
+    block || loose => gap,
+    tight => gap / 4,
+    none => 0,
+  };
+}
 
 /// A block as it is drawn, or a stretch of a long one.
 class Slice {
@@ -34,6 +52,10 @@ const blockTags = {
 
 final _leading = RegExp(r'^\n+');
 
+/// [node] as the HTML it is shown as. The parser puts a line break before one that follows another block.
+md.Text htmlText(md.Node node) =>
+    md.Text(node.textContent.replaceFirst(_leading, '').trimRight());
+
 /// [block] as it is drawn: with [words] made links, in stretches where it is long.
 List<Slice> prepare(
   md.Node block, {
@@ -43,33 +65,26 @@ List<Slice> prepare(
   var read = block;
   // Words with no element around them at the top of the text are HTML, shown as it is.
   if (read is! md.Element) {
-    final html = md.Text(
-      read.textContent.replaceFirst(_leading, '').trimRight(),
-    );
+    final html = htmlText(read);
     final linker = _Linker(words, lineBreaks: true);
     final linked = linker.within([html]);
     read = linker.made == 0 ? html : md.Element('html', linked);
   } else if (words.isNotEmpty) {
     read = _Linker(words, lineBreaks: lineBreaks).element(read);
   }
-  read = fewLinks(_lines(read));
-  if (read is! md.Element || _units(read) <= _cutOver) {
-    return [Slice(read, Above.block)];
-  }
-  final pieces = _cut(read);
   return [
-    for (final (i, piece) in pieces.indexed)
-      Slice(piece, i == 0 ? Above.block : _between(piece)),
+    for (final (seam, node) in _Cutter().cut(fewLinks(_lines(read))))
+      if (node != null)
+        Slice(
+          node,
+          seam == null
+              ? Above.block
+              : seam.quoted
+              ? Above.none
+              : seam.space,
+        ),
   ];
 }
-
-Above _between(md.Element piece) => switch (piece.tag) {
-  'ul' ||
-  'ol' => piece.attributes['data-loose'] == '1' ? Above.loose : Above.tight,
-  'section' => Above.tight,
-  // A quote's bar goes through the space between its stretches, which is inside it.
-  _ => Above.none,
-};
 
 md.Element _copy(md.Element of, List<md.Node>? children) =>
     md.Element(of.tag, children)..attributes.addAll(of.attributes);
@@ -319,137 +334,170 @@ List<md.Node> _plain(md.Node node) {
   ];
 }
 
-/// How much there is to build in [node]: its paragraphs, items and lines.
-int _units(md.Node node) {
-  if (node is! md.Element) return 1;
-  final children = node.children ?? const <md.Node>[];
-  switch (node.tag) {
-    case 'lines':
-      return children.length;
-    case 'li':
-      var units = 0, words = false;
-      for (final child in children) {
-        if (child is md.Element && blockTags.contains(child.tag)) {
-          units += _units(child);
-        } else {
-          words = true;
+/// Where one stretch ends and the next starts.
+class _Seam {
+  /// As between the two things it parts.
+  Above space = Above.block;
+
+  /// The space is within a quote, whose bar goes through it.
+  bool quoted = false;
+}
+
+/// What of a node is in one stretch, and the seam before it. The first of a node has no seam, and is null where the
+/// first stretch ends before the node.
+typedef _Part = (_Seam?, md.Node?);
+
+/// Cuts a block where the count of what is before reaches a mark. So a thing's stretch depends on what comes before it
+/// alone, and nothing that is there moves to another as the text grows at its end.
+class _Cutter {
+  var _count = 0;
+  var _mark = _first;
+
+  /// [node] in its parts: itself where no stretch starts in it.
+  List<_Part> cut(md.Node node) {
+    if (node is! md.Element) return _whole(node, 1);
+    return switch (node.tag) {
+      'ul' || 'ol' => _list(node),
+      'blockquote' => _quote(node),
+      'section' => _section(node),
+      'lines' => _copies(node, Above.none),
+      'table' => _whole(node, _cells(node)),
+      _ => _whole(node, 1),
+    };
+  }
+
+  /// A node that is not cut.
+  List<_Part> _whole(md.Node node, int units) {
+    final seam = _count < _mark ? null : _Seam();
+    if (seam != null) _mark = _count + _stretch;
+    _count += units;
+    return seam == null ? [(null, node)] : [(null, null), (seam, node)];
+  }
+
+  static int _cells(md.Element table) {
+    final rows = tableRows(table);
+    final columns = rows.fold(0, (most, row) => math.max(most, row.$2.length));
+    return math.max(1, (rows.length * columns / _cellsAsOne).ceil());
+  }
+
+  /// The parts of [of], whose [children] are in parts already: a stretch that starts in it ends one copy of it and
+  /// starts another. [space] is between two of its children.
+  List<_Part> _gather(md.Element of, List<List<_Part>> children, Above space) {
+    final parts = <_Part>[];
+    _Seam? seam;
+    var group = <md.Node>[];
+    void end() => parts.add((seam, group.isEmpty ? null : _copy(of, group)));
+    for (final child in children) {
+      for (final (i, (next, node)) in child.indexed) {
+        if (next != null) {
+          // Where a stretch starts between two children, not within one, the space is theirs.
+          if (i == 1 && child.first.$2 == null && group.isNotEmpty) {
+            next.space = space;
+          }
+          end();
+          seam = next;
+          group = [];
         }
-      }
-      return units + (words || units == 0 ? 1 : 0);
-    case 'ul' || 'ol' || 'blockquote' || 'section':
-      return children.fold(0, (sum, child) => sum + _units(child));
-    default:
-      return 1;
-  }
-}
-
-/// [items] in runs of no more than [_stretch] units, one that has more alone.
-List<List<md.Node>> _runs(List<md.Node> items) {
-  final runs = <List<md.Node>>[];
-  var units = _stretch;
-  for (final item in items) {
-    final more = _units(item);
-    if (units + more > _stretch) {
-      runs.add([]);
-      units = 0;
-    }
-    runs.last.add(item);
-    units += more;
-  }
-  return runs;
-}
-
-/// [node] in stretches, each an element like it.
-List<md.Element> _cut(md.Element node) {
-  final children = node.children ?? const <md.Node>[];
-  List<md.Node> within(md.Node child) =>
-      child is md.Element && _units(child) > _stretch ? _cut(child) : [child];
-
-  switch (node.tag) {
-    case 'ul' || 'ol':
-      return _list(node);
-    case 'blockquote':
-      final runs = _runs([for (final child in children) ...within(child)]);
-      return [
-        for (final (i, run) in runs.indexed)
-          _copy(node, run)..attributes.addAll({if (i > 0) 'data-joined': '1'}),
-      ];
-    case 'lines':
-      return [for (final run in _runs(children)) _copy(node, run)];
-    case 'section':
-      final list = children.firstOrNull;
-      if (list is! md.Element) return [node];
-      return [
-        for (final (i, piece) in _list(list).indexed)
-          _copy(node, [piece])
-            ..attributes.addAll({if (i > 0) 'data-joined': '1'}),
-      ];
-    default:
-      return [node];
-  }
-}
-
-/// A list in stretches. Each item of one carries its number, and each stretch what the whole list's items are drawn by:
-/// the digits of its widest number and whether it is loose.
-List<md.Element> _list(md.Element node) {
-  final items = [
-    for (final child in node.children ?? const <md.Node>[])
-      if (child is md.Element) child,
-  ];
-  final start = int.tryParse(node.attributes['start'] ?? '') ?? 1;
-  final loose = items.any(isLoose);
-  final numbered = <md.Node>[];
-  for (final (i, item) in items.indexed) {
-    final attributes = {...item.attributes, 'data-number': '${start + i}'};
-    if (_units(item) <= _stretch) {
-      numbered.add(
-        md.Element('li', item.children)..attributes.addAll(attributes),
-      );
-      continue;
-    }
-    // An item with much in it goes on in items with no marker.
-    final parts = <md.Node>[];
-    for (final child in item.children ?? const <md.Node>[]) {
-      if (child is md.Element && _units(child) > _stretch) {
-        parts.addAll(_cut(child));
-      } else {
-        parts.add(child);
+        if (node != null) group.add(node);
       }
     }
-    // Words with no element of their own stay together.
-    final grouped = <List<md.Node>>[];
-    var units = _stretch;
-    var worded = false;
-    for (final part in parts) {
-      final block = part is md.Element && blockTags.contains(part.tag);
-      final more = block ? _units(part) : (worded ? 0 : 1);
-      if (grouped.isEmpty || units + more > _stretch && !(worded && !block)) {
-        grouped.add([]);
-        units = 0;
-      }
-      grouped.last.add(part);
-      units += more;
-      worded = !block;
-    }
-    for (final (k, group) in grouped.indexed) {
-      numbered.add(
-        md.Element('li', group)
-          ..attributes.addAll(
-            k == 0
-                ? attributes
-                : {'data-number': '${start + i}', 'data-continued': '1'},
-          ),
-      );
-    }
+    end();
+    return parts;
   }
-  return [
-    for (final run in _runs(numbered))
-      _copy(node, run)
-        ..attributes.addAll({
+
+  List<_Part> _copies(md.Element node, Above space) {
+    final parts = _gather(node, [
+      for (final child in node.children ?? const <md.Node>[]) cut(child),
+    ], space);
+    return parts.length == 1 ? [(null, node)] : parts;
+  }
+
+  /// The space at a seam is within the innermost quote that it parts, so that the bars of all of them go through it.
+  List<_Part> _quote(md.Element node) {
+    final parts = _copies(node, Above.block);
+    var started = false;
+    for (final (seam, part) in parts) {
+      if (part is! md.Element) continue;
+      if (started && seam != null && !seam.quoted) {
+        part.attributes['data-joined'] = seam.space.name;
+        seam.quoted = true;
+      }
+      started = true;
+    }
+    return parts;
+  }
+
+  /// The footnotes, whose rule is above the first stretch of them alone.
+  List<_Part> _section(md.Element node) {
+    final parts = _copies(node, Above.block);
+    for (final (seam, part) in parts) {
+      if (seam != null && part is md.Element) {
+        part.attributes['data-joined'] = '1';
+      }
+    }
+    return parts;
+  }
+
+  /// A list. Where it is cut, each item carries its number, and each stretch what the whole list's items are drawn by:
+  /// the digits of its widest number and whether it is loose.
+  List<_Part> _list(md.Element node) {
+    final items = [
+      for (final child in node.children ?? const <md.Node>[])
+        if (child is md.Element) child,
+    ];
+    final start = int.tryParse(node.attributes['start'] ?? '') ?? 1;
+    final loose = items.any(isLoose);
+    final parts = _gather(node, [
+      for (final (i, item) in items.indexed) _item(item, start + i),
+    ], loose ? Above.loose : Above.tight);
+    if (parts.length == 1) return [(null, node)];
+    for (final (_, part) in parts) {
+      if (part is md.Element) {
+        part.attributes.addAll({
           'data-digits': '${'${start + items.length - 1}'.length}',
           'data-loose': loose ? '1' : '0',
-        }),
-  ];
+        });
+      }
+    }
+    return parts;
+  }
+
+  /// The item of a list with the [number]; one that a stretch starts in goes on in an item with no marker.
+  List<_Part> _item(md.Element item, int number) {
+    final before = _count;
+    final children = <List<_Part>>[];
+    // Words with no element of their own count as one, wherever they are in it.
+    var worded = false;
+    for (final child in item.children ?? const <md.Node>[]) {
+      if (child is md.Element && blockTags.contains(child.tag)) {
+        children.add(cut(child));
+      } else {
+        children.add(worded ? [(null, child)] : _whole(child, 1));
+        worded = true;
+      }
+    }
+    final parts = _count == before
+        ? _whole(item, 1)
+        : _gather(item, children, Above.block);
+    var first = true;
+    final numbered = <_Part>[];
+    for (final (seam, part) in parts) {
+      if (part is! md.Element) {
+        numbered.add((seam, part));
+        continue;
+      }
+      numbered.add((
+        seam,
+        md.Element('li', part.children)
+          ..attributes.addAll({
+            if (first) ...item.attributes else 'data-continued': '1',
+            'data-number': '$number',
+          }),
+      ));
+      first = false;
+    }
+    return numbered;
+  }
 }
 
 /// Whether an item of a list has paragraphs, which sets the whole list apart.

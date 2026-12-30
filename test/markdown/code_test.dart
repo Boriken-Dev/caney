@@ -207,7 +207,9 @@ void main() {
             final where = '${look.id} ${side.name}${high ? ' high' : ''}';
             final tokens = theme.extension<LookTokens>()!;
             expect(checkContrast(tokens), isEmpty, reason: where);
-            expect(_unread(tester, theme), isEmpty, reason: where);
+            final seen = <String>[];
+            expect(_unread(tester, theme, seen), isEmpty, reason: where);
+            expect(seen, containsAll(['link', 'quoted']), reason: where);
           }
         }
       }
@@ -216,13 +218,13 @@ void main() {
 }
 
 /// The pieces of text drawn under 4.5:1 on what is behind them.
-List<String> _unread(WidgetTester tester, ThemeData theme) {
+List<String> _unread(WidgetTester tester, ThemeData theme, List<String> seen) {
   final lines = <String>[];
   for (final element
       in find
           .descendant(
             of: find.byType(MarkdownView),
-            matching: find.byType(RichText),
+            matching: find.bySubtype<RichText>(),
           )
           .evaluate()) {
     if (element.findAncestorWidgetOfExactType<Icon>() != null) continue;
@@ -242,6 +244,7 @@ List<String> _unread(WidgetTester tester, ThemeData theme) {
       final style = above.merge(span.style);
       final text = span.text;
       if (text != null && text.trim().isNotEmpty) {
+        seen.add(text);
         final on = style.backgroundColor == null
             ? under
             : Color.alphaBlend(style.backgroundColor!, under);

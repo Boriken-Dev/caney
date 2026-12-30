@@ -218,14 +218,15 @@ class GrowingDocument {
   /// Takes out of [last]'s definitions one that is new and ends the text with its address.
   void _hold(_Read last, Map<String, md.LinkReference> own) {
     final tail = _text.trimRight();
-    bool unended(String address) => [address, '<$address>'].any(
-      (written) =>
-          tail.endsWith(written) &&
-          tail
-              .substring(0, tail.length - written.length)
-              .trimRight()
-              .endsWith(']:'),
-    );
+    bool unended(String address) => [address, '<$address>'].any((written) {
+      if (!tail.endsWith(written)) return false;
+      var at = tail.length - written.length;
+      // Back over the space before it, and the marks of the quotes it is in.
+      while (at > 0 && ' \t\r\n>'.contains(tail[at - 1])) {
+        at--;
+      }
+      return at >= 2 && tail.startsWith(']:', at - 2);
+    });
     for (final label in [...last.links]) {
       if (_openLinks.containsKey(label) || !unended(own[label]!.destination)) {
         continue;

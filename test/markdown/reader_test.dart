@@ -3,6 +3,8 @@ import 'dart:ui' show CheckedState;
 
 import 'package:caney/caney.dart';
 import 'package:caney/markdown.dart';
+import 'package:caney/src/markdown/room.dart';
+import 'package:caney/src/markdown/scope.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -274,6 +276,58 @@ void main() {
       expect(shown(tester), containsAllInOrder(['119.', 'item 119', '120.']));
     });
   });
+
+  group('a long block in stretches:', () {
+    String items(String marker, String between) =>
+        [for (var i = 1; i <= 160; i++) '${marker}item $i.'].join(between);
+    final notes =
+        '${[for (var i = 1; i <= 160; i++) '[^$i]'].join(' ')}\n\n'
+        '${[for (var i = 1; i <= 160; i++) '[^$i]: item $i.'].join('\n')}';
+
+    for (final (name, text) in [
+      ('a tight list in a loose item', '- head\n\n${items('  - ', '\n')}'),
+      ('a tight list in a quote', items('> - ', '\n')),
+      ('a loose list in a tight item', '- head\n${items('  - ', '\n\n')}'),
+      ('paragraphs in a quote', items('> ', '\n>\n')),
+      ('the footnotes', notes),
+    ]) {
+      testWidgets('$name steps over a seam as within', (tester) async {
+        await tester.pumpWidget(page(MarkdownView(text)));
+        final tops = [
+          for (var i = 1; i <= 160; i++) placeOfWords(tester, 'item $i.').top,
+        ];
+        expect({
+          for (var i = 1; i < tops.length; i++)
+            (tops[i] - tops[i - 1]).roundToDouble(),
+        }, hasLength(1));
+        // A quote's bar goes on through each seam.
+        final bars = [
+          for (final element in find.byType(Quoted).evaluate())
+            element.renderObject! as RenderBox,
+        ];
+        for (var i = 1; i < bars.length; i++) {
+          expect(
+            bars[i].localToGlobal(Offset.zero).dy,
+            bars[i - 1].localToGlobal(Offset(0, bars[i - 1].size.height)).dy,
+          );
+        }
+      });
+    }
+  });
+
+  testWidgets(
+    'a place of scrolling is kept under no name that holds the text',
+    (tester) async {
+      for (final view in <Widget>[
+        const MarkdownView('```\nx\n```'),
+        const CustomScrollView(slivers: [SliverMarkdown('```\nx\n```')]),
+      ]) {
+        await tester.pumpWidget(page(view, bare: true));
+        final scope = tester.widget<ReaderScope>(find.byType(ReaderScope));
+        expect(scope.place.runtimeType, Object);
+      }
+    },
+  );
 
   group('code:', () {
     const code = 'if (a) {\n    b();\n\n}';

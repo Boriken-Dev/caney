@@ -18,8 +18,6 @@ import 'scope.dart';
 /// Past this depth a quote or a list adds no more indentation: a stranger's text nests as deep as the parser reads.
 const _deepest = 8;
 
-final _leading = RegExp(r'^\n+');
-
 /// One block of the text itself, or a stretch of a long one.
 class MarkdownBlock extends StatelessWidget {
   const MarkdownBlock(this.node, {super.key, required this.path});
@@ -112,12 +110,7 @@ class _Blocks {
   }) {
     // HTML, which is shown as the text it is.
     if (node is! md.Element) {
-      return Prose(
-        // The parser puts a line break before one that follows another block.
-        [md.Text(node.textContent.replaceFirst(_leading, '').trimRight())],
-        style: style,
-        literal: true,
-      );
+      return Prose([htmlText(node)], style: style, literal: true);
     }
     final children = node.children ?? const <md.Node>[];
     switch (node.tag) {
@@ -170,9 +163,11 @@ class _Blocks {
           sheet.gap,
         );
         // A stretch that goes on with the one above: the space between them is within the quote.
-        if (node.attributes['data-joined'] != null) {
+        if (node.attributes['data-joined'] case final joined?) {
           inner = Padding(
-            padding: EdgeInsets.only(top: sheet.gap),
+            padding: EdgeInsets.only(
+              top: Above.values.byName(joined).space(sheet.gap),
+            ),
             child: inner,
           );
         }

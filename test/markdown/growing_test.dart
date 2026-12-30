@@ -4,9 +4,11 @@ import 'dart:math';
 
 import 'package:caney/markdown.dart';
 import 'package:caney/src/markdown/growing.dart';
+import 'package:caney/src/markdown/prepare.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
@@ -309,6 +311,23 @@ void main() {
       }
     });
 
+    test('a definition in a quote or a list waits for its line to end', () {
+      for (final text in [
+        '> see [a]\n>\n> [a]:\n> https://e.test/pa',
+        '> > see [a]\n> >\n> > [a]:\n> > https://e.test/pa',
+        '- see [a]\n\n  [a]:\n  https://e.test/pa',
+        '> [a]\n>\n> [a]: https://e.test/pa',
+      ]) {
+        final grown = GrowingDocument()..update(text, growing: true);
+        expect(grown.holding, isTrue, reason: jsonEncode(text));
+        expect(
+          _grownHtml(grown),
+          isNot(contains('href')),
+          reason: jsonEncode(text),
+        );
+      }
+    });
+
     test('a text that is replaced or shortened starts over', () {
       for (final (before, after) in [
         ('one\n\n[a]\n\n[a]: /x\n\nend', 'two\n\n[a]\n\nend'),
@@ -394,6 +413,120 @@ void main() {
     expect(prose('names [a]'), findsNothing);
     expect(tester.widget(prose('names nothing')), same(plain));
     expect(tester.widget(prose('names [b]')), same(other));
+  });
+
+  group('a long block is cut where it stays as it grows:', () {
+    List<String> stretches(String text) {
+      final read = GrowingDocument()..update(text);
+      return [
+        for (final block in read.blocks)
+          // The paragraph that refers to the footnotes changes as they are defined.
+          if (block is! md.Element || block.tag != 'p')
+            for (final slice in prepare(block, words: [], lineBreaks: false))
+              slice.node.textContent,
+      ];
+    }
+
+    for (final (name, head, line) in [
+      ('a list', '', '- item\n'),
+      ('a loose list', '', '- item\n\n  more\n\n'),
+      ('a list in one item', '- one\n', '  - below\n'),
+      ('a list in a quote', '', '> - item\n'),
+      ('paragraphs in a quote', '', '> said\n>\n'),
+      ('quotes and lists', '', '- item\n\n  > said\n  >\n  > - below\n\n'),
+      ('a quote in a quote', '> first\n>\n', '> > said\n> >\n'),
+      ('a table in a list', '', '- item\n\n  |h|\n  |-|\n${'  |c|\n' * 30}\n'),
+      (
+        'footnotes',
+        '${[for (var i = 0; i < 200; i++) '[^$i]'].join(' ')}\n\n',
+        '',
+      ),
+    ]) {
+      test(name, () {
+        var before = <String>[];
+        for (var n = 1; n <= 200; n++) {
+          final text = line.isEmpty
+              ? head + [for (var i = 0; i < n; i++) '[^$i]: note\n'].join()
+              : head + line * n;
+          final now = stretches(text);
+          expect(now.length, greaterThanOrEqualTo(before.length), reason: '$n');
+          for (final (k, stretch) in before.indexed) {
+            expect(
+              now[k],
+              k < before.length - 1 ? stretch : startsWith(stretch),
+              reason: 'stretch $k at $n',
+            );
+          }
+          before = now;
+        }
+        expect(before.length, greaterThan(1));
+      });
+    }
+
+    for (final (name, quote) in [('a list', ''), ('a list in a quote', '> ')]) {
+      testWidgets('$name keeps the focus on a link of it', (tester) async {
+        String list(int items) => [
+          for (var i = 1; i <= items; i++)
+            '$quote- ${i == 60 ? '[sixty](https://e.test/60)' : 'item'}',
+        ].join('\n');
+        await tester.pumpWidget(_view(list(75)));
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(_view(list(76)));
+        await tester.pumpAndSettle();
+        _followed = null;
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(_followed, 'https://e.test/60 sixty');
+      });
+    }
+
+    testWidgets('a press on an item that gets more in it is kept', (
+      tester,
+    ) async {
+      final text = '${'- item\n' * 99}- [last](https://e.test/last)';
+      await tester.pumpWidget(_view(text));
+      await tester.ensureVisible(prose('last'));
+      await tester.pumpAndSettle();
+      final press = await tester.startGesture(
+        placeOfWords(tester, 'last').center,
+      );
+      _followed = null;
+      await tester.pumpWidget(_view('$text\n  - a\n  - b'));
+      await press.up();
+      await tester.pump();
+      expect(_followed, 'https://e.test/last last');
+    });
+  });
+
+  testWidgets('the wait follows what a step took, up to some seconds', (
+    tester,
+  ) async {
+    var cost = const Duration(milliseconds: 100);
+    final words = [
+      MarkdownWords(
+        pattern: RegExp('M'),
+        address: (_) {
+          final watch = Stopwatch()..start();
+          while (watch.elapsed < cost) {}
+          return 'app:m';
+        },
+      ),
+    ];
+    Widget view(String text) => page(MarkdownView(text, words: words));
+    await tester.pumpWidget(view('M one'));
+    await tester.pumpWidget(view('M one two'));
+    await tester.pumpWidget(view('M one two three'));
+    expect(shown(tester), ['M one two'], reason: 'that step was slow');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(shown(tester), ['M one two'], reason: 'a few times as long');
+    cost = const Duration(milliseconds: 1800);
+    await tester.pump(const Duration(seconds: 6));
+    expect(shown(tester), ['M one two three']);
+    await tester.pumpWidget(view('M one two three four'));
+    expect(shown(tester), ['M one two three']);
+    await tester.pump(const Duration(seconds: 5));
+    expect(shown(tester), ['M one two three four'], reason: 'no longer');
   });
 
   testWidgets('a half of a character at the end of a piece throws nothing', (
