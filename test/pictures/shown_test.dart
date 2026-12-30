@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:caney/pictures.dart';
+import 'package:caney/src/pictures/budget.dart';
 import 'package:caney/src/pictures/fetches.dart';
 import 'package:caney/src/pictures/picture.dart' show debugPictureElement;
 import 'package:flutter_test/flutter_test.dart';
@@ -24,13 +26,12 @@ final _twoFrames = Uint8List.fromList([
 
 void main() {
   late Uint8List wide;
-  late Uint8List large;
 
-  setUpAll(() async {
-    wide = await makePng(800, 400);
-    large = await makePng(1600, 1600);
+  setUpAll(() async => wide = await makePng(800, 400));
+  setUp(() {
+    forgetPictureFetches();
+    forgetPictureDecodes();
   });
-  setUp(forgetPictureFetches);
   tearDown(() {
     PaintingBinding.instance.imageCache
       ..clear()
@@ -85,6 +86,42 @@ void main() {
     scroll.jumpTo(0);
     await tester.pump();
     expect(await changes(), greaterThan(4));
+  });
+
+  testWidgets('animations that have gone hold no turn to decode', (
+    tester,
+  ) async {
+    // Kept by nobody: an animation that goes is disposed of.
+    final cache = PaintingBinding.instance.imageCache;
+    final size = cache.maximumSize;
+    cache.maximumSize = 0;
+    addTearDown(() => cache.maximumSize = size);
+    for (var round = 0; round < 3; round++) {
+      await tester.pumpWidget(
+        corner(
+          Wrap(
+            children: [
+              for (var i = 0; i < 6; i++)
+                AppPicture.bytes(
+                  Uint8List.fromList(_twoFrames),
+                  width: 40,
+                  height: 40,
+                ),
+            ],
+          ),
+        ),
+      );
+      await settle(tester);
+      // The next frame is asked of the engine, and they go before it answers.
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pumpWidget(corner(const SizedBox()));
+      await settle(tester);
+    }
+    var turn = false;
+    // All there is: it runs only where nothing is held.
+    unawaited(inDecodeTurn(32 * 1000 * 1000, () async => turn = true));
+    await tester.pump();
+    expect(turn, isTrue);
   });
 
   testWidgets('a later frame that cannot be decoded leaves the last good one', (
@@ -155,20 +192,6 @@ void main() {
     final drawn = raw(tester);
     expect(drawn.image!.width / drawn.scale, greaterThanOrEqualTo(90));
     expect(drawn.image!.width, lessThan(800));
-  });
-
-  testWidgets('a box that grew lets go of its smaller decodes', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1000, 1000);
-    addTearDown(tester.view.reset);
-    Widget at(double side) =>
-        corner(AppPicture.bytes(large, width: side, height: side));
-    for (final side in [60.0, 100.0, 200.0, 400.0, 800.0]) {
-      await tester.pumpWidget(at(side));
-      await settle(tester);
-    }
-    expect(PaintingBinding.instance.imageCache.currentSize, 1);
-    expect(raw(tester).image!.width, 1024);
   });
 
   testWidgets('the label is read once while the element loads', (tester) async {

@@ -51,7 +51,7 @@ final class TurnCodec implements ui.Codec {
 
   final ui.Codec _codec;
   final int pixels;
-  var _disposed = false;
+  final _gone = Completer<ui.FrameInfo?>();
 
   @override
   int get frameCount => _codec.frameCount;
@@ -61,17 +61,25 @@ final class TurnCodec implements ui.Codec {
 
   @override
   Future<ui.FrameInfo> getNextFrame() async {
-    final frame = await inDecodeTurn<ui.FrameInfo?>(
-      pixels,
-      () async => _disposed ? null : _codec.getNextFrame(),
-    );
-    // Whoever disposed of it while it waited is not waiting any more.
+    final frame = await inDecodeTurn<ui.FrameInfo?>(pixels, () async {
+      if (_gone.isCompleted) return null;
+      final next = _codec.getNextFrame();
+      // One that comes after all is nobody's.
+      unawaited(
+        next.then((frame) {
+          if (_gone.isCompleted) frame.image.dispose();
+        }, onError: (Object _) {}),
+      );
+      // An engine may never answer for a codec disposed of: the turn comes back then all the same.
+      return Future.any<ui.FrameInfo?>([next, _gone.future]);
+    });
+    // Whoever disposed of it is not waiting any more.
     return frame ?? await Completer<ui.FrameInfo>().future;
   }
 
   @override
   void dispose() {
-    _disposed = true;
+    if (!_gone.isCompleted) _gone.complete();
     _codec.dispose();
   }
 }
