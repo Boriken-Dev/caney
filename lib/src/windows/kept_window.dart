@@ -193,7 +193,7 @@ final class KeptWindow {
     if (_window.isMaximized || _owed) {
       note._keep((
         size: before?.size ?? _firstSize,
-        at: _onSameDisplay(before?.at ?? _firstCorner, frame),
+        at: _onSameDisplay(before?.at ?? _wantedAt ?? _firstCorner, frame),
         maximized: true,
       ));
       return;
@@ -202,7 +202,11 @@ final class KeptWindow {
     final corner = frame?.area.topLeft;
     note._keep((
       size: _sameSize(size) ? _wantedSize ?? size : size,
-      at: !_sent && corner == _firstCorner ? _wantedAt ?? corner : corner,
+      at: corner == null
+          ? before?.at ?? _wantedAt
+          : !_sent && corner == _firstCorner
+          ? _wantedAt ?? corner
+          : corner,
       maximized: false,
     ));
   }
@@ -261,12 +265,17 @@ final class KeptWindow {
     if (_againMaximized && !_owed) _againMaximized = _stands = false;
     final size = _window.size;
     final sameSize = _sameSize(size);
-    final samePlace = !_sent && corner == _firstCorner;
+    // No frame is told of a window that is not on the screen, as X11's hidden one: that is no move.
+    final samePlace = corner == null || !_sent && corner == _firstCorner;
     if (sameSize && samePlace && (before == null || !_first || _stands)) return;
     _owed = _stands = _againMaximized = false;
     _keeper._keep(kind, (
       size: sameSize ? _opened?.size ?? size : size,
-      at: samePlace ? _opened?.at ?? corner : corner,
+      at: corner == null
+          ? before?.at
+          : samePlace
+          ? _opened?.at ?? corner
+          : corner,
       maximized: false,
     ));
   }

@@ -673,6 +673,42 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets(
+      'a new one of a maximised kind whose display is gone is written '
+      'with the place of the kind',
+      (tester) async {
+        store.kept =
+            '{"windows":{"run":{"size":[500,400],"at":[9000,80],'
+            '"maximized":true}}}';
+        final (_, window, kept, note) = remembered(fills: _left.area);
+        await tester.pump(placesQuiet);
+        expect(window.isMaximized, isTrue);
+        expect(open()['at'], [9000, 80]);
+        expect(store.of('run')!['at'], [9000, 80]);
+        kept.end();
+        note.forget();
+        await tester.pump();
+      },
+    );
+
+    testWidgets('that is hidden at the end, where no frame is told then, keeps '
+        'its place', (tester) async {
+      desktop.tells = false;
+      final (keeper, window, kept, note) = remembered();
+      window.shown = true;
+      await tester.pump(placesQuiet);
+      window.change(to: const Offset(300, 200) & window.frame.size);
+      await tester.pump(placesQuiet);
+      // As X11 has a window that is not on the screen.
+      window.shown = false;
+      await keeper.settle();
+      expect(open()['at'], [300, 200]);
+      expect(store.of('run')!['at'], [300, 200]);
+      kept.end();
+      note.forget();
+      await tester.pump();
+    });
+
     testWidgets('is kept as the system ends the app', (tester) async {
       final (keeper, window, kept) = run();
       window.frame = const Rect.fromLTWH(10, 10, 700, 530);
