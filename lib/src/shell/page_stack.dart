@@ -163,7 +163,6 @@ class PageStack<T> extends ChangeNotifier {
       .._openNow = _open
       .._opened = notifyListeners
       .._settled = _noneNew
-      .._lost = _enterAgain
       .._popUnder = (() => _back(under()))
       .._canPopUnder = (() => _canBack(under()))
       .._refusesUnder = () =>
@@ -218,14 +217,6 @@ class PageStack<T> extends ChangeNotifier {
   void _noneNew() {
     for (final entry in _pages) {
       entry._new = false;
-    }
-  }
-
-  /// The browser is at [entry], under pages that are to be entries again.
-  void _enterAgain(String entry) {
-    final at = _pages.lastIndexWhere((each) => each._entry == entry);
-    for (final each in _pages.skip(max(at, 0) + 1)) {
-      each._new = true;
     }
   }
 

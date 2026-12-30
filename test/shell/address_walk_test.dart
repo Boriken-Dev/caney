@@ -388,6 +388,11 @@ final class _Walk {
       return "the app's Back";
     }
     if (kind < 60) {
+      // A browser answers within the time it is given.
+      while (history.waiting > 0) {
+        history.answer();
+        await tester.pumpAndSettle();
+      }
       await tester.pump(const Duration(seconds: 6));
       return 'time';
     }

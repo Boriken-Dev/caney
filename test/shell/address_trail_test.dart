@@ -478,42 +478,6 @@ void main() {
       expect(pages(), ['/']);
     });
 
-    for (final navigation in [false, true]) {
-      testWidgets('a late answer takes no page pushed meanwhile (Navigation '
-          'API: $navigation)', (tester) async {
-        await start(tester, over: TestPageAddress()..navigation = navigation);
-        await push(tester, '/1');
-        history.holds = true;
-        await back(tester);
-        await tester.pump(const Duration(seconds: 3));
-        await tester.pumpAndSettle();
-        await push(tester, '/2');
-        history.holds = false;
-        history.answer();
-        await tester.pumpAndSettle();
-        expect(pages(), ['/', '/2']);
-        expect(history.route, '/2');
-        await back(tester);
-        expect(pages(), ['/']);
-        expect(history.route, '/');
-      });
-    }
-
-    testWidgets('without the Navigation API no step is asked while one is '
-        'unanswered', (tester) async {
-      await start(tester, over: outside());
-      await push(tester, '/1');
-      await push(tester, '/2');
-      history.holds = true;
-      await back(tester);
-      await tester.pump(const Duration(seconds: 3));
-      await push(tester, '/3');
-      await back(tester);
-      // The two would add up: the browser does both, however late.
-      expect(history.waiting, 1);
-      expect(pages(), ['/', '/1']);
-    });
-
     testWidgets("a late pop of the app's that takes the foot, its dialog gone "
         'with its page, leaves the foot there', (tester) async {
       await start(tester);

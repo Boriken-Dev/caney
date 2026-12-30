@@ -151,15 +151,6 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   _Under? _expected;
   Timer? _answer;
 
-  /// A step it did not answer in time, the entry asked for and the one asked
-  /// from, and whether there has been an entry to add since: an answer that
-  /// still comes is not to take that one away.
-  ({String to, String from})? _late;
-  bool _pushedSince = false;
-
-  /// What is shown is to be an entry again.
-  bool _reenter = false;
-
   /// The routes open over the home as an address was come to, and what was
   /// shown then, until what is shown is known again.
   ({Set<Route<Object?>> open, Uri was})? _left;
@@ -197,10 +188,6 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   Future<bool> Function()? _popUnder;
   bool Function()? _canPopUnder;
   bool Function()? _refusesUnder;
-
-  /// The browser came back to [entry] late: what is shown over it is entered
-  /// again.
-  late void Function(String entry) _lost = (_) => _reenter = true;
 
   @override
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey();
@@ -252,22 +239,14 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   Future<void> setNewRoutePath(RouteInformation configuration) {
     final uri = _arrived(configuration.uri);
     final expected = _expected;
-    final late = _late;
     _stopWaiting();
     _stopPassing();
-    _late = null;
     _opening = false;
     final keys = historyKeys(_information);
     final length = _counted(historyLength(_information));
     var entry = _entryIn(configuration.state);
     _full = _full || (entry?.full ?? false);
     final answered = expected != null && entry?.id == expected.id;
-    // Late, it goes a step back from where the browser then is: without the
-    // Navigation API, from the entry added to the one the step was asked from.
-    final answeredLate =
-        late != null &&
-        _pushedSince &&
-        (entry?.id == late.to || keys == null && entry?.id == late.from);
     if (expected != null && !answered && entry != null) {
       // What was expected and is not there is never asked for again.
       entry = (
@@ -280,7 +259,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         full: entry.full,
       );
     }
-    if (entry != null && !answered && !answeredLate && _refused(entry.id)) {
+    if (entry != null && !answered && _refused(entry.id)) {
       return SynchronousFuture(null);
     }
     final from = (id: _id, at: _at, key: _key);
@@ -317,12 +296,8 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
                 _same(entry.under.last.at, from.at));
     _id = entry.id;
     _trail = entry.under;
-    if (answered || answeredLate) {
+    if (answered) {
       // Our own step, not shown: what is shown is compared again.
-      if (answeredLate) {
-        _settling = false;
-        _lost(entry.id);
-      }
       _later();
     } else {
       _take(uri, id: entry.id, under: forward ? entry.under : null);
@@ -497,10 +472,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     final length = _counted(historyLength(_information));
     final trusted = keys != null || !_full && (ours || length == _length);
     // Never back for a page just pushed, nor for the one this entry shows.
-    // Steps counted start at the entry shown, so it has to be ours, and add up,
-    // so none is asked while another may still be done.
+    // Steps counted start at the entry shown, so it has to be ours.
     if (trusted &&
-        (keys != null || ours && _late == null) &&
+        (keys != null || ours) &&
         !target.pushed &&
         !_settling &&
         !(target.page && target.id == _id)) {
@@ -513,7 +487,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     if (!target.pushed && _same(to, _at)) {
       _settling = false;
     } else {
-      final kind = target.pushed || _reenter
+      final kind = target.pushed
           ? AddressStep.enter
           : _settling
           ? AddressStep.replace
@@ -521,7 +495,6 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       final push =
           kind == AddressStep.enter ||
           kind == AddressStep.pass && _fresh == null;
-      if (push && _late != null) _pushedSince = true;
       final from = (id: _id, at: _at, key: _key);
       if (push) {
         _trail = trusted ? _onto(_trail, from) : const [];
@@ -541,7 +514,6 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         if (_byPass) _fresh = Timer(_passingFor, () => _fresh = null);
       }
       _settling = false;
-      _reenter = false;
       _at = to;
       _report(replace: !push);
     }
@@ -594,7 +566,6 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   void _wait(_Under entry) {
     _expected = entry;
-    _pushedSince = false;
     _stopPassing();
     _answer = Timer(_answerWait, () {
       // It never answered: what lies under is not known, and the entry the
@@ -602,7 +573,6 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       final here = _entryIn(historyState(_information))?.id;
       _id = here ?? _newId();
       _at = _written(_information.value.uri);
-      _late = (to: entry.id, from: _id);
       _expected = null;
       _trail = const [];
       _settling = true;
