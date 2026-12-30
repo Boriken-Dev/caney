@@ -52,8 +52,7 @@ class ReaderScope extends InheritedWidget {
       showHidden != old.showHidden ||
       copyCode != old.copyCode ||
       picture != old.picture ||
-      code != old.code ||
-      presses != old.presses;
+      code != old.code;
 }
 
 /// The styles of one reader where it stands.

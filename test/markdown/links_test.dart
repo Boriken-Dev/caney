@@ -938,6 +938,28 @@ void main() {
     });
   });
 
+  testWidgets('a callback that comes later builds no block again', (
+    tester,
+  ) async {
+    var coloured = 0;
+    TextSpan? code(
+      BuildContext context,
+      String code,
+      String? info,
+      TextStyle style,
+    ) {
+      coloured++;
+      return null;
+    }
+
+    const text = '```\na\n```\n\nend';
+    await tester.pumpWidget(page(MarkdownView(text, code: code)));
+    await tester.pumpWidget(
+      page(MarkdownView(text, code: code, onLink: _follow, onFile: _file)),
+    );
+    expect(coloured, 1);
+  });
+
   group('a link to a file', () {
     for (final (source, given) in [
       ('file:///C:/a/b.txt', 'C:/a/b.txt'),
