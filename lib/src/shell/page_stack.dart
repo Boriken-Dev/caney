@@ -30,7 +30,7 @@ class StackPage<T> {
     _stack._tell();
   }
 
-  /// The key of its `Page`.
+  /// The key of its `Page`, or of the widget that draws it with no `Navigator`.
   LocalKey get key => _key;
 
   /// Completes when the page leaves the stack.
@@ -71,7 +71,7 @@ class PageStack<T> extends ChangeNotifier {
   final T _foot;
   final List<T> Function(T page)? _under;
   late List<StackPage<T>> _pages;
-  final _screens = <ScreenAddress>[];
+  ScreenAddress? _screen;
 
   /// The pages, the foot first.
   List<StackPage<T>> get pages => List.unmodifiable(_pages);
@@ -129,15 +129,16 @@ class PageStack<T> extends ChangeNotifier {
 
   /// A [ScreenAddress] over this stack, for `MaterialApp.router`. [home] is
   /// drawn at every address and built again as the stack or [also] tells.
-  /// [information] and [follows] are the [ScreenAddress]'s. Call it once.
+  /// [information] and [follows] are the [ScreenAddress]'s. Called once.
   RouterConfig<RouteInformation> config({
     required WidgetBuilder home,
     Listenable? also,
     PlatformRouteInformationProvider? information,
     bool? follows,
   }) {
+    if (_screen != null) throw StateError('PageStack.config is called once');
     final changes = also == null ? this : Listenable.merge([this, also]);
-    final screen = ScreenAddress(
+    final screen = _screen = ScreenAddress(
       information: information,
       follows: follows,
       changes: changes,
@@ -147,7 +148,7 @@ class PageStack<T> extends ChangeNotifier {
       home: (context) => ListenableBuilder(
         listenable: changes,
         builder: (context, _) =>
-            _TellsBack(more: _pages.length > 1, child: home(context)),
+            _TellsBack(more: _canBack, child: home(context)),
       ),
     );
     BuildContext? under() => screen.navigatorKey.currentContext;
@@ -160,7 +161,6 @@ class PageStack<T> extends ChangeNotifier {
       .._lost = _enterAgain
       .._popUnder = (() => _back(under()))
       .._canPopUnder = () => _canBack(under());
-    _screens.add(screen);
     return screen.config;
   }
 
@@ -294,37 +294,42 @@ class PageStack<T> extends ChangeNotifier {
         : [_foot];
   }
 
-  /// The navigator under [context] that holds the page shown.
-  NavigatorState? _navigatorUnder(BuildContext? context) {
+  /// Where the page shown is drawn under [context]: the navigator that holds
+  /// it, or, with none, whether a widget of its key does.
+  ({NavigatorState? navigator, bool keyed}) _drawn(BuildContext? context) {
     NavigatorState? found;
+    var keyed = false;
     final shown = top.key;
     void visit(Element element) {
-      if (found != null) return;
+      if (found != null || keyed) return;
       if (element case StatefulElement(state: final NavigatorState navigator)
           when navigator.widget.pages.any((page) => page.key == shown)) {
         found = navigator;
+      } else if (element.widget.key == shown) {
+        keyed = true;
       } else {
         element.visitChildren(visit);
       }
     }
 
     context?.visitChildElements(visit);
-    return found;
+    return (navigator: found, keyed: keyed);
   }
 
   /// Whether [_back] would do something.
   bool _canBack(BuildContext? context) {
-    final navigator = _navigatorUnder(context);
-    return navigator == null ? _pages.length > 1 : _hasBack(navigator);
+    final (:navigator, :keyed) = _drawn(context);
+    return navigator == null ? keyed && _pages.length > 1 : _hasBack(navigator);
   }
 
   /// The system's Back where the navigator of [ScreenAddress] has nothing to
   /// close: the navigator under it that holds the page shown is asked, so that
-  /// a dialog there and the page's `PopScope` have their say.
+  /// a dialog there and the page's `PopScope` have their say. A page that is
+  /// not drawn is not taken off.
   Future<bool> _back(BuildContext? context) async {
-    final navigator = _navigatorUnder(context);
+    final (:navigator, :keyed) = _drawn(context);
     if (navigator != null) return navigator.maybePop();
-    if (_pages.length < 2) return false;
+    if (!keyed || _pages.length < 2) return false;
     removed(top.key);
     return true;
   }
@@ -335,9 +340,7 @@ class PageStack<T> extends ChangeNotifier {
     for (final entry in _pages) {
       entry._close();
     }
-    for (final screen in _screens) {
-      screen.dispose();
-    }
+    _screen?.dispose();
     super.dispose();
   }
 }
@@ -347,7 +350,7 @@ class PageStack<T> extends ChangeNotifier {
 class _TellsBack extends StatefulWidget {
   const _TellsBack({required this.more, required this.child});
 
-  final bool more;
+  final bool Function(BuildContext context) more;
   final Widget child;
 
   @override
@@ -355,23 +358,27 @@ class _TellsBack extends StatefulWidget {
 }
 
 class _TellsBackState extends State<_TellsBack> {
+  bool _told = false;
+
   @override
   void initState() {
     super.initState();
-    if (widget.more) _tell();
+    _tell();
   }
 
   @override
   void didUpdateWidget(_TellsBack old) {
     super.didUpdateWidget(old);
-    if (old.more != widget.more) _tell();
+    _tell();
   }
 
-  // After the frame, when what is below says its own.
+  // After the frame, when what is below is built and says its own.
   void _tell() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) {
-      NavigationNotification(canHandlePop: widget.more).dispatch(context);
-    }
+    if (!mounted) return;
+    final more = widget.more(context);
+    if (more == _told) return;
+    _told = more;
+    NavigationNotification(canHandlePop: more).dispatch(context);
   });
 
   @override
