@@ -131,8 +131,13 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   They use guatiao's layout, controls, and screen reader labels.
   With `Steering.arrows`, focus starts on a control and text waits for OK.
   A dialog keeps its actions in view. In a page the actions follow the fields.
-- Form words come from `AppWords`, with English and Spanish under the app's
-  own `form.*` keys. Schema titles and help can be given through the model's
+- Form words come from `AppWords`, under `form.*` keys, with English and
+  Spanish of the package's own. The app's `AppWords` replace every word of the
+  form, the number limits' among them: `form.minimum`, `form.maximum`,
+  `form.exclusiveMinimum`, `form.exclusiveMaximum`, `form.multipleOf`, and
+  `form.minLength`, `form.maxLength`, `form.minItems` and `form.maxItems`, each
+  of these four as `.one` and `.other` (the key alone is not read). All the
+  keys are in `lib/src/words.dart`. Schema titles and help can be given through the model's
   `FormWords` metadata methods. The host sets the model's words after a
   frame. It keeps the draft, opened sections and focus across a language
   change. Use a model with one view at a time.

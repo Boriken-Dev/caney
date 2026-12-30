@@ -22,3 +22,4 @@
 - `prose`: helps, notes and reasons drawn by the app.
 - `title` on the form for a dialog's title that changes, and `CaneyFormWaiting`
   for a dialog before its form.
+- The app's `AppWords` replace the form's words, the limits' messages among them.

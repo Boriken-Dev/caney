@@ -70,6 +70,32 @@ void main() {
     });
   }
 
+  testWidgets('the app\'s own words replace the form\'s', (tester) async {
+    final model = draftOf(const {
+      'type': 'object',
+      'properties': {
+        'name': {'type': 'integer', 'maximum': 5},
+      },
+    });
+    await _show(
+      tester,
+      AppWords(
+        'en',
+        app: const WordPack(
+          strings: {
+            'en': {'form.maximum': 'No more than {limit}.'},
+          },
+        ),
+      ),
+      model,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(field('name'), '9');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('No more than 5.'), findsOneWidget);
+  });
+
   testWidgets('a third language has its own form.invalid', (tester) async {
     final model = draftOf(const {
       'type': 'object',
