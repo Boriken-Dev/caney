@@ -6,6 +6,8 @@
 class ChoiceStrip<T> extends StatefulWidget {
   const ChoiceStrip({required String label, required List<SegmentOption<T>> options,
       required T? selected, required ValueChanged<T>? onChanged});
+  const ChoiceStrip.several({required String label, required List<SegmentOption<T>> options,
+      required Set<T> chosen, required ValueChanged<Set<T>>? onChanged});
 }
 ```
 
@@ -23,3 +25,9 @@ class ChoiceStrip<T> extends StatefulWidget {
   An arrow from outside enters on the chosen one, and a `FirstFocus` begins there. OK or Enter chooses the focused one. Right to left mirrors the line and its chevrons.
 - A screen reader hears the strip's `label`, each choice's label and position, which one is chosen and that only one is. It is not told of the chevrons.
   `ShellWords.choicePosition`, `choiceScrollBack` and `choiceScrollForward` supply the strip's words.
+
+## Several at once
+
+`ChoiceStrip.several` is the same line where each choice is on or off by itself: what to show of a list, which of its kinds. Those of `chosen` are filled,
+and a press gives `chosen` with that one switched; the set given is not changed. A screen reader hears a button that is on or off. All else is as above;
+where a rule says the chosen one, it is the first of them in the line. Switching one scrolls nothing.

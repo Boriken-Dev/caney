@@ -103,3 +103,8 @@ One line of the `children` that fit, then "+N" for the rest: the last ones go fi
 them all in place, on as many lines as they take, and the button there folds them again. What is away is not painted, pressed, focused or read out. A
 screen reader hears the button as "Show 6 more" (`ShellWords.showMore`, `showFewer`). By what fits at each width, so no number is given. It asks no more
 than the button of a room too narrow for one badge.
+
+## Switches in a line
+
+Choices that are each on or off (what else to show, which kinds) are one line that scrolls, not a wrap of chips over two: `ChoiceStrip.several`,
+[CHOICES.md](CHOICES.md). What narrows a table's rows goes in `TableFilterBar`'s facets instead.

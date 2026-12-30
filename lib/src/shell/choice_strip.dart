@@ -17,7 +17,8 @@ import 'shell_look.dart';
 import 'shell_words.dart';
 import 'tool_button.dart' show compactnessOf;
 
-/// A line of choices that scrolls sideways when it runs out of room.
+/// A line of choices that scrolls sideways when it runs out of room: one of them, or with [ChoiceStrip.several]
+/// each on or off by itself.
 class ChoiceStrip<T> extends StatefulWidget {
   const ChoiceStrip({
     super.key,
@@ -25,7 +26,18 @@ class ChoiceStrip<T> extends StatefulWidget {
     required this.options,
     required this.selected,
     required this.onChanged,
-  });
+  }) : chosen = null,
+       onChosen = null;
+
+  const ChoiceStrip.several({
+    super.key,
+    required this.label,
+    required this.options,
+    required Set<T> this.chosen,
+    required ValueChanged<Set<T>>? onChanged,
+  }) : onChosen = onChanged,
+       selected = null,
+       onChanged = null;
 
   /// What is being chosen, for a screen reader.
   final String label;
@@ -38,6 +50,12 @@ class ChoiceStrip<T> extends StatefulWidget {
 
   /// Called for an enabled choice other than [selected]. Null disables the choices.
   final ValueChanged<T>? onChanged;
+
+  /// Those that are on, of a [ChoiceStrip.several]; null where one is chosen.
+  final Set<T>? chosen;
+
+  /// What a press on a [ChoiceStrip.several] gives: [chosen] with that one switched.
+  final ValueChanged<Set<T>>? onChosen;
 
   @override
   State<ChoiceStrip<T>> createState() => _ChoiceStripState<T>();
@@ -63,6 +81,7 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
     final values = widget.options.map((option) => option.value).toSet();
     _choices.removeWhere((value, _) => !values.contains(value));
     _boxes.removeWhere((value, _) => !values.contains(value));
+    // A switch of one of several brings nothing into view: the line stays under the pointer.
     if (oldWidget.selected != widget.selected ||
         !listEquals(_shown(oldWidget), _shown(widget))) {
       _revealSelected();
@@ -83,7 +102,16 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
 
   void _revealSelected() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _show(widget.selected);
+      if (!mounted) return;
+      final chosen = widget.chosen;
+      _show(
+        chosen == null
+            ? widget.selected
+            : widget.options
+                  .where((option) => chosen.contains(option.value))
+                  .firstOrNull
+                  ?.value,
+      );
     });
   }
 
@@ -224,16 +252,35 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
     );
   }
 
+  /// What a press on [value] does, or null where it cannot be pressed.
+  VoidCallback? _press(T value) {
+    final set = widget.chosen;
+    if (set != null) {
+      final change = widget.onChosen;
+      if (change == null) return null;
+      return () => change(
+        set.contains(value) ? ({...set}..remove(value)) : {...set, value},
+      );
+    }
+    final change = widget.onChanged;
+    if (change == null) return null;
+    return () {
+      if (value != widget.selected) change(value);
+    };
+  }
+
   Widget _option(BuildContext context, int index) {
     final option = widget.options[index];
-    final chosen = option.value == widget.selected;
-    final change = widget.onChanged;
+    final several = widget.chosen;
+    final chosen =
+        several?.contains(option.value) ?? option.value == widget.selected;
     final look = LookTokens.of(context), shell = ShellLook.of(context);
     final ring = ShellReach.of(context).ring, large = _large(context);
     final apart = ringSide(context, filled: true);
     final node = Semantics(
-      selected: chosen,
-      inMutuallyExclusiveGroup: true,
+      selected: several == null ? chosen : null,
+      inMutuallyExclusiveGroup: several == null ? true : null,
+      toggled: several == null ? null : chosen,
       value: ShellWords.of(context)
           .choicePosition(index + 1, widget.options.length),
       child: TextButton(
@@ -260,11 +307,7 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
                     BorderSide(color: look.border),
               ),
             ),
-        onPressed: !option.enabled || change == null
-            ? null
-            : () {
-                if (!chosen) change(option.value);
-              },
+        onPressed: option.enabled ? _press(option.value) : null,
         child: Chosen(
           chosen,
           child: Row(

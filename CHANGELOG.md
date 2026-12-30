@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `HintButton`: a small "i" beside a name that opens the sentence explaining it. Apps that implement `ShellWords` need `hintAbout`.
 - `BadgeRow`: one line of the badges that fit and "+N" for the rest, which unfolds them. Apps that implement `ShellWords` need
   `showMore` and `showFewer`.
+- `ChoiceStrip.several`: a line of choices that switch on and off by themselves.
 - Brief rows of an `ItemTable` on a narrow window (`brief`, `ItemBrief`): a row's name, what is wrong or wanted and one line of the
   rest, which an arrow, the keys and a remote unfold in place, with a `footer`. `briefPadding` and `ShellLook.briefPadding`
   set the room around it. Apps that implement `ShellWords` need `briefArrow`.
