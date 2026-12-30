@@ -9,6 +9,8 @@ not import it brings none of it. It knows no protocol, maker or address: the app
 `host` is the app's own: the devices it finds, and what it says to one.
 
 ```dart
+import 'dart:async';
+
 import 'package:caney/caney.dart';
 import 'package:caney_player/caney_player.dart';
 import 'package:caney_player/elsewhere_widgets.dart';
@@ -16,26 +18,40 @@ import 'package:material_ui/material_ui.dart';
 
 final player = AppPlayer();
 final notices = ShellNotices();
-final elsewhere = PlayElsewhere<String>(                    // one, beside the player; both outlive the pages
+String? playing;                                            // the film last opened here; stays after a close
+Future<PlayerWay?> open(String film, {Duration? start, bool paused = false}) =>
+    player.open(host.ways(playing = film), start: start, paused: paused);
+
+// The app goes to a film's page. One that plays on a device is not opened here too: it would be heard.
+void show(String film) { if (!elsewhere.isElsewhere(film)) unawaited(open(film)); }
+
+final PlayElsewhere<String> elsewhere = PlayElsewhere<String>(   // one, beside the player; both outlive the pages
   search: host.devices,                                     // ValueListenable<DeviceSearch>
   here: player,
-  open: (film, {start, required paused}) => player.open(host.ways(film), start: start, paused: paused),
+  itemHere: () => playing,
+  open: open,
+  onOpen: show,                                             // the bar, and "Play here" on another film's page
   connect: (device) => DeviceLink(
+    // `states` gives the current one to each new listener; `inHandsOf` is null while the session is this person's own.
     player: ElsewherePlayer(states: host.states(device.id), take: (command) => host.take(device.id, command)),
     load: (film, place) => host.load(device.id, film, place),     // ElsewhereLoad.taken(), or .refused(why)
-    stop: (film) => host.stop(device.id, film),                   // null, or why not
+    stop: (film) => host.stop(device.id, film),                   // null, or why not; null for a device that is gone
   ),
   onMoved: (result, device) => moveMessage(AppWords('en'), result, device: device.name, hear: player.hear)?.showIn(notices),
 );
 
-void main() => WindowsHost.run(MaterialApp(
-  home: ShellFrame(
-    layout: ShellLayout(),
-    notices: notices,
-    dock: ElsewhereBar(elsewhere: elsewhere, onOpen: (film) {/* show the film's page */}),
-    sections: [AppSection(id: 'film', label: 'Film', icon: Icons.movie, main: page)],
-  ),
-));
+void main() {
+  // What the host still has on a device from before the app started: nothing is started or stopped.
+  for (final (device, film) in host.stillPlaying) { unawaited(elsewhere.takeUp(device, film)); }
+  WindowsHost.run(MaterialApp(
+    home: ShellFrame(
+      layout: ShellLayout(),
+      notices: notices,
+      dock: ElsewhereBar(elsewhere: elsewhere),
+      sections: [AppSection(id: 'film', label: 'Film', icon: Icons.movie, main: page)],
+    ),
+  ));
+}
 
 Widget page(BuildContext context) => Column(children: [
   Expanded(child: ElsewherePlace(
@@ -43,11 +59,13 @@ Widget page(BuildContext context) => Column(children: [
     item: 'one',
     builder: (context, away) => away ?? PictureSurface(host: player.host),
   )),
+  TextButton(onPressed: () => show('one'), child: const Text('The film')),
   ElsewhereButton(elsewhere: elsewhere, item: 'one', title: 'The film'),
 ]);
 ```
 
-The list comes with the button.
+The list comes with the button. After "Stop there" the player here is empty: the app opens the item again, or shows a Play of its own
+over the empty picture.
 
 ## Devices and the search
 
@@ -55,7 +73,7 @@ The list comes with the button.
 enum PlayDeviceShape { television, speaker, screen, group, other }
 final class PlayDevice {                       // == by all
   const PlayDevice({required String id, required String name, String? model,
-      PlayDeviceShape shape = PlayDeviceShape.other, bool inUse = false});   // inUse: somebody has it, with no word of what
+      PlayDeviceShape shape = PlayDeviceShape.other, bool inUse = false});   // inUse: somebody has it; false also if not known
 }
 final class NoDevices {                        // why none can be found, == by value
   const NoDevices.noNetwork();
@@ -78,21 +96,27 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
   PlayElsewhere({
     required ValueListenable<DeviceSearch> search,
     required AppPlayer here,
+    required T? Function() itemHere,           // the item last opened in here, from that call on; null: none
     required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open,   // as MoveEndpoint.player's
     required FutureOr<DeviceLink<T>> Function(PlayDevice device) connect,
+    required void Function(T item) onOpen,     // show the player's page of an item
     void Function(bool shown)? listShown,      // the list opened or closed: search only then, if you like
     void Function(MoveResult result, PlayDevice device)? onMoved,
     bool feedsBoth = true,                     // PlayMove.there's
     Duration patience = const Duration(seconds: 30),   // to connect, to load, to go on
   });
-  PlayingOn<T>? get current;                   // what is on a device or on its way there
-  MoveStage? get stage;   bool get moving;   bool get canCancel;
-  PlayDevice? get movingTo;                    // where a move under way takes the item
+  PlayingOn<T>? get current;                   // what is on a device
+  bool get moving;                             // a move or a stop is under way
+  bool get stopping;                           // it is a stop
+  bool get canCancel;
+  PlayDevice? get movingTo;   T? get movingItem;   String? get movingTitle;   // what is on its way, and where
   bool get takingLong;                         // that move has taken 10 s
   bool isElsewhere(T item);                    // its picture's place says where it is, not the player here
-  Future<void> playOn(PlayDevice device, T item, {String? title});
+  Future<void> playOn(PlayDevice device, T item, {String? title, Duration? start});
+  Future<bool> takeUp(PlayDevice device, T item, {String? title});   // hold what the host still has there
   Future<void> playHere();                     // call it in the press itself
   Future<void> stopThere();
+  Future<void> leave();                        // signing out
   bool cancel();                               // false where it is too late, as PlayMove.cancel's
   void dispose();                              // before the player here
 }
@@ -104,43 +128,73 @@ final class DeviceLink<T> {
 final class PlayingOn<T> { PlayDevice device; T item; String? title; ElsewherePlayer player; bool get inOtherHands; }
 ```
 
-- One device is held at a time. Another item sent to another device asks the first to stop; one that does not confirm is told to
-  `onMoved` as `stillThere`.
-- **In other hands** (the host names who has it, or it has another item): nothing there is paused or stopped from here, and nothing
-  takes it back by itself. "Play here" opens the item here from where it was; a live one at its newest.
-- A device that does not confirm a stop keeps its controls.
+**What goes where** (`playOn`):
+
+- The player here has the item (`itemHere`): from where it is there, and the player here plays on until the device does.
+- A device has it: from there; on the same device it is loaded again, from the beginning where it had ended.
+- Neither: from `start`, or its beginning. The player here is left alone.
+- A move under way is cancelled first, or waited for where it is too late to cancel.
+- One device is held at a time. What another item leaves behind on the first one is stopped; the list says so before the press.
+
+**What is left alone.** A device that does not answer, is gone, or has something in somebody else's hands (the host names who has
+it, or it has another item) has nothing to stop: moving on, "Play here" and "Close" only take the place it had. One that does not
+answer may still be playing, and `onMoved` is told `stillThere`. Nothing takes an item back by itself.
+
+**Over there** (ended, failed or stopped on the device): the stop button reads "Close" and lets the device go whatever `stop`
+answers. A device that plays and does not confirm a stop keeps its controls.
+
+**After a restart.** The app asks its host what it still has on a device and gives each to `takeUp`. The first that connects is
+held; paused stays paused. Without it a person cannot reach what they started, and is asked about "somebody" who is them.
+
+**Signing out.** `await elsewhere.leave()` while the app can still talk to the device: it cancels a move, stops what is this
+person's there and lets the device go, within a few seconds. Nothing is loaded after it. `dispose` cancels a move too, and leaves a
+device that already plays going.
+
+**Rules for the app:**
+
+- `itemHere` changes as `open` is called, not once it has answered.
+- A device's `states` give the current one to each new listener and outlive a lost link: after a stream ends it says "Trying
+  again" for ever.
+- `inHandsOf` is null while the session is the person's own.
+- `stop` answers null for a device that is gone.
+- `PlayDevice.inUse` false also covers "not known": then nobody is asked before a device is replaced.
+- Do not pause the player here while `moving`, as an app does that goes to the background: the pause goes to the device, and a
+  phone laid down during the wait brings the film there paused.
 
 ## The pieces
 
 ```dart
 class ElsewhereButton<T extends Object> extends StatelessWidget {
-  const ElsewhereButton({required PlayElsewhere<T> elsewhere, required T item, String? title});
+  const ElsewhereButton({required PlayElsewhere<T> elsewhere, required T item, String? title, Duration? start});
 }
-Future<void> showPlayDevices<T extends Object>(BuildContext context, PlayElsewhere<T> elsewhere, {required T item, String? title});
+Future<void> showPlayDevices<T extends Object>(BuildContext context, PlayElsewhere<T> elsewhere,
+    {required T item, String? title, Duration? start});
 class ElsewherePlace<T extends Object> extends StatelessWidget {
   const ElsewherePlace({required PlayElsewhere<T> elsewhere, required T item, Widget? picture,
       required Widget Function(BuildContext context, Widget? away) builder});   // away null: show the picture here
 }
 class ElsewhereBar<T extends Object> extends StatelessWidget {
-  const ElsewhereBar({required PlayElsewhere<T> elsewhere, required void Function(T item) onOpen});
+  const ElsewhereBar({required PlayElsewhere<T> elsewhere});
 }
 ```
 
-- **The button** is there unless the search says `cannot` and no device is used: devices that come and go do not move it. It is
-  marked while playing elsewhere. A press opens the list. While a move is under way it shows a spinner and says "Starting on NAME".
+- **The button** is there unless there is no network to look in (`NoDevices.noNetwork`) and no device is used: devices that come
+  and go do not move it. It is marked while playing elsewhere. A press opens the list, which also says why nothing can be found.
+  While a move is under way it shows a spinner and says "Starting on NAME".
 - **The list** is a sheet on a phone and a dialog elsewhere (`showShellDialog`), of one height, so that nothing moves under a press.
-  The one in use is first, with "Play here" and "Stop there", and "Play this there" on a page of another item. A device that goes away
-  keeps its row, faint, while the list is open. A device somebody else is using asks before it is replaced. While a move is under way
-  the top row says where to, with "Cancel". `showPlayDevices` opens it from a menu of the app's own: call it in the press.
+  The one in use is first, with "Play here" and "Stop there", and "Play this there" on a page of another item or once it is over.
+  Each other row then says what a press on it would stop. A device that goes away keeps its row, faint, while the list is open. A
+  device somebody else is using asks before it is replaced. While a move is under way the top row says where to, with "Cancel",
+  which closes the list; a press on another device cancels and goes there.
 - **The picture's place** says where the item is once it is on a device: `picture`, what the device does, "Play here" and "Stop
-  there". While it moves, a picture the player here has stays: going there with `feedsBoth` it plays until the device does. Where
-  there is none (a host that cannot send to both, or nothing was open), the place says "Starting on NAME". `picture` is the item's
-  poster, an `AppPicture`. In a `PictureFrame` give `away` as `ground` with a null `picture`, so that a remote reaches its buttons.
+  there". While it moves, a picture the player here has stays, with a line over it that says where to, also where a page fills the
+  window. Where there is none, the place says "Starting on NAME". `picture` is the item's poster, an `AppPicture`. In a
+  `PictureFrame` give `away` as `ground` with a null `picture`, so that a remote reaches its buttons; it begins at "Play here".
 - **A slow device.** After 10 s of a move to it the button, the bar and the list add that it may take a while to wake. No time is
   promised.
 - **Cancel** is offered only while the move still takes it (`PlayMove.canCancel`): going there until the device plays.
-- **The bar** takes no room while nothing is on a device: title, device, play or pause and stop, or "Cancel the move" during one. A
-  press on it calls `onOpen`. Put it in `ShellFrame.dock`, which lies above a phone's bottom bar.
+- **The bar** takes no room while there is nothing on a device or on its way: title, device, play or pause and stop, or "Cancel the
+  move" during one. A press on it calls `onOpen`. Put it in `ShellFrame.dock`, which lies above a phone's bottom bar.
 - Play, pause and what else is offered go by the device's `PlayerState.can`. None of the pieces has a volume control.
 
 ## What a move came to
@@ -161,8 +215,7 @@ Every word is under `elsewhere.` in caney's words, in English and Spanish; a pac
 
 ## Not there
 
-A volume slider, a queue, pages of photos, a second device at the same time, and taking over what a device was already playing
-before the app started.
+A volume slider, a queue, pages of photos, and a second device at the same time.
 
 In a test: `ScriptedElsewhere` and `StandInPlayer` of `testing.dart`. A spinner turns while a move is under way, so pump by time
 rather than `pumpAndSettle`.

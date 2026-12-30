@@ -20,7 +20,8 @@ final class PlayDevice {
   final String? model;
   final PlayDeviceShape shape;
 
-  /// Somebody has it. No title of theirs is given.
+  /// Somebody has it. No title of theirs is given. False also where that is not known: nobody is then asked before
+  /// what is on it is replaced.
   final bool inUse;
 
   @override

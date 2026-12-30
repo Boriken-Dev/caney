@@ -251,4 +251,4 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 ## What it leaves to the app
 
 Pages, buttons and words; the order of the ways, and the size to ask a server for; signing in; trying an item again; the app's life in the
-background (pause it there); now playing, media keys, keeping the screen on and full screen, which are caney's playback part, fed from `state`.
+background (pause it there, but not while `PlayElsewhere.moving`: the pause goes to the device); now playing, media keys, keeping the screen on and full screen, which are caney's playback part, fed from `state`.

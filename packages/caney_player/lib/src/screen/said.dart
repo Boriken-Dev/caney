@@ -8,14 +8,22 @@ import '../play_move.dart';
 import '../values.dart';
 import 'play_elsewhere.dart';
 
-/// What a move under way is doing, in one line or two.
-String movingSays(AppWords words, PlayElsewhere<Object> elsewhere) {
+/// What a move under way is doing, in one line, or in two where it is [slow] to start.
+String movingSays(
+  AppWords words,
+  PlayElsewhere<Object> elsewhere, {
+  bool slow = true,
+}) {
   final to = elsewhere.movingTo;
-  if (to == null) return words('elsewhere.moving');
+  if (to == null) {
+    return words(
+      elsewhere.stopping ? 'elsewhere.stopping' : 'elsewhere.moving',
+    );
+  }
   final args = {'device': oneLine(to.name)};
   return [
     words('elsewhere.starting', args),
-    if (elsewhere.takingLong) words('elsewhere.slow', args),
+    if (slow && elsewhere.takingLong) words('elsewhere.slow', args),
   ].join(' ');
 }
 

@@ -8,5 +8,6 @@ export 'src/screen/button.dart';
 export 'src/screen/device_list.dart';
 export 'src/screen/devices.dart';
 export 'src/screen/place.dart';
-export 'src/screen/play_elsewhere.dart';
+export 'src/screen/play_elsewhere.dart'
+    show DeviceLink, PlayElsewhere, PlayingOn;
 export 'src/screen/said.dart' show MoveMessage, moveMessage;

@@ -20,13 +20,18 @@ Future<void> showPlayDevices<T extends Object>(
   PlayElsewhere<T> elsewhere, {
   required T item,
   String? title,
+  Duration? start,
 }) {
   elsewhere.listShown?.call(true);
   return showShellDialog<void>(
     context,
     maxWidth: 480,
-    builder: (context) =>
-        _DeviceList<T>(elsewhere: elsewhere, item: item, title: title),
+    builder: (context) => _DeviceList<T>(
+      elsewhere: elsewhere,
+      item: item,
+      title: title,
+      start: start,
+    ),
   );
 }
 
@@ -35,11 +40,13 @@ class _DeviceList<T extends Object> extends StatefulWidget {
     required this.elsewhere,
     required this.item,
     required this.title,
+    required this.start,
   });
 
   final PlayElsewhere<T> elsewhere;
   final T item;
   final String? title;
+  final Duration? start;
 
   @override
   State<_DeviceList<T>> createState() => _DeviceListState<T>();
@@ -59,10 +66,15 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
 
   void _take(PlayDevice device, {required bool ask}) {
     final elsewhere = widget.elsewhere;
-    if (elsewhere.moving) return;
     final navigator = Navigator.of(context);
-    void take() =>
-        unawaited(elsewhere.playOn(device, widget.item, title: widget.title));
+    void take() => unawaited(
+      elsewhere.playOn(
+        device,
+        widget.item,
+        title: widget.title,
+        start: widget.start,
+      ),
+    );
     if (!ask) {
       navigator.pop();
       take();
@@ -155,13 +167,25 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: child,
     );
+    // What a press on another device would end, said before the press.
+    final ends = on != null && on.item != widget.item && stoppable(on)
+        ? words(
+            on.title == null
+                ? 'elsewhere.replacesUntitled'
+                : 'elsewhere.replaces',
+            {
+              'title': oneLine(on.title ?? ''),
+              'device': oneLine(on.device.name),
+            },
+          )
+        : null;
     return [
       if (first != null) ...[
         SettingsRow(
           leading: Icon(shapeIcon(first.shape), color: look.accent),
           title: oneLine(first.name),
           description: elsewhere.moving
-              ? movingSays(words, elsewhere)
+              ? movingSays(words, elsewhere, slow: false)
               : deviceSays(words, on!),
         ),
         if (elsewhere.moving)
@@ -169,18 +193,25 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: FilledButton(
-                onPressed: elsewhere.canCancel ? elsewhere.cancel : null,
+                // The list goes with it: a second press would else land on a device.
+                onPressed: elsewhere.canCancel
+                    ? () {
+                        Navigator.of(context).pop();
+                        elsewhere.cancel();
+                      }
+                    : null,
                 child: Text(words('elsewhere.keep')),
               ),
             ),
           )
         else
           line(
-            HereOrThere(
+            HereOrThere<T>(
               elsewhere: elsewhere,
+              page: widget.item,
               before: () => Navigator.of(context).pop(),
               more: [
-                if (on!.item != widget.item)
+                if (on!.item != widget.item || !stoppable(on))
                   OutlinedButton(
                     onPressed: () => _take(on.device, ask: on.inOtherHands),
                     child: Text(words('elsewhere.playThis')),
@@ -188,6 +219,23 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
               ],
             ),
           ),
+        // The slow notice has its room from the start: it moves no row as it comes or goes.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Visibility(
+            visible: elsewhere.takingLong,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                words('elsewhere.slow', {'device': oneLine(first.name)}),
+                style: muted,
+              ),
+            ),
+          ),
+        ),
         if (others.isNotEmpty) Divider(height: 1, color: look.border),
       ],
       for (final device in others)
@@ -198,9 +246,12 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
             leading: Icon(shapeIcon(device.shape)),
             title: oneLine(device.name),
             description: [
-              if (device.model case final model?) oneLine(model),
-              words('elsewhere.shape.${device.shape.name}'),
-            ].join(' · '),
+              [
+                if (device.model case final model?) oneLine(model),
+                words('elsewhere.shape.${device.shape.name}'),
+              ].join(' · '),
+              ?ends,
+            ].join('\n'),
             // As wide whatever it says, so that the line beside it does not wrap anew and move the rows below.
             value: IndexedStack(
               alignment: AlignmentDirectional.centerEnd,

@@ -11,41 +11,39 @@ import 'choices.dart';
 import 'play_elsewhere.dart';
 import 'said.dart';
 
-/// What plays elsewhere, while the person browses on: the title, the device, play or pause and stop; a press on it
-/// goes back to the player. It takes no room while nothing plays elsewhere. It is for `ShellFrame.dock`.
+/// What plays elsewhere or is on its way, while the person browses on: the title, the device, play or pause and stop;
+/// a press on it calls [PlayElsewhere.onOpen]. It takes no room while there is nothing. It is for `ShellFrame.dock`.
 class ElsewhereBar<T extends Object> extends StatelessWidget {
-  const ElsewhereBar({
-    super.key,
-    required this.elsewhere,
-    required this.onOpen,
-  });
+  const ElsewhereBar({super.key, required this.elsewhere});
 
   final PlayElsewhere<T> elsewhere;
-
-  /// Shows the player's page of [item].
-  final void Function(T item) onOpen;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: elsewhere,
     builder: (context, _) {
       final on = elsewhere.current;
-      if (on == null) return const SizedBox.shrink();
+      // What is on its way comes first: the device may hold another item as yet.
+      final to = elsewhere.movingTo;
+      final item = to == null ? on?.item : elsewhere.movingItem;
+      final shown = to ?? on?.device;
+      if (item == null || shown == null) return const SizedBox.shrink();
+      final title = to == null ? on?.title : elsewhere.movingTitle;
       final words = AppWords.of(context);
       final look = LookTokens.of(context);
-      final PlayerControls player = on.player;
-      final state = player.state.value;
-      final pause = switch (state.phase) {
+      final PlayerControls? player = on?.player;
+      final state = player?.state.value;
+      final pause = switch (state?.phase) {
         PlayerPhase.playing ||
         PlayerPhase.waiting ||
         PlayerPhase.opening => true,
         _ => false,
       };
-      final can = state.can.contains(
-        pause ? PlayerAction.pause : PlayerAction.play,
-      );
-      final device = oneLine(on.device.name);
-      final stop = stoppable(on);
+      final can =
+          state?.can.contains(pause ? PlayerAction.pause : PlayerAction.play) ??
+          false;
+      final device = oneLine(shown.name);
+      final stop = on != null && stoppable(on);
       return Material(
         color: ShellLook.of(context).bar,
         child: DecoratedBox(
@@ -56,21 +54,22 @@ class ElsewhereBar<T extends Object> extends StatelessWidget {
             children: [
               Expanded(
                 child: SideRow(
-                  leading: Icon(shapeIcon(on.device.shape), color: look.accent),
-                  title: on.title == null ? device : oneLine(on.title!),
+                  leading: Icon(shapeIcon(shown.shape), color: look.accent),
+                  title: title == null ? device : oneLine(title),
                   subtitle: elsewhere.moving
                       ? movingSays(words, elsewhere)
-                      : deviceSays(words, on),
-                  onTap: () => onOpen(on.item),
+                      : deviceSays(words, on!),
+                  onTap: () => elsewhere.onOpen(item),
                 ),
               ),
               // Somebody else's playing is not paused from here.
-              if (!on.inOtherHands && !elsewhere.moving)
+              if (on != null && !on.inOtherHands && !elsewhere.moving)
                 ToolButton(
                   icon: pause ? Icons.pause : Icons.play_arrow,
                   tooltip: words(pause ? 'elsewhere.pause' : 'elsewhere.play'),
                   onPressed: can
-                      ? () => unawaited(pause ? player.pause() : player.play())
+                      ? () =>
+                            unawaited(pause ? player!.pause() : player!.play())
                       : null,
                 ),
               if (elsewhere.moving)
