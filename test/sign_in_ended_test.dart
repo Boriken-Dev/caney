@@ -34,6 +34,14 @@ Future<void> _fillPassword(WidgetTester tester) async {
   await type(tester, secretField(SignInMethodKind.password), 'hunter2');
 }
 
+Future<void> _password(WidgetTester tester) async {
+  await _fillPassword(tester);
+  await tester.tap(submitButton());
+  for (var i = 0; i < 4; i++) {
+    await tester.pump();
+  }
+}
+
 bool _enabled(WidgetTester tester) =>
     tester.widget<FilledButton>(submitButton()).onPressed != null;
 
@@ -163,13 +171,53 @@ void main() {
     });
   });
 
+  testWidgets(
+    'the reason stays over an offer that failed, until a screen says it',
+    (tester) async {
+      var offers = 0;
+      final backend = FakeBackend()
+        ..onOffer = () async {
+          if (++offers == 2) throw Exception('lost');
+          return passwordOffer;
+        }
+        ..onPassword = (_, _) async =>
+            const SignInDenied('disabled', ended: true);
+      await pumpFlow(tester, flowApp(backend: backend));
+      await _password(tester);
+      expect(find.text('Cannot reach the server.'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.text('This account is disabled. Ask an administrator.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('a reason a screen has said does not come back', (tester) async {
+    var tries = 0;
+    final backend = FakeBackend(first: passwordOffer)
+      ..onPassword = (_, _) async => ++tries == 1
+          ? const SignInDenied('disabled', ended: true)
+          : const SignInMore(SignInOffer(methods: ['nope'], next: true));
+    await pumpFlow(tester, flowApp(backend: backend));
+    await _password(tester);
+    await _password(tester);
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('sign-in-account')), findsOneWidget);
+    expect(find.textContaining('disabled'), findsNothing);
+  });
+
   testWidgets('a screen begins with the wait it is given', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: SignInScreen(
           methods: const [SignInMethod(SignInMethodKind.proxy, 'Organisation')],
           callbacks: SignInCallbacks(proxy: (_) => const SignedIn()),
-          brand: const SignInBrand(name: 'Canoa'),
+          brand: const SignInBrand(name: 'Acme'),
           initialWait: const SignInWait(10, message: 'Not yet.'),
         ),
       ),

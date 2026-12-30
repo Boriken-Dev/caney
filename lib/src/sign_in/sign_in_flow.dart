@@ -116,6 +116,9 @@ class _SignInFlowState extends State<SignInFlow> {
   bool _noCertificate = false;
   SignInStep _step = const SignInStep.first();
   SignInNotice? _transient;
+
+  /// No screen has said [_transient] yet.
+  bool _unsaid = false;
   Timer? _ends;
 
   /// Why there is no offer, in words, and the seconds until the person may ask again.
@@ -200,6 +203,7 @@ class _SignInFlowState extends State<SignInFlow> {
     setState(() {
       _mode = _Mode.loading;
       _transient = transient;
+      _unsaid = transient != null;
     });
     unawaited(_fetch(epoch));
   }
@@ -255,6 +259,7 @@ class _SignInFlowState extends State<SignInFlow> {
         return;
       }
       _mode = _Mode.screen;
+      _unsaid = false;
       _session++;
       _first = offer;
       _latest = offer;
@@ -485,6 +490,7 @@ class _SignInFlowState extends State<SignInFlow> {
     setState(() {
       _mode = _Mode.loading;
       _transient = null;
+      _unsaid = false;
     });
     unawaited(() async {
       try {
@@ -499,7 +505,8 @@ class _SignInFlowState extends State<SignInFlow> {
 
   void _retry() {
     if (_mode == _Mode.loading) return;
-    _restart();
+    // A reason that no screen has said yet waits for the next one.
+    _restart(transient: _unsaid ? _transient : null);
   }
 
   SignInCallbacks get _callbacks => SignInCallbacks(
