@@ -969,6 +969,64 @@ void main() {
     expect(made, 1);
   });
 
+  for (final (name, cancel) in <(String, void Function(ShellFrameControl))>[
+    ('close', (frame) => frame.closePanel(PanelSlot.right)),
+    ('place', (frame) => frame.place(PanelSlot.right, PanelPlacement.side)),
+    ('select', (frame) => frame.select('b')),
+  ]) {
+    testWidgets('$name cancels a panel window deferred in the same frame', (
+      tester,
+    ) async {
+      final windows = FlutterWindows();
+      final opening = TestWindowOpening();
+      addTearDown(() {
+        opening.dispose();
+        windows.dispose();
+      });
+      final layout = ShellLayout(store: MemoryLayoutStore());
+      late ShellFrameControl control;
+      await tester.pumpWidget(
+        WindowsHost.wrap(
+          windows: windows,
+          material.MaterialApp(
+            home: ShellFrame(
+              layout: layout,
+              sections: [
+                for (final id in ['a', 'b'])
+                  AppSection(
+                    id: id,
+                    label: id,
+                    icon: material.Icons.home,
+                    main: (context) {
+                      control = ShellFrame.of(context);
+                      return Text(id);
+                    },
+                    right: ShellPanel(
+                      title: 'Inspector $id',
+                      body: (_) => Text('panel $id'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      SchedulerBinding.instance.scheduleFrameCallback((_) {
+        control.openWindow(PanelSlot.right);
+        cancel(control);
+      });
+      await tester.pumpAndSettle();
+      expect(opening.count, 0);
+      expect(windows.windows, isEmpty);
+
+      control.openWindow(PanelSlot.right);
+      await tester.pumpAndSettle();
+      expect(opening.count, 1);
+    });
+  }
+
   testWidgets('web windowing still opens synchronously even inside a frame', (
     tester,
   ) async {

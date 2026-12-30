@@ -307,6 +307,7 @@ class _ShellFrameState extends State<ShellFrame>
   final _out = <_PanelId, AppWindowHandle>{};
   // Those whose window is being made.
   final _opening = <_PanelId>{};
+  final _openAfterFrame = <_PanelId, Object>{};
   final _before = <_PanelId, PanelPlacement?>{};
   // Panels whose window is open and whose body is still in the frame, for the one frame in which what
   // a field of it has in the frame's overlay goes.
@@ -571,13 +572,14 @@ class _ShellFrameState extends State<ShellFrame>
 
   @override
   void select(String id) {
+    final chosen = _sections.where((s) => s.id == id).firstOrNull;
+    if (chosen != null && id != section) _openAfterFrame.clear();
     final onSection = widget.onSection;
     if (onSection != null) {
       onSection(id);
     } else {
       _layout.select(id);
     }
-    final chosen = _sections.where((s) => s.id == id).firstOrNull;
     if (_form == ShellForm.drawer && chosen?.side == null) closeNavigation();
   }
 
@@ -701,11 +703,17 @@ class _ShellFrameState extends State<ShellFrame>
     // Asked from inside a frame a desktop's window is made after it, and the body would leave this one before the window
     // is there to take it: so the whole of this waits. A browser is asked in a click, outside any frame.
     if (!kIsWeb && inFrame) {
+      if (_openAfterFrame.containsKey(id)) return;
+      final request = _openAfterFrame[id] = Object();
+      final from = section;
       afterFrame(() {
-        if (mounted) openWindow(slot);
+        if (!mounted || !identical(_openAfterFrame[id], request)) return;
+        _openAfterFrame.remove(id);
+        if (_placed && from == section && id == _idOf(slot)) openWindow(slot);
       });
       return;
     }
+    _openAfterFrame.remove(id);
     final pinned = _layout.panelPlacement(slot);
     AppWindowHandle? opened;
     // Making the window draws a frame, in which this may be asked again, or the window closed.
@@ -827,6 +835,7 @@ class _ShellFrameState extends State<ShellFrame>
   @override
   void place(PanelSlot slot, PanelPlacement? placement) {
     final id = _idOf(slot);
+    _openAfterFrame.remove(id);
     final window = _out.remove(id);
     _leaving.remove(id);
     if (window != null) _letGo(id);
@@ -837,7 +846,10 @@ class _ShellFrameState extends State<ShellFrame>
   }
 
   @override
-  void closePanel(PanelSlot slot) => _layout.setPanelOpen(slot, false);
+  void closePanel(PanelSlot slot) {
+    _openAfterFrame.remove(_idOf(slot));
+    _layout.setPanelOpen(slot, false);
+  }
 
   // Back: the drawer, a sheet or a full-screen panel, then a route in the frame.
 
