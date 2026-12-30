@@ -354,6 +354,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
               children: [
                 // The filters keep their room under the selection, so that ticking a row moves no row.
                 Stack(
+                  alignment: AlignmentDirectional.centerStart,
                   children: [
                     Visibility(
                       visible: !selecting,
