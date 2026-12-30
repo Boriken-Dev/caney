@@ -33,7 +33,7 @@ final class BarData {
       for (var s = 0; s < series.length; s++) {
         final value = at(s, i);
         if (value.isNaN) {
-          missing++;
+          if (!stacked) missing++;
           continue;
         }
         any = true;
@@ -41,16 +41,16 @@ final class BarData {
           value < 0 ? down += value : up += value;
         } else {
           found(value, i, s);
-          if (value.isFinite) {
-            low = math.min(low, value);
-            high = math.max(high, value);
-          }
+          low = math.min(low, value);
+          high = math.max(high, value);
         }
       }
       if (stacked && any) {
         found(up + down, i, null);
         if (up.isFinite) high = math.max(high, up);
         if (down.isFinite) low = math.min(low, down);
+      } else if (stacked && series.isNotEmpty) {
+        missing++;
       }
     }
     this.low = low;
@@ -69,14 +69,15 @@ final class BarData {
   /// The least and the greatest that a bar or a stack reaches, 0 among them.
   late final double low, high;
 
-  /// How many values there are (stacks, where stacked), and how many are missing.
+  /// How many values there are and how many are missing; where stacked both count stacks.
   late final int values, missing;
   late final BarValue? least, greatest;
 
-  /// NaN where the value is missing.
+  /// NaN where the value is missing, as one that is not finite is.
   double at(int series, int label) {
     final list = this.series[series];
-    return label < list.length ? list[label] : double.nan;
+    final value = label < list.length ? list[label] : double.nan;
+    return value.isFinite ? value : double.nan;
   }
 }
 
@@ -97,8 +98,8 @@ PlotScale barScale(PlotAxis axis, BarData data) {
   return PlotScale(axis, low, high);
 }
 
-/// The narrowest a bar is drawn by itself.
-const _narrowest = 1.5;
+/// The narrowest a bar is drawn by itself, and the widest.
+const _narrowest = 1.5, _widest = 64.0;
 
 /// The bars in [size], by label and then by series. Where they are narrower than pixels, each pixel has the longest of its own.
 List<Bar> barsOf(
@@ -110,8 +111,8 @@ List<Bar> barsOf(
   final series = data.series.length;
   if (data.count == 0 || series == 0 || size.isEmpty) return const [];
   final slot = size.width / data.count;
-  final group = slot >= 6 ? slot * .8 : slot;
   final beside = data.stacked ? 1 : series;
+  final group = math.min(slot >= 6 ? slot * .8 : slot, _widest * beside);
   final dense = group / beside < _narrowest;
 
   double y(double value) =>

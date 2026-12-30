@@ -131,8 +131,9 @@ void main() {
       expect(cell(0), [0, 0, 0, 255]);
       expect(cell(1), [0, 0, 0, 0]);
       expect(cell(2), [255, 255, 255, 255]);
-      expect(cell(3), [255, 255, 255, 255]);
-      expect(cell(4), [0, 0, 0, 255]);
+      // What is not finite is missing too.
+      expect(cell(3), [0, 0, 0, 0]);
+      expect(cell(4), [0, 0, 0, 0]);
       expect(_images, 0);
     });
 

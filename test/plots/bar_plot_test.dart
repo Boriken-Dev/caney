@@ -58,6 +58,55 @@ Rect plotRect(WidgetTester tester) => tester.getRect(
 );
 
 void main() {
+  testWidgets('a value that is not finite is missing', (tester) async {
+    final found = data([
+      [1, double.infinity, double.negativeInfinity, 3],
+    ]);
+    expect((found.values, found.missing), (2, 2));
+    expect(bars(found), hasLength(2));
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      host(
+        BarPlot(
+          label: 'Load',
+          labels: const ['Jan', 'Feb'],
+          series: const [
+            BarSeries(values: [2, double.infinity]),
+          ],
+          valueAxis: PlotAxis(format: (value) => '${value.round()}'),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      find.bySemanticsLabel(RegExp('1 value, Jan: 2, 1 missing')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  test(
+    'stacked, the values and the missing ones are both counted by stack',
+    () {
+      final found = data([
+        [1, nan, nan],
+        [2, 3, nan],
+      ], stacked: true);
+      expect((found.values, found.missing), (2, 1));
+    },
+  );
+
+  test('a few bars in much room are not spread over it', () {
+    final one = bars(
+      data([
+        [5],
+      ]),
+      room: const Size(600, 100),
+    ).single.rect;
+    expect(one.width, 64);
+    expect(one.center.dx, 300);
+  });
+
   test('the scale has 0 in it, and rounds its other ends outward', () {
     PlotScale scale(List<double> of, [PlotAxis axis = values]) =>
         barScale(axis, data([of]));

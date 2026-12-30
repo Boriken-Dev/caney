@@ -26,7 +26,7 @@ class BarSeries {
   /// What the series is, in the legend and the readout; needed where there are several.
   final String name;
 
-  /// A value for each label. NaN is a missing one, which has no bar and is not a zero.
+  /// A value for each label. NaN, or one that is not finite, is a missing one, which has no bar and is not a zero.
   ///
   /// Another list object is new data; one changed in place is not looked at again.
   final List<double> values;
@@ -222,7 +222,7 @@ class _BarPlotState extends State<BarPlot> implements PlotPointers {
   // What is said.
 
   String _write(double value, PlotWords words) =>
-      value.isNaN ? words.missing : widget.valueAxis.format(value);
+      value.isFinite ? widget.valueAxis.format(value) : words.missing;
 
   String _said(int at, PlotWords words) {
     final parts = <String>[];

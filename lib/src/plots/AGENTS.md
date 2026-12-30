@@ -28,7 +28,7 @@ class PlotWordsScope extends InheritedWidget { const PlotWordsScope({required Pl
 ```
 
 - **Data** is a list the plot reads and does not copy (`Float32List`, `Float64List`). A new list object is new data; one changed in place is not looked at again (`Float32List.sublistView(data)` is a new
-  object over the same numbers). NaN is missing: the cell shows what is under the grid, the line stops, and neither is a zero. An infinite value lies at the end of the scale it is past.
+  object over the same numbers). NaN is missing: the cell shows what is under the grid, the line stops, and neither is a zero. In a grid an infinite value is missing too; in a series it lies at the end of the scale it is past.
 - **An axis** goes evenly from `first` to `last`, what the first and the last point, column or row stand for (0, 1, 2 when null); `last` may be the lesser, as for a spectrogram whose top row is the highest
   frequency. For values they are the ends of the scale, the data's own when null (a series rounds those outward, and an `area` has 0 in them). Labels that would touch are left out. The plots know no
   time: `ticks` puts labels at half minutes or at the first week of a month.
@@ -72,7 +72,8 @@ BarPlot(
 )
 ```
 
-- Each series has a value for each label. NaN is missing: no bar, and the readout says `no value`. A zero is a line at the base.
+- Each series has a value for each label. NaN, or one that is not finite, is missing: no bar, and the readout says `no value`.
+  A zero is a line at the base. A bar is at most 64 logical pixels wide.
   Lists are data as in the other plots: one changed in place is not looked at again.
 - **The scale always has 0 in it.** Its ends are the data's, rounded outward; `valueAxis.first` and `last` widen or narrow them,
   never past 0. Values below 0 hang below the base. `valueAxis.ticks` places the labels.
@@ -85,6 +86,6 @@ BarPlot(
 - **The value** is told in the line under the plot: at the pointer, at a touch or a sideways drag, and at the keyboard's place,
   with `total` for a stack. Keys: left and right (10 with Shift), `Home`, `End`; with `Steering.arrows` after OK.
 - **A screen reader** hears `label. 3 values, least Jan: 3, greatest Mar: 7, 1 missing` and a slider, `Position`, whose value
-  it adjusts bar by bar.
+  it adjusts bar by bar. With `stacked` a value is a stack, and a missing one is a label with no value at all.
 
 - Tests: `flutter test test/plots`; goldens `test/goldens/plots_*.png` by `test/plots/plots_golden_test.dart`. All but the ramp's and the goldens passed once in headless Chrome 159, from copies right under `test/`.

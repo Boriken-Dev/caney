@@ -49,7 +49,7 @@ class IntensityGrid extends StatefulWidget {
 
   final PlotAxis rowAxis, columnAxis;
 
-  /// The values at the two ends of the ramp, and how a value is said. An infinite value has the colour of the end it is past.
+  /// The values at the two ends of the ramp, and how a value is said. One that is not finite is missing.
   final PlotAxis valueAxis;
 
   /// The value in the middle of the ramp, as far from one end as from the other, for values that go two ways from it.
@@ -234,7 +234,7 @@ class _IntensityGridState extends State<IntensityGrid> implements PlotPointers {
     return words.cell(
       rows.axis.format(at(rows, cell.row, _rows)),
       columns.axis.format(at(columns, cell.column, _columns)),
-      value.isNaN ? words.missing : widget.valueAxis.format(value),
+      value.isFinite ? widget.valueAxis.format(value) : words.missing,
     );
   }
 

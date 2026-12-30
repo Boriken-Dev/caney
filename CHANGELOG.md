@@ -554,6 +554,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `IntensityGrid` takes an infinite value for a missing one: it is not coloured, and `valueAxis.format` is not asked to write it.
 - caney names cabuya 958a0b4f, whose Dart is the same as before: an app that names cabuya itself has to name the same commit. `caney_access` names coqui-access 0b5a8d1f.
 - A `ShellDialog` with no `dismissible` is popped as any dialog is: its route no longer refuses every pop to ask nobody, and a `PopScope(canPop: false)` in it now holds it against Back. Escape and a press on the
   ground still close it: a form with something to lose gives `dismissible`.

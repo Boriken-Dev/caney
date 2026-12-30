@@ -17,12 +17,10 @@ class ValueScale {
 
   final double first, last;
 
-  /// From 0 to 1; NaN for NaN.
+  /// From 0 to 1; NaN for a value that is not finite, which is a missing one.
   double at(double value) {
-    if (value.isNaN) return value;
-    if (first == last) {
-      return value.isFinite ? 0.5 : (value > 0 ? 1 : 0);
-    }
+    if (!value.isFinite) return double.nan;
+    if (first == last) return 0.5;
     final t = (value / 2 - first / 2) / (last / 2 - first / 2);
     return t < 0 ? 0 : (t > 1 ? 1 : t);
   }
