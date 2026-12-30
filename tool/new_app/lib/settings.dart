@@ -32,7 +32,7 @@ class Settings extends ChangeNotifier {
       names = kept['names'] == true;
       keys = Map.from(kept['keys'] as Map? ?? const {});
     } on Object catch (error) {
-      debugPrint('The settings could not be read: $error');
+      debugPrint('The settings could not be read: ${error.runtimeType}');
     }
   }
 
@@ -58,7 +58,7 @@ class Settings extends ChangeNotifier {
     try {
       await _store.write(text);
     } on Object catch (error) {
-      debugPrint('The settings could not be kept: $error');
+      debugPrint('The settings could not be kept: ${error.runtimeType}');
     }
   }
 

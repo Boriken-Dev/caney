@@ -76,7 +76,7 @@ class Settings extends ChangeNotifier {
           if (kept.containsKey(name)) name: kept[name],
       };
     } on Object catch (error) {
-      debugPrint('The settings could not be read: $error');
+      debugPrint('The settings could not be read: ${error.runtimeType}');
     }
   }
 
@@ -98,7 +98,7 @@ class Settings extends ChangeNotifier {
     try {
       await _write(_general);
     } on Object catch (error) {
-      debugPrint('The settings could not be kept: $error');
+      debugPrint('The settings could not be kept: ${error.runtimeType}');
     }
   }
 
