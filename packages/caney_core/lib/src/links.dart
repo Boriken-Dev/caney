@@ -187,6 +187,70 @@ final class LinkMeasure {
   }
 }
 
+/// When one file of a page was asked for and arrived, and its bytes as they came over the link: 0 for one of a cache.
+typedef LoadTiming = ({
+  DateTime asked,
+  DateTime firstByte,
+  DateTime lastByte,
+  int bytes,
+});
+
+/// The least that is read as a link's speed by [linkFromLoads]: less says as much of the server's own pace.
+const int _leastLoaded = 1000000;
+
+/// What a connection sends before its first answer: ten packets.
+const int _firstWindow = 14600;
+
+/// What the files a page loaded from one server say of the link to it, before anything was measured on purpose; null
+/// where they say too little.
+///
+/// The speed is that of the stretch without a gap in which the most bytes came, files side by side counted once. A
+/// young connection doubles its pace each round trip, so a stretch is read only where it lasted twice that long: the
+/// link then carries at most twice what is said, and a fast link far away is not taken for a slow one.
+PlayerLink? linkFromLoads(Iterable<LoadTiming> loads) {
+  final came = [
+    for (final load in loads)
+      if (load.bytes > 0 &&
+          !load.firstByte.isBefore(load.asked) &&
+          !load.lastByte.isBefore(load.firstByte))
+        load,
+  ]..sort((a, b) => a.firstByte.compareTo(b.firstByte));
+  if (came.isEmpty) return null;
+
+  var lag = came.first.firstByte.difference(came.first.asked);
+  var most = 0, bytes = 0;
+  late DateTime begin, end, mostBegin, mostEnd;
+  for (final load in came) {
+    final wait = load.firstByte.difference(load.asked);
+    if (wait < lag) lag = wait;
+    if (bytes == 0 || load.firstByte.isAfter(end)) {
+      begin = load.firstByte;
+      end = load.lastByte;
+      bytes = 0;
+    } else if (load.lastByte.isAfter(end)) {
+      end = load.lastByte;
+    }
+    bytes += load.bytes;
+    if (bytes > most) {
+      most = bytes;
+      mostBegin = begin;
+      mostEnd = end;
+    }
+  }
+  if (most < _leastLoaded) return null;
+  final stretchUs = mostEnd.difference(mostBegin).inMicroseconds;
+  final trips = math.log(1 + most / _firstWindow) / math.ln2;
+  if (stretchUs < LinkMeasure._minStretchUs ||
+      stretchUs < 2 * trips * lag.inMicroseconds) {
+    return null;
+  }
+  return PlayerLink(
+    lag: lag,
+    bitsPerSecond: most * 8e6 / stretchUs,
+    measured: mostEnd,
+  );
+}
+
 /// The answer of [pieceLength]: a piece length that keeps up, or why there is none.
 sealed class PieceLength {
   const PieceLength();
