@@ -146,8 +146,8 @@ void main() {
       'reader', (tester) async {
     final semantics = tester.ensureSemantics();
     final then = clock.now();
-    String two(int n) => '$n'.padLeft(2, '0');
-    final at = 'today at ${two(then.hour)}:${two(then.minute)}';
+    final at =
+        'today at ${const DefaultMaterialLocalizations().formatTimeOfDay(TimeOfDay.fromDateTime(then))}';
     await tester.pumpWidget(_app(AgeText(then)));
     expect(find.text('just now'), findsOneWidget);
     await tester.pump(const Duration(seconds: 61));

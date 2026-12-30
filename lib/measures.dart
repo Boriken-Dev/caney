@@ -5,3 +5,4 @@ library;
 export 'package:caney_core/measures.dart';
 
 export 'src/measures/counting_text.dart';
+export 'src/measures/day_time.dart' show dayTimeOf;

@@ -40,7 +40,8 @@ String clockText(Duration time);                       // 1:02:03, 2:05
 extension Measures on AppWords {
   String ago(DateTime then, {required DateTime now, Duration justNow = const Duration(minutes: 1)});   // 3 min ago, in 5 min
   String span(Duration time, {int units = 2});         // 1 h 20 min, 3 days 4 h, 45 s
-  String dayTime(DateTime at, {required DateTime now}); // today at 12:02, 2026-03-01 at 12:02
+  String dayTime(DateTime at, {required DateTime now,
+      String Function(DateTime at)? writeDate, String Function(DateTime at)? writeTime}); // today at 12:02, 2026-03-01 at 12:02
   String byteSize(int bytes, {bool thousands = false}); // 512 bytes, 4.2 MiB; thousands: 4.4 MB
   String compactCount(num count);                      // 950, 1.5k, 120k, 2.4M; no number: ArgumentError
 }
@@ -53,7 +54,8 @@ extension Measures on AppWords {
   (`{date}`, `{time}`), `KiB` to `PiB` and `kB` to `PB`, `thousand`, `million`, `billion`, `trillion` (`{n}`).
 - `ago` and `span` floor: 119 s is `1 min`. `byteSize` and `compactCount` round, one decimal under 100 of a unit, and go to the
   next unit where that rounds to a whole one. The decimal mark is the language's (`4,2` in `es`, `4.2` in `es-PR`).
-- `dayTime` is in the zone `now` is written in, on a 24 hour clock, the date as `YYYY-MM-DD`.
+- `dayTime` is in the zone `now` is written in, on a 24 hour clock, the date as `YYYY-MM-DD`, unless `writeTime` and `writeDate` write them. In a
+  Flutter app `dayTimeOf(context, at)` of `package:caney/measures.dart` writes both as the person does.
 - `span` of a negative time is `0 s`; `units < 1` throws.
 
 ## `package:caney_core/caney_core.dart`

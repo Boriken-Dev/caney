@@ -59,8 +59,14 @@ extension Measures on AppWords {
   }
 
   /// [at] by its day and its minute, as seen from [now] and in the zone [now] is written in: `today at 12:02`,
-  /// `tomorrow at 09:05`, `yesterday at 23:59`, else `2026-03-01 at 12:02`.
-  String dayTime(DateTime at, {required DateTime now}) {
+  /// `tomorrow at 09:05`, `yesterday at 23:59`, else `2026-03-01 at 12:02`. [writeDate] and [writeTime] write the day and
+  /// the time of day another way, from [at] in that zone.
+  String dayTime(
+    DateTime at, {
+    required DateTime now,
+    String Function(DateTime at)? writeDate,
+    String Function(DateTime at)? writeTime,
+  }) {
     final there = now.isUtc ? at.toUtc() : at.toLocal();
     // In UTC, where every day has 24 hours.
     final days = DateTime.utc(
@@ -76,8 +82,11 @@ extension Measures on AppWords {
       _ => 'measure.date',
     };
     return _measures(this)(key, {
-      'date': '${there.year}-${two(there.month)}-${two(there.day)}',
-      'time': '${two(there.hour)}:${two(there.minute)}',
+      'date':
+          writeDate?.call(there) ??
+          '${there.year}-${two(there.month)}-${two(there.day)}',
+      'time':
+          writeTime?.call(there) ?? '${two(there.hour)}:${two(there.minute)}',
     });
   }
 

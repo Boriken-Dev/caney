@@ -5,6 +5,7 @@
 that count on.
 
 ```dart
+String dayTimeOf(BuildContext context, DateTime at, {DateTime? now});   // today at 5:05 PM, Mar 1, 2026 at 17:05
 CountingText(String Function(DateTime now) text, {bool counting = true, String Function(DateTime now)? tooltip,
     String Function(DateTime now)? semanticsLabel, TextStyle? style, TextAlign? textAlign, int? maxLines,
     TextOverflow? overflow, bool? softWrap});
@@ -27,6 +28,9 @@ CountingText((now) => 'Closes in ${AppWords.of(context).span(closing.difference(
 - A text is drawn again only when its words, tooltip or label changed. One whose words throw is reported to
   `FlutterError`, and the others count on.
 - The time is the `clock` package's, so a widget test's `pump(duration)` moves it.
-- `AgeText` with `exact` puts `dayTime` in a tooltip and after the age for a screen reader. A change is not announced.
+- `dayTimeOf` is `dayTime` on the person's own clock and in their order of a date: the system's 24 hours, else the language's
+  clock (`MediaQuery`, `MaterialLocalizations`). An app without localizations for its language (`AppearanceBuilder` gives them)
+  gets `2026-03-01 at 17:05`. Called in a `build`, not by a timer.
+- `AgeText` with `exact` puts `dayTimeOf` in a tooltip and after the age for a screen reader. A change is not announced.
 - `ElapsedText`: a time not begun is nothing (`0 s`, `0:00`); `until` makes it stand still; a clock has figures of one width.
 - `find.byTooltip` of `flutter_test` does not find the tooltip: look for a `material_ui` `Tooltip` by its `message`.

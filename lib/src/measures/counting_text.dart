@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../appearance/words.dart';
 import '../windows/app_life.dart';
+import 'day_time.dart';
 
 /// A text about the time, said again each second while it is shown: a length that grows, a countdown, an age.
 ///
@@ -197,7 +198,7 @@ class AgeText extends StatelessWidget {
   /// As [Measures.ago] takes it.
   final Duration justNow;
 
-  /// Whether the day and the time are in a tooltip and heard by a screen reader after the age ([Measures.dayTime]).
+  /// Whether the day and the time are in a tooltip and heard by a screen reader after the age ([dayTimeOf]).
   final bool exact;
 
   final TextStyle? style;
@@ -210,7 +211,8 @@ class AgeText extends StatelessWidget {
   Widget build(BuildContext context) {
     final words = AppWords.of(context);
     String age(DateTime now) => words.ago(then, now: now, justNow: justNow);
-    String at(DateTime now) => words.dayTime(then, now: now);
+    final dayTime = dayTimeIn(context);
+    String at(DateTime now) => dayTime(then, now);
     return CountingText(
       age,
       tooltip: exact ? at : null,
