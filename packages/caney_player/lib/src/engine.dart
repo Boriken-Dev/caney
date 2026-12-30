@@ -126,6 +126,10 @@ abstract interface class PlayerEngine {
   PackagingUse use(Packaging packaging);
   HeaderReach headerReach(PlayerWay way);
 
+  /// Where the open way is this moment, as the engine reads it; null where it has no reading, and the player counts on
+  /// from the last [EngineReports.position].
+  Duration? get positionNow;
+
   void open(EngineRequest request, EngineReports reports);
   void play();
   void pause();

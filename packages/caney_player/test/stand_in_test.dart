@@ -56,6 +56,15 @@ void main() {
     expect(() => AppPlayer.use(Packaging.hls), throwsStateError);
   });
 
+  test('a stand-in says where it is this moment as a test sets it', () {
+    final player = StandInPlayer();
+    player.at(const Duration(seconds: 2));
+    expect(player.positionNow, const Duration(seconds: 2));
+    player.positionNow = const Duration(milliseconds: 2100);
+    expect(player.positionNow, const Duration(milliseconds: 2100));
+    expect(player.position.value, const Duration(seconds: 2));
+  });
+
   test('a stand-in keeps what was asked and shows what a test sets', () async {
     final player = StandInPlayer();
     expect(

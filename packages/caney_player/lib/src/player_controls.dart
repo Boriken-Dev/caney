@@ -11,6 +11,10 @@ abstract interface class PlayerControls {
   /// About four times a second while it plays.
   ValueListenable<Duration> get position;
 
+  /// Where it is this moment, for what is drawn in time with it, each frame.
+  /// Read as it is asked for: nothing tells of it.
+  Duration get positionNow;
+
   /// The unbroken stretch read around [position]; null: the player does not say.
   ValueListenable<PlayerStretch?> get buffered;
 

@@ -256,6 +256,10 @@ void main() {
     await until(() => player.position.value > const Duration(seconds: 1));
     expect(await frames(video()), greaterThan(20));
     expect(player.seekable.value!.to.inSeconds, 12);
+    expect(
+      player.positionNow.inMicroseconds,
+      closeTo(video().currentTime * 1e6, 50000),
+    );
     await player.seek(const Duration(seconds: 8));
     await until(() => player.position.value >= const Duration(seconds: 8));
     await player.pause();

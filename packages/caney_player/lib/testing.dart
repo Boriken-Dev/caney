@@ -63,6 +63,10 @@ final class StandInPlayer implements AppPlayer {
   final _subtitles = ValueNotifier<List<String>>(const []);
   final _pictureThere = ValueNotifier(false);
 
+  /// What the reading of this moment answers; [at] sets it too.
+  @override
+  Duration positionNow = Duration.zero;
+
   /// What [open] completes with: the first of the ways when this is null.
   PlayerWay? opens;
 
@@ -74,7 +78,7 @@ final class StandInPlayer implements AppPlayer {
   bool _disposed = false;
 
   void show(PlayerState state) => _state.value = state;
-  void at(Duration position) => _position.value = position;
+  void at(Duration position) => _position.value = positionNow = position;
   void read(PlayerStretch? stretch) => _buffered.value = stretch;
   void reaches(PlayerStretch? stretch) => _seekable.value = stretch;
   void stands(Duration still) => _stoodStill.value = still;

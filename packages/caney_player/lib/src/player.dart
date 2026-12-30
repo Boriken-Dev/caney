@@ -165,6 +165,22 @@ final class EnginePlayer implements AppPlayer {
   @override
   ValueListenable<Duration> get position => _position;
   @override
+  Duration get positionNow {
+    final attempt = _attempt;
+    final at = _position.value;
+    if (attempt == null || !attempt.began) return at;
+    final read = engine.positionNow;
+    if (read != null) return read;
+    if (attempt.known?.phase != StreamPhase.playing ||
+        _stoodStill.value > Duration.zero) {
+      return at;
+    }
+    final on = at + clock.now().difference(_saidAt) * _speed;
+    final length = _state.value.length;
+    return length != null && on > length ? length : on;
+  }
+
+  @override
   ValueListenable<PlayerStretch?> get buffered => _buffered;
   @override
   ValueListenable<PlayerStretch?> get seekable => _seekable;
@@ -201,6 +217,9 @@ final class EnginePlayer implements AppPlayer {
   final _cues = <int, List<Cue>>{};
 
   Timer? _watch;
+
+  /// When the position was last said, or began to move: [positionNow] counts on from there.
+  DateTime _saidAt = clock.now();
   DateTime _movedAt = clock.now();
   late DateTime _lastLookAt;
   bool _missedLook = false;
@@ -513,7 +532,7 @@ final class EnginePlayer implements AppPlayer {
     if (attempt.began) return;
     attempt.began = true;
     attempt.over();
-    _movedAt = _lastLookAt = clock.now();
+    _saidAt = _movedAt = _lastLookAt = clock.now();
     _missedLook = false;
     // Before any listener can put another `open` in this one's place.
     _complete(_ways[attempt.index]);
@@ -528,6 +547,7 @@ final class EnginePlayer implements AppPlayer {
     attempt.known = facts;
     // Time stood while paused is not standing still.
     if (before?.phase == StreamPhase.paused) _movedAt = clock.now();
+    if (before?.phase != StreamPhase.playing) _saidAt = clock.now();
     _publish(attempt);
   }
 
@@ -681,6 +701,7 @@ final class EnginePlayer implements AppPlayer {
   }
 
   void _moved(Duration position, bool blank) {
+    _saidAt = clock.now();
     if (position != _position.value) {
       _position.value = position;
       // A place gone to with nothing to show is not moving. Sound alone goes by its place only.

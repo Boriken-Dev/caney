@@ -44,6 +44,29 @@ void main() {
     },
   );
 
+  test('says where it is this moment, between its steps too', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      expect(player.positionNow, Duration.zero);
+      script.show(
+        ElsewhereState(
+          phase: PlayerPhase.playing,
+          position: ms(1000),
+          length: ms(8000),
+          speed: 2,
+        ),
+      );
+      time.elapse(ms(100));
+      expect(player.position.value, ms(1000));
+      expect(player.positionNow, ms(1200));
+      script.show(const ElsewhereState.away('Trying again'));
+      time.elapse(ms(100));
+      expect(player.positionNow, ms(1200));
+      script.dispose();
+    });
+  });
+
   test('keeps a photo unseekable and freezes away until back or gone', () {
     fakeAsync((time) {
       final script = ScriptedElsewhere();

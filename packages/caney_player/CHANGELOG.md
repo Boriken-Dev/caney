@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   lets it go at signing out (`leave`),
   and `moveMessage`. See `ELSEWHERE_WIDGETS.md`. The package now depends on `material_ui`.
 - `MoveEndpoint.player` takes `has`, whether the player has an item now: a move then closes no other.
+- `PlayerControls.positionNow`: where it is this moment, for what is drawn in time with it each frame. A browser's element is asked;
+  elsewhere it is counted on from the last position with the speed while it plays. Implementations of `PlayerControls` add it.
 - `ElsewherePlayer`: `PlayerControls` for a device that plays an item itself, from the states the app gives and a callback that
   takes its commands. It counts the place on, shows a command at once and says what became of each. `ScriptedElsewhere` in
   `testing.dart` drives it. See `ELSEWHERE.md`.

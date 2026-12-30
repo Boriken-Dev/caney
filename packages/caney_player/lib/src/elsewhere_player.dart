@@ -159,6 +159,8 @@ final class ElsewherePlayer implements PlayerControls {
   @override
   ValueListenable<Duration> get position => _position;
   @override
+  Duration get positionNow => _visibleAt(_clock.elapsed) ?? Duration.zero;
+  @override
   ValueListenable<PlayerStretch?> get buffered => _buffered;
   @override
   ValueListenable<PlayerStretch?> get seekable => _seekable;

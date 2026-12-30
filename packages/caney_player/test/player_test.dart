@@ -109,6 +109,55 @@ void main() {
     });
   });
 
+  test('where it is this moment is counted on from the last position with the '
+      'speed while it plays', () {
+    run((async) {
+      Duration ms(int value) => Duration(milliseconds: value);
+      expect(player.positionNow, Duration.zero);
+      open(async, [way('a')]);
+      report(async, (r) => r.position(ms(1000)));
+      async.elapse(ms(100));
+      expect(player.positionNow, ms(1000), reason: 'not begun');
+      shows(
+        async,
+        EngineFacts(phase: StreamPhase.playing, length: ms(1500)),
+      );
+      expect(player.positionNow, ms(1000));
+      async.elapse(ms(100));
+      expect(player.positionNow, ms(1100));
+      unawaited(player.setSpeed(2));
+      expect(player.positionNow, ms(1200));
+      async.elapse(ms(100));
+      report(async, (r) => r.position(ms(1400)));
+      async.elapse(ms(100));
+      expect(player.positionNow, ms(1500), reason: 'held to the length');
+      expect(player.position.value, ms(1400));
+
+      for (final phase in [
+        StreamPhase.waiting,
+        StreamPhase.ended,
+        StreamPhase.paused,
+      ]) {
+        report(async, (r) => r.facts(EngineFacts(phase: phase)));
+        async.elapse(ms(100));
+        expect(player.positionNow, ms(1400), reason: phase.name);
+      }
+      // What stood is not counted as it plays again.
+      async.elapse(const Duration(seconds: 1));
+      report(async, (r) => r.facts(_playing));
+      async.elapse(ms(100));
+      expect(player.positionNow, ms(1600));
+      async.elapse(const Duration(seconds: 1));
+      expect(player.stoodStill.value, greaterThan(Duration.zero));
+      expect(player.positionNow, ms(1400), reason: 'standing');
+
+      engine.positionNow = ms(1401);
+      expect(player.positionNow, ms(1401), reason: "the engine's own");
+      unawaited(player.close());
+      expect(player.positionNow, Duration.zero);
+    });
+  });
+
   test('a picture is told before the way begins, apart from playing', () {
     run((async) {
       final done = open(async, [way('a')]);

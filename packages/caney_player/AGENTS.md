@@ -66,6 +66,7 @@ abstract interface class AppPlayer implements PlayerControls {
 abstract interface class PlayerControls {
   ValueListenable<PlayerState> get state;          // changes when something happens
   ValueListenable<Duration> get position;          // about four times a second while it plays
+  Duration get positionNow;                        // where it is this moment: see "The place this moment"
   ValueListenable<PlayerStretch?> get buffered;    // the unbroken stretch read around position
   ValueListenable<PlayerStretch?> get seekable;    // where seek can go, moving with live
   ValueListenable<Duration> get stoodStill;
@@ -171,7 +172,7 @@ enum PlayerProblem {
 
 ```dart
 /// A player whose every value a test sets, and that keeps what was asked of it. It plays nothing and loads no engine.
-final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); void pictured(bool there); void linkOf(Uri address, PlayerLink? link); ... }
+final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); Duration positionNow; void pictured(bool there); void linkOf(Uri address, PlayerLink? link); ... }
 /// What [AppPlayer.plays], [AppPlayer.use] and [AppPlayer.new] answer until the returned function is called, which gives all three
 /// back to the platform: `addTearDown(standIn(player: ...))`. It imports no test library, so what it sets lasts until that call.
 void Function() standIn({Plays Function(Packaging, String?)? plays, PackagingUse Function(Packaging)? use, AppPlayer Function()? player});
@@ -187,6 +188,9 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **A place with nothing at it.** A way opened in a gap of its pieces, at the very end, or where a live item no longer keeps it shows at a
   place near that it has. A manifest passes over a missing piece then, as it does once it shows; a third in a row, of the picture or of the
   sound, ends the way.
+- **The place this moment.** `positionNow` is for what an app draws in time with the item, subtitles of its own or the word being said: read it each frame
+  (a `Ticker`), nothing tells of it and it costs nothing unread. A browser's element is asked; an engine with no reading of its own, and a device
+  elsewhere, count on from the last place with the speed while it plays. While nothing plays, stands or loads again it is `position`, or where a command out sends a device.
 - **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
   player changes no way because of it. A picture stands also where its place moves on with nothing to show there, or with the engine seeking unasked

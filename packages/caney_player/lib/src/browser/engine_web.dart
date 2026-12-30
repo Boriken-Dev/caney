@@ -63,6 +63,9 @@ final class BrowserEngine implements PlayerEngine {
   };
 
   @override
+  Duration? get positionNow => _session?.positionNow;
+
+  @override
   void open(EngineRequest request, EngineReports reports) {
     close();
     final session = _session = BrowserSession(this, request, reports);
@@ -529,6 +532,9 @@ final class BrowserSession {
 
   Duration get _now =>
       Duration(microseconds: (video.currentTime * 1e6).round());
+
+  /// The element's own place, where that is the item's.
+  Duration? get positionNow => shown && !_anew && !ended ? _now : null;
 
   void _look() {
     if (ended) return;

@@ -62,6 +62,9 @@ final class NoEngine implements PlayerEngine {
   HeaderReach headerReach(PlayerWay way) => HeaderReach.never;
 
   @override
+  Duration? get positionNow => null;
+
+  @override
   void open(EngineRequest request, EngineReports reports) =>
       reports.failed(PlayerProblem.unsupported);
 

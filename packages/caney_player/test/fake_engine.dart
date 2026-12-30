@@ -24,6 +24,10 @@ final class FakeEngine implements PlayerEngine {
   final List<(Uri, Map<String, String>)> read = [];
   int closed = 0;
 
+  /// What the engine reads of the place this moment; null: it has no reading.
+  @override
+  Duration? positionNow;
+
   /// Ways `open` throws for, by name.
   final Set<String> throwing = {};
   Object? openError;
