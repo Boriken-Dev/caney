@@ -253,5 +253,6 @@ A Shield TV (Android 11), a release build for television, Flutter 3.52.0-1.0.pre
 | `link:caneycheck://app/channel/5` while it runs | channel 5; Back goes to the list, not to the channel before |
 | Back held for a second | one step |
 
-The manifest has to declare the link: without that Flutter ignores the address (`am start --es route` too, from another program), and the app
-opens at its first screen. Not tried: a real remote, predictive Back, `https` links Android has verified.
+An address given as `am start --es route /channel/3` opened the app at its first screen. By Flutter's source (`IntentUtils`), a release build
+takes an address from another program only as a `VIEW` of a link the manifest declares; a debug or profile build takes any.
+Not tried: a real remote, predictive Back, `https` links Android has verified.

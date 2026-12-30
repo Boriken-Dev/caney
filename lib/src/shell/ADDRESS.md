@@ -97,6 +97,8 @@ final address = ScreenAddress(
 - **What `show`, `shown` or `step` throws** goes to `FlutterError.reportError`, and the address names nothing. An address with a part that is no text (`%E9` alone) never reaches `show`.
 - **A browser's Back keys** (`GoBack`, `BrowserBack`: a television's remote) are the app's where it has something to go back to (a caney menu in front, a route over `home`, a `PopScope` there), and the browser's where
   not. What has the focus takes them first. Android's own Back key is the system's as everywhere.
+- On Android an app opened by a link gets the whole link, scheme and host too: read its path. The manifest declares the link in an
+  `intent-filter` of `VIEW`; without it a release build opens at the first screen, while a debug build takes the address all the same.
 - **The binding.** Without `information` it is made after `WidgetsFlutterBinding.ensureInitialized()`, else a `StateError` says so.
 - A path strategy is set before it is made, as for `ShellRoutes` (`../windows/AGENTS.md`, "The web").
 
