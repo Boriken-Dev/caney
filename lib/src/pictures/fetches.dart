@@ -4,9 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import 'fetch_stub.dart'
-    if (dart.library.io) 'fetch_io.dart'
-    if (dart.library.js_interop) 'fetch_web.dart';
+import 'fetch_io.dart' if (dart.library.js_interop) 'fetch_web.dart';
 import 'limits.dart';
 
 /// Gets a picture's bytes for [AppPicture.address] in place of caney's own request: the app's client, its sign-in or

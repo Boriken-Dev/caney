@@ -60,7 +60,6 @@ class _WebPictureElement extends StatefulWidget {
 
 class _WebPictureElementState extends State<_WebPictureElement> {
   web.HTMLImageElement? _img;
-  int _generation = 0;
   bool _ready = false;
 
   late final JSFunction _onLoad = ((web.Event _) => _handleLoad()).toJS;
@@ -104,12 +103,9 @@ class _WebPictureElementState extends State<_WebPictureElement> {
       ..addEventListener('load', _onLoad)
       ..addEventListener('error', _onError);
     _applyStyle();
-    final gen = ++_generation;
     img.src = widget.address;
     // Cached images may already be complete synchronously after setting `src`.
-    if (img.complete && img.naturalWidth > 0 && gen == _generation) {
-      _handleLoad();
-    }
+    if (img.complete && img.naturalWidth > 0) _handleLoad();
   }
 
   void _detach() {
@@ -172,15 +168,8 @@ class _WebPictureElementState extends State<_WebPictureElement> {
     super.didUpdateWidget(oldWidget);
     final img = _img;
     if (img == null) return;
-    if (oldWidget.address != widget.address) {
-      _ready = false;
-      _applyStyle();
-      final gen = ++_generation;
-      img.src = widget.address;
-      if (img.complete && img.naturalWidth > 0 && gen == _generation) {
-        _handleLoad();
-      }
-    } else if (oldWidget.box != widget.box ||
+    // The address stays: another source takes the element away first.
+    if (oldWidget.box != widget.box ||
         oldWidget.fit != widget.fit ||
         oldWidget.alignment != widget.alignment ||
         oldWidget.matchTextDirection != widget.matchTextDirection) {
@@ -196,7 +185,6 @@ class _WebPictureElementState extends State<_WebPictureElement> {
 
   @override
   void dispose() {
-    _generation++;
     _detach();
     super.dispose();
   }

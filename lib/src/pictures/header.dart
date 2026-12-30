@@ -14,7 +14,6 @@ final class PictureHeader {
     required this.width,
     required this.height,
     this.frames = 1,
-    this.animated = false,
   }) : assert(width > 0),
        assert(height > 0),
        assert(frames > 0);
@@ -26,20 +25,16 @@ final class PictureHeader {
   /// Number of frames declared or found in the container (1 for a still image).
   final int frames;
 
-  /// Whether the header indicates animation (multiple frames or an animation flag).
-  final bool animated;
-
   @override
   bool operator ==(Object other) =>
       other is PictureHeader &&
       other.format == format &&
       other.width == width &&
       other.height == height &&
-      other.frames == frames &&
-      other.animated == animated;
+      other.frames == frames;
 
   @override
-  int get hashCode => Object.hash(format, width, height, frames, animated);
+  int get hashCode => Object.hash(format, width, height, frames);
 
   @override
   String toString() =>
@@ -164,7 +159,6 @@ PictureHeader? _inspectPng(Uint8List b) {
     width: maxW,
     height: maxH,
     frames: frames,
-    animated: frames > 1,
   );
 }
 
@@ -257,7 +251,6 @@ PictureHeader? _inspectGif(Uint8List b) {
     width: maxW,
     height: maxH,
     frames: count,
-    animated: count > 1,
   );
 }
 
@@ -291,7 +284,6 @@ PictureHeader? _inspectWebp(Uint8List b) {
     if (b.length < 30) return null;
     final vp8xSize = _le32(b, 16);
     if (vp8xSize < 10) return null;
-    final hasAnim = (b[20] & 0x02) != 0;
     var maxW = _le24(b, 24) + 1;
     var maxH = _le24(b, 27) + 1;
     var frames = 0;
@@ -336,7 +328,6 @@ PictureHeader? _inspectWebp(Uint8List b) {
       width: maxW,
       height: maxH,
       frames: count,
-      animated: count > 1 || hasAnim,
     );
   }
   return null;
@@ -450,6 +441,5 @@ PictureHeader? _inspectHeif(Uint8List b) {
     width: width,
     height: height,
     frames: frames,
-    animated: frames > 1,
   );
 }

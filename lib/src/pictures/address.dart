@@ -18,16 +18,6 @@ String _decodePercent(String text) => text.replaceAllMapped(_coded, (match) {
   ], allowMalformed: true);
 });
 
-/// Whether [address] is allowed for a picture: `http` or `https` with a host and no user name, `data:image/*` (raster
-/// only, never SVG), a same-origin relative path on the web, or accepted by [allowsAlso].
-///
-/// Always refuses empty strings, spaces, backslashes, control or hidden characters, user names, and `javascript:` /
-/// `vbscript:`.
-bool isAllowedPictureAddress(
-  String address, {
-  bool Function(Uri address)? allowsAlso,
-}) => parsePictureAddress(address, allowsAlso: allowsAlso) != null;
-
 /// Internal validated representation of a picture address.
 @immutable
 final class ParsedPictureAddress {
@@ -70,9 +60,9 @@ bool _isScripted(String text) => _scripted.hasMatch(
   _decodePercent(text).replaceAll(_noise, '').toLowerCase(),
 );
 
-/// Validates and resolves [address], or returns null when refused.
-///
-/// Of a `data:` address the rules are for what stands before its comma: the rest is only ever decoded as bytes.
+/// [address] resolved, or null when it is refused. Taken: `http` or `https` with a host and no user name,
+/// `data:image/*` but SVG, in a browser a path of the app's own server, and what [allowsAlso] says yes to. Of a `data:`
+/// one the rules are for what stands before its comma: the rest is only ever decoded as bytes.
 ParsedPictureAddress? parsePictureAddress(
   String address, {
   bool Function(Uri address)? allowsAlso,

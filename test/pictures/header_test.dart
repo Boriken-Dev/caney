@@ -250,6 +250,9 @@ Uint8List _bmpCore(int width, int height) => Uint8List.fromList([
   ..._le16(24),
 ]);
 
+bool _allowed(String address, {bool Function(Uri address)? allowsAlso}) =>
+    parsePictureAddress(address, allowsAlso: allowsAlso) != null;
+
 void main() {
   group('inspectPictureHeader', () {
     test('reads PNG and APNG frames', () {
@@ -275,7 +278,6 @@ void main() {
       expect(apng?.width, 200);
       expect(apng?.height, 100);
       expect(apng?.frames, 3);
-      expect(apng?.animated, isTrue);
 
       // Lying acTL claims 1 frame while 4 fcTL chunks exist; fcTL also claims larger width.
       final lying = inspectPictureHeader(
@@ -293,7 +295,6 @@ void main() {
       );
       expect(lying?.frames, 4);
       expect(lying?.width, 5000);
-      expect(lying?.animated, isTrue);
     });
 
     test('rejects invalid or truncated PNG', () {
@@ -366,7 +367,6 @@ void main() {
           width: 320,
           height: 240,
           frames: 1,
-          animated: false,
         ),
       );
 
@@ -382,7 +382,6 @@ void main() {
       expect(anim?.width, 4000);
       expect(anim?.height, 100);
       expect(anim?.frames, 3);
-      expect(anim?.animated, isTrue);
     });
 
     test('reads WebP VP8, VP8L, VP8X and animated ANMF frames', () {
@@ -424,7 +423,6 @@ void main() {
         ),
       );
       expect(anim?.frames, 3);
-      expect(anim?.animated, isTrue);
       // Lying VP8X claims 10x10 canvas while embedded ANMF is 5000x5000.
       final lying = inspectPictureHeader(
         _webpVp8x(10, 10, animated: true, extra: [_webpAnmf(5000, 5000)]),
@@ -530,18 +528,12 @@ void main() {
     });
   });
 
-  group('isAllowedPictureAddress', () {
+  group('parsePictureAddress', () {
     test('allows http, https, and data:image/*', () {
-      expect(isAllowedPictureAddress('https://example.com/a.png'), isTrue);
-      expect(
-        isAllowedPictureAddress('http://example.com:8080/a.jpg?x=1'),
-        isTrue,
-      );
-      expect(
-        isAllowedPictureAddress('data:image/png;base64,iVBORw0KGgo='),
-        isTrue,
-      );
-      expect(isAllowedPictureAddress('data:image/webp;base64,AAAA'), isTrue);
+      expect(_allowed('https://example.com/a.png'), isTrue);
+      expect(_allowed('http://example.com:8080/a.jpg?x=1'), isTrue);
+      expect(_allowed('data:image/png;base64,iVBORw0KGgo='), isTrue);
+      expect(_allowed('data:image/webp;base64,AAAA'), isTrue);
     });
 
     test('refuses other schemes, userInfo, hidden chars, spaces, and non-image data', () {
@@ -564,52 +556,31 @@ void main() {
         '/relative/off-web.png',
         '//protocol-relative.example/a.png',
       ]) {
-        expect(isAllowedPictureAddress(bad), isFalse, reason: bad);
+        expect(_allowed(bad), isFalse, reason: bad);
       }
     });
 
     test('allowsAlso extends safely while keeping hard blocks', () {
       bool allowApp(Uri uri) => uri.scheme == 'app' || uri.scheme == 'blob';
+      expect(_allowed('app://icons/1', allowsAlso: allowApp), isTrue);
       expect(
-        isAllowedPictureAddress('app://icons/1', allowsAlso: allowApp),
-        isTrue,
-      );
-      expect(
-        isAllowedPictureAddress(
-          'blob:https://example.com/1',
-          allowsAlso: allowApp,
-        ),
+        _allowed('blob:https://example.com/1', allowsAlso: allowApp),
         isTrue,
       );
       // Standard schemes remain allowed.
       expect(
-        isAllowedPictureAddress(
-          'https://example.com/a.png',
-          allowsAlso: allowApp,
-        ),
+        _allowed('https://example.com/a.png', allowsAlso: allowApp),
         isTrue,
       );
       // Dangerous addresses stay refused even if allowsAlso returns true.
+      expect(_allowed('javascript:alert(1)', allowsAlso: (_) => true), isFalse);
+      expect(_allowed('vbscript:x', allowsAlso: (_) => true), isFalse);
       expect(
-        isAllowedPictureAddress('javascript:alert(1)', allowsAlso: (_) => true),
+        _allowed('https://user@example.com/a.png', allowsAlso: (_) => true),
         isFalse,
       );
       expect(
-        isAllowedPictureAddress('vbscript:x', allowsAlso: (_) => true),
-        isFalse,
-      );
-      expect(
-        isAllowedPictureAddress(
-          'https://user@example.com/a.png',
-          allowsAlso: (_) => true,
-        ),
-        isFalse,
-      );
-      expect(
-        isAllowedPictureAddress(
-          'https://example.com/\u202Ea.png',
-          allowsAlso: (_) => true,
-        ),
+        _allowed('https://example.com/\u202Ea.png', allowsAlso: (_) => true),
         isFalse,
       );
     });
