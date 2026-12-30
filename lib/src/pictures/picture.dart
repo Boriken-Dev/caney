@@ -58,6 +58,8 @@ class AppPicture extends StatefulWidget {
     this.filterQuality = FilterQuality.medium,
     this.limits = const PictureLimits(),
     this.animate = true,
+    this.plate,
+    this.platePadding = EdgeInsets.zero,
     this.label,
     this.empty,
     this.loading,
@@ -81,6 +83,8 @@ class AppPicture extends StatefulWidget {
     this.filterQuality = FilterQuality.medium,
     this.limits = const PictureLimits(),
     this.animate = true,
+    this.plate,
+    this.platePadding = EdgeInsets.zero,
     this.label,
     this.empty,
     this.loading,
@@ -108,6 +112,8 @@ class AppPicture extends StatefulWidget {
     this.filterQuality = FilterQuality.medium,
     this.limits = const PictureLimits(),
     this.animate = true,
+    this.plate,
+    this.platePadding = EdgeInsets.zero,
     this.label,
     this.empty,
     this.loading,
@@ -149,6 +155,12 @@ class AppPicture extends StatefulWidget {
 
   /// Whether an animation plays; false keeps its first frame, as does the system's "no animations".
   final bool animate;
+
+  /// Drawn behind the picture, over the whole box, once the picture is there: none while it loads, nor where it fails.
+  final Decoration? plate;
+
+  /// How much of the box [plate] keeps around the picture. Without a plate there is none.
+  final EdgeInsetsGeometry platePadding;
 
   /// What a screen reader says. Null or empty: decoration, not read out.
   final String? label;
@@ -597,6 +609,19 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     child: SizedBox.expand(child: child),
   );
 
+  /// [picture] on its plate, which is drawn once the picture is [there]. The same widgets with a plate and without, so
+  /// that an element is not made again.
+  Widget _plated(Widget picture, {bool there = true}) {
+    final plate = widget.plate;
+    return DecoratedBox(
+      decoration: there && plate != null ? plate : const BoxDecoration(),
+      child: Padding(
+        padding: plate == null ? EdgeInsets.zero : widget.platePadding,
+        child: picture,
+      ),
+    );
+  }
+
   Widget _waiting() {
     final own = widget.loading;
     return own == null ? _ours(_ground()) : _theirs(own);
@@ -638,25 +663,32 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
             widget.loading ?? ExcludeSemantics(child: _ground()),
           ExcludeSemantics(
             key: const ValueKey('element'),
-            child: buildWebPictureElement(
-              address: _parsed!.uri.toString(),
-              box: _box,
-              fit: widget.fit,
-              alignment: widget.alignment,
-              matchTextDirection: widget.matchTextDirection,
-              limits: widget.limits,
-              onLoaded: () {
-                if (mounted && !_elementShown) {
-                  setState(() => _elementShown = true);
-                }
-              },
-              onFailed: (failure) {
-                if (!mounted) return;
-                setState(() {
-                  _element = false;
-                  _failure = failure;
-                });
-              },
+            child: _plated(
+              there: _elementShown,
+              buildWebPictureElement(
+                address: _parsed!.uri.toString(),
+                box: widget.plate == null
+                    ? _box
+                    : widget.platePadding
+                          .resolve(Directionality.maybeOf(context))
+                          .deflateSize(_box),
+                fit: widget.fit,
+                alignment: widget.alignment,
+                matchTextDirection: widget.matchTextDirection,
+                limits: widget.limits,
+                onLoaded: () {
+                  if (mounted && !_elementShown) {
+                    setState(() => _elementShown = true);
+                  }
+                },
+                onFailed: (failure) {
+                  if (!mounted) return;
+                  setState(() {
+                    _element = false;
+                    _failure = failure;
+                  });
+                },
+              ),
             ),
           ),
         ],
@@ -670,13 +702,15 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     final info = _image;
     if (info == null) return _waiting();
     return _ours(
-      RawImage(
-        image: info.image,
-        scale: _scale,
-        fit: widget.fit,
-        alignment: widget.alignment,
-        matchTextDirection: widget.matchTextDirection,
-        filterQuality: widget.filterQuality,
+      _plated(
+        RawImage(
+          image: info.image,
+          scale: _scale,
+          fit: widget.fit,
+          alignment: widget.alignment,
+          matchTextDirection: widget.matchTextDirection,
+          filterQuality: widget.filterQuality,
+        ),
       ),
     );
   }

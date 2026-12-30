@@ -213,4 +213,64 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('A cat')), findsOneWidget);
     semantics.dispose();
   });
+
+  group('a plate', () {
+    const plate = BoxDecoration(color: Color(0xfff0f0f0));
+    Finder drawn() => find.byWidgetPredicate(
+      (widget) => widget is DecoratedBox && widget.decoration == plate,
+    );
+
+    testWidgets('is drawn with the picture, inside the box', (tester) async {
+      Widget logo({Decoration? plate}) => AppPicture.bytes(
+        wide,
+        width: 60,
+        height: 40,
+        plate: plate,
+        platePadding: const EdgeInsets.all(3),
+      );
+      await tester.pumpWidget(corner(logo(plate: plate)));
+      expect(drawn(), findsNothing, reason: 'it loads');
+      await settle(tester);
+      expect(tester.getSize(drawn()), const Size(60, 40));
+      expect(tester.getSize(find.byType(RawImage)), const Size(54, 34));
+      await tester.pumpWidget(corner(logo()));
+      expect(tester.getSize(find.byType(RawImage)), const Size(60, 40));
+      expect(drawn(), findsNothing);
+    });
+
+    testWidgets('is not drawn for one that fails', (tester) async {
+      await tester.pumpWidget(
+        corner(
+          AppPicture.bytes(
+            Uint8List.fromList([1, 2, 3]),
+            width: 60,
+            height: 40,
+            plate: plate,
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+      expect(drawn(), findsNothing);
+    });
+
+    testWidgets('waits for the element too', (tester) async {
+      debugPictureElement = true;
+      addTearDown(() => debugPictureElement = false);
+      await tester.pumpWidget(
+        corner(
+          const AppPicture.address(
+            'https://example.com/a.png',
+            width: 40,
+            height: 40,
+            webMode: PictureWebMode.elementFallback,
+            plate: plate,
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.byKey(const ValueKey('element')), findsOneWidget);
+      expect(drawn(), findsNothing);
+    });
+  });
 }

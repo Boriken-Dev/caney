@@ -10,7 +10,7 @@ const AppPicture.bytes(Uint8List? bytes, {...});
 const AppPicture.provider(ImageProvider? image, {...});
 // All three: double? width, height; BoxFit fit = BoxFit.contain; AlignmentGeometry alignment = AlignmentDirectional.center;
 //   bool matchTextDirection = false; FilterQuality filterQuality = FilterQuality.medium; PictureLimits limits = const PictureLimits();
-//   bool animate = true; String? label; Widget? empty, loading; Widget Function(BuildContext, PictureFailure)? failed;
+//   bool animate = true; Decoration? plate; EdgeInsetsGeometry platePadding = EdgeInsets.zero; String? label; Widget? empty, loading; Widget Function(BuildContext, PictureFailure)? failed;
 //   double preloadMargin = 250;
 
 typedef PictureFetcher = Future<Uint8List> Function(Uri address, Map<String, String> headers, Future<void> unwanted);
@@ -109,6 +109,9 @@ class PictureFailure {
   drawn keep it, and go with the next request.
 - `empty` for no source, `loading` until the first frame, `failed` for a refusal or a failure. Without them: the look's `surface`, and a
   broken-picture mark in `muted`.
+- `plate` is drawn behind the picture, over the whole box, once the picture is there: none while it loads or where it fails, so a list of logos shows no
+  empty plates. `platePadding` is what it keeps around the picture, inside the box. The look's own colour for it is `LookTokens.plate`
+  (null: this look needs none).
 - An animation stands still while it is off the screen and while `TickerMode` is off. It keeps its first frame with `animate: false` or where
   the system turns animations off.
 - A frame that cannot be decoded, after one that could, leaves the last good one drawn.
