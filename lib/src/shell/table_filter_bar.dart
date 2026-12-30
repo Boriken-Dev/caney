@@ -314,11 +314,6 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
   }) {
     final words = ShellWords.of(context);
     final filters = data.filters;
-    final facets = {for (final facet in data.facets) facet.id: facet};
-    final labels = {
-      for (final facet in data.facets)
-        facet.id: {for (final value in facet.values) value.id: value.label},
-    };
     return _wrap([
       // The folded bar has a search of its own.
       if (data.searchable && bar)
