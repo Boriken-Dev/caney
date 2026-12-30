@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'address.dart';
+import 'first.dart';
 import 'frame.dart';
 import 'look.dart';
 import 'parts.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
   final FutureOr<OpenStore> stores = openStores();
   final open = stores is Future<OpenStore> ? await stores : stores;
   logKeys();
+  logFocus();
   WindowsHost.run(App(open: open));
 }
 
@@ -84,6 +86,8 @@ class _AppState extends State<App> {
         };
       case 'remote':
         remoteHome(context);
+      case 'first':
+        firstPage(context, value);
       case 'frame':
         framePage(context);
       case 'list':
