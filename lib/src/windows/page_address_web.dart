@@ -51,9 +51,12 @@ List<String>? historyKeys() {
   final navigation = _navigation;
   final current = navigation?.currentEntry;
   if (navigation == null || current == null || current.index < 0) return null;
+  final entries = navigation.entries().toDart;
+  // Firefox goes on listing, first, what a full history has dropped, and
+  // refuses a step to it.
+  final gone = (entries.length - historyLength()).clamp(0, current.index);
   return [
-    for (final entry in navigation.entries().toDart.take(current.index + 1))
-      entry.key,
+    for (final entry in entries.sublist(gone, current.index + 1)) entry.key,
   ];
 }
 

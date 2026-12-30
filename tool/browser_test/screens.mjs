@@ -520,6 +520,23 @@ try {
     await settles("/", "/", 1500);
   });
 
+  // The start is gone from the history by then; a step asked to it is never answered.
+  await check("after a full history, shorter again, the app's back to what was dropped is there at once", async () => {
+    await afterAnother();
+    for (let n = 1; n <= 56; n++) {
+      await does(`push /item/${n}`);
+      await sleep(60);
+    }
+    await settles(stackOf(56), "/item/56", 1000);
+    await page.run("history.go(-40)");
+    await settles(stackOf(16), "/item/16", 500);
+    await push("/item/99");
+    await does("popAll");
+    await waitFor("the address of the start", async () => (await route()) === "/", 1200);
+    await stillTheApp();
+    await settles("/", "/", 1500);
+  });
+
   await check("the app's back and the browser's at once, one page above the foot, are one step", async () => {
     await afterAnother();
     await push("/item/1");
