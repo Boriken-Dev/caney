@@ -15,7 +15,7 @@ CustomScrollView(slivers: [SliverMarkdown(text)])         // inside a scroll vie
 class MarkdownView extends StatefulWidget {
   const MarkdownView(String text, {
     MarkdownLinkPress? onLink, bool Function(String address)? followsAlso, MarkdownFilePress? onFile,
-    bool opensLinks = true,
+    MarkdownFilePress? onNetworkFile, bool opensLinks = true,
     MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [],
     bool lineBreaks = false, bool showHidden = true, bool copyCode = true, bool selectableText = true,
     bool scrolls = false, ScrollController? controller, EdgeInsetsGeometry padding = EdgeInsets.zero,
@@ -23,7 +23,7 @@ class MarkdownView extends StatefulWidget {
   });
 }
 class SliverMarkdown extends StatefulWidget {             // the same, but no scrolls, controller or padding
-  const SliverMarkdown(String text, {onLink, followsAlso, onFile, opensLinks, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style});
+  const SliverMarkdown(String text, {onLink, followsAlso, onFile, onNetworkFile, opensLinks, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style});
 }
 ```
 
@@ -32,6 +32,7 @@ class SliverMarkdown extends StatefulWidget {             // the same, but no sc
 | `onLink` | Called for a pressed link that is offered (below). Null: the reader shows the address itself. |
 | `followsAlso` | What else than `http`, `https` and `mailto` `onLink` is called for. |
 | `onFile` | Called for a pressed link to a file of this computer (below). Null: such a link is as any other. |
+| `onNetworkFile` | Called for a pressed link to a file of another computer (below). Null: its address is shown. |
 | `opensLinks` | False: an address of the text is only shown and copied (below). |
 | `picture` | Draws a picture. Null, or null answered: the picture's words, `Picture` where it has none. |
 | `code` | Colours a code block: `codeColours()`, or the app's own. |
@@ -118,6 +119,10 @@ are not asked. The other rules of a link hold: the long press and the address sh
 - **Never given**, however it is written or coded: a path to another computer or to a device (`\\server\share`, `//server`, `\\?\`, `\\.\`, `\??\`, a `file:` with a host),
   a path with a control or a hidden character, codes that are no UTF-8. Such a link is as with no `onFile`. Nor a path from the root that is no `file:` (`\x`, `/x`), or a
   drive with no separator (`C:x`).
+- **`onNetworkFile`** is given what leads to another computer, as `\\server\share\a b.txt` from each of `\\server\share\a b.txt`, `file://server/share/a%20b.txt` and
+  `file:////server/share/a%20b.txt`, by the same rules: a plain name or number of a computer (no port, no user name, no other letters), a share, nothing hidden. Not called
+  with `opensLinks: false`. **Looking whether such a file is there already goes to that computer, and Windows may sign the person in to it**, whoever it belongs to: show the whole path,
+  and do nothing with it, not even an icon or a size, before the person has said so.
 - What is judged is what is given. Do not decode, trim from the front or join the path as a URL again: what comes of that was not judged.
 - **A stranger wrote the path.** Show the file; never run it, nor hand it to the program that would open it. It may lead anywhere the person can read (`..`, any drive,
   a mapped one too) and name a device (`CON`, `NUL`): check that it is a file, and in a folder you mean to show.

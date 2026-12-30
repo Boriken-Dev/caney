@@ -618,22 +618,50 @@ class _MarkSyntax extends md.InlineSyntax {
   bool onMatch(md.InlineParser parser, Match match) => false;
 }
 
-/// Links, with each backslash of a path that has a drive letter kept: Markdown's escape would make `C:\a\.b` `C:\a.b`.
+/// Links, with each backslash of a path kept that has a drive letter or begins with `\\server`: Markdown's escape would
+/// make `C:\a\.b` `C:\a.b`.
 class _DriveSyntax extends md.LinkSyntax {
-  static final _drive = RegExp(r'^[A-Za-z]:[\\/]');
+  static final _path = RegExp(r'^(?:[A-Za-z]:[\\/]|\\\\[A-Za-z0-9])');
+
+  /// A link's destination in the text that begins with exactly two backslashes. The parser gives one of them.
+  static final _server = RegExp(r'\]\(\s*<?\\\\(?=[A-Za-z0-9])');
+
+  bool _atServer = false;
+
+  @override
+  Iterable<md.Node>? close(
+    md.InlineParser parser,
+    covariant md.SimpleDelimiter opener,
+    md.Delimiter? closer, {
+    String? tag,
+    required List<md.Node> Function() getChildren,
+  }) {
+    _atServer = _server.matchAsPrefix(parser.source, parser.pos) != null;
+    return super.close(
+      parser,
+      opener,
+      closer,
+      tag: tag,
+      getChildren: getChildren,
+    );
+  }
 
   @override
   md.Node createNode(
     String destination,
     String? title, {
     required List<md.Node> Function() getChildren,
-  }) => super.createNode(
-    _drive.hasMatch(destination)
-        ? destination.replaceAll(r'\', r'\\')
-        : destination,
-    title,
-    getChildren: getChildren,
-  );
+  }) {
+    final written = _atServer && destination.startsWith(r'\')
+        ? '\\$destination'
+        : destination;
+    _atServer = false;
+    return super.createNode(
+      _path.hasMatch(written) ? written.replaceAll(r'\', r'\\') : written,
+      title,
+      getChildren: getChildren,
+    );
+  }
 }
 
 /// The link references: those of [base], and [own]. What is taken from them is counted against [mostExpanded].

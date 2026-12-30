@@ -87,6 +87,33 @@ String? filePath(String address) {
       : null;
 }
 
+/// A computer's plain name or number, what it shares, and a path below that.
+final _onNetwork = RegExp(
+  r'^\\\\[A-Za-z0-9][A-Za-z0-9._-]*\\[^\\:*?"<>|]+(\\.*)?$',
+);
+
+/// The path `\\server\share\...` of a file of another computer that [address] leads to; null where it is none: `file:` with a
+/// host or with a path that begins with two slashes, or a path that begins with two backslashes, percent-decoded once.
+/// Never one to a device, with a port or a user name, or with a control or a hidden character.
+String? networkFilePath(String address) {
+  final file = _fileScheme.hasMatch(address);
+  final String path;
+  try {
+    path = _decoded(
+      file ? address.substring('file:'.length) : address,
+      malformed: false,
+    );
+  } on FormatException {
+    return null;
+  }
+  if (!file && !path.startsWith(r'\\')) return null;
+  if (_control.hasMatch(path) || showHidden(path) != path) return null;
+  final found = path
+      .replaceFirst(RegExp('^//(localhost)?(?=//)', caseSensitive: false), '')
+      .replaceAll('/', r'\');
+  return _onNetwork.hasMatch(found) ? found : null;
+}
+
 /// [address] of a mail with the coded line ends and tabs of its text, the value of `body`, read as spaces. Elsewhere in
 /// it they can add a header, such as another recipient.
 String _withoutLines(String address) {

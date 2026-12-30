@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `onNetworkFile` of `MarkdownView` and `SliverMarkdown`: a pressed link to a file of another computer (`\\server\share\...`, `file://server/share/...`)
+  is given to the app, which shows it and asks. Without it the address is shown, as before.
 - `opensLinks: false` of `MarkdownView` and `SliverMarkdown`: an address of the text is shown and copied, and never opened, by any press;
   `onLink` is called only for the app's own words and what `followsAlso` takes. `showAddressText` (`package:caney/shell.dart`) is its dialog.
 - `dayTimeOf(context, at)` (`package:caney/measures.dart`): a day and a time on the person's own clock and in their order of a date;

@@ -19,6 +19,7 @@ abstract class _Reader extends StatefulWidget {
     this.onLink,
     this.followsAlso,
     this.onFile,
+    this.onNetworkFile,
     this.opensLinks = true,
     this.picture,
     this.code,
@@ -42,9 +43,16 @@ abstract class _Reader extends StatefulWidget {
   final bool Function(String address)? followsAlso;
 
   /// Called in the click or key that presses a link to a file of this computer: `file:` with no host or `localhost`, a
-  /// path with a drive letter, or a relative path with a backslash. Never a path to another computer. Null: such a link is
+  /// path with a drive letter, or a relative path with a backslash. Never a path to another computer
+  /// ([onNetworkFile]). Null: such a link is
   /// as any other the app does not take.
   final MarkdownFilePress? onFile;
+
+  /// Called in the click or key that presses a link to a file of another computer, with its path as `\\server\share\...`:
+  /// `file:` with a host, or a path that begins with two backslashes. Even a look at such a path may sign the person in
+  /// at that computer: show it, and touch it only at the person's word. Null, or with [opensLinks] false: the address is
+  /// shown.
+  final MarkdownFilePress? onNetworkFile;
 
   /// False: an address of the text is shown and copied, and never opened, by any press: opened, it could carry off what a
   /// stranger had written into it. [onLink] is then called only for [words] and for what [followsAlso] takes, which is
@@ -117,6 +125,7 @@ class _ReaderState extends State<_Reader> {
       onLink: widget.onLink,
       followsAlso: widget.followsAlso,
       onFile: widget.onFile,
+      onNetworkFile: widget.onNetworkFile,
       opensLinks: widget.opensLinks,
       place: _place,
       child: widget._setOut(blocks, gap),
@@ -135,6 +144,7 @@ class MarkdownView extends _Reader {
     super.onLink,
     super.followsAlso,
     super.onFile,
+    super.onNetworkFile,
     super.opensLinks,
     super.picture,
     super.code,
@@ -220,6 +230,7 @@ class SliverMarkdown extends _Reader {
     super.onLink,
     super.followsAlso,
     super.onFile,
+    super.onNetworkFile,
     super.opensLinks,
     super.picture,
     super.code,

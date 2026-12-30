@@ -22,6 +22,7 @@ class ReaderScope extends InheritedWidget {
     required this.onLink,
     required this.followsAlso,
     required this.onFile,
+    required this.onNetworkFile,
     required this.opensLinks,
     required this.place,
     required super.child,
@@ -34,14 +35,14 @@ class ReaderScope extends InheritedWidget {
   final MarkdownCode? code;
   final MarkdownLinkPress? onLink;
   final bool Function(String address)? followsAlso;
-  final MarkdownFilePress? onFile;
+  final MarkdownFilePress? onFile, onNetworkFile;
   final bool opensLinks;
 
   /// Tells this reader's places of scrolling from another's.
   final Object place;
 
   /// Whether a press goes to the app without the address shown first.
-  bool get presses => onLink != null || onFile != null;
+  bool get presses => onLink != null || onFile != null || onNetworkFile != null;
 
   static ReaderScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ReaderScope>()!;

@@ -72,6 +72,10 @@ class _ProseState extends State<Prose> {
     final follow = scope.onLink;
     final file = scope.onFile;
     final path = show || link.own || file == null ? null : filePath(address);
+    final far = scope.opensLinks ? scope.onNetworkFile : null;
+    final farPath = show || link.own || far == null
+        ? null
+        : networkFilePath(address);
     final taken =
         link.own ||
         !barred(address) &&
@@ -79,6 +83,8 @@ class _ProseState extends State<Prose> {
                 (scope.followsAlso?.call(address) ?? false));
     if (path != null) {
       file!(context, path, link.label);
+    } else if (farPath != null) {
+      far!(context, farPath, link.label);
     } else if (!show && follow != null && taken) {
       follow(context, address, link.label);
     } else if (!scope.opensLinks) {

@@ -48,6 +48,7 @@ Future<void> _show(
   String text, {
   MarkdownLinkPress? onLink,
   MarkdownFilePress? onFile,
+  MarkdownFilePress? onNetworkFile,
   bool Function(String)? opens,
   List<MarkdownWords> words = const [],
   Steering? steering,
@@ -59,6 +60,7 @@ Future<void> _show(
       text,
       onLink: onLink,
       onFile: onFile,
+      onNetworkFile: onNetworkFile,
       followsAlso: opens,
       words: words,
       scrolls: scrolls,
@@ -1287,6 +1289,104 @@ void main() {
       await tapWords(tester, 'M-1');
       expect(_followed, [('file:///C:/notes', 'M-1')]);
       expect(_files, isEmpty);
+    });
+  });
+
+  group('a link to a file of another computer', () {
+    for (final (source, given) in [
+      ('file://server/share/a%20b.txt', r'\\server\share\a b.txt'),
+      ('file://server.example/share', r'\\server.example\share'),
+      ('file://192.0.2.1/c\$/x', r'\\192.0.2.1\c$\x'),
+      ('file:////server/share/a', r'\\server\share\a'),
+      ('file://localhost//server/share', r'\\server\share'),
+      // As people write it, and as Markdown wants it.
+      (r'\\server\share\.a\_b', r'\\server\share\.a\_b'),
+      (r'<\\server\share\a b>', r'\\server\share\a b'),
+      (r'\\\\server\\share', r'\\server\share'),
+      ('%5C%5Cserver%5Cshare', r'\\server\share'),
+    ]) {
+      testWidgets('$source is given as a path', (tester) async {
+        await _show(
+          tester,
+          '[words]($source)',
+          onLink: _follow,
+          onFile: (_, _, _) => fail('it is not on this computer'),
+          onNetworkFile: _file,
+          opens: (_) => true,
+        );
+        await tapWords(tester, 'words');
+        await tester.pumpAndSettle();
+        expect(_files, [(given, 'words')]);
+        expect(_followed, isEmpty);
+        expect(find.byType(ShellDialog), findsNothing);
+      });
+    }
+
+    for (final source in [
+      'file:///C:/a',
+      r'C:\a',
+      'file://server',
+      'file://server/',
+      'file://server:80/share',
+      'file://me@server/share',
+      'file://s%C3%A9rver/share',
+      'file://server/sh%E2%80%AEare',
+      'file://server/share/a%0Ab',
+      'file://server/C:/a',
+      'file:///??/UNC/server/share',
+      r'<\\\\?\\C:\\a>',
+      '%5C%5C.%5Cpipe%5Cx',
+      '//server/share',
+      'https://server/share',
+    ]) {
+      testWidgets('$source is none', (tester) async {
+        await _show(tester, '[words]($source)', onNetworkFile: _file);
+        await tapWords(tester, 'words');
+        await tester.pumpAndSettle();
+        expect(_files, isEmpty);
+        expect(find.byType(ShellDialog), findsOneWidget);
+      });
+    }
+
+    testWidgets('by a reference, and beside a link that is not one', (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        '[no](\\\\server\\share [b](C:\\a) [c][d]\n\n[d]: \\\\server\\share\\.b',
+        onFile: _file,
+        onNetworkFile: _file,
+      );
+      await tapWords(tester, 'b');
+      await tapWords(tester, 'c');
+      expect(_files, [(r'C:\a', 'b'), (r'\\server\share\.b', 'c')]);
+    });
+
+    testWidgets('is only shown when held, with no callback, and where no link '
+        'is opened', (tester) async {
+      for (final (far, opens, held) in [
+        (_file, true, true),
+        (null, true, false),
+        (_file, false, false),
+      ]) {
+        await _show(
+          tester,
+          r'[words](\\server\share)',
+          onFile: _file,
+          onNetworkFile: far,
+          opensLinks: opens,
+        );
+        if (held) {
+          await tester.longPressAt(placeOfWords(tester, 'words').center);
+        } else {
+          await tapWords(tester, 'words');
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(ShellDialog), findsOneWidget);
+        expect(find.text('Open'), findsNothing);
+        expect(_files, isEmpty);
+        await _key(tester, LogicalKeyboardKey.escape);
+      }
     });
   });
 }
