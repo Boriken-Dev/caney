@@ -323,6 +323,58 @@ void main() {
     expect(find.byType(SignOutFlow), findsNothing);
   });
 
+  testWidgets('onSignedOut can leave a pushed route with maybePop', (
+    tester,
+  ) async {
+    final host = _Host();
+    final routes = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: routes, home: const Text('the app')),
+    );
+    routes.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (context) => SignOutFlow(
+          signOut: host.signOut,
+          brand: const SignInBrand(name: 'Acme'),
+          onSignedOut: () => routes.currentState!.maybePop(),
+        ),
+      ),
+    );
+    // Not pumpAndSettle: the busy panel would run out its time limit.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    host.asked.single.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('the app'), findsOneWidget);
+    expect(find.byType(SignOutFlow), findsNothing);
+  });
+
+  testWidgets('a hidden app is told of the sign-out without a frame', (
+    tester,
+  ) async {
+    final host = _Host();
+    var told = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SignOutFlow(
+          signOut: host.signOut,
+          brand: const SignInBrand(name: 'Acme'),
+          onSignedOut: () => told++,
+        ),
+      ),
+    );
+    await tester.pump();
+    void show(AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+    show(AppLifecycleState.inactive);
+    show(AppLifecycleState.hidden);
+    host.asked.single.complete();
+    await tester.pump();
+    expect(told, 1);
+    show(AppLifecycleState.inactive);
+    show(AppLifecycleState.resumed);
+  });
+
   testWidgets('as the first route, Back leaves the app as ever', (
     tester,
   ) async {

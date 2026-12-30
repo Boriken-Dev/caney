@@ -36,11 +36,13 @@ class SignOutFlow extends StatefulWidget {
   final SignInBrand brand;
 
   /// Called once, when [signOut] returned: the one the screen had as that call was made. What the app keeps of the session
-  /// is forgotten here, not before.
+  /// is forgotten here, not before. It comes after the frame that shows the sign-out done, so a pushed route can be popped
+  /// with `maybePop` in it.
   final VoidCallback onSignedOut;
 
   /// Names the session that is to end, compared by `==`: another one gives the call up and begins again. Given where one
-  /// place shows the sign-out of one session and then of another, which else would never be asked.
+  /// place shows the sign-out of one session and then of another, which else would never be asked. Keep the value: one
+  /// made in `build`, or cleared to null while the screen shows, asks again.
   final Object? session;
   final SignInStrings strings;
   final SignInBackground? background;
@@ -132,7 +134,11 @@ class _SignOutFlowState extends State<SignOutFlow> {
     if (_waited != call) return;
     _stopWaiting();
     setState(() => _mode = _Mode.done);
-    signedOut();
+    // A route is held until the frame that draws this. A hidden app draws none, so there it is told at once.
+    final binding = WidgetsBinding.instance;
+    binding.framesEnabled
+        ? binding.addPostFrameCallback((_) => signedOut())
+        : signedOut();
   }
 
   void _failed(String? reason) {

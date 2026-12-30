@@ -278,16 +278,20 @@ class SignOutFlow extends StatefulWidget {
   rebuild does not call it; the next try calls the newest `signOut` given.
 - Give `session` (any value, compared by `==`: an account, a session's id) where one place shows the sign-out of one session and
   then of another: a change gives the old call up and asks anew. Without it the screen that is done stays done, and the second
-  session is never asked. A call tells only the `onSignedOut` the screen had as it was made.
+  session is never asked. A call tells only the `onSignedOut` the screen had as it was made. Keep the value, and never
+  make it in `build`: a new one asks again each time, and one that changes with every rebuild asks without end. Do not clear
+  it while the screen shows, as null is another value.
 - `givenUp` completes when the screen stops waiting, after `timeLimit` or as it is taken off the screen: end the request then. What
   the call does after that is not read, a return included, so a request that ends quietly when cancelled signs nobody out.
-- `onSignedOut` is called once. Forget the token and whatever else is kept of the session there, not before. It is not called
-  for a screen that was taken off.
+- `onSignedOut` is called once, after the frame that shows the sign-out done (at once in a hidden app, which draws none).
+  Forget the token and whatever else is kept of the session there, not before. It is not called for a screen that was taken off
+  while `signOut` ran.
 - Where it failed it says `strings.signOutFailed`: the sign-out could not be confirmed, as after the time limit the server may
   well have ended the session. A `SignInDenied` or `SignInHeld` that `signOut` throws adds the words of `reasonText` for its
   reason (the method is null). Nothing else of an error is shown or logged.
 - Show it in place of the app, not over it. Pushed as a route all the same, Back is held until it is done (a `PopScope`):
-  `Navigator.pop` leaves it, `maybePop` does not. As the first route Back leaves the app, as ever.
+  `Navigator.pop` leaves it, `maybePop` does only once it is done, as in `onSignedOut`. A pushed one needs a way out in its
+  `frame`, as it holds Back for as long as the server stays away. As the first route Back leaves the app, as ever.
 - The screen keeps nothing. An app that can be closed or reloaded with a sign-out not gone through remembers that itself and shows
   this screen again, or the person is signed in as it opens.
 - The message is a live region. "Try again" takes the focus as it appears, for a keyboard and a remote, unless another control has
