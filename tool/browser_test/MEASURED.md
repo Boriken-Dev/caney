@@ -12,17 +12,20 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## Addresses that follow the screen
 
-- `screens.mjs` (the test app with `window.caneyScreens` set; 49 cases) in Chrome 159.0.8154, Edge 159.0.4402 and Firefox 162.0.2, headless on Windows 11 (Arm64), release build, served under
-  `/some/prefix/`: all 49 pass in Firefox, and 48 in Chrome and Edge, whose driver has no command that duplicates a tab. `PageStack` in a page of views and in a page of one view, fourteen cases each: a push and the app's back, the browser's back and forward, two backs of the browser at once, two of the
+- `screens.mjs` (the test app with `window.caneyScreens` set; 50 cases) in Chrome 159.0.8154, Edge 159.0.4402 and Firefox 162.0.2, headless on Windows 11 (Arm64), release build, served under
+  `/some/prefix/`: all 50 pass in Firefox, and 49 in Chrome and Edge, whose driver has no command that duplicates a tab. `PageStack` in a page of views and in a page of one view, fourteen cases each: a push and the app's back, the browser's back and forward, two backs of the browser at once, two of the
   app at once, a reload in the middle and then back, an address written another way than the app writes it, ten quick pushes, a page with an address in a dialog, a typed address and the app's back to what it was typed over, an entry replaced in place by `location.replace` and by a link to the address shown, a script's `pushState`, an entry whose state a script cleared, the browser's back from a page that refuses to be left. In a page of views alone: Back held down
   (`history.back()` eight times, 33 ms apart), a new foot, a filter that changes the address, `history.state`, the keys `GoBack` and `BrowserBack`, the path strategy with a reload, a reload
-  and then the browser's back twice, pages in a circle, 56 pushes with no press by a person and back to the start, the app's back and `history.back()` in one turn, a tab closed and restored, a tab duplicated. `ScreenAddress`: channels passed and watched, ten passed quickly, a dialog with an address, two channels and a Back that goes home, the Back of a watched
+  and then the browser's back twice, pages in a circle, 56 pushes with no press by a person and back to the start, the same and then 40 entries back, one more page and the app's back to what the history dropped, the app's back and `history.back()` in one turn, a tab closed and restored, a tab duplicated. `ScreenAddress`: channels passed and watched, ten passed quickly, a dialog with an address, two channels and a Back that goes home, the Back of a watched
   channel with a `PopScope` (the app's and the browser's), and an entry under that says nothing of the app's with another document before it.
 - A tab is restored by the driver: Chrome and Edge are closed and started again on their profile with `--restore-last-session`, Firefox is asked to undo the closing (`SessionStore.undoCloseTab`). Firefox also duplicates one (`gBrowser.duplicateTab`).
-- The same cases once with `window.navigation` hidden in Chrome, as a browser without the Navigation API: 46 pass. The app's back and `history.back()` in one turn go two entries, out of the app. The restored tab's
+- The same cases once with `window.navigation` hidden in Chrome, as a browser without the Navigation API: 47 pass. The app's back and `history.back()` in one turn go two entries, out of the app. The restored tab's
   case does not measure it: the restored page had the API again, its entries written without.
 - In a tab Chrome restored from the session before, `navigation.traverseTo` rejects (`InvalidStateError`, "Invalid key") the key of an entry `navigation.entries()` lists; `history.go` goes there, and is what
   caney does then. Firefox takes the key.
+- Firefox 162 goes on listing in `navigation.entries()`, first, what its history of 50 has dropped (61 listed, `history.length` 50), and `traverseTo` rejects (`InvalidStateError`) a key of one. caney leaves out
+  as many as are listed beyond `history.length`. After the address shown is loaded again by its path, Firefox lists one more too, so the first entry is left out then, and a back of the app's takes the place of the
+  entry and does not go back to it.
 - Where the app takes a step of the browser's back at once (a page that refuses), Firefox's `browsingContext.traverseHistory` may time out waiting for the entry: the cases read the page instead.
 - Without the Navigation API a history does not say what an entry lies over: the app knows an entry was added over the one shown by `history.length` having grown. In a page of one view the engine writes after the call, so the length is
   read once it has answered `selectMultiEntryHistory`, which it takes in its turn.
