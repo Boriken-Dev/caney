@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:caney_core/text.dart';
 import 'package:flutter/foundation.dart';
@@ -30,28 +31,71 @@ bool isAllowedPictureAddress(
 /// Internal validated representation of a picture address.
 @immutable
 final class ParsedPictureAddress {
-  const ParsedPictureAddress({required this.uri, required this.isData});
+  const ParsedPictureAddress({required this.uri, this.data});
 
+  /// The address; of a `data:` one its scheme alone, as parsing the whole text costs a pass of its length.
   final Uri uri;
-  final bool isData;
+
+  /// The whole text of a `data:` address.
+  final String? data;
+
+  bool get isData => data != null;
 }
 
+/// The most a `data:` address may hold, in bytes: it is decoded on the UI thread.
+const maxDataPictureBytes = 2 * 1024 * 1024;
+
+bool isDataPictureAddress(String address) =>
+    address.length >= 5 && address.substring(0, 5).toLowerCase() == 'data:';
+
+// Where the comma of a `data:image/*` address is looked for.
+const _longestPrefix = 1024;
+
+int _comma(String address) =>
+    address.substring(0, math.min(address.length, _longestPrefix)).indexOf(',');
+
+/// The bytes the `data:` address [address] holds at least, told from its length.
+int dataPictureBytes(String address) {
+  final comma = _comma(address);
+  if (comma < 0) return 0;
+  final length = address.length - comma - 1;
+  final base64 = address.substring(0, comma).toLowerCase().endsWith(';base64');
+  // Base64 is 4 characters for 3 bytes; percent-encoding is at most 3 characters for 1.
+  return math.max(0, base64 ? length * 3 ~/ 4 - 2 : length ~/ 3);
+}
+
+bool _odd(String text) => oddAddress.hasMatch(text) || showHidden(text) != text;
+
+bool _isScripted(String text) => _scripted.hasMatch(
+  _decodePercent(text).replaceAll(_noise, '').toLowerCase(),
+);
+
 /// Validates and resolves [address], or returns null when refused.
+///
+/// Of a `data:` address the rules are for what stands before its comma: the rest is only ever decoded as bytes.
 ParsedPictureAddress? parsePictureAddress(
   String address, {
   bool Function(Uri address)? allowsAlso,
   bool web = kIsWeb,
   Uri? base,
 }) {
-  if (address.isEmpty ||
-      oddAddress.hasMatch(address) ||
-      showHidden(address) != address) {
-    return null;
+  if (address.isEmpty) return null;
+
+  if (isDataPictureAddress(address)) {
+    final comma = _comma(address);
+    if (comma < 0) return null;
+    final prefix = address.substring(0, comma);
+    if (_odd(prefix)) return null;
+    final mime = _decodePercent(prefix.substring(5).split(';').first)
+        .toLowerCase();
+    if (!mime.startsWith('image/') || mime == 'image/svg+xml') return null;
+    return ParsedPictureAddress(
+      uri: Uri(scheme: 'data'),
+      data: address,
+    );
   }
-  final decoded = _decodePercent(address);
-  if (_scripted.hasMatch(decoded.replaceAll(_noise, '').toLowerCase())) {
-    return null;
-  }
+
+  if (_odd(address) || _isScripted(address)) return null;
   final uri = Uri.tryParse(address);
   if (uri == null || uri.userInfo.isNotEmpty) return null;
 
@@ -62,20 +106,7 @@ ParsedPictureAddress? parsePictureAddress(
     if (uri.host.isEmpty || !address.startsWith('//', uri.scheme.length + 1)) {
       return null;
     }
-    return ParsedPictureAddress(uri: uri, isData: false);
-  }
-
-  if (scheme == 'data') {
-    try {
-      final data = UriData.fromUri(uri);
-      final mime = data.mimeType.toLowerCase();
-      if (mime.startsWith('image/') && mime != 'image/svg+xml') {
-        return ParsedPictureAddress(uri: uri, isData: true);
-      }
-    } on FormatException {
-      return null;
-    }
-    return null;
+    return ParsedPictureAddress(uri: uri);
   }
 
   // On the web, a relative path with no authority resolves against the app's own origin.
@@ -85,26 +116,24 @@ ParsedPictureAddress? parsePictureAddress(
         page.host.isNotEmpty) {
       final resolved = page.resolveUri(uri);
       if (resolved.origin == page.origin && resolved.userInfo.isEmpty) {
-        return ParsedPictureAddress(uri: resolved, isData: false);
+        return ParsedPictureAddress(uri: resolved);
       }
     }
   }
 
-  if (allowsAlso != null) {
-    if (allowsAlso(uri)) {
-      return ParsedPictureAddress(uri: uri, isData: false);
-    }
+  if (allowsAlso != null && allowsAlso(uri)) {
+    return ParsedPictureAddress(uri: uri);
   }
   return null;
 }
 
-/// Returns a log-safe description of [uri] with query, fragment, user info and `data:` payload stripped.
+/// What may be told of [uri]: its origin. A path can hold what a query does.
 String redactPictureAddress(Uri uri) {
   final scheme = uri.scheme.toLowerCase();
   if (scheme == 'data') return 'data:image';
-  final host = uri.host.isEmpty
-      ? ''
-      : '${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
-  final prefix = scheme.isEmpty ? '' : '$scheme://';
-  return '$prefix$host${uri.path}${uri.hasQuery ? '?...' : ''}';
+  if (uri.host.isEmpty) {
+    return scheme.isEmpty ? 'a path of the app' : '$scheme:';
+  }
+  final port = uri.hasPort ? ':${uri.port}' : '';
+  return '${scheme.isEmpty ? '' : '$scheme:'}//${uri.host}$port';
 }

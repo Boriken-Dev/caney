@@ -39,7 +39,11 @@ Future<Uint8List> platformFetchPictureBytes(
       if (to != null && const [301, 302, 303, 307, 308].contains(status)) {
         await _leave(response);
         at = at.resolve(to);
-        if (!at.isScheme('http') && !at.isScheme('https')) break;
+        // A name and password in an address would be sent as a sign-in.
+        if (at.userInfo.isNotEmpty ||
+            !(at.isScheme('http') || at.isScheme('https'))) {
+          break;
+        }
         trusted = trusted && at.origin == uri.origin;
         continue;
       }

@@ -63,12 +63,16 @@ class PictureFailure {
 - Taken: `http` and `https` with a host and no user name, `data:image/*` but SVG, in a browser a path of the app's own server, and what
   `allowsAlso` says yes to. Refused: everything else, and any address with a space, a control, a backslash or a hidden character.
   `javascript:` and `vbscript:` are refused whatever `allowsAlso` says.
+- A `data:` address holds 2 MiB at most, or `maxBytes` if that is less, told by its length before anything reads it. The rules above are for
+  what stands before its comma. It is decoded on the UI thread.
 - `allowsAlso` needs `fetch` for a scheme of the app's own. An asset is `AppPicture.provider(AssetImage(...))`.
 - **Headers** go to the address's own scheme, host and port only: off the web a redirect elsewhere (from `https` to `http` too) is followed
   without them. In a browser the browser follows redirects by its own rules.
-- A server silent for 30 seconds fails. There are 5 redirects at most.
-- Headers, a query and a `data:` address's content are in no `toString`, failure or log. Give the app's `failed` widget care: the address is the
-  app's to keep out of it.
+- Off the web there are 5 redirects at most, and one to an address with a user name is refused. **A redirect may lead anywhere else**, to a
+  private address or one of this computer: where that matters, the app's own server must fetch the picture and refuse it there. In a
+  browser the browser follows redirects.
+- Of an address only the origin is in any `toString`, failure or log: no path, query or header. Give the app's `failed` widget care: the
+  address is the app's to keep out of it.
 - `AppPicture.provider` has no rule of addresses: the app vouches for its provider. A provider that makes images without the engine's decode
   callback is not held to the limits or the box.
 

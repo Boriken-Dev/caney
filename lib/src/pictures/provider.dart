@@ -171,24 +171,52 @@ ui.TargetImageSize _smaller(
     : b;
 
 /// The bytes of a `data:image/*` address, refused by their length before they are decoded from the text.
-Uint8List decodeDataPictureUri(Uri uri, PictureLimits limits) {
-  const unreadable = PictureFailureException(
-    PictureFailure(kind: PictureFailureKind.unreadable),
-  );
-  final raw = uri.toString();
-  final comma = raw.indexOf(',');
-  if (comma < 0) throw unreadable;
-  final base64 = raw.substring(0, comma).toLowerCase().endsWith(';base64');
-  // Base64 is 4 characters for 3 bytes; percent-encoding is at most 3 characters for 1.
-  final length = raw.length - comma - 1;
-  final least = base64 ? (length * 3) ~/ 4 - 2 : length ~/ 3;
-  final over = limits.checkBytes(math.max(0, least));
+Uint8List decodeDataPictureAddress(String address, PictureLimits limits) {
+  final least = dataPictureBytes(address);
+  final over = least > maxDataPictureBytes
+      ? PictureFailure(kind: PictureFailureKind.tooLarge, bytes: least)
+      : limits.checkBytes(least);
   if (over != null) throw PictureFailureException(over);
   try {
-    return UriData.fromUri(uri).contentAsBytes();
+    return UriData.parse(address).contentAsBytes();
   } on Object {
-    throw unreadable;
+    throw const PictureFailureException(
+      PictureFailure(kind: PictureFailureKind.unreadable),
+    );
   }
+}
+
+/// A `data:` address in the image cache: two hashes of its text and its length, so the cache holds none of it.
+@immutable
+final class _DataKey {
+  _DataKey(String text, this.ask)
+    : first = text.hashCode,
+      second = _fnv(text),
+      length = text.length;
+
+  final int first, second, length;
+  final PictureAsk ask;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DataKey &&
+      other.first == first &&
+      other.second == second &&
+      other.length == length &&
+      other.ask == ask;
+
+  @override
+  int get hashCode => Object.hash(first, second, length, ask);
+}
+
+// FNV-1a, its multiplication by 0x01000193 in two parts that a browser's numbers hold exactly.
+int _fnv(String text) {
+  var hash = 0x811c9dc5;
+  for (var i = 0; i < text.length; i++) {
+    final mixed = hash ^ text.codeUnitAt(i);
+    hash = (mixed * 0x193 + ((mixed << 24) & 0xffffffff)) & 0xffffffff;
+  }
+  return hash;
 }
 
 /// What a decode was asked for; two widgets that ask the same share it.
@@ -259,8 +287,7 @@ final class SafeBytesPictureProvider
 
 /// A picture at a validated address. Its headers and its query are in no `toString`, label or error.
 @immutable
-final class SafeAddressPictureProvider
-    extends ImageProvider<SafeAddressPictureProvider> {
+final class SafeAddressPictureProvider extends ImageProvider<Object> {
   const SafeAddressPictureProvider({
     required this.address,
     required this.headers,
@@ -276,18 +303,19 @@ final class SafeAddressPictureProvider
   final PictureAsk ask;
 
   @override
-  Future<SafeAddressPictureProvider> obtainKey(
-    ImageConfiguration configuration,
-  ) => SynchronousFuture(this);
+  Future<Object> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<Object>(
+        address.isData ? _DataKey(address.data!, ask) : this,
+      );
 
   @override
-  ImageStreamCompleter loadImage(
-    SafeAddressPictureProvider key,
-    ImageDecoderCallback decode,
-  ) => _completer(key, key._load(decode));
+  ImageStreamCompleter loadImage(Object key, ImageDecoderCallback decode) =>
+      _completer(key, _load(decode));
 
   Future<Uint8List> _fetch() async {
-    if (address.isData) return decodeDataPictureUri(address.uri, ask.limits);
+    if (address.isData) {
+      return decodeDataPictureAddress(address.data!, ask.limits);
+    }
     final own = fetch;
     if (own == null) {
       return platformFetchPictureBytes(address.uri, headers, ask.limits);

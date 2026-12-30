@@ -91,6 +91,28 @@ void main() {
     expect(asked, lessThan(10));
   });
 
+  test('a redirect to an address with a user name is refused', () async {
+    var reached = 0;
+    final other = await _serve((request) {
+      reached++;
+      request.response
+        ..add([1])
+        ..close();
+    });
+    final first = await _serve((request) {
+      _redirect(request, 'http://admin:admin@127.0.0.1:${other.port}/x');
+    });
+    final why = await _refusal(
+      platformFetchPictureBytes(
+        _at(first, '/a'),
+        const {},
+        const PictureLimits(),
+      ),
+    );
+    expect(why.kind, PictureFailureKind.loadFailed);
+    expect(reached, 0);
+  });
+
   test('more bytes than allowed are not read, declared or not', () async {
     final server = await _serve((request) {
       final response = request.response;

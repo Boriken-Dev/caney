@@ -168,13 +168,14 @@ class AppPicture extends StatefulWidget {
     properties.add(EnumProperty<_SourceKind>('source', _kind));
     // No headers, no query and nothing of a `data:` address's content.
     if (_address != null) {
-      final parsed = Uri.tryParse(_address);
-      properties.add(
-        StringProperty(
-          'address',
-          parsed == null ? '<invalid>' : redactPictureAddress(parsed),
-        ),
-      );
+      final String said;
+      if (isDataPictureAddress(_address)) {
+        said = 'data:image';
+      } else {
+        final parsed = Uri.tryParse(_address);
+        said = parsed == null ? '<invalid>' : redactPictureAddress(parsed);
+      }
+      properties.add(StringProperty('address', said));
     }
     properties
       ..add(DoubleProperty('width', width, defaultValue: null))
