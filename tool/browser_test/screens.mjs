@@ -2,7 +2,7 @@
 // at once, Back held down, a reload in the middle, a typed address, an address written another way, ten quick changes, a dialog with
 // an address, what is held, a remote's Back keys, a circle of pages, another page's entry under, a restored and a duplicated tab,
 // channels passed, an entry replaced in place or cleared by a script, a script's own entry, more pushes than a history keeps, the
-// app's back and the browser's at once, a page that refuses to be left, and dialogs without an address. The page is `app/` (build it first), served
+// app's back and the browser's at once, a page that refuses to be left, a `BackHandler`, and dialogs without an address. The page is `app/` (build it first), served
 // under `/some/prefix/`; the server sets `window.caneyScreens` in `flutter_bootstrap.js` to say which app the page is. Each case has
 // a tab of its own, so that its history is its own.
 //
@@ -567,18 +567,20 @@ try {
     await walk(1, "/channel/1", "/channel/1");
   });
 
-  await check("the browser's back from a channel that refuses goes where its own Back goes", async () => {
+  await check("the browser's back from a watched channel goes to the one before, past its BackHandler", async () => {
     await open("", leaves);
     await does("go /channel/1");
     await settles("/channel/1", "/channel/1");
     await sleep(3200);
     await does("go /channel/2");
     await settles("/channel/2", "/channel/2");
-    await backRefused();
-    await settles("/", "/", 1500);
+    const full = await length();
+    await walk(-1, "/channel/1", "/channel/1");
+    await walk(-1, "/", "/");
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
   });
 
-  await check("the Back of a watched channel with a PopScope is one step, to what is under it", async () => {
+  await check("the Back of a watched channel with a BackHandler is one step, to what is under it", async () => {
     await open("", leaves);
     await does("go /channel/1");
     await settles("/channel/1", "/channel/1");

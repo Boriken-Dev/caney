@@ -39,7 +39,7 @@ for a program without Flutter.
 | `shell.dart` | `SearchField`, `confirmRemoval`, `openAddress`, `openAddressText`, `showAddressText`, `CopyButton`, `CopyableText`, `copyAndSay`, `HeldBack`: a search field; ask before removing; show another's address before opening it; copy and say so, and keep the text selected where refused | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `pickExistingOrNewFile`: a path the app will open or make; the person says first whether the file is there | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `ShortcutTable`, `ShortcutSpec`, `ShortcutSettings`, `BoundShortcuts`, `chord`: the app's keys in one table | `lib/src/shell/SHORTCUTS.md` |
-| `shell.dart` | `ScreenAddress`, `AddressStep`, `PageStack`, `StackPage`: the address following the screen, and pages with an address each | `lib/src/shell/ADDRESS.md` |
+| `shell.dart` | `ScreenAddress`, `AddressStep`, `PageStack`, `StackPage`: the address following the screen, pages with an address each; `BackHandler`: where the app's own Back goes | `lib/src/shell/ADDRESS.md` |
 | `shell.dart` | `ItemTree`, `TreeRow`, `TreeController` | `lib/src/shell/TREE.md` |
 | `shell.dart` | `PictureFrame`, `PictureLayers`, `PictureList`: a picture that fills the window, controls that go by themselves (also with focus by `hideWhileFocused`), lists over it, one Back | `lib/src/shell/PICTURE.md` |
 | `shell.dart` | text is selected and copied wherever caney shows it: `SelectableTextArea` for the rest, `selectableText: false` for where not | `lib/src/shell/TEXT.md` |

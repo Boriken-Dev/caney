@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'arrow_keys.dart';
+import 'back_handler.dart';
 import 'edges.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
-import 'menu_back.dart';
 import 'moved.dart';
 import 'reach.dart';
 import 'selectable_text_area.dart';
@@ -263,13 +263,8 @@ class _ListDetailState extends State<ListDetail> {
               );
         final second = detail ?? widget.empty;
         // Sections that are kept share one route: one that is hidden has no say in back.
-        return PopScope<Object?>(
-          canPop: !page || !front,
-          onPopInvokedWithResult: (popped, _) {
-            if (!popped && page && front && !menuTakesBack(context)) {
-              widget.onClose();
-            }
-          },
+        return BackHandler(
+          onBack: page && front ? widget.onClose : null,
           child: ArrowEdge(
             after: _across,
             child: _Beside(

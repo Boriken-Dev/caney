@@ -12,7 +12,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// `{"mode": "stack" or "screen", "path": bool, "leaves": bool}`, or null when the page is not this one. With `leaves` a
-/// channel of the screen's app has a `PopScope` that goes home.
+/// channel of the screen's app has a `BackHandler` that goes home.
 final Map<String, Object?>? screensMode =
     switch (globalContext['caneyScreens']) {
       final JSString mode => jsonDecode(mode.toDart) as Map<String, Object?>,
@@ -231,7 +231,6 @@ Future<void> _ask(String kind) async {
   _open.remove(kind);
 }
 
-
 class _ScreenApp extends StatefulWidget {
   const _ScreenApp();
 
@@ -255,13 +254,12 @@ class _ScreenAppState extends State<_ScreenApp> {
         body: ValueListenableBuilder(
           valueListenable: _screen,
           // A channel's own Back goes home.
-          builder: (context, screen, _) => PopScope(
-            canPop:
-                screensMode!['leaves'] != true ||
-                !screen.path.startsWith('/channel/'),
-            onPopInvokedWithResult: (popped, _) {
-              if (!popped) _screen.value = Uri(path: '/');
-            },
+          builder: (context, screen, _) => BackHandler(
+            onBack:
+                screensMode!['leaves'] == true &&
+                    screen.path.startsWith('/channel/')
+                ? () => _screen.value = Uri(path: '/')
+                : null,
             child: Text('shows $screen'),
           ),
         ),

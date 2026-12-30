@@ -21,12 +21,13 @@ class _AddressAppState extends State<AddressApp> {
   late final _address = ScreenAddress(
     home: (context) => ValueListenableBuilder(
       valueListenable: _channel,
-      builder: (context, channel, _) => PopScope(
-        canPop: channel == null,
-        onPopInvokedWithResult: (popped, _) {
-          debugPrint('lab address back: popped $popped');
-          if (!popped) _channel.value = null;
-        },
+      builder: (context, channel, _) => BackHandler(
+        onBack: channel == null
+            ? null
+            : () {
+                debugPrint('lab address back: to the list');
+                _channel.value = null;
+              },
         child: Scaffold(
           appBar: AppBar(
             title: Text(channel == null ? 'Channels' : 'Channel $channel'),

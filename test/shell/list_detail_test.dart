@@ -379,16 +379,11 @@ void main() {
     await tester.pumpAndSettle();
     layout.select('b');
     await tester.pumpAndSettle();
-    final frame = tester.widget<PopScope<Object?>>(
-      find
-          .ancestor(
-            of: find.byType(Scaffold).first,
-            matching: find.byWidgetPredicate((w) => w is PopScope<Object?>),
-          )
-          .first,
+    expect(
+      await tester.binding.handlePopRoute(),
+      isFalse,
+      reason: 'back goes to the app there',
     );
-    expect(frame.canPop, isTrue, reason: 'back goes to the app there');
-    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(_key.currentState!.closed, 0);
     layout.select('runs');

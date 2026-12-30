@@ -354,7 +354,7 @@ class LayoutControls extends StatelessWidget {
   `ShellLayout.section`; an unknown one shows the first section.
 - **From above.** What is bound around the frame (shortcuts, a menu bar) reaches it through `ShellFrame(controller:)`. At start the frame holds the focus itself, so a
   shortcut bound above it works before any click.
-- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then asks a route in the frame (its `PopScope` may refuse) or the section shown (a `PopScope` in it), before the app's own routes. Tab runs
+- **Keys.** Back (the key or the gesture) closes the drawer, a sheet or a full-screen panel, then asks a route in the frame (its `PopScope` may refuse) or the section shown (a `PopScope` or `BackHandler` in it), before the app's own routes. Tab runs
   bar, rail, side, main, right, bottom, dock, from the bar at start; Tab stays in a sheet or a full-screen panel. Right to left mirrors the frame.
 - **Screen reader.** Every part of the frame is read out in every form; a route pushed in the main view hides that view alone; under a sheet or a full-screen
   panel nothing is; a closed panel is not. The main view is a semantics container of its own, since a route's barrier silences what was painted before it.

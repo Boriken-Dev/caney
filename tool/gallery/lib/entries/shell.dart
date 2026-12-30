@@ -76,6 +76,13 @@ const shellEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'back_handler',
+    'A screen\'s own Back',
+    widgets: {'BackHandler'},
+    builder: backHandler,
+    size: Size(480, 200),
+  ),
+  GalleryEntry(
     'reach',
     'Across the room',
     widgets: {'ShellReachScope'},
@@ -415,6 +422,28 @@ class RunPage extends StatelessWidget {
   );
 }
 
+//<
+
+//> back_handler
+/// Android's Back, a remote's and Escape where it stands for Back go from the run to the list, as the button does. A
+/// browser's Back goes by the address.
+Widget backHandler(BuildContext context) => Held<bool>(
+  () => false,
+  builder: (context, opened, open) => BackHandler(
+    onBack: opened ? () => open(false) : null,
+    child: Center(
+      child: opened
+          ? TextButton(
+              onPressed: () => open(false),
+              child: const Text('Run 128: back to the list'),
+            )
+          : FilledButton(
+              onPressed: () => open(true),
+              child: const Text('Open run 128'),
+            ),
+    ),
+  ),
+);
 //<
 
 //> reach

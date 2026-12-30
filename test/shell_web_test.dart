@@ -15,6 +15,7 @@ import 'shell/app_panels_test.dart' as app_panels;
 import 'shell/app_wishes_test.dart' as app_wishes;
 import 'shell/arrow_walk_test.dart' as arrow_walk;
 import 'shell/automatic_steering_test.dart' as automatic_steering;
+import 'shell/back_handler_test.dart' as back_handler;
 import 'shell/breakpoints_test.dart' as breakpoints;
 import 'shell/carried_test.dart' as carried;
 import 'shell/choice_strip_test.dart' as choice_strip;
@@ -100,6 +101,7 @@ void main() {
   group('app_wishes', app_wishes.main);
   group('arrow_walk', arrow_walk.main);
   group('automatic_steering', automatic_steering.main);
+  group('back_handler', back_handler.main);
   group('breakpoints', breakpoints.main);
   group('carried', carried.main);
   group('choice_strip', choice_strip.main);

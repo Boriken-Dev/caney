@@ -6,6 +6,7 @@ library;
 export 'src/files/window_file.dart'
     show NewFileAnswer, NewFileCancelled, NewFileRefused, PickedNewFile;
 export 'src/shell/anywhere_key.dart' show AnywhereKey, AnywhereKeyState;
+export 'src/shell/back_handler.dart' show BackHandler;
 export 'src/shell/breakpoints.dart';
 export 'src/shell/choice_strip.dart';
 export 'src/shell/command_palette.dart';

@@ -11,6 +11,7 @@ import '../../windows.dart';
 import '../windows/frames.dart';
 import 'arrow_keys.dart';
 import 'arrow_scroll.dart';
+import 'back_handler.dart';
 import 'breakpoints.dart';
 import 'edges.dart';
 import 'frame_drawer.dart';
@@ -18,7 +19,6 @@ import 'frame_panels.dart';
 import 'frame_phone_bar.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
-import 'menu_back.dart';
 import 'moved.dart';
 import 'notice_place.dart';
 import 'notices.dart';
@@ -873,8 +873,8 @@ class _ShellFrameState extends State<ShellFrame>
           slot,
   ];
 
-  // Whether something in the section shown takes back itself (a `PopScope`, an open menu): the navigator tells of it, and
-  // only the frame's own `PopScope` is built again for it.
+  // Whether something in the section shown takes back itself (a `PopScope`, a `BackHandler`, an open menu): the navigator
+  // tells of it, and only the frame's own taking is built again for it.
   final _sectionTakesBack = ValueNotifier(false);
 
   bool get _nestedCanPop =>
@@ -883,6 +883,16 @@ class _ShellFrameState extends State<ShellFrame>
   bool _navigationTold(NavigationNotification told) {
     _sectionTakesBack.value = told.canHandlePop;
     return false;
+  }
+
+  // Whether Back here does more than go a step in the section shown, which the browser's Back goes past by the address.
+  bool _holdsBack() {
+    final navigator = _navigator.currentState;
+    if (_drawerOpen || _overlaid.isNotEmpty || (navigator?.canPop() ?? false)) {
+      return true;
+    }
+    final top = topRoute(navigator);
+    return top != null && holdsBack(top);
   }
 
   void _back() {
@@ -1353,11 +1363,10 @@ class _ShellFrameState extends State<ShellFrame>
               state: this,
               child: ValueListenableBuilder(
                 valueListenable: _sectionTakesBack,
-                builder: (_, _, child) => PopScope<Object?>(
-                  canPop: !_drawerOpen && _overlaid.isEmpty && !_nestedCanPop,
-                  onPopInvokedWithResult: (didPop, _) {
-                    if (!didPop && !menuTakesBack(context)) _back();
-                  },
+                builder: (_, _, child) => BackTaker(
+                  takes: _drawerOpen || _overlaid.isNotEmpty || _nestedCanPop,
+                  holdsUnder: _holdsBack,
+                  onBack: _back,
                   child: child!,
                 ),
                 child: FocusTraversalGroup(

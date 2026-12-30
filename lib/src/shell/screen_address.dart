@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../windows/page_address.dart';
+import 'back_handler.dart';
 import 'key_claims.dart';
 import 'open_menus.dart';
 
@@ -166,8 +167,10 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   ({Map<Route<Object?>, Set<Uri>> open, Uri was})? _left;
   late final _routes = _Routes(_began);
 
-  /// What is known of each route that opened over a screen.
+  /// What is known of each route and each [BackStep] that opened over a screen.
   final _seen = Expando<_Seen>();
+  final _steps = <BackStep>{};
+  late final _watch = _Watch(this);
 
   /// The address as the last frame was drawn: what something opened over.
   Uri _drawnAt = Uri(path: '/');
@@ -336,7 +339,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   bool _refused(String id) {
     final index = _trail.lastIndexWhere((each) => each.id == id);
     if (index < 0) return false;
-    if (_guard(_refuses) != true &&
+    if (_guard(() => readHeld(_refuses)) != true &&
         !(index == _trail.length - 1 &&
             _guard(() => _stays(_trail[index].at)) == true)) {
       return false;
@@ -349,7 +352,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   }
 
   bool _refuses() {
-    final top = _top(navigatorKey.currentState)?.popDisposition;
+    final top = topRoute(navigatorKey.currentState)?.popDisposition;
     return top == RoutePopDisposition.doNotPop ||
         top == RoutePopDisposition.bubble && (_refusesUnder?.call() ?? false);
   }
@@ -357,7 +360,13 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// Whether a Back to [to] undoes what was opened without the address moving,
   /// as a plain dialog is, and was not there at [to] either.
   bool _stays(Uri to) {
-    final next = _over() ?? _overUnder?.call();
+    BackStep? step;
+    for (final each in _steps) {
+      if (inFront(each.route) && (step == null || each.depth > step.depth)) {
+        step = each;
+      }
+    }
+    final Object? next = step ?? _over() ?? _overUnder?.call();
     if (next == null) return false;
     final seen = _seen[next];
     return seen == null || !seen.moved && !seen.at.contains(to);
@@ -365,7 +374,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   /// [thing] opened over a screen: whether the address moved with it is known
   /// once the frame is drawn.
-  void _began(Route<Object?> thing) {
+  void _began(Object thing) {
     final before = _coming || _settling ? null : _drawnAt;
     final seen = _seen[thing] = _Seen();
     WidgetsBinding.instance
@@ -382,8 +391,8 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   /// What is open is now shown at [at] too.
   void _shownAt(Uri at) {
-    for (final route in _routes.open) {
-      _seen[route]?.at.add(at);
+    for (final Object thing in [..._routes.open, ..._steps]) {
+      _seen[thing]?.at.add(at);
     }
   }
 
@@ -428,7 +437,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   /// The dialog, sheet or page on top of the home in [navigatorKey]'s navigator.
   Route<Object?>? _over() {
-    final top = _top(navigatorKey.currentState);
+    final top = topRoute(navigatorKey.currentState);
     return top == null || top.isFirst ? null : top;
   }
 
@@ -439,7 +448,13 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     while (!_disposed &&
         route != null &&
         (open[route]?.every((at) => !_samePath(at, _written(now))) ?? false)) {
-      await navigatorKey.currentState?.maybePop();
+      // Kept by a step back alone, it goes whole.
+      if (route.popDisposition == RoutePopDisposition.doNotPop &&
+          !holdsBack(route)) {
+        navigatorKey.currentState?.pop();
+      } else {
+        await navigatorKey.currentState?.maybePop();
+      }
       if (route.isActive) return;
       route = _over();
     }
@@ -665,23 +680,26 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   }
 
   @override
-  Widget build(BuildContext context) => _BackKeys(
-    onKey: _backKey,
-    child: Builder(
-      // The system is told of a Back that only what is under the home has.
-      builder: (context) => NotificationListener<NavigationNotification>(
-        onNotification: (notification) {
-          if (notification.canHandlePop || !(_canPopUnder?.call() ?? false)) {
-            return false;
-          }
-          const NavigationNotification(canHandlePop: true).dispatch(context);
-          return true;
-        },
-        child: Navigator(
-          key: navigatorKey,
-          pages: [_HomePage(Builder(builder: _home))],
-          onDidRemovePage: (_) {},
-          observers: [_routes],
+  Widget build(BuildContext context) => BackScope(
+    watch: _watch,
+    child: _BackKeys(
+      onKey: _backKey,
+      child: Builder(
+        // The system is told of a Back that only what is under the home has.
+        builder: (context) => NotificationListener<NavigationNotification>(
+          onNotification: (notification) {
+            if (notification.canHandlePop || !(_canPopUnder?.call() ?? false)) {
+              return false;
+            }
+            const NavigationNotification(canHandlePop: true).dispatch(context);
+            return true;
+          },
+          child: Navigator(
+            key: navigatorKey,
+            pages: [_HomePage(Builder(builder: _home))],
+            onDidRemovePage: (_) {},
+            observers: [_routes],
+          ),
         ),
       ),
     ),
@@ -740,17 +758,8 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 /// Whether [navigator] has a use for a Back: a page or a dialog over another,
 /// or one that asks before it goes.
 bool _hasBack(NavigatorState? navigator) {
-  final top = _top(navigator);
+  final top = topRoute(navigator);
   return top != null && top.popDisposition != RoutePopDisposition.bubble;
-}
-
-Route<Object?>? _top(NavigatorState? navigator) {
-  Route<Object?>? top;
-  navigator?.popUntil((route) {
-    top = route;
-    return true;
-  });
-  return top;
 }
 
 /// [trail] with [entry] over it, the newest [_most] of them.
@@ -793,6 +802,22 @@ class _Seen {
 
   /// Whether the address moved as it opened: it then has an entry of its own.
   bool moved = false;
+}
+
+/// Tells [address] of each step back that opens under it.
+class _Watch implements BackWatch {
+  _Watch(this.address);
+
+  final ScreenAddress address;
+
+  @override
+  void opened(BackStep step) {
+    address._steps.add(step);
+    address._began(step);
+  }
+
+  @override
+  void closed(BackStep step) => address._steps.remove(step);
 }
 
 /// The routes a navigator has.

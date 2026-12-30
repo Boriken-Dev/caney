@@ -164,13 +164,13 @@ class PageStack<T> extends ChangeNotifier {
       .._opened = notifyListeners
       .._settled = _noneNew
       .._overUnder = (() {
-        final top = _top(_drawn(under()).navigator);
+        final top = topRoute(_drawn(under()).navigator);
         return top == null || top.settings is Page ? null : top;
       })
       .._popUnder = (() => _back(under()))
       .._canPopUnder = (() => _canBack(under()))
       .._refusesUnder = () =>
-          _top(_drawn(under()).navigator)?.popDisposition ==
+          topRoute(_drawn(under()).navigator)?.popDisposition ==
           RoutePopDisposition.doNotPop;
     return screen.config;
   }
