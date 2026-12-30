@@ -27,7 +27,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   });
   late final RouterConfig<RouteInformation> config;   // for MaterialApp.router
   final GlobalKey<NavigatorState> navigatorKey;       // the Navigator `home` is drawn under
-  Future<bool> popRoute();                            // a Back: the Navigator's dialog or PopScope has it
+  Future<bool> popRoute();                            // a Back: the Navigator's dialog or PopScope has it; false: nothing to do
   void dispose();                                     // dispose it with the app; `changes` stays the app's
 }
 ```
@@ -61,26 +61,27 @@ final address = ScreenAddress(
 
 ### Rules
 
-- **The screen is the truth.** After `changes` tells, once whatever is changing has changed, `shown` is asked; an address other than the entry's is written. One that is the same but for how it is
-  escaped is not. The order of a query's pairs counts.
+- **The screen is the truth.** After `changes` tells, `shown` is asked; an address other than the entry's is written, escaping aside. The order of a query's pairs counts.
 - **`shown` answers null until what `show` was asked for is on the screen** (a list still loading). An address it gives meanwhile is written over the one asked for.
-- **What `show` did with an address is written back into its entry** (no entry of its own): an address the app writes another way (`/old/3` for `/item/3`), or one that names nothing and leaves the screen as it was, ends as the app writes it.
-- **Going back in the app goes back in the browser.** When what is shown has the address under the entry, and that entry is known to be the app's, the browser is asked for one step back and nothing is written, so
-  forward still leads on. An entry `pass` made and shown for `passing` is a step of its own against the next passed one alone: a change `step` calls `pass` enters after it; anything else that shows what is under, the app's Back
-  included, goes back. A browser that has not answered after 2 seconds gets the address written into the entry shown; an answer that comes later is shown like any other.
-- **Each entry of the history holds** its number, the address under it and whether `pass` made it, and nothing of the app's besides: after a reload going back still goes back. An address typed, or a link within the page, is
-  an entry the browser adds: where the history grew by it, the address shown before is under it. Where it did not (typed after going back, or past the 50 entries a browser keeps), and at an entry that holds none of this
-  (another version of the app's), nothing is known under it: the app never goes back from there, it writes into the entry.
+- **What `show` did with an address is written back into its entry**: one written another way, or that names nothing, ends as the app writes it.
+- **Each entry has an id and lists the entries under it** (the newest 50), and whether `pass` made it, so a reload keeps them.
+- **Going back in the app goes back in the browser**: a change to the address of an entry under goes to the nearest one and writes nothing, so forward still leads on. `replace` goes back to the entry directly under
+  alone. An entry `pass` made is not gone back from by the next passed one.
+- **What is not known is never stepped over.** An entry with nothing of the app's (another version's, a script's, one replaced in place) lists nothing under it; a typed address or a link lists what was shown before it
+  where the browser is known to have added it. With nothing under, a Back of the app's (`popRoute`) takes the entry's place; a button of the app's own that only changes what is shown adds an entry instead.
+- **The Navigation API**, where the browser has it, says what is still under. Without it nothing is gone back to in a history of 50 entries or more, or after another script added one.
+- **A browser that does not answer** a step in 2 seconds has the screen written into the entry it is at. A late answer is shown like any other, and an entry added meanwhile is added again.
+- **The browser's Back asks a screen that refuses**: with a `PopScope` under `navigatorKey` (or a page's, in a `PageStack`) whose `canPop` is false, the step is taken back and the `PopScope` is called as by the app's
+  Back. Not held: a step to another document, or onto an entry with nothing of the app's.
 - **The opening address** is shown after the first frame, so that `show` may change anything, what is above the router too.
-- **Off the web** (`follows` false) nothing is written. `show` is still handed the opening address and every link the system gives the app, which may have a scheme and a host: read its path and query.
-- **A dialog with an address** is the app's own: `shown` gives its address while it is open, `show` opens and closes it (from `navigatorKey.currentContext`). A dialog with none changes nothing.
-- **A dialog over the screen goes with it.** When an address come to changes the path of what is shown, what was open over `home` in `navigatorKey`'s navigator (a dialog, a sheet, a menu) is closed after the frame, as each lets
-  itself: one a `PopScope` holds stays, with what is under it. A question left over another screen would be answered for the wrong one. An app that closes its own as its state changes has done so by then. Another query
-  or fragment closes nothing.
-- **What throws.** What `show`, `shown` or `step` throws is reported to `FlutterError.reportError` and goes no further: the address names nothing, and what is shown is written over it. An address with a part that is no text
-  (`%E9` alone, on which `Uri.pathSegments` and the query's parameters throw) never reaches `show`, so `show` may read either.
+- **Off the web** (`follows` false) nothing is written. `show` is still handed the opening address and every link the system gives the app, which may have a scheme and a host: read its path and query. In a browser an address is a
+  path: `item:3` typed after the hash is `/item:3`.
+- **A dialog with an address** is the app's own: `shown` gives its address while it is open, `show` opens and closes it (from `navigatorKey.currentContext`).
+- **A dialog over the screen goes with it.** When an address come to changes the path, what was open over `home` at that moment is closed after the frame, once `shown` is not null; one a `PopScope` holds stays. `home`
+  cannot be popped, but a `Navigator.pop()` that comes after caney closed the dialog takes what is then on top: an app that pops late pops its own (`Navigator.of(dialogContext).pop()` while `dialogContext.mounted`).
+- **What `show`, `shown` or `step` throws** goes to `FlutterError.reportError`, and the address names nothing. An address with a part that is no text (`%E9` alone) never reaches `show`.
 - **A browser's Back keys** (`GoBack`, `BrowserBack`: a television's remote) are the app's where it has something to go back to (a caney menu in front, a route over `home`, a `PopScope` there), and the browser's where
-  not, so one press is one step. What has the focus takes them first; a key held down counts once. Android's own Back key is the system's as everywhere.
+  not. What has the focus takes them first. Android's own Back key is the system's as everywhere.
 - **The binding.** Without `information` it is made after `WidgetsFlutterBinding.ensureInitialized()`, else a `StateError` says so.
 - A path strategy is set before it is made, as for `ShellRoutes` (`../windows/AGENTS.md`, "The web").
 
@@ -101,7 +102,7 @@ class PageStack<T> extends ChangeNotifier {
   void replace(T page, {StackPage<T>? of});    // what a page shows changed (a filter): no entry of its own
   void removed(LocalKey key);              // that page and those over it leave: for Navigator.onDidRemovePage; the foot stays
   void forget();                           // every `held` is dropped and every page gets a new key
-  RouterConfig<RouteInformation> config({  // a ScreenAddress over the stack, for MaterialApp.router; call it once
+  RouterConfig<RouteInformation> config({  // a ScreenAddress over the stack, for MaterialApp.router; a second call throws
     required WidgetBuilder home,           // built again as the stack or `also` tells
     Listenable? also,
     PlatformRouteInformationProvider? information,
@@ -113,7 +114,7 @@ class PageStack<T> extends ChangeNotifier {
 class StackPage<T> {                       // made by the stack
   T get page;
   Object? held;                            // what the app has of it in memory; null once it has left
-  LocalKey get key;                        // the key of its Page
+  LocalKey get key;                        // the key of its Page, or of the widget that draws it
   Future<void> get closed;                 // completes when it leaves the stack
 }
 ```
@@ -167,18 +168,17 @@ final config = stack.config(
 
 - What [`ScreenAddress`](#screenaddress) does with the history, the dialogs, the keys and the binding holds here, and `read` and `address` are its `show` and `shown`.
 - **Every `push` has an entry of its own**: the same page twice, two in one turn, one before the first frame. `showFoot` makes one; `replace` and a page taken off make none.
-- **A back in the app** (`removed`: the page's back button, a gesture, `Navigator.pop`) goes back in the browser while the page then shown has an earlier entry, or the entry under names it, one step at a time when several
-  leave. Where neither is so, after a reload say, the entry shown takes the address.
-- **`push` never goes back**, even to the address under the entry. `showFoot` with the address of the only page replaces it.
-- **An address come to.** By the browser's back or forward, the page that entry showed is found by the entry's number, and those over it are taken off; so a page changed by `replace` while another was over it is found
-  too. Forward to a page that has left opens it again, over the same page as before where that one is under it. A typed address or a link whose page is in the stack takes off those over it; another is put on top.
-  One that `under` says is a foot takes the place of the stack.
-- **After a reload or an address opened** the stack is what `under` gives and the page itself. The browser's Back to a page that is not among them takes the place of what is not under it, so the app's Back never
-  leads to a page that is later in the history.
+- **A back in the app** (`removed`: the page's back button, a gesture, `Navigator.pop`) goes back in the browser to the entry that showed the page then on top, in one step when several leave; `showFoot`, to one that
+  shows that foot. With none, the entry shown takes the address.
+- **`push` never goes back.** `showFoot` with the address of the only page replaces it.
+- **An address come to.** The page its entry showed is found by the id, and those over it are taken off, so a page changed by `replace` meanwhile is found too. Forward opens a page over those that lie under its
+  entry. A typed address whose page is in the stack takes off those over it; another is put on top where the browser is known to have added the entry, else it takes the place of what `under` does not give. A foot
+  takes the place of the stack.
+- **After a reload or an address opened** the stack is what `under` gives and the page itself.
 - **`held`** never reaches the history. Set it outside a build: it tells the listeners. `forget()` (a sign-out, another account) drops it all, and each page is built again by its new key; `closed` does not complete.
   `dispose` is every page leaving: each `closed` completes and each `held` is dropped.
-- **A system's Back** goes to the `Navigator` under `home` that holds the page shown: its dialogs and the page's `PopScope` have their say. With no such `Navigator` the top page is taken off. Either way the system is told
-  that there is something to go back to (a `NavigationNotification`, which Android's predictive back goes by).
+- **A system's Back** goes to the `Navigator` under `home` that holds the page shown: its dialogs and the page's `PopScope` have their say. An app with no such `Navigator` draws the page under its key
+  (`KeyedSubtree(key: stack.top.key, child: ...)`), and Back takes it off. A page drawn in neither way, a sign-in shown in its place say, is not taken off.
 - A `Navigator` of the app's own flies no `Hero` by itself: put it under a `HeroControllerScope(controller: MaterialApp.createMaterialHeroController(), child: ...)` that lasts as long as it does.
 
 What was tried in which browser: `tool/browser_test/MEASURED.md`, "Addresses that follow the screen".

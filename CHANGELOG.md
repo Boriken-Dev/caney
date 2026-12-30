@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Going back in the app goes back in the browser where the entry under is known to
   be the app's, so forward still leads on; a change enters, replaces or passes; a dialog left over another screen is closed; a browser's
   `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
+- `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Each history entry knows the entries under it, so
+  going back in the app goes back in the browser and forward still leads on; where what lies under is not known, the app replaces the entry instead. A change enters, replaces or passes; a dialog left
+  over another screen is closed; the browser's Back asks a screen that refuses; a browser's `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the
+  browser's where not. See `lib/src/shell/ADDRESS.md`.
 - `PageStack` and `StackPage` (`package:caney/shell.dart`): pages one over the other with an address each, over `ScreenAddress`, with what the app holds of a page in memory alone.
 - `SignInBackend.kinds`: the methods a backend can do; what else a server offers is left out. `SignInOffer.passwordTab` names the password's tab apart from its
   field. `SignInStrings.certificateButton`: the certificate's button says "Try again" only once something was tried or none was sent.
@@ -516,7 +520,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Closing a main window made in Dart that ends the app now asks every `AppLifecycleListener.onExitRequested` too, after the `CloseGuard`s, as Cmd+Q does: one that refuses keeps the app. An app with a guard and a listener for the
   same question asks it twice: keep one of them.
 - `AppWindows` has a `main`: a class of the app's own that implements it needs the member (one that extends `AppWindowList` has it).
-- `PageAddress` has `back()` and `length`: a class of the app's own that implements it, as a test's, needs both.
+- `PageAddress` has `go(steps, key:)`, `keys` and `length`: a class of the app's own that implements it, as a test's, needs both.
 - `MainWindowHandle` has `title` and `setTitle`: a class of the app's own that implements it, as a test's, needs both.
 - `openLink` and `openLinkWhen` answer `false` for an address with a user name before its host (`https://bank.example@elsewhere.test`), which most people read as another place: show the address then.
 - caney names cabuya 8ae5fbe8: an app that names cabuya itself has to name the same commit. A stream of an `InstanceLink` the other end has closed makes room for its next one before this end closes it.

@@ -251,7 +251,9 @@ PlatformRouteInformationProvider addressRouteInformationProvider(PageAddress? ad
 abstract interface class PageAddress {
   String get route; Object? get state;                 // the entry shown: its route, `/` for none, and its history.state
   void push(Object? state, String route); void replace(Object? state, String route);
-  void back();                                         // one entry back, as the browser's button; `listen` tells of it
+  void go(int steps, {String? key});                   // back where negative; to the entry of `key` where the browser has
+                                                       // the Navigation API; `listen` tells of it
+  List<String>? get keys;                              // that API's keys up to the entry shown, it last; null without it
   int get length;                                      // how many entries the history holds (history.length)
   VoidCallback listen(VoidCallback popped);            // another entry is shown: back, forward, an address typed; returns the stop
 }
