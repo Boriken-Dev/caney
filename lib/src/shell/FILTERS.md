@@ -81,7 +81,8 @@ plain one with a mark (`ß`, `æ`, `þ`) stay, and so do those of other alphabet
 ```dart
 TableFilterBar<T>({required TableFilters filters, required ValueChanged<TableFilters> onChanged,
     required int shown, required int total, List<TableFacet> facets = const [], bool searchable = true,
-    FocusNode? searchFocus, double foldBelow = 600, TableSelection<T>? selection})
+    FocusNode? searchFocus, double foldBelow = 600, TableSelection<T>? selection,
+    List<ItemColumn<T>> columns = const [], ItemSort? sort, ValueChanged<String>? onSort, List<Widget> tools = const []})
 
 Widget tableFilterEmpty({required TableFilters filters, required int total,
     required ValueChanged<TableFilters> onChanged, Widget? empty})
@@ -98,15 +99,25 @@ With `multiple: false`, picking an unchecked value replaces that facet's choice.
 Counts of zero can still be picked. Choices missing from the host's answer stay visible and removable, using their IDs as labels if needed.
 `searchable: false` leaves out the field. A search restored from an address can still be taken away.
 Wider than `foldBelow`, the controls take up to 144 logical pixels of height and scroll beyond that.
-Below `foldBelow` in available width, a single Filters button shows how many hold, if any, and opens the controls in a shell dialog.
-The count of rows is next to it, and at the end of the line when wider. The bar and dialogs use ordinary focus traversal. `ShellReachScope` lets a remote walk them.
+Below `foldBelow` in available width the bar is one row: the count of rows, then buttons with names for a screen reader.
+
+- **Search** opens a field over the row. A button, Enter, Escape with nothing in it and Back close it, and the focus is back on
+  the search button. Closed with a text, the text is a chip.
+- **Filters** opens the facets and their chips in a shell dialog. It is marked while a value is chosen, and its name says how many.
+- **Sort**, where `onSort` is given and a column of `columns` is `sortable`: a menu of those columns, the sorted one checked with
+  its direction. It calls `onSort` as a header of the table does. Give it the table's `columns` and `sort`, since cards have no header.
+- **`tools`**, the page's own `ToolButton`s and `ToolMenu`s. Wide, they stand at the end of the bar.
+
+What holds is a line of chips under the row, only while something holds, with Clear filters where two or more do. A press on a
+chip takes it away. `columns`, `sort` and `onSort` draw nothing in the wide bar, whose table has headers.
+The count of rows is at the end of the line when wider. The bar and dialogs use ordinary focus traversal. `ShellReachScope` lets a remote walk them.
 The table keeps its own row keys. See [ARROWS.md](ARROWS.md) for the remote's keys.
 
 ### A key that goes to the search
 
 Give the bar a `searchFocus` of the app's own and ask it for the focus from the key: a `ShortcutTable` entry for `/`, say, with `searchFocus.requestFocus()`.
-A folded bar has no field, so the node is its Filters button's: the key brings the focus there, and Enter opens the dialog with the search. An app that would rather open
-it at once keeps the search in a place of its own. While rows are checked the filters are away and the node takes no focus. An app keeps one node for one bar.
+Of a folded bar the node is its search button's: the key brings the focus there, Enter opens the field, and the field then has
+the node. Without a search it is the Filters button's. While rows are checked the filters are away and the node takes no focus. An app keeps one node for one bar.
 
 Give `tableFilterEmpty(...)` to `ItemTable.empty`. When a nonempty input has no matches, it draws an `EmptyState` with a Clear filters action.
 An empty input uses `empty` or the words for an empty table. Use the same `filters`, `total` and `onChanged` as the bar.

@@ -275,6 +275,10 @@ final class _Shell extends ShellWords {
   @override
   String get clearSearch => _word('clearSearch');
   @override
+  String get closeSearch => _word('closeSearch');
+  @override
+  String get tableSort => _word('tableSort');
+  @override
   String get filters => _word('filters');
   @override
   String filtersCount(int count) => _count('filtersCount', count);

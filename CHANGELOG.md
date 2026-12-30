@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   rest, which an arrow, the keys and a remote unfold in place, with a `footer`. `briefPadding` and `ShellLook.briefPadding`
   set the room around it. Apps that implement `ShellWords` need `briefArrow`.
 - `TableFilters` and `TableFilterBar` in `shell.dart`: address-ready search and facet choices, with local or host counts,
-  removable filters and a compact picker. `TableSelection` gives bulk actions only the checked rows still shown.
+  removable filters. Folded, on a phone, the bar is one row: the count, then icons for the search, the filters, the sort
+  (`columns`, `sort`, `onSort`) and the page's own `tools`, over chips of what holds. `TableSelection` gives bulk actions only the checked rows still shown.
   `tableFilterEmpty` distinguishes an empty table from a search with no matches. Apps that implement `ShellWords`
   need the new filter and selection words. A facet opens as a menu under its chip, and a long one is searched.
   `searchFocus` takes the app to the search from a key.

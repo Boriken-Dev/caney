@@ -37,3 +37,19 @@ ItemTable<Host>(
   The arrow button is one of the row's controls for Tab. With `Steering.arrows` the arrow to the end unfolds first and goes to the controls after.
 - A screen reader hears the row by `rowName`, else by the brief's name, and the arrow as a button that is expanded or not (`ShellWords.briefArrow`).
 - `briefPadding`, else `ShellLook.briefPadding`, is around what the row holds: 12 at the start, 6 above and below. Its start is also the sides of what unfolds.
+
+## One row of tools
+
+`TableFilterBar` is the row. Below `foldBelow` (600) it is the count of rows, then search, filters, sort and the page's own
+`tools`, with the chips of what holds under it. Give it the table's `columns`, `sort` and `onSort`, since cards have no header:
+
+```dart
+TableFilterBar<Host>(
+  filters: filters, onChanged: changeFilters,
+  facets: result.facets, shown: result.rows.length, total: result.total,
+  columns: columns, sort: sort, onSort: sortBy,
+  tools: [ToolButton(icon: Icons.refresh, tooltip: 'Refresh', onPressed: reload)],
+)
+```
+
+Don't draw a second line of buttons over it. Every rule: [FILTERS.md](FILTERS.md), "The bar and the empty table".

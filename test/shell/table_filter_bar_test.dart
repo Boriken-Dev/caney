@@ -202,13 +202,10 @@ void main() {
       );
       expect(find.text('0 of 8 rows'), findsOneWidget);
       expect(find.text('No rows match the filters'), findsOneWidget);
-      await tester.tap(find.text('Filters (3)'));
+      expect(find.text('Search: star'), findsOneWidget);
+      await tester.tap(find.byTooltip('Filters (2)'));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'star',
-      );
-      await tester.tap(find.text('Color: Red'));
+      await tester.tap(find.text('Color: Red').last);
       await tester.pumpAndSettle();
       expect(state.value.chosen['color'], {'Blue'});
       expect(find.text('Color: Red'), findsNothing);
@@ -219,7 +216,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No rows'), findsOneWidget);
       // With nothing chosen the button says no number.
-      expect(find.text('Filters'), findsOneWidget);
+      expect(find.byTooltip('Filters'), findsOneWidget);
     },
   );
 
@@ -472,7 +469,7 @@ void main() {
     tester,
   ) async {
     final state = await _pumpBar(tester, [many], width: 400);
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Town'));
     await tester.pumpAndSettle();
@@ -504,7 +501,7 @@ void main() {
       await _pumpBar(tester, const [colors], searchFocus: node, width: 400);
       node.requestFocus();
       await tester.pumpAndSettle();
-      expect(_focused(tester, find.text('Filters')), isTrue);
+      expect(_focused(tester, find.byIcon(Icons.search)), isTrue);
     },
   );
 

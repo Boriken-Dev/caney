@@ -208,6 +208,10 @@ class ShellWords {
   String get search => 'Search';
   String get clearSearch => 'Clear the search';
 
+  /// The button that closes the search of a folded filter bar, and the button that offers what a table sorts by.
+  String get closeSearch => 'Close the search';
+  String get tableSort => 'Sort';
+
   String get filters => 'Filters';
   String filtersCount(int count) => 'Filters ($count)';
   String get clearFilters => 'Clear filters';
