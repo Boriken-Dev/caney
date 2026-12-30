@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import '../../window_files.dart' show copyText;
+import '../files/calls.dart' show copyText;
 import '../text_marks.dart';
 import 'dialog.dart';
 import 'focus_ring.dart';

@@ -719,10 +719,24 @@ void main() {
       expect(find.text('b\u00fccher.example'), findsOneWidget);
     });
 
-    testWidgets('mail to nobody, or from a user at a server, is not opened', (
-      tester,
-    ) async {
-      for (final address in ['mailto:', 'mailto://user@example.org']) {
+    testWidgets('mail with a text of several lines is offered', (tester) async {
+      const lines = 'mailto:a@example.org?subject=hi&body=one%0D%0A%09two';
+      await tester.pumpWidget(text(lines, mail: true));
+      await go(tester);
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('mail to nobody, from a user at a server, or with one more '
+        'header hidden in it is not opened', (tester) async {
+      for (final address in [
+        'mailto:',
+        'mailto://user@example.org',
+        // One more header, coded: a recipient nobody sees named as one.
+        'mailto:a@example.org%0D%0ABcc:b@elsewhere.test',
+        'mailto:a@example.org?subject=hi%0d%0aBcc:b@elsewhere.test',
+        'mailto:a@example.org?body=hi&subject=x%0ABcc:b@elsewhere.test',
+        'mailto:a@example.org?body=a%00b',
+      ]) {
         await tester.pumpWidget(text(address, mail: true));
         await go(tester);
         expect(find.text('Open'), findsNothing, reason: address);

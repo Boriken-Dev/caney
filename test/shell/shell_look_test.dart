@@ -176,10 +176,10 @@ void main() {
     });
   });
 
-  test('the shell imports only Flutter, material_ui, caney_core and caney\'s look and windows, '
+  test('the shell imports only Flutter, material_ui, clock, caney_core and caney\'s look and windows, '
       'and for a picture\'s frame the look\'s other side and what catches a pointer', () {
     final allowed = RegExp(
-      r"^import '(dart:[a-z_]+|package:(flutter|material_ui|cupertino_ui|caney|caney_core)/[^']*|[^:']+)'",
+      r"^import '(dart:[a-z_]+|package:(flutter|material_ui|cupertino_ui|caney|caney_core|clock)/[^']*|[^:']+)'",
     );
     for (final file in Directory('lib/src/shell').listSync(recursive: true)) {
       if (file is! File || !file.path.endsWith('.dart')) continue;
@@ -196,7 +196,7 @@ void main() {
         if (line.contains("'../")) {
           expect(
             RegExp(
-              r"'\.\./(\.\./(look|windows)|windows/frames|look/contrast|web/(browser_menu|picture_catch)|files/calls|text_marks|appearance/in_force)\.dart'",
+              r"'\.\./(\.\./(look|windows)|windows/frames|look/contrast|web/(browser_menu|picture_catch|reload_page)|files/calls|text_marks|appearance/in_force)\.dart'",
             ).hasMatch(line),
             isTrue,
             reason: '${file.path}: $line',

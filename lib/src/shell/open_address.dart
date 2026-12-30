@@ -4,7 +4,7 @@ import 'package:caney_core/text.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
-import '../../window_files.dart' show openLink;
+import '../files/calls.dart' show openLink;
 import 'copy.dart';
 import 'dialog.dart';
 import 'held_back.dart';
@@ -172,7 +172,8 @@ class _Target {
       whole,
       off: off,
       reads: read.join() == written.join() ? null : read.join(', '),
-      refused: address.path.isEmpty || address.hasAuthority
+      refused:
+          address.path.isEmpty || address.hasAuthority || _addsToMail(whole)
           ? _Refused.notRead
           : null,
     );
@@ -214,6 +215,27 @@ class _Target {
   final String? reads;
 
   final _Refused? refused;
+}
+
+final _codedControl = RegExp('%(?:[01][0-9a-f]|7f)', caseSensitive: false);
+final _codedLine = RegExp('%(?:09|0a|0d)', caseSensitive: false);
+
+/// Whether a `mailto` holds a coded control where a mail program could read one more header of it, such as another
+/// recipient. Line ends and tabs belong in the value of `body` alone.
+bool _addsToMail(String address) {
+  final query = address.indexOf('?');
+  if (query < 0) return _codedControl.hasMatch(address);
+  return _codedControl.hasMatch(address.substring(0, query)) ||
+      address
+          .substring(query + 1)
+          .split('&')
+          .any(
+            (field) => _codedControl.hasMatch(
+              field.toLowerCase().startsWith('body=')
+                  ? field.replaceAll(_codedLine, '')
+                  : field,
+            ),
+          );
 }
 
 String _decoded(String text) {
