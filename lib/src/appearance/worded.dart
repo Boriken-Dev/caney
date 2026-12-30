@@ -310,6 +310,8 @@ final class _Shell extends ShellWords {
   @override
   String get facetNothing => _word('facetNothing');
   @override
+  String hintAbout(String name) => _word('hintAbout', {'name': name});
+  @override
   String briefArrow(String name, {required bool open}) =>
       _word(open ? 'briefLess' : 'briefMore', {'name': name});
   @override

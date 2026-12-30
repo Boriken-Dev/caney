@@ -78,3 +78,15 @@ PageAction(
 - **Wider, and with `Steering.arrows`**, the first `TableFilterBar` below draws it at the end of its row: a button with its words, or an icon with
   its name where the bar is folded. With no such bar it floats at any width.
 - A dialog, a sheet or a menu over the page is not the page's: nothing of it moves.
+
+## A hint
+
+```dart
+class HintButton extends StatelessWidget {
+  const HintButton({required String about, required String text});
+}
+```
+
+A small "i" beside a page's or a card's name, `about`. A press or OK opens `text` in a dialog, a sheet on a phone, under that name. A screen reader
+hears a button, "About " and the name (`ShellWords.hintAbout`): the sentence is read when it is asked for, not at each pass over the name. It takes the
+room of a `ToolButton`, so a page's explanation takes no line of its own.

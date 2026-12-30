@@ -299,6 +299,9 @@ class ShellWords {
     if (open != null) open ? 'open' : 'closed',
   ].join(', ');
 
+  /// The "i" beside [name] that opens its explanation.
+  String hintAbout(String name) => 'About $name';
+
   /// The arrow of a table's brief row, [open] while the row is unfolded.
   String briefArrow(String name, {required bool open}) =>
       open ? 'Less about $name' : 'More about $name';

@@ -25,6 +25,7 @@ export 'src/shell/file_layout_store_io.dart'
 export 'src/shell/first_focus.dart';
 export 'src/shell/frame.dart';
 export 'src/shell/held_back.dart';
+export 'src/shell/hint_button.dart';
 export 'src/shell/item_brief.dart';
 export 'src/shell/item_table.dart';
 export 'src/shell/item_tree.dart';
