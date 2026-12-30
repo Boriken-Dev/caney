@@ -18,18 +18,12 @@ import 'package:material_ui/material_ui.dart';
 
 final player = AppPlayer();
 final notices = ShellNotices();
-String? playing;                                            // the film last opened here; stays after a close
-Future<PlayerWay?> open(String film, {Duration? start, bool paused = false}) =>
-    player.open(host.ways(playing = film), start: start, paused: paused);
-
-// The app goes to a film's page. One that plays on a device is not opened here too: it would be heard.
-void show(String film) { if (!elsewhere.isElsewhere(film)) unawaited(open(film)); }
 
 final PlayElsewhere<String> elsewhere = PlayElsewhere<String>(   // one, beside the player; both outlive the pages
   search: host.devices,                                     // ValueListenable<DeviceSearch>
   here: player,
-  itemHere: () => playing,
-  open: open,
+  // What `openHere` and a move open the player here with. The app itself calls `openHere`, never this.
+  open: (film, {start, required paused}) => player.open(host.ways(film), start: start, paused: paused),
   onOpen: show,                                             // the bar, and "Play here" on another film's page
   connect: (device) => DeviceLink(
     // `states` gives the current one to each new listener; `inHandsOf` is null while the session is this person's own.
@@ -40,9 +34,14 @@ final PlayElsewhere<String> elsewhere = PlayElsewhere<String>(   // one, beside 
   onMoved: (result, device) => moveMessage(AppWords('en'), result, device: device.name, hear: player.hear)?.showIn(notices),
 );
 
+// The app goes to a film's page. `openHere` leaves alone what is here already, or plays on a device.
+void show(String film) => unawaited(elsewhere.openHere(film));
+
 void main() {
-  // What the host still has on a device from before the app started: nothing is started or stopped.
-  for (final (device, film) in host.stillPlaying) { unawaited(elsewhere.takeUp(device, film)); }
+  // Once the app knows what the host still has on a device, as after signing in: nothing is started or stopped.
+  host.signIn().then((had) {
+    for (final (device, film) in had) { unawaited(elsewhere.takeUp(device, film)); }
+  });
   WindowsHost.run(MaterialApp(
     home: ShellFrame(
       layout: ShellLayout(),
@@ -64,8 +63,9 @@ Widget page(BuildContext context) => Column(children: [
 ]);
 ```
 
-The list comes with the button. After "Stop there" the player here is empty: the app opens the item again, or shows a Play of its own
-over the empty picture.
+The list comes with the button. **The player here is opened through `openHere` only**, never `player.open`: that is how a move knows
+what is here, and how a film that plays on a device is not opened here as well. After "Stop there" the player here is empty:
+`openHere` opens the item again, as a press on the film does, or the app shows a Play of its own over the empty picture.
 
 ## Devices and the search
 
@@ -96,8 +96,8 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
   PlayElsewhere({
     required ValueListenable<DeviceSearch> search,
     required AppPlayer here,
-    required T? Function() itemHere,           // the item last opened in here, from that call on; null: none
-    required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open,   // as MoveEndpoint.player's
+    required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open,   // as MoveEndpoint.player's;
+                                               // for openHere and the moves to call, not the app
     required FutureOr<DeviceLink<T>> Function(PlayDevice device) connect,
     required void Function(T item) onOpen,     // show the player's page of an item
     void Function(bool shown)? listShown,      // the list opened or closed: search only then, if you like
@@ -112,6 +112,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
   PlayDevice? get movingTo;   T? get movingItem;   String? get movingTitle;   // what is on its way, and where
   bool get takingLong;                         // that move has taken 10 s
   bool isElsewhere(T item);                    // its picture's place says where it is, not the player here
+  Future<PlayerWay?> openHere(T item, {Duration? start, bool paused = false});   // the one way the app opens the player here
   Future<void> playOn(PlayDevice device, T item, {String? title, Duration? start});
   Future<bool> takeUp(PlayDevice device, T item, {String? title});   // hold what the host still has there
   Future<void> playHere();                     // call it in the press itself
@@ -130,21 +131,25 @@ final class PlayingOn<T> { PlayDevice device; T item; String? title; ElsewherePl
 
 **What goes where** (`playOn`):
 
-- The player here has the item (`itemHere`): from where it is there, and the player here plays on until the device does.
+- The player here has the item (`openHere`): from where it is there, and the player here plays on until the device does. One
+  that has ended here goes from its beginning.
 - A device has it: from there; on the same device it is loaded again, from the beginning where it had ended.
 - Neither: from `start`, or its beginning. The player here is left alone.
 - A move under way is cancelled first, or waited for where it is too late to cancel.
 - One device is held at a time. What another item leaves behind on the first one is stopped; the list says so before the press.
 
 **What is left alone.** A device that does not answer, is gone, or has something in somebody else's hands (the host names who has
-it, or it has another item) has nothing to stop: moving on, "Play here" and "Close" only take the place it had. One that does not
-answer may still be playing, and `onMoved` is told `stillThere`. Nothing takes an item back by itself.
+it, or it has another item) has nothing to stop: moving on, "Play here" and "Close" only take the place it had. This is looked at
+again as a move comes to stop the first device, which may be long after the press. One that does not answer may still be playing,
+and `onMoved` is told `stillThere`. Nothing takes an item back by itself.
 
 **Over there** (ended, failed or stopped on the device): the stop button reads "Close" and lets the device go whatever `stop`
 answers. A device that plays and does not confirm a stop keeps its controls.
 
-**After a restart.** The app asks its host what it still has on a device and gives each to `takeUp`. The first that connects is
-held; paused stays paused. Without it a person cannot reach what they started, and is asked about "somebody" who is them.
+**After a restart.** Once the app knows what its host still has on a device (after signing in, say), it gives each to `takeUp`.
+The first whose state comes is held, and paused stays paused. It answers false, and holds nothing, for a device that says nothing
+within `patience`, is gone, or is idle with no item, and where `leave` came first. Without it a person cannot reach what they
+started, and is asked about "somebody" who is them.
 
 **Signing out.** `await elsewhere.leave()` while the app can still talk to the device: it cancels a move, stops what is this
 person's there and lets the device go, within a few seconds. Nothing is loaded after it. `dispose` cancels a move too, and leaves a
@@ -152,7 +157,7 @@ device that already plays going.
 
 **Rules for the app:**
 
-- `itemHere` changes as `open` is called, not once it has answered.
+- The player here is opened through `openHere` only.
 - A device's `states` give the current one to each new listener and outlive a lost link: after a stream ends it says "Trying
   again" for ever.
 - `inHandsOf` is null while the session is the person's own.
@@ -183,8 +188,8 @@ class ElsewhereBar<T extends Object> extends StatelessWidget {
   While a move is under way it shows a spinner and says "Starting on NAME".
 - **The list** is a sheet on a phone and a dialog elsewhere (`showShellDialog`), of one height, so that nothing moves under a press.
   The one in use is first, with "Play here" and "Stop there", and "Play this there" on a page of another item or once it is over.
-  Each other row then says what a press on it would stop. A device that goes away keeps its row, faint, while the list is open. A
-  device somebody else is using asks before it is replaced. While a move is under way the top row says where to, with "Cancel",
+  Each other row then says what a press on it would stop. A device that goes away keeps its row, faint, while the list is open,
+  and so does the top one where a move fails: no row moves up. A device somebody else is using asks before it is replaced. While a move is under way the top row says where to, with "Cancel",
   which closes the list; a press on another device cancels and goes there.
 - **The picture's place** says where the item is once it is on a device: `picture`, what the device does, "Play here" and "Stop
   there". While it moves, a picture the player here has stays, with a line over it that says where to, also where a page fills the

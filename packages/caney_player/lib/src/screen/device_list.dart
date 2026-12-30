@@ -56,6 +56,12 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
   /// Every device seen since the list opened, each where it first came.
   final _seen = <String, PlayDevice>{};
 
+  /// The one last at the top: it stays there, so that no row moves up.
+  PlayDevice? _top;
+
+  /// A row has said what a press on it would stop: its line stays.
+  bool _noted = false;
+
   @override
   void dispose() {
     final told = widget.elsewhere.listShown;
@@ -155,8 +161,9 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
     }
     final found = {for (final device in search.devices) device.id};
     final on = elsewhere.current;
-    // The one at the top: where it is going, else where it is.
-    final first = elsewhere.movingTo ?? on?.device;
+    // The one at the top: where it is going, else where it is, else where it was.
+    final held = elsewhere.movingTo ?? on?.device;
+    final first = _top = held ?? _top;
     final others = [
       for (final device in _seen.values)
         if (device.id != first?.id) device,
@@ -179,6 +186,11 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
             },
           )
         : null;
+    _noted = _noted || ends != null;
+    String about(PlayDevice device) => [
+      if (device.model case final model?) oneLine(model),
+      words('elsewhere.shape.${device.shape.name}'),
+    ].join(' · ');
     return [
       if (first != null) ...[
         SettingsRow(
@@ -186,9 +198,30 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
           title: oneLine(first.name),
           description: elsewhere.moving
               ? movingSays(words, elsewhere, slow: false)
+              : held == null
+              ? about(first)
               : deviceSays(words, on!),
+          // Nothing is on it any more: it is one to choose again.
+          onTap: elsewhere.moving || held != null
+              ? null
+              : () {
+                  if (found.contains(first.id)) {
+                    _take(first, ask: first.inUse);
+                  }
+                },
         ),
-        if (elsewhere.moving)
+        if (!elsewhere.moving && held == null)
+          // The room the buttons had.
+          line(
+            const Visibility(
+              visible: false,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: FilledButton(onPressed: null, child: Text('')),
+            ),
+          )
+        else if (elsewhere.moving)
           line(
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -246,11 +279,8 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
             leading: Icon(shapeIcon(device.shape)),
             title: oneLine(device.name),
             description: [
-              [
-                if (device.model case final model?) oneLine(model),
-                words('elsewhere.shape.${device.shape.name}'),
-              ].join(' · '),
-              ?ends,
+              about(device),
+              ?ends ?? (_noted ? '\u00a0' : null),
             ].join('\n'),
             // As wide whatever it says, so that the line beside it does not wrap anew and move the rows below.
             value: IndexedStack(

@@ -73,6 +73,7 @@ final class _Side<T> {
     link.player.state.addListener(_look);
     link.player.reported.addListener(_look);
     link.player.position.addListener(_keep);
+    _keep();
   }
 
   final PlayingOn<T> on;
@@ -92,6 +93,28 @@ final class _Side<T> {
 
   Future<String?> _stop(T item) =>
       _stopping = Future<String?>.sync(() => link.stop(item));
+
+  /// This side as the source of a move. It is looked at again as its stop is asked, the wait before that being long:
+  /// what is no longer ours there, or does not answer, is sent nothing. [mayGoOn] is called for one that does not
+  /// answer.
+  MoveEndpoint<T> asSource(VoidCallback mayGoOn) => MoveEndpoint<T>.elsewhere(
+    link.player,
+    load: (item, place) => oursThere(on)
+        ? _load(item, place)
+        : const ElsewhereLoad.refused('left'),
+    stop: (item) {
+      if (!oursThere(on)) {
+        if (on.player.reported.value.presence == ElsewherePresence.away) {
+          mayGoOn();
+        }
+        return null;
+      }
+      if (!overThere(on)) return _stop(item);
+      // Over there by now: it goes whatever is answered.
+      unawaited(_stop(item).catchError((Object _) => null));
+      return null;
+    },
+  );
 
   /// Asks a stop no move waits for; false where it was not confirmed in time.
   Future<bool> stopped() async {
@@ -141,7 +164,6 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   PlayElsewhere({
     required this.search,
     required this.here,
-    required this.itemHere,
     required this._open,
     required this._connect,
     required this.onOpen,
@@ -160,10 +182,6 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   /// The player on this device.
   final AppPlayer here;
 
-  /// The item the app last opened in [here], from that call on; it stays that after a close. Null: none. A move takes
-  /// its place, pauses it and closes it only while this says it is the item moved.
-  final T? Function() itemHere;
-
   /// Shows the player's page of an item: for a press on the bar, and "Play here" on the page of another.
   final void Function(T item) onOpen;
 
@@ -179,6 +197,8 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   /// How long connecting, a load and a going on have to answer: a television that slept takes 20 s to load.
   final Duration patience;
 
+  /// Opens an item on [here], as [MoveEndpoint.player]'s. The app opens the player here through [openHere] only, never
+  /// by this or by [AppPlayer.open]: what is here is known by it.
   final FutureOr<PlayerWay?> Function(
     T item, {
     Duration? start,
@@ -191,9 +211,18 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   late final _local = MoveEndpoint<T>.player(
     here,
     open: (item, {start, required paused}) =>
-        _leftNow() ? null : _open(item, start: start, paused: paused),
-    has: (item) => itemHere() == item,
+        _leftNow() ? null : _openItem(item, start: start, paused: paused),
+    has: (item) => _here == item,
   );
+
+  /// The item last opened in [here]; it stays that after a close.
+  T? _here;
+
+  /// The open that has not answered yet.
+  Object? _opening;
+
+  /// Completes as the person leaves: a [takeUp] still waiting gives up.
+  Completer<void> _quit = Completer<void>();
 
   _Side<T>? _side;
   PlayMove<T>? _move;
@@ -242,7 +271,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   bool isElsewhere(T item) {
     final coming = _to != null && _toItem == item;
     if (!coming && current?.item != item) return false;
-    if (!moving || itemHere() != item) return true;
+    if (!moving || _here != item) return true;
     return switch (here.state.value.phase) {
       PlayerPhase.idle || PlayerPhase.opening || PlayerPhase.failed => true,
       PlayerPhase.playing ||
@@ -254,6 +283,18 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
 
   /// Whether [cancel] would take now.
   bool get canCancel => _move?.canCancel ?? !(_cancelled?.isCompleted ?? true);
+
+  /// Opens [item] on the player here, from [start], by the app's `open`. Nothing is opened, and the answer is null,
+  /// for one that plays on a device or is on its way to one, and for one that is here already.
+  Future<PlayerWay?> openHere(
+    T item, {
+    Duration? start,
+    bool paused = false,
+  }) async {
+    if (current?.item == item || (_to != null && _toItem == item)) return null;
+    if (_here == item && (_opening != null || _hasHere(item))) return null;
+    return _openItem(item, start: start, paused: paused);
+  }
 
   /// Takes [item] to [device]. Where the player here has [item], from where it is there; where another device has it,
   /// from there; else from [start], null being its beginning, and the player here is left alone. A move under way is
@@ -319,11 +360,15 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     final again = from != null && from.on.item == item;
     // From one device to another, only what is still on the first is moved off it by the move.
     final switching = again && !sameDevice && stoppable(from.on);
+    var mayGoOn = false;
     final MoveEndpoint<T> source;
     if (switching) {
-      source = from.endpoint;
+      source = from.asSource(() => mayGoOn = true);
     } else if (_hasHere(item)) {
-      source = _local;
+      // One that has ended here begins anew there.
+      source = here.state.value.phase == PlayerPhase.ended
+          ? _placeOnly(null)
+          : _local;
     } else if (again) {
       source = _placeOnly(endedThere(from.on) ? null : from.place);
     } else {
@@ -345,6 +390,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
       if (sameDevice) {
         from.dispose();
       } else {
+        if (mayGoOn) _tell(_stillThere, from.on.device);
         unawaited(_drop(from, stop: !switching));
       }
     }
@@ -352,20 +398,32 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   }
 
   /// Holds what the app's host says it still has on [device], as after the app started anew: nothing is moved, started
-  /// or stopped, and what is paused stays paused. False where a device is held or a move is under way, or [device]
-  /// could not be connected to.
+  /// or stopped, and what is paused stays paused. Call it once the app knows, as after signing in. The device is held
+  /// once its first state has come. False where a device is held or a move is under way, where [device] could not be
+  /// connected to, says nothing in time, is gone or has nothing on it, and where [leave] came first.
   Future<bool> takeUp(PlayDevice device, T item, {String? title}) async {
     if (_disposed || moving || _side != null) return false;
-    final press = _asked;
+    final quit = _quit;
     final asked = Future<DeviceLink<T>>.sync(() => _connect(device));
-    final DeviceLink<T> link;
+    DeviceLink<T>? link;
+    var something = false;
     try {
-      link = await asked.timeout(patience);
+      link = await Future.any<DeviceLink<T>?>([
+        asked,
+        quit.future.then((_) => null),
+      ]).timeout(patience);
+      if (link != null) {
+        something = await _somethingOn(link.player, quit.future);
+      }
     } on Object {
-      _discard(asked);
-      return false;
+      // Answered by false.
     }
-    if (_disposed || moving || _side != null || press != _asked) {
+    if (link == null ||
+        !something ||
+        quit.isCompleted ||
+        _disposed ||
+        moving ||
+        _side != null) {
       _discard(asked);
       return false;
     }
@@ -388,11 +446,14 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     final item = from.on.item;
     final onIt = stoppable(from.on);
     final ended = endedThere(from.on);
+    var mayGoOn = false;
     _begin(item: item, title: from.on.title);
     final move = _watch(
       PlayMove<T>(
         here: _local,
-        there: onIt ? from.endpoint : _placeOnly(ended ? null : from.place),
+        there: onIt
+            ? from.asSource(() => mayGoOn = true)
+            : _placeOnly(ended ? null : from.place),
         patience: patience,
       ),
       here: true,
@@ -400,6 +461,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     final result = await move.back(item, feedsBoth: feedsBoth);
     if (result.outcome == MoveOutcome.moved) {
       _side = null;
+      if (mayGoOn) _tell(_stillThere, from.on.device);
       unawaited(_drop(from, stop: !onIt));
     }
     _end(result, from.on.device);
@@ -434,6 +496,8 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   Future<void> leave() async {
     if (_disposed) return;
     _asked++;
+    _quit.complete();
+    _quit = Completer<void>();
     final busy = _busy;
     if (busy != null) {
       // What the move still holds as it ends is stopped there.
@@ -464,6 +528,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _asked++;
+    _quit.complete();
     search.removeListener(_changed);
     here.state.removeListener(_hereChanged);
     _slow?.cancel();
@@ -484,8 +549,51 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
 
   bool _leftNow() => _leaving || _disposed;
 
+  Future<PlayerWay?> _openItem(
+    T item, {
+    Duration? start,
+    required bool paused,
+  }) async {
+    _here = item;
+    final opening = _opening = Object();
+    try {
+      return await _open(item, start: start, paused: paused);
+    } finally {
+      if (identical(_opening, opening)) _opening = null;
+    }
+  }
+
+  /// Waits for the first word of what a device has: false where it is gone or has nothing, or [quit] comes first.
+  Future<bool> _somethingOn(ElsewherePlayer device, Future<void> quit) async {
+    final said = Completer<bool>();
+    void look() {
+      final report = device.reported.value;
+      // Nothing has come yet.
+      if (said.isCompleted || identical(report, const ElsewhereState())) return;
+      switch (report.presence) {
+        case ElsewherePresence.away:
+          break; // Says nothing of what is on it.
+        case ElsewherePresence.gone:
+          said.complete(false);
+        case ElsewherePresence.present:
+          said.complete(
+            report.phase != PlayerPhase.idle || device.item != null,
+          );
+      }
+    }
+
+    device.reported.addListener(look);
+    look();
+    try {
+      return await Future.any([said.future, quit.then((_) => false)])
+          .timeout(patience);
+    } finally {
+      device.reported.removeListener(look);
+    }
+  }
+
   bool _hasHere(T item) =>
-      itemHere() == item &&
+      _here == item &&
       switch (here.state.value.phase) {
         PlayerPhase.idle || PlayerPhase.failed => false,
         _ => true,

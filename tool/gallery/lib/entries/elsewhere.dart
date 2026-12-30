@@ -174,8 +174,6 @@ class _FilmState extends State<_Film> {
   late final _elsewhere = PlayElsewhere<String>(
     search: widget.search,
     here: _player,
-    // The one film of this example.
-    itemHere: () => 'film',
     // In an app, this shows the film's page.
     onOpen: (film) {},
     // An app opens the item's ways here; the stand-in only says that it plays.

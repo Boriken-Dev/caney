@@ -56,18 +56,18 @@ class Rig {
 
   /// A stop that waits for this.
   Completer<String?>? stopWaits;
-
-  /// What the player here has.
-  String? hereItem;
   Completer<void>? connecting;
 
-  late final elsewhere = PlayElsewhere<String>(
+  late final PlayElsewhere<String> elsewhere = PlayElsewhere<String>(
     search: search,
     here: here,
-    itemHere: () => hereItem,
-    onOpen: opened.add,
+    // As an app shows the item's page.
+    onOpen: (item) {
+      opened.add(item);
+      unawaited(elsewhere.openHere(item));
+    },
     open: (item, {start, required paused}) =>
-        here.open([way(hereItem = item)], start: start, paused: paused),
+        here.open([way(item)], start: start, paused: paused),
     connect: (device) async {
       final tv = ScriptedElsewhere();
       devices.add(tv);
@@ -92,7 +92,7 @@ class Rig {
   ScriptedElsewhere get tv => devices.last;
 
   void playingHere({Duration at = const Duration(seconds: 5)}) {
-    hereItem = 'film';
+    unawaited(elsewhere.openHere('film'));
     here
       ..show(const PlayerState(phase: PlayerPhase.playing, can: can))
       ..at(at);
@@ -805,7 +805,8 @@ void main() {
     rig.playingHere();
     unawaited(rig.elsewhere.playOn(living, 'film'));
     await tester.pump();
-    rig.hereItem = 'second';
+    unawaited(rig.elsewhere.openHere('second'));
+    await tester.pump();
     rig.here.asked.clear();
     await arrives(tester, rig);
     expect(rig.here.asked, isEmpty);
@@ -830,16 +831,17 @@ void main() {
     await turn(tester);
   });
 
-  testWidgets('what the host still has is taken up, and stays paused', (
+  testWidgets('what the host still has is taken up once it says what it has', (
     tester,
   ) async {
     final rig = Rig();
     await tester.pumpWidget(app(page(rig)));
     final taken = rig.elsewhere.takeUp(living, 'film', title: 'The long film');
     await tester.pump();
-    expect(await taken, isTrue);
+    expect(rig.elsewhere.current, isNull);
     rig.say(PlayerPhase.paused);
     await turn(tester);
+    expect(await taken, isTrue);
     expect(rig.elsewhere.moving, isFalse);
     expect(rig.elsewhere.current?.device, living);
     expect(find.text('Paused on Living room'), findsWidgets);
@@ -848,6 +850,32 @@ void main() {
     expect(rig.loads, isEmpty);
     expect(rig.stops, isEmpty);
     expect(rig.results, isEmpty);
+    // Its place is known from that first state.
+    await tester.tap(find.widgetWithText(FilledButton, 'Play here'));
+    await tester.pump();
+    expect(rig.here.asked.first, startsWith('open film start 0:00:05'));
+    rig.here.show(const PlayerState(phase: PlayerPhase.paused, can: can));
+    await tester.pump();
+    rig.here.show(const PlayerState(phase: PlayerPhase.playing, can: can));
+    await turn(tester);
+  });
+
+  testWidgets('a device with nothing on it, or left first, is not taken up', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    var taken = rig.elsewhere.takeUp(living, 'film');
+    await tester.pump();
+    rig.tv.show(const ElsewhereState(order: 1));
+    await tester.pump();
+    expect(await taken, isFalse);
+    expect(rig.elsewhere.current, isNull);
+    taken = rig.elsewhere.takeUp(living, 'film');
+    await tester.pump();
+    await rig.elsewhere.leave();
+    expect(await taken, isFalse);
+    expect(rig.elsewhere.current, isNull);
   });
 
   for (final phase in [
@@ -1002,6 +1030,155 @@ void main() {
     await turn(tester);
     expect(press, findsOneWidget);
     expect(Focus.of(tester.element(find.text('Play here'))).hasFocus, isTrue);
+  });
+
+  // The wait for a device is long: what the first one has changes during it.
+  testWidgets('gone quiet in the wait, the first device is asked nothing', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    await move(tester, rig);
+    final first = rig.tv;
+    unawaited(rig.elsewhere.playOn(kitchen, 'film'));
+    await tester.pump();
+    first.show(const ElsewhereState.away('timed out'));
+    rig.stopWaits = Completer();
+    await arrives(tester, rig);
+    await tester.pump(const Duration(seconds: 3));
+    expect(rig.stops, isEmpty);
+    expect(rig.elsewhere.current?.device, kitchen);
+    // It may still be playing there, and that is said of it.
+    expect(rig.results.map((result) => result.reasons), [
+      isEmpty,
+      {MoveReason.stillThere},
+      isEmpty,
+    ]);
+  });
+
+  testWidgets('taken in the wait, the first device is left alone', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    await move(tester, rig);
+    final first = rig.tv;
+    unawaited(rig.elsewhere.playOn(kitchen, 'film'));
+    await tester.pump();
+    rig.say(PlayerPhase.playing, inHandsOf: 'Sam', on: first);
+    await arrives(tester, rig);
+    expect(rig.stops, isEmpty);
+    expect(rig.elsewhere.current?.device, kitchen);
+  });
+
+  testWidgets('a cancel in the wait still stops the device being loaded', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    await move(tester, rig);
+    unawaited(rig.elsewhere.playOn(kitchen, 'film'));
+    await tester.pump();
+    // It says what it had before: that is still to be stopped.
+    rig.say(PlayerPhase.playing, item: 'theirs');
+    expect(rig.elsewhere.cancel(), isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    expect(rig.stops, ['kitchen film']);
+    expect(rig.elsewhere.current?.device, living);
+  });
+
+  testWidgets('what is here, or on a device, is not opened again', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    await tester.pump();
+    rig.here.asked.clear();
+    expect(await rig.elsewhere.openHere('film'), isNull);
+    expect(rig.here.asked, isEmpty);
+    await move(tester, rig);
+    rig.here.asked.clear();
+    expect(await rig.elsewhere.openHere('film'), isNull);
+    expect(rig.here.asked, isEmpty);
+    // Stopped there, the player here is empty: it is opened again.
+    await rig.elsewhere.stopThere();
+    unawaited(rig.elsewhere.openHere('film'));
+    await tester.pump();
+    expect(rig.here.asked, [startsWith('open film')]);
+  });
+
+  testWidgets('a press on the bar during a move touches nothing here', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    unawaited(rig.elsewhere.playOn(living, 'film', title: 'The long film'));
+    await tester.pump();
+    rig.here.asked.clear();
+    await tester.tap(find.text('The long film'));
+    await tester.pump();
+    expect(rig.opened, ['film']);
+    expect(rig.here.asked, isEmpty);
+    rig.elsewhere.cancel();
+    await turn(tester);
+  });
+
+  testWidgets('an item that ended here goes from its beginning', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    rig.here.show(const PlayerState(phase: PlayerPhase.ended, can: can));
+    unawaited(rig.elsewhere.playOn(living, 'film'));
+    await arrives(tester, rig);
+    expect(rig.loads, ['living film null']);
+  });
+
+  testWidgets('the list keeps its top row when a first move fails', (
+    tester,
+  ) async {
+    final rig = Rig();
+    rig.search.value = const DeviceSearch(devices: [living, kitchen]);
+    await tester.pumpWidget(app(page(rig)));
+    rig.connecting = Completer();
+    unawaited(rig.elsewhere.playOn(living, 'film'));
+    await tester.pump();
+    await tester.tap(button);
+    await turn(tester);
+    final at = tester.getTopLeft(find.text('Kitchen'));
+    rig.connecting!.completeError(StateError('no answer'));
+    await turn(tester);
+    expect(rig.elsewhere.moving, isFalse);
+    expect(rig.elsewhere.current, isNull);
+    expect(find.text('Living room'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Kitchen')), at);
+  });
+
+  testWidgets('no row moves when the film ends there with the list open', (
+    tester,
+  ) async {
+    final rig = Rig();
+    rig.search.value = const DeviceSearch(devices: [living, kitchen]);
+    await tester.pumpWidget(app(page(rig, item: 'other')));
+    rig.playingHere();
+    await move(tester, rig);
+    await tester.tap(button);
+    await turn(tester);
+    final stops = find.textContaining('Stops “The long film”');
+    expect(stops, findsOneWidget);
+    final at = tester.getTopLeft(find.textContaining('Kitchen').last);
+    final below = tester.getSize(find.byType(ShellDialog));
+    rig.say(PlayerPhase.ended);
+    await turn(tester);
+    expect(stops, findsNothing);
+    expect(tester.getTopLeft(find.textContaining('Kitchen').last), at);
+    expect(tester.getSize(find.byType(ShellDialog)), below);
   });
 
   group('what a move came to, in words', () {
