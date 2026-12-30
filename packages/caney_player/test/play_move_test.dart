@@ -530,6 +530,14 @@ void main() {
       time.flushMicrotasks();
       expect(pair.result?.outcome, MoveOutcome.moved);
       expect(pair.result?.reasons, {MoveReason.silenced});
+
+      final back = _Pair()
+        ..here.silenced = true
+        ..there.goAnswer = () => 'No';
+      back.toThere(feedsBoth: false);
+      time.flushMicrotasks();
+      expect(back.result?.reasons, {MoveReason.refused, MoveReason.silenced});
+      expect(back.result?.sourceGoesOn, isTrue);
     });
   });
 
@@ -773,6 +781,23 @@ void main() {
       });
     },
   );
+
+  test('a pause pressed as here is told to play does not undo the move', () {
+    fakeAsync((time) {
+      final rig = _Rig()
+        ..show(PlayerPhase.playing)
+        ..player.show(const PlayerState(phase: PlayerPhase.paused));
+      MoveResult? result;
+      rig.move.back('film', feedsBoth: true).then((value) => result = value);
+      time.flushMicrotasks();
+      expect(rig.player.asked.last, 'play');
+      // The person's pause leaves the player as it was: it never says it plays.
+      time.elapse(const Duration(seconds: 1));
+      expect(result?.outcome, MoveOutcome.moved);
+      expect(rig.asked, ['stop film']);
+      rig.script.dispose();
+    });
+  });
 
   test('a state from before the load is not its answer', () {
     fakeAsync((time) {

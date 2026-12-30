@@ -44,6 +44,9 @@ final class ElsewhereLoad {
 
 const _another = 'the device has another item';
 
+/// A player here still paused this long after a play was paused by the person: an engine says sooner that it plays.
+const _settles = Duration(seconds: 1);
+
 /// What a move does at one of the two places an item plays. A `String?` answer is null for done, or why not.
 final class MoveEndpoint<T> {
   const MoveEndpoint({
@@ -69,6 +72,7 @@ final class MoveEndpoint<T> {
 
   /// The player here. It is closed to stop it, and [open] opens an item on it again, with the `start` and `paused`
   /// it is given. The sound and subtitles the person had as it was stopped are chosen again for the same item.
+  /// A pause pressed as it is told to play counts: the move is made, and it stands paused.
   factory MoveEndpoint.player(
     AppPlayer player, {
     required FutureOr<PlayerWay?> Function(
@@ -134,11 +138,14 @@ final class MoveEndpoint<T> {
         if (!answer.isCompleted) answer.complete(refusal);
       }
 
+      // A pause pressed before it was heard to play may change nothing in the state.
+      var settled = false;
       void look() {
         final state = player.state.value;
         if (state.silenced ||
             state.phase == PlayerPhase.playing ||
             (alone && state.phase == PlayerPhase.waiting) ||
+            (settled && state.phase == PlayerPhase.paused) ||
             state.phase == PlayerPhase.ended ||
             state.phase == PlayerPhase.failed) {
           say(failure());
@@ -152,11 +159,17 @@ final class MoveEndpoint<T> {
 
       over = end;
       player.state.addListener(look);
+      Timer? settle;
       try {
         await player.play();
         look();
+        settle = Timer(_settles, () {
+          settled = true;
+          look();
+        });
         return await answer.future;
       } finally {
+        settle?.cancel();
         player.state.removeListener(look);
       }
     }
@@ -740,6 +753,7 @@ final class PlayMove<T> {
       }
     }
     var goesOn = !sourceStopped && !sourceLeft && !_gone(source);
+    var silenced = false;
     if (sourceStopped && !mayBeHeard && !_gone(source) && has()) {
       _set(MoveStage.restoring);
       try {
@@ -748,6 +762,8 @@ final class PlayMove<T> {
           await goOn(source, paused: paused, alone: true);
           goesOn = true;
           atNewest = load.atNewest;
+          silenced =
+              !paused && !_gone(source) && (source.silenced?.call() ?? false);
         }
       } on _Stopped {
         goesOn = false;
@@ -758,6 +774,7 @@ final class PlayMove<T> {
       reasons: {
         ?failure?.reason,
         if (stillThere) MoveReason.stillThere,
+        if (silenced) MoveReason.silenced,
         if (atNewest) MoveReason.atNewest,
       },
       detail: failure?.detail,
