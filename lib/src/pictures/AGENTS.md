@@ -103,7 +103,9 @@ class PictureFailure {
   drawn keep it, and go with the next request.
 - `empty` for no source, `loading` until the first frame, `failed` for a refusal or a failure. Without them: the look's `surface`, and a
   broken-picture mark in `muted`.
-- An animation rests while `TickerMode` is off. It keeps its first frame with `animate: false` or where the system turns animations off.
+- An animation stands still while it is off the screen and while `TickerMode` is off. It keeps its first frame with `animate: false` or where
+  the system turns animations off.
+- A frame that cannot be decoded, after one that could, leaves the last good one drawn.
 
 ## Screen reader, remote, right to left
 

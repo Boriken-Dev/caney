@@ -28,6 +28,10 @@ enum PictureWebMode {
 
 enum _SourceKind { address, bytes, provider }
 
+/// Has a test take the element's way after any failure, outside a browser too.
+@visibleForTesting
+bool debugPictureElement = false;
+
 /// A picture from an address, bytes or any [ImageProvider], refused when too large to decode and decoded no larger
 /// than it is drawn.
 ///
@@ -201,12 +205,20 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
   bool _ticking = true;
   bool _still = false;
 
+  /// Frames from the stream in hand: a second one is an animation, which stands still out of sight.
+  int _frames = 0;
+  bool _inSight = true;
+
   /// The box in screen pixels, by steps.
   int? _stepW, _stepH;
 
   /// What the stream in hand was asked for, and whether its frame is all the picture there is.
   PictureAsk? _asked;
   bool _whole = false;
+  Object? _cacheKey;
+
+  /// Decodes of this widget's that a larger one will take the place of.
+  final _smallerDecodes = <(Object, PictureAsk)>[];
 
   /// This widget's share of the request for its address.
   PictureWant? _want;
@@ -214,6 +226,9 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
   bool _listening = false;
   ImageStreamCompleterHandle? _resting;
   ImageInfo? _image;
+
+  /// The scale that draws [_image] as large as the whole picture at its own.
+  double _scale = 1;
 
   bool _element = false;
   bool _elementShown = false;
@@ -249,7 +264,7 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     }
     _ticking = TickerMode.valuesOf(context).enabled;
     if (_ticking) {
-      _listen();
+      if (_inSight) _listen();
     } else if (_image != null) {
       _rest();
     }
@@ -329,6 +344,7 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     _drop();
     _asked = null;
     _whole = false;
+    _smallerDecodes.clear();
     _failure = null;
     _element = false;
     _elementShown = false;
@@ -336,12 +352,14 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
 
   /// Looked at after each frame, whatever moved, until the box is near the screen and what it asked for is here.
   void _watch() {
-    if (_wanted && (!_near || (_want?.fetch.isPending ?? false))) {
+    if (_wanted && (!_near || (_want?.fetch.isPending ?? false)) || _animated) {
       PictureWatch.add(this);
     } else {
       PictureWatch.remove(this);
     }
   }
+
+  bool get _animated => _frames > 1 && _stream != null;
 
   @override
   PicturePlace look() => placeOfPicture(context, widget.preloadMargin);
@@ -359,6 +377,15 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
       }
       _near = true;
       _resolve();
+    }
+    final inSight = place == PicturePlace.shown;
+    if (_animated && inSight != _inSight) {
+      _inSight = inSight;
+      if (!inSight) {
+        _rest();
+      } else if (_ticking) {
+        _listen();
+      }
     }
     _watch();
   }
@@ -458,15 +485,24 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     if (provider == null) return;
     _asked = ask;
     _whole = false;
-    final stream = provider.resolve(createLocalImageConfiguration(context));
+    final configuration = createLocalImageConfiguration(context);
+    final stream = provider.resolve(configuration);
+    Object? cacheKey;
+    provider.obtainKey(configuration).then((key) => cacheKey = key);
     // A picture found in the image cache may still have its bytes beside it.
     if (stream.completer case final completer?) {
       final bytes = bytesBehind(completer);
       if (bytes != null) _want?.fetch.offer(bytes);
     }
     if (stream.key == _stream?.key) return;
+    if (_cacheKey case final older? when asked != null) {
+      _smallerDecodes.add((older, asked));
+    }
+    _cacheKey = cacheKey;
     _stopStream();
     _stream = stream;
+    _frames = 0;
+    _inSight = true;
     _listen();
     _watch();
   }
@@ -498,31 +534,64 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
   void _handleFrame(ImageInfo info, bool synchronousCall) {
     if (!mounted) return info.dispose();
     final ask = _asked;
-    // A decode that was held back has one side as long as what was asked, or longer.
-    _whole =
-        ask != null &&
-        info.image.width < ask.width! &&
-        info.image.height < ask.height!;
+    final completer = _stream?.completer;
+    final full = completer == null ? null : fullPictureSize(completer);
+    // Without the engine's word: a decode held back has one side as long as what was asked, or longer.
+    _whole = full != null
+        ? info.image.width >= full.width
+        : ask != null &&
+              info.image.width < ask.width! &&
+              info.image.height < ask.height!;
+    if (ask != null) _letSmallerGo(ask);
     _image?.dispose();
-    setState(() => _image = info);
+    setState(() {
+      _image = info;
+      _scale = full == null
+          ? info.scale
+          : info.scale * info.image.width / full.width;
+    });
+    _frames++;
     if (!widget.animate || _still) {
       _stopStream();
     } else if (!_ticking) {
       _rest();
+    } else if (_frames == 2) {
+      _watch();
     }
+  }
+
+  /// Takes the decodes no larger than [ask] out of the image cache; one that is drawn elsewhere stays there.
+  void _letSmallerGo(PictureAsk ask) {
+    for (final (key, older) in _smallerDecodes) {
+      if (key != _cacheKey &&
+          older.width! <= ask.width! &&
+          older.height! <= ask.height!) {
+        PaintingBinding.instance.imageCache.evict(key, includeLive: false);
+      }
+    }
+    _smallerDecodes.clear();
   }
 
   void _handleError(Object error, StackTrace? stackTrace) {
     if (!mounted) return;
     _stopStream();
+    // The last good frame stays.
+    if (_image != null) return;
     // Whoever asks next asks anew.
     _want?.fetch.forget();
+    // What another's provider throws may be its load; what ours throws is the decode.
+    final ours =
+        widget._kind != _SourceKind.provider ||
+        readsPictureBytes(widget._provider!);
     final failure = error is PictureFailureException
         ? error.failure
-        : const PictureFailure(kind: PictureFailureKind.loadFailed);
+        : PictureFailure(
+            kind: ours
+                ? PictureFailureKind.unreadable
+                : PictureFailureKind.loadFailed,
+          );
     final element =
-        kIsWeb &&
-        failure.corsBlocked &&
+        (debugPictureElement || kIsWeb && failure.corsBlocked) &&
         widget._webMode == PictureWebMode.elementFallback &&
         widget._fetch == null &&
         (widget._headers?.isEmpty ?? true);
@@ -592,12 +661,14 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
       );
     }
     if (_element) {
-      return Stack(
+      final stack = Stack(
         fit: StackFit.expand,
         children: [
-          if (!_elementShown) _waiting(),
-          _ours(
-            buildWebPictureElement(
+          if (!_elementShown)
+            widget.loading ?? ExcludeSemantics(child: _ground()),
+          ExcludeSemantics(
+            key: const ValueKey('element'),
+            child: buildWebPictureElement(
               address: _parsed!.uri.toString(),
               box: _box,
               fit: widget.fit,
@@ -620,13 +691,18 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
           ),
         ],
       );
+      // Read once, whether the app's own `loading` is there or not.
+      final label = widget.label;
+      return label == null || label.isEmpty
+          ? stack
+          : Semantics(container: true, image: true, label: label, child: stack);
     }
     final info = _image;
     if (info == null) return _waiting();
     return _ours(
       RawImage(
         image: info.image,
-        scale: info.scale,
+        scale: _scale,
         fit: widget.fit,
         alignment: widget.alignment,
         matchTextDirection: widget.matchTextDirection,
