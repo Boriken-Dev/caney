@@ -15,4 +15,5 @@
 - `fieldBuilder`: fields drawn by the app. `notes`, `unavailable`,
   `unavailableChoices` and `unsetChoice` reach guatiao's view. `problems` are
   the app's own, shown until a save judges. `saveLabel` words the Save button.
+- `CaneyForm.save`: a box of the app's own asks for the save, on Enter say.
 - `onSave` answers null when nothing was saved and nothing is refused.

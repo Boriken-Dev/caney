@@ -69,10 +69,14 @@ class _NewSecretState extends State<_NewSecret> {
     saveLabel: 'Add',
     above: Column(
       children: [
-        TextField(
-          key: const Key('name'),
-          controller: name,
-          decoration: const InputDecoration(labelText: 'Name'),
+        Builder(
+          // A context below the form, for Enter to save from here.
+          builder: (context) => TextField(
+            key: const Key('name'),
+            controller: name,
+            decoration: const InputDecoration(labelText: 'Name'),
+            onSubmitted: (_) => CaneyForm.save(context),
+          ),
         ),
         SegmentedChoice(
           label: 'Kind',
@@ -246,6 +250,31 @@ void main() {
       expect(_holdsFocus(tester, there), isTrue);
     });
   }
+
+  testWidgets('Enter in a box of the app\'s own saves, one at a time', (
+    tester,
+  ) async {
+    final slow = Completer<Map<String, String>?>();
+    var saves = 0;
+    await _open(
+      tester,
+      (_) => _NewSecret((_, _, _, _) {
+        saves++;
+        return slow.future;
+      }),
+    );
+    await tester.enterText(_name, 'web');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(saves, 1);
+    CaneyForm.save(tester.element(_name));
+    await tester.pump();
+    expect(saves, 1);
+    slow.complete(const {'': 'Name taken'});
+    await tester.pumpAndSettle();
+    expect(find.text('Name taken'), findsOneWidget);
+    expect(_state(tester).name.text, 'web');
+  });
 
   testWidgets('a save that runs holds the app part; a refusal frees it', (
     tester,

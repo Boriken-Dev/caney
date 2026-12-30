@@ -117,6 +117,15 @@ class CaneyForm extends StatefulWidget {
   /// Tells that what [proposePath] goes by has changed outside the draft.
   final Listenable? proposeAgain;
 
+  /// Does what a press on Save does, in the form above [context]: for Enter in
+  /// a box of the app's own, in [above], [below] or a field it draws. Nothing
+  /// while a save runs, or in a form without [onSave].
+  static void save(BuildContext context) {
+    final form = context.findAncestorStateOfType<_CaneyFormState>();
+    assert(form != null, 'CaneyForm.save needs a context below the form');
+    if (form != null) unawaited(form._save());
+  }
+
   @override
   State<CaneyForm> createState() => _CaneyFormState();
 }

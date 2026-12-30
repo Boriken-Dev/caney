@@ -74,8 +74,9 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   the form. With stored secret placeholders, pass the placeholder to the host
   and also when reading the model in your save function. In a dialog, Enter in
   a one-line field saves; in a page, or in a group's own dialog
-  (`widget: dialog`), it does not. While a save is not answered, nothing of
-  the form takes a press or a key.
+  (`widget: dialog`), it does not. A box of the app's own saves where it asks
+  to, with `CaneyForm.save`. While a save is not answered, nothing of the form
+  takes a press or a key.
 - A save reads the draft and returns an empty map on success, paths to
   messages on refusal, or null when nothing was saved and nothing is refused (a
   question of its own answered "Cancel"): the form stays open, changed and
@@ -228,7 +229,13 @@ class _NewSecretState extends State<NewSecret> {
     model: draft,
     saveLabel: 'Add',
     above: Column(children: [
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
+      Builder(
+        builder: (context) => TextField(
+          controller: name,
+          decoration: const InputDecoration(labelText: 'Name'),
+          onSubmitted: (_) => CaneyForm.save(context),
+        ),
+      ),
       SegmentedChoice(
         label: 'Kind',
         options: const [
@@ -256,7 +263,14 @@ final added = await showCaneyFormDialog(
 
 That is the whole dialog: Close and this one Save button. The app's name, kind,
 switches and ticks all stand in `above`, `ownChanged` counts them and
-`onSave` reads them. Enter in a box of `above` does not save.
+`onSave` reads them.
+
+A box of the app's saves on Enter only where it asks:
+`CaneyForm.save(context)` does what a press on Save does, in a page and in a
+dialog, and nothing while a save runs or without `onSave`. Its `context` is one
+below the form (asserted): that of a `Builder` around the box, of a widget of
+its own, or `fieldBuilder`'s, not that of the widget that builds the
+`CaneyForm`.
 
 - `above` stands above the fields, in a page and in a dialog; `below` between
   the fields and Save, for what few people open. All here holds for both.
@@ -292,7 +306,8 @@ switches and ticks all stand in `above`, `ownChanged` counts them and
   `slot.problem`, `slot.note` and `slot.help` itself, and honours
   `slot.enabled`. The form still goes to it when refused (to its first control,
   a box before a button), writes proposals into it (never while the focus is in
-  it) and holds it during a save. Enter in a box of the app's does not save.
+  it) and holds it during a save. Its box saves on Enter if it calls
+  `CaneyForm.save`.
 - A box with a controller of its own follows the model. Else it shows the old
   text after a proposal, and something else than it shows is saved.
 - For a secret `slot.value` and `slot.text` are null: read
