@@ -424,7 +424,8 @@ final class EnginePlayer implements AppPlayer {
   @override
   PlayerLink? linkTo(Uri address) {
     final origin = originKey(address);
-    return origin == null ? null : _links[origin]?.link;
+    if (origin == null) return null;
+    return _links[origin]?.link ?? linkFromLoads(platformLoads(origin));
   }
 
   bool _wholePieces(PlayerWay way) {

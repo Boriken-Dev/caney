@@ -2895,6 +2895,18 @@ void main() {
   });
 
   group('linkTo', () {
+    test('the page and what it loaded are read as the browser timed them', () {
+      final here = platformLoads(web.window.location.origin);
+      expect(here, isNotEmpty);
+      for (final load in here) {
+        expect(load.bytes, greaterThan(0));
+        expect(load.firstByte.isBefore(load.asked), isFalse);
+        expect(load.lastByte.isBefore(load.firstByte), isFalse);
+        expect(load.lastByte.isAfter(DateTime.now()), isFalse);
+      }
+      expect(platformLoads('http://nobody.example'), isEmpty);
+    });
+
     for (final (label, path, packaging) in [
       ('hls', '/shaped/200/200000/hls/master.m3u8', Packaging.hls),
       ('dash', '/shaped/200/200000/dash/manifest.mpd', Packaging.dash),

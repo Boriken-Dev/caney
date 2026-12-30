@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:caney/playback.dart';
+import 'package:caney_core/links.dart';
 import 'package:flutter/foundation.dart';
 
 import 'engine.dart';
@@ -26,6 +27,9 @@ String? originKey(Uri address) {
   if (host.isEmpty) return null;
   return '$scheme://$host:${address.port}';
 }
+
+/// What the page loaded from this origin. Off the web there is no page.
+List<LoadTiming> platformLoads(String origin) => const [];
 
 /// Whether two addresses have one origin.
 bool sameOrigin(String a, String b) {

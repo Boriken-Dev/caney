@@ -216,13 +216,18 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   - The element is told `play()` and paused again as the wait begins, and at a `play` in it, without sound or a report: a browser that gives
     sound to a press alone, element by element (WebKit), then starts it with sound where it would have without a wait.
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
-  close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished media pieces from hls.js and
+  close; null off the web and until known, and `file` and `stream` add nothing to it. In a browser it reads finished media pieces from hls.js and
   dash.js, the parts of an HLS list in parts among them (hls.js asks only for parts the list names, not for the one it says is
   coming): no DASH segment asked for before its end or within the second after it (a low-latency manifest), and no lists, manifests, init segments or subtitles.
   Pieces from the browser's cache are left out by
   `LinkMeasure`'s bound of 20 ms. Each piece is recorded under the origin it really came from (after any redirect): where a list or
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
   came from it too.
+  - **Before the first piece** it is what the browser timed (Resource Timing) of the page itself and of what the page loaded from that
+    origin, by `linkFromLoads` of `caney_core`: an app served by the server it plays from knows its link at the first item. Null after a
+    visit whose files came from the cache or a service worker, where a browser hides the sizes, and for another origin without
+    `Timing-Allow-Origin`. A browser keeps some 250 entries, the first ones, which are the page's own. A measured piece always
+    takes its place.
 - **A DASH server** that answers at the first fragment of a channel just tuned, for this player to show it still, writes its
   manifest as [`DASH_SERVER.md`](DASH_SERVER.md) says.
 - **A DASH init segment** is asked for once for each period and representation, and kept while the way is open, at most 50 of
