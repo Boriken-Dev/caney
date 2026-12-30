@@ -12,7 +12,7 @@ import 'web.dart' show copyWebFiles;
 const _git = 'https://github.com/Boriken-Dev/caney.git';
 
 // The commit of guatiao an app made with --forms depends on.
-const _guatiao = 'e5e4b13735dc1cfd42bfa9be69f09ef310e99d0b';
+const _guatiao = '3a959b56d49f66cedc98d57bb57cbece2f6ec61f';
 
 String _guatiaoPackage(String name) =>
     '''
