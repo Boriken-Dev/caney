@@ -90,3 +90,16 @@ class HintButton extends StatelessWidget {
 A small "i" beside a page's or a card's name, `about`. A press or OK opens `text` in a dialog, a sheet on a phone, under that name. A screen reader
 hears a button, "About " and the name (`ShellWords.hintAbout`): the sentence is read when it is asked for, not at each pass over the name. It takes the
 room of a `ToolButton`, so a page's explanation takes no line of its own.
+
+## A row of badges
+
+```dart
+class BadgeRow extends StatefulWidget {
+  const BadgeRow({required List<Widget> children, double spacing = 4});
+}
+```
+
+One line of the `children` that fit, then "+N" for the rest: the last ones go first, so give them in the order of what counts. A press or OK unfolds
+them all in place, on as many lines as they take, and the button there folds them again. What is away is not painted, pressed, focused or read out. A
+screen reader hears the button as "Show 6 more" (`ShellWords.showMore`, `showFewer`). By what fits at each width, so no number is given. It asks no more
+than the button of a room too narrow for one badge.

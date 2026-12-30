@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `PageAction`: a page's one action, said once. On a narrow window a button at the thumb, which keeps clear of the last row, the
   keyboard and a notice; wider, and by arrows, at the end of the filter bar's row.
 - `HintButton`: a small "i" beside a name that opens the sentence explaining it. Apps that implement `ShellWords` need `hintAbout`.
+- `BadgeRow`: one line of the badges that fit and "+N" for the rest, which unfolds them. Apps that implement `ShellWords` need
+  `showMore` and `showFewer`.
 - Brief rows of an `ItemTable` on a narrow window (`brief`, `ItemBrief`): a row's name, what is wrong or wanted and one line of the
   rest, which an arrow, the keys and a remote unfold in place, with a `footer`. `briefPadding` and `ShellLook.briefPadding`
   set the room around it. Apps that implement `ShellWords` need `briefArrow`.

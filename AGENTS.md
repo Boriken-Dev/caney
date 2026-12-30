@@ -38,7 +38,7 @@ for a program without Flutter.
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `DeferredPart`, `DeferredView`, `EscapeLeaves`, `CommandPalette`, `EdgeBar`, `ShellNotices`, `NoticeView` | `lib/src/shell/PIECES.md` |
 | `shell.dart` | `ChoiceStrip`: a line of choices that scrolls sideways | `lib/src/shell/CHOICES.md` |
 | `shell.dart` | `TableFilters`, `TableFilterBar`, `TableSelection`, `tableFilterEmpty`: search, facets and selected rows over a table | `lib/src/shell/FILTERS.md` |
-| `shell.dart` | `ItemBrief`, `PageAction`, `HintButton`: brief rows of an `ItemTable`, a page's one action at the thumb, a name's "i", and what else makes a list page fit a phone | `lib/src/shell/PHONE_LISTS.md` |
+| `shell.dart` | `ItemBrief`, `PageAction`, `HintButton`, `BadgeRow`: brief rows of an `ItemTable`, a page's one action at the thumb, a name's "i", badges that fit, and what else makes a list page fit a phone | `lib/src/shell/PHONE_LISTS.md` |
 | `shell.dart` | `SearchField`, `confirmRemoval`, `confirmAction`, `openAddress`, `openAddressText`, `showAddressText`, `CopyButton`, `CopyableText`, `copyAndSay`, `HeldBack`: a search field; ask before removing or another step; show another's address before opening it; copy and say so, and keep the text selected where refused | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `pickExistingOrNewFile`: a path the app will open or make; the person says first whether the file is there | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `ShortcutTable`, `ShortcutSpec`, `ShortcutSettings`, `BoundShortcuts`, `chord`: the app's keys in one table | `lib/src/shell/SHORTCUTS.md` |

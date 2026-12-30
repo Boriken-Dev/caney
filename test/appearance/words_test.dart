@@ -98,6 +98,8 @@ List<String> _shell(ShellWords words) => [
   words.facetNothing,
   words.closeSearch,
   words.tableSort,
+  words.showMore(3),
+  words.showFewer,
   words.hintAbout('Atlas'),
   words.briefArrow('Atlas', open: false),
   words.briefArrow('Atlas', open: true),

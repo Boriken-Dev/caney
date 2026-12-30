@@ -299,6 +299,10 @@ class ShellWords {
     if (open != null) open ? 'open' : 'closed',
   ].join(', ');
 
+  /// The "+N" at the end of a row of badges, and what folds them again.
+  String showMore(int count) => 'Show $count more';
+  String get showFewer => 'Show fewer';
+
   /// The "i" beside [name] that opens its explanation.
   String hintAbout(String name) => 'About $name';
 
