@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'growing.dart';
@@ -55,7 +56,7 @@ class PacedDocument {
   }
 
   void _read({required bool growing}) {
-    final watch = Stopwatch()..start();
+    final watch = clock.stopwatch()..start();
     document.update(_latest, growing: growing);
     _step = growing ? watch.elapsed : null;
     // Some work of each read is for the whole text, however little of it is new.
@@ -84,7 +85,7 @@ class PacedDocument {
     final read = _step;
     if (read == null) return;
     _step = null;
-    final watch = Stopwatch()..start();
+    final watch = clock.stopwatch()..start();
     SchedulerBinding.instance.addPostFrameCallback(
       (_) => _took(read + watch.elapsed),
     );

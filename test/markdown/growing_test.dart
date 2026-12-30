@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:caney/markdown.dart';
 import 'package:caney/src/markdown/growing.dart';
 import 'package:caney/src/markdown/prepare.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -502,31 +503,33 @@ void main() {
   testWidgets('the wait follows what a step took, up to some seconds', (
     tester,
   ) async {
+    var now = DateTime(2026);
     var cost = const Duration(milliseconds: 100);
     final words = [
       MarkdownWords(
         pattern: RegExp('M'),
         address: (_) {
-          final watch = Stopwatch()..start();
-          while (watch.elapsed < cost) {}
+          now = now.add(cost);
           return 'app:m';
         },
       ),
     ];
     Widget view(String text) => page(MarkdownView(text, words: words));
-    await tester.pumpWidget(view('M one'));
-    await tester.pumpWidget(view('M one two'));
-    await tester.pumpWidget(view('M one two three'));
-    expect(shown(tester), ['M one two'], reason: 'that step was slow');
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(shown(tester), ['M one two'], reason: 'a few times as long');
-    cost = const Duration(milliseconds: 1800);
-    await tester.pump(const Duration(seconds: 6));
-    expect(shown(tester), ['M one two three']);
-    await tester.pumpWidget(view('M one two three four'));
-    expect(shown(tester), ['M one two three']);
-    await tester.pump(const Duration(seconds: 5));
-    expect(shown(tester), ['M one two three four'], reason: 'no longer');
+    await withClock(Clock(() => now), () async {
+      await tester.pumpWidget(view('M one'));
+      await tester.pumpWidget(view('M one two'));
+      await tester.pumpWidget(view('M one two three'));
+      expect(shown(tester), ['M one two'], reason: 'that step was slow');
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(shown(tester), ['M one two'], reason: 'a few times as long');
+      cost = const Duration(milliseconds: 1800);
+      await tester.pump(const Duration(seconds: 6));
+      expect(shown(tester), ['M one two three']);
+      await tester.pumpWidget(view('M one two three four'));
+      expect(shown(tester), ['M one two three']);
+      await tester.pump(const Duration(seconds: 5));
+      expect(shown(tester), ['M one two three four'], reason: 'no longer');
+    });
   });
 
   testWidgets('a half of a character at the end of a piece throws nothing', (
