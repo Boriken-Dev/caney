@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   caney:
     path: ../..
+  caney_player:
+    path: ../../packages/caney_player
   material_ui: ^1.11.1
 
 dev_dependencies:

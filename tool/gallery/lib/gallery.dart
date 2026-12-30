@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'entries/appearance.dart';
+import 'entries/elsewhere.dart';
 import 'entries/input.dart';
 import 'entries/lists.dart';
 import 'entries/markdown.dart';
@@ -48,6 +49,12 @@ const List<GalleryGroup> galleryGroups = [
     label: 'Pictures',
     icon: Icons.image_outlined,
     entries: pictureEntries,
+  ),
+  (
+    id: 'elsewhere',
+    label: 'Elsewhere',
+    icon: Icons.connected_tv_outlined,
+    entries: elsewhereEntries,
   ),
   (id: 'plots', label: 'Plots', icon: Icons.show_chart, entries: plotEntries),
   (
