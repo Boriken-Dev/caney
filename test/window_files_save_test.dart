@@ -562,12 +562,19 @@ void main() {
         run('icacls', [work.path, '/remove:d', '*S-1-1-0']);
         run('icacls', [path, '/remove:d', '*S-1-1-0']);
       });
+      // An administrator's process with the restore privilege on, as Git Bash starts one, is denied nothing.
+      final denied = there('denied.txt', '');
+      run('icacls', [denied, '/deny', '*S-1-1-0:(DE)']);
+      if (await thrown(File(denied).delete()) == null) {
+        return markTestSkipped('this process may remove any file');
+      }
+      addTearDown(() => run('icacls', [denied, '/remove:d', '*S-1-1-0']));
 
       await save(path, bytes('new'));
 
       expect(read(path), 'new');
       // The file beside has that list too, so it may not be removed either: it is left empty and hidden.
-      final left = names().difference({'report.txt'}).single;
+      final left = names().difference({'report.txt', 'denied.txt'}).single;
       expect(left, matches(RegExp(r'^\.caney-[0-9a-f]+\.tmp$')));
       expect(File(at(left)).lengthSync(), 0);
       expect(hidden(at(left)), isTrue);
