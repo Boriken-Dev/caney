@@ -54,7 +54,8 @@ abstract interface class AppPlayer implements PlayerControls {
   /// tracks that [sound] and [subtitles] name, so that none is heard or read before them; [subtitles] null: none.
   Future<PlayerWay?> open(List<PlayerWay> ways, {Duration? start, bool paused = false, bool hasPicture = true,
       TrackChoice? sound, TrackChoice? subtitles,
-      int? linkBitsPerSecond});                    // to begin with, where the app knows it
+      int? linkBitsPerSecond,                      // to begin with, where the app knows it
+      int? beginAtBitsPerSecond});                 // the size to begin with where nothing is known: see "The size to begin with"
   Future<Map<PlayerDetail, String>> details();     // of what plays now, only what the engine knows, in no language: see below
   PlayerLink? linkTo(Uri address);                 // measured link to [address]'s origin across all ways opened; re-exported from caney_core/links.dart
   Future<void> close();                            // lets the stream go, and keeps the player
@@ -187,6 +188,11 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **Which way.** A way whose packaging or codecs this device does not play is `unsupported` without being asked for; one with no codecs is
   tried. A way that fails before it showed anything gives its `start` to the next; one that fails later gives the position it had, where the next is
   no live item. A failure ends that way for this `open`; the app opens again to try it anew.
+- **The size to begin with.** With nothing known of the link, hls.js begins at the smallest size and dash.js by a guess of its own.
+  `beginAtBitsPerSecond` is what an app says for such a start: the largest size of that many bits a second or less, as the list or
+  manifest states them (`BANDWIDTH`, `bandwidth`), else the smallest. Sizes change from there as ever. What is known of the link wins
+  over it: `linkBitsPerSecond`, the estimate a way of the same `open` that played had, and what the player has measured of the way's
+  origin (`linkTo`).
 - **A place with nothing at it.** A way opened in a gap of its pieces, at the very end, or where a live item no longer keeps it shows at a
   place near that it has. A manifest passes over a missing piece then, as it does once it shows; a third in a row, of the picture or of the
   sound, ends the way.

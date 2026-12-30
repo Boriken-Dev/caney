@@ -20,6 +20,7 @@ extension type _Hls._(JSObject _) implements JSObject {
   external JSArray<_Level> get levels;
   external int get currentLevel;
   external int get loadLevel;
+  external set startLevel(int level);
   external set nextLevel(int level);
   external set autoLevelCapping(int level);
   external bool get autoLevelEnabled;
@@ -144,7 +145,12 @@ final class HlsSource extends Source {
     }
 
     on('MANIFEST_PARSED', (_) {
-      if (session.heldSize case final size?) hold(size);
+      if (session.heldSize case final size?) {
+        hold(size);
+      } else if (session.request.beginAtBitsPerSecond case final most?) {
+        // Given a level to start at, hls.js tests the link with no piece of its smallest.
+        hls.startLevel = _levelWithin(hls, most);
+      }
       final start = session.startAt;
       hls.startLoad(start == null ? -1 : start.inMicroseconds / 1e6);
       unawaited(session.begin());
@@ -188,6 +194,15 @@ final class HlsSource extends Source {
     on('ERROR', (data) => _failed(data! as _ErrorData));
     hls.loadSource(way.address.toString());
     hls.attachMedia(video);
+  }
+
+  /// The largest level of [most] bits a second or less, as the list states them, else the smallest.
+  int _levelWithin(_Hls hls, int most) {
+    final rates = [for (final level in hls.levels.toDart) level.bitrate];
+    final within = rates.where((rate) => rate <= most);
+    return rates.indexOf(
+      within.isEmpty ? rates.reduce(math.min) : within.reduce(math.max),
+    );
   }
 
   /// The number of the one piece a live list named when first read; -1: it named more. Null: not read yet.

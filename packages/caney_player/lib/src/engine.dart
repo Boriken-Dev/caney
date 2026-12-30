@@ -20,6 +20,7 @@ final class EngineRequest {
     this.sound,
     this.subtitles,
     this.linkBitsPerSecond,
+    this.beginAtBitsPerSecond,
     this.speed = 1,
     this.volume = 1,
     this.muted = false,
@@ -44,6 +45,9 @@ final class EngineRequest {
   /// Null: none.
   final TrackChoice? subtitles;
   final int? linkBitsPerSecond;
+
+  /// The largest size to begin at, by its bit rate; null where the link is known, and where the app says none.
+  final int? beginAtBitsPerSecond;
   final double speed, volume;
   final bool muted;
 }

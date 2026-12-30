@@ -110,6 +110,13 @@ void main() {
     ]);
   });
 
+  test('a stand-in keeps the size it was asked to begin at', () async {
+    final player = StandInPlayer();
+    addTearDown(player.dispose);
+    await player.open([_way], beginAtBitsPerSecond: 3000000);
+    expect(player.asked, ['open film begin at 3000000']);
+  });
+
   test('a stand-in answers linkTo for the origin given to linkOf', () {
     final player = StandInPlayer();
     addTearDown(player.dispose);

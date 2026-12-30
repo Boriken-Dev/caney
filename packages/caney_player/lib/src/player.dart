@@ -202,6 +202,9 @@ final class EnginePlayer implements AppPlayer {
   bool _wantPaused = false;
   int? _link;
 
+  /// The size to begin with while nothing is known of the link.
+  int? _beginAt;
+
   /// The item's length, once a way of this `open` has said it: the next shows it as it opens.
   Duration? _length;
 
@@ -240,8 +243,16 @@ final class EnginePlayer implements AppPlayer {
     TrackChoice? sound,
     TrackChoice? subtitles,
     int? linkBitsPerSecond,
+    int? beginAtBitsPerSecond,
   }) {
     _checkAlive();
+    if (beginAtBitsPerSecond != null && beginAtBitsPerSecond <= 0) {
+      throw ArgumentError.value(
+        beginAtBitsPerSecond,
+        'beginAtBitsPerSecond',
+        'must be above 0',
+      );
+    }
     final opening = ++_opening;
     _length = null;
     _let(ways.isEmpty ? Duration.zero : start ?? Duration.zero);
@@ -254,6 +265,7 @@ final class EnginePlayer implements AppPlayer {
     _hasPicture = hasPicture;
     _wantPaused = paused;
     _link = linkBitsPerSecond;
+    _beginAt = beginAtBitsPerSecond;
     if (ways.isEmpty) {
       _complete(null);
       _show(
@@ -389,6 +401,8 @@ final class EnginePlayer implements AppPlayer {
     _start = start;
     _carried = carried;
     try {
+      // Anything measured, before the first piece too, goes before the app's size to begin with.
+      final link = _link ?? _measured(way.address);
       engine.open(
         EngineRequest(
           way: way,
@@ -399,7 +413,8 @@ final class EnginePlayer implements AppPlayer {
           hasPicture: _hasPicture,
           sound: _choices.sound,
           subtitles: _choices.subtitles,
-          linkBitsPerSecond: _link,
+          linkBitsPerSecond: link,
+          beginAtBitsPerSecond: link == null ? _beginAt : null,
           speed: _speed,
           volume: _volume,
           muted: _muted,
@@ -453,6 +468,15 @@ final class EnginePlayer implements AppPlayer {
     final origin = originKey(address);
     if (origin == null) return null;
     return _links[origin]?.link ?? linkFromLoads(platformLoads(origin));
+  }
+
+  /// An address that cannot be read has nothing measured: it fails as any other, in its own time.
+  int? _measured(Uri address) {
+    try {
+      return linkTo(address)?.bitsPerSecond.round();
+    } on Object {
+      return null;
+    }
   }
 
   bool _wholePieces(PlayerWay way) {

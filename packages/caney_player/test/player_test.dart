@@ -1646,6 +1646,77 @@ void main() {
       });
     });
 
+    test('a size to begin with goes to each way while nothing is measured', () {
+      run((async) {
+        player.open([way('a'), way('b')], beginAtBitsPerSecond: 3000000);
+        async.flushMicrotasks();
+        expect(engine.request.beginAtBitsPerSecond, 3000000);
+        expect(engine.request.linkBitsPerSecond, isNull);
+        report(async, (r) => r.failed(PlayerProblem.broken));
+        expect(engine.opening, 'b');
+        expect(engine.request.beginAtBitsPerSecond, 3000000);
+      });
+    });
+
+    test('what is known of the link wins over the size to begin with', () {
+      run((async) {
+        DateTime at(int ms) =>
+            DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+        void opens(String name, {int? link}) {
+          player.open(
+            [way(name)],
+            linkBitsPerSecond: link,
+            beginAtBitsPerSecond: 3000000,
+          );
+          async.flushMicrotasks();
+        }
+
+        void asked(int? link, int? beginAt) => expect(
+          (
+            engine.request.linkBitsPerSecond,
+            engine.request.beginAtBitsPerSecond,
+          ),
+          (link, beginAt),
+        );
+
+        opens('a', link: 4000000);
+        asked(4000000, null);
+        opens('a');
+        asked(null, 3000000);
+        shows(async);
+        report(
+          async,
+          (r) => r.piece(
+            from: Uri.parse('http://media.example/s0.ts'),
+            asked: at(900),
+            firstByte: at(1000),
+            lastByte: at(2000),
+            bytes: 1000000,
+          ),
+        );
+        // Measured by this player: the next way of that server begins by it.
+        opens('b');
+        asked(8000000, null);
+        opens('c', link: 4000000);
+        asked(4000000, null);
+        player.open([
+          way('d', address: 'http://other.example/d.m3u8'),
+        ], beginAtBitsPerSecond: 3000000);
+        async.flushMicrotasks();
+        asked(null, 3000000);
+      });
+    });
+
+    test('a size to begin with is above zero', () {
+      run((async) {
+        expect(
+          () => player.open([way('a')], beginAtBitsPerSecond: 0),
+          throwsArgumentError,
+        );
+        expect(engine.opened, isEmpty);
+      });
+    });
+
     test('hear reaches the engine in the call itself, and hold by id', () {
       run((async) {
         open(async, [way('a')]);

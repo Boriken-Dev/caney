@@ -120,6 +120,7 @@ final class StandInPlayer implements AppPlayer {
     TrackChoice? sound,
     TrackChoice? subtitles,
     int? linkBitsPerSecond,
+    int? beginAtBitsPerSecond,
   }) {
     asked.add(
       [
@@ -131,6 +132,7 @@ final class StandInPlayer implements AppPlayer {
         if (sound != null) 'sound $sound',
         if (subtitles != null) 'subtitles $subtitles',
         if (linkBitsPerSecond != null) 'link $linkBitsPerSecond',
+        if (beginAtBitsPerSecond != null) 'begin at $beginAtBitsPerSecond',
       ].join(' '),
     );
     return Future.value(opens ?? ways.firstOrNull);

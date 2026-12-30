@@ -126,7 +126,10 @@ final class DashSource extends Source {
     final created = factory.callAsFunction()! as JSObject;
     final player = _player = created.callMethod<_Player>('create'.toJS);
     _version = (library['Version'] as JSString?)?.toDart;
-    final link = session.request.linkBitsPerSecond;
+    // dash.js begins at the largest size of this rate or less, else at the smallest.
+    final begin =
+        session.request.linkBitsPerSecond ??
+        session.request.beginAtBitsPerSecond;
     final edge = way.liveEdge;
     player.updateSettings(
       {
@@ -136,9 +139,10 @@ final class DashSource extends Source {
               // DASH gives one init segment each.
               'cacheInitSegments': true,
               'text': {'defaultEnabled': session.subtitles != null},
-              if (link != null)
+              if (begin != null)
                 'abr': {
-                  'initialBitrate': {'video': link ~/ 1000},
+                  // In kilobits, and zero is none said.
+                  'initialBitrate': {'video': math.max(1, begin ~/ 1000)},
                 },
               if (edge != null) ..._near(edge),
             },

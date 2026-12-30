@@ -73,6 +73,11 @@ abstract interface class AppPlayer implements PlayerControls {
   /// throws for no way that fails: [PlayerState.failures] says why. [start] null: a live item's newest, any other's beginning.
   /// It begins with the tracks that [sound] and [subtitles] name, so that none is heard or read before them; [subtitles] null:
   /// none. [linkBitsPerSecond] is the link to begin with, where the app knows it.
+  ///
+  /// [beginAtBitsPerSecond] is the size to begin with where nothing is known of the link, for a first start: the largest
+  /// one whose bit rate, as the list or manifest states it, is not above this, else the smallest. Sizes change from
+  /// there as ever. [linkBitsPerSecond], and what this player has measured of the way's origin ([linkTo]), win over it.
+  /// A way with no sizes takes no notice.
   Future<PlayerWay?> open(
     List<PlayerWay> ways, {
     Duration? start,
@@ -81,6 +86,7 @@ abstract interface class AppPlayer implements PlayerControls {
     TrackChoice? sound,
     TrackChoice? subtitles,
     int? linkBitsPerSecond,
+    int? beginAtBitsPerSecond,
   });
 
   /// Of what plays now, only what the engine knows, in no language.

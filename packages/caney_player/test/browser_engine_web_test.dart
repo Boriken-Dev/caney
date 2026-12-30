@@ -2913,6 +2913,53 @@ void main() {
     );
   });
 
+  group('a size to begin with', () {
+    /// The address of the first piece of the picture asked for, of those [picture] picks. Each on a player of its own:
+    /// what one has measured of the link wins over the size.
+    Future<String> firstPiece(PlayerWay asked, RegExp picture, int most) async {
+      final fresh = EnginePlayer(
+        BrowserEngine(scriptAddress: engine.scriptAddress),
+      );
+      try {
+        await requests();
+        expect(
+          await fresh.open([asked], beginAtBitsPerSecond: most),
+          asked,
+          reason: '${fresh.state.value.failures}',
+        );
+        final seen = <String>[];
+        for (
+          var tries = 0;
+          tries < 40 && !seen.any(picture.hasMatch);
+          tries++
+        ) {
+          await pass(100);
+          seen.addAll([for (final each in await requests()) '${each['path']}']);
+        }
+        return seen.firstWhere(picture.hasMatch);
+      } finally {
+        await fresh.dispose();
+      }
+    }
+
+    test('a list begins at the largest size within it', () async {
+      // The list has one size of 250 000 bits a second and one of 800 000.
+      final pieces = RegExp(r'/(low|high)/s\d+\.ts$');
+      expect(await firstPiece(list, pieces, 1000000), contains('/high/'));
+      expect(await firstPiece(list, pieces, 300000), contains('/low/'));
+      // None is within it: the smallest.
+      expect(await firstPiece(list, pieces, 1000), contains('/low/'));
+    }, skip: skip);
+
+    test('a manifest begins at the largest size within it', () async {
+      // Sizes of 100 000 and 500 000 bits a second.
+      final long = way('/long/manifest.mpd', packaging: Packaging.dash);
+      final pieces = RegExp(r'chunk-stream[01]-\d+\.m4s$');
+      expect(await firstPiece(long, pieces, 200000), contains('stream0'));
+      expect(await firstPiece(long, pieces, 600000), contains('stream1'));
+    }, skip: skip);
+  });
+
   group('linkTo', () {
     test('the page and what it loaded are read as the browser timed them', () {
       final here = platformLoads(web.window.location.origin);
