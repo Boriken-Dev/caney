@@ -435,6 +435,23 @@ final class _Shell extends ShellWords {
   @override
   String get treePartly => _word('treePartly');
   @override
+  String get findHint => _word('findHint');
+  @override
+  String get findNext => _word('findNext');
+  @override
+  String get findPrevious => _word('findPrevious');
+  @override
+  String get findClose => _word('findClose');
+  @override
+  String get findCase => _word('findCase');
+  @override
+  String findMatches(int at, int count, {bool more = false}) => count == 0
+      ? _word('findNone')
+      : _word(more ? 'findMatchesMore' : 'findMatches', {
+          'at': at == 0 ? '–' : '$at',
+          'total': count,
+        });
+  @override
   String get diffLabel => _word('diffLabel');
   @override
   String diffAdded(int line, String text) =>

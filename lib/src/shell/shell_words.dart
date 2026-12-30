@@ -367,6 +367,17 @@ class ShellWords {
   String diffCopied(String from, String to) => '$from copied to $to';
   String diffNames(String from, String to) => '$from \u2192 $to';
 
+  // A `FindBar`: its field, its buttons, and what was found: the match [at] of [count], or of [more] than that. An [at]
+  // of 0 is none gone to yet.
+  String get findHint => 'Find';
+  String get findNext => 'Next match';
+  String get findPrevious => 'Previous match';
+  String get findClose => 'Close the search';
+  String get findCase => 'Match case';
+  String findMatches(int at, int count, {bool more = false}) => count == 0
+      ? 'Not found'
+      : '${at == 0 ? '–' : at} of $count${more ? '+' : ''}';
+
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';
 

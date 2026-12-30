@@ -13,7 +13,7 @@ for a program without Flutter.
 
 ## The parts
 
-`package:caney/caney.dart` has everything but `terminal.dart`, `markdown.dart`, `code.dart`, `diff.dart` and `testing.dart`; each library alone keeps the rest out of an app.
+`package:caney/caney.dart` has everything but `terminal.dart`, `markdown.dart`, `code.dart`, `diff.dart`, `viewers.dart` and `testing.dart`; each library alone keeps the rest out of an app.
 
 | Import `package:caney/` | What it gives | Read |
 | --- | --- | --- |
@@ -64,6 +64,7 @@ for a program without Flutter.
 | `markdown.dart`, not in `caney.dart` | `MarkdownView`, `SliverMarkdown`, `MarkdownStyle`, `MarkdownWords`, `plainMarkdown`: a Markdown text from anywhere, one that grows too | `lib/src/markdown/AGENTS.md` |
 | `code.dart`, not in `caney.dart` | `codeColours`, `lexLine`, `codeLanguages`: code in colours | `lib/src/markdown/AGENTS.md`, "`code.dart`" |
 | `diff.dart`, not in `caney.dart` | `DiffView`, with `compareTexts` and `readDiff`: two texts compared or a unified diff, drawn with signs, numbers, changed words, code colours and folded runs, scrolling itself or inline | `lib/src/diff/AGENTS.md` |
+| `viewers.dart`, not in `caney.dart` | `FindBar`, `FindSource`, `ListFind`, `FindController`, `FindMarked`: words found in a viewer or in an app's own list | `lib/src/viewers/AGENTS.md` |
 | `instance_link.dart` | `InstanceLink`, `pageChannel`, `streamChannel`, `CallStream`, `StatePublisher`, `StateStream`, hand-overs | `lib/src/link/AGENTS.md` |
 | `package:caney_access/`, a package of its own | `AccessSignIn`: the sign-in flow's backend over a host built on coqui-access, with the app's requests | `packages/caney_access/AGENTS.md` |
 | `package:caney_player/`, a package of its own | `AppPlayer`: one video and sound player over the ways to get an item, its picture in any window; on the web only so far; `ElsewherePlayer`: the same controls for a device that plays an item itself; `PlayMove`: there and back; `elsewhere_widgets.dart`: the button, device list and bar for it | `packages/caney_player/AGENTS.md` |

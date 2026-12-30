@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   set the room around it. Apps that implement `ShellWords` need `briefArrow`.
 - `BriefCard`: the same brief head on a card of an app's own list, unfolding a child, and the app's whole card where there is room.
 - `ItemBrief.nameLines`, and `ItemBrief.tone` (`ItemTone`): what is wrong in the warning's colour, the danger's or the muted one.
+- `package:caney/viewers.dart`, not in `caney.dart`: `FindBar` ("2 of 7", next and previous, match case, Escape gives the
+  focus back) over a `FindSource`, `ListFind` for an app's own rows, searched by pieces, and `FindMarked`, which paints the
+  matches over whatever text is under it. An app that `implements` `ShellWords` has to add its `find` members.
 - `TableFilters` and `TableFilterBar` in `shell.dart`: address-ready search and facet choices, with local or host counts,
   removable filters. Folded, on a phone, the bar is one row: the count, then icons for the search, the filters, the sort
   (`columns`, `sort`, `onSort`) and the page's own `tools`, over chips of what holds. `TableSelection` gives bulk actions only the checked rows still shown.
