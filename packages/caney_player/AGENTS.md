@@ -172,6 +172,8 @@ enum PlayerProblem {
   unreachable,                                     // no answer: no such name, no connection, a certificate that is not good, nothing within the patience
   broken,                                          // what came is not what it was said to be, or does not decode
   stalled,                                         // it played, and the engine gave up waiting for more
+  scriptNotLoaded,                                 // a browser's: hls.js or dash.js did not come from the app's own files (or a policy
+                                                   // of the page kept it out). The item was not asked for; the next open asks again
 }
 ```
 

@@ -21,6 +21,12 @@ enum PlayerScript {
 String assetAddress(PlayerScript script) =>
     ui_web.assetManager.getAssetUrl(script.asset);
 
+/// A script did not come, or is not the library it was to be.
+final class ScriptNotLoaded implements Exception {
+  const ScriptNotLoaded(this.script);
+  final PlayerScript script;
+}
+
 final _loading = <PlayerScript, Future<JSObject>>{};
 
 /// The library of [script], fetched once, when first needed; asked for again after it did not come.
@@ -35,7 +41,7 @@ Future<JSObject> loadScript(
   void fail() {
     _loading.remove(script);
     element.remove();
-    done.completeError(StateError('${script.global} did not load'));
+    done.completeError(ScriptNotLoaded(script));
   }
 
   element

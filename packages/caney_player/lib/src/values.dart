@@ -442,6 +442,9 @@ enum PlayerProblem {
 
   /// It played, and the engine gave up waiting for more.
   stalled,
+
+  /// A script the player needs, of the app's own files, did not load; the item was not asked for. A browser's alone.
+  scriptNotLoaded,
 }
 
 /// One way that failed.

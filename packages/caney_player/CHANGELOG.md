@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `PlayerState.muted` for the person's mute choice. Check `PlayerFailure.way` for null before reading a way's fields.
 - `hear()` is on `PlayerControls`, as `silenced` is in the state they share; `ElsewherePlayer.hear` does nothing.
   Implementations of `PlayerControls` add it.
+- A script of the player's that did not load is `PlayerProblem.scriptNotLoaded`, not `unreachable`. A `switch` over the
+  problems names it.
 - `TrackKind.picture` is new, so a `switch` over the kinds names it; so is `PlayerState.choosing`, the kinds whose choice is
   still waiting.
 

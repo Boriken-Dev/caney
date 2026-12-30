@@ -448,10 +448,10 @@ final class BrowserSession {
   Future<void> _attach(Source source) async {
     try {
       await source.attach();
-    } on StateError {
+    } on ScriptNotLoaded {
       if (!ended) {
         fail(
-          PlayerProblem.unreachable,
+          PlayerProblem.scriptNotLoaded,
           detail: 'the player script did not load',
         );
       }

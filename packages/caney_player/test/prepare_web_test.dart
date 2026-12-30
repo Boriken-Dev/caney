@@ -57,6 +57,23 @@ void main() {
     expect(globalContext['dashjs'], isNull);
   }, skip: skip);
 
+  test('a script that did not load is a problem of its own', () async {
+    for (final asked in [
+      way('/hls/master.m3u8', Packaging.hls),
+      way('/dash/manifest.mpd', Packaging.dash),
+    ]) {
+      final made = EnginePlayer(
+        BrowserEngine(scriptAddress: (_) => '$media/nothing.js'),
+      );
+      addTearDown(made.dispose);
+      expect(await made.open([asked]), isNull);
+      expect(
+        made.state.value.failures.single.problem,
+        PlayerProblem.scriptNotLoaded,
+      );
+    }
+  }, skip: skip);
+
   test(
     'a library that did not come ahead is no error, and is asked for again',
     () async {
