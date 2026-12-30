@@ -2,7 +2,8 @@
 // at once, Back held down, a reload in the middle, a typed address, an address written another way, ten quick changes, a dialog with
 // an address, what is held, a remote's Back keys, a circle of pages, another page's entry under, a restored and a duplicated tab,
 // channels passed, an entry replaced in place or cleared by a script, a script's own entry, more pushes than a history keeps, the
-// app's back and the browser's at once, a page that refuses to be left, a `BackHandler`, and dialogs without an address. The page is `app/` (build it first), served
+// app's back and the browser's at once, a page that refuses to be left, a `BackHandler` (in the app's own navigator too, and on
+// content that comes late), a detail and a dialog whose address took the place of the one before, and dialogs without an address. The page is `app/` (build it first), served
 // under `/some/prefix/`; the server sets `window.caneyScreens` in `flutter_bootstrap.js` to say which app the page is. Each case has
 // a tab of its own, so that its history is its own.
 //
@@ -11,13 +12,14 @@
 //
 // `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`). Back, forward, reload and the address typed are the
 // driver's, as the browser's buttons and address bar are; clicks are the browser's own pointer input; a remote's keys are events
-// the script makes, as no keyboard here has them. `CANEY_ONLY=text` runs the cases whose name has it.
+// the script makes, as no keyboard here has them. `CANEY_ONLY=text` runs the cases whose name has it. With
+// `CANEY_NO_NAVIGATION` set the page is one of a browser without the Navigation API.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_DRIVER: driver = "cdp", CANEY_ONLY: only } = process.env;
+const { CANEY_BROWSER: browser, CANEY_PAGE: pageDir, CANEY_DRIVER: driver = "cdp", CANEY_ONLY: only, CANEY_NO_NAVIGATION: noNavigation } = process.env;
 const { launch } = await import(driver === "bidi" ? "./bidi.mjs" : "./cdp.mjs");
 if (!browser || !pageDir) throw new Error("set CANEY_BROWSER and CANEY_PAGE");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,8 +56,10 @@ const server = http.createServer((request, response) => {
     const text = body.toString("utf8");
     if (!/caneyStart\(\);/.test(text)) throw new Error("the bootstrap changed: the run cannot replace its caneyStart() call");
     const start = variant.oneView ? 'caneyStart({ viewsReason: () => "app" });' : "caneyStart();";
-    const said = JSON.stringify(JSON.stringify({ mode: variant.mode, path: variant.path, leaves: variant.leaves }));
-    body = Buffer.from(text.replace("caneyStart();", `window.caneyScreens = ${said};\n${start}`));
+    const { oneView, ...app } = variant;
+    const said = JSON.stringify(JSON.stringify(app));
+    const without = noNavigation ? 'Object.defineProperty(window, "navigation", { value: undefined });\n' : "";
+    body = Buffer.from(text.replace("caneyStart();", `${without}window.caneyScreens = ${said};\n${start}`));
   }
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
   response.end(body);
@@ -202,7 +206,7 @@ try {
   chrome = await launch({ path: browser, profile: path.join(work, "profile") });
   await open("", {});
   const agent = await page.run("navigator.userAgent");
-  console.log(`browser: ${(agent.match(/Edg\/[\d.]+/) ?? agent.match(/Firefox\/[\d.]+/) ?? agent.match(/Chrome\/[\d.]+/))?.[0] ?? agent} (${chrome.name}), driver ${driver}\n`);
+  console.log(`browser: ${(agent.match(/Edg\/[\d.]+/) ?? agent.match(/Firefox\/[\d.]+/) ?? agent.match(/Chrome\/[\d.]+/))?.[0] ?? agent} (${chrome.name}), driver ${driver}, ${(await page.run("Boolean(window.navigation)")) ? "with" : "without"} the Navigation API\n`);
 
   // The stack, in a page of views (caney's provider) and in a page of one view (Flutter's own, and the engine's history).
   for (const oneView of [false, true]) {
@@ -622,6 +626,83 @@ try {
     await backRefused();
     await settles("/channel/1", "/channel/1", 1000);
     expect((await over()) === "held", `over the screen: ${await over()}`);
+  });
+
+  await check("the browser's back calls the BackHandler of a step in the app's own navigator, and the address stays", async () => {
+    await open("", { mode: "screen", nested: true });
+    await does("go /films");
+    await settles("/films", "/films");
+    await does("step");
+    await waitFor("the step", async () => (await probe()).step);
+    await sleep(500);
+    const full = await length();
+    await backRefused();
+    await waitFor("the step to end", async () => !(await probe()).step);
+    await settles("/films", "/films", 1000);
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    await walk(-1, "/", "/");
+  });
+
+  const loaded = (at) => waitFor(`the content of ${at}`, async () => (await probe()).loaded === at);
+  const twoItems = async () => {
+    for (const at of ["/item/1", "/item/2"]) {
+      await does(`go ${at}`);
+      await settles(at, at);
+      await loaded(at);
+      await sleep(500);
+    }
+  };
+
+  await check("a step that says it has an entry, on content that comes late: the browser's back goes to the one before", async () => {
+    await open("", { mode: "screen", late: "said" });
+    await twoItems();
+    await walk(-1, "/item/1", "/item/1");
+    await loaded("/item/1");
+    await sleep(300);
+    await walk(-1, "/", "/");
+  });
+
+  await check("content that loads after a reload while nothing is shown: the browser's back goes to the one before", async () => {
+    await open("", { mode: "screen", late: "unshown" });
+    await twoItems();
+    await reload();
+    await settles("/item/2", "/item/2");
+    await loaded("/item/2");
+    await sleep(500);
+    await walk(-1, "/item/1", "/item/1");
+    await loaded("/item/1");
+    await sleep(300);
+    await walk(-1, "/", "/");
+  });
+
+  await check("the browser's back closes a detail whose address is a query, and the address goes back", async () => {
+    await open("", screen);
+    await does("go /mail");
+    await settles("/mail", "/mail");
+    const full = await length();
+    await does("go /mail?item=3");
+    await settles("/mail?item=3", "/mail?item=3");
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    await backRefused();
+    await settles("/mail", "/mail", 1000);
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    await walk(-1, "/", "/");
+  });
+
+  await check("the browser's back closes a dialog the app told the address of, and the address goes back", async () => {
+    await open("", screen);
+    await does("go /list");
+    await settles("/list", "/list");
+    const full = await length();
+    await does("askAt shell /list?dialog=new");
+    await waitFor("the dialog", async () => (await over()) === "shell");
+    await settles("/list?dialog=new", "/list?dialog=new");
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    await backRefused();
+    await waitFor("the dialog to close", async () => (await over()) === "");
+    await settles("/list", "/list", 1000);
+    expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    await walk(-1, "/", "/");
   });
 
   await check("an entry under that is another's, or says nothing of the app's, is not gone back to", async () => {

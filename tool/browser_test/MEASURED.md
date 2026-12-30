@@ -33,7 +33,10 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - An address is written before the frame that gives the app's `Navigator` the new page: a pop made in between, by a script, pops the page that was on top before.
 - The remote's keys are events the script makes, which the page cancels (`defaultPrevented`). Not measured: a television's browser, whether it sends those keys and whether cancelling them stops its own Back; a
   person's clicks on the browser's buttons (the driver's `Page.navigateToHistoryEntry` and `browsingContext.traverseHistory` stand for them); Safari; a phone's browser and its back gesture.
-- `address.mjs` with these changes: 13 of 13 in all three.
+- `address.mjs`, before the five cases below and what they are of: 13 of 13 in all three.
+- Five cases added since: a `BackHandler` in a navigator of the app's own; a step whose content comes late, saying it has an entry, and one loaded after a reload with `shown` null; a detail and a dialog whose address
+  took the place of the one before. All 58 cases run once in Chrome 159.0.8154.113: 57 pass, and the duplicated tab is not measured there. Not run with them: Edge, Firefox, a browser without the Navigation API
+  (`CANEY_NO_NAVIGATION=1` makes the page one).
 
 ## Shortcuts in a release build
 

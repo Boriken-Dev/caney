@@ -11,8 +11,10 @@ import 'package:caney/caney.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// `{"mode": "stack" or "screen", "path": bool, "leaves": bool}`, or null when the page is not this one. With `leaves` a
-/// channel of the screen's app has a `BackHandler` that goes home.
+/// `{"mode": "stack" or "screen", "path": bool, "leaves": bool, "nested": bool, "late": "said" or "unshown"}`, or null
+/// when the page is not this one. With `leaves` a channel of the screen's app has a `BackHandler` that goes home. With
+/// `nested` the app is in a `Navigator` of its own, with a step the address says nothing of. With `late` an item's content,
+/// its `BackHandler` with it, comes after the address: `said` says it has an entry, `unshown` shows null until then.
 final Map<String, Object?>? screensMode =
     switch (globalContext['caneyScreens']) {
       final JSString mode => jsonDecode(mode.toDart) as Map<String, Object?>,
@@ -197,10 +199,19 @@ Widget _screenApp() {
     'dialog': _dialog,
     'way': _rect(_close),
     'over': _open,
+    'step': _step.value,
+    'loaded': '${_loaded.value}',
   };
   _does = (command, address) {
     if (command == 'go') _screen.value = Uri.parse(address);
     if (command == 'ask') unawaited(_ask(address));
+    if (command == 'step') _step.value = true;
+    // A dialog and, before any frame, the address that stands for it.
+    if (command == 'askAt') {
+      final [kind, at] = address.split(' ');
+      unawaited(_ask(kind));
+      _screen.value = Uri.parse(at);
+    }
   };
   _probes();
   return const _ScreenApp();
@@ -212,6 +223,67 @@ BuildContext? _home;
 
 /// The dialogs without an address that are open, the oldest first.
 final _open = <String>[];
+
+/// Whether the step of the app's own navigator is taken.
+final _step = ValueNotifier(false);
+
+/// The address whose content has come.
+final _loaded = ValueNotifier<Uri?>(null);
+
+/// Whether what is shown waits for its content.
+bool get _late =>
+    screensMode!['late'] != null && _screen.value.path.startsWith('/item/');
+
+void _load() {
+  final at = _screen.value;
+  if (_late) Timer(const Duration(milliseconds: 300), () => _loaded.value = at);
+}
+
+void _goHome() => _screen.value = Uri(path: '/');
+
+/// What the screen's app draws at [screen].
+Widget _content(Uri screen) {
+  if (screen.path == '/mail') {
+    return Center(
+      child: SizedBox(
+        width: 400,
+        height: 400,
+        child: ListDetail(
+          list: const Text('the list'),
+          detail: screen.hasQuery ? const Text('the mail') : null,
+          onClose: () => _screen.value = Uri(path: '/mail'),
+        ),
+      ),
+    );
+  }
+  if (screensMode!['late'] != null && screen.path.startsWith('/item/')) {
+    return ValueListenableBuilder(
+      valueListenable: _loaded,
+      builder: (context, loaded, _) => loaded != screen
+          ? const Text('loading')
+          : BackHandler(
+              key: ValueKey(screen),
+              hasEntry: screensMode!['late'] == 'said' ? true : null,
+              onBack: _goHome,
+              child: Text('shows $screen'),
+            ),
+    );
+  }
+  return Text('shows $screen');
+}
+
+/// A navigator of the app's own, with a step the address says nothing of.
+Widget _nested() => Navigator(
+  onGenerateRoute: (_) => MaterialPageRoute<void>(
+    builder: (_) => ValueListenableBuilder(
+      valueListenable: _step,
+      builder: (context, step, _) => BackHandler(
+        onBack: step ? () => _step.value = false : null,
+        child: Scaffold(body: Text('step $step')),
+      ),
+    ),
+  ),
+);
 
 /// A dialog of [kind]: `plain` (Flutter's), `shell` (a `ShellDialog`) or `held` (one that lets nothing dismiss it).
 Future<void> _ask(String kind) async {
@@ -240,8 +312,13 @@ class _ScreenApp extends StatefulWidget {
 
 class _ScreenAppState extends State<_ScreenApp> {
   late final _address = ScreenAddress(
-    changes: _screen,
-    shown: () => _screen.value,
+    changes: Listenable.merge([_screen, _loaded]),
+    shown: () =>
+        screensMode!['late'] == 'unshown' &&
+            _late &&
+            _loaded.value != _screen.value
+        ? null
+        : _screen.value,
     show: (address) {
       final read = _read(address);
       if (read != null) _screen.value = Uri.parse(read);
@@ -250,6 +327,7 @@ class _ScreenAppState extends State<_ScreenApp> {
     passing: const Duration(seconds: 3),
     home: (context) {
       _home = context;
+      if (screensMode!['nested'] == true) return _nested();
       return Scaffold(
         body: ValueListenableBuilder(
           valueListenable: _screen,
@@ -258,9 +336,9 @@ class _ScreenAppState extends State<_ScreenApp> {
             onBack:
                 screensMode!['leaves'] == true &&
                     screen.path.startsWith('/channel/')
-                ? () => _screen.value = Uri(path: '/')
+                ? _goHome
                 : null,
-            child: Text('shows $screen'),
+            child: _content(screen),
           ),
         ),
       );
@@ -275,6 +353,7 @@ class _ScreenAppState extends State<_ScreenApp> {
   void initState() {
     super.initState();
     _screen.addListener(_changed);
+    _screen.addListener(_load);
   }
 
   /// The settings are a dialog with an address: it is open while the screen says so.
@@ -312,6 +391,7 @@ class _ScreenAppState extends State<_ScreenApp> {
   @override
   void dispose() {
     _screen.removeListener(_changed);
+    _screen.removeListener(_load);
     _address.dispose();
     super.dispose();
   }
