@@ -275,6 +275,35 @@ final class _Shell extends ShellWords {
   @override
   String get clearSearch => _word('clearSearch');
   @override
+  String get filters => _word('filters');
+  @override
+  String filtersCount(int count) => _count('filtersCount', count);
+  @override
+  String get clearFilters => _word('clearFilters');
+  @override
+  String filterValue(String facet, String value) =>
+      _word('filterValue', {'facet': facet, 'value': value});
+  @override
+  String removeFilterValue(String label) =>
+      _word('removeFilterValue', {'label': label});
+  @override
+  String facetValueCount(String value, int count) =>
+      _count('facetValueCount', count, {'value': value});
+  @override
+  String filteredRows(int shown, int total) =>
+      _count('filteredRows', total, {'shown': shown});
+  @override
+  String tableSelectedCount(int count) => _count('tableSelectedCount', count);
+  @override
+  String tableHiddenSelection(int count) =>
+      _count('tableHiddenSelection', count);
+  @override
+  String get clearTableSelection => _word('clearTableSelection');
+  @override
+  String get tableNoRows => _word('tableNoRows');
+  @override
+  String get tableNoMatches => _word('tableNoMatches');
+  @override
   String get addressNotOpened => _word('addressNotOpened');
   @override
   String get addressNotWeb => _word('addressNotWeb');

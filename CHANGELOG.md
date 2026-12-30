@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `TableFilters` and `TableFilterBar` in `shell.dart`: address-ready search and facet choices, with local or host counts,
+  removable filters and a compact picker. `TableSelection` gives bulk actions only the checked rows still shown.
+  `tableFilterEmpty` distinguishes an empty table from a search with no matches. Apps that implement `ShellWords`
+  need the new filter and selection words.
 - `BarPlot` and `BarSeries` in `plots.dart`: bars for labelled values, one series or several beside each other or stacked, from 0
   up and down, a missing value apart from a zero, the value told at the pointer, a touch and the arrows, and one sentence for a
   screen reader. An app that `implements` `PlotWords` has to add its `bars` members.

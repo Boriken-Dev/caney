@@ -207,6 +207,22 @@ class ShellWords {
   /// A field that searches, while empty, and its button that empties it.
   String get search => 'Search';
   String get clearSearch => 'Clear the search';
+
+  String get filters => 'Filters';
+  String filtersCount(int count) => 'Filters ($count)';
+  String get clearFilters => 'Clear filters';
+  String filterValue(String facet, String value) => '$facet: $value';
+  String removeFilterValue(String label) => 'Remove filter: $label';
+  String facetValueCount(String value, int count) => '$value ($count)';
+  String filteredRows(int shown, int total) =>
+      '$shown of $total ${total == 1 ? 'row' : 'rows'}';
+  String tableSelectedCount(int count) => '$count selected';
+  String tableHiddenSelection(int count) => count == 1
+      ? '1 selected row hidden, left out'
+      : '$count selected rows hidden, left out';
+  String get clearTableSelection => 'Clear selection';
+  String get tableNoRows => 'No rows';
+  String get tableNoMatches => 'No rows match the filters';
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 

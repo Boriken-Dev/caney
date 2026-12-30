@@ -51,5 +51,7 @@ export 'src/shell/shortcuts.dart';
 export 'src/shell/side_pane.dart' show SidePane, SideRow;
 export 'src/shell/split.dart';
 export 'src/shell/tab_strip.dart';
+export 'src/shell/table_filter_bar.dart';
+export 'src/shell/table_filters.dart';
 export 'src/shell/tool_button.dart'
     show MenuArea, ShellMenuItem, ShellMenuItems, ToolButton, ToolMenu;

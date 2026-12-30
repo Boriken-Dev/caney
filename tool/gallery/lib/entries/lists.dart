@@ -15,6 +15,14 @@ const listEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'table_filters',
+    'Filters over a table',
+    widgets: {'TableFilterBar'},
+    builder: tableFilters,
+    size: Size(800, 340),
+    padded: false,
+  ),
+  GalleryEntry(
     'tree',
     'Tree',
     widgets: {'ItemTree', 'SidePane'},
@@ -134,6 +142,76 @@ const hosts = <Host>[
   (name: 'Cygnus', system: 'macOS', memory: 16, note: ''),
   (name: 'Draco', system: 'Linux', memory: 128, note: 'Storage'),
 ];
+//<
+
+//> table_filters
+Widget tableFilters(BuildContext context) => Held(
+  () => (filters: const TableFilters.empty(), selected: <String>{}),
+  builder: (context, state, set) {
+    void change(TableFilters filters) =>
+        set((filters: filters, selected: state.selected));
+    void check(Set<String> selected) =>
+        set((filters: state.filters, selected: selected));
+    final result = state.filters.apply(
+      hosts,
+      searchText: (host) => '${host.name} ${host.note}',
+      facets: const [TableFacet('system', label: 'System', multiple: true)],
+      valuesOf: (host, _) => [host.system],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TableFilterBar<Host>(
+          filters: state.filters,
+          onChanged: change,
+          facets: result.facets,
+          shown: result.rows.length,
+          total: result.total,
+          selection: TableSelection(
+            rows: result.rows,
+            rowId: (host) => host.name,
+            selected: state.selected,
+            onClear: () => check({}),
+            actions: [
+              TableAction(
+                'Inspect',
+                onPressed: (rows) {
+                  ShellNotices.maybeOf(context)
+                      ?.show(rows.map((row) => row.name).join(', '));
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ItemTable<Host>(
+            rows: result.rows,
+            rowId: (host) => host.name,
+            selected: state.selected,
+            onSelected: check,
+            empty: tableFilterEmpty(
+              filters: state.filters,
+              total: result.total,
+              onChanged: change,
+            ),
+            columns: [
+              ItemColumn(
+                id: 'host',
+                label: 'Host',
+                cell: (_, host) => Text(host.name),
+              ),
+              ItemColumn(
+                id: 'system',
+                label: 'System',
+                cell: (_, host) => Text(host.system),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  },
+);
 //<
 
 //> tree
