@@ -75,11 +75,14 @@ class _ProseState extends State<Prose> {
     final taken =
         link.own ||
         !barred(address) &&
-            (offered(address) || (scope.followsAlso?.call(address) ?? false));
+            (scope.opensLinks && offered(address) ||
+                (scope.followsAlso?.call(address) ?? false));
     if (path != null) {
       file!(context, path, link.label);
     } else if (!show && follow != null && taken) {
       follow(context, address, link.label);
+    } else if (!scope.opensLinks) {
+      unawaited(showAddressText(context, address));
     } else {
       // Shows it first, and opens it only at a press there.
       unawaited(openAddressText(context, address, mail: true));

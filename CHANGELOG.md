@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `opensLinks: false` of `MarkdownView` and `SliverMarkdown`: an address of the text is shown and copied, and never opened, by any press;
+  `onLink` is called only for the app's own words and what `followsAlso` takes. `showAddressText` (`package:caney/shell.dart`) is its dialog.
 - `dayTimeOf(context, at)` (`package:caney/measures.dart`): a day and a time on the person's own clock and in their order of a date;
   `AgeText` says the exact time so. `AppWords.dayTime` takes `writeDate` and `writeTime`.
 - `FirstFocus` (`package:caney/shell.dart`): where arrows steer, a control has the focus as it appears, and as what had the

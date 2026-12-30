@@ -104,6 +104,8 @@ const _english = <String, String>{
   'shell.addressHostEnds': 'Its host ends in {end}',
   'shell.addressHost': 'host: {host}',
   'shell.addressNotRead': 'It is not written as an address that can be opened.',
+  'shell.addressShownOnly':
+      'Addresses in this text are only shown, never opened.',
   'shell.copyRefused': 'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.',
   'shell.secretShow': 'Show {name}',
   'shell.secretHide': 'Hide {name}',
@@ -394,6 +396,8 @@ const _spanish = <String, String>{
   'shell.addressHost': 'sitio: {host}',
   'shell.addressNotRead':
       'No está escrita como una dirección que se pueda abrir.',
+  'shell.addressShownOnly':
+      'Las direcciones de este texto solo se muestran, nunca se abren.',
   'shell.copyRefused': 'No se pudo copiar. Selecciónalo (mantén pulsado en una pantalla táctil) y cópialo tú.',
   'shell.secretShow': 'Mostrar {name}',
   'shell.secretHide': 'Ocultar {name}',

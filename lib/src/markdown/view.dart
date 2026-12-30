@@ -19,6 +19,7 @@ abstract class _Reader extends StatefulWidget {
     this.onLink,
     this.followsAlso,
     this.onFile,
+    this.opensLinks = true,
     this.picture,
     this.code,
     this.words = const [],
@@ -44,6 +45,11 @@ abstract class _Reader extends StatefulWidget {
   /// path with a drive letter, or a relative path with a backslash. Never a path to another computer. Null: such a link is
   /// as any other the app does not take.
   final MarkdownFilePress? onFile;
+
+  /// False: an address of the text is shown and copied, and never opened, by any press: opened, it could carry off what a
+  /// stranger had written into it. [onLink] is then called only for [words] and for what [followsAlso] takes, which is
+  /// asked about `http`, `https` and `mailto` too.
+  final bool opensLinks;
 
   /// Draws a picture, by the app's leave. Null, or null answered: the picture's words.
   final MarkdownPicture? picture;
@@ -111,6 +117,7 @@ class _ReaderState extends State<_Reader> {
       onLink: widget.onLink,
       followsAlso: widget.followsAlso,
       onFile: widget.onFile,
+      opensLinks: widget.opensLinks,
       place: _place,
       child: widget._setOut(blocks, gap),
     );
@@ -128,6 +135,7 @@ class MarkdownView extends _Reader {
     super.onLink,
     super.followsAlso,
     super.onFile,
+    super.opensLinks,
     super.picture,
     super.code,
     super.words,
@@ -212,6 +220,7 @@ class SliverMarkdown extends _Reader {
     super.onLink,
     super.followsAlso,
     super.onFile,
+    super.opensLinks,
     super.picture,
     super.code,
     super.words,

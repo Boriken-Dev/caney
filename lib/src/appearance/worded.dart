@@ -259,6 +259,8 @@ final class _Shell extends ShellWords {
   @override
   String get addressNotRead => _word('addressNotRead');
   @override
+  String get addressShownOnly => _word('addressShownOnly');
+  @override
   String get copyRefused => _word('copyRefused');
   @override
   String secretShow(String name) => _word('secretShow', {'name': name});

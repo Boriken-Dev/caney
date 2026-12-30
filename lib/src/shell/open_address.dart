@@ -36,15 +36,25 @@ Future<bool> openAddressText(
   String address, {
   Set<String> trusted = const {},
   bool mail = false,
-}) {
+}) => _open(context, _targetOf(address, mail: mail), trusted);
+
+/// Shows [address] as [openAddressText] does, with a button that copies it, and never offers to open it: for a text whose
+/// addresses may carry off what the person or the app put beside them. It needs a `Navigator` above [context].
+Future<void> showAddressText(BuildContext context, String address) async {
+  final target = _targetOf(address, mail: true);
+  // One that hides where it goes says that; any other is not opened for being in this text.
+  final refused = switch (target.refused) {
+    final it? when it != _Refused.notWeb => it,
+    _ => _Refused.shownOnly,
+  };
+  await _show(context, target, refused, _Asked());
+}
+
+_Target _targetOf(String address, {required bool mail}) {
   final uri = oddAddress.hasMatch(address) || showHidden(address) != address
       ? null
       : Uri.tryParse(address);
-  return _open(
-    context,
-    uri == null ? _Target.written(address) : _Target.of(uri, mail: mail),
-    trusted,
-  );
+  return uri == null ? _Target.written(address) : _Target.of(uri, mail: mail);
 }
 
 Future<bool> _open(
@@ -103,7 +113,7 @@ String? _end(String host) {
       : labels.sublist(labels.length - take).join('.');
 }
 
-enum _Refused { notWeb, namesUser, notRead, bySystem }
+enum _Refused { notWeb, namesUser, notRead, bySystem, shownOnly }
 
 /// The opening a dialog has asked for, which may outlast it.
 class _Asked {
@@ -308,7 +318,9 @@ class _AddressState extends State<_Address> {
     final look = LookTokens.of(context);
     final target = widget.target;
     final refused = _refused;
-    final end = refused == null && target.host != null
+    final end =
+        (refused == null || refused == _Refused.shownOnly) &&
+            target.host != null
         ? _end(target.host!)
         : null;
     return ShellDialog(
@@ -330,6 +342,7 @@ class _AddressState extends State<_Address> {
               _Refused.namesUser => words.addressNamesUser,
               _Refused.notRead => words.addressNotRead,
               _Refused.bySystem => words.addressRefused,
+              _Refused.shownOnly => words.addressShownOnly,
             }),
             const SizedBox(height: 12),
           ],

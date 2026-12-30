@@ -169,6 +169,8 @@ class ShellWords {
   String addressHost(String host) => 'host: $host';
   String get addressNotRead =>
       'It is not written as an address that can be opened.';
+  String get addressShownOnly =>
+      'Addresses in this text are only shown, never opened.';
 
   /// The answer that keeps what was about to be removed.
   String get keepIt => 'Keep it';

@@ -52,6 +52,7 @@ Future<void> _show(
   List<MarkdownWords> words = const [],
   Steering? steering,
   bool scrolls = false,
+  bool opensLinks = true,
 }) => tester.pumpWidget(
   page(
     MarkdownView(
@@ -61,6 +62,7 @@ Future<void> _show(
       followsAlso: opens,
       words: words,
       scrolls: scrolls,
+      opensLinks: opensLinks,
     ),
     steering: steering,
     bare: scrolls,
@@ -704,6 +706,153 @@ void main() {
     expect(links.map((data) => data.label), ['one', 'two', 'three']);
     expect(links.every((data) => data.hasAction(SemanticsAction.tap)), isTrue);
     handle.dispose();
+  });
+
+  group('where no link is opened,', () {
+    const outside = {
+      'a link': '[words](https://example.org/x)',
+      'a reference': '[words][a]\n\n[a]: https://example.org/x',
+      'a cell': '| a |\n|---|\n| [words](https://example.org/x) |',
+      'a footnote': 'one[^1]\n\n[^1]: [words](https://example.org/x)',
+      'a linked picture':
+          '[![words](https://example.org/i.png)](https://example.org/x)',
+      'a mail': '[words](mailto:a@example.org)',
+      'an address of another scheme': '[words](tel:123)',
+    };
+    void onlyShown(WidgetTester tester) {
+      expect(find.byType(ShellDialog), findsOneWidget);
+      expect(find.text('This address is not opened'), findsOneWidget);
+      expect(
+        find.text('Addresses in this text are only shown, never opened.'),
+        findsOneWidget,
+      );
+      expect(find.text('Open'), findsNothing);
+      expect(find.byType(CopyButton), findsOneWidget);
+      expect(_followed, isEmpty);
+      expect(launcher.launched, isEmpty);
+    }
+
+    for (final MapEntry(key: name, value: text) in outside.entries) {
+      for (final taken in [true, false]) {
+        testWidgets('$name is shown, ${taken ? 'with' : 'without'} an onLink', (
+          tester,
+        ) async {
+          await _show(
+            tester,
+            text,
+            onLink: taken ? _follow : null,
+            opensLinks: false,
+          );
+          await tapWords(tester, 'words');
+          await tester.pumpAndSettle();
+          onlyShown(tester);
+          await _key(tester, LogicalKeyboardKey.escape);
+          expect(find.byType(ShellDialog), findsNothing);
+          await tester.longPressAt(placeOfWords(tester, 'words').center);
+          await tester.pumpAndSettle();
+          onlyShown(tester);
+        });
+      }
+    }
+
+    testWidgets('the keys and a screen reader show it, and it is copied', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final copies = Copies(tester);
+      await _show(
+        tester,
+        '[words](https://example.org/x)',
+        onLink: _follow,
+        opensLinks: false,
+      );
+      for (final action in [SemanticsAction.tap, SemanticsAction.longPress]) {
+        _act(tester, _linkNodes(tester).single.id, action);
+        await tester.pumpAndSettle();
+        onlyShown(tester);
+        await _key(tester, LogicalKeyboardKey.escape);
+      }
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.enter);
+      onlyShown(tester);
+      await tester.tap(find.byType(CopyButton));
+      await tester.pump();
+      expect(copies.all, ['https://example.org/x']);
+      expect(launcher.launched, isEmpty);
+      await tester.pumpAndSettle(const Duration(seconds: 3));
+      handle.dispose();
+    });
+
+    testWidgets('of a sliver too', (tester) async {
+      await tester.pumpWidget(
+        page(
+          const CustomScrollView(
+            slivers: [
+              SliverMarkdown(
+                '[words](https://example.org/x)',
+                onLink: _follow,
+                opensLinks: false,
+              ),
+            ],
+          ),
+          bare: true,
+        ),
+      );
+      await tapWords(tester, 'words');
+      await tester.pumpAndSettle();
+      onlyShown(tester);
+    });
+
+    testWidgets('one that hides its host says that', (tester) async {
+      await _show(
+        tester,
+        '[words](https://bank.example@example.org/)',
+        opensLinks: false,
+      );
+      await tapWords(tester, 'words');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('It has a name before its host, which hides where it goes.'),
+        findsOneWidget,
+      );
+      expect(find.text('Open'), findsNothing);
+    });
+
+    testWidgets('the app still gets its words, and what it says it takes', (
+      tester,
+    ) async {
+      final asked = <String>[];
+      await _show(
+        tester,
+        '#12 [ours](app:/3) [host](https://ours.example/) [other](https://example.org/)',
+        onLink: _follow,
+        opens: (address) {
+          asked.add(address);
+          return address.startsWith('app:') ||
+              address == 'https://ours.example/';
+        },
+        words: [
+          MarkdownWords(
+            pattern: RegExp(r'#(\d+)'),
+            address: (match) => 'app:/item/${match[1]}',
+          ),
+        ],
+        opensLinks: false,
+      );
+      for (final words in ['#12', 'ours', 'host']) {
+        await tapWords(tester, words);
+      }
+      expect(_followed, [
+        ('app:/item/12', '#12'),
+        ('app:/3', 'ours'),
+        ('https://ours.example/', 'host'),
+      ]);
+      _followed.clear();
+      await tapWords(tester, 'other');
+      await tester.pumpAndSettle();
+      onlyShown(tester);
+      expect(asked, contains('https://example.org/'));
+    });
   });
 
   group('a screen reader asks where a link goes:', () {

@@ -15,6 +15,7 @@ CustomScrollView(slivers: [SliverMarkdown(text)])         // inside a scroll vie
 class MarkdownView extends StatefulWidget {
   const MarkdownView(String text, {
     MarkdownLinkPress? onLink, bool Function(String address)? followsAlso, MarkdownFilePress? onFile,
+    bool opensLinks = true,
     MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [],
     bool lineBreaks = false, bool showHidden = true, bool copyCode = true, bool selectableText = true,
     bool scrolls = false, ScrollController? controller, EdgeInsetsGeometry padding = EdgeInsets.zero,
@@ -22,7 +23,7 @@ class MarkdownView extends StatefulWidget {
   });
 }
 class SliverMarkdown extends StatefulWidget {             // the same, but no scrolls, controller or padding
-  const SliverMarkdown(String text, {onLink, followsAlso, onFile, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style});
+  const SliverMarkdown(String text, {onLink, followsAlso, onFile, opensLinks, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style});
 }
 ```
 
@@ -31,6 +32,7 @@ class SliverMarkdown extends StatefulWidget {             // the same, but no sc
 | `onLink` | Called for a pressed link that is offered (below). Null: the reader shows the address itself. |
 | `followsAlso` | What else than `http`, `https` and `mailto` `onLink` is called for. |
 | `onFile` | Called for a pressed link to a file of this computer (below). Null: such a link is as any other. |
+| `opensLinks` | False: an address of the text is only shown and copied (below). |
 | `picture` | Draws a picture. Null, or null answered: the picture's words, `Picture` where it has none. |
 | `code` | Colours a code block: `codeColours()`, or the app's own. |
 | `words` | The app's words that become links. |
@@ -76,6 +78,10 @@ link. The address is the app's own: it goes to `onLink` as it is.
   it is dropped, and the focus goes to no link.
 - Every other press that `onFile` does not take, and every one with no `onLink`, is `openAddressText(context, address, mail: true)`: what it shows, copies and opens is in
   `lib/src/shell/ACTIONS.md`. The address in it is as it is sent, percent-encoded.
+- **`opensLinks: false`**, for a text that may have been told to carry something off, as an assistant's answer that has read a stranger's page: a press, a held touch,
+  the keys and a screen reader's action all show the address with a button that copies it, and nothing opens it (`showAddressText`). `onLink` is then called only for
+  `words` and for what `followsAlso` takes, which is asked about `http`, `https` and `mailto` too; `onFile` is called as ever. A `picture` that fetches
+  what the text names carries off as much: give none there.
 - The address is shown by a link while the pointer or the focus is on it, cut after 12 lines; the dialog has all of it. A link with no words shows its address.
   By touch, a link that is held shows the dialog, with an `onLink` or without: an app that opens a link at a tap shows the person nothing else first.
 - HTML is the text it is, never drawn.

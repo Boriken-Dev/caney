@@ -22,6 +22,7 @@ class ReaderScope extends InheritedWidget {
     required this.onLink,
     required this.followsAlso,
     required this.onFile,
+    required this.opensLinks,
     required this.place,
     required super.child,
   });
@@ -34,6 +35,7 @@ class ReaderScope extends InheritedWidget {
   final MarkdownLinkPress? onLink;
   final bool Function(String address)? followsAlso;
   final MarkdownFilePress? onFile;
+  final bool opensLinks;
 
   /// Tells this reader's places of scrolling from another's.
   final Object place;

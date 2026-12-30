@@ -36,6 +36,7 @@ ShellMenuItem(label: 'Copy the address', onPressed: () => copyAndSay(context, ad
 Future<bool> openAddress(BuildContext context, Uri address, {Set<String> trusted = const {}, bool mail = false});
 Future<bool> openAddressText(BuildContext context, String address, {Set<String> trusted = const {}, bool mail = false});
 // true: the system opened it
+Future<void> showAddressText(BuildContext context, String address);      // shown and copied, never opened
 ```
 
 ```dart
@@ -63,6 +64,7 @@ onTap: () => openAddressText(context, written, mail: true)               // a li
   written, those shown as `<U+202E>`, and copied so.
 - **`mail`** (off) offers a `mailto` with someone in it: the hosts after each `@` set off, read under it where in other letters. One with a coded
   line end anywhere but in its `body` is not opened: a mail program may read a further recipient there.
+- **`showAddressText`** is the same dialog with no Open, for a text whose addresses are not to be opened from the app at all.
 - `trusted` are hosts the app names, in either form, case and a final dot aside: that host alone, no host under it, on any port,
   over `https` alone.
 - Left while the system is opening it, the answer is still the system's.
