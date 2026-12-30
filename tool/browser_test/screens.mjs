@@ -2,7 +2,7 @@
 // at once, Back held down, a reload in the middle, a typed address, an address written another way, ten quick changes, a dialog with
 // an address, what is held, a remote's Back keys, a circle of pages, another page's entry under, a restored and a duplicated tab,
 // channels passed, an entry replaced in place or cleared by a script, a script's own entry, more pushes than a history keeps, the
-// app's back and the browser's at once, and a page that refuses to be left. The page is `app/` (build it first), served
+// app's back and the browser's at once, a page that refuses to be left, and dialogs without an address. The page is `app/` (build it first), served
 // under `/some/prefix/`; the server sets `window.caneyScreens` in `flutter_bootstrap.js` to say which app the page is. Each case has
 // a tab of its own, so that its history is its own.
 //
@@ -589,6 +589,37 @@ try {
     expect((await length()) === full, `history.length ${await length()}, was ${full}`);
     expect(!(await key("BrowserBack")), "the key was taken at home");
     await walk(1, "/channel/1", "/channel/1");
+  });
+
+  // A dialog the address says nothing of: one press closes it and the address stays, the next goes back.
+  const over = async () => (await probe()).over.join(" ");
+  for (const [kind, what] of [["plain", "a plain dialog"], ["shell", "a ShellDialog"]]) {
+    await check(`the browser's back over ${what} closes it, and the address stays`, async () => {
+      await open("", screen);
+      await does("go /channel/1");
+      await settles("/channel/1", "/channel/1");
+      await does(`ask ${kind}`);
+      await waitFor("the dialog", async () => (await over()) === kind);
+      await sleep(500);
+      const full = await length();
+      await backRefused();
+      await waitFor("the dialog to close", async () => (await over()) === "");
+      await settles("/channel/1", "/channel/1", 1000);
+      expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+      await walk(-1, "/", "/");
+    });
+  }
+
+  await check("the browser's back over a held dialog asks it, and it stays", async () => {
+    await open("", screen);
+    await does("go /channel/1");
+    await settles("/channel/1", "/channel/1");
+    await does("ask held");
+    await waitFor("the dialog", async () => (await over()) === "held");
+    await sleep(500);
+    await backRefused();
+    await settles("/channel/1", "/channel/1", 1000);
+    expect((await over()) === "held", `over the screen: ${await over()}`);
   });
 
   await check("an entry under that is another's, or says nothing of the app's, is not gone back to", async () => {

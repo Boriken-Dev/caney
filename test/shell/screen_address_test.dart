@@ -613,7 +613,7 @@ void main() {
       await go(tester, '/a');
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
-      history.personBack();
+      history.type('/');
       await tester.pumpAndSettle();
       expect(screen.asked.last, '/');
       expect(find.text('Asks'), findsNothing);

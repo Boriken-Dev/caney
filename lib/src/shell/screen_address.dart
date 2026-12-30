@@ -121,7 +121,15 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   /// The history's entry shown: its address, its id, the entries under it and
   /// its key in the Navigation API.
-  Uri _at = Uri(path: '/');
+  Uri get _at => _atNow;
+  set _at(Uri to) {
+    _atNow = to;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _drawnAt = _atNow)
+      ..ensureVisualUpdate();
+  }
+
+  Uri _atNow = Uri(path: '/');
   String _id = _newId();
   List<_Under> _trail = const [];
   String? _key;
@@ -161,6 +169,12 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// What is known of each route that opened over a screen.
   final _seen = Expando<_Seen>();
 
+  /// The address as the last frame was drawn: what something opened over.
+  Uri _drawnAt = Uri(path: '/');
+
+  /// While an address come to is being shown: what opens then is its own.
+  bool _coming = false;
+
   bool _scheduled = false;
   bool _disposed = false;
 
@@ -190,6 +204,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   /// Where no address is written.
   void Function()? _settled;
+  Route<Object?>? Function()? _overUnder;
   Future<bool> Function()? _popUnder;
   bool Function()? _canPopUnder;
   bool Function()? _refusesUnder;
@@ -315,11 +330,17 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       ? _length != null && length == _length! + 1
       : keys.length > 1 && keys[keys.length - 2] == _key && keys.last != _key;
 
-  /// The browser's own Back from a screen that lets itself not be left: the step
-  /// is taken back, and the screen is asked as by a Back of the app's.
+  /// The browser's own Back that the app takes as its own: from a screen that
+  /// lets itself not be left, and, of one entry, over what the address knows
+  /// nothing of. The step is taken back and the app's Back is pressed.
   bool _refused(String id) {
     final index = _trail.lastIndexWhere((each) => each.id == id);
-    if (index < 0 || _guard(_refuses) != true) return false;
+    if (index < 0) return false;
+    if (_guard(_refuses) != true &&
+        !(index == _trail.length - 1 &&
+            _guard(() => _stays(_trail[index].at)) == true)) {
+      return false;
+    }
     final here = (id: _id, at: _at, key: _key);
     _wait(here);
     stepHistory(_information, _trail.length - index, _key);
@@ -333,14 +354,28 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         top == RoutePopDisposition.bubble && (_refusesUnder?.call() ?? false);
   }
 
-  /// [route] opened over a screen: the addresses it is shown at are kept.
-  void _began(Route<Object?> route) {
-    final seen = _seen[route] = _Seen();
+  /// Whether a Back to [to] undoes what was opened without the address moving,
+  /// as a plain dialog is, and was not there at [to] either.
+  bool _stays(Uri to) {
+    final next = _over() ?? _overUnder?.call();
+    if (next == null) return false;
+    final seen = _seen[next];
+    return seen == null || !seen.moved && !seen.at.contains(to);
+  }
+
+  /// [thing] opened over a screen: whether the address moved with it is known
+  /// once the frame is drawn.
+  void _began(Route<Object?> thing) {
+    final before = _coming || _settling ? null : _drawnAt;
+    final seen = _seen[thing] = _Seen();
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (_disposed) return;
         final shown = _guard(_shown);
-        seen.at.add(shown == null ? _at : _written(shown));
+        final at = shown == null ? null : _written(shown);
+        seen
+          ..moved = before == null || at == null || at != before
+          ..at.add(at ?? _at);
       })
       ..ensureVisualUpdate();
   }
@@ -364,9 +399,14 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     if (open.isNotEmpty && _left == null) {
       if (_guard(_shown) case final was?) _left = (open: open, was: was);
     }
+    _coming = true;
     if (_isText(uri)) {
       _guard(() => _come(uri, id: id, under: under, added: added));
     }
+    // After what showing it left for after the frame.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _coming = false)
+      ..ensureVisualUpdate();
     _later();
     _closeLeft();
   }
@@ -750,6 +790,9 @@ class _HomeRoute extends PageRoute<void>
 class _Seen {
   /// The addresses shown while it was open.
   final at = <Uri>{};
+
+  /// Whether the address moved as it opened: it then has an entry of its own.
+  bool moved = false;
 }
 
 /// The routes a navigator has.

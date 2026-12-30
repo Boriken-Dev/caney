@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:caney/shell.dart';
 import 'package:caney/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +92,91 @@ void main() {
       history.type('/list');
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
+    });
+  });
+
+  group("the browser's Back over a dialog", () {
+    Future<void> listed(WidgetTester tester) async {
+      await start(tester);
+      await go(tester, '/list');
+    }
+
+    Future<void> ask(
+      WidgetTester tester, {
+      bool shell = false,
+      bool Function(ShellDismissal cause)? dismissible,
+    }) async {
+      if (shell) {
+        unawaited(
+          showShellDialog<void>(
+            context,
+            builder: (_) =>
+                const ShellDialog(title: 'Asks', body: Text('body')),
+            dismissible: dismissible,
+          ),
+        );
+      } else {
+        showDialog<void>(
+          context: context,
+          builder: (_) => const AlertDialog(title: Text('Asks')),
+        );
+      }
+      await tester.pumpAndSettle();
+    }
+
+    for (final shell in [false, true]) {
+      final kind = shell ? 'a ShellDialog' : 'a plain dialog';
+      testWidgets('that is $kind closes it, and the address stays', (
+        tester,
+      ) async {
+        await listed(tester);
+        await ask(tester, shell: shell);
+        await browserBack(tester);
+        expect(find.text('Asks'), findsNothing);
+        expect('${screen.at}', '/list');
+        expect(history.routes, ['/', '>/list']);
+        await browserBack(tester);
+        expect('${screen.at}', '/');
+      });
+    }
+
+    testWidgets('that is held asks, and stays', (tester) async {
+      await listed(tester);
+      final asked = <ShellDismissal>[];
+      await ask(
+        tester,
+        shell: true,
+        dismissible: (cause) {
+          asked.add(cause);
+          return false;
+        },
+      );
+      await browserBack(tester);
+      expect(find.text('Asks'), findsOneWidget);
+      expect(asked, [ShellDismissal.back]);
+      expect(history.routes, ['/', '>/list']);
+    });
+
+    testWidgets('jumping several entries goes there', (tester) async {
+      await listed(tester);
+      await go(tester, '/list/2');
+      await ask(tester);
+      await browserBack(tester, 2);
+      expect('${screen.at}', '/');
+      expect(find.text('Asks'), findsNothing);
+      expect(history.routes, ['>/', '/list', '/list/2']);
+    });
+
+    testWidgets('there at the entry under too goes by the history', (
+      tester,
+    ) async {
+      await listed(tester);
+      await ask(tester);
+      await go(tester, '/list?page=2');
+      await go(tester, '/list/2');
+      await browserBack(tester);
+      expect('${screen.at}', '/list?page=2');
+      expect(history.routes, ['/', '>/list?page=2', '/list/2']);
     });
   });
 }

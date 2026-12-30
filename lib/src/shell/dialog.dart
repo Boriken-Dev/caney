@@ -213,9 +213,13 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
   @override
   Widget buildPage(BuildContext context, Animation<double> _, _) =>
       PopScope<Object?>(
-        canPop: false,
+        // Held only where it asks: a plain one is popped as any dialog is.
+        canPop: dismissible == null,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped && !menuTakesBack(context)) dismiss(ShellDismissal.back);
+          // Told of a refusal that is another's, a plain one stays.
+          if (!popped && dismissible != null && !menuTakesBack(context)) {
+            dismiss(ShellDismissal.back);
+          }
         },
         child: CallbackShortcuts(
           bindings: {

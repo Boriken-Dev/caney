@@ -158,7 +158,7 @@ void main() {
         await go(tester, '/a');
         ask(tester);
         await tester.pumpAndSettle();
-        history.personBack();
+        history.type('/');
         await tester.pump(const Duration(seconds: 1));
         await tester.pumpAndSettle();
         expect(find.text('Asks'), findsNothing);
@@ -173,7 +173,7 @@ void main() {
       await go(tester, '/a');
       ask(tester);
       await tester.pumpAndSettle();
-      history.personBack();
+      history.type('/');
       await tester.pumpAndSettle();
       expect(find.text('Asks'), findsOneWidget, reason: 'nothing is known yet');
       screen.value = '/';

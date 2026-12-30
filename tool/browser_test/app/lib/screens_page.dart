@@ -196,9 +196,11 @@ Widget _screenApp() {
     'screen': '${_screen.value}',
     'dialog': _dialog,
     'way': _rect(_close),
+    'over': _open,
   };
   _does = (command, address) {
     if (command == 'go') _screen.value = Uri.parse(address);
+    if (command == 'ask') unawaited(_ask(address));
   };
   _probes();
   return const _ScreenApp();
@@ -206,6 +208,29 @@ Widget _screenApp() {
 
 bool _dialog = false;
 final _close = GlobalKey();
+BuildContext? _home;
+
+/// The dialogs without an address that are open, the oldest first.
+final _open = <String>[];
+
+/// A dialog of [kind]: `plain` (Flutter's), `shell` (a `ShellDialog`) or `held` (one that lets nothing dismiss it).
+Future<void> _ask(String kind) async {
+  _open.add(kind);
+  if (kind == 'plain') {
+    await showDialog<void>(
+      context: _home!,
+      builder: (_) => const AlertDialog(title: Text('Asks')),
+    );
+  } else {
+    await showShellDialog<void>(
+      _home!,
+      builder: (_) => const ShellDialog(title: 'Asks', body: Text('body')),
+      dismissible: kind == 'held' ? (_) => false : null,
+    );
+  }
+  _open.remove(kind);
+}
+
 
 class _ScreenApp extends StatefulWidget {
   const _ScreenApp();
@@ -243,8 +268,6 @@ class _ScreenAppState extends State<_ScreenApp> {
       );
     },
   );
-
-  BuildContext? _home;
 
   /// The screen before the settings were opened, for their close.
   Uri _before = Uri(path: '/');

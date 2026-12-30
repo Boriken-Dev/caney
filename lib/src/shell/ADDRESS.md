@@ -88,10 +88,13 @@ final address = ScreenAddress(
 - **Two Backs at once, the browser's and the app's, count as two**, with the Navigation API too: one page above the start, that can leave the app.
 - **The browser's Back asks a screen that refuses**: with a `PopScope` under `navigatorKey` (or a page's, in a `PageStack`) whose `canPop` is false, the step is taken back and the `PopScope` is called as by the app's
   Back. Not held: a step to another document, or onto an entry the app did not write.
+- **What has no address is what the browser's Back undoes.** A dialog, sheet, menu, or pushed route that opened without the address changing has no entry: one press closes it
+  and the address stays. One that changed the address as it opened has an entry, and Back goes there; so does a press that goes several entries at once. A `ShellDialog` with no `dismissible` closes as any dialog;
+  one with it is asked (`ShellDismissal.back`). A drawer and a `Scaffold`'s `showBottomSheet` are not routes: Back goes by the history over them.
 - **The opening address** is shown after the first frame, so that `show` may change anything, what is above the router too.
 - **Off the web** (`follows` false) nothing is written. `show` is still handed the opening address and every link the system gives the app, which may have a scheme and a host: read its path and query. In a browser an address is a
   path: `item:3` typed after the hash is `/item:3`.
-- **A dialog with an address** is the app's own: `shown` gives its address while it is open, `show` opens and closes it (from `navigatorKey.currentContext`). Its `step` returns `back` for the address under it.
+- **A dialog with an address** is the app's own: `shown` gives its address from the moment it opens, `show` opens and closes it (from `navigatorKey.currentContext`). Its `step` returns `back` for the address under it.
 - **A dialog over the screen goes with it.** When an address come to changes the path, what was open over `home` at that moment is closed after the frame, once `shown` is not null; one a `PopScope` holds stays, and
   so does one that was shown at the new path before, with what is under it (`/settings` typed with `/settings/delivery` over it closes the upper one alone). `home`
   cannot be popped, but a `Navigator.pop()` that comes after caney closed the dialog takes what is then on top: an app that pops late pops its own (`Navigator.of(dialogContext).pop()` while `dialogContext.mounted`).
