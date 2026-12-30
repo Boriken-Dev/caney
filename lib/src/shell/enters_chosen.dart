@@ -58,6 +58,31 @@ class EntersChosen extends StatelessWidget {
   );
 }
 
+/// Whether [node] is the control that shows the [Chosen] which is chosen.
+bool isChosenControl(FocusNode node) {
+  var found = false;
+  void visit(Element element) {
+    if (found) return;
+    if (element.widget case Chosen(chosen: true)) found = true;
+    element.visitChildElements(visit);
+  }
+
+  node.context?.visitChildElements(visit);
+  return found;
+}
+
+/// The chosen one of [nodes] in the [EntersChosen] that [node] is in, else [node].
+FocusNode chosenBeside(FocusNode node, Iterable<FocusNode> nodes) {
+  EntersChosen? of(FocusNode node) =>
+      node.context?.findAncestorWidgetOfExactType<EntersChosen>();
+  final group = of(node);
+  if (group == null || isChosenControl(node)) return node;
+  return nodes
+          .where((other) => of(other) == group && isChosenControl(other))
+          .firstOrNull ??
+      node;
+}
+
 /// What a control of an [EntersChosen] shows, and whether that control is the chosen one.
 class Chosen extends StatelessWidget {
   const Chosen(this.chosen, {super.key, required this.child});

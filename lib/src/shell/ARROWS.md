@@ -75,7 +75,8 @@ what had the focus in it is taken down, disabled or put out of sight (`Offstage`
 FirstFocus(child: question == null ? TerminalScreenView(screen, autofocus: true) : QuestionView(question))
 ```
 
-- **Which control**: the one wrapped in `FirstFocus.here`, else the one with `autofocus`; else, of those in view, rows one of which is chosen, else the first in reading order. One scrolled away is taken only where none is seen.
+- **Which control**: the first stop in a `FirstFocus.here`, which comes before an `autofocus` in the same `FirstFocus`; else the one with `autofocus`; else, of those in view, rows one of which is chosen, else the first in reading order. One scrolled away is taken only where none is seen.
+  In a `ChoiceStrip` or a `SegmentedChoice` it is the chosen option, unless another asked by `autofocus`.
   Prefer `FirstFocus.here` over `autofocus` inside a `FocusScope` of its own (such as a `ShellFrame` section or a `ListDetail` pane), so nothing is taken from a control beside it.
 - **A text field rests**, one with `FirstFocus.here` or `autofocus` too: no keyboard comes until OK, so a form needs no other code for a television. **To have a field typed into at once** (a search page), leave
   `FirstFocus` off it, or give the field the focus yourself (`focusNode.requestFocus()` after the first frame, in place of `autofocus`): what the app asks for in that frame stands. A terminal with

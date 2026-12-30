@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'arrow_keys.dart';
 import 'arrow_scroll.dart' show reveal;
 import 'edges.dart';
+import 'enters_chosen.dart';
 import 'kept_alive.dart';
 import 'picture_frame.dart';
 import 'reach.dart';
@@ -187,10 +188,23 @@ class _FirstFocusState extends State<FirstFocus> {
 
   void _give(bool settled) {
     final open = [..._open(_node)];
-    final here = open.where(_isHere).firstOrNull;
+    final stops = [...open.where((node) => !node.skipTraversal)];
+    final here = stops.where(_isHere).firstOrNull;
     if (here != null) {
-      if (!settled) return _checkSoon();
-      _take(here, asked: true);
+      final marked = chosenBeside(here, stops);
+      final rivals = [
+        ...open.where((node) => node != marked && asksFocus(node)),
+      ];
+      // Against an `autofocus` it is taken at once, as a field that asks is; else after all this frame asks for.
+      if (!settled) {
+        if (rivals.isEmpty) return _checkSoon();
+        for (final rival in rivals) {
+          // Flutter drops an `autofocus` whose scope has a control by then. No keyboard comes with this.
+          rival.requestFocus();
+          rival.consumeKeyboardToken();
+        }
+      }
+      _take(marked, asked: true);
       return;
     }
     final asked = open.where(asksFocus).firstOrNull;
@@ -201,11 +215,10 @@ class _FirstFocusState extends State<FirstFocus> {
     }
     // Anything else after all that this frame asks for, the app's own `requestFocus` among it.
     if (!settled) return _checkSoon();
-    final stops = [...open.where((node) => !node.skipTraversal)];
     final seen = [...stops.where((node) => !seenPlace(node).isEmpty)];
     final whole = seen.where((node) => seenPlace(node) == placeOf(node));
     final first = entryOf(whole) ?? entryOf(seen) ?? entryOf(stops);
-    if (first != null) _take(first);
+    if (first != null) _take(chosenBeside(first, stops));
   }
 
   /// Whether [node] stands inside a [FirstFocus.here] within this [FirstFocus].

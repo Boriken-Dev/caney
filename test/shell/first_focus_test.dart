@@ -1427,7 +1427,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(field.hasPrimaryFocus, isTrue);
-        expect(tester.testTextInput.isVisible, isFalse);
+        // A browser gives the page's own field the focus as soon as the app's has it.
+        if (!kIsWeb) expect(tester.testTextInput.isVisible, isFalse);
 
         final ownKeys = FocusNode();
         var keys = 0;
@@ -1477,44 +1478,192 @@ void main() {
       },
     );
 
-    testWidgets('stays within its own FirstFocus and does nothing for pointer', (
+    for (final (what, rival) in [
+      ('a field with autofocus', () => const TextField(autofocus: true)),
+      ('a button with autofocus', () => _button('rival', autofocus: true)),
+      (
+        'an autofocus in a scope of its own',
+        () => const FocusScope(child: TextField(autofocus: true)),
+      ),
+    ]) {
+      testWidgets('comes before $what', (tester) async {
+        for (final first in [true, false]) {
+          final marked = FirstFocus.here(child: _button('marked'));
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            _app(
+              FirstFocus(
+                child: Column(
+                  children: [if (first) marked, rival(), if (!first) marked],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          _isAt(tester, 'marked', keyboard: false);
+        }
+      });
+    }
+
+    testWidgets('comes before an autofocus as content takes another\'s place', (
       tester,
     ) async {
+      final shown = ValueNotifier(false);
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        _app(
+          FirstFocus(
+            child: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (_, value, _) => value
+                  ? Column(
+                      children: [
+                        const TextField(autofocus: true),
+                        FirstFocus.here(child: _button('marked')),
+                      ],
+                    )
+                  : _button('before'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      _isAt(tester, 'before');
+      shown.value = true;
+      await tester.pumpAndSettle();
+      _isAt(tester, 'marked', keyboard: false);
+    });
+
+    testWidgets('yields to what the app asks for as it appears', (
+      tester,
+    ) async {
+      final asked = FocusNode();
+      addTearDown(asked.dispose);
+      var done = false;
+      await tester.pumpWidget(
+        _app(
+          FirstFocus(
+            child: Builder(
+              builder: (context) {
+                if (!done) {
+                  done = true;
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => asked.requestFocus(),
+                  );
+                }
+                return Column(
+                  children: [
+                    const TextField(autofocus: true),
+                    FirstFocus.here(child: _button('marked')),
+                    TextButton(
+                      focusNode: asked,
+                      onPressed: () {},
+                      child: const Text('asked'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      _isAt(tester, 'asked');
+    });
+
+    testWidgets('passes over what is no stop', (tester) async {
+      final holder = FocusNode(skipTraversal: true);
+      addTearDown(holder.dispose);
       await tester.pumpWidget(
         _app(
           FirstFocus(
             child: Column(
               children: [
-                _button('outer'),
-                FirstFocus(child: FirstFocus.here(child: _button('inner'))),
+                _button('above'),
+                FirstFocus.here(
+                  child: Column(
+                    children: [
+                      Focus(focusNode: holder, child: const Text('holder')),
+                      _button('one'),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      // The inner FirstFocus claims its own marked control; outer does not steal it.
-      _isAt(tester, 'inner');
+      _isAt(tester, 'one');
+    });
 
-      final node = FocusNode();
-      addTearDown(node.dispose);
+    testWidgets('begins a ChoiceStrip at the chosen option', (tester) async {
       await tester.pumpWidget(
         _app(
           FirstFocus(
-            child: FirstFocus.here(
-              child: TextButton(
-                focusNode: node,
-                onPressed: () {},
-                child: const Text('pointer'),
-              ),
+            child: Column(
+              children: [
+                _button('above'),
+                FirstFocus.here(
+                  child: ChoiceStrip(
+                    label: 'Season',
+                    options: [
+                      for (var i = 1; i <= 20; i++)
+                        SegmentOption(value: i, label: 'Season $i'),
+                    ],
+                    selected: 10,
+                    onChanged: (_) {},
+                  ),
+                ),
+              ],
             ),
           ),
-          steering: Steering.pointer,
         ),
       );
       await tester.pumpAndSettle();
-      expect(node.hasFocus, isFalse);
+      _isAt(tester, 'Season 10');
+      expect(find.text('Season 10').hitTestable(), findsOneWidget);
     });
+
+    testWidgets(
+      'stays within its own FirstFocus and does nothing for pointer',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(
+            FirstFocus(
+              child: Column(
+                children: [
+                  _button('outer'),
+                  FirstFocus(child: FirstFocus.here(child: _button('inner'))),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        // The inner FirstFocus claims its own marked control; outer does not steal it.
+        _isAt(tester, 'inner');
+
+        final node = FocusNode();
+        addTearDown(node.dispose);
+        await tester.pumpWidget(
+          _app(
+            FirstFocus(
+              child: FirstFocus.here(
+                child: TextButton(
+                  focusNode: node,
+                  onPressed: () {},
+                  child: const Text('pointer'),
+                ),
+              ),
+            ),
+            steering: Steering.pointer,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(node.hasFocus, isFalse);
+      },
+    );
   });
 }
 
