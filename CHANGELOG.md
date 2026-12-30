@@ -594,6 +594,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Selecting all of a `MarkdownView` or a `SelectableTextArea` on Android ended a debug build's frame with "visitChildElements() called during build".
 - `caney create` uses the Flutter whose Dart runs it before the one `FLUTTER_ROOT` names, which may be an older one.
 - `QuickWindow` hands the keyboard back and hides before notifying `isOpen` listeners, so Escape does not wait behind listener work on Windows.
+- An `isOpen` listener that calls `QuickWindow.open` as it closes gets a window with its contents, not an empty one.
 - A dialog opened with `showShellDialog` keeps the focus when a page below takes it (a control with `autofocus` built late, a page put there, a `requestFocus`), and that one has it once the dialog closes.
 - Closing or placing a panel, or changing sections, cancels its window request still waiting for the current frame to end.
 - The sign-in button that shows or hides a secret is announced once per focus.

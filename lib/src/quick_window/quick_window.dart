@@ -98,17 +98,17 @@ final class QuickWindow {
   });
 
   static Future<T> _next<T>(Future<T> Function() work) {
-    final next = _work?.then((_) => work()) ?? work();
-    late final Future<void> all;
+    final before = _work;
+    final over = Completer<void>();
+    final mine = _work = over.future;
+    // The turn is taken before any work runs: a listener that it tells at once comes after it.
+    final next = before == null ? work() : before.then((_) => work());
     void ended() {
-      if (_work == all) _work = null;
+      if (_work == mine) _work = null;
+      over.complete();
     }
 
-    all = next.then(
-      (_) => ended(),
-      onError: (Object _, StackTrace _) => ended(),
-    );
-    _work = all;
+    next.then((_) => ended(), onError: (Object _, StackTrace _) => ended());
     return next;
   }
 

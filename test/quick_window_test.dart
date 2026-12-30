@@ -142,6 +142,26 @@ void main() {
   });
 
   testWidgets(
+    'an isOpen listener that opens it as it closes gets its contents',
+    (tester) async {
+      await start(tester);
+      final quick = window();
+      await done(tester, quick.open());
+      var again = true;
+      quick.isOpen.addListener(() {
+        if (!quick.isOpen.value && again) {
+          again = false;
+          unawaited(quick.open());
+        }
+      });
+      await done(tester, quick.close());
+      await tester.pumpAndSettle();
+      expect(quick.isOpen.value, isTrue);
+      expect(find.text('taps 0'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Escape hands the keyboard back before notifying isOpen listeners',
     (tester) async {
       await start(tester);
@@ -538,20 +558,21 @@ void main() {
     expect(show.log.last, 'close false');
   });
 
-  testWidgets('it goes also where it was told while it still had the keyboard', (
-    tester,
-  ) async {
-    await start(tester);
-    final quick = window();
-    await done(tester, quick.open());
-    // As Windows says it between two windows of an app: the one that loses the keyboard hears of it first, and nothing after.
-    show.view.resize(const Size(640, 60));
-    unawaited(activateWindowOf(inside));
-    expect(quick.isOpen.value, isTrue);
-    await tester.pump(Duration.zero);
-    expect(quick.isOpen.value, isFalse);
-    expect(show.log.last, 'close false');
-  });
+  testWidgets(
+    'it goes also where it was told while it still had the keyboard',
+    (tester) async {
+      await start(tester);
+      final quick = window();
+      await done(tester, quick.open());
+      // As Windows says it between two windows of an app: the one that loses the keyboard hears of it first, and nothing after.
+      show.view.resize(const Size(640, 60));
+      unawaited(activateWindowOf(inside));
+      expect(quick.isOpen.value, isTrue);
+      await tester.pump(Duration.zero);
+      expect(quick.isOpen.value, isFalse);
+      expect(show.log.last, 'close false');
+    },
+  );
 
   testWidgets(
     'one that did not get the keyboard stays, and the key raises it',
