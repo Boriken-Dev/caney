@@ -53,8 +53,8 @@ class _Request {
 /// Sends one request to the host, as coqui_access's [SignInSend] does. [givenUp] completes when nobody waits for the reply
 /// any more: abort the request then, so that what the host would answer cannot reach the person's browser.
 ///
-/// A [SignInDenied] or [SignInHeld] thrown here is a refusal of the app's own, and the call's answer. An [AccessAppDone]
-/// answered here is a sign-in the app made itself.
+/// A [SignInDenied] or [SignInHeld] thrown or answered here is a refusal of the app's own, and the call's answer. An
+/// [AccessAppDone] answered here is a sign-in the app made itself.
 typedef AccessSend = Future<Object?> Function(
   SignInRequest request,
   Future<void> givenUp,
@@ -75,13 +75,13 @@ final class AccessAppDone {
 /// [SignInDenied], or a [SignInHeld] where the host says how long to wait. A request with no reply is `unreachable`, a reply
 /// that cannot be read `unreadable`: in both the waiting sign-in's token is kept and the same step can be tried again. One that
 /// took too long is ended at the host too, and the next step begins again from the first. A [SignInDenied] or [SignInHeld]
-/// that `send` throws is the answer as it is.
+/// that `send` throws or answers is the answer as it is.
 ///
 /// A `done` is the end of the sign-in: while [onDone] runs nothing is offered or tried.
 ///
 /// The host is owed a `start_again` when a call that can sign in is given up or takes too long, when what one signed in is not
-/// kept, when a first question follows a step with no reply of the host's to read, and when the person starts again. Nothing
-/// else is asked until one got through: one the host answers `refused` did not.
+/// kept, when `send` refuses a step, when a first question follows a step with no reply of the host's to read, and when the
+/// person starts again. Nothing else is asked until one got through: one the host answers `refused` did not.
 ///
 /// One object is one host's sign-in, one at a time: keep it for as long as a flow shows, since a new one begins the flow
 /// again.
@@ -127,6 +127,10 @@ class AccessSignIn extends SignInBackend {
 
   /// The browser may hold a session nobody waits for: the host is to be told `start_again`.
   bool _owed = false;
+
+  /// The waiting sign-in's token, as last sent or read: the client drops its own before it sends `start_again`, and at a
+  /// sign-in of the app's own.
+  String? _token;
 
   /// A step had no reply, or one that cannot be read: the browser may hold its session all the same.
   bool _unsure = false;
@@ -207,6 +211,9 @@ class AccessSignIn extends SignInBackend {
     try {
       if (await _wait() || turn != _turn) return _gone;
       first = await _ask((client) => client.passkeyChallenge());
+      if (first case SignInReplyDone(data: AccessAppDone())) {
+        if (await _endFirst()) return _gone;
+      }
     } on Object catch (error) {
       return turn != _turn
           ? _gone
@@ -291,15 +298,32 @@ class AccessSignIn extends SignInBackend {
   Future<T> _ask<T>(Future<T> Function(SignInClient client) call) =>
       runZoned(() => call(client), zoneValues: {_ours: this});
 
+  /// What `send` answers to [sent]: a refusal it answers is thrown, as one it throws.
+  Future<Object?> _answered(SignInRequest sent, Future<void> givenUp) async {
+    final reply = await _send(sent, givenUp);
+    switch (reply) {
+      case final SignInDenied refusal:
+        throw refusal;
+      case final SignInHeld wait:
+        throw wait;
+      default:
+        return reply;
+    }
+  }
+
   Future<Object?> _sendOne(SignInRequest sent) async {
     if (Zone.current[_ours] != this) {
-      final reply = await _send(sent, Completer<void>().future);
+      final reply = await _answered(sent, Completer<void>().future);
       return reply is AccessAppDone
           ? {'kind': 'done', 'data': reply.data}
           : reply;
     }
     final request = _Request(signs: !_signsNobodyIn.contains(sent.call));
-    final reply = Future.sync(() => _send(sent, request.givenUp.future));
+    if (sent.body['token'] case final String token) _token = token;
+    final named = sent.call == SignInCall.startAgain && _token != null
+        ? SignInRequest(sent.call, {...sent.body, 'token': _token})
+        : sent;
+    final reply = _answered(named, request.givenUp.future);
     // What comes after all may leave the browser holding a session: a done, or a reply the app then refused.
     void came(bool mayHaveSet) {
       if (mayHaveSet && request.signs && request.givenUp.isCompleted) _owe();
@@ -332,6 +356,17 @@ class AccessSignIn extends SignInBackend {
           when sent.call == SignInCall.startAgain) {
         throw const _NotEnded();
       }
+      // A new token is the sign-in that waits from here; a `done`, a first step offered or an end leaves none.
+      if (data case {'kind': 'done' || 'more'}) {
+        if (data case {'token': final String token}) {
+          _token = token;
+        } else if (data case {'kind': 'done'}) {
+          _token = null;
+        } else if (data case {'next': != true}) {
+          _token = null;
+        }
+      }
+      if (sent.call == SignInCall.startAgain) _token = null;
       // A host's session takes the place of any the browser held.
       if (data case {'kind': 'done'} when request.signs) {
         _owed = _unsure = false;
@@ -366,22 +401,37 @@ class AccessSignIn extends SignInBackend {
   ) async {
     final turn = _turn;
     final SignInReply reply;
+    // The step's own request is out: what is thrown then is of it, not of an end that was to go first.
+    var asking = false;
     try {
       // Somebody who has been signed in meanwhile leaves nothing to try.
       if (await _wait() || turn != _turn) return _gone;
+      asking = true;
       reply = await _ask(call);
-      // The app's own leaves the browser as it was: what may be there is ended before this is believed.
+      asking = false;
+      // No wait where the reply is the host's: a `done` given up in one would be neither kept nor ended.
       if (reply case SignInReplyDone(data: AccessAppDone())) {
-        if (_unsure) _owe();
-        if (await _wait() || turn != _turn) return _gone;
+        if (await _endFirst() || turn != _turn) return _gone;
       }
     } on Object catch (error) {
       // Not the host's reply, so the client keeps its token and the host may have acted all the same.
       if (turn != _turn) return _gone;
-      _unsure = _paying == null;
+      if (asking && (error is SignInDenied || error is SignInHeld)) {
+        // The app refused what may have signed somebody in: told now, as a reload would forget that it is owed.
+        _owe();
+      } else {
+        _unsure = _paying == null;
+      }
       return _noAnswer(name, error);
     }
     return turn != _turn ? _gone : _answer(reply);
+  }
+
+  /// What goes before a sign-in the app made itself is believed: it leaves the browser as it was, so what may be there is
+  /// ended. True when somebody has been signed in meanwhile.
+  Future<bool> _endFirst() {
+    if (_unsure) _owe();
+    return _wait();
   }
 
   Future<SignInAnswer> _answer(SignInReply reply) async {

@@ -55,9 +55,12 @@ cookie is still one. Keep it in a `State`, not made in `build`: a new backend be
   signed in there. `offer()` throws `SignInDenied('failed')` and ends nothing: the session was there before, and Try again asks anew.
 - **No reply keeps the token**, and so does one that cannot be read: the same step can be tried again. That holds for whatever `send`
   throws, an `Error` too. **After `timeLimit` it does not**: the host is told `start_again`, and the next step begins again from the first.
-- **A refusal of the app's own** ("this host is older than the app"): throw a `SignInDenied` or `SignInHeld` from `send`. It is
-  the call's answer, and `offer()` and `startAgain()` throw it. The host may have acted all the same, so before the next first
-  question it is told `start_again`, as after no reply.
+- **A refusal of the app's own** ("this host is older than the app"): throw a `SignInDenied` or `SignInHeld` from `send`, or
+  answer one. It is the call's answer, and `offer()` and `startAgain()` throw it. The host may have acted all the same, so after
+  a step it is told `start_again` at once, which ends the sign-in that waits there too. To refuse without having asked the host,
+  and end nothing, answer the reply itself: `{'kind': 'refused', 'reason': 'failed'}`.
+- **Refuse nothing once `givenUp` has completed**: the host is then told `start_again`, which ends the session of whoever has
+  signed in since.
 - **A sign-in the app made itself** (a key typed in the password field, which the app checks): answer `AccessAppDone(data)`, not a
   `done` of your own making. `onDone` gets `data`. It set no session in the browser, so one that may be there is ended before this
   is kept. The request that checks it must set none.
@@ -105,10 +108,11 @@ takes the backend (`abandon()`, `startAgain()`); a request is also given up afte
   refused later is signed out. Where only the head of such a reply arrives, nothing says so, and the next first question can sign the next
   person in as the one who gave up.
 - **The host is owed a `start_again`** when a call that can sign in was given up (not the first question or a passkey's challenge,
-  which sign nobody in), when such a call's `done` comes after all or `send` refuses its reply after all, when a step's `done` is not
-  kept, before a first question that follows a step with no reply, an unreadable one or a refusal of the app's own (the browser may
-  hold its session all the same), and on `startAgain()`. It goes once no request of the flow is out, so no reply can follow it. A
-  `done` of the host's that a newer call gets meanwhile takes the debt away.
+  which sign nobody in), when such a call's `done` comes after all or `send` refuses it after all, when a step's `done` is not
+  kept, at a step that `send` refuses, before a first question that follows a step with no reply or an unreadable one (the browser
+  may hold its session all the same), and on `startAgain()`. It goes once no request of the flow is out, so no reply can follow
+  it, with the waiting sign-in's `token` where the host gave one, also after the client has dropped its own. A `done` of the
+  host's that a newer call gets meanwhile takes the debt away.
 - **Until it gets through nothing else is asked, and no `done` is believed.** A `refused` reply to it has not got through. `send`
   must throw for any other answer that ended nothing (a 403 with a body of its own): whatever else it answers is taken as done.
   Each call first sends it again: the first screen says the
@@ -124,7 +128,8 @@ handed over in `done`'s data has nothing there to end. **A request the host has 
 `start_again` may never arrive, so a waiting sign-in expires by itself.
 
 **Sign out before showing the flow again**, and only show it once the host confirmed the sign-out (caney's `SignOutFlow` is that
-screen): the first `offer()` is answered `done` while the cookie stands.
+screen): the first `offer()` is answered `done` while the cookie stands. The sign-out is a request of the app's own:
+`startAgain()` is none, as it leaves a kept sign-in's session alone.
 
 ## Tests
 

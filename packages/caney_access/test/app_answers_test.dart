@@ -11,6 +11,8 @@ Matcher _denied(String reason, {bool ended = false}) => isA<SignInDenied>()
     .having((a) => a.reason, 'reason', reason)
     .having((a) => a.ended, 'ended', ended);
 
+const _waitedTooLong = Duration(milliseconds: 30);
+
 /// A host where nobody is signed in, and whose start_again answers.
 Host _host() => Host()
   ..on[SignInCall.offer] = () {
@@ -106,6 +108,96 @@ void main() {
         expect(host.calls, ['password', 'start_again', 'offer']);
       },
     );
+
+    // A reload would forget what is owed, so it does not wait for the next question.
+    test('at a step is answered with start_again at once', () async {
+      final host = _host()
+        ..on[SignInCall.password] = () {
+          throw older;
+        }
+        ..on[SignInCall.passkeyChallenge] = () {
+          throw older;
+        };
+      final backend = Kept(host).backend;
+      await backend.passkey(Device());
+      await pumpEventQueue();
+      expect(host.calls, ['passkey_challenge']);
+      await backend.password('alice', 'x');
+      await pumpEventQueue();
+      expect(host.calls, ['passkey_challenge', 'password', 'start_again']);
+    });
+
+    test('of the start_again owed before a step sends no second', () async {
+      final slow = Completer<Object?>();
+      final host = _host()
+        ..on[SignInCall.password] = () {
+          return slow.future;
+        }
+        ..on[SignInCall.startAgain] = () {
+          throw older;
+        };
+      final backend = Kept(host).backend;
+      unawaited(backend.password('alice', 'x'));
+      await pumpEventQueue();
+      backend.abandon();
+      slow.complete(more(['totp'], next: true));
+      await pumpEventQueue();
+      expect(host.calls, ['password', 'start_again']);
+      expect(await backend.accessKey('k'), same(older));
+      await pumpEventQueue();
+      expect(host.calls, ['password', 'start_again', 'start_again']);
+    });
+  });
+
+  // `AccessAppDone` is answered, so a refusal may be answered too.
+  group('a refusal answered by send is as one thrown', () {
+    const older = SignInDenied('older_node');
+    const held = SignInHeld(30, reason: 'busy');
+
+    for (final Object refusal in [older, held]) {
+      test('${refusal.runtimeType}', () async {
+        final host = _host()
+          ..on[SignInCall.password] = () {
+            return refusal;
+          }
+          ..on[SignInCall.passkeyChallenge] = () {
+            return refusal;
+          }
+          ..on[SignInCall.offer] = () {
+            return refusal;
+          };
+        final backend = Kept(host).backend;
+        expect(await backend.password('alice', 'x'), same(refusal));
+        await pumpEventQueue();
+        expect(host.calls, ['password', 'start_again']);
+        expect(await backend.passkey(Device()), same(refusal));
+        await expectLater(backend.offer(), throwsA(same(refusal)));
+        await expectLater(backend.client.offer(), throwsA(same(refusal)));
+        host.on[SignInCall.startAgain] = () {
+          return refusal;
+        };
+        await expectLater(backend.startAgain(), throwsA(same(refusal)));
+      });
+    }
+
+    test('after its request was given up', () async {
+      final late_ = Completer<Object?>();
+      final host = _host()
+        ..on[SignInCall.password] = () {
+          return late_.future;
+        };
+      final backend = AccessSignIn(
+        address: address,
+        send: host.send,
+        onDone: (_) {},
+        timeLimit: _waitedTooLong,
+      );
+      await backend.password('alice', 'x');
+      await pumpEventQueue();
+      late_.complete(older);
+      await pumpEventQueue();
+      expect(host.calls, ['password', 'start_again', 'start_again']);
+    });
   });
 
   group('a sign-in the app made itself', () {
@@ -197,6 +289,152 @@ void main() {
       fail = false;
       expect(await kept.backend.accessKey('k'), isA<SignInDone>());
       expect(kept.kept, ['key']);
+    });
+
+    test(
+      'at a passkey\'s challenge too is kept only once the host was told',
+      () async {
+        final events = <String>[];
+        final host = _host()
+          ..on[SignInCall.password] = () {
+            throw StateError('lost');
+          }
+          ..on[SignInCall.passkeyChallenge] = () {
+            return const AccessAppDone('key');
+          }
+          ..on[SignInCall.startAgain] = () {
+            events.add('start_again');
+            return null;
+          };
+        final kept = Kept(host)..before = () => events.add('onDone');
+        await kept.backend.password('alice', 'x');
+        expect(await kept.backend.passkey(Device()), isA<SignInDone>());
+        expect(events, ['start_again', 'onDone']);
+      },
+    );
+
+    for (final (name, call, step) in [
+      (
+        'an access key',
+        SignInCall.accessKey,
+        (AccessSignIn b) => b.accessKey('k'),
+      ),
+      (
+        'a passkey\'s challenge',
+        SignInCall.passkeyChallenge,
+        (AccessSignIn b) => b.passkey(Device()),
+      ),
+    ]) {
+      test('to $name, given up as the host is told, is not kept', () async {
+        final told = Completer<Object?>();
+        final host = _host()
+          ..on[SignInCall.password] = () {
+            throw StateError('lost');
+          }
+          ..on[call] = () {
+            return const AccessAppDone('key');
+          }
+          ..on[SignInCall.startAgain] = () {
+            return told.future;
+          };
+        final kept = Kept(host);
+        await kept.backend.password('alice', 'x');
+        final answer = step(kept.backend);
+        await pumpEventQueue();
+        expect(host.calls.last, 'start_again');
+        kept.backend.abandon();
+        told.complete(null);
+        expect(await answer, _denied('ended', ended: true));
+        expect(kept.kept, isEmpty);
+      });
+    }
+
+    // What is owed for the request went with its time limit: a second would end the next person's session.
+    test('that comes after its time limit owes the host nothing', () async {
+      final late_ = Completer<Object?>();
+      final host = _host()
+        ..on[SignInCall.accessKey] = () {
+          return late_.future;
+        };
+      final kept = <Object?>[];
+      final backend = AccessSignIn(
+        address: address,
+        send: host.send,
+        onDone: kept.add,
+        timeLimit: _waitedTooLong,
+      );
+      await backend.accessKey('k');
+      await pumpEventQueue();
+      expect(host.calls, ['access_key', 'start_again']);
+      late_.complete(const AccessAppDone('key'));
+      await pumpEventQueue();
+      expect(host.calls, ['access_key', 'start_again']);
+      expect(kept, isEmpty);
+    });
+  });
+
+  // coqui-access's client drops its token before it sends the end, and at a `done`.
+  group('start_again names the waiting sign-in', () {
+    ({Host host, AccessSignIn backend, List<Object?> named}) waiting() {
+      final named = <Object?>[];
+      final host = _host();
+      host
+        ..on[SignInCall.password] = () {
+          return more(['totp'], next: true, token: 'w1');
+        }
+        ..on[SignInCall.startAgain] = () {
+          named.add(host.last['token']);
+          return null;
+        };
+      return (host: host, backend: Kept(host).backend, named: named);
+    }
+
+    test('after a sign-in of the app\'s own', () async {
+      final (:host, :backend, :named) = waiting();
+      host
+        ..on[SignInCall.code] = () {
+          throw StateError('lost');
+        }
+        ..on[SignInCall.accessKey] = () {
+          return const AccessAppDone('key');
+        };
+      await backend.password('alice', 'x');
+      await backend.code('1', recovery: false);
+      await backend.accessKey('k');
+      expect(named, ['w1']);
+    });
+
+    test('again when the first telling did not get through', () async {
+      final (:host, :backend, :named) = waiting();
+      var fail = true;
+      host.on[SignInCall.startAgain] = () {
+        named.add(host.last['token']);
+        if (fail) throw StateError('lost');
+        return null;
+      };
+      await backend.password('alice', 'x');
+      await expectLater(backend.startAgain(), throwsStateError);
+      fail = false;
+      await backend.startAgain();
+      expect(named, ['w1', 'w1']);
+    });
+
+    test('and none once nothing waits', () async {
+      final (:host, :backend, :named) = waiting();
+      await backend.password('alice', 'x');
+      await backend.startAgain();
+      await backend.startAgain();
+      expect(named, ['w1', null]);
+      // A first step offered says that none waits, and so does a done.
+      await backend.password('alice', 'x');
+      await backend.offer();
+      await backend.startAgain();
+      host.on[SignInCall.code] = () => done();
+      await backend.password('alice', 'x');
+      await backend.code('1', recovery: false);
+      await backend.offer();
+      await backend.startAgain();
+      expect(named, ['w1', null, null, null]);
     });
   });
 }
