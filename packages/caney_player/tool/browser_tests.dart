@@ -24,9 +24,6 @@ const _liveSegments = 60;
 /// The pieces of a live list that has only begun.
 var _young = 1;
 
-/// When the cold channel's list was first asked for: it begins then, with one piece.
-DateTime? _coldFrom;
-
 /// When the manifest of the channel just tuned begins.
 DateTime? _tunedFrom;
 
@@ -484,27 +481,6 @@ String _live() {
   ].join('\n');
 }
 
-/// A live list of a channel that has just begun: one piece, and one more for each piece's length that passes.
-String _cold() {
-  final from = _coldFrom ??= DateTime.now();
-  final passed =
-      DateTime.now().difference(from).inMilliseconds ~/
-      (_segmentSeconds * 1000);
-  final last = passed.clamp(0, _liveSegments - 1);
-  final first = max(0, last - 5);
-  return [
-    '#EXTM3U',
-    '#EXT-X-VERSION:3',
-    '#EXT-X-TARGETDURATION:$_segmentSeconds',
-    '#EXT-X-MEDIA-SEQUENCE:$first',
-    for (var i = first; i <= last; i++) ...[
-      '#EXTINF:$_segmentSeconds.0,',
-      '../live/s${'$i'.padLeft(3, '0')}.ts',
-    ],
-    '',
-  ].join('\n');
-}
-
 /// A live manifest of a channel tuned when it was first asked for: one piece made, one more for each piece's length
 /// that passes. [timeline]: it names the pieces made; else they go by the clock. Its period begins [start] seconds into
 /// the manifest's time. It asks to be played [delay] seconds behind its newest.
@@ -776,21 +752,16 @@ Future<void> _answer(
     }
   }
   if (path == '/live/list.m3u8') return say(200, list, _live());
-  if (path == '/cold/list.m3u8') {
-    await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
-    return say(200, list, _cold());
-  }
   // `lead`: the seconds sent at once. `held`: no more until `/stream/go`. `ends`: no more at all.
   // `/stream/radio` is the same of sound alone.
   if (path == '/stream/live' || path == '/stream/radio') {
     final asked = request.uri.queryParameters;
     final radio = path == '/stream/radio';
-    await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
     return _liveStream(
       response,
       await File('${media.path}/${radio ? 'radio.mp3' : 'live.webm'}')
           .readAsBytes(),
-      lead: double.parse(asked['lead'] ?? '0.2'),
+      lead: double.parse(asked['lead']!),
       held: asked.containsKey('held'),
       ends: asked.containsKey('ends'),
       type: radio ? 'audio/mpeg' : 'video/webm',
@@ -804,7 +775,6 @@ Future<void> _answer(
     _liveFrom = null;
     _manifestFrom = null;
     _young = 1;
-    _coldFrom = null;
     _tunedFrom = null;
     _streamGo = Completer<void>();
     _partsFrom = null;
