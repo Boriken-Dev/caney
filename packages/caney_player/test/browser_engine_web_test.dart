@@ -2998,6 +2998,24 @@ void main() {
     }, skip: skip);
   });
 
+  test(
+    "a server's time making a piece is not taken for the link's",
+    () async {
+      await opens(way('/converts/hls/master.m3u8'));
+      await until(
+        () =>
+            (player.buffered.value?.to ?? Duration.zero) >=
+            const Duration(seconds: 11),
+        within: const Duration(seconds: 40),
+        what: () => 'read to its end: ${player.buffered.value?.to}',
+      );
+      // Pieces of under 250 kB after two seconds of nothing: under a million bits a second with the wait counted.
+      expect(player.state.value.bitsPerSecond, greaterThan(1500000));
+    },
+    skip: skip,
+    timeout: long,
+  );
+
   group('a size to begin with', () {
     /// The address of the first piece of the picture asked for, of those [picture] picks. Each on a player of its own:
     /// what one has measured of the link wins over the size.

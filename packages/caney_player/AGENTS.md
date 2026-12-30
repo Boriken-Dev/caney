@@ -266,7 +266,9 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   media pieces from hls.js and
   dash.js, the parts of an HLS list in parts among them (hls.js asks only for parts the list names, not for the one it says is
   coming): no DASH segment asked for before its end or within the second after it (a low-latency manifest), and no lists, manifests, init segments or subtitles.
-  Pieces from the browser's cache are left out by
+  Speed counts a piece from its first byte, as `PlayerState.bitsPerSecond` and the choice of size do, so that a server's time
+  to make a piece is not taken for the link's; one that answers at once and then sends as it makes is. The lag keeps that
+  time: nothing in a browser tells it apart. Pieces from the browser's cache are left out by
   `LinkMeasure`'s bound of 20 ms. Each piece is recorded under the origin it really came from (after any redirect): where a list or
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
   came from it too.

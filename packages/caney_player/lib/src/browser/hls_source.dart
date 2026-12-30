@@ -188,7 +188,10 @@ final class HlsSource extends Source {
     }
     on('FRAG_LOADED', (data) {
       _measured = true;
-      if (data != null) _reportPiece(data);
+      if (data != null) {
+        _reportPiece(data);
+        _fromFirstByte(data);
+      }
       session.report();
     });
     on('ERROR', (data) => _failed(data! as _ErrorData));
@@ -312,6 +315,23 @@ final class HlsSource extends Source {
       lastByte: at(end),
       bytes: bytes,
     );
+  }
+
+  /// hls.js counts a wait for the first byte that is longer than it has come to expect as time on the link, so that a
+  /// server that makes a piece when asked looks like a slow link. It reads these times once the piece is in the element:
+  /// there they are made to begin at the first byte. After [_reportPiece], which wants the time of asking.
+  void _fromFirstByte(JSObject data) {
+    final part = data['part'];
+    final asked = part != null && part.isA<JSObject>() ? part : data['frag'];
+    if (asked == null || !asked.isA<JSObject>()) return;
+    final stats = (asked as JSObject)['stats'];
+    if (stats == null || !stats.isA<JSObject>()) return;
+    final loading = (stats as JSObject)['loading'];
+    if (loading == null || !loading.isA<JSObject>()) return;
+    final times = loading as JSObject;
+    final start = (times['start'] as JSNumber?)?.toDartDouble ?? 0;
+    final first = (times['first'] as JSNumber?)?.toDartDouble ?? 0;
+    if (start > 0 && first > start) times['start'] = first.toJS;
   }
 
   static String? _nonEmpty(JSAny? value) {

@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- In a browser, the time a server takes to make an HLS piece before its first byte no longer lowers the speed the link is
+  taken to have (`PlayerState.bitsPerSecond`, the size chosen), as it already did not for DASH.
 - After `seek()` the position is the place asked for at once, not at the next tick, so that a second quick skip goes on from it.
 - While a way opens, `position` is the start asked for, and a second way of the same item keeps the length the first one said.
 - In a browser, `AppPlayer.plays` asks one kept element, not a new one for each question.

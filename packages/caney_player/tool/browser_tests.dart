@@ -913,6 +913,13 @@ Future<void> _answer(
       await Future<void>.delayed(const Duration(seconds: 5));
     }
   }
+  // What follows /converts, from a server that makes each piece after the first one as it is asked for.
+  if (path.startsWith('/converts/')) {
+    path = path.substring('/converts'.length);
+    if (path.endsWith('.ts') && !path.endsWith('/s000.ts')) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+  }
   if (path == '/live/list.m3u8') return say(200, list, _live());
   // `lead`: the seconds sent at once. `held`: no more until `/stream/go`. `ends`: no more at all.
   // `/stream/radio` is the same of sound alone.
