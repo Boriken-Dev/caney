@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
+import '../selected_lines.dart';
 import '../shell/selectable_text_area.dart';
 import 'blocks.dart';
 import 'calls.dart';
@@ -180,7 +181,15 @@ class MarkdownView extends _Reader {
               ],
             ),
           );
-    return PartText(selectable: selectableText, child: content);
+    if (!selectableText) {
+      // Off in a selection of the app's own too.
+      return PartText(
+        selectable: false,
+        child: SelectionContainer.disabled(child: content),
+      );
+    }
+    // A list of its own has a container of its own, which keeps its blocks from what is around it.
+    return PartText(child: scrolls ? SelectedLines(child: content) : content);
   }
 }
 

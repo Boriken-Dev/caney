@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart'
         materialTextSelectionHandleControls;
 
 import '../files/calls.dart' show copyText;
+import '../selected_lines.dart';
 import '../text_marks.dart';
 import '../web/browser_menu.dart';
 import 'reach.dart';
@@ -215,95 +216,15 @@ class _AreaState extends State<_Area> {
     if (root == null || selectable is! State) return false;
     final at = (selectable as State).context;
     final object = at.mounted ? at.findRenderObject() : null;
-    return object != null && (!Visibility.of(at) || _hidden(object, root));
+    return object != null && (!Visibility.of(at) || hiddenFrom(object, root));
   }
 
   /// What is selected, a line for each row and a tab between what stands apart in one.
   String _text() {
     final content = _content.currentContext;
-    if (content == null) return '';
-    final pieces = <_Piece>[];
-    _gather(_gathered, content, content.findRenderObject()!, pieces);
-    return _inLines(pieces);
-  }
-
-  /// The selected pieces of [delegate], which stands at [at], in the order it holds them: the order they are copied in.
-  void _gather(
-    MultiSelectableSelectionContainerDelegate delegate,
-    BuildContext at,
-    RenderObject root,
-    List<_Piece> into,
-  ) {
-    final within = at.findRenderObject()!;
-    for (final each in delegate.selectables) {
-      final text = each.getSelectedContent()?.plainText ?? '';
-      if (text.isEmpty) continue;
-      if (each case State(
-        widget: SelectionContainer(
-          delegate: final MultiSelectableSelectionContainerDelegate inner,
-        ),
-        :final context,
-      )) {
-        if (_unseen(each)) continue;
-        // One that says other words than what is in it has, as an app's own may, is taken at its word.
-        if (_joined(inner) == text) {
-          _gather(inner, context, root, into);
-          continue;
-        }
-      }
-      final found = each is RenderObject
-          ? null
-          : _richTextOf(each, delegate, at, within);
-      final of = switch (each) {
-        final RenderObject it => it,
-        _ => found?.findRenderObject() ?? within,
-      };
-      if (_hidden(of, root) || found != null && !Visibility.of(found)) continue;
-      into.add((
-        of: of,
-        box: of is RenderParagraph
-            ? of.paintBounds
-            : MatrixUtils.transformRect(
-                each.getTransformTo(of),
-                each.boundingBoxes.reduce((a, b) => a.expandToInclude(b)),
-              ),
-        text: text,
-        direction: (found ?? at)
-            .getInheritedWidgetOfExactType<Directionality>()
-            ?.textDirection,
-      ));
-    }
-  }
-
-  static String _joined(MultiSelectableSelectionContainerDelegate of) => of
-      .selectables
-      .map((each) => each.getSelectedContent()?.plainText ?? '')
-      .join();
-
-  /// The `RichText` that [piece] is of, which registered with [by] and says nowhere where it is: found under [at] by
-  /// where it stands in [within].
-  static Element? _richTextOf(
-    Selectable piece,
-    SelectionRegistrar by,
-    BuildContext at,
-    RenderObject within,
-  ) {
-    final stands = piece.getTransformTo(within);
-    Element? found;
-    void visit(Element element) {
-      if (found != null) return;
-      if (element
-          case RenderObjectElement(renderObject: final RenderParagraph it)
-          when identical(it.registrar, by) &&
-              it.getTransformTo(within) == stands) {
-        found = element;
-      } else {
-        element.visitChildren(visit);
-      }
-    }
-
-    at.visitChildElements(visit);
-    return found;
+    return content == null
+        ? ''
+        : selectedLines(_gathered, content, unseen: _unseen);
   }
 
   void _copy() {
@@ -1048,104 +969,4 @@ class _Right extends TapGestureRecognizer {
     press = area._presses[event.pointer];
     super.addAllowedPointer(event);
   }
-}
-
-/// Whether [object], below [root], is not painted or belongs to what is not shown: offstage, of no opacity, a page
-/// under another, a child of a stack that shows one, a menu out in the overlay.
-bool _hidden(RenderObject object, RenderObject root) {
-  for (var node = object; node != root;) {
-    final parent = node.parent;
-    if (parent == null) return true;
-    // A row of a list that is out of sight is still a row of it.
-    if (parent is! RenderSliverMultiBoxAdaptor && !parent.paintsChild(node)) {
-      return true;
-    }
-    // A stack that shows one, and the overlay that holds the pages, say so to a screen reader alone. A plain
-    // stack shows all it has, and is not asked: it may have thousands.
-    if (node.parentData is StackParentData &&
-        (parent is! RenderStack || parent is RenderIndexedStack)) {
-      var shown = false;
-      parent.visitChildrenForSemantics(
-        (child) => shown = shown || child == node,
-      );
-      if (!shown) return true;
-    }
-    node = parent;
-  }
-  return false;
-}
-
-/// A selected piece: [box] of [of] is where it stands.
-typedef _Piece = ({
-  RenderObject of,
-  Rect box,
-  String text,
-  TextDirection? direction,
-});
-
-/// [pieces] with a break between lines and a tab between what stands apart on one, each line read in the direction of
-/// its text. Flutter joins them with nothing between, from left to right.
-String _inLines(List<_Piece> pieces) {
-  final lines = <List<_Piece>>[];
-  for (final piece in pieces) {
-    final line = lines.lastOrNull;
-    if (line != null &&
-        line.last.of == piece.of &&
-        piece.of is RenderParagraph) {
-      // One paragraph, split where something stands in it.
-      line.last = (
-        of: piece.of,
-        box: piece.box,
-        text: line.last.text + piece.text,
-        direction: piece.direction,
-      );
-    } else if (line != null && _gap(line.last, piece) != null) {
-      line.add(piece);
-    } else {
-      lines.add([piece]);
-    }
-  }
-  return lines
-      .map((line) {
-        final read = line.first.direction == TextDirection.rtl
-            ? line.reversed.toList()
-            : line;
-        final text = StringBuffer(read.first.text);
-        for (var i = 1; i < read.length; i++) {
-          final before = read[i - 1].text;
-          final gap = _gap(read[i - 1], read[i])!;
-          final spaced = before.endsWith(' ') || before.endsWith('\n');
-          text
-            ..write(gap == ' ' && spaced ? '' : gap)
-            ..write(read[i].text);
-        }
-        return text.toString();
-      })
-      .join('\n');
-}
-
-/// What stands between [a] and [b] on one line, or null where they are on two.
-String? _gap(_Piece a, _Piece b) {
-  final above = <RenderObject>{};
-  for (RenderObject? up = a.of; up != null; up = up.parent) {
-    above.add(up);
-  }
-  var common = b.of;
-  while (!above.contains(common)) {
-    common = common.parent!;
-  }
-  Rect place(_Piece piece) =>
-      MatrixUtils.transformRect(piece.of.getTransformTo(common), piece.box);
-  final first = place(a), second = place(b);
-  // A row of a list that is out of sight stands nowhere, and is a line of its own.
-  if (!first.isFinite || !second.isFinite) return null;
-  final shared =
-      (first.bottom < second.bottom ? first.bottom : second.bottom) -
-      (first.top > second.top ? first.top : second.top);
-  final lower = first.height < second.height ? first.height : second.height;
-  if (shared <= lower / 2) return null;
-  final apart = first.left < second.left
-      ? second.left - first.right
-      : first.left - second.right;
-  return apart >= 8 ? '\t' : ' ';
 }

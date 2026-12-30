@@ -7,6 +7,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../files/calls.dart' show copyText;
+import '../selected_lines.dart';
 import '../shell/focus_ring.dart';
 import '../shell/shell_words.dart';
 import 'inline.dart' show drawn;
@@ -31,66 +32,9 @@ class MarkdownBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = ReaderScope.of(context);
     final sheet = Sheet.of(context, scope.style);
-    final block = _Blocks(context, scope, sheet).block(node, sheet.body, path);
-    return SelectionContainer.maybeOf(context) == null
-        ? block
-        : _KeptSelected(child: block);
-  }
-}
-
-/// What is selected in a block stays selected when a definition that arrives late reads one of its paragraphs again.
-class _KeptSelected extends StatefulWidget {
-  const _KeptSelected({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_KeptSelected> createState() => _KeptSelectedState();
-}
-
-class _KeptSelectedState extends State<_KeptSelected> {
-  final _delegate = _KeptDelegate();
-
-  @override
-  void dispose() {
-    _delegate.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      SelectionContainer(delegate: _delegate, child: widget.child);
-}
-
-class _KeptDelegate extends StaticSelectionContainerDelegate {
-  final Set<Selectable> _added = Set.identity();
-
-  @override
-  void add(Selectable selectable) {
-    _added.add(selectable);
-    super.add(selectable);
-  }
-
-  @override
-  void remove(Selectable selectable) {
-    _added.remove(selectable);
-    super.remove(selectable);
-  }
-
-  @override
-  void didChangeSelectables() {
-    // The class this extends leaves out of the selection a new child that is put right before the selection's last one.
-    final edges = [currentSelectionStartIndex, currentSelectionEndIndex]
-      ..sort();
-    for (
-      var at = edges.first + 1;
-      _added.isNotEmpty && edges.first >= 0 && at < edges.last;
-      at++
-    ) {
-      if (_added.contains(selectables[at])) ensureChildUpdated(selectables[at]);
-    }
-    _added.clear();
-    super.didChangeSelectables();
+    return SelectedLines(
+      child: _Blocks(context, scope, sheet).block(node, sheet.body, path),
+    );
   }
 }
 

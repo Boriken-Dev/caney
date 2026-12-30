@@ -351,6 +351,30 @@ void main() {
       );
     }, variant: _desktop);
 
+    testWidgets('a widget\'s words among a paragraph\'s, with no space added', (
+      tester,
+    ) async {
+      final copies = Copies(tester);
+      setSize(tester, 900);
+      await tester.pumpWidget(
+        _page(
+          const SelectableTextArea(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: 'before '),
+                  WidgetSpan(child: Text('within')),
+                  TextSpan(text: ' after'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final words = find.textContaining('before', findRichText: true);
+      expect(await dragCopy(tester, copies, words), 'before within after');
+    }, variant: _desktop);
+
     testWidgets('a notice', (tester) async {
       final copies = Copies(tester);
       final notices = ShellNotices();
