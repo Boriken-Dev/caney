@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A browser lays no cast button of its own over the picture: the element is marked `disableremoteplayback`.
 - In a browser, a DASH manifest that gives its video no width or height no longer throws in a debug build.
 - In a browser, a DASH way closed or loaded again while it waited for data no longer throws "Cannot set properties of null (setting 'playbackRate')" when the element next has enough.
 

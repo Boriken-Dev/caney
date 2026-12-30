@@ -24,7 +24,9 @@ final class BrowserEngine implements PlayerEngine {
   }) {
     video
       ..preload = 'auto'
-      ..playsInline = true;
+      ..playsInline = true
+      // A cast button of the browser's would be laid over the picture.
+      ..setAttribute('disableremoteplayback', '');
   }
 
   final Duration aheadToRise;

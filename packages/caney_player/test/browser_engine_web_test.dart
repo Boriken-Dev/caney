@@ -247,6 +247,12 @@ void main() {
     expect(platformUse(Packaging.file).movesBetweenSizes, isFalse);
   });
 
+  test("the element shows no cast button of the browser's own", () {
+    final engine = BrowserEngine();
+    addTearDown(engine.dispose);
+    expect(engine.video.hasAttribute('disableremoteplayback'), isTrue);
+  });
+
   test('a file moves, seeks and says its length', () async {
     await opens(film);
     expect(player.state.value.phase, PlayerPhase.playing);

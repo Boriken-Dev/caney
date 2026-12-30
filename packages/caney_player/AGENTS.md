@@ -242,6 +242,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   chosen again.
 - **The item alone.** What an HLS list says to insert into the item (its interstitials) is not played.
 - **Tracks.** `choose` and `TrackChoice` do not change the way. A choice made in `open` holds for every way tried in it.
+- **No cast button of the browser's.** The element is marked `disableremoteplayback`, so a browser lays none of its own over the picture.
 - **The shape.** The picture has the size it is to be shown at: pixels that are not square, a turned film and a cropped one are reckoned in.
 - **Headers** go to the origin of the way's address alone. The browser's engines ask for each piece themselves and hold to it; an element sends none, so a
   `file` or `stream` with headers is `unsupported` on the web. The other engines send them with whatever the way leads to: there a way with
