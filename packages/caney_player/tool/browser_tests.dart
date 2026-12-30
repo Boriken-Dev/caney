@@ -588,9 +588,9 @@ String _partedManifest(int first) {
     for (var i = 1; i < listed; i++)
       '<S t="${_partedBase * 1000 + i * whole}" d="$whole"/>',
   ].join();
-  String set(int id, String type, String codecs, [String size = '']) =>
+  String set(int id, String type, String codecs) =>
       '<AdaptationSet id="$id" contentType="$type" mimeType="$type/mp4" segmentAlignment="true" startWithSAP="1">'
-      '<Representation id="$id" bandwidth="100000" codecs="$codecs"$size>'
+      '<Representation id="$id" bandwidth="100000" codecs="$codecs">'
       '<SegmentTemplate timescale="1000" media="chunk-stream\$RepresentationID\$-\$Number\$.m4s" '
       'initialization="init-stream\$RepresentationID\$.m4s" availabilityTimeOffset="1.500" '
       'availabilityTimeComplete="false" startNumber="1"><SegmentTimeline>$timeline</SegmentTimeline>'
@@ -602,7 +602,7 @@ String _partedManifest(int first) {
       'suggestedPresentationDelay="PT1.500S">'
       '<ServiceDescription id="0"><Latency target="1500"/></ServiceDescription>'
       '<Period id="p0" start="PT0S">'
-      '${set(0, 'video', 'avc1.42c01e', ' width="160" height="90"')}'
+      '${set(0, 'video', 'avc1.42c01e')}'
       '${set(1, 'audio', 'mp4a.40.2')}</Period>'
       '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014" value="${now.toIso8601String()}"/></MPD>';
 }

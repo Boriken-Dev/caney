@@ -61,8 +61,10 @@ extension type _Label._(JSObject _) implements JSObject {
 
 extension type _Representation._(JSObject _) implements JSObject {
   external String get id;
-  external int? get width;
-  external int? get height;
+
+  /// Not a number where the manifest gives none.
+  external double? get width;
+  external double? get height;
   external int get bandwidth;
   external String? get codecs;
   external double? get frameRate;
@@ -776,10 +778,13 @@ final class DashSource extends Source {
     _started?.setTextTrack(-1);
   }
 
+  static int? _pixels(double? side) =>
+      side == null || !side.isFinite || side <= 0 ? null : side.round();
+
   PlayerSize _size(_Representation each) => PlayerSize(
     id: each.id,
-    width: each.width == 0 ? null : each.width,
-    height: each.height == 0 ? null : each.height,
+    width: _pixels(each.width),
+    height: _pixels(each.height),
     bitsPerSecond: each.bandwidth,
   );
 
