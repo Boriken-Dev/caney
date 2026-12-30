@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart'
     show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
+import 'calls_io.dart' show pickersGivePathsForTesting;
 import 'clipboard_system.dart';
 import 'clipboard_types.dart';
 import 'desktop_hub.dart';
@@ -29,6 +30,9 @@ import 'window_file.dart';
 /// The clipboard of every kind is the same one: [copy] is another program's, which `clipboardWatch` tells and `readClipboard` reads, and
 /// [written] is what `writeClipboard` put there. Without a [TestDesktopFiles] `flutter test` has no clipboard: it is not watched, reads
 /// are refused and writes unavailable.
+///
+/// [pickersGivePaths] is what the app's `pickersGivePaths` answers meanwhile, and whether `pickFolder` and `pickNewFile` are
+/// refused; false plays a system that gives no path. It opens no dialog either way: `flutter test`'s are `file_selector`'s.
 final class TestDesktopFiles {
   /// Puts the stand-ins in place. [filesOf] makes the files of the paths dropped and pasted; by default each is the file at its
   /// path, its size read from the disk when there is one.
@@ -39,6 +43,7 @@ final class TestDesktopFiles {
     List<WindowFile> Function(List<String> paths)? filesOf,
     this.answersLate = false,
     this.clipboardLike = TestClipboard.windowsOrLinux,
+    this.pickersGivePaths = true,
   }) : _filesOf = filesOf ?? desktopFilesOf {
     if (_current != null) {
       throw StateError('another TestDesktopFiles is in place: dispose it');
@@ -54,6 +59,7 @@ final class TestDesktopFiles {
       filesOf: _filesOf,
     );
     desktopFilesForTesting = _files;
+    pickersGivePathsForTesting = pickersGivePaths;
     wholeClipboardForTesting = WholeClipboard(_whole, filesOf: _filesOf);
   }
 
@@ -64,6 +70,9 @@ final class TestDesktopFiles {
 
   /// Whose clipboard `readClipboard`, `writeClipboard` and `clipboardWatch` meet, and so which answers they give.
   final TestClipboard clipboardLike;
+
+  /// Whether the pickers give a path while this is in place.
+  final bool pickersGivePaths;
 
   final List<WindowFile> Function(List<String> paths) _filesOf;
   late final DesktopFiles _files;
@@ -178,6 +187,7 @@ final class TestDesktopFiles {
       desktopFilesForTesting = null;
     }
     wholeClipboardForTesting = null;
+    pickersGivePathsForTesting = null;
     _whole.unfollow();
     forgetSecretCopy();
   }

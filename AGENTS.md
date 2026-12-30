@@ -36,6 +36,7 @@ for a program without Flutter.
 | `shell.dart` | `FirstFocus`: the control a remote begins at, on what appears and on what takes another's place; in `ShellDialog` and `EmptyState` already | `lib/src/shell/ARROWS.md`, "The first focus" |
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `DeferredPart`, `DeferredView`, `EscapeLeaves`, `CommandPalette`, `EdgeBar`, `ShellNotices`, `NoticeView` | `lib/src/shell/PIECES.md` |
 | `shell.dart` | `SearchField`, `confirmRemoval`, `openAddress`, `openAddressText`, `showAddressText`, `CopyButton`, `CopyableText`, `copyAndSay`, `HeldBack`: a search field; ask before removing; show another's address before opening it; copy and say so, and keep the text selected where refused | `lib/src/shell/ACTIONS.md` |
+| `shell.dart` | `pickExistingOrNewFile`: a path the app will open or make; the person says first whether the file is there | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `ShortcutTable`, `ShortcutSpec`, `ShortcutSettings`, `BoundShortcuts`, `chord`: the app's keys in one table | `lib/src/shell/SHORTCUTS.md` |
 | `shell.dart` | `ScreenAddress`, `AddressStep`, `PageStack`, `StackPage`: the address following the screen, and pages with an address each | `lib/src/shell/ADDRESS.md` |
 | `shell.dart` | `ItemTree`, `TreeRow`, `TreeController` | `lib/src/shell/TREE.md` |
@@ -46,7 +47,7 @@ for a program without Flutter.
 | `login_start.dart` | `LoginStart`: the app started as the person signs in | `lib/src/login_start/AGENTS.md` |
 | `links.dart`, `command_line.dart`, `qr.dart` | `AppLink`; `CommandLine`; `QrPicture` | `lib/src/shell/PIECES.md` |
 | `plots.dart` | `IntensityGrid`, `SeriesPlot` | `lib/src/plots/AGENTS.md` |
-| `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `pickFolder`, `pickNewFile`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |
+| `window_files.dart` | `FileDropArea`, `FilePasteArea`, `clipboardFiles`, `clipboardText`, `copyText`, `pickFiles`, `pickFolder`, `pickNewFile`, `pickersGivePaths`, `openLink`, `openLinkWhen`, `saveFile` | `lib/src/files/AGENTS.md` |
 | `window_files.dart` | `pickFiles`, `pickFolder`, `pickNewFile`, `saveFile` on Windows: one dialog a window, what cancels it, a dialog that answers nothing | `lib/src/files/DIALOGS.md` |
 | `window_files.dart` | `clipboardWatch`, `readClipboard`, `writeClipboard`: every kind at once, changes, contents fetched at the paste, private marks | `lib/src/files/CLIPBOARD.md` |
 | `secret.dart` | `SecretText`, `copySecret`, `clearSecretCopy`: a secret revealed for a while, and copied for a while; `SecretField`: what is copied from a password's field is one | `lib/src/files/SECRETS.md` |

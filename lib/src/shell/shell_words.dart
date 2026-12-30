@@ -175,6 +175,13 @@ class ShellWords {
   /// The answer that keeps what was about to be removed.
   String get keepIt => 'Keep it';
 
+  /// The question before a file that is there or is to be made is chosen, what it says under that, and the two answers.
+  String get fileThereAsk => 'Is the file there already?';
+  String get fileThereNote =>
+      'Choose the file, or the place where a new one will be made. Nothing is written yet.';
+  String get fileThereNo => 'A new file';
+  String get fileThereYes => 'It is there';
+
   /// A part loaded later: on its way, not come, and the offer of a browser's page loaded again.
   String get partLoading => 'Loading';
   String get partFailed => 'This part could not be loaded.';

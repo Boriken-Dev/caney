@@ -62,6 +62,13 @@ const messageEntries = [
     size: Size(560, 120),
   ),
   GalleryEntry(
+    'there_or_new',
+    'A file there or to be made',
+    widgets: {},
+    builder: thereOrNew,
+    size: Size(560, 160),
+  ),
+  GalleryEntry(
     'held',
     'A button held back',
     widgets: {'HeldBack'},
@@ -282,6 +289,37 @@ Widget removal(BuildContext context) => Held(
         set(yes ? 'It is gone.' : 'It was kept.');
       },
       child: Text('$text Delete…'),
+    ),
+  ),
+);
+//<
+
+//> there_or_new
+Widget thereOrNew(BuildContext context) => Held(
+  () => 'No file chosen.',
+  builder: (context, text, set) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        // No button where it cannot work: a browser gives no path.
+        if (!pickersGivePaths)
+          const Text('This system gives no path of a file.')
+        else ...[
+          TextButton(
+            onPressed: () async {
+              final answer = await pickExistingOrNewFile(
+                context,
+                name: 'runs.db',
+                accept: ['.db'],
+              );
+              if (answer case PickedNewFile(:final path)) set(path);
+            },
+            child: const Text('Choose the database…'),
+          ),
+          Text(text),
+        ],
+      ],
     ),
   ),
 );

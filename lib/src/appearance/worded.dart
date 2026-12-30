@@ -228,6 +228,14 @@ final class _Shell extends ShellWords {
   @override
   String get keepIt => _word('keepIt');
   @override
+  String get fileThereAsk => _word('fileThereAsk');
+  @override
+  String get fileThereNote => _word('fileThereNote');
+  @override
+  String get fileThereNo => _word('fileThereNo');
+  @override
+  String get fileThereYes => _word('fileThereYes');
+  @override
   String get partLoading => _word('partLoading');
   @override
   String get partFailed => _word('partFailed');

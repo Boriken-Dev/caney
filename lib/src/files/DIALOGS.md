@@ -9,6 +9,7 @@ app). macOS and Linux use `file_selector`.
 - The dialog belongs to the window of the `context` that asked, and holds back that window alone. Each dialog runs on a thread of its own, so Dart goes on, and the
   app's windows draw and answer while it is open.
 - A window has one dialog at a time, of any of the four: a second ask is refused at once. Windows have one each, answered in any order.
+  `pickExistingOrNewFile` asks nothing in a window that has one: it is `NewFileRefused` at once.
 - `PickCancelled`, `FolderCancelled`, `NewFileCancelled` or `SaveCancelled`: the person closed it, or its window or the app went, or the main window was hidden. A window that goes takes its
   dialog off the screen first, whoever destroys it: the person, caney, a plug-in. Nothing else of the app is touched by that.
 - **An app's end cancels its dialogs only once nobody has refused it**: an exit that is refused (a `CloseGuard`, an `AppLifecycleListener`) leaves them open. One

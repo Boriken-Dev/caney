@@ -30,12 +30,28 @@ FileDialogs? fileDialogsForTesting;
 
 FileDialogs? get _dialogs => fileDialogsForTesting ?? _own;
 
+/// What `TestDesktopFiles` says [pickersGivePathsHere] is, while one is in place.
+bool? pickersGivePathsForTesting;
+
+/// Whether the choosers of [system] (`Platform.operatingSystem`) name what was chosen where it is, by a path that stays.
+/// Android's and iOS' hand over a copy, or what the app may not open again.
+bool systemGivesPaths(String system) =>
+    const {'windows', 'macos', 'linux'}.contains(system);
+
+/// The one place that decides what `pickersGivePaths` answers and which pickers refuse.
+bool get pickersGivePathsHere =>
+    pickersGivePathsForTesting ?? systemGivesPaths(Platform.operatingSystem);
+
 // The view of the window that asks; null for a context in no window, or one that is gone.
 int? _viewOf(BuildContext context) =>
     context.mounted ? View.maybeOf(context)?.viewId : null;
 
 void _say(DialogRefused refused) =>
     debugPrint('caney: no file dialog (${refused.why}).');
+
+/// Whether the window of [context] has a dialog of caney's own open, so that another would be refused.
+bool fileDialogOpenIn(BuildContext context) =>
+    _dialogs?.isOpen(_viewOf(context)) ?? false;
 
 /// The extensions of the media types an app is likely to ask for, where a dialog filters by extension (Windows).
 /// A wildcard stands for all of its kind here.
@@ -143,6 +159,7 @@ Future<PickAnswer> pickFilesIn(
   BuildContext context, {
   required bool multiple,
   required List<String> accept,
+  String? start,
 }) async {
   if (_dialogs case final dialogs?) {
     final outcome = await dialogs.show(
@@ -153,6 +170,7 @@ Future<PickAnswer> pickFilesIn(
           for (final group in acceptGroups(accept, byExtension: true))
             ...?group.extensions,
         ],
+        start: start,
       ),
     );
     switch (outcome) {
@@ -170,9 +188,15 @@ Future<PickAnswer> pickFilesIn(
   final groups = acceptGroups(accept);
   final List<XFile> chosen;
   if (multiple) {
-    chosen = await openFiles(acceptedTypeGroups: groups);
+    chosen = await openFiles(
+      acceptedTypeGroups: groups,
+      initialDirectory: start,
+    );
   } else {
-    final one = await openFile(acceptedTypeGroups: groups);
+    final one = await openFile(
+      acceptedTypeGroups: groups,
+      initialDirectory: start,
+    );
     chosen = one == null ? const [] : [one];
   }
   if (chosen.isEmpty) return const PickCancelled();
@@ -183,6 +207,7 @@ Future<FolderAnswer> pickFolderIn(
   BuildContext context, {
   required String? start,
 }) async {
+  if (!pickersGivePathsHere) return const FolderRefused();
   if (_dialogs case final dialogs?) {
     final outcome = await dialogs.show(_viewOf(context), FolderAsk(start));
     switch (outcome) {
@@ -209,6 +234,7 @@ Future<NewFileAnswer> pickNewFileIn(
   required String? name,
   required String? start,
 }) async {
+  if (!pickersGivePathsHere) return const NewFileRefused();
   if (_dialogs case final dialogs?) {
     final outcome = await dialogs.show(
       _viewOf(context),

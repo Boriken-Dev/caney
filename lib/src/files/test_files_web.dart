@@ -12,6 +12,7 @@ final class TestDesktopFiles {
     List<WindowFile> Function(List<String> paths)? filesOf,
     this.answersLate = false,
     this.clipboardLike = TestClipboard.windowsOrLinux,
+    this.pickersGivePaths = true,
   }) {
     throw UnsupportedError(
       'TestDesktopFiles is for tests off the web: a browser gives drops and pastes through its document',
@@ -20,6 +21,7 @@ final class TestDesktopFiles {
 
   final bool answersLate;
   final TestClipboard clipboardLike;
+  final bool pickersGivePaths;
   List<String> get said => const [];
   bool listening({int? viewId}) => false;
   bool over(

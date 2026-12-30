@@ -1,7 +1,7 @@
 # The look and the shell's frame
 
 The other pieces (tabs, tables, dialogs, settings, the command palette, notices) are in `PIECES.md` beside this file, shortcuts in [SHORTCUTS.md](SHORTCUTS.md). What can be selected and copied, and how to say not, is in
-[TEXT.md](TEXT.md). A picture that fills the window, with controls and lists over it: [PICTURE.md](PICTURE.md). Copy and say so, open an address, ask before removing, search:
+[TEXT.md](TEXT.md). A picture that fills the window, with controls and lists over it: [PICTURE.md](PICTURE.md). Copy and say so, open an address, ask before removing, a file that is there or is to be made, search:
 [ACTIONS.md](ACTIONS.md). An address that follows the screen, and a stack of pages with addresses: [ADDRESS.md](ADDRESS.md).
 
 ## Look
@@ -110,7 +110,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
   `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `paletteFirst(shown, count)`, `withKeys(what, keys)`, `dismissNotice`, `noticeKind(kind)`,
-  `noticesWaiting(count)`, `showControls` (a [picture](PICTURE.md) whose controls are away), `copyCommand`, `copy`, `copied`, `notCopied`, `copyRefused`, `openAddressAsk`, `open`, `cancel`, `address...`, `keepIt`, `part...`, `reloadPage`, `search`, `clearSearch`, `secret...` (of a `SecretText`, [SECRETS.md](../files/SECRETS.md)), `selectAll`, `selectRow(name)`,
+  `noticesWaiting(count)`, `showControls` (a [picture](PICTURE.md) whose controls are away), `copyCommand`, `copy`, `copied`, `notCopied`, `copyRefused`, `openAddressAsk`, `open`, `cancel`, `address...`, `keepIt`, `fileThere...`, `part...`, `reloadPage`, `search`, `clearSearch`, `secret...` (of a `SecretText`, [SECRETS.md](../files/SECRETS.md)), `selectAll`, `selectRow(name)`,
   `sortedBy(label, ascending:)`.
 
 ### Sections and the rail

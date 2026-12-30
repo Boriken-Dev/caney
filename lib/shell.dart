@@ -2,6 +2,9 @@
 /// command palette, shortcuts and notices. Data and callbacks only; the app fills the slots.
 library;
 
+// What `pickExistingOrNewFile` answers, for who imports this library alone.
+export 'src/files/window_file.dart'
+    show NewFileAnswer, NewFileCancelled, NewFileRefused, PickedNewFile;
 export 'src/shell/anywhere_key.dart' show AnywhereKey, AnywhereKeyState;
 export 'src/shell/breakpoints.dart';
 export 'src/shell/command_palette.dart';
@@ -13,6 +16,7 @@ export 'src/shell/dialog.dart'
 export 'src/shell/edge_bar.dart';
 export 'src/shell/empty_state.dart';
 export 'src/shell/escape_leaves.dart';
+export 'src/shell/existing_or_new.dart';
 export 'src/shell/file_layout_store_io.dart'
     if (dart.library.js_interop) 'src/shell/file_layout_store_web.dart'
     show fileLayoutStore;

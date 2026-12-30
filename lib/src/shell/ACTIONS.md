@@ -1,7 +1,7 @@
-# What a person does: copy, open, remove, search
+# What a person does: copy, open, remove, choose a file, search
 
 `package:caney/shell.dart` (also in `caney.dart`). Words are `ShellWords`' (`copy`, `copied`, `notCopied`, `copyRefused`,
-`closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`, `keepIt`, `search`, `clearSearch`).
+`closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`, `keepIt`, `fileThere…`, `search`, `clearSearch`).
 
 ## Copy and say so
 
@@ -87,6 +87,41 @@ if (!await confirmRemoval(context, title: 'Delete the run?', body: 'Its 14 frame
 - The removing button is a `HeldBack` (below): it takes no press in the dialog's first half second.
 - A `showShellDialog`: a sheet at the bottom of a narrow window, its words selectable, in the window of `context`. It needs a
   `Navigator` above it.
+
+## A file that is there, or is to be made
+
+```dart
+Future<NewFileAnswer> pickExistingOrNewFile(BuildContext context, {String? name, String? start,
+    List<String> accept = const []});
+// PickedNewFile(path), NewFileCancelled(), NewFileRefused()
+```
+
+```dart
+if (pickersGivePaths)                                                  // package:caney/window_files.dart
+  TextButton(
+    onPressed: () async {
+      if (await pickExistingOrNewFile(context, name: 'runs.db', accept: ['.db']) case PickedNewFile(:final path)) {
+        openOrMake(path);                                              // look which it is
+      }
+    },
+    child: const Text('Choose the database…'),
+  )
+```
+
+- For a path the app will open, or make where there is nothing. The system's save dialog offers to replace a file that is there,
+  which is not what happens then, so the person is first asked **Is the file there already?** (Cancel; A new file; It is there),
+  and gets the dialog of `pickFiles` for one file, or that of `pickNewFile` ([files](../files/AGENTS.md)). The question says that
+  nothing is written yet.
+- The keys are on **It is there**: the open dialog never offers to replace a file.
+- **Look at the path** before reading or writing: what the person said is not the answer, and `PickedNewFile` is it for both.
+- `name` is suggested for a new file, `start` is where both dialogs open, `accept` is what a file that is there may be. The
+  new file's dialog has no `accept`: its kind is that of `name`.
+- `NewFileRefused` at once, with nothing asked: where `pickersGivePaths` is false, in a window where a call of this has not
+  answered yet, and on Windows in one with a file dialog open. On macOS and Linux caney does not know of another call's dialog.
+- `NewFileCancelled` where the person left the question (Cancel, Escape, Back, a press beside it) or the dialog, and where the
+  app went while the question was open. Should what asked go and its window stay, the dialog still comes: look at `mounted`
+  before using the answer.
+- A `showShellDialog` in the window of `context`, so it needs a `Navigator` above it.
 
 ## A button that was just put under the pointer
 

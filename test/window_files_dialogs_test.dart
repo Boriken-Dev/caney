@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:caney/shell.dart';
 import 'package:caney/src/files/calls_io.dart' show fileDialogsForTesting;
 import 'package:caney/src/files/win32_dialogs.dart';
 import 'package:caney/src/windows/app_end.dart';
@@ -14,8 +15,8 @@ import 'package:caney/src/windows/app_life.dart';
 import 'package:caney/src/windows/main_keeper.dart';
 import 'package:caney/src/windows/main_show.dart';
 import 'package:caney/window_files.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _failed = 0x80004005 - 0x100000000;
 
@@ -877,6 +878,12 @@ void main() {
     );
   });
 
+  test('an open dialog begins where it was asked to', () {
+    final calls = _Calls();
+    runDialog(calls, const OpenAsk(multiple: false, start: 'C:/a'), 100);
+    expect(calls.folder, r'C:\a');
+  });
+
   group('pickFiles and saveFile over them', () {
     late Directory work;
     late _Host host;
@@ -971,6 +978,59 @@ void main() {
         host.dialogs.last.answer.complete(const DialogCancelled());
         expect(await folder, isA<FolderCancelled>());
       });
+    });
+
+    testWidgets('pickExistingOrNewFile: It is there opens at the start, and '
+        'with a dialog open in the window nothing is asked', (tester) async {
+      late BuildContext inside;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (built) {
+              inside = built;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      host.windows = {View.of(inside).viewId: 100};
+
+      NewFileAnswer? first;
+      unawaited(
+        pickExistingOrNewFile(
+          inside,
+          start: r'C:\a',
+        ).then((answer) => first = answer),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('It is there'));
+      await tester.pumpAndSettle();
+      final ask = host.dialogs.single.ask as OpenAsk;
+      expect(ask.multiple, isFalse);
+      expect(ask.start, r'C:\a');
+
+      NewFileAnswer? second;
+      unawaited(
+        pickExistingOrNewFile(inside).then((answer) => second = answer),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellDialog), findsNothing);
+      expect(second, isA<NewFileRefused>());
+      expect(host.dialogs, hasLength(1));
+
+      host.dialogs.single.answer.complete(const DialogCancelled());
+      await tester.pumpAndSettle();
+      expect(first, isA<NewFileCancelled>());
+
+      // A dialog of another call in the window: no question either.
+      final folder = pickFolder(inside);
+      NewFileAnswer? third;
+      unawaited(pickExistingOrNewFile(inside).then((answer) => third = answer));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellDialog), findsNothing);
+      expect(third, isA<NewFileRefused>());
+      host.dialogs.last.answer.complete(const DialogCancelled());
+      expect(await folder, isA<FolderCancelled>());
     });
 
     testWidgets('pickFiles: the filter and how many, and the files chosen', (

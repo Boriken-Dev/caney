@@ -25,10 +25,17 @@ web.Window? _windowOf(web.Document document) => document.defaultView;
 // Whether the browser still counts the click (a few seconds, its own rule). A call it would refuse in silence is answered here.
 bool _counts(web.Window window) => window.navigator.userActivation.isActive;
 
+/// A browser gives no path of anything chosen.
+bool get pickersGivePathsHere => false;
+
+bool fileDialogOpenIn(BuildContext context) => false;
+
+/// A browser's chooser opens where it chooses: [start] says nothing to it.
 Future<PickAnswer> pickFilesIn(
   BuildContext context, {
   required bool multiple,
   required List<String> accept,
+  String? start,
 }) {
   final document = _documentOf(context);
   final window = _windowOf(document);
@@ -258,7 +265,7 @@ Future<bool> openLinkWhenIn(BuildContext context, Future<Uri> address) async {
   }
 }
 
-// A browser gives no path of a folder.
+// No path of a folder, by [pickersGivePathsHere].
 Future<FolderAnswer> pickFolderIn(
   BuildContext context, {
   required String? start,

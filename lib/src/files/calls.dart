@@ -6,6 +6,27 @@ import 'calls_io.dart' if (dart.library.js_interop) 'calls_web.dart' as calls;
 import 'rules.dart';
 import 'window_file.dart';
 
+// For `pickExistingOrNewFile`, in the shell, which takes what it needs of this folder from here.
+export 'rules.dart' show checkFileName;
+export 'window_file.dart'
+    show
+        NewFileAnswer,
+        NewFileCancelled,
+        NewFileRefused,
+        PickAnswer,
+        PickCancelled,
+        PickRefused,
+        PickedFiles,
+        PickedNewFile;
+
+/// Whether [pickFiles], [pickFolder] and [pickNewFile] answer with a path of this computer that the app may keep: true on Windows,
+/// macOS and Linux, false in a browser and on Android and iOS. Known before any click, so that an app shows no button that cannot
+/// work. Where it is false [pickFolder] and [pickNewFile] are refused at once; [pickFiles] still gives the files to be read, and a
+/// `path` it may name there is a copy's.
+///
+/// On macOS a sandboxed app may open a chosen path while it runs; see `AGENTS.md` here before keeping one.
+bool get pickersGivePaths => calls.pickersGivePathsHere;
+
 /// Asks the person for files with the platform's chooser.
 ///
 /// Call it from the click that asked, with the [context] of what was clicked: a browser opens a chooser only for the window that has
@@ -21,11 +42,21 @@ Future<PickAnswer> pickFiles(
   List<String> accept = const [],
 }) => calls.pickFilesIn(context, multiple: multiple, accept: accept);
 
+/// [pickFiles] for one file, opened at [start]: for `pickExistingOrNewFile`.
+Future<PickAnswer> pickOneFileAt(
+  BuildContext context, {
+  required String? start,
+  required List<String> accept,
+}) => calls.pickFilesIn(context, multiple: false, accept: accept, start: start);
+
+/// Whether the window of [context] has a file dialog that would refuse another. For `pickExistingOrNewFile`.
+bool fileDialogOpen(BuildContext context) => calls.fileDialogOpenIn(context);
+
 /// Asks the person for a folder with the platform's chooser, and answers its path.
 ///
 /// [start] is the absolute path of the folder it opens at; one that is not there is no error, the platform then chooses. A browser
-/// gives no path of a folder: the answer is [FolderRefused] at once, with nothing shown. On Windows the chooser belongs to the
-/// window of [context] as that of [pickFiles] does.
+/// gives no path of a folder: the answer is [FolderRefused] at once, with nothing shown, and so it is wherever
+/// [pickersGivePaths] is false. On Windows the chooser belongs to the window of [context] as that of [pickFiles] does.
 Future<FolderAnswer> pickFolder(BuildContext context, {String? start}) =>
     calls.pickFolderIn(context, start: start);
 
@@ -34,8 +65,8 @@ Future<FolderAnswer> pickFolder(BuildContext context, {String? start}) =>
 ///
 /// Nothing is written: no file is made, emptied or replaced. The dialog asks before it answers the path of a file that is there, and
 /// the person's yes is only an answer: look before writing. [name] is the file name suggested, and [start] the absolute path of the
-/// folder it opens at, as for [pickFolder]. A browser gives no path: the answer is [NewFileRefused] at once, with nothing shown. On
-/// Windows the dialog belongs to the window of [context] as that of [pickFiles] does.
+/// folder it opens at, as for [pickFolder]. A browser gives no path: the answer is [NewFileRefused] at once, with nothing shown, as
+/// wherever [pickersGivePaths] is false. On Windows the dialog belongs to the window of [context] as that of [pickFiles] does.
 /// Throws an [ArgumentError] when [name] is given and is not a file name alone.
 Future<NewFileAnswer> pickNewFile(
   BuildContext context, {

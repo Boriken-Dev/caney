@@ -67,7 +67,8 @@ sealed class NewFileAnswer {
   const NewFileAnswer();
 }
 
-/// The person chose [path] for a file to be made. Nothing was made there; a file may be there already.
+/// The person chose [path] for a file to be made, or with `pickExistingOrNewFile` one that is there. Nothing was made there;
+/// look before writing.
 final class PickedNewFile extends NewFileAnswer {
   const PickedNewFile(this.path);
 

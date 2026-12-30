@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and an empty place has its first action under OK. A field to be typed into at once there is given the focus by the app's
   `requestFocus`, not `autofocus`.
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
+- `pickExistingOrNewFile` (`package:caney/shell.dart`): for a path the app will open or make, asks whether the file is there and
+  opens the dialog of `pickFiles` or of `pickNewFile`, so that nobody is offered to replace the file they mean to open. With
+  `ShellWords.fileThereAsk`, `fileThereNote`, `fileThereNo` and `fileThereYes`, in English and Spanish.
+- `pickersGivePaths` (`package:caney/window_files.dart`): whether the pickers name a path the app may keep (Windows, macOS,
+  Linux), known before the click; `TestDesktopFiles(pickersGivePaths: false)` plays a system that gives none.
+  `pickFolder` and `pickNewFile` are refused wherever it is false. **`pickFolder` on Android is now `FolderRefused`**, where it
+  answered a path the app might not be able to open.
 - `packages/caney_access`, a package of its own: `AccessSignIn`, the `SignInBackend` of a host built on coqui-access.
 - `SignInFlow` names with `debugPrint`, in a debug build, a refusal's reason that it shows as `SignInStrings.unknownReason`.
 - `SignInBackend.abandon`: `SignInFlow` calls it when it stops waiting for a call that is out (the step's time is up, another backend, the flow is gone),

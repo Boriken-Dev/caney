@@ -29,6 +29,8 @@ Future<bool> copyText(BuildContext context, String text, {Duration timeout = con
 Future<PickAnswer> pickFiles(BuildContext context, {bool multiple = true, List<String> accept = const []});
 Future<FolderAnswer> pickFolder(BuildContext context, {String? start});   // start: the folder it opens at
 Future<NewFileAnswer> pickNewFile(BuildContext context, {String? name, String? start});   // where a file is to be made; writes nothing
+bool get pickersGivePaths;   // pickFiles, pickFolder and pickNewFile name a path the app may keep: Windows, macOS, Linux
+// package:caney/shell.dart, for a file that is there or is to be made: pickExistingOrNewFile (../shell/ACTIONS.md)
 Future<bool> openLink(BuildContext context, Uri address);            // true: asked for; false: refused, so show the address
 Future<bool> openLinkWhen(BuildContext context, Future<Uri> address);  // for an address not known yet at the click
 Future<SaveAnswer> saveFile(BuildContext context, {required String name, required Uint8List bytes, String? mimeType, String? folder});
@@ -42,7 +44,8 @@ sealed class SaveAnswer {}   // Saved(path), SaveCancelled(), SaveRefused()
 enum TestClipboard { windowsOrLinux, macOS, browser }                            // whose answers readClipboard and writeClipboard give
 final class TestDesktopFiles {
   TestDesktopFiles({List<WindowFile> Function(List<String> paths)? filesOf, bool answersLate = false,
-      TestClipboard clipboardLike = TestClipboard.windowsOrLinux});              // in place until dispose; one at a time
+      TestClipboard clipboardLike = TestClipboard.windowsOrLinux,
+      bool pickersGivePaths = true});                                            // in place until dispose; one at a time
   void answer();                                    // answersLate: answers the reads that wait; StateError when none does
   bool listening({int? viewId});                                               // an area of the view takes drops
   bool over(List<String> paths, Offset where, {int? viewId, bool copyAllowed = true});   // true: an area there would take them
@@ -73,12 +76,22 @@ final class TestDesktopFiles {
   still counts and answers `PickRefused` at once when it does not. Called later than the click, each call works while the browser still counts it
   (a few seconds, its own rule) and answers "refused" (`false`, `PickRefused`) once it does not. `pickFiles` builds an `<input type="file">` in
   the view's document with `multiple` and `accept` as given; it answers `PickCancelled` on the input's `cancel` event, on a change with no file, and when the window closes before an answer.
+- **`pickersGivePaths`** is known before any click, so that an app shows no button that cannot work. False in a browser and on Android
+  and iOS: `pickFolder` and `pickNewFile` are refused at once there, with nothing shown, and `pickFiles` still gives files to be read, whose
+  `path`, where one is named, is a copy's. It goes by the system, not by `defaultTargetPlatform`, so a widget test that plays a phone
+  keeps the computer's: `TestDesktopFiles(pickersGivePaths: false)` sets it.
+  - **Keeping a path on macOS.** By Apple's App Sandbox, a sandboxed app (Flutter's macOS template makes one) may open what was
+    chosen in a dialog while it runs, and that file alone: after a restart the same path is refused unless the app kept a
+    security-scoped bookmark of it, which caney does not make. An app that stores a path either keeps such a bookmark, or asks
+    again, or is not sandboxed. A sandboxed app's dialogs also need the entitlement `com.apple.security.files.user-selected.read-write`
+    (or `read-only`), which `file_selector` asks for and the template does not add. caney has not tried any of this in a sandboxed app.
 - **`pickFolder`** answers the path of a folder the person chose. `start` is an absolute path; one that names nothing is no error, the
-  system then chooses where its chooser opens. A browser gives no path of a folder: `FolderRefused` at once, with nothing shown. On
+  system then chooses where its chooser opens. Where `pickersGivePaths` is false, `FolderRefused` at once, with nothing shown. On
   macOS and Linux it is `file_selector`'s `getDirectoryPath`; Windows' is in [DIALOGS.md](DIALOGS.md).
 - **`pickNewFile`** answers the path of a file the app will make itself, chosen in the system's save dialog. It makes, empties and replaces nothing. The
   dialog asks before it answers a file that is there, and that yes is only an answer: look before writing. `name` is the name suggested (the rule of
-  `saveFile`'s, else an `ArgumentError`), `start` as for `pickFolder`. In a browser, and on a platform with no save dialog, `NewFileRefused` at once.
+  `saveFile`'s, else an `ArgumentError`), `start` as for `pickFolder`. Where `pickersGivePaths` is false, or with no save dialog,
+  `NewFileRefused` at once.
 - **`clipboardFiles`** is for a Paste button, which has no key to hold and no paste event: it answers the files a paste would give now, by
   the paste's rules (files alone; beside text only with `alsoWithText`), whatever has the focus, and needs no `FilePasteArea`. On a desktop
   it reads through the paste's own reader (Windows' clipboard, macOS' pasteboard, GTK's clipboard), on no thread or lock of its own: a

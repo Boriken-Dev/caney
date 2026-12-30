@@ -1,6 +1,7 @@
 @TestOn('browser')
 library;
 
+import 'package:caney/shell.dart';
 import 'package:caney/window_files.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,12 @@ void main() {
       () => pickNewFile(context, name: 'a.db', start: '/home'),
     );
     expect(file, isA<NewFileRefused>());
+    expect(pickersGivePaths, isFalse);
+    // Refused before the question: with no Navigator above, asking would fail.
+    final either = await tester.runAsync(
+      () => pickExistingOrNewFile(context, name: 'a.db'),
+    );
+    expect(either, isA<NewFileRefused>());
     expect(web.document.querySelectorAll('input').length, before);
   });
 }

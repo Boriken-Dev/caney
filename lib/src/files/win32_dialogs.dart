@@ -6,11 +6,16 @@ sealed class DialogAsk {
   const DialogAsk();
 }
 
-/// An open dialog for one file, or several when [multiple], of [extensions] (none: any).
+/// An open dialog for one file, or several when [multiple], of [extensions] (none: any), opened at [start] when it is there.
 final class OpenAsk extends DialogAsk {
-  const OpenAsk({required this.multiple, this.extensions = const []});
+  const OpenAsk({
+    required this.multiple,
+    this.extensions = const [],
+    this.start,
+  });
   final bool multiple;
   final List<String> extensions;
+  final String? start;
 }
 
 /// A save dialog suggesting [name], opened at [start] when it is there.
@@ -189,13 +194,14 @@ DialogOutcome _run(
         dialog.setName(suggested);
       }
       _startAt(dialog, start);
-    case OpenAsk(:final multiple, :final extensions):
+    case OpenAsk(:final multiple, :final extensions, :final start):
       dialog.addOptions(
         always | fosFileMustExist | (multiple ? fosAllowMultiSelect : 0),
       );
       if (extensions.isNotEmpty) {
         dialog.setFilters([extensions.map((it) => '*.$it').join(';')]);
       }
+      _startAt(dialog, start);
     case FolderAsk(:final start):
       dialog.addOptions(always | fosPickFolders);
       _startAt(dialog, start);
@@ -283,6 +289,10 @@ final class FileDialogs {
 
   final DialogHost host;
   final _open = <int, RunningDialog>{};
+
+  /// Whether the window of the view [viewId] has a dialog open.
+  bool isOpen(int? viewId) =>
+      viewId != null && _open.containsKey(host.windowOf(viewId));
 
   /// Shows the dialog [ask] describes over the window of the view [viewId]; the dialog is started before this returns.
   Future<DialogOutcome> show(int? viewId, DialogAsk ask) async {
