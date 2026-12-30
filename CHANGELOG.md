@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `package:caney_core/diff.dart`, plain Dart: `compareTexts` compares the lines of two texts and `readDiff` reads a unified diff, both to
+  one list of `DiffLine`s; `changedParts` is what changed within a line. Bounded by `DiffLimits`, and the result says what was not done.
 - `onNetworkFile` of `MarkdownView` and `SliverMarkdown`: a pressed link to a file of another computer (`\\server\share\...`, `file://server/share/...`)
   is given to the app, which shows it and asks. Without it the address is shown, as before.
 - `opensLinks: false` of `MarkdownView` and `SliverMarkdown`: an address of the text is shown and copied, and never opened, by any press;
