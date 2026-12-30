@@ -1,0 +1,427 @@
+import 'dart:async';
+
+import 'package:caney/shell.dart';
+import 'package:caney/testing.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'address_history.dart';
+
+/// Where a history is all that can go wrong: what lies under an entry is only what is known.
+void main() {
+  late History history;
+
+  /// A history with another document under the app's first entry.
+  History outside({bool navigation = false, String route = '/'}) =>
+      History('/elsewhere')
+        ..entries.add((route, null))
+        ..at = 1
+        ..foreign = 1
+        ..navigation = navigation;
+
+  group('a screen', () {
+    late ValueNotifier<String?> screen;
+    late ScreenAddress address;
+    late List<String> asked;
+
+    /// The address [screen] has; null while not known.
+    Uri? shown() => switch (screen.value) {
+      null => null,
+      final at => Uri.parse(at),
+    };
+
+    Future<void> start(
+      WidgetTester tester, {
+      History? over,
+      bool slow = false,
+      bool leaves = false,
+      void Function(BuildContext context)? shows,
+    }) async {
+      history = over ?? History();
+      screen = ValueNotifier('/');
+      asked = [];
+      late BuildContext home;
+      address = ScreenAddress(
+        information: addressRouteInformationProvider(history),
+        follows: true,
+        // Channels passed leave one entry.
+        step: (from, to) => to.path.startsWith('/channel/')
+            ? AddressStep.pass
+            : from.path == to.path
+            ? AddressStep.replace
+            : AddressStep.enter,
+        changes: screen,
+        shown: shown,
+        show: (uri) {
+          asked.add('$uri');
+          screen.value = slow ? null : '$uri';
+          shows?.call(home);
+        },
+        home: (context) {
+          home = context;
+          return ListenableBuilder(
+            listenable: screen,
+            builder: (context, _) => PopScope(
+              // A channel's Back goes to the list.
+              canPop:
+                  !leaves || !(screen.value?.startsWith('/channel/') ?? false),
+              onPopInvokedWithResult: (popped, _) {
+                if (!popped) screen.value = '/';
+              },
+              child: Scaffold(body: Text('at ${screen.value}')),
+            ),
+          );
+        },
+      );
+      final made = address;
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        made.dispose();
+      });
+      await tester.pumpWidget(MaterialApp.router(routerConfig: address.config));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> go(WidgetTester tester, String? to) async {
+      screen.value = to;
+      await tester.pumpAndSettle();
+    }
+
+    Future<bool> back(WidgetTester tester) async {
+      final taken = await address.popRoute();
+      await tester.pumpAndSettle();
+      return taken;
+    }
+
+    void ask(WidgetTester tester, [String title = 'Asks']) => unawaited(
+      showDialog<void>(
+        context: address.navigatorKey.currentState!.overlay!.context,
+        builder: (_) => AlertDialog(title: Text(title)),
+      ),
+    );
+
+    for (final navigation in [false, true]) {
+      final how = navigation ? 'with the Navigation API' : 'without it';
+
+      testWidgets('two channels and a Back that goes to the list: the first '
+          'press reaches it, the next is the browser\'s, $how', (tester) async {
+        await start(
+          tester,
+          over: outside(navigation: navigation),
+          leaves: true,
+        );
+        await go(tester, '/channel/1');
+        await tester.pump(const Duration(seconds: 6));
+        await go(tester, '/channel/2');
+        expect(await back(tester), isTrue);
+        expect(screen.value, '/');
+        expect(history.at, 1);
+        expect(await back(tester), isFalse);
+      });
+
+      testWidgets("a script's entry is gone past, or nothing is stepped over, "
+          '$how', (tester) async {
+        await start(tester, over: outside(navigation: navigation));
+        await go(tester, '/a');
+        history.scriptPush('/script');
+        await go(tester, '/b');
+        await go(tester, '/');
+        expect(history.route, '/');
+        expect(history.left, isFalse);
+      });
+    }
+
+    for (final (name, close) in [
+      ('one frame later', (WidgetTester tester) => Duration.zero),
+      (
+        '200 ms later',
+        (WidgetTester tester) => const Duration(milliseconds: 200),
+      ),
+    ]) {
+      testWidgets('a dialog the app closes itself $name leaves the home', (
+        tester,
+      ) async {
+        await start(
+          tester,
+          shows: (home) => Future<void>.delayed(
+            close(tester),
+            () => Navigator.of(home, rootNavigator: true).pop(),
+          ),
+        );
+        await go(tester, '/a');
+        ask(tester);
+        await tester.pumpAndSettle();
+        history.personBack();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('Asks'), findsNothing);
+        expect(find.text('at /'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a dialog over a screen still loading is closed once it is '
+        'known, and a late pop of the app\'s leaves the home', (tester) async {
+      await start(tester, slow: true);
+      screen.value = '/';
+      await go(tester, '/a');
+      ask(tester);
+      await tester.pumpAndSettle();
+      history.personBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Asks'), findsOneWidget, reason: 'nothing is known yet');
+      screen.value = '/';
+      // The app closes its own as what it asked for arrives.
+      address.navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Asks'), findsNothing);
+      expect(find.text('at /'), findsOneWidget);
+    });
+
+    testWidgets('the home is never popped', (tester) async {
+      await start(tester);
+      address.navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('at /'), findsOneWidget);
+    });
+
+    testWidgets('a dialog opened in place of the one closed stays', (
+      tester,
+    ) async {
+      await start(tester);
+      await go(tester, '/a');
+      ask(tester);
+      await tester.pumpAndSettle();
+      history.personBack();
+      // The app closes one and opens another after the frame that shows it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          address.navigatorKey.currentState!.pop();
+          ask(tester, 'Other');
+        });
+      });
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Other'), findsOneWidget);
+    });
+
+    testWidgets('a typed address that looks like a link is a path, and its '
+        'entry is the app\'s', (tester) async {
+      await start(tester);
+      history.type('item:3/x');
+      await tester.pumpAndSettle();
+      expect(asked.last, '/item:3/x');
+      expect(history.state, isNotNull);
+    });
+  });
+
+  group('a stack', () {
+    late PageStack<String> stack;
+    late RouterConfig<RouteInformation> config;
+    late ValueNotifier<bool> signedIn;
+    late int refused;
+
+    List<String> pages() => [for (final page in stack.pages) page.page];
+
+    Future<void> start(
+      WidgetTester tester, {
+      History? over,
+      bool signIn = false,
+    }) async {
+      history = over ?? History();
+      refused = 0;
+      signedIn = ValueNotifier(!signIn);
+      stack = PageStack<String>(
+        foot: '/',
+        address: Uri.parse,
+        read: (address) => address.path,
+      );
+      config = stack.config(
+        information: addressRouteInformationProvider(history),
+        follows: true,
+        also: signedIn,
+        home: (context) => !signedIn.value
+            ? const Scaffold(body: Text('sign in'))
+            : Navigator(
+                pages: [
+                  for (final page in stack.pages)
+                    MaterialPage<void>(
+                      key: page.key,
+                      child: PopScope(
+                        canPop: page.page != '/keep',
+                        onPopInvokedWithResult: (popped, _) {
+                          if (!popped) refused++;
+                        },
+                        child: Scaffold(body: Text(page.page)),
+                      ),
+                    ),
+                ],
+                onDidRemovePage: (page) => stack.removed(page.key!),
+              ),
+      );
+      final made = stack;
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        made.dispose();
+      });
+      await tester.pumpWidget(MaterialApp.router(routerConfig: config));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> push(WidgetTester tester, String page) async {
+      unawaited(stack.push(page));
+      await tester.pumpAndSettle();
+    }
+
+    Future<bool> back(WidgetTester tester) async {
+      final taken = await config.routerDelegate.popRoute();
+      await tester.pumpAndSettle();
+      return taken;
+    }
+
+    Future<void> popAll(WidgetTester tester) async {
+      if (stack.pages.length > 1) stack.removed(stack.pages[1].key);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> person(WidgetTester tester, void Function() step) async {
+      step();
+      await tester.pumpAndSettle();
+    }
+
+    for (final to in ['/1', '/9']) {
+      for (final navigation in [false, true]) {
+        testWidgets('an entry replaced in place (with $to, Navigation API: '
+            '$navigation) takes no other entry\'s place', (tester) async {
+          await start(tester, over: History()..navigation = navigation);
+          await push(tester, '/1');
+          await push(tester, '/2');
+          await person(tester, history.personBack);
+          await person(tester, () => history.locationReplace(to));
+          await person(tester, history.personForward);
+          expect(stack.top.page, '/2');
+          expect(history.routes, ['/', to, '>/2']);
+        });
+      }
+    }
+
+    for (final navigation in [false, true]) {
+      testWidgets('past 50 entries the app stays (Navigation API: '
+          '$navigation)', (tester) async {
+        await start(tester, over: outside(navigation: navigation)..limit = 50);
+        for (var i = 0; i < 56; i++) {
+          await push(tester, '/$i');
+        }
+        await popAll(tester);
+        expect(history.left, isFalse);
+        expect(history.route, '/');
+        expect(pages(), ['/']);
+      });
+    }
+
+    testWidgets('entries that hold nothing of ours are not walked in reverse', (
+      tester,
+    ) async {
+      final older = History()
+        ..entries.addAll([('/a', null), ('/b', null), ('/c', null)])
+        ..at = 3;
+      await start(tester, over: older);
+      await person(tester, history.personBack);
+      await person(tester, history.personBack);
+      expect(pages(), ['/', '/a']);
+      await back(tester);
+      expect(pages(), ['/']);
+      expect(await back(tester), isFalse);
+    });
+
+    testWidgets(
+      'after a reload at the third page one Back reaches the foot and '
+      'the next leaves',
+      (tester) async {
+        await start(tester);
+        await push(tester, '/a');
+        await push(tester, '/b');
+        final kept = history;
+        await tester.pumpWidget(const SizedBox());
+        await start(tester, over: kept);
+        expect(await back(tester), isTrue);
+        expect(history.routes, ['>/', '/a', '/b']);
+        expect(await back(tester), isFalse);
+      },
+    );
+
+    testWidgets("the app's Back while the browser's is under way is counted "
+        'once', (tester) async {
+      await start(tester, over: outside(navigation: true));
+      await push(tester, '/1');
+      history.holds = true;
+      history.personBackSoon();
+      stack.removed(stack.top.key);
+      await tester.pumpAndSettle();
+      while (history.waiting > 0) {
+        history.answer();
+        await tester.pumpAndSettle();
+      }
+      expect(history.left, isFalse);
+      expect(history.at, 1);
+      expect(pages(), ['/']);
+    });
+
+    for (final navigation in [false, true]) {
+      testWidgets('a late answer takes no page pushed meanwhile (Navigation '
+          'API: $navigation)', (tester) async {
+        await start(tester, over: History()..navigation = navigation);
+        await push(tester, '/1');
+        history.holds = true;
+        await back(tester);
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        await push(tester, '/2');
+        history.holds = false;
+        history.answer();
+        await tester.pumpAndSettle();
+        expect(pages(), ['/', '/2']);
+        expect(history.route, '/2');
+        await back(tester);
+        expect(pages(), ['/']);
+        expect(history.route, '/');
+      });
+    }
+
+    testWidgets('a Back takes off no page that is not drawn', (tester) async {
+      await start(tester, over: History('/a'), signIn: true);
+      expect(pages(), ['/', '/a']);
+      expect(await back(tester), isFalse);
+      expect(pages(), ['/', '/a']);
+      signedIn.value = true;
+      await tester.pumpAndSettle();
+      expect(await back(tester), isTrue);
+      expect(pages(), ['/']);
+    });
+
+    testWidgets('an entry whose state a script cleared keeps its page under '
+        'the next', (tester) async {
+      await start(tester);
+      await push(tester, '/1');
+      history.clearState();
+      await push(tester, '/2');
+      await person(tester, history.personBack);
+      await person(tester, history.personForward);
+      expect(pages(), ['/', '/1', '/2']);
+    });
+
+    for (final navigation in [false, true]) {
+      testWidgets(
+        "the browser's Back asks a page that refuses, and the step is "
+        'taken back (Navigation API: $navigation)',
+        (tester) async {
+          await start(tester, over: History()..navigation = navigation);
+          await push(tester, '/keep');
+          await person(tester, history.personBack);
+          expect(refused, 1);
+          expect(pages(), ['/', '/keep']);
+          expect(history.routes, ['/', '>/keep']);
+        },
+      );
+    }
+  });
+}
