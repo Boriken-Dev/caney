@@ -36,6 +36,7 @@ import 'input_page.dart';
 import 'link_page.dart';
 import 'notify_page.dart';
 import 'person_page.dart';
+import 'picture_page.dart';
 import 'placed_page.dart';
 import 'places_page.dart';
 import 'playback_page.dart';
@@ -257,6 +258,8 @@ void main() {
         ? playbackPage()
         : guardMode
         ? guardPage()
+        : pictureMode
+        ? picturePage()
         : tabsMode
         ? tabsPage()
         : secretMode

@@ -130,6 +130,12 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   gives) and the event the browser's own (`isTrusted`). The clipboard is the system's, filled by the script with an item for each file, its address and its name as
   text: Finder itself was not driven, since macOS asks the person first.
 
+## Pictures of another server
+
+- Measured with `tool/browser_test/picture.mjs` (13 cases, the page and a window) in Chrome 159, Edge 159 and Firefox 162.0, headless on Windows 11 (Arm64): a second server's PNG with `Access-Control-Allow-Origin` is drawn by the engine; without it
+  `AppPicture` fails with `corsBlocked`. Its `<img>` element (`elementFallback`) and Flutter's own `WebHtmlElementStrategy.fallback` show it in both places, a tap on caney's element reaches Flutter, and
+  the page's element stays after the window is closed. Not measured: Safari, a phone's browser.
+
 ## The clipboard of every kind
 
 - `tool/browser_test/clipboard.mjs`, on Linux (Fedora 44, Arm64) with no display, so that no person's clipboard is there: Chromium 156 and Firefox 162, 3 runs each, none failed, from the page and
