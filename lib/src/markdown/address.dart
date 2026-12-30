@@ -3,17 +3,19 @@ import 'dart:convert';
 
 import 'package:caney_core/text.dart';
 
-final _odd = RegExp(r'[\s\\\p{Cc}]', unicode: true);
+import '../odd_address.dart';
 
-/// Whether [address] is offered to the app to be opened: `http` or `https` with a host, or `mailto`, with no user name, and nothing
-/// in it that is not seen.
+/// Whether [address] is offered to the app to be opened: `http` or `https` with a host, or `mailto` with no `//`, with no
+/// user name, and nothing in it that is not seen.
 bool offered(String address) {
-  if (_odd.hasMatch(address) || showHidden(address) != address) return false;
+  if (oddAddress.hasMatch(address) || showHidden(address) != address) {
+    return false;
+  }
   final uri = Uri.tryParse(address);
   if (uri == null || uri.userInfo.isNotEmpty) return false;
   return switch (uri.scheme) {
     'http' || 'https' => uri.host.isNotEmpty,
-    'mailto' => uri.path.isNotEmpty,
+    'mailto' => uri.path.isNotEmpty && !uri.hasAuthority,
     _ => false,
   };
 }
@@ -21,7 +23,10 @@ bool offered(String address) {
 final _noise = RegExp(r'[\s\p{Cc}\p{Cf}]', unicode: true);
 final _scripted = RegExp(r'^(javascript|vbscript|data|file):');
 final _unsafe = RegExp(r'[\\\p{Cc}]', unicode: true);
-final _lineEnds = RegExp(r'[\t\r\n]');
+
+/// A field named `body` of a query that begins with its `?`: a later `?` is part of the value it stands in.
+final _bodyValue = RegExp(r'((?:^\?|&)body=)([^&]*)', caseSensitive: false);
+final _codedLines = RegExp('%(?:09|0[ad])', caseSensitive: false);
 final _coded = RegExp(r'(?:%[0-9a-fA-F]{2})+');
 
 /// [address] with each `%XX` of it decoded; what is no such code stays as it is written.
@@ -32,6 +37,25 @@ String _decoded(String address) => address.replaceAllMapped(_coded, (match) {
       int.parse(codes.substring(at, at + 2), radix: 16),
   ], allowMalformed: true);
 });
+
+/// [address] of a mail with the coded line ends and tabs of its text, the value of `body`, read as spaces. Elsewhere in
+/// it they can add a header, such as another recipient.
+String _withoutLines(String address) {
+  final from = address.indexOf('?');
+  var to = address.indexOf('#');
+  if (to < 0) to = address.length;
+  if (from < 0 || to < from) return address;
+  return address.replaceRange(
+    from,
+    to,
+    address
+        .substring(from, to)
+        .replaceAllMapped(
+          _bodyValue,
+          (match) => '${match[1]}${match[2]!.replaceAll(_codedLines, ' ')}',
+        ),
+  );
+}
 
 /// Whether a link of a text never reaches the app to be opened, whatever the app takes: an address that runs or reads
 /// something where it is opened, that names a user, which shows one place and leads to another, that is `http` with no
@@ -48,7 +72,7 @@ bool barred(String address) {
     return true;
   }
   // The text of a mail has lines, which its address codes.
-  if (uri.scheme == 'mailto') read = read.replaceAll(_lineEnds, ' ');
+  if (uri.scheme == 'mailto') read = _decoded(_withoutLines(address));
   return address.contains(r'\') ||
       showHidden(address) != address ||
       _unsafe.hasMatch(read) ||

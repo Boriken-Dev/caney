@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../files/calls.dart' show openLink;
+import '../odd_address.dart';
 import 'copy.dart';
 import 'dialog.dart';
 import 'held_back.dart';
@@ -36,7 +37,7 @@ Future<bool> openAddressText(
   Set<String> trusted = const {},
   bool mail = false,
 }) {
-  final uri = _odd.hasMatch(address) || showHidden(address) != address
+  final uri = oddAddress.hasMatch(address) || showHidden(address) != address
       ? null
       : Uri.tryParse(address);
   return _open(
@@ -45,9 +46,6 @@ Future<bool> openAddressText(
     trusted,
   );
 }
-
-/// What is in no address: a space of any kind, a control, a backslash.
-final _odd = RegExp(r'[\s\\\p{Cc}]', unicode: true);
 
 Future<bool> _open(
   BuildContext context,

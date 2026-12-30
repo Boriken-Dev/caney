@@ -357,8 +357,8 @@ class _LinkSpan extends TextSpan {
   }
 }
 
-/// A paragraph that with a [hint] gives a screen reader the long press of each link in it: `RichText` gives a link its
-/// tap alone.
+/// A paragraph whose links keep their own semantics nodes, and that with a [hint] gives a screen reader the long press
+/// of each: `RichText` hands its nodes out in order, and gives a link its tap alone.
 class _Paragraph extends RichText {
   _Paragraph({
     required this.hint,
@@ -397,6 +397,23 @@ class _RenderParagraph extends RenderParagraph {
     markNeedsSemanticsUpdate();
   }
 
+  /// The node of each link, by its press and which node of it: an action on one goes to the link it stood for, or, when
+  /// that has gone, to nothing.
+  Map<(_LinkTap, int), SemanticsNode> _nodes = {};
+
+  @override
+  void clearSemantics() {
+    super.clearSemantics();
+    _nodes = {};
+  }
+
+  SemanticsNode _node() {
+    late final SemanticsNode node;
+    return node = SemanticsNode(
+      showOnScreen: () => showOnScreen(descendant: this, rect: node.rect),
+    );
+  }
+
   @override
   void assembleSemanticsNode(
     SemanticsNode node,
@@ -404,9 +421,9 @@ class _RenderParagraph extends RenderParagraph {
     Iterable<SemanticsNode> children,
   ) {
     super.assembleSemanticsNode(node, config, children);
-    if (hint == null) return;
     // The links with a node, in order: as above, one of which nothing is drawn has none.
-    final links = <_LinkTap>[];
+    final links = <(_LinkTap, int)>[];
+    final seen = <_LinkTap, int>{};
     var at = 0;
     for (final info in text.getSemanticsInformation()) {
       final range = TextSelection(
@@ -415,32 +432,48 @@ class _RenderParagraph extends RenderParagraph {
       );
       if (info.recognizer case final _LinkTap link
           when getBoxesForSelection(range).isNotEmpty) {
-        links.add(link);
+        links.add((
+          link,
+          seen.update(link, (nth) => nth + 1, ifAbsent: () => 0),
+        ));
       }
     }
+    final nodes = <(_LinkTap, int), SemanticsNode>{};
+    final told = <SemanticsNode>[];
     var next = 0;
     node.visitChildren((child) {
       final data = child.getSemanticsData();
-      // A picture's node is its widget's, which says this itself.
+      // A picture's node is its widget's, which says all this itself.
       final picture =
           child.tags?.any((tag) => tag is PlaceholderSpanIndexSemanticsTag) ??
           false;
-      if (data.flagsCollection.isLink && !picture) {
-        final link = links[next++];
-        child.updateWith(
-          config: SemanticsConfiguration()
-            ..sortKey = child.sortKey
-            ..textDirection = data.textDirection
-            ..attributedLabel = data.attributedLabel
-            ..isLink = true
-            ..isHidden = data.flagsCollection.isHidden
-            ..onTap = link.onTap
-            ..onLongPress = link.onHeld
-            ..hintOverrides = SemanticsHintOverrides(onLongPressHint: hint),
-        );
+      if (!data.flagsCollection.isLink || picture) {
+        told.add(child);
+        return true;
       }
+      final id = links[next++];
+      final link = id.$1;
+      final made = SemanticsConfiguration()
+        ..sortKey = child.sortKey
+        ..textDirection = data.textDirection
+        ..attributedLabel = data.attributedLabel
+        ..isLink = true
+        ..isHidden = data.flagsCollection.isHidden
+        ..onTap = link.onTap;
+      if (hint != null) {
+        made
+          ..onLongPress = link.onHeld
+          ..hintOverrides = SemanticsHintOverrides(onLongPressHint: hint);
+      }
+      told.add(
+        nodes[id] = (_nodes[id] ?? _node())
+          ..updateWith(config: made)
+          ..rect = child.rect,
+      );
       return true;
     });
+    _nodes = nodes;
+    node.updateWith(config: config, childrenInInversePaintOrder: told);
   }
 }
 

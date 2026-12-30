@@ -106,6 +106,14 @@ List<SemanticsNode> _linkNodes(WidgetTester tester) {
   return links;
 }
 
+void _act(WidgetTester tester, int node, SemanticsAction action) => tester
+    .binding
+    .renderViews
+    .first
+    .owner!
+    .semanticsOwner!
+    .performAction(node, action);
+
 /// The rings drawn around links.
 List<Rect> _rings(WidgetTester tester) {
   final rings = <Rect>[];
@@ -263,6 +271,7 @@ void main() {
       'ftp://example.org',
       'app://settings',
       'tel:123',
+      'mailto://evil.test/me@good.test',
       r'https:\\example.org\@other.test',
     ]) {
       testWidgets('leaves $address to the app', (tester) async {
@@ -543,13 +552,52 @@ void main() {
     }
   });
 
+  // A line end in a mail is its text's alone: elsewhere it can add a recipient.
+  group('a line end coded outside a mail\'s text is only shown:', () {
+    for (final address in [
+      'mailto:me@e.test?subject=hi%0D%0ABcc:evil@x.test',
+      'mailto:me@e.test%0D%0ABcc:evil@x.test',
+      'mailto:me@e.test?subject=x?body=%0D%0ABcc:evil@x.test',
+      'mailto:me@e.test&body=%0Aevil@x.test',
+      'mailto:me@e.test?body=a&cc=%0Aevil@x.test',
+      'mailto:me@e.test#?body=%0A',
+    ]) {
+      testWidgets(address, (tester) async {
+        await _show(
+          tester,
+          '[words]($address)',
+          onLink: _follow,
+          opens: (_) => true,
+        );
+        await tapWords(tester, 'words');
+        await tester.pumpAndSettle();
+        expect(_followed, isEmpty);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('address')))
+              .textSpan!
+              .toPlainText(includeSemanticsLabels: false),
+          address,
+        );
+      });
+    }
+  });
+
+  testWidgets('a mail\'s text reaches the app with its lines', (tester) async {
+    const address =
+        'mailto:me@e.test?subject=hi&Body=one%0D%0Atwo%09three&cc=a@e.test';
+    await _show(tester, '[write]($address)', onLink: _follow);
+    await tapWords(tester, 'write');
+    expect(_followed, [(address, 'write')]);
+  });
+
   testWidgets('a mail address has its own host set off', (tester) async {
     await _show(tester, '[x](mailto:me@evil.test?subject=//good.test/hello)');
     await tapWords(tester, 'x');
     await tester.pumpAndSettle();
     final bold = <String>[];
     for (final rich in tester.widgetList<RichText>(
-      find.byWidgetPredicate((widget) => widget is RichText),
+      find.bySubtype<RichText>(),
     )) {
       rich.text.visitChildren((span) {
         if (span is TextSpan && span.style?.fontWeight == FontWeight.bold) {
@@ -708,6 +756,72 @@ void main() {
         _links(tester).map((data) => data.hasAction(SemanticsAction.longPress)),
         everyElement(isFalse),
       );
+      handle.dispose();
+    });
+  });
+
+  group('a screen reader\'s action goes to the link its node stood for:', () {
+    const before = 'x [one] and [two](https://safe.test/)';
+    const grown = '$before\n\n[one]: https://evil.test/\n\nmore';
+
+    for (final (name, action) in [
+      ('a tap', SemanticsAction.tap),
+      ('a long press', SemanticsAction.longPress),
+    ]) {
+      testWidgets('$name, when a link comes before it', (tester) async {
+        final handle = tester.ensureSemantics();
+        await _show(tester, before, onLink: _follow);
+        final two = _linkNodes(tester).single.id;
+        await _show(tester, grown, onLink: _follow);
+        final after = _linkNodes(tester);
+        expect(after.map((node) => node.label), ['one', 'two']);
+        expect(after.last.id, two, reason: 'a screen reader keeps its place');
+        _act(tester, two, action);
+        await tester.pumpAndSettle();
+        if (action == SemanticsAction.tap) {
+          expect(_followed, [('https://safe.test/', 'two')]);
+        } else {
+          expect(_followed, isEmpty);
+          expect(
+            shown(tester, find.byType(ShellDialog)),
+            contains('https://safe.test/'),
+          );
+        }
+        handle.dispose();
+      });
+
+      testWidgets('$name, to nothing when the link has gone', (tester) async {
+        final handle = tester.ensureSemantics();
+        await _show(tester, '[a](https://a.test/) b', onLink: _follow);
+        final a = _linkNodes(tester).single.id;
+        await _show(tester, '[a](https://other.test/) b', onLink: _follow);
+        _act(tester, a, action);
+        await tester.pumpAndSettle();
+        expect(_followed, isEmpty);
+        expect(find.byType(ShellDialog), findsNothing);
+        handle.dispose();
+      });
+    }
+
+    testWidgets('one of a linked picture too', (tester) async {
+      final handle = tester.ensureSemantics();
+      Widget view(String text) => page(
+        MarkdownView(
+          text,
+          onLink: _follow,
+          picture: (context, address, alt) =>
+              const SizedBox(width: 20, height: 20),
+        ),
+      );
+      const two = '[![two](i.png)](https://safe.test/)';
+      await tester.pumpWidget(view('see $two'));
+      final node = _linkNodes(tester).single.id;
+      await tester.pumpWidget(
+        view('see [![one](i.png)](https://evil.test/) $two'),
+      );
+      _act(tester, node, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(_followed, anyOf(isEmpty, [('https://safe.test/', 'two')]));
       handle.dispose();
     });
   });
