@@ -62,7 +62,8 @@ For a television reached by a cable, or a desktop with a remote: `ShellReach(ste
 ## The first focus: `FirstFocus`
 
 ```dart
-FirstFocus({required Widget child})   // package:caney/shell.dart
+FirstFocus({required Widget child})        // package:caney/shell.dart
+FirstFocus.here({required Widget child})   // marks the control the enclosing FirstFocus begins at, without Flutter's autofocus
 ```
 
 caney opens a page with the focus on nothing, where OK does nothing and nothing shows where the person is. Where arrows steer, `FirstFocus` gives a control in `child` the focus: as it appears, and as
@@ -74,10 +75,11 @@ what had the focus in it is taken down, disabled or put out of sight (`Offstage`
 FirstFocus(child: question == null ? TerminalScreenView(screen, autofocus: true) : QuestionView(question))
 ```
 
-- **Which control**: the one with `autofocus`; else, of those in view, rows one of which is chosen, else the first in reading order. One scrolled away is taken only where none is seen.
-- **A text field rests**, one with `autofocus` too: no keyboard comes until OK, so a form needs no other code for a television. **To have a field typed into at once** (a search page), leave
+- **Which control**: the one wrapped in `FirstFocus.here`, else the one with `autofocus`; else, of those in view, rows one of which is chosen, else the first in reading order. One scrolled away is taken only where none is seen.
+  Prefer `FirstFocus.here` over `autofocus` inside a `FocusScope` of its own (such as a `ShellFrame` section or a `ListDetail` pane), so nothing is taken from a control beside it.
+- **A text field rests**, one with `FirstFocus.here` or `autofocus` too: no keyboard comes until OK, so a form needs no other code for a television. **To have a field typed into at once** (a search page), leave
   `FirstFocus` off it, or give the field the focus yourself (`focusNode.requestFocus()` after the first frame, in place of `autofocus`): what the app asks for in that frame stands. A terminal with
-  `autofocus` is held from the start, as anywhere.
+  `FirstFocus.here` or `autofocus` is held from the start, as anywhere.
 - **Nothing is taken from anybody**: not from a control or a `Focus` with keys of its own beside it, a control of another window, a dialog or a menu over it, or a `PictureList`; a
   `PictureFrame` in it begins where the frame says. A `Focus` around it is no such thing: keys reach it from a control below all the same.
 - **What had the focus in it goes**: Flutter puts the focus back on what had it before, somewhere else on the page perhaps; `FirstFocus` takes it from there for what takes the place, also what comes
@@ -234,4 +236,5 @@ The system draws a frame of its own around the whole Flutter view at the first k
 - A field the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
 - With two `ShellFrame`s side by side, Right never goes from the first to the second.
 - Flutter dialogs can lose focus to a late `autofocus` on the page below. `showShellDialog` keeps the covered pages out of focus until it closes.
+- A plain `autofocus` built in a `FocusScope` with no focused child (such as a `ShellFrame` section or a `ListDetail` pane) takes the focus from a control beside it, inside a `FirstFocus` too: use `FirstFocus.here` instead.
 - Only a scroll view is taken to hide what is in it: what another widget clips or covers counts as seen, and a scroll view with `clipBehavior: Clip.none` as one that clips.

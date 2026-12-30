@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `onLink` is called only for the app's own words and what `followsAlso` takes. `showAddressText` (`package:caney/shell.dart`) is its dialog.
 - `dayTimeOf(context, at)` (`package:caney/measures.dart`): a day and a time on the person's own clock and in their order of a date;
   `AgeText` says the exact time so. `AppWords.dayTime` takes `writeDate` and `writeTime`.
+- `FirstFocus.here` (`package:caney/shell.dart`): marks the control an enclosing `FirstFocus` begins at without Flutter's `autofocus`, so replacing content inside a `FocusScope` of its own (such as a `ShellFrame` section) never takes the focus from a control beside it.
 - `FirstFocus` (`package:caney/shell.dart`): where arrows steer, a control has the focus as it appears, and as what had the
   focus in it is taken down, disabled or put out of sight; a text field rests, its `autofocus` too, and nothing is taken
   from anybody else. `ShellDialog` and `EmptyState` have one of their own: with a remote a dialog opens marked, with no keyboard over it,

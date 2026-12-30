@@ -25,10 +25,27 @@ import 'reach.dart';
 class FirstFocus extends StatefulWidget {
   const FirstFocus({super.key, required this.child});
 
+  /// Marks the control in [child] that the enclosing [FirstFocus] begins at,
+  /// without Flutter's `autofocus`, so nothing is taken from another focus scope.
+  const factory FirstFocus.here({Key? key, required Widget child}) =
+      _FirstFocusHere;
+
   final Widget child;
 
   @override
   State<FirstFocus> createState() => _FirstFocusState();
+}
+
+final class _FirstFocusHere extends FirstFocus {
+  const _FirstFocusHere({super.key, required super.child});
+
+  @override
+  State<FirstFocus> createState() => _FirstFocusHereState();
+}
+
+class _FirstFocusHereState extends State<FirstFocus> {
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The node of a [FirstFocus], by which one knows another within it.
@@ -170,6 +187,12 @@ class _FirstFocusState extends State<FirstFocus> {
 
   void _give(bool settled) {
     final open = [..._open(_node)];
+    final here = open.where(_isHere).firstOrNull;
+    if (here != null) {
+      if (!settled) return _checkSoon();
+      _take(here, asked: true);
+      return;
+    }
     final asked = open.where(asksFocus).firstOrNull;
     // A field that asks is taken at once, before Flutter would give it the focus with a keyboard.
     if (asked != null && (settled || fieldOf(asked) != null)) {
@@ -183,6 +206,21 @@ class _FirstFocusState extends State<FirstFocus> {
     final whole = seen.where((node) => seenPlace(node) == placeOf(node));
     final first = entryOf(whole) ?? entryOf(seen) ?? entryOf(stops);
     if (first != null) _take(first);
+  }
+
+  /// Whether [node] stands inside a [FirstFocus.here] within this [FirstFocus].
+  bool _isHere(FocusNode node) {
+    final context = node.context;
+    if (context == null) return false;
+    var found = false;
+    context.visitAncestorElements((element) {
+      if (element.widget is _FirstFocusHere) {
+        found = true;
+        return false;
+      }
+      return !identical(element.widget, widget);
+    });
+    return found;
   }
 
   /// What in [within] can be given the focus.

@@ -1313,6 +1313,209 @@ void main() {
       expect(walk.lost, isEmpty);
     });
   });
+
+  group('FirstFocus.here', () {
+    testWidgets(
+      'a plain autofocus in a section scope steals focus from a side list, while FirstFocus.here does not',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(1280, 800);
+        addTearDown(tester.view.reset);
+        for (final useHere in [false, true]) {
+          final layout = ShellLayout(store: MemoryLayoutStore());
+          final content = ValueNotifier('terminal');
+          addTearDown(content.dispose);
+          await tester.pumpWidget(
+            _app(
+              ShellFrame(
+                layout: layout,
+                sections: [
+                  AppSection(
+                    id: 's',
+                    label: 'Sessions',
+                    icon: Icons.terminal,
+                    side: (_) => SidePane(
+                      title: 'List',
+                      body: ListView(
+                        children: [SideRow(title: 'Session 1', onTap: () {})],
+                      ),
+                    ),
+                    main: (_) => FirstFocus(
+                      child: ValueListenableBuilder(
+                        valueListenable: content,
+                        builder: (_, value, _) => value == 'terminal'
+                            ? _button('terminal')
+                            : Column(
+                                children: [
+                                  _button('first'),
+                                  useHere
+                                      ? FirstFocus.here(child: _button('retry'))
+                                      : _button('retry', autofocus: true),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          Focus.of(tester.element(find.text('Session 1'))).requestFocus();
+          await tester.pumpAndSettle();
+          _isAt(tester, 'Session 1');
+          content.value = 'end';
+          await tester.pumpAndSettle();
+          _isAt(tester, useHere ? 'Session 1' : 'retry');
+        }
+      },
+    );
+
+    testWidgets('picks the marked control at start and on replacement', (
+      tester,
+    ) async {
+      final shown = ValueNotifier('a');
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        _app(
+          FirstFocus(
+            child: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (_, value, _) => value == 'a'
+                  ? Column(
+                      children: [
+                        _button('one'),
+                        FirstFocus.here(child: _button('two')),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        _button('three'),
+                        FirstFocus.here(child: _button('four')),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      _isAt(tester, 'two');
+      shown.value = 'b';
+      await tester.pumpAndSettle();
+      _isAt(tester, 'four');
+    });
+
+    testWidgets(
+      'rests a marked field, holds a key-owning control, and skips disabled',
+      (tester) async {
+        final field = FocusNode();
+        addTearDown(field.dispose);
+        await tester.pumpWidget(
+          _app(
+            FirstFocus(
+              child: Column(
+                children: [
+                  _button('above'),
+                  FirstFocus.here(
+                    child: TextField(focusNode: field, controller: text),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(field.hasPrimaryFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isFalse);
+
+        final ownKeys = FocusNode();
+        var keys = 0;
+        addTearDown(ownKeys.dispose);
+        await tester.pumpWidget(
+          _app(
+            FirstFocus(
+              child: Column(
+                children: [
+                  _button('above'),
+                  FirstFocus.here(
+                    child: Focus(
+                      focusNode: ownKeys,
+                      onKeyEvent: (_, event) {
+                        if (event is KeyDownEvent) keys++;
+                        return KeyEventResult.handled;
+                      },
+                      child: const Text('terminal'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(ownKeys.hasPrimaryFocus, isTrue);
+        await _press(tester, LogicalKeyboardKey.arrowRight);
+        expect(keys, 1);
+
+        await tester.pumpWidget(
+          _app(
+            FirstFocus(
+              child: Column(
+                children: [
+                  _button('fallback'),
+                  const FirstFocus.here(
+                    child: TextButton(onPressed: null, child: Text('off')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        _isAt(tester, 'fallback');
+      },
+    );
+
+    testWidgets('stays within its own FirstFocus and does nothing for pointer', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          FirstFocus(
+            child: Column(
+              children: [
+                _button('outer'),
+                FirstFocus(child: FirstFocus.here(child: _button('inner'))),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The inner FirstFocus claims its own marked control; outer does not steal it.
+      _isAt(tester, 'inner');
+
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      await tester.pumpWidget(
+        _app(
+          FirstFocus(
+            child: FirstFocus.here(
+              child: TextButton(
+                focusNode: node,
+                onPressed: () {},
+                child: const Text('pointer'),
+              ),
+            ),
+          ),
+          steering: Steering.pointer,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(node.hasFocus, isFalse);
+    });
+  });
 }
 
 Widget _rowCell(BuildContext context, int item) => Text('item $item');
