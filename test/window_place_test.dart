@@ -8,7 +8,6 @@ import 'dart:ui' show Display;
 import 'package:caney/caney.dart';
 import 'package:caney/src/windows/place_fit.dart';
 import 'package:caney/src/windows/place_system.dart';
-import 'package:caney/src/windows/platform_io.dart' show opensBesideStockView;
 import 'package:caney/src/windows/seam.dart';
 import 'package:caney/src/windows/window_places.dart';
 import 'package:caney/src/windows/x11_places.dart' show monitorOf;
@@ -489,5 +488,5 @@ void main() {
       expect(store.of('doc')!['at'], [600, 100]);
       expect(store.of('doc')!['maximized'], isNull);
     });
-  }, skip: !opensBesideStockView('linux'));
+  });
 }

@@ -559,6 +559,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An app's widget test opens its windows on macOS too: under `flutter test` a `WindowsHost.wrap` there opened none, a `QuickWindow` among them.
 - What a `showShellDialog` or a `PictureList` holds no longer finds the screen's edges in its `MediaQuery` that the dialog or the list keeps clear of: a `SwitchListTile` or a `ListView` stood in by
   them once more, on a television or a phone with a cut-out. A list with `fillsNarrow` keeps clear of both sides when it has the whole width.
 - A `WindowsHost` mounted again with windows open (a new key) no longer marks a widget for building while the tree is locked.

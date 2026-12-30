@@ -91,6 +91,8 @@ abstract interface class WindowFullscreen implements ValueListenable<bool> {   /
 - An app's tests get those frames from `TestWindowOpening({VoidCallback? onOpening})` (`package:caney/testing.dart`; `count`,
   `dispose`): a window made while it is in place draws one as it is made and at each change of its size, full screen and
   `activate` among them; what `onOpening` throws, the creation throws.
+- Under `flutter test` with windowing on, `WindowsHost.wrap` opens the test's own windows on macOS as on Windows and Linux, though
+  the app itself opens none beside the stock runner's view there.
 - `placement`: `auto` is a native window on the desktop, a browser window that is another view of the running app on the web, and
   null elsewhere. `tab` is a browser tab on the web and a window elsewhere. `inline` never opens: `open` returns null.
 - `WindowsHost.wrap` is for the stock runner: its one view is the main window and the windows are drawn beside the app

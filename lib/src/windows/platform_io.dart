@@ -11,8 +11,11 @@ import 'window_places.dart';
 // What a platform with `dart:io` does: windows of its own engine on the desktop, none elsewhere.
 
 /// The windows a stock runner's app opens: native ones on Windows and Linux when Flutter's windowing is on, else none.
+/// Under `flutter test`, which has no runner, the test's own on macOS too.
 AppWindows createAppWindows([WindowPlaces? places]) {
-  return nativeWindows && opensBesideStockView(Platform.operatingSystem)
+  return nativeWindows &&
+          (opensBesideStockView(Platform.operatingSystem) ||
+              Platform.environment.containsKey('FLUTTER_TEST'))
       ? FlutterWindows(places)
       : InlineWindows();
 }

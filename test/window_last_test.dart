@@ -14,7 +14,6 @@ import 'package:caney/caney.dart';
 import 'package:caney/src/windows/app_life.dart';
 import 'package:caney/src/windows/place_fit.dart';
 import 'package:caney/src/windows/place_system.dart';
-import 'package:caney/src/windows/platform_io.dart' show opensBesideStockView;
 import 'package:caney/src/windows/seam.dart';
 import 'package:caney/src/windows/window_places.dart';
 import 'package:flutter/widgets.dart';
@@ -1302,7 +1301,7 @@ void main() {
         }
       }
     });
-  }, skip: !opensBesideStockView('linux'));
+  });
 
   group('in a browser', () {
     late _Browser browser;
