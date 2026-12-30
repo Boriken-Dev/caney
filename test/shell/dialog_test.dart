@@ -1,5 +1,7 @@
 // showShellDialog: in the middle or a sheet by the window's width, what asks it to close, a body that follows its data, low windows, a
 // dialog over a dialog, and a dialog in the window a panel went out to.
+import 'dart:async';
+
 import 'package:caney/caney.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
@@ -85,11 +87,13 @@ void main() {
         ),
       ),
     );
-    showShellDialog<void>(
-      page,
-      builder: (context) => _filters(
-        context,
-        body: TextField(focusNode: field, controller: text),
+    unawaited(
+      showShellDialog<void>(
+        page,
+        builder: (context) => _filters(
+          context,
+          body: TextField(focusNode: field, controller: text),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -132,16 +136,18 @@ void main() {
       ),
     );
     String? chosen;
-    showShellDialog<void>(
-      page,
-      builder: (_) => ShellDialog(
-        title: 'Filters',
-        body: PopupMenuButton<String>(
-          tooltip: 'Filter options',
-          onSelected: (value) => chosen = value,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'recent', child: Text('Recent')),
-          ],
+    unawaited(
+      showShellDialog<void>(
+        page,
+        builder: (_) => ShellDialog(
+          title: 'Filters',
+          body: PopupMenuButton<String>(
+            tooltip: 'Filter options',
+            onSelected: (value) => chosen = value,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'recent', child: Text('Recent')),
+            ],
+          ),
         ),
       ),
     );
@@ -221,22 +227,24 @@ void main() {
         ),
       ),
     );
-    showShellDialog<void>(
-      page,
-      builder: (context) => ShellDialog(
-        title: 'First',
-        body: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(focusNode: firstField),
-            ValueListenableBuilder(
-              valueListenable: firstLate,
-              builder: (_, show, _) =>
-                  show ? const TextField(autofocus: true) : const SizedBox(),
-            ),
-          ],
+    unawaited(
+      showShellDialog<void>(
+        page,
+        builder: (context) => ShellDialog(
+          title: 'First',
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(focusNode: firstField),
+              ValueListenableBuilder(
+                valueListenable: firstLate,
+                builder: (_, show, _) =>
+                    show ? const TextField(autofocus: true) : const SizedBox(),
+              ),
+            ],
+          ),
+          actions: [_close(context, 'close first')],
         ),
-        actions: [_close(context, 'close first')],
       ),
     );
     await tester.pumpAndSettle();
@@ -244,12 +252,14 @@ void main() {
     await tester.pump();
     expect(firstField.hasPrimaryFocus, isTrue);
 
-    showShellDialog<void>(
-      page,
-      builder: (context) => ShellDialog(
-        title: 'Second',
-        body: TextField(focusNode: topField),
-        actions: [_close(context, 'close second')],
+    unawaited(
+      showShellDialog<void>(
+        page,
+        builder: (context) => ShellDialog(
+          title: 'Second',
+          body: TextField(focusNode: topField),
+          actions: [_close(context, 'close second')],
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -297,16 +307,18 @@ void main() {
       ),
     );
     var picked = false;
-    showShellDialog<void>(
-      page,
-      builder: (_) => ShellDialog(
-        title: 'Filters',
-        body: ToolMenu(
-          icon: Icons.more_vert,
-          tooltip: 'More',
-          items: () => [
-            ShellMenuItem(label: 'Apply', onPressed: () => picked = true),
-          ],
+    unawaited(
+      showShellDialog<void>(
+        page,
+        builder: (_) => ShellDialog(
+          title: 'Filters',
+          body: ToolMenu(
+            icon: Icons.more_vert,
+            tooltip: 'More',
+            items: () => [
+              ShellMenuItem(label: 'Apply', onPressed: () => picked = true),
+            ],
+          ),
         ),
       ),
     );
