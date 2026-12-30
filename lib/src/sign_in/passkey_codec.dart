@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../shell/web_host.dart';
 import 'passkey.dart';
 
 const _urlSafe = Base64Codec.urlSafe();
@@ -49,28 +50,51 @@ String siteOf(PasskeyRequest request, {required String origin}) {
   return rpId;
 }
 
-/// [origin] as it is signed: scheme, host and a port that is not the scheme's own. An [ArgumentError] for what is no origin.
+/// [origin] as it is signed: scheme, host in ASCII and a port that is not the scheme's own. An [ArgumentError], without
+/// [origin] in it (it may hold a name and a password), for what is no origin.
 String statedOrigin(String origin) {
   final uri = Uri.tryParse(origin);
   if (uri == null ||
-      uri.scheme != 'https' && uri.scheme != 'http' ||
-      uri.host.isEmpty ||
-      // What Dart escapes a browser would have turned into something else, or refused.
-      uri.host.contains('%') && !uri.host.contains(':') ||
-      uri.port < 1 ||
-      uri.port > 65535 ||
       uri.userInfo.isNotEmpty ||
       uri.path.length > 1 ||
       uri.hasQuery ||
       uri.hasFragment) {
-    throw ArgumentError.value(
-      origin,
-      'origin',
-      'A passkey request states the origin of its server: a scheme, a host in ASCII and a port',
-    );
+    throw _noOrigin();
   }
-  return uri.origin;
+  return originOfAddress(uri);
 }
+
+/// The origin of the server at [address], whatever else the address holds.
+String originOfAddress(Uri address) {
+  if (address.scheme != 'https' && address.scheme != 'http' ||
+      address.host.isEmpty ||
+      address.port < 1 ||
+      address.port > 65535) {
+    throw _noOrigin();
+  }
+  var host = address.host;
+  // Dart escapes what is not ASCII: a browser goes to the name's other form, or refuses it.
+  if (host.contains('%') && !host.contains(':')) {
+    String? ascii;
+    try {
+      ascii = webHost(Uri.decodeComponent(host));
+    } on Object {
+      // Escapes that are no text.
+    }
+    if (ascii == null) throw _noOrigin();
+    host = ascii;
+  }
+  return Uri(
+    scheme: address.scheme,
+    host: host,
+    port: address.hasPort ? address.port : null,
+  ).origin;
+}
+
+ArgumentError _noOrigin() => ArgumentError(
+  'A passkey request states the origin of its server: a scheme, a host and a port',
+  'origin',
+);
 
 /// `clientDataJSON` of an assertion, as WebAuthn defines it (the server verifies these bytes' hash against the signature).
 ///

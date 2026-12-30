@@ -114,6 +114,30 @@ void main() {
       );
     });
 
+    test('every member the class does not carry is named', () {
+      expect(
+        () => PasskeyRequest.fromJson(
+          _options(more: {'mediation': 'conditional', 'x': 1}),
+        ),
+        _refuses('mediation, x'),
+      );
+    });
+
+    test('an extension a sign-in does without is left out', () {
+      final request = PasskeyRequest.fromJson(
+        _options(
+          more: {
+            'extensions': {
+              'credProps': true,
+              'appidExclude': 'https://portal.example',
+              'uvm': true,
+            },
+          },
+        ),
+      );
+      expect(request.challenge, _challenge);
+    });
+
     test('members that are null are absent', () {
       final request = PasskeyRequest.fromJson({
         'challenge': _challenge,
@@ -132,7 +156,7 @@ void main() {
         () => PasskeyRequest.fromJson(
           _options(
             more: {
-              'extensions': {'credProps': 'value-of-the-extension'},
+              'extensions': {'prf': 'value-of-the-extension'},
             },
           ),
         ),
@@ -142,11 +166,11 @@ void main() {
         () => PasskeyRequest.fromJson(
           _options(
             more: {
-              'extensions': {'credProps': true},
+              'extensions': {'appid': 'https://portal.example', 'uvm': true},
             },
           ),
         ),
-        _refuses('credProps'),
+        _refuses('appid', without: ['uvm']),
       );
       expect(
         () => PasskeyRequest.fromJson({

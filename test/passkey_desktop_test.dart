@@ -176,13 +176,50 @@ void main() {
       expect(asked, 0);
     });
 
+    test('a host in other letters is signed in ASCII', () {
+      expect(
+        site('https://Bücher.example:8443', 'xn--bcher-kva.example'),
+        'xn--bcher-kva.example',
+      );
+      expect(
+        PasskeyRequest.originOf(Uri.parse('https://bücher.example/app/?a#b')),
+        'https://xn--bcher-kva.example',
+      );
+      expect(
+        PasskeyRequest.originOf(Uri.parse('http://u:p@[::1]:8080/x')),
+        'http://[::1]:8080',
+      );
+    });
+
+    test('an address that states no origin is an error without it', () {
+      for (final make in <void Function()>[
+        () => site('https://u:secret-word@portal.example', 'portal.example'),
+        () => site('https://portal.example/secret-word', 'portal.example'),
+        () => PasskeyRequest.originOf(Uri.parse('ftp://u:secret-word@host/')),
+        () => PasskeyRequest.originOf(Uri.parse('secret-word')),
+        () => PasskeyRequest.originOf(
+          Uri.parse('https://u:secret-word@bad%20host/'),
+        ),
+      ]) {
+        expect(
+          make,
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => '$error',
+              'text',
+              isNot(contains('secret-word')),
+            ),
+          ),
+        );
+      }
+    });
+
     test('an origin that is none is the app\'s mistake', () {
       for (final origin in [
         '',
         'portal.example',
         'https://portal.example ',
         'https://portal.example\n',
-        'https://b\u00fccher.example',
         'https://bank.example\u0000.evil.example',
         'https://portal.example:99999',
         'https://portal.example:-1',
