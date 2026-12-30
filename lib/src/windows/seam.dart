@@ -233,22 +233,6 @@ final class _FlutterWindow implements AppWindowHandle {
   KeptWindow? _kept;
   final _closed = Completer<void>();
 
-  /// Keeps this window in [places] from now on; one not made yet is kept there as it is made.
-  void keepIn(PlaceKeeper? places) {
-    final before = _note;
-    before?.drop();
-    _kept?.drop();
-    _kept = null;
-    _note = null;
-    // Of the places before.
-    again = null;
-    final live = _live;
-    if (live == null || places == null) return;
-    _note = places.note(request, live.title, tab: tab, before: before);
-    if (tab) return;
-    _kept = places.add(request.kind, _Placed(live), note: _note, adopt: true);
-  }
-
   /// Makes the window the system shows. A native one draws a frame meanwhile, in which this handle may be used, closed too.
   void make() {
     if (_closed.isCompleted) return;
@@ -286,7 +270,6 @@ final class _FlutterWindow implements AppWindowHandle {
     final spot = system == null || place == null
         ? null
         : spotOf(system, place, from: from);
-    // Read now: the host may have been given other places in the frame the window drew.
     final places = tab ? null : owner._places;
     _note = owner._places?.note(request, _title, tab: tab, again: again);
     _kept = places?.add(
@@ -449,8 +432,8 @@ final class _FlutterWindow implements AppWindowHandle {
       _note?.forget(later: _controller is _ViewWindowController);
       // One of last time closed before it was made is not offered again either.
       if (again case final it?) owner._places?.opened(it);
+      again = null;
     }
-    again = null;
     _kept?.end();
     if (_entry case final entry?) owner._registry.unregister(entry);
     _live?.destroy();
@@ -475,6 +458,16 @@ final class _FlutterWindow implements AppWindowHandle {
   void _gone() {
     if (_closed.isCompleted) return;
     _kept?.end();
+    // Its owner is going: whoever has these places next is offered it, as it is by now. One not made yet is offered as it
+    // was last time, or as it was asked for.
+    if (owner._leaving) {
+      if (again case final it? when _note == null) {
+        owner._places?.giveBack(it);
+      } else {
+        (_note ?? owner._places?.note(request, _title, tab: tab))?.leave();
+      }
+      again = null;
+    }
     if (_entry case final entry?) owner._registry.unregister(entry);
     _closed.complete();
     if (_controller case final controller?) _disposeLater(controller);
@@ -519,7 +512,7 @@ final class FlutterWindows extends AppWindowList {
   MainWindowHandle? get main => _main?.isGone ?? true ? null : _main;
 
   final WindowRegistry _registry;
-  PlaceKeeper? _places;
+  final PlaceKeeper? _places;
   final bool _ownsViews;
   var _next = 0;
   bool _leaving = false;
@@ -529,17 +522,6 @@ final class FlutterWindows extends AppWindowList {
     _leaving = true;
     super.dispose();
     _places?.leave();
-  }
-
-  /// Keeps the windows in [places] from now on, those open too; what kept them before writes nothing more.
-  void keepIn(WindowPlaces? places) {
-    final next = places == null ? null : keeperOf(places);
-    if (identical(next, _places)) return;
-    _places?.replaced();
-    _places = next?..join();
-    for (final window in windows.whereType<_FlutterWindow>()) {
-      window.keepIn(next);
-    }
   }
 
   @override
@@ -722,8 +704,13 @@ final class _ViewsState extends State<_Views> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  // A window destroyed as its host goes is told of while the tree is locked: drawn after that frame.
   @override
-  void didChangeMetrics() => setState(() {});
+  void didChangeMetrics() => inFrame ? afterFrame(_drawAgain) : _drawAgain();
+
+  void _drawAgain() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

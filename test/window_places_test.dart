@@ -610,7 +610,7 @@ void main() {
         ),
         'Run 1',
         tab: false,
-      )!;
+      );
       return (keeper, window, keeper.add('run', window, note: note), note);
     }
 

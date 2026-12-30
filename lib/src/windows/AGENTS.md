@@ -60,7 +60,8 @@ Future<bool> quitApp();   // ends the app in good order: LIFE.md
 final class WindowPlaces {                          // remembers the windows' size and place; see "Size and place"
   WindowPlaces(LayoutStore store, {bool rememberOpen = false, void Function(Object error, StackTrace stack)? onError});
   Future<void> load();                               // to wait for before run, with a store that is not a SyncLayoutStore
-  List<LastWindow> get lastOpen;                     // the next four: see "The windows of last time"
+  bool get rememberOpen; set rememberOpen(bool value);   // this and the next three: see "The windows of last time"
+  List<LastWindow> get lastOpen;
   List<LastWindow> openAgain(AppWindows windows, WindowRequest? Function(LastWindow window) request);   // those refused
   void forgetLastOpen();
 }
@@ -157,10 +158,7 @@ void main() => WindowsHost.run(
 - A place is written half a second after the last change, and at the end what is not written yet, which the app waits for. **`exitApplication(AppExitType.required)`, and on Windows a person's closing of the stock
   runner's window with another open, wait for nothing**: a change of the last half second is lost there. `quitApp` and a main window made in Dart keep it.
 - After the host or `AppWindows` is disposed, what is not written is written, once more if that fails, and nothing after, nor over what another wrote since.
-- Another `places` given to a mounted `WindowsHost.wrap` takes over at once. The ones before write nothing more, not even what waited to be written. The new
-  ones keep what is opened from then on, and the windows open by then, which stay where and as they are; their kind changes only as they are changed. One
-  maximised then that the old ones did not write as open goes back, in the new ones, to its maximised size. With no `places` nothing is kept from then on.
-  Give each build the same `WindowPlaces`: a new one reads its store again.
+- A mounted `WindowsHost.wrap` keeps its `places`: given others it goes on with the first and reports an `AssertionError` in debug. Use a new key for others.
 - Nothing is remembered without a `WindowPlaces`, and it writes to its store alone. Give it a store of its own, not `ShellLayout`'s: each keeps one text.
   `LayoutStore`, `SyncLayoutStore`, `MemoryLayoutStore` and `fileLayoutStore` are in `windows.dart` too.
 - The main window made in Dart has a place of its own, and opened windows have one for each `WindowRequest.kind`: windows to be told apart (one a computer, say) need kinds of their own.
@@ -168,7 +166,7 @@ void main() => WindowsHost.run(
   `mainWindow`) is the runner's.
 - The size asked for stands until the window is changed, so an app may ask for another in a later version. A change is written half a second after the last one, and as the window closes;
   the app does not end by its main window's closing or `Cmd+Q` before it is written (2 seconds at most). A window that is maximised keeps the size and place it goes back to; one that is
-  minimised or full screen keeps what it had, and opens plain. One whose first frame has not come 10 seconds after it opened stays plain and is written
+  minimised or full screen keeps what it had, and opens plain; a hidden one on X11, which tells no frame of it, keeps its place. One whose first frame has not come 10 seconds after it opened stays plain and is written
   as that; what its kind keeps stays.
 - A kind is kept field by field: a window only moved changes the kind's place and leaves the size that was kept, one only sized changes the size and leaves
   the place, also where the window's own differ, as one opened again does.
@@ -224,7 +222,8 @@ places.openAgain(windows, (last) => switch (last.kind) {
 - With `rememberOpen`, each window `AppWindows.open` opened is written to the store while it is open: its kind, its title, its `args`,
   whether it is a tab, its size, its place where the system tells it, and whether it is maximised. **Nothing else of it, and never its
   content; `args` and the title are written as they are, so no password, token or secret belongs in them.** The main window is not one.
-  An app that no longer asks for `rememberOpen` has what was kept of open windows forgotten as the store is next read.
+  `rememberOpen` may be set at any time. Off: `lastOpen` is empty and the store forgets the open windows at once (a failed write is made again with the next, or
+  at the app's end); sizes and places stay. On: those open then are written. A store read without it is forgotten: make the places with the person's setting.
 - A window that the person or `close` closed is not opened again. One that went with the app is: the app's end (`quitApp`, `Cmd+Q`, the main
   window's closing that ends it), `AppWindows.dispose`, a page left or loaded again, and an app that was killed, since a window is written
   as it opens. A window the app closes itself once it is ending (in its `lastWork`) stays too.
@@ -234,7 +233,7 @@ places.openAgain(windows, (last) => switch (last.kind) {
 - A window stays in `lastOpen`, in this run and the next, until `openAgain` opens it, its function answers null, `forgetLastOpen` is called,
   or the app itself opens one of the same kind and `args`, while the store is still being read too and closed again or not. The newest 32 are kept.
 - One opened again that nobody moves or sizes stays written with the size and place it had, whatever of them the displays there are could show.
-  Those open as their host goes, or being opened again then, are in `lastOpen` for the next host of the same `WindowPlaces`.
+  Those open or asked for as their host goes are in `lastOpen` for the next host of the same `WindowPlaces`, mounted before that or after.
 - A browser opens a window only for a click, and as a rule one window a click: show `lastOpen` with a button and call `openAgain` from it.
   What it returns was refused (`lastRefusal` `blocked`), stays in `lastOpen`, and opens at the next click. `lastRefusal` is that of the last one
   `openAgain` tried: null where that one opened, whatever was refused before. A browser is not told a window's

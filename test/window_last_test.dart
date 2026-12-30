@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'dart:ui' show Display;
 
 import 'package:caney/caney.dart';
@@ -159,6 +160,11 @@ const _two = '''
  {"kind":"log","title":"Log","args":{},"size":[600,300],"at":[300,200],"maximized":true}
 ]}''';
 
+/// How many random walks are taken: more with `--dart-define=WALKS=500`.
+const _walks = int.fromEnvironment('WALKS', defaultValue: 8);
+
+typedef _Entry = ({String kind, String id, String title});
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -226,6 +232,13 @@ void main() {
 
     Future<void> draw(WidgetTester tester) =>
         tester.pumpWidget(windows.host(const SizedBox()));
+
+    // The app's end.
+    Future<void> settleAll() async {
+      for (final settle in [...appLife.placesKept]) {
+        await settle();
+      }
+    }
 
     testWidgets('are written as they open, and as their titles change', (
       tester,
@@ -535,6 +548,106 @@ void main() {
       expect(desktop.frames[view]!.topLeft, const Offset(40, 50));
     });
 
+    testWidgets('turned off, are forgotten at once, and the sizes and places '
+        'stay', (tester) async {
+      start(_two);
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 9'))!;
+      await tester.pump(placesQuiet);
+      run.setPlace(const WindowPlace(Offset(40, 50)));
+      await tester.pump(placesQuiet);
+      places.rememberOpen = false;
+      await tester.pump();
+      expect(places.rememberOpen, isFalse);
+      expect(places.lastOpen, isEmpty);
+      expect(store.open, isEmpty);
+      expect(store.of('run')!['at'], [40.0, 50.0]);
+      run.setTitle('Run 9, done');
+      windows.open(request('log', 'Log 2'));
+      await tester.pump(placesQuiet);
+      expect(store.open, isEmpty);
+    });
+
+    testWidgets('turned on, hold the windows open now and none that went', (
+      tester,
+    ) async {
+      start(null, false);
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 1'))!;
+      windows.open(request('run', 'Run 2'))!.close();
+      windows.open(request('log', 'Log'));
+      await tester.pump(placesQuiet);
+      run.setTitle('Run 1, done');
+      await tester.pump(placesQuiet);
+      expect(store.open, isEmpty);
+      places.rememberOpen = true;
+      await tester.pump();
+      expect(store.titles, ['Run 1, done', 'Log']);
+      expect(store.open.first['size'], [400.0, 300.0]);
+      places.rememberOpen = false;
+      windows.dispose();
+      windows = FlutterWindows(places);
+      places.rememberOpen = true;
+      await tester.pump();
+      expect(store.open, isEmpty);
+      expect(places.lastOpen, isEmpty);
+    });
+
+    testWidgets('turned off while the store fails, are forgotten in it later', (
+      tester,
+    ) async {
+      appLife.placesKept.clear();
+      start(_two);
+      store.failures = 1;
+      places.rememberOpen = false;
+      await tester.pump();
+      expect(store.open, isNotEmpty);
+      await settleAll();
+      expect(store.open, isEmpty);
+    });
+
+    testWidgets(
+      'turned off and on while a window of last time is made, hold it '
+      'once',
+      (tester) async {
+        start(_two);
+        await draw(tester);
+        tester.binding
+          ..addPostFrameCallback((_) {
+            places.openAgain(windows, byKind);
+            places
+              ..rememberOpen = false
+              ..rememberOpen = true;
+          })
+          ..scheduleFrame();
+        await tester.pump();
+        await tester.pump(placesQuiet);
+        expect(windows.windows, hasLength(2));
+        expect(places.lastOpen, isEmpty);
+        expect(store.titles, ['Run 1', 'Log']);
+      },
+    );
+
+    testWidgets(
+      'turned off before a slow store has answered, are not offered',
+      (tester) async {
+        final later = _Later();
+        store = _Store();
+        places = WindowPlaces(later, rememberOpen: true);
+        windows = FlutterWindows(places);
+        places
+          ..rememberOpen = false
+          ..rememberOpen = true;
+        final loaded = places.load();
+        later.answer.complete(_two);
+        await loaded;
+        await tester.pump(placesQuiet);
+        expect(places.lastOpen, isEmpty);
+        store.kept = later.kept;
+        expect(store.open, isEmpty);
+      },
+    );
+
     testWidgets('are not said aloud by what is offered of them', (
       tester,
     ) async {
@@ -652,33 +765,37 @@ void main() {
       expect(store.titles, ['Run 1', 'Log', 'Run 9']);
     });
 
-    // The app's end.
-    Future<void> settleAll() async {
-      for (final settle in [...appLife.placesKept]) {
-        await settle();
-      }
-    }
-
-    // [app] under a host that keeps its windows in [places]; [shown] gets them.
+    // [app] under a host that keeps its windows in [places]; [shown] gets them. [asking] runs as the tree is built, so that
+    // what it asks of the host there was is still being made as that one goes.
     Future<void> host(
       WidgetTester tester,
       WindowPlaces places,
-      ValueSetter<AppWindows> shown,
-    ) => tester.pumpWidget(
-      WindowsHost.wrap(
-        Builder(
-          builder: (context) {
-            shown(AppWindows.of(context));
-            return const SizedBox();
-          },
-        ),
-        places: places,
+      ValueSetter<AppWindows> shown, {
+      Key? key,
+      VoidCallback? asking,
+    }) => tester.pumpWidget(
+      Builder(
+        builder: (context) {
+          asking?.call();
+          return KeyedSubtree(
+            key: key,
+            child: WindowsHost.wrap(
+              Builder(
+                builder: (context) {
+                  shown(AppWindows.of(context));
+                  return const SizedBox();
+                },
+              ),
+              places: places,
+            ),
+          );
+        },
       ),
     );
 
     // Places for a host alone to own: no other list of windows keeps any in them.
-    WindowPlaces alone() {
-      store = _Store();
+    WindowPlaces alone([String? kept]) {
+      store = _Store(kept);
       windows = FlutterWindows();
       return places = WindowPlaces(store, rememberOpen: true);
     }
@@ -759,73 +876,84 @@ void main() {
       expect(store.titles, ['Run 1', 'Log']);
     });
 
-    testWidgets('are the next places\' once a host is given others', (
-      tester,
-    ) async {
+    testWidgets('are offered once by a host mounted again, the next one there '
+        'first', (tester) async {
       late AppWindows app;
-      final first = alone();
-      await host(tester, first, (it) => app = it);
-      final run = app.open(request('run', 'Run 1', args: {'id': 'one'}))!;
-      await tester.pump(placesQuiet);
-      await host(tester, WindowPlaces(store), (it) => app = it);
-      await tester.pump(placesQuiet);
-      expect(store.open, isEmpty);
-      run.setTitle('Renamed');
-      await tester.pump(placesQuiet);
-      expect(store.open, isEmpty);
-      expect(app.windows.single, same(run));
+      final kept = alone();
+      for (var turn = 1; turn <= 3; turn++) {
+        await host(tester, kept, (it) => app = it, key: ValueKey(turn));
+        await tester.pump(placesQuiet);
+        expect(
+          [for (final it in kept.lastOpen) it.title],
+          [if (turn > 1) 'Run 1'],
+        );
+        app.open(request('run', 'Run 1', args: {'id': '1'}));
+        await tester.pump(placesQuiet);
+        expect(kept.lastOpen, isEmpty);
+        expect(store.titles, ['Run 1']);
+      }
     });
 
-    testWidgets('that are open are taken over by the places a host is given', (
+    testWidgets('being made as a host is mounted again are offered by the '
+        'next', (tester) async {
+      late AppWindows app;
+      final kept = alone(_two);
+      await host(tester, kept, (it) => app = it, key: const ValueKey(1));
+      final old = app;
+      await host(
+        tester,
+        kept,
+        (it) => app = it,
+        key: const ValueKey(2),
+        asking: () => kept.openAgain(old, byKind),
+      );
+      await tester.pump(placesQuiet);
+      expect(app.windows, isEmpty);
+      expect([for (final it in kept.lastOpen) it.title], ['Run 1', 'Log']);
+      expect(store.titles, ['Run 1', 'Log']);
+    });
+
+    testWidgets('asked for and not yet made as their host goes are offered', (
       tester,
     ) async {
       late AppWindows app;
-      await host(tester, alone(), (it) => app = it);
-      final run = app.open(request('run', 'Run 1'))!;
+      final kept = alone();
+      await host(tester, kept, (it) => app = it, key: const ValueKey(1));
+      final old = app;
+      await host(
+        tester,
+        kept,
+        (it) => app = it,
+        key: const ValueKey(2),
+        asking: () => old.open(request('run', 'Run 1'))!.setTitle('Run 1, new'),
+      );
       await tester.pump(placesQuiet);
-      final view = View.of(contexts['Run 1']!).viewId;
-      desktop.frames[view] = const Rect.fromLTWH(300, 200, 400, 300);
-      final other = _Store('{"windows":{"run":{"size":[900,700],"at":[1,2]}}}');
+      expect([for (final it in kept.lastOpen) it.title], ['Run 1, new']);
+      expect(store.titles, ['Run 1, new']);
+    });
+
+    testWidgets('of a host given other places are kept in those it was made '
+        'with, which is said aloud', (tester) async {
+      late AppWindows app;
+      await host(tester, alone(), (it) => app = it);
+      final other = _Store();
       await host(
         tester,
         WindowPlaces(other, rememberOpen: true),
         (it) => app = it,
       );
-      await tester.pump(placesQuiet);
-      expect(other.titles, ['Run 1']);
-      // It stays where and as it is, and nothing of it is kept for its kind until it is changed.
-      expect(desktop.frames[view], const Rect.fromLTWH(300, 200, 400, 300));
-      expect(run.size, const Size(400, 300));
-      expect(other.of('run'), {
-        'size': [900.0, 700.0],
-        'at': [1.0, 2.0],
-      });
-      run.setPlace(const WindowPlace(Offset(50, 60)));
-      await tester.pump(placesQuiet);
-      expect(other.open.single['at'], [50.0, 60.0]);
-      expect(other.of('run')!['at'], [50.0, 60.0]);
-      run.close();
-      await tester.pump(placesQuiet);
-      expect(other.titles, isEmpty);
-    });
-
-    testWidgets('that went over to other places are not offered by those '
-        'before, given back', (tester) async {
-      late AppWindows app;
-      final first = alone();
-      await host(tester, first, (it) => app = it);
-      final run = app.open(request('run', 'Run 1'))!;
-      await tester.pump(placesQuiet);
-      await host(
-        tester,
-        WindowPlaces(_Store(), rememberOpen: true),
-        (it) => app = it,
+      expect(
+        tester.takeException(),
+        isA<AssertionError>().having(
+          (it) => '${it.message}',
+          'message',
+          contains('new key'),
+        ),
       );
-      run.close();
+      app.open(request('run', 'Run 1'));
       await tester.pump(placesQuiet);
-      await host(tester, first, (it) => app = it);
-      await tester.pump(placesQuiet);
-      expect(first.lastOpen, isEmpty);
+      expect(store.titles, ['Run 1']);
+      expect(other.kept, isNull);
     });
 
     for (final how in [
@@ -992,6 +1120,188 @@ void main() {
       await tester.pump();
       expect(run.isClosed, isTrue);
     });
+
+    // Hosts mounted again, gone and back, and newer places on the same store while the older still write, against a plain
+    // list of what is offered and what is open.
+    testWidgets('are neither lost nor doubled on random walks', (tester) async {
+      for (var walk = 0; walk < _walks; walk++) {
+        await tester.pumpWidget(const SizedBox());
+        appLife.placesKept.clear();
+        store = _Store();
+        windows = FlutterWindows();
+        var current = WindowPlaces(store, rememberOpen: true);
+        AppWindows? app;
+        var keys = 0, made = 0, remembered = true;
+        final random = Random(walk);
+        final offered = <_Entry>[];
+        final open = <AppWindowHandle, _Entry>{};
+        final walked = <String>[];
+
+        // Every window goes with its host, and is offered from then on where the list is kept.
+        void went() {
+          if (remembered) offered.addAll(open.values);
+          open.clear();
+        }
+
+        Future<void> mount([VoidCallback? asking]) => host(
+          tester,
+          current,
+          (it) => app = it,
+          key: ValueKey(++keys),
+          asking: asking,
+        );
+
+        AppWindowHandle start(String kind, String id) {
+          final title = '$kind ${++made}';
+          final window = app!.open(request(kind, title, args: {'id': id}))!;
+          open[window] = (kind: kind, id: id, title: title);
+          return window;
+        }
+
+        void retitle() {
+          final window = open.keys.elementAt(random.nextInt(open.length));
+          final (:kind, :id, title: _) = open[window]!;
+          final title = '$kind ${++made}';
+          window.setTitle(title);
+          open[window] = (kind: kind, id: id, title: title);
+        }
+
+        // The app's end as far as the places go, not waited for: one of them may have a write under way.
+        Future<void> settle() async {
+          await tester.pump(placesQuiet);
+          for (final each in [...appLife.placesKept]) {
+            unawaited(each());
+          }
+          await tester.pump();
+        }
+
+        // Newer places take the store while a write of the older ones is under way, and maybe a title waits.
+        Future<void> takeOver() async {
+          Completer<void>? held;
+          if (app != null && remembered && open.isNotEmpty) {
+            // This write reaches the store, so that the newer places read it.
+            store.failures = 0;
+            held = store.held = Completer<void>();
+            retitle();
+            await tester.pump(placesQuiet);
+          }
+          final stored = {...open};
+          if (held != null && random.nextBool()) retitle();
+          // The newer ones read what the store holds.
+          open
+            ..clear()
+            ..addAll(stored);
+          went();
+          current = WindowPlaces(store, rememberOpen: remembered);
+          final late = random.nextBool();
+          if (held != null && !late) held.complete();
+          await mount();
+          start('run', 'new $made');
+          if (held != null && late) {
+            random.nextBool()
+                ? held.complete()
+                : held.completeError(const FileSystemException('full'));
+          }
+        }
+
+        await mount();
+        for (var step = 0; step < 40; step++) {
+          final kind = random.nextBool() ? 'run' : 'log';
+          final act = random.nextInt(14);
+          walked.add('$act');
+          switch (act) {
+            case 0 || 1 when app != null:
+              start(kind, '${made + 1}');
+            case 2 when app != null && offered.isNotEmpty:
+              // The app opens one of them itself.
+              final entry = offered.removeAt(random.nextInt(offered.length));
+              start(entry.kind, entry.id);
+            case 3 when open.isNotEmpty:
+              final window = open.keys.elementAt(random.nextInt(open.length));
+              window.close();
+              open.remove(window);
+            case 4 when open.isNotEmpty:
+              retitle();
+            case 5 when app != null:
+              final fates = {
+                for (final it in offered) it.title: random.nextInt(4),
+              };
+              current.openAgain(
+                app!,
+                (last) => switch (fates[last.title]) {
+                  0 => null,
+                  1 => request(
+                    last.kind,
+                    last.title,
+                    placement: WindowPlacement.inline,
+                  ),
+                  _ => request(last.kind, last.title, args: last.args),
+                },
+              );
+              for (final entry in [...offered]) {
+                if (fates[entry.title] == 1) continue;
+                offered.remove(entry);
+                if (fates[entry.title] == 0) continue;
+                open[app!.windows.singleWhere(
+                      (it) => it.title == entry.title,
+                    )] =
+                    entry;
+              }
+            case 6 when app != null:
+              current.forgetLastOpen();
+              offered.clear();
+            case 7 when app != null:
+              current.rememberOpen = remembered = !remembered;
+              if (!remembered) offered.clear();
+            case 8:
+              went();
+              await mount();
+            case 9 when app != null:
+              went();
+              app = null;
+              await tester.pumpWidget(const SizedBox());
+            case 10:
+              await takeOver();
+            case 11:
+              store.failures = 1;
+            case 12 when app != null:
+              // Asked for, of last time and new, as the host that is asked is mounted again.
+              final asked = app!;
+              final title = '$kind ${++made}';
+              final entry = (kind: kind, id: '$made', title: title);
+              went();
+              await mount(() {
+                current.openAgain(
+                  asked,
+                  (last) => request(last.kind, last.title, args: last.args),
+                );
+                asked.open(request(kind, title, args: {'id': entry.id}));
+              });
+              if (remembered) offered.add(entry);
+            default:
+              walked.removeLast();
+          }
+          await settle();
+          final reason = 'walk $walk: ${walked.join(' ')}';
+          expect(tester.takeException(), isNull, reason: reason);
+          expect(
+            [for (final it in current.lastOpen) it.title]..sort(),
+            [for (final it in offered) it.title]..sort(),
+            reason: reason,
+          );
+          // A write that failed with no host left may have nothing to try it again.
+          if (app == null && walked.contains('11')) continue;
+          expect(
+            store.titles..sort(),
+            [
+              if (remembered)
+                for (final it in [...offered, ...open.values]) it.title,
+            ]..sort(),
+            reason: reason,
+          );
+        }
+      }
+    });
   }, skip: !opensBesideStockView('linux'));
 
   group('in a browser', () {
@@ -1054,6 +1364,18 @@ void main() {
       windows = FlutterWindows();
       await tester.pump();
       expect(store.titles, isEmpty);
+    });
+
+    testWidgets('a tab open as they are remembered again is in the list', (
+      tester,
+    ) async {
+      places.rememberOpen = false;
+      windows.open(request('Tab', placement: WindowPlacement.tab));
+      await tester.pump();
+      expect(store.open, isEmpty);
+      places.rememberOpen = true;
+      await tester.pump();
+      expect(store.open.single['tab'], isTrue);
     });
 
     testWidgets('a pop-up in full screen is not put anywhere', (tester) async {

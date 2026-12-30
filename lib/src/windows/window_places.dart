@@ -49,6 +49,12 @@ final class WindowPlaces {
   /// one that opens before it has its own size and place.
   Future<void> load() => _keeper.load();
 
+  /// Whether the open windows are kept for [lastOpen], as a setting of the person's may say. Turned off, what was kept of
+  /// them is forgotten at once, in the store too, and the sizes and places of the kinds stay; turned on, the windows open now
+  /// are kept.
+  bool get rememberOpen => _keeper._rememberOpen;
+  set rememberOpen(bool value) => _keeper._remember(value);
+
   /// The windows open as the app last ran that have not been opened again, oldest first. One the person or the app closed is
   /// not among them; those that went with the app are, an app's that was killed too. Empty without `rememberOpen`, and until
   /// a store that is not a `SyncLayoutStore` has been read.
@@ -127,10 +133,13 @@ final class PlaceKeeper with WidgetsBindingObserver {
   }
 
   final LayoutStore _store;
-  final bool _rememberOpen;
+  bool _rememberOpen;
 
   // The text the store gave, or took, last.
   String? _stored;
+
+  // The open windows were forgotten once: none that was read later is offered.
+  bool _forgot = false;
   final void Function(Object error, StackTrace stack)? onError;
   final PlaceSystem? _given;
   final Size? Function() _largest;
@@ -142,7 +151,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
   // The windows whose places are followed now.
   final _open = <KeptWindow>[];
 
-  // The open list, oldest first.
+  // The open list, oldest first. Those open are in it whether or not it is kept.
   final _list = <OpenNote>[];
 
   // Opened while the store was still being read: none of them is one to offer, closed since or not.
@@ -180,7 +189,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
       ..addAll(newer);
     _trim();
     _read = true;
-    if (_rememberOpen) {
+    if (_rememberOpen && !_forgot) {
       _list.insertAll(0, [
         for (final last in _decodeOpen(json)) OpenNote._offered(this, last),
       ]);
@@ -205,10 +214,10 @@ final class PlaceKeeper with WidgetsBindingObserver {
   /// nothing after, nor anything over what another has written to the store since.
   void leave() {
     if (--_owners > 0) return;
+    // A close a browser may have made itself is not left as open.
     for (final note in [..._list]) {
       if (note._forgetting != null) note.forget();
     }
-    _offerAll();
     if (!_dirty && _writing == null) return _stop();
     _watch();
     unawaited(
@@ -216,23 +225,6 @@ final class PlaceKeeper with WidgetsBindingObserver {
         if (_owners <= 0) _stop();
       }),
     );
-  }
-
-  /// Other places keep an owner's windows from now: after the last owner nothing more is written, not even what waits to be.
-  void replaced() {
-    if (--_owners > 0) return;
-    // Closed by now, so not one to offer.
-    for (final note in [..._list]) {
-      if (note._forgetting != null) note.drop();
-    }
-    _offerAll();
-    _stop();
-  }
-
-  void _offerAll() {
-    for (final note in _list) {
-      note._offerAsItIs();
-    }
   }
 
   void _stop() {
@@ -259,14 +251,12 @@ final class PlaceKeeper with WidgetsBindingObserver {
   }
 
   /// Puts [window], just made in the size of [sizeFor], at [asked] or else where it was, and keeps where it goes, in [note] too.
-  /// With [adopt] the window is one open already, which stays where and as it is.
   KeptWindow add(
     String? kind,
     PlacedWindow window, {
     Spot? asked,
     LastWindow? again,
     OpenNote? note,
-    bool adopt = false,
   }) {
     _watch();
     final kept = _kept[kind];
@@ -282,9 +272,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
     );
     _open.add(added);
     final last = again?._place;
-    if (adopt) {
-      added._adopt();
-    } else if (kept != null || asked != null || last != null) {
+    if (kept != null || asked != null || last != null) {
       added._restore(kept, asked, last);
     }
     added._begin();
@@ -317,21 +305,17 @@ final class PlaceKeeper with WidgetsBindingObserver {
     return again;
   }
 
-  /// Keeps that a window of [request] is open, until [OpenNote.forget]; null where the open windows are not remembered. [again]
-  /// is the one of last time it opens again, and [before] the note of one that is open already, taken over from other places.
-  OpenNote? note(
+  /// Keeps that a window of [request] is open, until [OpenNote.forget]. [again] is the one of last time it opens again.
+  OpenNote note(
     WindowRequest request,
     String title, {
     required bool tab,
     LastWindow? again,
-    OpenNote? before,
   }) {
-    if (!_rememberOpen) return null;
     if (again == null) {
       if (!_read) _early.add((request.kind, {...request.args}));
       _offerNoMore(request.kind, request.args);
     }
-    _watch();
     var note = again == null ? null : _noteOf(again);
     if (note == null) _list.add(note = OpenNote._(this));
     note
@@ -339,9 +323,9 @@ final class PlaceKeeper with WidgetsBindingObserver {
       ..args = {...request.args}
       .._tab = tab
       .._title = title
-      .._place = again?._place ?? before?._place
+      .._place = again?._place
       .._stand = _Stand.open;
-    _writeNow();
+    _listed();
     return note;
   }
 
@@ -412,7 +396,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
     _list.remove(note);
     // One with its window is now the newest of those open.
     if (note._stand == _Stand.open) _list.add(note.._last = null);
-    _writeNow();
+    _listed();
   }
 
   /// The window of [last] could not be made: it is offered still.
@@ -420,11 +404,31 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   void _forgetLast() {
     if (!_list.any((it) => it._last != null)) return;
+    _dropLast();
+    _writeNow();
+  }
+
+  // None of last time is offered, or being opened again, from now.
+  void _dropLast() {
     _list.removeWhere((it) => it._stand != _Stand.open);
     for (final note in _list) {
       note._last = null;
     }
+  }
+
+  void _remember(bool value) {
+    if (value == _rememberOpen) return;
+    _rememberOpen = value;
+    if (!value) {
+      _forgot = true;
+      _dropLast();
+    }
     _writeNow();
+  }
+
+  // The open list changed: the store hears of it where the list is kept.
+  void _listed() {
+    if (_rememberOpen) _writeNow();
   }
 
   void _writeNow() {

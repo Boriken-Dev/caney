@@ -57,8 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   keeps up with hysteresis around `inUse`.
 - `WindowPlaces(store, rememberOpen: true)` keeps which windows are open, and `lastOpen`, `openAgain` and `forgetLastOpen`, with
   `LastWindow`, open them again the next time, in their size and place. A window that was closed stays closed; those that went with the app,
-  or a killed one, come back. Their kind, title and `args` are written to the store. See `lib/src/windows/AGENTS.md`, "The windows of last
-  time".
+  or a killed one, come back. Their kind, title and `args` are written to the store. `rememberOpen` may be set while the app runs, as a
+  person's setting: off, what was kept of the open windows is forgotten. A `WindowsHost` keeps the `WindowPlaces` it was made with while it is
+  mounted. See `lib/src/windows/AGENTS.md`, "The windows of last time".
 - `WindowRequest.place` and `AppWindowHandle.setPlace`, with `WindowPlace`: a window opens where the app says, and is moved there later. A
   place is a point in the work area of a display, in its logical pixels, and is never out of reach. On Windows, Linux under X11, macOS and
   a browser's pop-up; `setPlace` answers false on Wayland. With it `WindowPlaces` keeps a window's place on macOS too. See
@@ -547,6 +548,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - What a `showShellDialog` or a `PictureList` holds no longer finds the screen's edges in its `MediaQuery` that the dialog or the list keeps clear of: a `SwitchListTile` or a `ListView` stood in by
   them once more, on a television or a phone with a cut-out. A list with `fillsNarrow` keeps clear of both sides when it has the whole width.
+- A `WindowsHost` mounted again with windows open (a new key) no longer marks a widget for building while the tree is locked.
 - On Windows a native window draws a frame while it is made and at every change of its size: a window was not in `AppWindows.windows` until it was, so an app that asked there opened a second and lost the first, and `AppWindows.open`, `ShellFrame.openWindow` or `QuickWindow.open` called while a frame was drawn broke that frame ("Null check operator used on a null value"). The window is now listed first; one asked for during a frame, or in an app's first build, is made after it, and `setSize`, `activate`, full screen and `QuickWindow.setSize` asked for in a frame are done after it. A `ShellFrame` that goes while its panel's window is made closes that window. `TestWindowOpening` (`package:caney/testing.dart`) makes a test's windows draw those frames.
 - `SignInFlow`: a call that throws says that the server was not reached (the reason `unreachable`) and no longer that the sign-in failed; and where a
   certificate is the only way and none was presented, the offer is asked again.

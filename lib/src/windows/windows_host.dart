@@ -7,7 +7,7 @@ import 'main_window.dart';
 import 'platform_io.dart'
     if (dart.library.js_interop) 'platform_web.dart'
     as platform;
-import 'seam.dart' show FlutterWindows, managedWindowsRoot;
+import 'seam.dart' show managedWindowsRoot;
 import 'window_places.dart';
 
 /// A main window the app makes itself: Flutter's `WindowManager` draws it and the app's other windows
@@ -57,7 +57,7 @@ abstract final class WindowsHost {
   /// one view is the main window. [windows] defaults to what the platform opens; the host disposes the windows it made.
   ///
   /// [places] remembers the windows it opens; the main window is the runner's own business. It is for the platform's windows, not for
-  /// [windows] of the app's. Others given later take the open windows over, and those before write nothing more.
+  /// [windows] of the app's. A host has those it was made with while it is mounted: others need a new key.
   static Widget wrap(Widget app, {AppWindows? windows, WindowPlaces? places}) {
     assert(
       windows == null || places == null,
@@ -118,10 +118,12 @@ final class _WindowsHostState extends State<_WindowsHost> {
   late AppWindows _windows;
   late bool _owned;
   late final VoidCallback _unguard;
+  late final WindowPlaces? _places;
 
   @override
   void initState() {
     super.initState();
+    _places = widget.places;
     _make();
     _unguard = platform.guardDrops();
     guardMainEnd();
@@ -129,19 +131,31 @@ final class _WindowsHostState extends State<_WindowsHost> {
 
   void _make() {
     _owned = widget.windows == null;
-    _windows = widget.windows ?? platform.createAppWindows(widget.places);
+    _windows = widget.windows ?? platform.createAppWindows(_places);
   }
 
   @override
   void didUpdateWidget(_WindowsHost oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Reported, not thrown: thrown from here, the host's elements would be left behind.
+    assert(() {
+      if (identical(widget.places, _places)) return true;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: AssertionError(
+            'A WindowsHost keeps the places it was made with: give it a new key, or change what changes on the places '
+            'themselves.',
+          ),
+          library: 'caney',
+        ),
+      );
+      return true;
+    }());
     if (oldWidget.windows != widget.windows) {
       final old = _windows;
       final owned = _owned;
       _make();
       if (owned) old.dispose();
-    } else if (oldWidget.places != widget.places) {
-      if (_windows case final FlutterWindows it) it.keepIn(widget.places);
     }
   }
 

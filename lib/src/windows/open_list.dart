@@ -64,20 +64,15 @@ final class OpenNote {
     _last = last;
   }
 
-  // Offered again as it is now: its owner went, and it with it.
-  void _offerAsItIs() {
-    if (_stand == _Stand.offered) return;
-    // One being made is as it was offered.
+  /// Its window goes with its owner: it is offered to whoever has these places next, as it is now. Where the open windows
+  /// are not remembered it is just gone.
+  void leave() {
+    if (!_keeper._rememberOpen) {
+      _keeper._list.remove(this);
+      return;
+    }
     _offer(
-      _stand == _Stand.making
-          ? _last!
-          : LastWindow._(
-              kind,
-              _title,
-              Map.unmodifiable(args),
-              _placement,
-              _place,
-            ),
+      LastWindow._(kind, _title, Map.unmodifiable(args), _placement, _place),
     );
   }
 
@@ -92,20 +87,14 @@ final class OpenNote {
   void titled(String title) {
     if (title == _title) return;
     _title = title;
-    _keeper._writeSoon();
+    if (_keeper._rememberOpen) _keeper._writeSoon();
   }
 
   // Written by whoever looked.
   void _keep(_Kept place) {
     if (place == _place) return;
     _place = place;
-    _keeper._dirty = true;
-  }
-
-  /// Out of these places with nothing written: other places have its window now, or a close they are not to write.
-  void drop() {
-    _forgetting?.cancel();
-    _keeper._list.remove(this);
+    if (_keeper._rememberOpen) _keeper._dirty = true;
   }
 
   /// The window was closed, by the person or the app: it does not come back. [later] is for where a page that goes may be
@@ -124,7 +113,7 @@ final class OpenNote {
     } else {
       _keeper._list.remove(this);
     }
-    _keeper._writeNow();
+    _keeper._listed();
   }
 }
 
