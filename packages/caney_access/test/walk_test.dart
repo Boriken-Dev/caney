@@ -1,5 +1,6 @@
 // The sign-in walked at random: a model of the flow over the backend and a stand-in host, in random orders of replies, losses,
-// requests that never end, `onDone`s that fail and time passing. `--dart-define=WALKS=20000` walks longer.
+// requests that never end, refusals of the app's own, `onDone`s that fail and time passing. The app's send signs some in by
+// itself and asks again after one refusal. `--dart-define=WALKS=20000` walks longer.
 import 'dart:async';
 import 'dart:math';
 
@@ -15,9 +16,12 @@ const _walks = int.fromEnvironment('WALKS', defaultValue: 300);
 
 /// A request as the browser sends it, with the cookies it had then.
 class _Request {
-  _Request(this.request, this.pending, this.session);
+  _Request(this.request, this.pending, this.session, {required this.own});
   final SignInRequest request;
   final int? pending, session;
+
+  /// The app checks this one itself: the host never sees it.
+  final bool own;
   final answer = Completer<Object?>();
   bool processed = false,
       over = false,
@@ -89,12 +93,25 @@ class _Walk {
     if (broken.add(rule)) trace.add('!!! $rule');
   }
 
-  Future<Object?> send(SignInRequest request, Future<void> givenUp) {
-    final sent = _Request(request, jarPending, jarSession)
+  /// The app's send: one request, or a second after a refusal it can mend.
+  Future<Object?> send(SignInRequest request, Future<void> givenUp) async {
+    var gone = false;
+    unawaited(givenUp.then((_) => gone = true));
+    final reply = await post(request, givenUp);
+    if (reply case {'kind': 'refused', 'reason': 'mend'} when !gone) {
+      return post(request, givenUp);
+    }
+    return reply;
+  }
+
+  Future<Object?> post(SignInRequest request, Future<void> givenUp) {
+    final own = request.call == SignInCall.password && random.nextInt(8) == 0;
+    final sent = _Request(request, jarPending, jarSession, own: own)
       ..never = random.nextInt(12) == 0;
     requests.add(sent);
     trace.add(
-      '  #${requests.length} ${request.call}${sent.never ? ' (never)' : ''}',
+      '  #${requests.length} ${request.call}${own ? ' (the app\'s own)' : ''}'
+      '${sent.never ? ' (never)' : ''}',
     );
     unawaited(
       givenUp.then((_) {
@@ -113,6 +130,9 @@ class _Walk {
     if (given['by'] case final _Request by) {
       if (by.flow != null && !by.waitedFor) {
         flag('onDone got a sign-in nobody waits for');
+      } else {
+        // It takes the place of what an earlier screen said.
+        lastSaid = null;
       }
     } else if (!announced.contains(who) &&
         held?['who'] != who &&
@@ -130,6 +150,12 @@ class _Walk {
   void process(_Request sent) {
     sent.processed = true;
     final call = sent.request.call;
+    if (sent.own) {
+      trace.add('the app checks #${requests.indexOf(sent) + 1}');
+      final who = sent.request.body['name']! as String;
+      sent.reply = AccessAppDone({'who': who, 'by': sent});
+      return;
+    }
     trace.add('host does #${requests.indexOf(sent) + 1} $call');
     final pending = cookie
         ? sent.pending
@@ -153,7 +179,7 @@ class _Walk {
           null => more(['password']),
         };
       case SignInCall.password when random.nextInt(8) == 0:
-        sent.reply = refused('failed');
+        sent.reply = refused(random.nextBool() ? 'failed' : 'mend');
       case SignInCall.password when random.nextBool():
         final id = ++ids;
         pendings[id] = sent.request.body['name']! as String;
@@ -177,6 +203,17 @@ class _Walk {
           }
         }
         sent.cookies = () => jarPending = jarSession = null;
+    }
+  }
+
+  /// The reply reaches the browser, its cookies with it.
+  void arrive(_Request sent) {
+    sent.over = true;
+    final before = jarSession;
+    if (cookie) sent.cookies?.call();
+    if (jarSession != before) {
+      final late_ = sent.givenUp && sent.request.call != SignInCall.startAgain;
+      stray = late_ && jarSession != null ? requests.length : null;
     }
   }
 
@@ -298,15 +335,21 @@ class _Walk {
           (
             'reply of #${requests.indexOf(sent) + 1} arrives',
             () {
-              sent.over = true;
-              final before = jarSession;
-              if (cookie) sent.cookies?.call();
-              if (jarSession != before) {
-                final late_ =
-                    sent.givenUp && sent.request.call != SignInCall.startAgain;
-                stray = late_ && jarSession != null ? requests.length : null;
-              }
+              arrive(sent);
               sent.answer.complete(sent.reply);
+            },
+          ),
+      for (final sent in requests)
+        if (fails &&
+            !draining &&
+            sent.processed &&
+            !sent.over &&
+            random.nextInt(6) == 0)
+          (
+            'the app refuses the reply of #${requests.indexOf(sent) + 1}',
+            () {
+              arrive(sent);
+              sent.answer.completeError(const SignInDenied('older'));
             },
           ),
       for (final sent in requests)

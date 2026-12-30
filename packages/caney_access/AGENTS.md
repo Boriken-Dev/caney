@@ -15,6 +15,7 @@ routes, what each body holds and which reply is which are that package's `AGENTS
 
 ```dart
 typedef AccessSend = Future<Object?> Function(SignInRequest request, Future<void> givenUp);
+final class AccessAppDone { const AccessAppDone([Object? data]); final Object? data; }   // `send` answers it: a sign-in the app made itself
 
 class AccessSignIn extends SignInBackend {
   AccessSignIn({
@@ -45,12 +46,32 @@ cookie is still one. Keep it in a `State`, not made in `build`: a new backend be
 
 - **A `done` is the end of the sign-in.** While `onDone` runs nothing is offered or tried: every call waits, then answers that
   there is nothing to do (`offer()` null, a step `SignInDenied('ended')`), and no two `onDone`s run at once, so two people never
-  cross. An `onDone` that never ends leaves the screen busy: **give it a time limit**.
+  cross.
+- **Give `onDone` a time limit** yourself, or one that never ends leaves the screen busy; the backend cannot take back what a late
+  one did. Keep only what came in time, in one assignment: `session = await read(data).timeout(const Duration(seconds: 10));`.
+  `read` changes nothing itself, so what it answers late is dropped.
 - **`onDone` that throws** signs nobody in, and its error goes no further (it may hold the data): catch and report inside it. A step
   throws a `StateError`, which the flow says as `strings.failed`, and the host is owed a `start_again` (below), so that nobody stays
   signed in there. `offer()` throws `SignInDenied('failed')` and ends nothing: the session was there before, and Try again asks anew.
 - **No reply keeps the token**, and so does one that cannot be read: the same step can be tried again. That holds for whatever `send`
   throws, an `Error` too. **After `timeLimit` it does not**: the host is told `start_again`, and the next step begins again from the first.
+- **A refusal of the app's own** ("this host is older than the app"): throw a `SignInDenied` or `SignInHeld` from `send`. It is
+  the call's answer, and `offer()` and `startAgain()` throw it. The host may have acted all the same, so before the next first
+  question it is told `start_again`, as after no reply.
+- **A sign-in the app made itself** (a key typed in the password field, which the app checks): answer `AccessAppDone(data)`, not a
+  `done` of your own making. `onDone` gets `data`. It set no session in the browser, so one that may be there is ended before this
+  is kept. The request that checks it must set none.
+- **One more try** after a refusal the app can mend (a host that takes no cookie from another origin): ask again inside `send` and
+  answer the second reply. Both are under the one `timeLimit`; look at `givenUp` first, so that nothing is asked for a person who
+  gave up:
+
+  ```dart
+  var gone = false;
+  unawaited(givenUp.then((_) => gone = true));
+  final reply = await post(request, givenUp);
+  if (reply case {'kind': 'refused', 'reason': 'foreign_origin'} when !gone) return postForToken(request, givenUp);
+  return reply;
+  ```
 - **Passkeys**: `passkeyChallenge()`, then the authenticator the flow has (`SignInFlow.passkeys`, or the platform's) with the host's options,
   then `passkey(response, handle:)`. A refusal at the first is the answer and asks nobody.
   - The request's `origin` is `PasskeyRequest.originOf(address)`, never anything of a reply. An `address` that is not the one a passkey
@@ -84,9 +105,10 @@ takes the backend (`abandon()`, `startAgain()`); a request is also given up afte
   refused later is signed out. Where only the head of such a reply arrives, nothing says so, and the next first question can sign the next
   person in as the one who gave up.
 - **The host is owed a `start_again`** when a call that can sign in was given up (not the first question or a passkey's challenge,
-  which sign nobody in), when such a call's `done` comes after all, when a step's `done` is not kept, before a first question that follows a step with no reply or
-  an unreadable one (the browser may hold its session all the same), and on `startAgain()`. It goes
-  once no request of the flow is out, so no reply can follow it. A `done` that a newer call gets meanwhile takes the debt away.
+  which sign nobody in), when such a call's `done` comes after all or `send` refuses its reply after all, when a step's `done` is not
+  kept, before a first question that follows a step with no reply, an unreadable one or a refusal of the app's own (the browser may
+  hold its session all the same), and on `startAgain()`. It goes once no request of the flow is out, so no reply can follow it. A
+  `done` of the host's that a newer call gets meanwhile takes the debt away.
 - **Until it gets through nothing else is asked, and no `done` is believed.** Each call first sends it again: the first screen says the
   server cannot be reached, with Try again, and a step says the same and stays. No call waits for ever: each request has `timeLimit`.
   With a `send` that ignores `givenUp`, the next question waits until the old request has ended or its limit has passed.

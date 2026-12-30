@@ -65,7 +65,15 @@ AccessSignIn signInTo(
     final reply = await http.Response.fromStream(await requests.send(post));
     // A refusal is a reply too, whatever its status: the body says which it is.
     // What throws here reads as a server not reached, a reply of another shape as one that cannot be read.
-    return jsonDecode(utf8.decode(reply.bodyBytes));
+    final answer = jsonDecode(utf8.decode(reply.bodyBytes));
+    // While the host restarts, a proxy before it answers 502 or 503 of its own: throw, as for no reply.
+    if (reply.statusCode >= 500 && (answer is! Map || answer['kind'] is! String)) {
+      throw http.ClientException('status ${reply.statusCode}');
+    }
+    return answer;
   },
 );
 ```
+
+A host with another route for `start_again` (a DELETE of the session, say): send that in its place inside `send`, take a 401 as
+done (there was nothing to clear) and throw for any other failure. What `send` answers to it is not read.
