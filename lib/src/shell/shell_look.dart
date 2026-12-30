@@ -31,6 +31,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     this.sideSubtitle,
     this.sideTitleSelected,
     this.sideSubtitleSelected,
+    this.briefPadding,
   });
 
   /// The shell's grounds from [look]: the rail and the bar on `surface`, the selected entry a wash
@@ -90,6 +91,9 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   /// The same while the row is selected, over [sideTitle] and [sideSubtitle] in [onSelected].
   final TextStyle? sideTitleSelected, sideSubtitleSelected;
 
+  /// Around what a brief row of an `ItemTable` holds; null: 12 at the start and 6 above and below.
+  final EdgeInsetsGeometry? briefPadding;
+
   @override
   ShellLook copyWith({
     Color? rail,
@@ -110,6 +114,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     TextStyle? sideSubtitle,
     TextStyle? sideTitleSelected,
     TextStyle? sideSubtitleSelected,
+    EdgeInsetsGeometry? briefPadding,
   }) => ShellLook(
     rail: rail ?? this.rail,
     bar: bar ?? this.bar,
@@ -129,6 +134,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     sideSubtitle: sideSubtitle ?? this.sideSubtitle,
     sideTitleSelected: sideTitleSelected ?? this.sideTitleSelected,
     sideSubtitleSelected: sideSubtitleSelected ?? this.sideSubtitleSelected,
+    briefPadding: briefPadding ?? this.briefPadding,
   );
 
   @override
@@ -176,6 +182,9 @@ final class ShellLook extends ThemeExtension<ShellLook> {
         other.sideSubtitleSelected,
         t,
       ),
+      briefPadding: briefPadding == null || other.briefPadding == null
+          ? (t < .5 ? briefPadding : other.briefPadding)
+          : EdgeInsetsGeometry.lerp(briefPadding, other.briefPadding, t),
     );
   }
 
@@ -199,7 +208,8 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       other.sideTitle == sideTitle &&
       other.sideSubtitle == sideSubtitle &&
       other.sideTitleSelected == sideTitleSelected &&
-      other.sideSubtitleSelected == sideSubtitleSelected;
+      other.sideSubtitleSelected == sideSubtitleSelected &&
+      other.briefPadding == briefPadding;
 
   @override
   int get hashCode => Object.hash(
@@ -221,5 +231,6 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     sideSubtitle,
     sideTitleSelected,
     sideSubtitleSelected,
+    briefPadding,
   );
 }

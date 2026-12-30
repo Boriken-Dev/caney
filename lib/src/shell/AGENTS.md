@@ -1,7 +1,7 @@
 # The look and the shell's frame
 
 The other pieces (tabs, tables, dialogs, settings, the command palette, notices) are in `PIECES.md` beside this file, shortcuts in [SHORTCUTS.md](SHORTCUTS.md). What can be selected and copied, and how to say not, is in
-[TEXT.md](TEXT.md). A picture that fills the window, with controls and lists over it: [PICTURE.md](PICTURE.md). Copy and say so, open an address, ask before removing, a file that is there or is to be made, search:
+[TEXT.md](TEXT.md). A list page on a phone: [PHONE_LISTS.md](PHONE_LISTS.md). A picture that fills the window, with controls and lists over it: [PICTURE.md](PICTURE.md). Copy and say so, open an address, ask before removing, a file that is there or is to be made, search:
 [ACTIONS.md](ACTIONS.md). An address that follows the screen, and a stack of pages with addresses: [ADDRESS.md](ADDRESS.md).
 
 ## Look
@@ -89,7 +89,7 @@ screen of the window here.
 final class ShellLook extends ThemeExtension<ShellLook> {
   const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, namedRailWidth = 88, railWidth = 226, barHeight = 56,
       Decoration? selectedDecoration, Color? selectedIcon, EdgeInsetsGeometry railPadding = symmetric(horizontal: 6, vertical: 8),
-      double? rowHeight, double rowGap = 4, double? toolIconSize, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
+      double? rowHeight, double rowGap = 4, double? toolIconSize, EdgeInsetsGeometry? briefPadding, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
   factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: a wash of the accent over surface; onSelected: text
   static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
 }

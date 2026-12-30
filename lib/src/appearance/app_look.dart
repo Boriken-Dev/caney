@@ -168,6 +168,7 @@ class AppLook {
         rowHeight: sizes.rowHeight,
         rowGap: sizes.rowGap,
         toolIconSize: sizes.toolIconSize,
+        briefPadding: sizes.briefPadding,
       );
     }
     return LookSide(

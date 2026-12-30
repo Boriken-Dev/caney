@@ -254,6 +254,7 @@ ShellLook _plain(ShellLook shell) => ShellLook(
   rowHeight: shell.rowHeight,
   rowGap: shell.rowGap,
   toolIconSize: shell.toolIconSize,
+  briefPadding: shell.briefPadding,
 );
 
 /// The entries of one object, taken by name; what is left is what was not known.

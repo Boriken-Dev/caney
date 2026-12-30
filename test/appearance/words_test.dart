@@ -96,6 +96,8 @@ List<String> _shell(ShellWords words) => [
   words.tableNoRows,
   words.tableNoMatches,
   words.facetNothing,
+  words.briefArrow('Atlas', open: false),
+  words.briefArrow('Atlas', open: true),
   words.selectAll,
   words.selectRow(null),
   words.selectRow('a.txt'),

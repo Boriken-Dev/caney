@@ -155,6 +155,8 @@ const _english = <String, String>{
   'shell.tableNoRows': 'No rows',
   'shell.tableNoMatches': 'No rows match the filters',
   'shell.facetNothing': 'Nothing found',
+  'shell.briefMore': 'More about {name}',
+  'shell.briefLess': 'Less about {name}',
   'shell.addressNotOpened': 'This address is not opened',
   'shell.addressNotWeb': 'Only http and https addresses are opened.',
   'shell.addressNamesUser':
@@ -584,6 +586,8 @@ const _spanish = <String, String>{
   'shell.tableNoRows': 'No hay filas',
   'shell.tableNoMatches': 'Ninguna fila coincide con los filtros',
   'shell.facetNothing': 'No se encontró nada',
+  'shell.briefMore': 'Más sobre {name}',
+  'shell.briefLess': 'Menos sobre {name}',
   'shell.addressNotOpened': 'Esta dirección no se abre',
   'shell.addressNotWeb': 'Solo se abren direcciones http y https.',
   'shell.addressNamesUser':

@@ -295,6 +295,10 @@ class ShellWords {
     if (open != null) open ? 'open' : 'closed',
   ].join(', ');
 
+  /// The arrow of a table's brief row, [open] while the row is unfolded.
+  String briefArrow(String name, {required bool open}) =>
+      open ? 'Less about $name' : 'More about $name';
+
   /// The arrow of a tree's row.
   String treeArrow(String name, {required bool open}) =>
       open ? 'Close $name' : 'Open $name';

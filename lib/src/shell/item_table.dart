@@ -9,6 +9,7 @@ import '../text_marks.dart';
 import 'focus_mark.dart';
 import 'focus_ring.dart';
 import 'id_rows.dart';
+import 'item_brief.dart';
 import 'line_end.dart';
 import 'reach.dart';
 import 'selectable_text_area.dart';
@@ -85,12 +86,16 @@ class ItemTable<T> extends StatefulWidget {
     this.onSelected,
     this.below,
     this.card,
+    this.brief,
+    this.footer,
+    this.briefPadding,
     this.empty,
     this.cardsBelow = 600,
     this.minRowHeight,
     this.padding = const EdgeInsets.symmetric(horizontal: 12),
     this.scrolls = true,
-  }) : assert((selected == null) == (onSelected == null));
+  }) : assert((selected == null) == (onSelected == null)),
+       assert(brief != null || (footer == null && briefPadding == null));
 
   final List<T> rows;
 
@@ -131,6 +136,17 @@ class ItemTable<T> extends StatefulWidget {
   /// A card's content in place of the labelled cells; the action cells are beside it where it leaves them the width.
   final Widget Function(BuildContext context, T row)? card;
 
+  /// With it a row of a narrow table is brief: what this says of it, and an arrow that unfolds the rest in place,
+  /// which is [card] or else the labelled cells of the columns after the first. The arrow to the row's end unfolds it
+  /// too, and the one to its start folds it. Null: the whole card.
+  final ItemBrief Function(T row)? brief;
+
+  /// At the foot of an unfolded brief row, before the action cells.
+  final Widget? Function(BuildContext context, T row)? footer;
+
+  /// Around what a brief row holds; null: [ShellLook.briefPadding], else 12 at the start and 6 above and below.
+  final EdgeInsetsGeometry? briefPadding;
+
   /// Shown under the header when there are no rows.
   final Widget? empty;
 
@@ -155,11 +171,29 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
 
   final _rows = GlobalKey<IdRowsState>();
 
+  /// The ids of the brief rows that are unfolded.
+  final _unfolded = <String>{};
+
+  /// Whether the rows were last built as cards.
+  bool _cards = false;
+
   bool get _selects => widget.selected != null;
   bool get _acts => widget.onOpen != null || _selects;
+  bool get _brief => _cards && widget.brief != null;
 
   /// Whether the keyboard goes through the rows.
-  bool get _walks => _acts || widget.menu != null;
+  bool get _walks => _acts || widget.menu != null || _brief;
+
+  void _unfold(String id) => setState(() {
+    if (!_unfolded.remove(id)) _unfolded.add(id);
+  });
+
+  /// Whether there is anything under a brief row to unfold.
+  bool _unfolds(T row) =>
+      widget.card != null ||
+      widget.columns.any((each) => each.actions) ||
+      widget.columns.where((each) => !each.actions).length > 1 ||
+      widget.footer?.call(context, row) != null;
 
   /// The keys which go through the rows are [IdRows]'s.
   KeyEventResult _key(KeyEvent event, int at) {
@@ -173,8 +207,25 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       _rows.currentState!.goTo(widget.rowId(widget.rows[to]));
       return KeyEventResult.handled;
     }
-    if (event is KeyRepeatEvent) return KeyEventResult.ignored;
     final row = widget.rows[at];
+    if (_brief) {
+      // As in a tree: the arrow to the row's end unfolds, the one to its start folds.
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      final end = switch (event.logicalKey) {
+        LogicalKeyboardKey.arrowRight => !rtl,
+        LogicalKeyboardKey.arrowLeft => rtl,
+        _ => null,
+      };
+      final id = widget.rowId(row);
+      if (end != null) {
+        if (end == _unfolded.contains(id) || (end && !_unfolds(row))) {
+          return KeyEventResult.ignored;
+        }
+        _unfold(id);
+        return KeyEventResult.handled;
+      }
+    }
+    if (event is KeyRepeatEvent) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.space && _selects) {
       _toggle(widget.rowId(row));
       return KeyEventResult.handled;
@@ -187,6 +238,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       // A remote has no Space.
       if (_selects && byArrows(context)) {
         _toggle(widget.rowId(row));
+        return KeyEventResult.handled;
+      }
+      if (_brief && widget.onOpen == null) {
+        if (_unfolds(row)) _unfold(widget.rowId(row));
         return KeyEventResult.handled;
       }
     }
@@ -224,13 +279,15 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         (keys.isControlPressed || keys.isMetaPressed)) {
       return _aside(row);
     }
-    if (!_acts) return;
+    if (!_acts && !_brief) return;
     _rows.currentState!.takeKeyboard(widget.rowId(row));
     final open = widget.onOpen;
     if (open != null) {
       open(row);
-    } else {
+    } else if (_selects) {
       _toggle(widget.rowId(row));
+    } else if (_unfolds(row)) {
+      _unfold(widget.rowId(row));
     }
   }
 
@@ -288,7 +345,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final cards = box.maxWidth < widget.cardsBelow;
+      final cards = _cards = box.maxWidth < widget.cardsBelow;
       final columns = cards
           ? <(ItemColumn<T>, double)>[]
           : _fit(
@@ -502,7 +559,11 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       final radius = BorderRadius.circular(cards ? look.controlRadius : 0);
       final below = widget.below?.call(context, row);
       final line = Border(bottom: BorderSide(color: look.border));
-      Widget content = cards
+      final brief = cards && widget.brief != null ? widget.brief!(row) : null;
+      final name = widget.rowName?.call(row) ?? brief?.name;
+      Widget content = brief != null
+          ? _briefRow(context, row, id, selected, brief, radius)
+          : cards
           ? _card(context, row, id, selected)
           : Padding(
               padding: _sides,
@@ -523,7 +584,8 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
           ],
         );
       }
-      if (_acts || widget.onOpenAside != null) {
+      // A brief row is pressed by its head alone, not by what it unfolds.
+      if (brief == null && (_acts || widget.onOpenAside != null)) {
         content = InkWell(
           onTap: () => _pressed(row),
           borderRadius: radius,
@@ -548,7 +610,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       content = Semantics(
         container: true,
         explicitChildNodes: true,
-        label: widget.rowName?.call(row),
+        label: name,
         selected: _selects
             ? selected
             : widget.current == null
@@ -556,7 +618,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
             : current,
         focusable: _walks ? true : null,
         focused: _walks ? focused : null,
-        onTap: _acts ? () => _pressed(row) : null,
+        onTap: _acts || brief != null ? () => _pressed(row) : null,
         customSemanticsActions: widget.menu == null
             ? null
             : menuAction(context, () => _rows.currentState!.openMenu(id)),
@@ -588,7 +650,13 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
       );
       if (below == null && !cards) return content;
       return Container(
-        padding: EdgeInsets.symmetric(vertical: cards ? 4 : 0),
+        padding: EdgeInsets.symmetric(
+          vertical: brief != null
+              ? 3
+              : cards
+              ? 4
+              : 0,
+        ),
         decoration: BoxDecoration(border: cards ? null : line),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -609,8 +677,10 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
         excluding: !byArrows(context),
         child: _checkbox(
           value: selected,
-          semanticLabel: ShellWords.of(context)
-              .selectRow(widget.rowName?.call(row)),
+          semanticLabel: ShellWords.of(context).selectRow(
+            widget.rowName?.call(row) ??
+                (_brief ? widget.brief!(row).name : null),
+          ),
           onChanged: (_) => _toggle(id),
         ),
       );
@@ -661,9 +731,6 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
 
   Widget _card(BuildContext context, T row, String id, bool selected) {
     final theme = Theme.of(context).textTheme;
-    final muted = theme.bodySmall?.copyWith(
-      color: LookTokens.of(context).muted,
-    );
     final fields = [
       if (widget.card == null)
         for (final column in widget.columns)
@@ -677,8 +744,6 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     // The first line is beside the middle of the checkbox, whichever is the higher.
     final line = MediaQuery.textScalerOf(context).scale(20) + 4;
     final above = (_checkSide - line) / 2;
-    Widget field(Widget child) =>
-        Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: child);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         _selects ? 0 : 12,
@@ -706,7 +771,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
                   widget.card?.call(context, row) ??
                   (fields.isEmpty
                       ? const SizedBox()
-                      : field(
+                      : _spaced(
                           DefaultTextStyle.merge(
                             style: theme.titleSmall,
                             child: _named(fields.first.$1, fields.first.$2),
@@ -717,21 +782,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
                   : Column(
                       children: [
                         for (final (column, cell) in fields.skip(1))
-                          field(
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Expanded(
-                                  child: ExcludeSemantics(
-                                    child: Text(column.label, style: muted),
-                                  ),
-                                ),
-                                const SizedBox(width: _gap),
-                                Expanded(flex: 2, child: _named(column, cell)),
-                              ],
-                            ),
-                          ),
+                          _labelled(context, column, cell),
                       ],
                     ),
               end: actions.isEmpty
@@ -741,6 +792,181 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _spaced(Widget child) =>
+      Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: child);
+
+  /// [cell] beside its column's label.
+  Widget _labelled(BuildContext context, ItemColumn<T> column, Widget cell) =>
+      _spaced(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: ExcludeSemantics(
+                child: Text(
+                  column.label,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: LookTokens.of(context).muted),
+                ),
+              ),
+            ),
+            const SizedBox(width: _gap),
+            Expanded(flex: 2, child: _named(column, cell)),
+          ],
+        ),
+      );
+
+  Widget _briefRow(
+    BuildContext context,
+    T row,
+    String id,
+    bool selected,
+    ItemBrief brief,
+    BorderRadius radius,
+  ) {
+    final look = LookTokens.of(context);
+    final words = ShellWords.of(context);
+    final theme = Theme.of(context).textTheme;
+    final muted = theme.bodySmall?.copyWith(color: look.muted);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final padding =
+        (widget.briefPadding ??
+                ShellLook.of(context).briefPadding ??
+                const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 6))
+            .resolve(Directionality.of(context));
+    final start = rtl ? padding.right : padding.left;
+    final open = _unfolded.contains(id);
+    final unfolds = _unfolds(row);
+    final rest = [
+      for (final part in brief.rest)
+        if (part != null && part.trim().isNotEmpty) part,
+    ].join(' · ');
+    final name = Text(
+      brief.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.titleSmall,
+    );
+    final lines = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            if (brief.sign case final sign?) ...[
+              sign,
+              const SizedBox(width: 6),
+            ],
+            // The row says it already.
+            Expanded(child: ExcludeSemantics(child: name)),
+            if (brief.end case final end?) ...[
+              const SizedBox(width: 8),
+              Text(end, style: muted),
+            ],
+          ],
+        ),
+        if (brief.wrong case final wrong?)
+          Text(
+            wrong,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.bodySmall?.copyWith(
+              color: brief.failed ? look.danger : look.warning,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        if (rest.isNotEmpty)
+          Text(
+            rest,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: muted,
+          ),
+      ],
+    );
+    final head = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: _leastRow),
+      child: Padding(
+        // The checkbox has its own room at the start, and the arrow at the end.
+        padding: EdgeInsets.fromLTRB(
+          _selects && !rtl ? 0 : padding.left,
+          padding.top,
+          _selects && rtl ? 0 : padding.right,
+          padding.bottom,
+        ),
+        child: Row(
+          children: [
+            if (_selects)
+              SizedBox(width: _box, child: _check(context, row, id, selected)),
+            Expanded(child: lines),
+            if (unfolds)
+              MergeSemantics(
+                child: Semantics(
+                  expanded: open,
+                  child: ToolButton(
+                    icon: open ? Icons.expand_less : Icons.expand_more,
+                    tooltip: words.briefArrow(brief.name, open: open),
+                    onPressed: () => _unfold(id),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    final pressable = InkWell(
+      onTap: () => _pressed(row),
+      borderRadius: radius,
+      canRequestFocus: false,
+      excludeFromSemantics: true,
+      child: head,
+    );
+    if (!open || !unfolds) return pressable;
+    final card = widget.card?.call(context, row);
+    final footer = widget.footer?.call(context, row);
+    final actions = [
+      for (final column in widget.columns)
+        if (column.actions) ?column.cell(context, row),
+    ];
+    final done = actions.isEmpty
+        ? null
+        : Wrap(spacing: 8, runSpacing: 4, children: actions);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        pressable,
+        Padding(
+          padding: EdgeInsets.fromLTRB(start, 0, start, padding.bottom),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ?card,
+              if (card == null)
+                // The first column is the name, said above.
+                for (final column
+                    in widget.columns.where((each) => !each.actions).skip(1))
+                  if (column.cell(context, row) case final cell?)
+                    _labelled(context, column, cell),
+              if (footer != null || done != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: footer == null
+                      ? Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: done,
+                        )
+                      : LineEnd(main: footer, end: done),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
