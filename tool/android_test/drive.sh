@@ -1,9 +1,10 @@
 #!/bin/bash
 # drive.sh OUT STEP...: drives the app make.sh made, over adb, and writes pictures of its screen into OUT.
 # DEVICE is the adb serial to use, and is needed: a step may act on anything on it. The first adb call that fails ends the script
-# with its code. A STEP is one of:
+# with its code. A key, a press or a word goes to the app alone: with another in front the script ends with 3. A STEP is one of:
 #   start            stop the app, empty the log and start it
 #   cmd:NAME         ask the running app for NAME (main.dart's commands)
+#   link:ADDRESS     open the app by a link (caneycheck://app/...), or hand it one as it runs
 #   front            bring the app to the front again, as it was
 #   sh:COMMAND       run COMMAND on the device
 #   shot:NAME        OUT/NAME.png
@@ -26,8 +27,14 @@ shift
 : "${DEVICE:?set DEVICE to the adb serial of the device to drive}"
 adb() { command adb -s "$DEVICE" "$@" || exit; }
 mkdir -p "$out"
+in_front() {
+  adb shell 'dumpsys window | grep mCurrentFocus=' | grep -q " $package/" && return
+  echo "$1: the app is not in front" >&2
+  exit 3
+}
 for step in "$@"; do
   value=${step#*:}
+  case $step in tap:* | swipe:* | key:* | hold:* | text:*) in_front "$step" ;; esac
   case $step in
     start)
       adb shell am force-stop $package
@@ -39,6 +46,10 @@ for step in "$@"; do
     cmd:*)
       adb shell am broadcast -a $package.CMD -p $package --es cmd "$value" >/dev/null
       sleep 1.5
+      ;;
+    link:*)
+      adb shell am start -W -a android.intent.action.VIEW -d "$value" $package | grep Status
+      sleep 3
       ;;
     front)
       adb shell am start -n $package/.MainActivity >/dev/null

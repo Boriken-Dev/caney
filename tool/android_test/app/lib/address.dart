@@ -1,14 +1,12 @@
 // An app opened at an address, over ScreenAddress: Back from a channel goes to the list, one more leaves the app.
-// Started with `am start --es route /channel/3`; what is shown is logged.
+// Started with drive.sh's `link:caneycheck://app/channel/3`; what is shown is logged.
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Whether the app was started at an address of this page's.
-bool startedAtChannel() => WidgetsBinding
-    .instance
-    .platformDispatcher
-    .defaultRouteName
-    .startsWith('/channel');
+/// Whether the app was started by a link of this page's.
+bool startedAtChannel() =>
+    Uri.parse(WidgetsBinding.instance.platformDispatcher.defaultRouteName).path
+        .startsWith('/channel');
 
 class AddressApp extends StatefulWidget {
   const AddressApp({super.key});
