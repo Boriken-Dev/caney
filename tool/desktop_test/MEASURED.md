@@ -485,7 +485,10 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 - **The title bar on X11** (the same system, 2026-12-30), `check_linux.sh --only place` with the point "with its title bar in the work area too", which asks GDK
   where a window brought back into a work area of 1600x1000 ends: without the window manager's frame counted it ended at 1025 under openbox, with the runner's main
   window and with one made in Dart; counted, at 1000, also with no window manager and with `GDK_SCALE=2`. `--only place` and `--only places` had no point failed.
-- Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays.
+- **Displays that come and go on X11** (Debian 13, sway 1.10 headless with Xwayland, 2026-12-30, one run): two outputs of 1280 by 720 at 1.0, unplugged and
+  plugged under a running app of one window made for this. Moved to each output, the window was given that output's work area for the display Flutter said it
+  was on, 7 times of 7, the engine's displays 2 and 3 at GDK's places 0 and 1 among them.
+- Not measured: a maximised window on Wayland (sway maximises none), X11 with another window manager, two displays of different sizes or scales.
 
 ## Full screen on macOS
 
