@@ -122,8 +122,10 @@ class PageStack<T> extends ChangeNotifier {
   }
 
   /// Drops what every page holds. The pages get new keys, so they are built
-  /// again and read what they show again.
+  /// again and read what they show again. What its address remembers of dialogs
+  /// is dropped too ([ScreenAddress.forget]).
   void forget() {
+    _screen?.forget();
     for (final entry in _pages) {
       entry
         .._held = null
@@ -162,6 +164,10 @@ class PageStack<T> extends ChangeNotifier {
       .._come = _come
       .._openNow = _open
       .._opened = notifyListeners
+      .._restore = ((address) {
+        final page = read(address);
+        if (page != null) replace(page);
+      })
       .._settled = _noneNew
       .._overUnder = (() {
         final top = topRoute(_drawn(under()).navigator);

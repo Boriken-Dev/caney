@@ -30,6 +30,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   late final RouterConfig<RouteInformation> config;   // for MaterialApp.router
   final GlobalKey<NavigatorState> navigatorKey;       // the Navigator `home` is drawn under
   Future<bool> popRoute();                            // a Back: a dialog, BackHandler or PopScope has it; false: nothing to do
+  void forget();                                      // drops what is remembered of where the dialogs and steps open now were shown
   void dispose();                                     // dispose it with the app; `changes` stays the app's
 }
 ```
@@ -49,8 +50,10 @@ final address = ScreenAddress(
     listenable: watching,
     builder: (context, _) => switch (watching.channel) {
       null => ChannelList(onOpen: watching.watch),
-      // The channel's own Back goes to the list. The browser's goes where its history says.
+      // The channel's own Back goes to the list. The browser's goes where its history says: a watched channel has
+      // an entry, said here for a screen that may come after its address.
       final id => BackHandler(
+        hasEntry: true,
         onBack: () => watching.watch(null),
         child: ChannelScreen(id),
       ),
@@ -75,16 +78,25 @@ final address = ScreenAddress(
 
 ```dart
 class BackHandler extends StatelessWidget {
-  const BackHandler({super.key, required VoidCallback? onBack, required Widget child});   // null: nowhere to go back to
+  const BackHandler({super.key,
+    required VoidCallback? onBack,   // null: nowhere to go back to
+    bool? hasEntry,                  // whether the history has an entry of its own for this step; null: as seen
+    required Widget child,
+  });
 }
 ```
 
 - For "Back in the app goes there". Android's Back, a remote's, a browser's Back keys, Escape where it stands for Back (`EscapeLeaves`), an `AppBar`'s button and `popRoute` call `onBack`. The browser's Back goes where
-  its history says, past it. It needs no `ScreenAddress`: any route will do.
+  its history says, past it. It needs no `ScreenAddress`: any route will do. One above every route (around `MaterialApp`, or in its `builder`) takes nothing and says nothing.
+- **One handler for each step.** One whose `onBack` closes a detail and, with the detail closed, goes to the list is one step to a browser, which goes past both.
+- **`hasEntry`** decides what a browser's Back does: true, it goes by the history; false, it calls `onBack` and the address stays. Null: caney looks as the step appears. One that appears as an entry is written, or while
+  `shown` is still null after an address come to (a reload, a typed address), has an entry; any other has none. **Content that comes after `shown` already gave its address cannot be told from a step with no
+  address: say `hasEntry: true` there.** A `ListDetail` says it itself from when its detail is chosen, so one that turns into a page (a phone turned) keeps what it had.
 - **A `PopScope` is for what must not be left** (unsaved changes), and **what is nearer to the content goes first.** One inside the handler, or beside it, has its say before it, and `onBack` is not called while it holds.
   One around it (the route's own, one around a `ShellFrame` or a `ListDetail`, a `ShellDialog`'s `dismissible`) has its say once `onBack` is null. A `PopScope` is told of every refused pop of its route, one a
   `BackHandler` takes too: look at your own condition there, not at `didPop` alone. A pop entry of your own kind, registered on the route, goes before the handler.
 - Of several on one route the innermost goes, one a press. `Navigator.pop()` leaves all the same. One put away by `KeptAlive` takes nothing. While it takes, iOS's swipe from the edge is off, as with a `PopScope`.
+- Under a `Navigator` of your own, Android's Back reaches a handler as it reaches a `PopScope` there: with a `NavigatorPopHandler` around the `Navigator`. The browser's Back finds it without.
 
 ### Rules
 
@@ -98,11 +110,14 @@ class BackHandler extends StatelessWidget {
 - **Nothing unknown is stepped over.** Under an entry the app did not write (another version's, a script's), nothing is known. In a browser without the Navigation API, once the history has held 50 entries the
   app goes back to none, and it takes more presses of Back to leave.
 - **Two Backs at once, the browser's and the app's, count as two**, with the Navigation API too: one page above the start, that can leave the app.
-- **The browser's Back asks a screen that refuses**: with a `PopScope` under `navigatorKey` (or a page's, in a `PageStack`) whose `canPop` is false, the step is taken back and the `PopScope` is called as by the app's
-  Back. Not held: a step to another document, or onto an entry the app did not write.
-- **What has no address is what the browser's Back undoes.** A dialog, sheet, menu, pushed route or `BackHandler`'s step that opened without the address changing has no entry: one press closes it, or calls `onBack`,
-  and the address stays. One that changed the address as it opened has an entry, and Back goes there; so does a press that goes several entries at once. A `ShellDialog` with no `dismissible` closes as any dialog;
-  one with it is asked (`ShellDismissal.back`). A drawer and a `Scaffold`'s `showBottomSheet` are not routes: Back goes by the history over them.
+- **The browser's Back asks a screen that refuses**: with a `PopScope` under `navigatorKey` (or a page's, in a `PageStack`) whose `canPop` is false, the step is taken back and what the app's Back would reach is asked.
+  Not held: a step to another document, or onto an entry the app did not write.
+- **What has no entry of its own is what the browser's Back undoes.** A dialog, sheet, menu, pushed route or `BackHandler`'s step that opened without an entry being made: one press closes it, or calls `onBack`, and
+  the address stays. Where its address took the place of the one before (another query, a `pass`), the address goes back to that one: `show` is asked for it, and a `PageStack` replaces its page with what `read` gives.
+  One that got an entry as it opened has it, and Back goes there; so does a press that goes several entries at once. A `ShellDialog` with no `dismissible` closes as any dialog; one with it is asked
+  (`ShellDismissal.back`). A Back nobody takes goes by the history. Over the app's first entry a browser's Back leaves the app, a dialog open or not.
+- **What the address cannot see** goes by the history: a drawer and a `Scaffold`'s `showBottomSheet` with no `BackHandler` around them, which are not routes, and a dialog in a `Navigator` of your own
+  (`useRootNavigator: false`).
 - **The opening address** is shown after the first frame, so that `show` may change anything, what is above the router too.
 - **Off the web** (`follows` false) nothing is written. `show` is still handed the opening address and every link the system gives the app, which may have a scheme and a host: read its path and query. In a browser an address is a
   path: `item:3` typed after the hash is `/item:3`.
@@ -110,6 +125,8 @@ class BackHandler extends StatelessWidget {
 - **A dialog over the screen goes with it.** When an address come to changes the path, what was open over `home` at that moment is closed after the frame, once `shown` is not null; one a `PopScope` holds stays, and
   so does one that was shown at the new path before, with what is under it (`/settings` typed with `/settings/delivery` over it closes the upper one alone). `home`
   cannot be popped, but a `Navigator.pop()` that comes after caney closed the dialog takes what is then on top: an app that pops late pops its own (`Navigator.of(dialogContext).pop()` while `dialogContext.mounted`).
+- **At a sign-out, or as another account is taken up**, call `forget()` (a `PageStack`'s does it too): what is remembered of where each open dialog was shown is dropped, so none stays for the next one at an
+  address typed. The app closes its own dialogs there.
 - **What `show`, `shown` or `step` throws** goes to `FlutterError.reportError`, and the address names nothing. An address with a part that is no text (`%E9` alone) never reaches `show`.
 - **A browser's Back keys** (`GoBack`, `BrowserBack`: a television's remote) are the app's where it has something to go back to (a caney menu in front, a route over `home`, a `PopScope` or a `BackHandler` there), and the browser's where
   not. What has the focus takes them first. Android's own Back key is the system's as everywhere.
@@ -134,7 +151,7 @@ class PageStack<T> extends ChangeNotifier {
   void showFoot(T page);                   // in place of every page, an entry of its own
   void replace(T page, {StackPage<T>? of});    // what a page shows changed (a filter): no entry of its own
   void removed(LocalKey key);              // that page and those over it leave: for Navigator.onDidRemovePage; the foot stays, under a new key
-  void forget();                           // every `held` is dropped and every page gets a new key
+  void forget();                           // every `held` is dropped and every page gets a new key; ScreenAddress.forget too
   RouterConfig<RouteInformation> config({  // a ScreenAddress over the stack, for MaterialApp.router; a second call throws
     required WidgetBuilder home,           // built again as the stack or `also` tells
     Listenable? also,
@@ -208,7 +225,7 @@ final config = stack.config(
   entry. A typed address whose page is in the stack takes off those over it; another is put on top where the browser is known to have added the entry, else it takes the place of what `under` does not give. A foot
   takes the place of the stack.
 - **After a reload or an address opened** the stack is what `under` gives and the page itself.
-- **`held`** never reaches the history. Set it outside a build: it tells the listeners. `forget()` (a sign-out, another account) drops it all, and each page is built again by its new key; `closed` does not complete.
+- **`held`** never reaches the history. Set it outside a build: it tells the listeners. `forget()` (a sign-out, another account) drops it all, and what `ScreenAddress.forget` drops, and each page is built again by its new key; `closed` does not complete.
   `dispose` is every page leaving: each `closed` completes and each `held` is dropped.
 - **A system's Back** goes to the `Navigator` under `home` that holds the page shown: its dialogs and the page's `PopScope` or `BackHandler` have their say. An app with no such `Navigator` draws the page under its key
   (`KeyedSubtree(key: stack.top.key, child: ...)`), and Back takes it off. A page drawn in neither way, a sign-in shown in its place say, is not taken off.

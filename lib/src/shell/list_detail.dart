@@ -263,8 +263,11 @@ class _ListDetailState extends State<ListDetail> {
               );
         final second = detail ?? widget.empty;
         // Sections that are kept share one route: one that is hidden has no say in back.
-        return BackHandler(
-          onBack: page && front ? widget.onClose : null,
+        return BackTaker(
+          // There from when a detail is chosen, beside the list too: an address follows it from then.
+          there: widget.detail != null,
+          takes: page && front,
+          onBack: widget.onClose,
           child: ArrowEdge(
             after: _across,
             child: _Beside(

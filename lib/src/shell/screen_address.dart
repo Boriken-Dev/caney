@@ -126,7 +126,10 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   set _at(Uri to) {
     _atNow = to;
     WidgetsBinding.instance
-      ..addPostFrameCallback((_) => _drawnAt = _atNow)
+      ..addPostFrameCallback((_) {
+        _drawnAt = _atNow;
+        _drawnId = _id;
+      })
       ..ensureVisualUpdate();
   }
 
@@ -172,11 +175,19 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   final _steps = <BackStep>{};
   late final _watch = _Watch(this);
 
-  /// The address as the last frame was drawn: what something opened over.
+  /// The address and the entry as the last frame was drawn: what something
+  /// opened over.
   Uri _drawnAt = Uri(path: '/');
+  late String _drawnId = _id;
 
-  /// While an address come to is being shown: what opens then is its own.
-  bool _coming = false;
+  /// From an address come to until [_shown] knows what is there: what opens
+  /// meanwhile is that address's own.
+  bool _coming = true;
+
+  /// A Back nobody took, which the browser still has to do, and the entry it
+  /// is let past to.
+  ({_Under to, int steps})? _owed;
+  String? _letPast;
 
   bool _scheduled = false;
   bool _disposed = false;
@@ -208,6 +219,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// Where no address is written.
   void Function()? _settled;
   Route<Object?>? Function()? _overUnder;
+
+  /// Has the app show again what was there before a step replaced it.
+  late void Function(Uri address) _restore = _show;
   Future<bool> Function()? _popUnder;
   bool Function()? _canPopUnder;
   bool Function()? _refusesUnder;
@@ -282,6 +296,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         full: entry.full,
       );
     }
+    if (!answered) _owed = null;
     if (entry != null && !answered && _refused(entry.id)) {
       return SynchronousFuture(null);
     }
@@ -323,6 +338,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       // Our own step, not shown: what is shown is compared again.
       _shownAt(_at);
       _later();
+      _goOn();
     } else {
       _take(uri, id: entry.id, under: forward ? entry.under : null);
     }
@@ -334,21 +350,46 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       : keys.length > 1 && keys[keys.length - 2] == _key && keys.last != _key;
 
   /// The browser's own Back that the app takes as its own: from a screen that
-  /// lets itself not be left, and, of one entry, over what the address knows
-  /// nothing of. The step is taken back and the app's Back is pressed.
+  /// lets itself not be left, and, of one entry, over what was opened with none.
+  /// The step is taken back and what it was counted for is asked; where nobody
+  /// takes it, the browser goes after all.
   bool _refused(String id) {
-    final index = _trail.lastIndexWhere((each) => each.id == id);
-    if (index < 0) return false;
-    if (_guard(() => readHeld(_refuses)) != true &&
-        !(index == _trail.length - 1 &&
-            _guard(() => _stays(_trail[index].at)) == true)) {
+    if (id == _letPast) {
+      _letPast = null;
       return false;
     }
+    final index = _trail.lastIndexWhere((each) => each.id == id);
+    if (index < 0) return false;
+    final Future<bool> Function() ask;
+    if (_guard(() => readHeld(_refuses)) == true) {
+      ask = popRoute;
+    } else {
+      if (index != _trail.length - 1) return false;
+      final undone = _guard(() => _undone(_trail[index].at));
+      if (undone == null) return false;
+      ask = () => _undo(undone);
+    }
     final here = (id: _id, at: _at, key: _key);
+    final owed = (to: _trail[index], steps: _trail.length - index);
     _wait(here);
-    stepHistory(_information, _trail.length - index, _key);
-    unawaited(popRoute());
+    stepHistory(_information, owed.steps, _key);
+    unawaited(
+      ask().then((taken) {
+        if (taken || _disposed) return;
+        _owed = owed;
+        _goOn();
+      }),
+    );
     return true;
+  }
+
+  /// Does the Back nobody took, once the step back to here is answered.
+  void _goOn() {
+    final owed = _owed;
+    if (owed == null || _expected != null) return;
+    _owed = null;
+    _letPast = owed.to.id;
+    stepHistory(_information, -owed.steps, owed.to.key);
   }
 
   bool _refuses() {
@@ -357,36 +398,91 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         top == RoutePopDisposition.bubble && (_refusesUnder?.call() ?? false);
   }
 
-  /// Whether a Back to [to] undoes what was opened without the address moving,
-  /// as a plain dialog is, and was not there at [to] either.
-  bool _stays(Uri to) {
+  /// What a Back to [to] undoes: what is innermost in front, where it was opened
+  /// with no entry of its own and was not there at [to] either.
+  _Undone? _undone(Uri to) {
     BackStep? step;
     for (final each in _steps) {
-      if (inFront(each.route) && (step == null || each.depth > step.depth)) {
+      if (each.route != null &&
+          inFront(each.route) &&
+          (step == null || each.depth > step.depth)) {
         step = each;
       }
     }
-    final Object? next = step ?? _over() ?? _overUnder?.call();
-    if (next == null) return false;
-    final seen = _seen[next];
-    return seen == null || !seen.moved && !seen.at.contains(to);
+    final Route<Object?>? route = step?.route ?? _over() ?? _overUnder?.call();
+    final navigator = route?.navigator;
+    if (route == null || navigator == null) return null;
+    final seen = _seen[step ?? route];
+    // Not yet judged, it has one where another entry is shown than it opened at.
+    final entered =
+        step?.hasEntry ?? (seen != null && (seen.entered ?? _id != seen.entry));
+    if (entered || (seen?.at.contains(to) ?? false)) return null;
+    return (
+      navigator: navigator,
+      before: seen?.before,
+      gone: step == null ? () => !route.isActive : () => step!.route == null,
+    );
   }
 
-  /// [thing] opened over a screen: whether the address moved with it is known
-  /// once the frame is drawn.
+  /// Asks [what] to go, and, where its address took the place of the one before,
+  /// has the address be that one again. Answers whether anybody was asked.
+  Future<bool> _undo(_Undone what) async {
+    if (!await what.navigator.maybePop()) return false;
+    final before = what.before;
+    if (before == null) return true;
+    // Until the app has closed it and said what it then shows.
+    await WidgetsBinding.instance.endOfFrame;
+    if (_disposed || !what.gone()) return true;
+    final shown = _guard(_shown);
+    if (shown == null || !_same(_written(shown), _at)) return true;
+    _guard(() => _restore(before));
+    final restored = _guard(_shown);
+    // In the place of the entry, whatever a change of the app's own would do.
+    if (restored != null && !_same(_written(restored), _at)) _settling = true;
+    return true;
+  }
+
+  /// [thing] opened over a screen: whether it got an entry of its own is known
+  /// once the frame is drawn and the history is written.
   void _began(Object thing) {
-    final before = _coming || _settling ? null : _drawnAt;
-    final seen = _seen[thing] = _Seen();
+    final over = _coming ? null : (at: _drawnAt, entry: _drawnId);
+    final seen = _seen[thing] = _Seen(over?.entry);
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (_disposed) return;
         final shown = _guard(_shown);
         final at = shown == null ? null : _written(shown);
-        seen
-          ..moved = before == null || at == null || at != before
-          ..at.add(at ?? _at);
+        seen.at.add(at ?? _at);
+        if (over == null || at == null) {
+          seen.entered = true;
+          return;
+        }
+        if (!_same(at, over.at)) seen.before = over.at;
+        if (_same(at, _at)) seen.entered = _id != over.entry;
       })
       ..ensureVisualUpdate();
+  }
+
+  /// Ends [_coming] after a frame in which what is shown is known.
+  void _awaitShown() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!_disposed && _guard(_shown) != null) _coming = false;
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// Drops what is remembered of where each dialog and step open now was shown:
+  /// it belongs to no address, and the next one come to closes it. Call it at a
+  /// sign-out, or as another account is taken up; the app closes its own
+  /// dialogs.
+  void forget() {
+    for (final Object thing in [..._routes.open, ..._steps]) {
+      _seen[thing]?.at.clear();
+    }
+    for (final at in _left?.open.values ?? const <Set<Uri>>[]) {
+      at.clear();
+    }
   }
 
   /// What is open is now shown at [at] too.
@@ -413,9 +509,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       _guard(() => _come(uri, id: id, under: under, added: added));
     }
     // After what showing it left for after the frame.
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) => _coming = false)
-      ..ensureVisualUpdate();
+    _awaitShown();
     _later();
     _closeLeft();
   }
@@ -531,6 +625,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   void _follow() {
     _scheduled = false;
     if (_disposed) return;
+    if (_coming && !_opening) _awaitShown();
     _closeLeft();
     if (_opening || _expected != null) return;
     if (_writing) {
@@ -797,12 +892,28 @@ class _HomeRoute extends PageRoute<void>
 
 /// What is known of something open over a screen.
 class _Seen {
+  _Seen(this.entry);
+
+  /// The entry shown as it opened; null for what came with an address come to.
+  final String? entry;
+
   /// The addresses shown while it was open.
   final at = <Uri>{};
 
-  /// Whether the address moved as it opened: it then has an entry of its own.
-  bool moved = false;
+  /// Whether it got an entry of its own; null while that is not written.
+  bool? entered;
+
+  /// The address before it, where its own took that one's place or went over it.
+  Uri? before;
 }
+
+/// What a browser's Back is to undo: asked in [navigator], then [gone] or not,
+/// and the address to show again where it then is.
+typedef _Undone = ({
+  NavigatorState navigator,
+  Uri? before,
+  bool Function() gone,
+});
 
 /// Tells [address] of each step back that opens under it.
 class _Watch implements BackWatch {

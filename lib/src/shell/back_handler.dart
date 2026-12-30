@@ -12,33 +12,49 @@ import 'menu_back.dart';
 /// What asks before it is left is a [PopScope]. What is nearer to the content goes first: one inside this handler, or
 /// beside it, before it; one around it once [onBack] is null.
 class BackHandler extends StatelessWidget {
-  const BackHandler({super.key, required this.onBack, required this.child});
+  const BackHandler({
+    super.key,
+    required this.onBack,
+    this.hasEntry,
+    required this.child,
+  });
 
   /// Null while there is nowhere to go back to.
   final VoidCallback? onBack;
+
+  /// Whether the history has an entry of its own for this step, as where the address stands for it: a browser's Back
+  /// then goes by the history, else it calls [onBack]. Null: as seen when the step appears, which cannot be seen of
+  /// content that comes after its address.
+  final bool? hasEntry;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) => BackTaker(
+    there: onBack != null,
     takes: onBack != null && KeptAlive.shownOf(context),
+    hasEntry: hasEntry,
     onBack: () => onBack?.call(),
     child: child,
   );
 }
 
-/// What follows an address, told of each step back that opens below it.
+/// What follows an address, told of each step back that there comes to be below it.
 abstract interface class BackWatch {
   void opened(BackStep step);
   void closed(BackStep step);
 }
 
-/// A step back while a route takes it.
+/// A step back, from when it is there until it is gone.
 abstract interface class BackStep {
+  /// The route it takes Back on; null while it takes none.
   ModalRoute<Object?>? get route;
 
   /// The greater, the further in.
   int get depth;
+
+  /// [BackHandler.hasEntry].
+  bool? get hasEntry;
 }
 
 class BackScope extends InheritedWidget {
@@ -85,17 +101,23 @@ Route<Object?>? topRoute(NavigatorState? navigator) {
   return top;
 }
 
-/// [BackHandler], and what a frame takes Back with.
+/// [BackHandler], and what a frame and a `ListDetail` take Back with.
 class BackTaker extends StatefulWidget {
   const BackTaker({
     super.key,
+    this.there = false,
     required this.takes,
+    this.hasEntry,
     required this.onBack,
     this.holdsUnder,
     required this.child,
   });
 
+  /// Whether the step is there, though it may take no Back just now: a detail beside its list.
+  final bool there;
+
   final bool takes;
+  final bool? hasEntry;
   final VoidCallback onBack;
 
   /// Whether it takes Back for more than a step, as a frame with its drawer open does. Null: a step, never more.
@@ -120,6 +142,9 @@ class _BackTakerState extends State<BackTaker> implements BackStep {
   @override
   int get depth => (context as Element).depth;
 
+  @override
+  bool? get hasEntry => widget.hasEntry;
+
   bool get _holds => widget.holdsUnder?.call() ?? false;
 
   @override
@@ -137,27 +162,37 @@ class _BackTakerState extends State<BackTaker> implements BackStep {
   @override
   void dispose() {
     _enter(null);
+    _tell(false);
     super.dispose();
   }
 
-  void _sync() => _enter(widget.takes ? ModalRoute.of(context) : null);
+  void _sync() {
+    _enter(widget.takes ? ModalRoute.of(context) : null);
+    _tell(widget.there);
+  }
 
   // The route has the entry only while it takes: it tells the system of each it gets or loses.
   void _enter(ModalRoute<Object?>? to) {
     if (to == route) return;
     if (route case final from?) {
       _takers.remove(this);
-      _watch?.closed(this);
       from.unregisterPopEntry(_entry);
     }
     route = to;
     if (to == null) return;
     _takers.add(this);
     to.registerPopEntry(_entry);
-    _watch = widget.holdsUnder == null
-        ? context.getInheritedWidgetOfExactType<BackScope>()?.watch
-        : null;
-    _watch?.opened(this);
+  }
+
+  void _tell(bool there) {
+    if (there == (_watch != null)) return;
+    if (there) {
+      _watch = context.getInheritedWidgetOfExactType<BackScope>()?.watch;
+      _watch?.opened(this);
+    } else {
+      _watch?.closed(this);
+      _watch = null;
+    }
   }
 
   // Every entry of the route is told of the pop. One acts, and after all have been told, as they ask one another.

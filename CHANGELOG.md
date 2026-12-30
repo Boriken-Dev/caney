@@ -57,10 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   again whatever the reason, says it, and for a hold counts it on the screen that follows. `SignInScreen.initialWait` is a wait a screen begins with.
 - `ScreenAddress` and `AddressStep` (`package:caney/shell.dart`): a page's address and the screen saying the same, over the app's own state. Each history entry knows the entries under it, so
   going back in the app goes back in the browser and forward still leads on. A change enters, replaces, passes, or goes back to the entry that shows the address (`AddressStep.back`, a list's); a dialog left
-  over another screen is closed; the browser's Back asks a screen that refuses, and over a dialog or another thing with no address of its own closes it and stays; a browser's `GoBack` and `BrowserBack` keys take
-  one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
-- `BackHandler` (`package:caney/shell.dart`): where the app's own Back goes, for the system's Back, a remote, Escape where it stands for Back and `popRoute`. Unlike a `PopScope`, which is for what must not be
-  left, it does not have the browser's Back refused. What is
+  over another screen is closed, and one shown at an address is there again at it, so a dialog left open as the app goes on stays after the browser's Back; the browser's Back asks a screen that refuses, and over
+  a dialog or another thing with no entry of its own closes it and stays, going back to the address it took the place of; a Back nobody takes goes by the history; `forget()` drops what is remembered of open
+  dialogs, for a sign-out; a browser's `GoBack` and `BrowserBack` keys take one step, the app's where it has something to go back to and the browser's where not. See `lib/src/shell/ADDRESS.md`.
+- `BackHandler` (`package:caney/shell.dart`): where the app's own Back goes, for the system's Back, a remote, Escape where it stands for Back and `popRoute`, and the browser's where the history has no entry for
+  the step (`hasEntry` says so where it cannot be seen, as of content that loads after its address). Unlike a `PopScope`, which is for what must not be left, it does not have the browser's Back refused. What is
   nearer to the content goes first: a `PopScope` inside it before it, one around it (a route's own, a `ShellDialog`'s `dismissible`) once `onBack` is null.
 - `PageStack` and `StackPage` (`package:caney/shell.dart`): pages one over the other with an address each, over `ScreenAddress`, with what the app holds of a page in memory alone.
 - `TestPageAddress` (`package:caney/testing.dart`): a browser's history over a stand-in, for an app's own test of its addresses.
