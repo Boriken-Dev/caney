@@ -13,6 +13,12 @@ bool takesPath(String? widget, FieldSchema schema) =>
     schema.choices == null &&
     schema.suggestions == null;
 
+/// Whether [path] is [owner] or lies in it.
+bool isUnder(String path, String owner) =>
+    path == owner ||
+    owner.isNotEmpty &&
+        (path.startsWith('$owner.') || path.startsWith('$owner['));
+
 /// A one-line path field, which the form may add to.
 bool isPathField(FormFieldSlot slot, ChoicesFor? choicesFor) =>
     takesPath(slot.widget, slot.schema) &&
@@ -156,23 +162,20 @@ class PathPickers {
   }
 }
 
-/// A path field's control as the form draws it, with [button] beside it. It is
-/// in [shown] while there, and calls [look] as it appears and as the focus goes
-/// from it.
+/// A path field's control as drawn. It is in [shown] while there, and calls
+/// [look] as it appears and as the focus goes from it.
 class PathField extends StatefulWidget {
   const PathField({
     super.key,
     required this.slot,
     required this.shown,
     required this.look,
-    required this.button,
     required this.child,
   });
 
   final FormFieldSlot slot;
   final Set<PathFieldState> shown;
   final VoidCallback look;
-  final Widget? button;
   final Widget child;
 
   @override
@@ -197,19 +200,12 @@ class PathFieldState extends State<PathField> {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Focus(
-          focusNode: node,
-          includeSemantics: false,
-          onFocusChange: (has) {
-            if (!has) widget.look();
-          },
-          child: widget.child,
-        ),
-      ),
-      ?widget.button,
-    ],
+  Widget build(BuildContext context) => Focus(
+    focusNode: node,
+    includeSemantics: false,
+    onFocusChange: (has) {
+      if (!has) widget.look();
+    },
+    child: widget.child,
   );
 }

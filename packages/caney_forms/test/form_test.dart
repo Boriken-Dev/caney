@@ -551,10 +551,12 @@ Future<void> openDialog(
             body: FilledButton(
               onPressed: () => showCaneyFormDialog(
                 context,
-                model: model,
-                onSave: onSave,
                 title: 'Edit record',
-                localPathPickers: false,
+                builder: (_) => CaneyForm(
+                  model: model,
+                  onSave: onSave,
+                  localPathPickers: false,
+                ),
               ),
               child: const Text('Open'),
             ),

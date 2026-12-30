@@ -19,5 +19,6 @@ export 'package:guatiao_flutter/guatiao_flutter.dart'
         PartFor,
         SectionText;
 
-export 'src/form.dart' show CaneyForm, FormSave, showCaneyFormDialog;
+export 'src/form.dart'
+    show CaneyFieldBuilder, CaneyForm, FormSave, showCaneyFormDialog;
 export 'src/proposals.dart' show ProposePath;

@@ -2,7 +2,7 @@
 
 [caney](https://github.com/Boriken-Dev/caney)'s host for forms described by
 [guatiao](https://github.com/Boriken-Dev/guatiao). Pass the form's model to
-`CaneyForm` or `showCaneyFormDialog`. See [the API](AGENTS.md) for the save
+`CaneyForm`, in a page or in the dialog of `showCaneyFormDialog`. See [the API](AGENTS.md) for the save
 and dismissal contract.
 
 ```yaml

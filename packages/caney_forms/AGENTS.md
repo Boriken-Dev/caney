@@ -16,8 +16,21 @@ The app owns the draft and disposes it after editing.
 Future<bool?> showCaneyFormDialog(
   BuildContext context, {
   required String title,
+  required WidgetBuilder builder,   // answers the CaneyForm
+  Widget? leading,                  // before the title: an icon
+  double maxWidth = 560,
+});
+
+CaneyForm({
   required FormModel model,
-  required FormSave onSave,
+  FormSave? onSave,
+  String? saveLabel,                // the word on Save: "Add", "Open"
+  Widget? above,                    // the app's own controls, above the fields
+  bool Function()? aboveChanged,
+  CaneyFieldBuilder? fieldBuilder,
+  Map<String, String> notes = const {},
+  Map<String, String> unavailable = const {},
+  bool unsetChoice = false,
   String? placeholder,
   List<String> folders = const [],
   bool localPathPickers = true,
@@ -26,26 +39,41 @@ Future<bool?> showCaneyFormDialog(
   Listenable? proposeAgain,
 });
 
-typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
+typedef FormSave = FutureOr<Map<String, String>?> Function(FormModel model);
 typedef ProposePath = String? Function(String path, Map<String, Object?> draft);
+typedef CaneyFieldBuilder = Widget? Function(
+  BuildContext context,
+  FormFieldSlot slot,
+  Widget standard,
+);
 ```
 
-`CaneyForm` takes the same named arguments, without `title`.
+A dialog is a `CaneyForm` that `showCaneyFormDialog` shows:
+
+```dart
+final saved = await showCaneyFormDialog(
+  context,
+  title: 'Edit connection',
+  builder: (_) => CaneyForm(model: draft, onSave: save),
+);
+```
 
 The schema as a whole is a record, with `properties`. A map, a variant without
 `properties` or a list goes in one of its fields: `FormModel` throws an
 `ArgumentError` for it otherwise.
 
 - Start a dialog with a fresh draft. Its result is true after a save or null
-  when closed. The result comes when the route has left, so the caller can
+  when closed. Without `onSave` it has Close alone. The result comes when the route has left, so the caller can
   dispose the draft then. Save first commits unfinished add boxes and checks
   the form. With stored secret placeholders, pass the placeholder to the host
   and also when reading the model in your save function. In a dialog, Enter in
   a one-line field saves; in a page, or in a group's own dialog
   (`widget: dialog`), it does not. While a save is not answered, nothing of
   the form takes a press or a key.
-- A save reads the draft and returns an empty map on success or paths to
-  messages on refusal. Use paths in guatiao's syntax, and the empty path for a
+- A save reads the draft and returns an empty map on success, paths to
+  messages on refusal, or null when nothing was saved and nothing is refused (a
+  question of its own answered "Cancel"): the form stays open, changed and
+  free, and says nothing. Use paths in guatiao's syntax, and the empty path for a
   message about the whole form. If a reason names a field in prose,
   `model.fieldNamedIn(reason)` can identify the path. Refusals are shown
   whatever happened to the draft meanwhile; what `onSave` itself changes in
@@ -106,6 +134,10 @@ The schema as a whole is a record, with `properties`. A map, a variant without
 - `folders` are the app's own: a `folder-path` lists them in a dialog, on every
   system. A `new-file-path` with a proposal, where there is no system chooser,
   takes the proposal's name in one of them, asked for where there are several.
+- `notes` are shown under their fields, above the form's own ("type the
+  path"). `unavailable` disables fields by path with the reason shown, and no
+  proposal is written there. `unsetChoice` draws an optional boolean as on,
+  off or not set.
 - `proposePath` answers the path the app proposes for the field at `path`, from
   the draft as it is. Null for none. It is called after a frame and at Save,
   not while building. One that throws goes to `FlutterError.reportError` and
@@ -152,6 +184,89 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   interprets the reference. A scalar secret string has no way to describe a
   separate provider and reference with the literal masked. That would
   need a schema and renderer contract in guatiao.
+
+## The app's own part above the fields
+
+```dart
+class NewSecret extends StatefulWidget { ... }
+
+class _NewSecretState extends State<NewSecret> {
+  final name = TextEditingController();
+  var kind = 'password';
+  late var draft = FormModel(schema: schemas[kind]!);
+
+  void choose(String next) {
+    final old = draft;
+    setState(() {
+      kind = next;
+      draft = FormModel(schema: schemas[next]!);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    draft.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CaneyForm(
+    model: draft,
+    saveLabel: 'Add',
+    above: Column(children: [
+      TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
+      SegmentedChoice(
+        label: 'Kind',
+        options: const [
+          SegmentOption(value: 'password', label: 'Password'),
+          SegmentOption(value: 'ssh', label: 'SSH key'),
+        ],
+        selected: kind,
+        onChanged: choose,
+      ),
+    ]),
+    aboveChanged: () => name.text.isNotEmpty || kind != 'password',
+    onSave: (draft) => keep(name.text, kind, draft),
+  );
+}
+
+// showCaneyFormDialog(context, title: 'New secret', builder: (_) => const NewSecret());
+```
+
+- `above` stands above the fields, in a page and in a dialog. While a save is
+  not answered it takes no press and no key, like the fields: the save has read
+  it. What `onSave` opens over the form, a question say, is not held.
+- `aboveChanged` answers whether what `above` holds differs from what it began
+  with: true counts as changes to lose. After a save a page stays, so the app
+  has it answer false again.
+- For other fields, give the form another `model` where it stands: the dialog
+  stays, and `above` keeps its state and focus. Nothing is carried over: not
+  values, add boxes, refusals or the focus in a field. The app writes into the
+  new draft what it wants (and settles what should not count), and disposes the
+  old one after the frame that draws the new. What follows a proposal is
+  decided anew, and Save reads the draft drawn now.
+- A draft put in place while a save runs leaves the save running. Its answer is
+  about the old one, and settles neither: an empty map closes a dialog or says
+  saved, refusals are shown together as about the whole form.
+
+## A field drawn by the app
+
+- `fieldBuilder` gets the slot and `standard`, the form's drawing with its path
+  button and the room for a refused copy, and answers what to draw, or null for
+  `standard`. Wrap `standard` alike at every build: a wrapper that comes and
+  goes loses the field's state.
+- A drawing that leaves `standard` out shows `slot.title`, `slot.required`,
+  `slot.problem`, `slot.note` and `slot.help` itself, and honours
+  `slot.enabled`. The form still goes to it when refused (to its first control,
+  a box before a button), writes proposals into it (never while the focus is in
+  it) and holds it during a save. Enter in a box of the app's does not save.
+- For a secret `slot.value` and `slot.text` are null: read
+  `slot.model.text(slot.path)`.
+- Save, pressed with the focus in a field, takes the focus off first where
+  there is a `fieldBuilder`: what the drawing does as the focus leaves it is
+  done before the draft is checked.
 
 Use the same caney git URL and commit for both packages. For the full
 dependency example and guatiao's loading requirements, see the README.

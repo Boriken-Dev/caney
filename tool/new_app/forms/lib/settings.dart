@@ -144,8 +144,7 @@ class SettingsPage extends StatelessWidget {
       await showCaneyFormDialog(
         context,
         title: 'General settings',
-        model: draft,
-        onSave: settings.saveForm,
+        builder: (_) => CaneyForm(model: draft, onSave: settings.saveForm),
       );
     } finally {
       draft.dispose();

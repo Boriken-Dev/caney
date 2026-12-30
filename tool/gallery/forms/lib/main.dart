@@ -33,10 +33,12 @@ class _FormsGalleryState extends State<FormsGallery> {
       await showCaneyFormDialog(
         context,
         title: 'Edit connection',
-        model: draft,
-        folders: const ['/library', '/shared'],
-        proposePath: _propose,
-        onSave: _save,
+        builder: (_) => CaneyForm(
+          model: draft,
+          folders: const ['/library', '/shared'],
+          proposePath: _propose,
+          onSave: _save,
+        ),
       );
     } finally {
       draft.dispose();

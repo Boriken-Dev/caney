@@ -8,3 +8,10 @@
   and one before a save not yet answered is left.
 - `proposePath` and `proposeAgain`: a path the app proposes, followed until the
   person writes their own.
+- `showCaneyFormDialog` shows the `CaneyForm` its `builder` answers, with a
+  `title`, `leading` and `maxWidth`.
+- `above` and `aboveChanged`: the app's own controls above the fields, held
+  while a save runs, and another `model` in the form's place as they change.
+- `fieldBuilder`: fields drawn by the app. `notes`, `unavailable` and
+  `unsetChoice` reach guatiao's view. `saveLabel` words the Save button.
+- `onSave` answers null when nothing was saved and nothing is refused.

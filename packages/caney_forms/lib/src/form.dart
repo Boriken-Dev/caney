@@ -13,17 +13,33 @@ import 'paths.dart';
 import 'proposals.dart';
 import 'words.dart';
 
-/// Saves a checked draft. Return an empty map on success, field paths for
-/// refusals, and the empty path for a message about the whole form.
-typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
+/// Saves a checked draft. Answer an empty map when saved; field paths to
+/// messages for refusals, the empty path for one about the whole form; null
+/// when nothing was saved and nothing is refused.
+typedef FormSave = FutureOr<Map<String, String>?> Function(FormModel model);
+
+/// Draws the field [slot] describes in the app's way, given [standard], the
+/// form's own drawing of it; null for that one.
+typedef CaneyFieldBuilder = Widget? Function(
+  BuildContext context,
+  FormFieldSlot slot,
+  Widget standard,
+);
 
 /// A form in the app's theme and language. Place it in a scrollable, on the
-/// route that should handle Back and Escape.
+/// route that should handle Back and Escape, or in [showCaneyFormDialog].
 class CaneyForm extends StatefulWidget {
   const CaneyForm({
     super.key,
     required this.model,
     this.onSave,
+    this.saveLabel,
+    this.above,
+    this.aboveChanged,
+    this.fieldBuilder,
+    this.notes = const {},
+    this.unavailable = const {},
+    this.unsetChoice = false,
     this.placeholder,
     this.folders = const [],
     this.localPathPickers = true,
@@ -32,12 +48,35 @@ class CaneyForm extends StatefulWidget {
     this.proposeAgain,
   });
 
-  /// The caller owns this draft and disposes it after the view leaves.
+  /// The caller owns this draft and disposes it after the view leaves. One put
+  /// in another's place may be disposed after the frame that draws it.
   final FormModel model;
 
   /// Show Save and guard route dismissal. Omit for an app that keeps edits
   /// as they are made.
   final FormSave? onSave;
+
+  /// The word on the Save button.
+  final String? saveLabel;
+
+  /// The app's own controls, above the fields.
+  final Widget? above;
+
+  /// Whether what [above] holds differs from what it began with: it counts as
+  /// changes to lose.
+  final bool Function()? aboveChanged;
+
+  /// Draws fields in the app's way.
+  final CaneyFieldBuilder? fieldBuilder;
+
+  /// What the app says of a field, by path.
+  final Map<String, String> notes;
+
+  /// Fields the person may not change, by path, with the reason.
+  final Map<String, String> unavailable;
+
+  /// Draws an optional boolean as on, off or not set.
+  final bool unsetChoice;
 
   /// A stored value that stands for a held secret, if the server uses one.
   final String? placeholder;
@@ -61,44 +100,36 @@ class CaneyForm extends StatefulWidget {
   State<CaneyForm> createState() => _CaneyFormState();
 }
 
-/// Edits [model] in a shell dialog. Completes with true after saving and null
-/// on dismissal. The caller owns the draft. Use a fresh draft for each opening.
+/// Shows the [CaneyForm] that [builder] answers in a shell dialog, with [title],
+/// [leading] before it, and Close and Save. Completes with true after a save
+/// and null on dismissal.
 Future<bool?> showCaneyFormDialog(
   BuildContext context, {
   required String title,
-  required FormModel model,
-  required FormSave onSave,
-  String? placeholder,
-  List<String> folders = const [],
-  bool localPathPickers = true,
-  ChoicesFor? choicesFor,
-  ProposePath? proposePath,
-  Listenable? proposeAgain,
+  required WidgetBuilder builder,
+  Widget? leading,
+  double maxWidth = 560,
 }) async {
-  final form = GlobalKey<_CaneyFormState>();
+  final shown = _Shown();
   Future<Object?>? left;
   final saved = await showShellDialog<bool>(
     context,
+    maxWidth: maxWidth,
     selectableText: false,
     dismissible: (_) {
-      unawaited(form.currentState?._leave());
+      final form = shown.form;
+      // With no form there is nothing to lose.
+      if (form == null) return true;
+      unawaited(form._leave());
       return false;
     },
     builder: (context) {
       left ??= ModalRoute.of(context)?.completed;
       return _InDialog(
+        shown: shown,
         title: title,
-        child: CaneyForm(
-          key: form,
-          model: model,
-          onSave: onSave,
-          placeholder: placeholder,
-          folders: folders,
-          localPathPickers: localPathPickers,
-          choicesFor: choicesFor,
-          proposePath: proposePath,
-          proposeAgain: proposeAgain,
-        ),
+        leading: leading,
+        child: Builder(builder: builder),
       );
     },
   );
@@ -107,14 +138,27 @@ Future<bool?> showCaneyFormDialog(
   return saved;
 }
 
-/// The title of the dialog a form stands in.
-class _InDialog extends InheritedWidget {
-  const _InDialog({required this.title, required super.child});
+/// The form a dialog shows now.
+class _Shown {
+  _CaneyFormState? form;
+}
 
+/// The dialog a form stands in.
+class _InDialog extends InheritedWidget {
+  const _InDialog({
+    required this.shown,
+    required this.title,
+    required this.leading,
+    required super.child,
+  });
+
+  final _Shown shown;
   final String title;
+  final Widget? leading;
 
   @override
-  bool updateShouldNotify(_InDialog old) => title != old.title;
+  bool updateShouldNotify(_InDialog old) =>
+      title != old.title || leading != old.leading;
 }
 
 class _CaneyFormState extends State<CaneyForm>
@@ -124,6 +168,8 @@ class _CaneyFormState extends State<CaneyForm>
 
   final _focus = FormFocusController();
   final _top = GlobalKey();
+  // Around the fields, to know whether the focus is in one.
+  final _fields = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _pathFields = <PathFieldState>{};
   // The path fields a system chooser gave nothing for, with what each held.
   final _noPath = <String, String?>{};
@@ -140,6 +186,11 @@ class _CaneyFormState extends State<CaneyForm>
   bool _asking = false;
   bool _letGo = false;
   bool _picking = false;
+  // Save was pressed, and the field with the focus is being left.
+  bool _starting = false;
+  // A dialog that saved is on its way out, with nothing left to lose.
+  bool _done = false;
+  _InDialog? _dialog;
   // The question about a save that runs, while it stands.
   ModalRoute<Object?>? _question;
   int? _view;
@@ -150,12 +201,11 @@ class _CaneyFormState extends State<CaneyForm>
   /// Changes nobody saved, an entry not added yet, or a save not answered.
   bool get _toLose =>
       widget.onSave != null &&
+      !_done &&
       (_saving ||
           widget.model.isChanged ||
-          widget.model.pendingEntries.isNotEmpty);
-
-  String? get _title =>
-      context.getInheritedWidgetOfExactType<_InDialog>()?.title;
+          widget.model.pendingEntries.isNotEmpty ||
+          (widget.aboveChanged?.call() ?? false));
 
   // One of [forms] asks for all of them: one whose save runs, if any, as its
   // answer takes that question away.
@@ -204,9 +254,11 @@ class _CaneyFormState extends State<CaneyForm>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // A dialog's route asks `showCaneyFormDialog` about each dismissal itself.
     _view = View.of(context).viewId;
-    final route = _title == null ? ModalRoute.of(context) : null;
+    _dialog = context.getInheritedWidgetOfExactType<_InDialog>();
+    _dialog?.shown.form = this;
+    // A dialog's route asks `showCaneyFormDialog` about each dismissal itself.
+    final route = _dialog == null ? ModalRoute.of(context) : null;
     if (route != _route) {
       _route?.unregisterPopEntry(this);
       _route = route?..registerPopEntry(this);
@@ -221,9 +273,11 @@ class _CaneyFormState extends State<CaneyForm>
       oldWidget.model.removeListener(_changed);
       widget.model.addListener(_changed);
       _queueLook();
-      _saving = false;
+      // Nothing of the other draft is carried over. A save that runs goes on.
       _problems = const {};
       _noPath.clear();
+      _offered = const {};
+      _toType = const {};
       _worded = false;
       _queueWords();
     }
@@ -234,6 +288,7 @@ class _CaneyFormState extends State<CaneyForm>
     }
     if ((oldWidget.proposePath == null) != (widget.proposePath == null) ||
         oldWidget.localPathPickers != widget.localPathPickers ||
+        !mapEquals(oldWidget.unavailable, widget.unavailable) ||
         !listEquals(oldWidget.folders, widget.folders)) {
       _queueLook();
     }
@@ -249,7 +304,9 @@ class _CaneyFormState extends State<CaneyForm>
     FocusManager.instance.removeListener(_stateChanged);
     _built.remove(this);
     _route?.unregisterPopEntry(this);
+    if (_dialog?.shown.form == this) _dialog!.shown.form = null;
     _canPop.dispose();
+    _fields.dispose();
     super.dispose();
   }
 
@@ -329,12 +386,15 @@ class _CaneyFormState extends State<CaneyForm>
       _saving ? null : widget.proposePath,
       drawn,
       choosing: widget.choicesFor != null,
+      unavailable: widget.unavailable.keys,
     );
     final offered = _saving ? _offered : found ?? const <String, String>{};
     final pickers = _pickers(model);
     final toType = {
       for (final PathField(:slot) in _pathFields.map((field) => field.widget))
-        if (!pickers.offers(slot.widget, offered[slot.path])) slot.path,
+        if (!pickers.offers(slot.widget, offered[slot.path]) &&
+            !widget.unavailable.keys.any((at) => isUnder(slot.path, at)))
+          slot.path,
     };
     if (mapEquals(offered, _offered) && setEquals(toType, _toType)) return;
     setState(() {
@@ -386,7 +446,7 @@ class _CaneyFormState extends State<CaneyForm>
     if (_asking || route == null || !route.isCurrent) return;
     final model = widget.model;
     final navigator = Navigator.of(context);
-    final dialog = _title != null;
+    final dialog = _dialog != null;
     final forms = dialog
         ? [this]
         : [
@@ -411,8 +471,17 @@ class _CaneyFormState extends State<CaneyForm>
   }
 
   Future<void> _save() async {
-    if (_saving || _asking) return;
+    if (_saving || _asking || _starting || widget.onSave == null) return;
     final model = widget.model;
+    // What the app does as the focus leaves a field of its drawing is done
+    // before the draft is read.
+    if (widget.fieldBuilder != null && _fields.hasFocus) {
+      _starting = true;
+      FocusManager.instance.primaryFocus?.unfocus();
+      await null;
+      _starting = false;
+      if (!mounted || !identical(model, widget.model)) return;
+    }
     final pending = model.commitPendingEntries();
     // What follows is brought up to date, drawn or not, before it is read.
     _look(atSave: true);
@@ -438,9 +507,10 @@ class _CaneyFormState extends State<CaneyForm>
     final notices = ShellNotices.maybeOf(context);
     final words = formWords(context);
     final route = ModalRoute.of(context);
-    Map<String, String> problems;
+    Map<String, String>? answer;
     try {
-      problems = Map.of(await widget.onSave!(model));
+      final said = await widget.onSave!(model);
+      answer = said == null ? null : Map.of(said);
     } catch (error, stack) {
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -450,32 +520,46 @@ class _CaneyFormState extends State<CaneyForm>
           context: ErrorDescription('while saving a form'),
         ),
       );
-      problems = {'': words('form.saveRefused')};
+      answer = {'': words('form.saveRefused')};
     }
     if (_question case final question? when question.isActive) {
       question.navigator?.removeRoute(question, false);
     }
+    final refused = answer?.isNotEmpty ?? false;
     // The app may have disposed the draft of a form that is gone. One on its
     // way out shows a refusal to nobody.
-    if (!mounted ||
-        !identical(model, widget.model) ||
-        problems.isNotEmpty && route?.isActive == false) {
-      if (problems.isNotEmpty) {
-        _refusedUnseen(notices, problems[''] ?? words('form.saveRefused'));
+    if (!mounted || refused && route?.isActive == false) {
+      if (refused) {
+        _refusedUnseen(notices, answer![''] ?? words('form.saveRefused'));
       }
       return;
     }
-    if (problems.isEmpty) {
+    // Nothing saved and nothing refused: the form is free again, as it was.
+    if (answer == null) {
+      setState(() => _saving = false);
+      return _changed();
+    }
+    // Another draft may be drawn by now: what was answered is about the one
+    // saved, and is neither settled nor put at its fields.
+    final exchanged = !identical(model, widget.model);
+    final problems = exchanged && refused
+        ? {'': answer.values.join('\n')}
+        : answer;
+    if (!refused && !exchanged) {
       Proposals.maybe(model)?.saved();
       model.settle();
     }
     setState(() {
       _saving = false;
-      _problems = problems;
+      _done = !refused && _dialog != null;
     });
+    // What waited for the save is written before the refusals are given: a
+    // write after them would take away what they are about.
+    if (refused) _look();
+    setState(() => _problems = problems);
     _changed();
-    if (problems.isNotEmpty) return _show(problems.keys);
-    if (_title == null) return _saySaved();
+    if (refused) return _show(problems.keys);
+    if (_dialog == null) return _saySaved();
     // The app may have put a page over the dialog while saving.
     if (route!.isCurrent) {
       Navigator.of(context).pop(true);
@@ -613,82 +697,104 @@ class _CaneyFormState extends State<CaneyForm>
     final words = formWords(context);
     final model = widget.model;
     final pickers = _pickers(model);
-    final view = Material(
-      key: _top,
-      type: MaterialType.transparency,
-      child: IntakeFormView(
-        key: ObjectKey(model),
-        model: model,
-        enabled: !_saving,
-        choicesFor: widget.choicesFor,
-        copySecret: _copySecret,
-        problems: _problems,
-        notes: {
-          for (final path in _toType) path: words('form.typePath'),
-          for (final MapEntry(:key, :value) in _noPath.entries)
-            if (model.text(key) == value) key: words('form.pickRefused'),
-        },
-        focusController: _focus,
-        // Not from a group's own dialog, which would stay over what is saved.
-        onSubmitted: _title == null
-            ? null
-            : (_) {
-                if (ModalRoute.of(context)?.isCurrent ?? false) {
-                  unawaited(_save());
-                }
-              },
-        onPickPath: pickers.system
-            ? (path, field, kind) async {
-                final chosen = await _chosen(
-                  path,
-                  () => pickers.pick(
-                    context,
+    final notes = Map.of(widget.notes);
+    void note(String path, String said) =>
+        notes.update(path, (theirs) => '$theirs\n$said', ifAbsent: () => said);
+    for (final path in _toType) {
+      note(path, words('form.typePath'));
+    }
+    for (final MapEntry(:key, :value) in _noPath.entries) {
+      if (model.text(key) == value) note(key, words('form.pickRefused'));
+    }
+    final view = Focus(
+      focusNode: _fields,
+      includeSemantics: false,
+      // Not seen until the model has the person's words, a frame after it.
+      child: Visibility(
+        visible: _worded,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        maintainFocusability: true,
+        child: IntakeFormView(
+          key: ObjectKey(model),
+          model: model,
+          enabled: !_saving,
+          choicesFor: widget.choicesFor,
+          copySecret: _copySecret,
+          problems: _problems,
+          notes: notes,
+          unavailable: widget.unavailable,
+          unsetChoice: widget.unsetChoice,
+          focusController: _focus,
+          // Not from a group's own dialog, which would stay over what is saved.
+          onSubmitted: _dialog == null
+              ? null
+              : (_) {
+                  if (ModalRoute.of(context)?.isCurrent ?? false) {
+                    unawaited(_save());
+                  }
+                },
+          onPickPath: pickers.system
+              ? (path, field, kind) async {
+                  final chosen = await _chosen(
                     path,
-                    kind,
-                    name:
-                        fileName(_offered[path]) ?? fileName(model.text(path)),
-                  ),
-                );
-                if (chosen != null) Proposals.maybe(model)?.chosen(path);
-                return chosen;
-              }
-            : null,
-        fieldBuilder: (context, slot, standard) {
-          if (slot.sensitive) return _SecretRoom(child: standard);
-          if (!isPathField(slot, widget.choicesFor)) {
-            if (takesPath(slot.widget, slot.schema)) {
-              Proposals.maybe(model)?.offersChoices(slot.path);
-            }
-            return standard;
-          }
-          return PathField(
-            slot: slot,
-            shown: _pathFields,
-            look: _queueLook,
-            button: pickers.system ? null : _button(slot, pickers),
-            child: standard,
-          );
-        },
+                    () => pickers.pick(
+                      context,
+                      path,
+                      kind,
+                      name:
+                          fileName(_offered[path]) ??
+                          fileName(model.text(path)),
+                    ),
+                  );
+                  if (chosen != null) Proposals.maybe(model)?.chosen(path);
+                  return chosen;
+                }
+              : null,
+          fieldBuilder: (context, slot, standard) =>
+              _field(context, slot, standard, pickers),
+        ),
       ),
     );
     // While a save runs nothing of the form takes a press or a key, so
     // nothing is written that the save did not read.
     final body = ExcludeFocus(
       excluding: _saving,
-      child: AbsorbPointer(absorbing: _saving, child: view),
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.above case final above?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: above,
+                ),
+              KeyedSubtree(key: _top, child: view),
+            ],
+          ),
+        ),
+      ),
     );
     final save = FilledButton(
       onPressed: _saving ? null : _save,
-      child: Text(words(_saving ? 'form.saving' : 'form.save')),
+      child: Text(
+        widget.saveLabel ?? words(_saving ? 'form.saving' : 'form.save'),
+      ),
     );
     Widget content;
-    if (_title case final title?) {
+    if (_dialog case final dialog?) {
       content = ShellDialog(
-        title: title,
+        title: dialog.title,
+        leading: dialog.leading,
         body: body,
         actions: [
           TextButton(onPressed: _leave, child: Text(words('form.close'))),
-          save,
+          if (widget.onSave != null) save,
         ],
       );
     } else {
@@ -713,16 +819,40 @@ class _CaneyFormState extends State<CaneyForm>
     return CloseGuard(
       holds: () => _asksForWindow,
       ask: _mayClose,
-      // Not seen until the model has the person's words, a frame after the first.
-      child: Visibility(
-        visible: _worded,
-        maintainState: true,
-        maintainAnimation: true,
-        maintainSize: true,
-        maintainFocusability: true,
-        child: content,
-      ),
+      child: content,
     );
+  }
+
+  /// A field as drawn: the app's way, given the form's own with its button.
+  Widget _field(
+    BuildContext context,
+    FormFieldSlot slot,
+    Widget standard,
+    PathPickers pickers,
+  ) {
+    var own = standard;
+    final path = isPathField(slot, widget.choicesFor);
+    if (slot.sensitive) {
+      own = _SecretRoom(child: standard);
+    } else if (path) {
+      own = Row(
+        children: [
+          Expanded(child: standard),
+          if (!pickers.system) ?_button(slot, pickers),
+        ],
+      );
+    } else if (takesPath(slot.widget, slot.schema)) {
+      Proposals.maybe(widget.model)?.offersChoices(slot.path);
+    }
+    final drawn = widget.fieldBuilder?.call(context, slot, own) ?? own;
+    return path
+        ? PathField(
+            slot: slot,
+            shown: _pathFields,
+            look: _queueLook,
+            child: drawn,
+          )
+        : drawn;
   }
 }
 

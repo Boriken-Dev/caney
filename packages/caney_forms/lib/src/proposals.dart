@@ -95,10 +95,12 @@ class Proposals {
   /// not, and returns the proposals for those in [drawn], by path. With no
   /// [propose] it only takes note of what is there. With [choosing], where the
   /// app gives choices, a field never drawn is not known to take a path.
+  /// Nothing is written at or under a path of [unavailable].
   Map<String, String> look(
     ProposePath? propose,
     Map<String, DrawnPath> drawn, {
     bool choosing = false,
+    Iterable<String> unavailable = const [],
   }) {
     final walked = _walk();
     final fields = {for (final field in walked.paths) field.path: field};
@@ -157,6 +159,7 @@ class Proposals {
       // Never under the person's hands.
       if (follow == null || proposal == now || here?.focused == true) continue;
       if (here == null && !writable && !model.holds(path)) continue;
+      if (unavailable.any((at) => isUnder(path, at))) continue;
       _follows[name] = (value: proposal, own: follow.own);
       model.setValue(path, proposal);
       // The app's writing, unless the person wrote there before.
