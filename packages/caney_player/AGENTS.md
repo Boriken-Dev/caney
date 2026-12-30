@@ -185,6 +185,9 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
     after that. `file` does not wait.
   - `hls`: a list that names one piece when first read is begun once a later one is in the element, opened paused too; one that names more, or a
     way with `liveEdge.behind`, at once.
+  - `dash`: a live manifest that has less than its delay to show when it opens, as of a channel just tuned, is begun once that delay is in hand
+    (`liveEdge.behind`, else what the manifest asks), 5 s after its picture at the latest; the patience counts anew after that. The manifest is
+    read again twice a second meanwhile. See "A server that answers at the first fragment".
   - A `pause` in the wait ends it, where there is a picture: the way is there, paused, and `play` begins at once. A `seek` does not end it.
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
   close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished media pieces from hls.js and
@@ -194,6 +197,13 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   `LinkMeasure`'s bound of 20 ms. Each piece is recorded under the origin it really came from (after any redirect): where a list or
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
   came from it too.
+- **A server that answers at the first fragment** of a channel just tuned, for this player to show it still, writes its DASH manifest so:
+  `availabilityStartTime` the wall clock at which the media's time 0 was filmed, neither earlier nor less the delay; `Period@start` `PT0S`;
+  `presentationTimeOffset` where the media's own times do not begin at 0; `timeShiftBufferDepth` no less than the delay; a `UTCTiming`, as a
+  `Date` header has whole seconds only; and `SegmentTemplate@duration`, by which the player knows of each piece without reading the manifest
+  again. With a `SegmentTimeline` dash.js reads it once a second at most, and half-second fragments then want a delay of 2 s not to stand now
+  and then. It answers once the first fragment of the picture and of the sound is made. A player without this stands at once on such a
+  manifest: how the two are told apart is the app's and its server's to agree, as by a word in the address, which the manifest is read again with.
 - **A DASH init segment** is asked for once for each period and representation, and kept while the way is open, at most 50 of
   them. A server whose representation comes to have another one gives it in a period with a new `id`, as DASH has it.
 - **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.

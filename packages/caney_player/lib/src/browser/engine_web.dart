@@ -220,6 +220,9 @@ final class BrowserSession {
     _keepsBack = keepsBack;
   }
 
+  /// Whether a way still waits to begin.
+  bool get waits => _enough != null;
+
   /// Looks whether the wait is over: called when something it goes by may have changed.
   void check() {
     final enough = _enough;

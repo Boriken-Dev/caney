@@ -1399,6 +1399,20 @@ void main() {
         : read.end(read.length - 1) - video().currentTime;
   }
 
+  /// The seconds in hand as the element first plays; asked for before it does.
+  List<double> heldAtStart() {
+    final held = <double>[];
+    final listener = ((web.Event _) {
+      if (held.isEmpty) held.add(inHand());
+    }).toJS;
+    // Ahead of the player's own: its `open` completes between one listener and the next.
+    video().addEventListener('playing', listener, true.toJS);
+    addTearDown(
+      () => video().removeEventListener('playing', listener, true.toJS),
+    );
+    return held;
+  }
+
   test('a live list of one piece shows it, and begins with a second', () async {
     final (opening,) = await onePiece();
     expect(video().paused, isTrue);
@@ -1461,6 +1475,120 @@ void main() {
     skip: skip,
   );
 
+  /// A manifest of a channel tuned now: pieces of 2 s, and a delay of 4 s asked for.
+  Future<PlayerWay> tuned(String name, {Duration? patience}) async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    return way('/tuned/$name', packaging: Packaging.dash, patience: patience);
+  }
+
+  /// How often the element ran out from now on.
+  int Function() ranOut() {
+    var times = 0;
+    final listener = ((web.Event _) => times++).toJS;
+    video().addEventListener('waiting', listener);
+    addTearDown(() => video().removeEventListener('waiting', listener));
+    return () => times;
+  }
+
+  for (final (name, what) in const [
+    ('manifest.mpd', 'by the clock'),
+    ('timeline.mpd', 'that names its pieces'),
+    ('later.mpd', 'whose period begins later than 0'),
+  ]) {
+    test(
+      'a channel just tuned, $what, shows its picture and begins with its delay',
+      () async {
+        final opening = opens(await tuned(name));
+        await until(() => video().readyState >= 2, what: 'a picture');
+        final held = heldAtStart();
+        expect(video().paused, isTrue);
+        expect(player.state.value.phase, PlayerPhase.opening);
+        expect(player.stoodStill.value, Duration.zero);
+        final from = video().currentTime;
+        await opening;
+        final waits = ranOut();
+        expect(held.single, greaterThan(1.9));
+        expect(
+          player.seekable.value!.to.inMilliseconds / 1000 - from,
+          greaterThan(3.5),
+        );
+        await until(() => video().currentTime > from + 4);
+        expect(waits(), 0);
+        expect(player.state.value.failures, isEmpty);
+      },
+      skip: skip,
+    );
+  }
+
+  test(
+    'a channel just tuned reads its manifest again while it waits',
+    () async {
+      // A delay that one piece does not fill, in a manifest that names no piece still to be made.
+      final opening = opens(await tuned('timeline.mpd?delay=6'));
+      await until(() => video().readyState >= 2, what: 'a picture');
+      final held = heldAtStart();
+      await opening;
+      expect(held.single, greaterThan(3.9));
+    },
+    skip: skip,
+  );
+
+  test(
+    'a channel just tuned that asks for a long delay begins 5 s on',
+    () async {
+      // A patience shorter than the wait: it counts anew once the picture is there.
+      final opening = opens(
+        await tuned(
+          'manifest.mpd?delay=30',
+          patience: const Duration(seconds: 2),
+        ),
+      );
+      await until(() => video().readyState >= 2, what: 'a picture');
+      final waited = Stopwatch()..start();
+      await opening;
+      expect(waited.elapsed, greaterThan(const Duration(seconds: 4)));
+      expect(waited.elapsed, lessThan(const Duration(seconds: 7)));
+      expect(player.state.value.phase, PlayerPhase.playing);
+      expect(player.state.value.failures, isEmpty);
+    },
+    skip: skip,
+  );
+
+  test('a channel just tuned opened paused is there with its delay', () async {
+    var there = false;
+    final opening = opens(
+      await tuned('timeline.mpd'),
+      paused: true,
+    ).then((_) => there = true);
+    await until(() => video().readyState >= 2, what: 'a picture');
+    expect(there, isFalse);
+    await opening;
+    expect(player.state.value.phase, PlayerPhase.paused);
+    expect(player.seekable.value!.to, greaterThan(const Duration(seconds: 3)));
+    await player.play();
+    await until(() => video().currentTime > 4);
+  }, skip: skip);
+
+  test('a pause while a channel just tuned waits is taken at once', () async {
+    final opening = opens(await tuned('timeline.mpd'));
+    await until(() => video().readyState >= 2, what: 'a picture');
+    await player.pause();
+    await opening;
+    expect(player.state.value.phase, PlayerPhase.paused);
+    await player.play();
+    await until(() => video().currentTime > 4);
+  }, skip: skip);
+
+  test('a channel not just tuned begins with its picture', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final waited = Stopwatch();
+    final listener = ((web.Event _) => waited.start()).toJS;
+    video().addEventListener('loadeddata', listener);
+    addTearDown(() => video().removeEventListener('loadeddata', listener));
+    await opens(way('/dlive/live.mpd', packaging: Packaging.dash));
+    expect(waited.elapsed, lessThan(const Duration(seconds: 1)));
+  }, skip: skip);
+
   /// A stream that sends its first [lead] seconds and no more until [goOn].
   PlayerWay heldStream(double lead, {Duration? patience}) => way(
     '/stream/live?held&lead=$lead',
@@ -1476,20 +1604,6 @@ void main() {
     final opening = opens(heldStream(lead, patience: patience));
     await until(() => video().readyState >= 2, what: 'a picture');
     return (opening,);
-  }
-
-  /// The seconds in hand as the element first plays; asked for before it does.
-  List<double> heldAtStart() {
-    final held = <double>[];
-    final listener = ((web.Event _) {
-      if (held.isEmpty) held.add(inHand());
-    }).toJS;
-    // Ahead of the player's own: its `open` completes between one listener and the next.
-    video().addEventListener('playing', listener, true.toJS);
-    addTearDown(
-      () => video().removeEventListener('playing', listener, true.toJS),
-    );
-    return held;
   }
 
   test(

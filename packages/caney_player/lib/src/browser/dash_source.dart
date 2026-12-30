@@ -26,6 +26,8 @@ extension type _Player._(JSObject _) implements JSObject {
   external void on(String event, JSFunction heard);
   external bool isDynamic();
   external void seekToOriginalLive();
+  external double getTargetLiveDelay();
+  external void refreshManifest();
   external void seek(double time);
   external double duration();
   external _Window getDvrWindow();
@@ -82,6 +84,15 @@ final class DashSource extends Source {
   /// take up the whole patience.
   bool _brief = false;
   String? _version;
+
+  /// The length of the last piece that came, in seconds.
+  double? _piece;
+
+  /// The ticks a channel just tuned has been held.
+  int _ticksHeld = 0;
+
+  /// The longest its picture stands while it is held: a manifest may ask for a delay of many seconds.
+  static const _longest = Duration(seconds: 5);
 
   /// What dash.js adds to this computer's clock to have the server's, on which a manifest's times are.
   int _serverAheadMs = 0;
@@ -176,6 +187,9 @@ final class DashSource extends Source {
       }
       _applySound();
       if (session.heldSize case final size?) hold(size);
+      if (_justTuned(player)) {
+        session.waitFor(_mayBegin, atMost: _longest, keepsBack: true);
+      }
       unawaited(session.begin());
       session.report();
     });
@@ -189,6 +203,7 @@ final class DashSource extends Source {
         final request = data['request'] as JSObject?;
         if ((request?['type'] as JSString?)?.toDart == 'MediaSegment') {
           _missed.remove((request?['mediaType'] as JSString?)?.toDart);
+          _piece = _doubleOf(request?['duration']) ?? _piece;
           _reportPiece(data, responseUrls);
         }
         _measured = true;
@@ -216,6 +231,35 @@ final class DashSource extends Source {
     );
     // Without a place to draw them it keeps no TTML cue at all. This one is in no page.
     player.attachTTMLRenderingDiv(web.document.createElement('div'));
+  }
+
+  /// Whether a live manifest has less than its delay to show, as of a channel just tuned. Begun there it stands at once.
+  bool _justTuned(_Player player) {
+    if (!player.isDynamic()) return false;
+    final window = player.getDvrWindow();
+    final from = window.start, to = window.end;
+    return from != null &&
+        to != null &&
+        to - from < player.getTargetLiveDelay() - 0.05;
+  }
+
+  /// Whether the delay of a held channel is in hand: the manifest has gone that far on, and the pieces up to there are in
+  /// the element but for one, as dash.js reads no further while paused.
+  bool _mayBegin() {
+    final player = _player;
+    if (player == null) return false;
+    if (!player.isDynamic()) return true;
+    // Chromium shows nothing of a start other than 0 that was set before the data came, until it is moved there again.
+    if (video.readyState == 1 && !video.seeking && session.ahead > 0) {
+      video.currentTime = video.currentTime;
+    }
+    final piece = _piece;
+    final end = player.getDvrWindow().end;
+    if (piece == null || end == null) return false;
+    final delay = player.getTargetLiveDelay();
+    return end - video.currentTime >= delay - 0.05 &&
+        session.ahead > 0 &&
+        session.ahead >= delay - piece - 0.1;
   }
 
   /// Reports a finished media segment from `FRAGMENT_LOADING_COMPLETED` to the player's link measure.
@@ -697,6 +741,8 @@ final class DashSource extends Source {
   /// No larger size until there is enough in hand.
   @override
   void tick() {
+    // dash.js reads a manifest again only once the element has played: a timeline would name nothing further.
+    if (session.waits && (++_ticksHeld).isEven) _started?.refreshManifest();
     if (_brief && session.shown) {
       _brief = false;
       _retry(_retries);
