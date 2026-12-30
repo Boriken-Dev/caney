@@ -7,8 +7,10 @@ import 'kept_alive.dart';
 import 'menu_back.dart';
 
 /// Where the app's own Back goes from here: the system's Back, a remote's, Escape where it stands for Back, an
-/// `AppBar`'s button and `popRoute` call [onBack]. A browser's Back goes where its history says. What asks before it is
-/// left is a [PopScope], and has its say first.
+/// `AppBar`'s button and `popRoute` call [onBack]. A browser's Back goes where its history says.
+///
+/// What asks before it is left is a [PopScope]. What is nearer to the content goes first: one inside this handler, or
+/// beside it, before it; one around it once [onBack] is null.
 class BackHandler extends StatelessWidget {
   const BackHandler({super.key, required this.onBack, required this.child});
 
@@ -69,6 +71,10 @@ T readHeld<T>(T Function() read) => _asked(_Asking.held, read);
 /// Whether [route] refuses a pop for more than going a step back.
 bool holdsBack(Route<Object?> route) =>
     readHeld(() => route.popDisposition == RoutePopDisposition.doNotPop);
+
+/// Whether a step back takes on [route]: what is around it there leaves it the Back.
+bool stepTakesBack(Route<Object?> route) =>
+    _takers.any((each) => each.route == route);
 
 Route<Object?>? topRoute(NavigatorState? navigator) {
   Route<Object?>? top;
@@ -158,19 +164,12 @@ class _BackTakerState extends State<BackTaker> implements BackStep {
   void _popped() {
     final here = route;
     if (here == null || menuTakesBack(context)) return;
-    if (!_holds &&
-        _asked(
-          _Asking.guards,
-          () => here.popDisposition == RoutePopDisposition.doNotPop,
-        )) {
-      return;
-    }
     final first = _takers.where((each) => each.route == here).reduce((a, b) {
       final (over, under) = (b._holds, a._holds);
       if (over != under) return over ? b : a;
       return b.depth >= a.depth ? b : a;
     });
-    if (first != this) return;
+    if (first != this || !_holds && _waits(here)) return;
     // A drawer or a sheet of the route's own lies over the step, and closes first.
     final over = !_holds && here.willHandlePopInternally;
     scheduleMicrotask(() {
@@ -181,6 +180,39 @@ class _BackTakerState extends State<BackTaker> implements BackStep {
         widget.onBack();
       }
     });
+  }
+
+  // Whether what holds [here] has its say before this one: a `PopScope` inside it or beside it, as nearer to the
+  // content. One around it has its say once this one takes no more.
+  bool _waits(ModalRoute<Object?> here) {
+    if (_asked(_Asking.guards, () => here.popDisposition) !=
+        RoutePopDisposition.doNotPop) {
+      return false;
+    }
+    final around = <Element>{};
+    context.visitAncestorElements((each) {
+      around.add(each);
+      return true;
+    });
+    // Whether a `PopScope` holds at all, and whether one does that is nearer.
+    var found = false, nearer = false;
+    void visit(Element element, bool front) {
+      final widget = element.widget;
+      // The routes of a navigator within have their own.
+      if (nearer || widget is Navigator) return;
+      if (widget is PopScope && !widget.canPop) {
+        found = true;
+        nearer = front && !around.contains(element);
+      }
+      final shown = front && (widget is! InFront || widget.shown);
+      element.visitChildren((child) => visit(child, shown));
+    }
+
+    (here.subtreeContext as Element?)?.visitChildren(
+      (child) => visit(child, true),
+    );
+    // With none, what holds is a pop entry of another kind, of which no place is known.
+    return nearer || !found;
   }
 
   @override

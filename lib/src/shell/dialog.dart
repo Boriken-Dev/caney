@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'arrow_keys.dart';
+import 'back_handler.dart';
 import 'edges.dart';
 import 'first_focus.dart';
 import 'held_keys.dart';
@@ -216,8 +217,11 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
         // Held only where it asks: a plain one is popped as any dialog is.
         canPop: dismissible == null,
         onPopInvokedWithResult: (popped, _) {
-          // Told of a refusal that is another's, a plain one stays.
-          if (!popped && dismissible != null && !menuTakesBack(context)) {
+          // Told of a refusal that is another's, a plain one stays; a step back in it goes first.
+          if (!popped &&
+              dismissible != null &&
+              !menuTakesBack(context) &&
+              !stepTakesBack(this)) {
             dismiss(ShellDismissal.back);
           }
         },

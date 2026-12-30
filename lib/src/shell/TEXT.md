@@ -43,7 +43,9 @@ The part costs what Flutter's own `SelectionArea` costs, for each text on the sc
 
 ## The keys
 
-- A part is no stop for Tab or the arrows and never takes the focus as something opens: a form's first field keeps it, and `FocusScope.nextFocus` goes to a field.
+- A part is no stop for Tab or the arrows and never takes the focus as something opens: a form's first field keeps it, and `FocusScope.nextFocus` goes to a field. A `SelectableText` or a `SelectionArea` of the app's own does
+  take it, so above a form (a page or a dialog) `FocusScope.of(context).nextFocus()` gives the keyboard to that text and what is typed goes nowhere: leave them out of a form, or give the first field a `FocusNode`
+  and ask it for the focus.
 - A mouse's press or drag on words, and a held finger's selection, move the keyboard into the part, from a field elsewhere too, as in a browser. A press on nothing, a button or a row does with the
   focus what it does without all this. A table's and a
   tree's keys are theirs after a drag over their words. The app's shortcuts, the frame's and `PanelFocus` work as before.

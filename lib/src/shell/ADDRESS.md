@@ -81,8 +81,9 @@ class BackHandler extends StatelessWidget {
 
 - For "Back in the app goes there". Android's Back, a remote's, a browser's Back keys, Escape where it stands for Back (`EscapeLeaves`), an `AppBar`'s button and `popRoute` call `onBack`. The browser's Back goes where
   its history says, past it. It needs no `ScreenAddress`: any route will do.
-- **A `PopScope` is for what must not be left** (unsaved changes): the browser's Back is taken back there and the `PopScope` asked. On one route it has its say first, and `onBack` is not called while it holds. A `PopScope`
-  is told of every refused pop of its route, one a `BackHandler` refused too: look at your own condition there, not at `didPop` alone.
+- **A `PopScope` is for what must not be left** (unsaved changes), and **what is nearer to the content goes first.** One inside the handler, or beside it, has its say before it, and `onBack` is not called while it holds.
+  One around it (the route's own, one around a `ShellFrame` or a `ListDetail`, a `ShellDialog`'s `dismissible`) has its say once `onBack` is null. A `PopScope` is told of every refused pop of its route, one a
+  `BackHandler` takes too: look at your own condition there, not at `didPop` alone. A pop entry of your own kind, registered on the route, goes before the handler.
 - Of several on one route the innermost goes, one a press. `Navigator.pop()` leaves all the same. One put away by `KeptAlive` takes nothing. While it takes, iOS's swipe from the edge is off, as with a `PopScope`.
 
 ### Rules

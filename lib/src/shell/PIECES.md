@@ -147,7 +147,8 @@ class ShellDialog extends StatelessWidget {
 - In the middle of the window; a sheet along the bottom of one narrower than `sheetBelow`. It changes between the two with the window, and its content keeps its `State`. It keeps clear of the screen's edges, and its content finds none in its `MediaQuery`. The keyboard
   of a phone pushes it up. Close it with `Navigator.of(context).pop(answer)` from inside, which `dismissible` is not asked about.
 - `dismissible` is asked with what caused the dismissal: a press on the ground, Escape (only when nothing in the dialog took it), back, or the sheet pulled down (its handle pressed too). False
-  leaves it open: to ask "Discard?" first, show another dialog from there, answer false, and pop this one when the answer comes.
+  leaves it open: to ask "Discard?" first, show another dialog from there, answer false, and pop this one when the answer comes. With none, Escape and a press on the ground close the dialog whatever a `PopScope` in it says:
+  a form with something to lose gives `dismissible`.
 - It opens in the window of `context`: a panel out in a window has a `Navigator` of its own there, so `showDialog` and menus open there too.
 - `ShellDialog` has its title in `titleMedium` for a pointer and `titleLarge` for a finger, keeps it and its actions in view and scrolls the body, with a line at the edge where the body goes on; `scrolls: false` for a body that scrolls itself. The main action is the last of `actions`; where they do not fit beside
   each other they are on lines of their own, the main one first. In a very low window the title and the actions scroll each in its own part, so nothing overflows.
@@ -155,7 +156,7 @@ class ShellDialog extends StatelessWidget {
 - It keeps the focus: what takes it on a page below (a late `autofocus`, a `requestFocus`) gives it back, and has it once the dialog closes. A field of the dialog hears a loss and a gain then. Not under a menu over it.
 - With a remote a control in it has the focus as it opens, a field with no keyboard, its `autofocus` too: it has a `FirstFocus` of its own ([ARROWS.md](ARROWS.md), "The first focus"). Give the button that keeps what is there `autofocus`.
 - A screen reader hears it as a dialog named by its title (`label` for content of the app's own); in a browser the title is an `<h2>` in it as well; the ground and the handle are `ShellWords.closeDialog`.
-- **A form with text to select above it** (a page or a dialog) needs nothing: caney's parts are no stop for the focus ([TEXT.md](TEXT.md)). A `SelectableText` or a `SelectionArea` of the app's own does take it, so `FocusScope.of(context).nextFocus()` gives the keyboard to that text and what is typed goes nowhere: leave them out of a form, or give the first field a `FocusNode` and ask it for the focus.
+- **A form with text to select above it** needs nothing; a `SelectableText` or a `SelectionArea` of the app's own takes the focus from it ([TEXT.md](TEXT.md), "The keys").
 
 ### A page that Escape leaves
 
