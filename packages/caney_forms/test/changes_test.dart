@@ -67,10 +67,7 @@ void main() {
     expect(asking, isFalse);
   });
 
-  // Skipped: guatiao's add box takes its entry as the question takes the focus.
-  testWidgets('asking leaves a half typed entry in its box', skip: true, (
-    tester,
-  ) async {
+  testWidgets('asking leaves a half typed entry in its box', (tester) async {
     final model = draftOf(_tags);
     await openDialog(tester, model, onSave: (_) => const {});
     final box = find.byKey(const Key('form-add-tags'));

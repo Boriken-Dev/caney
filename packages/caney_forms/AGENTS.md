@@ -81,10 +81,10 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   person who leaves during a save hands it back to the caller. A refusal that
   comes after the form has gone is a notice of the `ShellNotices` that was in
   scope, else a report to `FlutterError.reportError` without its words.
-- The form goes to the first field it can show, in the map's order. A message
-  about the whole form, or one for a path with no control (on the nearest
-  field above it, else at the top), is said by guatiao's view; where no field
-  takes the focus, the form scrolls to its top. A message goes once the person
+- After a refusal the form goes to where it is shown, by guatiao's
+  `focusProblem`: the message about the whole form where there is one, else
+  the first in the map's order. A message for a path with no control is said on
+  the nearest field above it, else at the top. A message goes once the person
   changes what it was about, so the whole form's goes at any change.
 - Whatever `onSave` throws, an `Error` too, ends the saving, shows
   `form.saveRefused` and goes to `FlutterError.reportError` as thrown: keep
@@ -95,10 +95,10 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   that would be added, asks before it is left, by caney's `confirmRemoval`: on
   Back and Escape, and on closing its window
   (`CloseGuard`, in any window). A dialog also asks on Close, outside press
-  and sheet dismissal. The question takes the focus, and guatiao's add box adds
-  its entry as the focus leaves it, so Keep editing shows the entry added.
-  The app owns any navigation that replaces the editor without asking its
-  route to pop.
+  and sheet dismissal. An add box left for that question keeps its text and
+  adds nothing; one left for anything else in the form adds it, and Save takes
+  what is typed before it reads the draft. The app owns any navigation that
+  replaces the editor without asking its route to pop.
 - While a save is not answered, the same ways out ask whether to leave all the
   same (`form.stillSavingTitle`). The question goes once the save answers.
 - One question serves every form of a page, and of a window that closes: about

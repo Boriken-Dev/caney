@@ -167,7 +167,6 @@ class _CaneyFormState extends State<CaneyForm>
   static final _built = <_CaneyFormState>{};
 
   final _focus = FormFocusController();
-  final _top = GlobalKey();
   // Around the fields, to know whether the focus is in one.
   final _fields = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _pathFields = <PathFieldState>{};
@@ -392,7 +391,7 @@ class _CaneyFormState extends State<CaneyForm>
     final pickers = _pickers(model);
     final toType = {
       for (final PathField(:slot) in _pathFields.map((field) => field.widget))
-        if (!pickers.offers(slot.widget, offered[slot.path]) &&
+        if (!pickers.offers(slot.pathKind, offered[slot.path]) &&
             !widget.unavailable.keys.any((at) => isUnder(slot.path, at)))
           slot.path,
     };
@@ -493,7 +492,7 @@ class _CaneyFormState extends State<CaneyForm>
       };
       final paths = [...shown.keys, ...pending.keys];
       setState(() => _problems = shown);
-      await _show(paths);
+      await _show(paths, boxes: pending.keys);
       return;
     }
 
@@ -583,19 +582,20 @@ class _CaneyFormState extends State<CaneyForm>
     );
   }
 
-  /// Goes to a refusal: the first field there is, else the top of the form,
-  /// where the view says what has no field, the whole form's first.
-  Future<void> _show(Iterable<String> paths) async {
+  /// Goes to where a refusal is shown: the whole form's where there is one,
+  /// else the first. An add box says those of [boxes] itself.
+  Future<void> _show(
+    Iterable<String> paths, {
+    Iterable<String> boxes = const [],
+  }) async {
     final shown = _problems;
-    if (!paths.contains('')) {
-      for (final path in paths) {
-        if (await _focus.focusField(path)) return;
-        if (!mounted || !identical(_problems, shown)) return;
-      }
+    for (final path in [if (paths.contains('')) '', ...paths]) {
+      final there = boxes.contains(path)
+          ? _focus.focusField(path)
+          : _focus.focusProblem(path);
+      if (await there) return;
+      if (!mounted || !identical(_problems, shown)) return;
     }
-    await WidgetsBinding.instance.endOfFrame;
-    final top = _top.currentContext;
-    if (top != null && top.mounted) await Scrollable.ensureVisible(top);
   }
 
   void _saySaved() {
@@ -620,7 +620,8 @@ class _CaneyFormState extends State<CaneyForm>
   Widget? _button(FormFieldSlot slot, PathPickers pickers) {
     final path = slot.path;
     final proposal = _offered[path];
-    final folders = slot.widget == 'folder' && widget.folders.isNotEmpty;
+    final kind = slot.pathKind;
+    final folders = kind == PathKind.folder && widget.folders.isNotEmpty;
     if (!folders && proposal == null) return null;
     final words = formWords(context);
     return IconButton(
@@ -628,7 +629,7 @@ class _CaneyFormState extends State<CaneyForm>
       tooltip: words(
         folders
             ? 'form.chooseFolder'
-            : slot.widget == 'new_file' && widget.folders.isNotEmpty
+            : kind == PathKind.newFile && widget.folders.isNotEmpty
             ? 'form.chooseNewFile'
             : 'form.useProposed',
       ),
@@ -665,10 +666,10 @@ class _CaneyFormState extends State<CaneyForm>
   ) async {
     final model = widget.model;
     final path = slot.path;
-    final asks = pickers.asks(slot.widget, proposal);
+    final asks = pickers.asks(slot.pathKind, proposal);
     final chosen = await _chosen(
       path,
-      () => pickers.offered(context, slot.widget, proposal),
+      () => pickers.offered(context, slot.pathKind, proposal),
     );
     if (chosen == null) return;
     final proposals = Proposals.maybe(model);
@@ -774,7 +775,7 @@ class _CaneyFormState extends State<CaneyForm>
                   padding: const EdgeInsets.only(bottom: 12),
                   child: above,
                 ),
-              KeyedSubtree(key: _top, child: view),
+              view,
             ],
           ),
         ),

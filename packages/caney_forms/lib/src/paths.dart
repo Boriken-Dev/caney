@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 import 'words.dart';
 
-/// Whether a field drawn as [widget] with [schema] is a one-line path.
+/// Whether a path of [schema] is typed on one line, with nothing to pick from.
+bool _oneLine(FieldSchema schema) =>
+    schema.isText && schema.choices == null && schema.suggestions == null;
+
+/// Whether a field drawn as [widget] with [schema] is a one-line path: for
+/// what has no [FormFieldSlot] to ask.
 bool takesPath(String? widget, FieldSchema schema) =>
-    const {'file', 'new_file', 'folder'}.contains(widget) &&
-    schema.isText &&
-    schema.choices == null &&
-    schema.suggestions == null;
+    const {'file', 'new_file', 'folder'}.contains(widget) && _oneLine(schema);
 
 /// Whether [path] is [owner] or lies in it.
 bool isUnder(String path, String owner) =>
@@ -21,8 +23,8 @@ bool isUnder(String path, String owner) =>
 
 /// A one-line path field, which the form may add to.
 bool isPathField(FormFieldSlot slot, ChoicesFor? choicesFor) =>
-    takesPath(slot.widget, slot.schema) &&
-    !slot.sensitive &&
+    slot.pathKind != null &&
+    _oneLine(slot.schema) &&
     choicesFor?.call(slot) == null;
 
 /// The name a save dialog can suggest for [path], or null.
@@ -53,10 +55,12 @@ class PathPickers {
   /// The system's choosers name a path the app may keep.
   bool get system => local && pickersGivePaths;
 
-  /// Whether there is any way but typing to fill a [widget] field, with
+  /// Whether there is any way but typing to fill a field of [kind], with
   /// [proposal] the path the app proposes for it.
-  bool offers(String? widget, String? proposal) =>
-      system || proposal != null || (widget == 'folder' && folders.isNotEmpty);
+  bool offers(PathKind? kind, String? proposal) =>
+      system ||
+      proposal != null ||
+      (kind == PathKind.folder && folders.isNotEmpty);
 
   /// The system's chooser for a field, or the app's [folders] for a folder.
   Future<String?> pick(
@@ -109,23 +113,23 @@ class PathPickers {
     return null;
   }
 
-  /// Whether the form's own button for a [widget] field has the person choose
+  /// Whether the form's own button for a field of [kind] has the person choose
   /// one of [folders], rather than putting [proposal] there.
-  bool asks(String? widget, String? proposal) =>
+  bool asks(PathKind? kind, String? proposal) =>
       folders.isNotEmpty &&
-      (widget == 'folder' ||
-          widget == 'new_file' && fileName(proposal) != null);
+      (kind == PathKind.folder ||
+          kind == PathKind.newFile && fileName(proposal) != null);
 
   /// What the form's own button does where no system chooser gives a path: a
   /// folder of the app's [folders], for a new file with [proposal]'s name in
   /// it, else the proposal itself.
   Future<String?> offered(
     BuildContext context,
-    String? widget,
+    PathKind? kind,
     String? proposal,
   ) async {
-    if (!asks(widget, proposal)) return proposal;
-    if (widget == 'folder') {
+    if (!asks(kind, proposal)) return proposal;
+    if (kind == PathKind.folder) {
       return _listed(context, {?proposal, ...folders}.toList());
     }
     final folder = folders.length == 1

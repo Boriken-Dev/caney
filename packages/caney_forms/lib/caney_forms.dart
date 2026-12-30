@@ -17,6 +17,7 @@ export 'package:guatiao_flutter/guatiao_flutter.dart'
         FormRefusal,
         FormWords,
         PartFor,
+        PathKind,
         SectionText;
 
 export 'src/form.dart'
