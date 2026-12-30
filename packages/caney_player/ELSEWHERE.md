@@ -122,11 +122,11 @@ and later states are ignored.
 ```dart
 final class PlayMove<T> {                        // T: the app's own id of an item
   PlayMove({required MoveEndpoint<T> here, required MoveEndpoint<T> there,
-      Duration patience = const Duration(seconds: 10)});       // for a load and a going on; a stop has 2 s
+      Duration patience = const Duration(seconds: 30)});       // for each load and each going on; a stop has 2 s
   Future<MoveResult> there(T item, {required bool feedsBoth});
   Future<MoveResult> back(T item, {required bool feedsBoth});
   ValueListenable<MoveStage?> get stage;         // loading, stopping, starting, restoring; null: nothing under way
-  bool cancel();                                 // false once the destination may be heard
+  bool cancel();                                 // false once it is too late: see "The order"
   void dispose();                                // as you dispose the player here
 }
 
@@ -151,40 +151,52 @@ enum MoveReason { anotherItem, refused, noAnswer, error, stillThere, silenced, a
 enum MoveStage { loading, stopping, starting, restoring }
 ```
 
-**The order.** The destination loads the item, standing paused. Then the source stops. Then the destination goes on. With `feedsBoth`
-the source plays while the destination loads; without it, for a host that cannot send to both, the source stops first. A move is
-`moved` once the destination plays, or says it is filling its buffer to.
+**The order.** The destination loads the item, standing paused. What follows depends on what there is to go back to.
 
-**Never both, where the destination can wait.** A destination that answers `MoveLoad.paused` is not heard before the source has stopped.
-One that can only play at once answers `MoveLoad.playing`: the source is stopped as it says so, and both are heard for the time that
-takes. A device's own mute is never used: people in the room would see it, and a lost unmute would leave it silent.
+- **`there` with `feedsBoth`**: the player here goes on while the device loads and is told to play, and stops only once the device says it
+  plays. Filling its buffer is not playing yet, and may take many seconds. Both may be heard for as long as that word takes to arrive,
+  well under a second or so. A device that does not play within `patience`, refuses or takes another item is stopped, and the player here
+  never was. `stage`: `loading`, `starting`, `stopping`.
+- **`there` without `feedsBoth`**, for a host that cannot send to both: the source stops first, then the device loads and goes on.
+- **`back`**: the device stops, then here goes on. With `feedsBoth` here loads while the device still plays.
+
+In the last two nothing is left to go back to without a gap, so a move is `moved` once the destination plays or says it is filling its
+buffer to. A destination that can only play at once answers `MoveLoad.playing` and goes the same way. A device's own mute is never used:
+people in the room would see it, and a lost unmute would leave it silent.
+
+**`cancel()`** works until the destination plays; where the source stops first, until the destination is told to go on.
 
 **Play here comes first.** `back` waits 2 s for the device to stop. Then it plays here all the same, and says `stillThere`.
 
-**The place** is where the source was at the press: a film starts there, and what played here while the device loaded plays again. A live
-item goes as far behind its newest as it was. Where only the time of day is known (`shownAt`), `MoveEndpoint.player` goes that long ago,
-if the range here reaches so far; else it plays at the newest and says `atNewest`. What was paused arrives paused.
+**The place** is where the source was at the press: a film starts there, and what is played here while the device gets going is seen
+again there. A live item goes as far behind its newest as it was. Where only the time of day is known (`shownAt`), `MoveEndpoint.player`
+goes that long ago, if the range here reaches so far; else it plays at the newest and says `atNewest`. What was paused arrives paused;
+`there` with `feedsBoth` also passes on a pause or a play pressed here meanwhile.
 
 **Another item.** `has` false for the source means someone else's item is there. At the press the move fails with `anotherItem` and
-nothing is touched. Found later, the source is not stopped. A device that takes another item as it is told to go on fails the move too.
+nothing is touched. Found later, the source is not stopped. A device that takes another item as it is told to go on fails the move too,
+and the source goes on.
 
 **When a step fails or the person cancels,** the destination is stopped and a source that had been stopped is loaded again where it was.
 `sourceGoesOn` is true where the source was never stopped or goes again. It is false where it may be stopped: a `stop` that did not
-answer, a load that failed, or a destination that was told to go on and did not confirm it stopped. Say so then, and let the person
-choose. `reasons` holds all there is to say: `noAnswer` and `stillThere` may both be so. With `feedsBoth`, a cancel while the
-destination only loads does not wait for its stop; without it, the stop is waited for, so that the host has let go.
+answer, a load that failed, or a destination, told to go on with the source stopped for it, that did not confirm it stopped. Say so
+then, and let the person choose. `reasons` holds all there is to say: `noAnswer` and `stillThere` may both be so. With `feedsBoth`, a
+cancel while the destination only loads does not wait for its stop; any other waits for it, so that the host has let go.
 
 **`silenced`** means playing without sound: a browser gives sound to a press, and this one was long ago. Offer `AppPlayer.hear`.
 
 **`MoveEndpoint.player`** closes the player to stop it and opens with your `open`. The sound and subtitles the person had as it was
 stopped are chosen again for the same item. An `open` that waits for something first (an address, say) opens nothing once the move was
-cancelled. **`MoveEndpoint.elsewhere`** reads how the device stands from states made after your
-`load` was asked for that name the item. Where `load` answers `from`, only those with that `order` or a higher one.
+cancelled.
+
+**`MoveEndpoint.elsewhere`** reads how the device stands from states made after your `load` was asked for that name the item. Where
+`load` answers `from`, only those with that `order` or a higher one.
 
 **The callbacks of your own endpoint** promise what the rest rests on:
 
 - `load` answers `paused` only once it stands, and nothing but `goOn` may then make it heard, however late it comes.
-- `goOn` answers once it is so, and does it to no other item.
+- `goOn` answers once it is so, playing and not only filling its buffer, and does it to no other item. (`MoveEndpoint.elsewhere`
+  takes filling for playing where the source is already stopped.)
 - `stop` answering null means that item is stopped for good: nothing asked before starts it afterwards. It stops no other. A device
   that is gone has nothing to stop.
 

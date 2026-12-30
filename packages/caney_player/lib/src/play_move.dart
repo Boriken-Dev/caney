@@ -54,6 +54,17 @@ final class MoveEndpoint<T> {
     this.has,
     this.paused,
     this.silenced,
+  }) : _goOnAlone = null;
+
+  const MoveEndpoint._({
+    required this.place,
+    required this.load,
+    required this.goOn,
+    required this._goOnAlone,
+    required this.stop,
+    this.has,
+    this.paused,
+    this.silenced,
   });
 
   /// The player here. It is closed to stop it, and [open] opens an item on it again, with the `start` and `paused`
@@ -108,7 +119,49 @@ final class MoveEndpoint<T> {
           : null;
     }
 
-    return MoveEndpoint(
+    Future<String?> going(
+      T item, {
+      required bool paused,
+      required bool alone,
+    }) async {
+      if (paused) {
+        await player.pause();
+        return failure();
+      }
+      // A browser says later that it plays, or plays only without its sound.
+      final answer = Completer<String?>();
+      void say(String? refusal) {
+        if (!answer.isCompleted) answer.complete(refusal);
+      }
+
+      void look() {
+        final state = player.state.value;
+        if (state.silenced ||
+            state.phase == PlayerPhase.playing ||
+            (alone && state.phase == PlayerPhase.waiting) ||
+            state.phase == PlayerPhase.ended ||
+            state.phase == PlayerPhase.failed) {
+          say(failure());
+        }
+      }
+
+      void end() {
+        player.state.removeListener(look);
+        say(null);
+      }
+
+      over = end;
+      player.state.addListener(look);
+      try {
+        await player.play();
+        look();
+        return await answer.future;
+      } finally {
+        player.state.removeListener(look);
+      }
+    }
+
+    return MoveEndpoint._(
       place: () {
         final state = player.state.value;
         if (state.phase == PlayerPhase.idle ||
@@ -162,43 +215,10 @@ final class MoveEndpoint<T> {
           loading = false;
         }
       },
-      goOn: (item, {required paused}) async {
-        if (paused) {
-          await player.pause();
-          return failure();
-        }
-        // A browser says later that it plays, or plays only without its sound.
-        final answer = Completer<String?>();
-        void say(String? refusal) {
-          if (!answer.isCompleted) answer.complete(refusal);
-        }
-
-        void look() {
-          final state = player.state.value;
-          if (state.silenced ||
-              state.phase == PlayerPhase.playing ||
-              state.phase == PlayerPhase.waiting ||
-              state.phase == PlayerPhase.ended ||
-              state.phase == PlayerPhase.failed) {
-            say(failure());
-          }
-        }
-
-        void end() {
-          player.state.removeListener(look);
-          say(null);
-        }
-
-        over = end;
-        player.state.addListener(look);
-        try {
-          await player.play();
-          look();
-          return await answer.future;
-        } finally {
-          player.state.removeListener(look);
-        }
-      },
+      goOn: (item, {required paused}) =>
+          going(item, paused: paused, alone: false),
+      goOnAlone: (item, {required paused}) =>
+          going(item, paused: paused, alone: true),
       stop: (item) async {
         over?.call();
         // One stopped as it loads shows the item's own choices, not the person's.
@@ -227,7 +247,71 @@ final class MoveEndpoint<T> {
   }) {
     // Ends a wait that the stop after it overtook.
     void Function()? over;
-    return MoveEndpoint(
+
+    Future<String?> going(
+      T item, {
+      required bool paused,
+      required bool alone,
+    }) async {
+      if (!device.has(item)) return _another;
+      final want = paused ? PlayerPhase.paused : PlayerPhase.playing;
+      final now = device.reported.value;
+      if (now.presence == ElsewherePresence.present && now.phase == want) {
+        return null;
+      }
+      final action = paused ? PlayerAction.pause : PlayerAction.play;
+      final since = clock.stopwatch()..start();
+      final answer = Completer<String?>();
+      void say([String? refusal]) {
+        if (!answer.isCompleted) answer.complete(refusal);
+      }
+
+      void look() {
+        final report = device.reported.value;
+        if (!device.has(item)) {
+          say(_another);
+        } else if (report.presence == ElsewherePresence.gone) {
+          say(report.reason ?? '');
+        } else if (report.presence == ElsewherePresence.present &&
+            report.age <= since.elapsed) {
+          // With nothing left playing elsewhere, one that fills its buffer to play has moved.
+          if (report.phase == want ||
+              (alone && !paused && report.phase == PlayerPhase.waiting)) {
+            say();
+          } else if (report.phase == PlayerPhase.failed) {
+            say(report.reason ?? '');
+          }
+        }
+      }
+
+      final results = device.commandResults.listen((result) {
+        if (result.command.action != action) return;
+        switch (result.outcome) {
+          case ElsewhereCommandOutcome.refused:
+          case ElsewhereCommandOutcome.unavailable:
+            say('the device did not ${action.name}');
+          // The person pressed the other of the two meanwhile: it is as they say.
+          case ElsewhereCommandOutcome.superseded
+              when device.state.value.phase != want:
+            say();
+          default:
+        }
+      });
+      over = () {
+        device.reported.removeListener(look);
+        say();
+      };
+      device.reported.addListener(look);
+      try {
+        unawaited(paused ? device.pause() : device.play());
+        return await answer.future;
+      } finally {
+        device.reported.removeListener(look);
+        unawaited(results.cancel());
+      }
+    }
+
+    return MoveEndpoint._(
       place: () => device.playhead,
       has: device.has,
       load: (item, place) async {
@@ -285,64 +369,10 @@ final class MoveEndpoint<T> {
           device.reported.removeListener(look);
         }
       },
-      goOn: (item, {required paused}) async {
-        if (!device.has(item)) return _another;
-        final want = paused ? PlayerPhase.paused : PlayerPhase.playing;
-        final now = device.reported.value;
-        if (now.presence == ElsewherePresence.present && now.phase == want) {
-          return null;
-        }
-        final action = paused ? PlayerAction.pause : PlayerAction.play;
-        final since = clock.stopwatch()..start();
-        final answer = Completer<String?>();
-        void say([String? refusal]) {
-          if (!answer.isCompleted) answer.complete(refusal);
-        }
-
-        // A device that fills its buffer before it plays has moved.
-        void look() {
-          final report = device.reported.value;
-          if (!device.has(item)) {
-            say(_another);
-          } else if (report.presence == ElsewherePresence.gone) {
-            say(report.reason ?? '');
-          } else if (report.presence == ElsewherePresence.present &&
-              report.age <= since.elapsed) {
-            if (report.phase == want ||
-                (!paused && report.phase == PlayerPhase.waiting)) {
-              say();
-            } else if (report.phase == PlayerPhase.failed) {
-              say(report.reason ?? '');
-            }
-          }
-        }
-
-        final results = device.commandResults.listen((result) {
-          if (result.command.action != action) return;
-          switch (result.outcome) {
-            case ElsewhereCommandOutcome.refused:
-            case ElsewhereCommandOutcome.unavailable:
-              say('the device did not ${action.name}');
-            // The person pressed the other of the two meanwhile: it is as they say.
-            case ElsewhereCommandOutcome.superseded
-                when device.state.value.phase != want:
-              say();
-            default:
-          }
-        });
-        over = () {
-          device.reported.removeListener(look);
-          say();
-        };
-        device.reported.addListener(look);
-        try {
-          unawaited(paused ? device.pause() : device.play());
-          return await answer.future;
-        } finally {
-          device.reported.removeListener(look);
-          unawaited(results.cancel());
-        }
-      },
+      goOn: (item, {required paused}) =>
+          going(item, paused: paused, alone: false),
+      goOnAlone: (item, {required paused}) =>
+          going(item, paused: paused, alone: true),
       stop: (item) {
         over?.call();
         return stop(item);
@@ -359,8 +389,12 @@ final class MoveEndpoint<T> {
   final FutureOr<MoveLoad> Function(T item, PlaybackPlace? place) load;
 
   /// Has what [load] got going play and be heard, at the volume and mute the person had; [paused]: has it stand
-  /// paused, as the person left it. It answers once that is so, and for no other item than [item].
+  /// paused, as the person left it. It answers once that is so, and for no other item than [item]. One still filling
+  /// its buffer does not play yet.
   final FutureOr<String?> Function(T item, {required bool paused}) goOn;
+
+  /// [goOn] where the other side is already stopped, so that one filling its buffer to play will do. Null: [goOn].
+  final FutureOr<String?> Function(T item, {required bool paused})? _goOnAlone;
 
   /// Stops [item], and nothing else. Null means stopped for good: nothing asked before starts it afterwards. A
   /// device that is gone has nothing to stop, so this answers null.
@@ -446,14 +480,14 @@ final class _Stopped implements Exception {
   final String? detail;
 }
 
-/// Moves one item between the player here and a player elsewhere: the destination loads it standing paused, the
-/// source stops, the destination goes on. Where a destination can only play at once, the source stops as it says
-/// so. [T] is the app's own id of an item, compared by `==`.
+/// Moves one item between the player here and a player elsewhere. The destination loads it standing paused. Going
+/// [there] with both fed, it then goes on and the source stops once it plays; else the source stops first. [T] is the
+/// app's own id of an item, compared by `==`.
 final class PlayMove<T> {
   PlayMove({
     required this._here,
     required this._there,
-    this.patience = const Duration(seconds: 10),
+    this.patience = const Duration(seconds: 30),
   }) {
     if (patience <= Duration.zero) {
       throw ArgumentError.value(patience, 'patience', 'must be above zero');
@@ -462,7 +496,7 @@ final class PlayMove<T> {
 
   final MoveEndpoint<T> _here, _there;
 
-  /// How long a load and a going on have to answer. A stop has 2 s.
+  /// How long each load and each going on has to answer, filling a buffer included. A stop has 2 s.
   final Duration patience;
 
   final _stage = ValueNotifier<MoveStage?>(null);
@@ -474,8 +508,8 @@ final class PlayMove<T> {
   /// Null while nothing is under way.
   ValueListenable<MoveStage?> get stage => _stage;
 
-  /// From here to elsewhere. With [feedsBoth] the player here goes on while the device loads; without, for a host
-  /// that cannot send to both, it stops first and takes up again if the device fails.
+  /// From here to elsewhere. With [feedsBoth] the player here plays until the device says it plays; without, for a
+  /// host that cannot send to both, it stops first and takes up again if the device fails.
   Future<MoveResult> there(T item, {required bool feedsBoth}) =>
       _run(item, _here, _there, feedsBoth);
 
@@ -484,7 +518,8 @@ final class PlayMove<T> {
   Future<MoveResult> back(T item, {required bool feedsBoth}) =>
       _run(item, _there, _here, feedsBoth);
 
-  /// The person thought better of it. False where nothing is under way, or the destination may already be heard.
+  /// The person thought better of it. False where nothing is under way, or it is too late: the destination plays,
+  /// or the source is stopped and the destination was told to go on.
   bool cancel() {
     final cancel = _cancel;
     if (cancel == null || _committed || cancel.isCompleted) return false;
@@ -562,6 +597,31 @@ final class PlayMove<T> {
     var heard = false;
     var atNewest = false;
     _Stopped? failure;
+    // The source is heard until the destination plays: from here only, where the host feeds both.
+    final overlap = feedsBoth && !_toHere;
+
+    Future<bool> pausedNow() =>
+        _call(() => source.paused?.call() ?? false, patience);
+
+    // [alone]: the other side is stopped.
+    Future<void> goOn(
+      MoveEndpoint<T> side, {
+      required bool paused,
+      required bool alone,
+    }) => _done(
+      () =>
+          ((alone ? side._goOnAlone : null) ?? side.goOn)(item, paused: paused),
+      patience,
+    );
+
+    Future<void> start({required bool paused}) async {
+      try {
+        await goOn(destination, paused: paused, alone: !overlap);
+      } on _Stopped {
+        if (destination.has?.call(item) ?? true) rethrow;
+        throw const _Stopped(MoveReason.anotherItem);
+      }
+    }
 
     Future<void> stopSource() async {
       if (_gone(source)) return;
@@ -589,7 +649,7 @@ final class PlayMove<T> {
           reasons: {MoveReason.anotherItem},
         );
       }
-      paused = await _call(() => source.paused?.call() ?? false, patience);
+      paused = await pausedNow();
       saved = await _call(source.place, patience);
       if (!feedsBoth && !cancel.isCompleted) await stopSource();
       if (!cancel.isCompleted && !_gone(destination)) {
@@ -606,43 +666,46 @@ final class PlayMove<T> {
         if (load != null && !cancel.isCompleted) {
           if (load.plays) heard = _committed = true;
           if (feedsBoth) {
-            // The source went on meanwhile: this is the place to come back to.
+            // The source went on meanwhile: how it is now, and the place a failure puts back.
             if (!_gone(source) && has()) {
-              saved = await _call(source.place, patience);
-              paused = await _call(
-                () => source.paused?.call() ?? false,
-                patience,
-              );
+              if (!overlap) saved = await _call(source.place, patience);
+              paused = await pausedNow();
             }
-            if (!cancel.isCompleted) await stopSource();
+            if (!overlap && !cancel.isCompleted) await stopSource();
           }
           if (!cancel.isCompleted && !_gone(destination)) {
-            _committed = true;
-            if (!load.plays || paused) {
-              _set(MoveStage.starting);
-              heard = true;
-              try {
-                await _done(
-                  () => destination.goOn(item, paused: paused),
-                  patience,
-                );
-              } on _Stopped {
-                if (destination.has?.call(item) ?? true) rethrow;
-                throw const _Stopped(MoveReason.anotherItem);
-              }
+            // With the source still heard, the destination can be given up until it plays.
+            if (!overlap) _committed = true;
+            _set(MoveStage.starting);
+            heard = true;
+            while (true) {
+              final told = start(paused: paused);
+              await (overlap ? Future.any([told, cancel.future]) : told);
+              if (!overlap || cancel.isCompleted) break;
+              // It plays: too late to think better of it.
+              if (!paused) _committed = true;
+              if (_gone(source) || !has()) break;
+              // A pause or a play pressed here meanwhile: it is told that too.
+              final now = await pausedNow();
+              if (now == paused) break;
+              paused = now;
             }
-            final silenced =
-                !paused &&
-                !_gone(destination) &&
-                (destination.silenced?.call() ?? false);
-            return MoveResult(
-              MoveOutcome.moved,
-              reasons: {
-                if (stillThere) MoveReason.stillThere,
-                if (silenced) MoveReason.silenced,
-                if (load.atNewest) MoveReason.atNewest,
-              },
-            );
+            if (!overlap || !cancel.isCompleted) {
+              _committed = true;
+              if (overlap) await stopSource();
+              final silenced =
+                  !paused &&
+                  !_gone(destination) &&
+                  (destination.silenced?.call() ?? false);
+              return MoveResult(
+                MoveOutcome.moved,
+                reasons: {
+                  if (stillThere) MoveReason.stillThere,
+                  if (silenced) MoveReason.silenced,
+                  if (load.atNewest) MoveReason.atNewest,
+                },
+              );
+            }
           }
         }
       }
@@ -668,8 +731,11 @@ final class PlayMove<T> {
         try {
           await _done(() => destination.stop(item), _stopWait);
         } on _Stopped {
-          mayBeHeard = heard;
-          stillThere = true;
+          // A device that has another item is not playing this one.
+          if (destination.has?.call(item) ?? true) {
+            mayBeHeard = heard;
+            stillThere = true;
+          }
         }
       }
     }
@@ -679,9 +745,7 @@ final class PlayMove<T> {
       try {
         final load = await _call(() => source.load(item, saved), patience);
         if (load.refusal == null) {
-          if (!load.plays || paused) {
-            await _done(() => source.goOn(item, paused: paused), patience);
-          }
+          await goOn(source, paused: paused, alone: true);
           goesOn = true;
           atNewest = load.atNewest;
         }
