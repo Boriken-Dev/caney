@@ -460,7 +460,8 @@ final class _Walk {
   /// is under what is shown.
   Future<void> _leave() async {
     await _answerAll();
-    final most = app.under + app.dialogs;
+    var most = app.under + app.dialogs;
+    history.takeChanged();
     var presses = 0;
     log.add(
       'leaving: ${app.shown}, under ${app.under}, dialogs ${app.dialogs} '
@@ -469,6 +470,9 @@ final class _Walk {
     while (await app.config.routerDelegate.popRoute()) {
       presses++;
       await _settle();
+      // Under an entry another has changed lies what it now shows, and what
+      // is under that.
+      if (history.takeChanged()) most = presses + app.under + app.dialogs;
       log.add(
         'pressed -> ${app.shown}  '
         '${history.routes.sublist(history.foreign - 1)}',

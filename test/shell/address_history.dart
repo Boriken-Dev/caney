@@ -153,9 +153,18 @@ final class History implements PageAddress {
   /// `location.replace` within the page, or a link to where it is: the entry loses its state.
   void locationReplace(String route) {
     entries[at] = (route, null);
+    _changed.add(_all[at]);
     _tell();
   }
 
   /// Another script replaces the entry's state, which the app is not told of.
-  void clearState() => entries[at] = (route, null);
+  void clearState() {
+    entries[at] = (route, null);
+    _changed.add(_all[at]);
+  }
+
+  final _changed = <String>{};
+
+  /// Whether the entry shown was changed by another than the app, said once.
+  bool takeChanged() => _changed.remove(_all[at]);
 }
