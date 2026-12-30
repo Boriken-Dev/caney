@@ -152,6 +152,28 @@ void main() {
     expect(history.routes, ['/', '/list?sort=age', '>/list/2']);
   });
 
+  // Else its Back adds the list over the screen it left, and the browser's goes to that screen again, for ever.
+  testWidgets(
+    'a path above goes back to it, or takes the entry where it is not '
+    'under',
+    (tester) async {
+      await start(tester, route: '/films/7/cast');
+      await go(tester, '/films/7');
+      expect(history.routes, ['>/films/7']);
+      await go(tester, '/');
+      expect(history.routes, ['>/']);
+      await go(tester, '/films');
+      await go(tester, '/films/7');
+      expect(history.routes, ['/', '/films', '>/films/7']);
+      await go(tester, '/');
+      expect(history.routes, ['>/', '/films', '/films/7']);
+      // Beside it, however alike, is no way back.
+      await go(tester, '/film');
+      await go(tester, '/fil');
+      expect(history.routes, ['/', '/film', '>/fil']);
+    },
+  );
+
   testWidgets('several changes in one turn are written once, and none that '
       'leaves the address as it was', (tester) async {
     await start(tester);
@@ -515,7 +537,7 @@ void main() {
       await tester.pumpAndSettle();
       await go(tester, '/');
       expect(history.asked, 0);
-      expect(history.routes, ['/', '/c', '>/']);
+      expect(history.routes, ['/', '>/']);
     });
 
     testWidgets('one typed while a back is awaited is known to be added', (

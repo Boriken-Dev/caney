@@ -22,7 +22,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     required Listenable changes,          // tells that what is shown may have changed
     required Uri? Function() shown,       // the address of what is shown; null while not known, and nothing is written then
     required void Function(Uri address) show,   // an address opened, typed, or come to by back and forward
-    AddressStep Function(Uri from, Uri to)? step,   // null: another path enters, another query or fragment replaces
+    AddressStep Function(Uri from, Uri to)? step,   // null: another path enters, one above it (`/` of `/films/7`) is `back`, another query or fragment replaces
     Duration passing = const Duration(seconds: 5),
     PlatformRouteInformationProvider? information,  // null: pageRouteInformationProvider()
     bool? follows,                        // whether the address is written; null: in a browser
@@ -81,7 +81,8 @@ final address = ScreenAddress(
 - **What `show` did with an address is written back into its entry**: one written another way, or that names nothing, ends as the app writes it.
 - **Going back in the app goes back in the browser**: a change to the address that an entry under shows goes to the nearest one and adds nothing, so forward still leads on; after a reload too. `replace` goes back
   to the entry directly under alone, `back` however far. An entry `pass` made is not gone back from by the next passed one.
-- **Return `back` for where a screen's own Back goes** (the list): with the default, where no entry under shows the list, as on a screen opened by its address, one is added, and Back goes round the two for ever.
+- **Return `back` for where a screen's own Back goes** (the list), as the default does for a path above the one shown: with `enter`, where no entry under shows the list, as on a screen opened by its address, one is
+  added, and Back goes round the two for ever.
 - **Nothing unknown is stepped over.** Under an entry the app did not write (another version's, a script's), nothing is known. In a browser without the Navigation API, once the history has held 50 entries the
   app goes back to none, and it takes more presses of Back to leave.
 - **Two Backs at once, the browser's and the app's, count as two**, with the Navigation API too: one page above the start, that can leave the app.

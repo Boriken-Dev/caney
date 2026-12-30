@@ -82,7 +82,8 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// is reported to [FlutterError.reportError], and that address names nothing.
   ///
   /// [step] says what a change from one address to another does; without one
-  /// another path enters and another query replaces. [information] is
+  /// another path enters, one above it (`/` or `/films` of `/films/7`) is gone
+  /// back to, and another query replaces. [information] is
   /// `pageRouteInformationProvider()` when null. [follows] is whether the
   /// address is written: null, in a browser.
   ScreenAddress({
@@ -522,7 +523,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   AddressStep _kind(Uri to) =>
       _step?.call(_at, to) ??
-      (_samePath(_at, to) ? AddressStep.replace : AddressStep.enter);
+      (_samePath(_at, to)
+          ? AddressStep.replace
+          : _above(to, _at)
+          ? AddressStep.back
+          : AddressStep.enter);
 
   /// The nearest entry under that shows what [target] is, and the steps to it:
   /// by the page's id, else by the address.
@@ -832,6 +837,17 @@ bool _samePath(Uri a, Uri b) => listEquals(
   [for (final part in a.path.split('/')) _plain(part)],
   [for (final part in b.path.split('/')) _plain(part)],
 );
+
+/// Whether [a]'s path lies above [b]'s: `/` and `/films` do above `/films/7`.
+bool _above(Uri a, Uri b) {
+  List<String> parts(Uri uri) => [
+    for (final part in uri.path.split('/'))
+      if (part.isNotEmpty) _plain(part),
+  ];
+  final above = parts(a), under = parts(b);
+  return above.length < under.length &&
+      listEquals(above, under.sublist(0, above.length));
+}
 
 /// Whether [a] and [b] are one address: a browser escapes some characters that
 /// [Uri] leaves as they are.
