@@ -26,6 +26,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     this.railPadding = const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
     this.rowHeight,
     this.rowGap = 4,
+    this.toolIconSize,
     this.sideTitle,
     this.sideSubtitle,
     this.sideTitleSelected,
@@ -78,6 +79,10 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   /// The room between two rail entries.
   final double rowGap;
 
+  /// The size of the icons in the shell's tools: a `ToolButton`, a `CopyButton`, a `SearchField`. Null: 16 for a
+  /// pointer and 18 for a finger, by [LookTokens.density]. A button too small for it grows.
+  final double? toolIconSize;
+
   /// The text of a `SideRow`, over the theme's `bodyLarge` in [LookTokens.text] for its title and
   /// `bodySmall` in [LookTokens.muted] for its second line: what one gives wins, the rest stays.
   final TextStyle? sideTitle, sideSubtitle;
@@ -100,6 +105,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     EdgeInsetsGeometry? railPadding,
     double? rowHeight,
     double? rowGap,
+    double? toolIconSize,
     TextStyle? sideTitle,
     TextStyle? sideSubtitle,
     TextStyle? sideTitleSelected,
@@ -118,6 +124,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     railPadding: railPadding ?? this.railPadding,
     rowHeight: rowHeight ?? this.rowHeight,
     rowGap: rowGap ?? this.rowGap,
+    toolIconSize: toolIconSize ?? this.toolIconSize,
     sideTitle: sideTitle ?? this.sideTitle,
     sideSubtitle: sideSubtitle ?? this.sideSubtitle,
     sideTitleSelected: sideTitleSelected ?? this.sideTitleSelected,
@@ -154,6 +161,9 @@ final class ShellLook extends ThemeExtension<ShellLook> {
           ? (t < .5 ? rowHeight : other.rowHeight)
           : lerpDouble(rowHeight, other.rowHeight, t),
       rowGap: lerpDouble(rowGap, other.rowGap, t)!,
+      toolIconSize: toolIconSize == null || other.toolIconSize == null
+          ? (t < .5 ? toolIconSize : other.toolIconSize)
+          : lerpDouble(toolIconSize, other.toolIconSize, t),
       sideTitle: TextStyle.lerp(sideTitle, other.sideTitle, t),
       sideSubtitle: TextStyle.lerp(sideSubtitle, other.sideSubtitle, t),
       sideTitleSelected: TextStyle.lerp(
@@ -185,6 +195,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
       other.railPadding == railPadding &&
       other.rowHeight == rowHeight &&
       other.rowGap == rowGap &&
+      other.toolIconSize == toolIconSize &&
       other.sideTitle == sideTitle &&
       other.sideSubtitle == sideSubtitle &&
       other.sideTitleSelected == sideTitleSelected &&
@@ -205,6 +216,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
     railPadding,
     rowHeight,
     rowGap,
+    toolIconSize,
     sideTitle,
     sideSubtitle,
     sideTitleSelected,

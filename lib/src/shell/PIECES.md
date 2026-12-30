@@ -22,6 +22,7 @@ class TabStrip extends StatefulWidget {
 class ToolButton extends StatelessWidget {   // onPressed null: off
   const ToolButton({required IconData icon, required String tooltip, required VoidCallback? onPressed, String? keys, bool? selected, FocusNode? focusNode, bool autofocus = false});
   static double sizeOf(BuildContext context);
+  static double iconSizeOf(BuildContext context);   // ShellLook.toolIconSize
 }
 typedef ShellMenuItems = FutureOr<List<ShellMenuItem>> Function();
 class ToolMenu extends StatelessWidget { const ToolMenu({required IconData icon, required String tooltip, required ShellMenuItems items, String? keys}); }

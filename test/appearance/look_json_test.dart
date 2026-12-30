@@ -209,6 +209,7 @@ void main() {
             'barHeight',
             'rowHeight',
             'rowGap',
+            'toolIconSize',
           ])
             name: value,
         },
@@ -229,11 +230,12 @@ void main() {
         shell.barHeight,
         shell.rowHeight,
         shell.rowGap,
+        shell.toolIconSize,
       ];
     }
 
-    expect(read(-5), [0, 0, 0, 0, 40, 56, 120, 32, 24, 0]);
-    expect(read(1e300), [64, 64, 64, 64, 160, 240, 480, 128, 96, 32]);
+    expect(read(-5), [0, 0, 0, 0, 40, 56, 120, 32, 24, 0, 12]);
+    expect(read(1e300), [64, 64, 64, 64, 160, 240, 480, 128, 96, 32, 32]);
     expect(read(double.infinity), read(1e300));
   });
 
@@ -472,6 +474,7 @@ void main() {
           sideTitleSelected: red,
           sideSubtitleSelected: red,
           rowHeight: 50,
+          toolIconSize: 24,
         ),
       ),
       dark: BasicLooks.neutral.dark,
@@ -497,6 +500,7 @@ void main() {
         reason: '$given',
       );
       expect(shell.rowHeight, 50);
+      expect(shell.toolIconSize, 24);
     }
     // Sizes alone are no colours: the base stays as it is drawn.
     final (sized, _) = _read({

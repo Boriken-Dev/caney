@@ -128,6 +128,7 @@ void main() {
         railPadding: const EdgeInsets.all(16),
         rowHeight: 40,
         rowGap: 0,
+        toolIconSize: 24,
       );
       expect(c, isNot(a));
       expect(c, c.copyWith());
@@ -135,6 +136,8 @@ void main() {
       expect(a.rowHeight, isNull);
       expect(a.lerp(c, .4).rowHeight, isNull);
       expect(c.lerp(c.copyWith(rowHeight: 44), .5).rowHeight, 42);
+      expect(a.lerp(c, .4).toolIconSize, isNull);
+      expect(c.lerp(c.copyWith(toolIconSize: 28), .5).toolIconSize, 26);
       expect(
         a.lerp(c, .5).railPadding,
         const EdgeInsets.fromLTRB(11, 12, 11, 12),

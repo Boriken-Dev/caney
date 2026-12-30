@@ -79,7 +79,7 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
 - **`toJson`**: `{"id", "label", "description"?, "light": side, "dark": side}`, a side `{"colors": {bg, surface, raised,
   border, text, muted, accent, onAccent, success, warning, danger, focus, scrim, onScrim, plate?}, "shell": {rail, bar,
   selected, onSelected, selectedIcon?}, "sizes": {radius, controlRadius, gap, padding, iconRailWidth, namedRailWidth,
-  railWidth, barHeight, rowHeight?, rowGap}, "density": "adaptive" or {"horizontal", "vertical"}, "strict"}`, colours
+  railWidth, barHeight, rowHeight?, rowGap, toolIconSize?}, "density": "adaptive" or {"horizontal", "vertical"}, "strict"}`, colours
   `#RRGGBB` or `#AARRGGBB`.
 - **`fromJson`** reads that, over a `base` look; a server or a document may give it.
   - `json` is an object, decoded or as text. One that is none (other JSON, text that is no JSON, null) is a
@@ -90,7 +90,7 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
     is `base`'s then. A colour is `#RRGGBB` or `#AARRGGBB`, and opaque except `border`, `scrim`, `plate` and `selected`.
   - `label` is its first line, trimmed, of at most 60 characters; `description`, a key of the words, the same of at most 200.
   - A size is a number, held to these: `radius`, `controlRadius`, `gap`, `padding` 0 to 64; `iconRailWidth` 40 to 160;
-    `namedRailWidth` 56 to 240; `railWidth` 120 to 480; `barHeight` 32 to 128; `rowHeight` 24 to 96; `rowGap` 0 to 32.
+    `namedRailWidth` 56 to 240; `railWidth` 120 to 480; `barHeight` 32 to 128; `rowHeight` 24 to 96; `rowGap` 0 to 32; `toolIconSize` 12 to 32.
     A density is held to -4 to 4.
   - A `focus` that is the accent follows the accent. A side of `base` with no `shell` of its own keeps the shell derived
     from the colours read, unless something of a shell is given. Where a colour is given, the `selectedDecoration` and the

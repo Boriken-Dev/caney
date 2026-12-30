@@ -47,6 +47,62 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('its icons are the size the look gives tools, and a button grows '
+      'for one too large for it', (tester) async {
+    final text = TextEditingController(text: 'dome');
+    addTearDown(text.dispose);
+    Future<List<double>> drawn(double? size, VisualDensity density) async {
+      const tokens = LookTokens(
+        bg: Color(0xFFFFFFFF),
+        surface: Color(0xFFFFFFFF),
+        raised: Color(0xFFFFFFFF),
+        border: Color(0xFF808080),
+        text: Color(0xFF000000),
+        muted: Color(0xFF404040),
+        accent: Color(0xFF0000AA),
+        onAccent: Color(0xFFFFFFFF),
+        success: Color(0xFF006600),
+        warning: Color(0xFF885500),
+        danger: Color(0xFFAA0000),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            extensions: [
+              tokens.copyWith(density: density),
+              ShellLook.fromLook(tokens).copyWith(toolIconSize: size),
+            ],
+          ),
+          home: Scaffold(
+            body: Column(
+              children: [
+                SearchField(controller: text),
+                const ToolButton(
+                  icon: Icons.add,
+                  tooltip: 'Add',
+                  onPressed: null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return [
+        // The field gives its own icons boxes of 48: the size is what is drawn.
+        tester.widget<Icon>(find.byIcon(Icons.search)).size!,
+        tester.getSize(find.byIcon(Icons.close)).width,
+        // A button on its own, for its side.
+        tester.getSize(find.widgetWithIcon(IconButton, Icons.add)).width,
+      ];
+    }
+
+    expect(await drawn(null, VisualDensity.compact), [16, 16, 28]);
+    expect(await drawn(null, VisualDensity.standard), [18, 18, 40]);
+    expect(await drawn(24, VisualDensity.compact), [24, 24, 28]);
+    expect(await drawn(32, VisualDensity.compact), [32, 32, 36]);
+  });
+
   testWidgets('it has the app\'s controller, hint and submit', (tester) async {
     final text = TextEditingController(text: 'old');
     addTearDown(text.dispose);

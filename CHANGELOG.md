@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   is as it was, so the app's Back and the browser's lead to the same place. `under` answers only where an entry does not say.
 - `PageStack(footInPlace: true)`: another foot is shown in the same `Page` as the one before, so sections of a shell do not animate and keep
   their State, and Back still finds the page.
+- `ShellLook.toolIconSize`: the size of the icons in the shell's tools (`ToolButton`, `CopyButton`, `SearchField`), and what
+  `ToolButton.iconSizeOf` answers; `toolIconSize` in a look's JSON sizes. A `ToolButton` grows where the icon does not fit.
 - `onNetworkFile` of `MarkdownView` and `SliverMarkdown`: a pressed link to a file of another computer (`\\server\share\...`, `file://server/share/...`)
   is given to the app, which shows it and asks. Without it the address is shown, as before.
 - `opensLinks: false` of `MarkdownView` and `SliverMarkdown`: an address of the text is shown and copied, and never opened, by any press;

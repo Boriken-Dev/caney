@@ -89,7 +89,7 @@ screen of the window here.
 final class ShellLook extends ThemeExtension<ShellLook> {
   const ShellLook({required Color rail, bar, selected, onSelected, double iconRailWidth = 56, namedRailWidth = 88, railWidth = 226, barHeight = 56,
       Decoration? selectedDecoration, Color? selectedIcon, EdgeInsetsGeometry railPadding = symmetric(horizontal: 6, vertical: 8),
-      double? rowHeight, double rowGap = 4, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
+      double? rowHeight, double rowGap = 4, double? toolIconSize, TextStyle? sideTitle, sideSubtitle, sideTitleSelected, sideSubtitleSelected});
   factory ShellLook.fromLook(LookTokens look);   // rail and bar: surface; selected: a wash of the accent over surface; onSelected: text
   static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
 }
@@ -107,6 +107,8 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
   `sideTitleSelected` and `sideSubtitleSelected` say.
 - `rowHeight` is the least height of a rail entry, null: 35 for a pointer and 44 for a finger, by `LookTokens.density`; `rowGap` is the room between two, and `railPadding` is around what scrolls, and its sides around the
   entries at the foot too. A glow is cut at the edge of the scrolling part, so give it `railPadding` as wide as its blur.
+- `toolIconSize` is the size of the icons in the shell's tools (`ToolButton`, `CopyButton`, `SearchField`), and what `ToolButton.iconSizeOf` answers;
+  null: 16 for a pointer and 18 for a finger, by `LookTokens.density`. A button grows where it does not fit with 2 round it (above 24 for a pointer).
 - `ShellWords` is replaced by extending it and overriding what the app words differently, then putting it in a `ShellWordsScope`; widgets read
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
   `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `paletteFirst(shown, count)`, `withKeys(what, keys)`, `dismissNotice`, `noticeKind(kind)`,

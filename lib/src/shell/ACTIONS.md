@@ -156,6 +156,7 @@ SearchField(hint: 'Find a run', onChanged: (text) => setState(() => query = text
 
 - A magnifier, the text and, once there is some, a button that clears it and leaves the keys in the field. `onChanged` is told
   of that too. `hint` (else `ShellWords.search`) is what a screen reader calls it.
+- Its icons are a tool's size: `ShellLook.toolIconSize` ([AGENTS.md](AGENTS.md)), for every tool of the shell at once.
 - **Escape clears first and goes on next**: with text it empties the field, one press once, however long it is held; empty, the
   key is whoever's above, so a dialog closes and a page in an [EscapeLeaves](PIECES.md) is left. The field's own menu has it
   before that, and with a word being composed the first Escape only ends the composing.

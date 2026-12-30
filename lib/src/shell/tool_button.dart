@@ -22,6 +22,8 @@ double compactnessOf(BuildContext context) =>
 
 /// A small button for a bar of tools: an icon with a tooltip, 28 logical pixels a side for a pointer and 40 for
 /// a finger, by [LookTokens.density].
+///
+/// The icon's size is [ShellLook.toolIconSize] where the look says one.
 class ToolButton extends StatelessWidget {
   const ToolButton({
     super.key,
@@ -55,7 +57,7 @@ class ToolButton extends StatelessWidget {
 
   /// The side of one where [context] is.
   static double sizeOf(BuildContext context) =>
-      40 - 12 * compactnessOf(context);
+      math.max(40 - 12 * compactnessOf(context), iconSizeOf(context) + 4);
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +106,7 @@ class ToolButton extends StatelessWidget {
 
   /// The size of the icon in one where [context] is.
   static double iconSizeOf(BuildContext context) =>
+      Theme.of(context).extension<ShellLook>()?.toolIconSize ??
       18 - 2 * compactnessOf(context);
 }
 

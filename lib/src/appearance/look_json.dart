@@ -191,6 +191,7 @@ LookSide _side(_Entries from, LookSide base) {
   final barHeight = size('barHeight', 32, 128);
   final rowHeight = size('rowHeight', 24, 96);
   final rowGap = size('rowGap', 0, 32);
+  final toolIconSize = size('toolIconSize', 12, 32);
   sizes?.tellTheRest();
   final density = from.take('density', _density);
   if (density != null) tokens = withDensity(tokens, density.$1);
@@ -209,6 +210,7 @@ LookSide _side(_Entries from, LookSide base) {
     barHeight,
     rowHeight,
     rowGap,
+    toolIconSize,
   ].any((value) => value != null);
   // What the base draws in colours of its own does not go with others.
   final coloured = [
@@ -231,6 +233,7 @@ LookSide _side(_Entries from, LookSide base) {
       barHeight: barHeight,
       rowHeight: rowHeight,
       rowGap: rowGap,
+      toolIconSize: toolIconSize,
     );
   }
   return base.copyWith(tokens: tokens, shell: ground, strict: strict);
@@ -250,6 +253,7 @@ ShellLook _plain(ShellLook shell) => ShellLook(
   railPadding: shell.railPadding,
   rowHeight: shell.rowHeight,
   rowGap: shell.rowGap,
+  toolIconSize: shell.toolIconSize,
 );
 
 /// The entries of one object, taken by name; what is left is what was not known.

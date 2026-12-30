@@ -167,6 +167,7 @@ class AppLook {
         railPadding: sizes.railPadding,
         rowHeight: sizes.rowHeight,
         rowGap: sizes.rowGap,
+        toolIconSize: sizes.toolIconSize,
       );
     }
     return LookSide(
@@ -351,6 +352,7 @@ Map<String, Object?> _sideJson(LookSide side) {
       'barHeight': shell.barHeight,
       'rowHeight': ?shell.rowHeight,
       'rowGap': shell.rowGap,
+      'toolIconSize': ?shell.toolIconSize,
     },
     'density': switch (ownDensity(tokens)) {
       null => 'adaptive',
