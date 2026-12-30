@@ -198,12 +198,17 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   manifest on one server leads to pieces on another, `linkTo` answers for the pieces' origin and not for the list's own unless pieces
   came from it too.
 - **A server that answers at the first fragment** of a channel just tuned, for this player to show it still, writes its DASH manifest so:
-  `availabilityStartTime` the wall clock at which the media's time 0 was filmed, neither earlier nor less the delay; `Period@start` `PT0S`;
-  `presentationTimeOffset` where the media's own times do not begin at 0; `timeShiftBufferDepth` no less than the delay; a `UTCTiming`, as a
-  `Date` header has whole seconds only; and `SegmentTemplate@duration`, by which the player knows of each piece without reading the manifest
-  again. With a `SegmentTimeline` dash.js reads it once a second at most, and half-second fragments then want a delay of 2 s not to stand now
-  and then. It answers once the first fragment of the picture and of the sound is made. A player without this stands at once on such a
-  manifest: how the two are told apart is the app's and its server's to agree, as by a word in the address, which the manifest is read again with.
+  `availabilityStartTime` the wall clock at which the media's time 0 was filmed, neither earlier nor less the delay, and the same on every later
+  read (moved later by 1 s or more it stands or jumps back); `Period@start` `PT0S`; `presentationTimeOffset` where the media's own times do not
+  begin at 0; `timeShiftBufferDepth`, where given, no less than the delay; a `UTCTiming`, as a `Date` header has whole seconds only. Segments all
+  of one length from the first can be given by `SegmentTemplate@duration`, by which the player knows of each without reading the manifest again.
+  A first segment shorter than the rest takes a `SegmentTimeline` that lists each, the one being made included where they come in chunks: with
+  dash.js 5.3.0 `@duration` stands then where there are chunks, and `r="-1"` stands after the second segment. With a `SegmentTimeline` dash.js
+  reads the manifest once a second at most, and half-second segments then want a delay of 2 s not to stand now and then. Without
+  `availabilityTimeOffset` a segment is asked for only once it is whole, so the picture waits for the first. It answers once the first fragment
+  of the picture and of the sound is made. A player without the hold stands on such a manifest, or with chunks plays it at half speed: how the
+  two are told apart is the app's and its server's to agree, as by a word in the address, which the manifest is read again with (a `Location`
+  or a redirect has to keep it).
 - **A DASH init segment** is asked for once for each period and representation, and kept while the way is open, at most 50 of
   them. A server whose representation comes to have another one gives it in a period with a new `id`, as DASH has it.
 - **The time of a live manifest** is what the manifest names, else the `Date` of the answer it came with, else the computer's own clock.
