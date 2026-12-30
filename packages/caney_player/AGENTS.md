@@ -73,7 +73,7 @@ abstract interface class PlayerControls {
   ValueListenable<List<String>> get subtitles;     // plain text
   Future<void> play();
   Future<void> pause();
-  Future<void> seek(Duration to);                  // held within seekable
+  Future<void> seek(Duration to);                  // held within seekable; see "The place asked for"
   Future<void> toNewest();                         // live, to the end of seekable
   Future<void> setSpeed(double speed);
   Future<void> setVolume(double volume);           // 0 to 1
@@ -191,6 +191,12 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **The place this moment.** `positionNow` is for what an app draws in time with the item, subtitles of its own or the word being said: read it each frame
   (a `Ticker`), nothing tells of it and it costs nothing unread. A browser's element is asked; an engine with no reading of its own, and a device
   elsewhere, count on from the last place with the speed while it plays. While nothing plays, stands or loads again it is `position`, or where a command out sends a device.
+- **The place asked for.** After `seek` or `toNewest`, `position` and `positionNow` are that place (held within `seekable`) at once, so
+  that a second skip starts from it, until the player says its own: one refused or limited shows what it came to. An opening way starts at
+  the last seek it accepted, and so does the one after it.
+- **While a way opens,** `position` is where it was asked to start (zero where nothing was, as for a live item's newest) and
+  `PlayerState.length` is what an earlier way of the same `open` said: a second way takes neither away. Nothing is kept from one `open`
+  to the next.
 - **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
   player changes no way because of it. A picture stands also where its place moves on with nothing to show there, or with the engine seeking unasked

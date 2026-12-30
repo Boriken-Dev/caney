@@ -96,8 +96,16 @@ final class FakeEngine implements PlayerEngine {
   void play() => asked.add('play');
   @override
   void pause() => asked.add('pause');
+
+  /// What an engine does inside `seek`, such as say where it came to.
+  void Function()? whileSeeking;
+
   @override
-  void seek(Duration to) => asked.add('seek ${to.inSeconds}');
+  void seek(Duration to) {
+    asked.add('seek ${to.inSeconds}');
+    whileSeeking?.call();
+  }
+
   @override
   void setSpeed(double speed) => asked.add('speed $speed');
   @override

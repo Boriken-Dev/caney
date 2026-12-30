@@ -31,7 +31,8 @@ abstract interface class PlayerControls {
   Future<void> play();
   Future<void> pause();
 
-  /// Held within [seekable]. An opening way starts at the last seek it accepted.
+  /// Held within [seekable]. [position] is the place asked for at once, until the player says its own: a seek refused or
+  /// limited shows what it came to. An opening way starts at the last seek it accepted.
   Future<void> seek(Duration to);
 
   /// The newest of a live item.

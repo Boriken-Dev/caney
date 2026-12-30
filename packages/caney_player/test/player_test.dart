@@ -560,6 +560,125 @@ void main() {
     });
   });
 
+  group('the place asked for', () {
+    const all = PlayerStretch(Duration.zero, Duration(seconds: 60));
+    Duration s(int value) => Duration(seconds: value);
+
+    test('is the position at once, until the engine says its own', () {
+      run((async) {
+        open(async, [way('a')]);
+        shows(async);
+        report(
+          async,
+          (r) => r
+            ..seekable(all)
+            ..position(s(5)),
+        );
+        final told = <Duration>[];
+        player.position.addListener(() => told.add(player.position.value));
+        player.seek(s(15));
+        expect(player.position.value, s(15));
+        expect(player.positionNow, s(15));
+        // A second skip starts from the place just asked for.
+        player.seek(player.position.value + s(10));
+        expect(engine.asked, ['seek 15', 'seek 25']);
+        player.seek(s(99));
+        expect(player.position.value, s(60), reason: 'held within seekable');
+        // What the engine came to, where it took it otherwise.
+        report(async, (r) => r.position(s(24)));
+        expect(player.position.value, s(24));
+        expect(told, [s(15), s(25), s(60), s(24)]);
+      });
+    });
+
+    test('is not put over what an engine says as it is asked', () {
+      run((async) {
+        open(async, [way('a')]);
+        shows(async);
+        report(async, (r) => r.seekable(all));
+        engine.whileSeeking = () => engine.reports!.position(s(14));
+        player.seek(s(15));
+        expect(player.position.value, s(14));
+      });
+    });
+
+    test('is where an opening way starts, and the one after it', () {
+      run((async) {
+        open(async, [way('a'), way('b')], start: s(3));
+        report(async, (r) => r.seekable(all));
+        player.seek(s(40));
+        expect(player.position.value, s(40));
+        report(async, (r) => r.failed(PlayerProblem.broken));
+        expect(engine.request.start, s(40));
+        expect(player.position.value, s(40));
+      });
+    });
+  });
+
+  group('while a way opens', () {
+    const length = Duration(minutes: 90);
+    const start = Duration(minutes: 12);
+
+    test('the position is the start asked for, from the call on', () {
+      run((async) {
+        open(async, [way('a')], start: start);
+        expect(player.state.value.phase, PlayerPhase.opening);
+        expect(player.position.value, start);
+        expect(player.positionNow, start);
+      });
+    });
+
+    test('a second way of the item keeps the start and the length', () {
+      run((async) {
+        open(async, [way('a'), way('b'), way('c')], start: start);
+        report(async, (r) => r.facts(const EngineFacts(length: length)));
+        report(async, (r) => r.failed(PlayerProblem.broken));
+        expect(engine.opening, 'b');
+        expect(player.position.value, start);
+        expect(player.state.value.length, length);
+        // What the next way says of itself before it knows a length takes nothing away.
+        report(async, (r) => r.facts(const EngineFacts()));
+        expect(player.state.value.length, length);
+        player.setVolume(0.5);
+        expect(player.state.value.length, length);
+      });
+    });
+
+    test('a way that played gives its place and length to the next', () {
+      run((async) {
+        open(async, [way('a'), way('b')]);
+        shows(
+          async,
+          const EngineFacts(phase: StreamPhase.playing, length: length),
+        );
+        report(async, (r) => r.position(start));
+        report(async, (r) => r.failed(PlayerProblem.stalled));
+        expect(player.position.value, start);
+        expect(player.state.value.length, length);
+      });
+    });
+
+    test('nothing of another item or a live one is kept', () {
+      run((async) {
+        open(async, [way('a'), way('b')]);
+        shows(
+          async,
+          const EngineFacts(phase: StreamPhase.playing, length: length),
+        );
+        open(async, [way('c'), way('d')]);
+        expect(player.state.value.length, isNull);
+        expect(player.position.value, Duration.zero);
+        report(async, (r) => r.facts(const EngineFacts(length: length)));
+        report(
+          async,
+          (r) => r.facts(const EngineFacts(isLive: true, length: length)),
+        );
+        report(async, (r) => r.failed(PlayerProblem.broken));
+        expect(player.state.value.length, isNull);
+      });
+    });
+  });
+
   group('a listener that opens or closes', () {
     /// Calls [act] the first time [of] tells what [when] wants.
     void once<T>(

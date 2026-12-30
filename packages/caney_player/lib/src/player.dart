@@ -202,6 +202,12 @@ final class EnginePlayer implements AppPlayer {
   bool _wantPaused = false;
   int? _link;
 
+  /// The item's length, once a way of this `open` has said it: the next shows it as it opens.
+  Duration? _length;
+
+  /// Counts the engine's words on the position, to tell whether it said one as it was asked to seek.
+  int _said = 0;
+
   /// When a list in parts last stood, by the origin of the address the app gave for its way.
   final _stoodAt = <(String, String, int), DateTime>{};
 
@@ -237,7 +243,8 @@ final class EnginePlayer implements AppPlayer {
   }) {
     _checkAlive();
     final opening = ++_opening;
-    _let();
+    _length = null;
+    _let(ways.isEmpty ? Duration.zero : start ?? Duration.zero);
     // A listener told just now may have opened or closed: that call has the player.
     if (opening != _opening) return Future.value();
     final completer = _completer = Completer<PlayerWay?>();
@@ -275,10 +282,11 @@ final class EnginePlayer implements AppPlayer {
     if (completer != null && !completer.isCompleted) completer.complete(way);
   }
 
-  /// Ends what is open and clears its values. Listeners are told last, and may open or close while they are.
-  void _let() {
+  /// Ends what is open and clears its values, the position to [at]. Listeners are told last, and may open or close while
+  /// they are.
+  void _let([Duration at = Duration.zero]) {
     _stop();
-    _position.value = Duration.zero;
+    _position.value = at;
     _clearPicture();
   }
 
@@ -457,6 +465,7 @@ final class EnginePlayer implements AppPlayer {
   PlayerState _stateOf(PlayerWay way, PlayerPhase phase) => PlayerState(
     phase: phase,
     way: way,
+    length: _length,
     speed: _speed,
     volume: _volume,
     muted: _muted,
@@ -522,7 +531,7 @@ final class EnginePlayer implements AppPlayer {
     _closeEngine();
     _watch?.cancel();
     _watch = null;
-    if (!carried) _position.value = Duration.zero;
+    _position.value = start ?? Duration.zero;
     _clearPicture();
     if (opening == _opening) {
       unawaited(_tryFrom(opening, attempt.index + 1, start, carried));
@@ -555,6 +564,7 @@ final class EnginePlayer implements AppPlayer {
   void _publish(_Attempt attempt) {
     if (!attempt.live) return;
     final facts = attempt.known ?? const EngineFacts();
+    _length = facts.isLive ? null : facts.length ?? _length;
     final way = _ways[attempt.index];
     final tracks = _tracks(way, facts);
     _show(
@@ -568,7 +578,7 @@ final class EnginePlayer implements AppPlayer {
                 StreamPhase.ended => PlayerPhase.ended,
               },
         way: way,
-        length: facts.isLive ? null : facts.length,
+        length: attempt.began && facts.length == null ? null : _length,
         isLive: facts.isLive,
         speed: _speed,
         volume: _volume,
@@ -702,6 +712,7 @@ final class EnginePlayer implements AppPlayer {
   }
 
   void _moved(Duration position, bool blank) {
+    _said++;
     _saidAt = clock.now();
     if (position != _position.value) {
       _position.value = position;
@@ -764,7 +775,8 @@ final class EnginePlayer implements AppPlayer {
   Future<void> seek(Duration to) async {
     _checkAlive();
     final range = _seekable.value;
-    if (_attempt == null || range == null) return;
+    final attempt = _attempt;
+    if (attempt == null || range == null) return;
     final held = to < range.from
         ? range.from
         : to > range.to
@@ -772,7 +784,19 @@ final class EnginePlayer implements AppPlayer {
         : to;
     _movedAt = clock.now();
     _stoodStill.value = Duration.zero;
+    if (!attempt.live) return;
+    // A way that has not begun starts where the app last asked, and so does the one after it.
+    if (!attempt.began) {
+      _start = held;
+      _carried = false;
+    }
+    final said = _said;
     engine.seek(held);
+    if (!attempt.live || said != _said) return;
+    // The place asked for, until the engine says its own.
+    _saidAt = clock.now();
+    _position.value = held;
+    if (_file != null) _lines();
   }
 
   @override
@@ -821,6 +845,7 @@ final class EnginePlayer implements AppPlayer {
       PlayerState(
         phase: now.phase,
         way: now.way,
+        length: now.length,
         speed: _speed,
         volume: _volume,
         muted: _muted,
@@ -901,6 +926,7 @@ final class EnginePlayer implements AppPlayer {
     final opening = ++_opening;
     _ways = const [];
     _failures = const [];
+    _length = null;
     _let();
     if (opening == _opening) {
       _show(
