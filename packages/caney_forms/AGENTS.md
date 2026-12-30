@@ -61,9 +61,10 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   that would be added, asks before it is left, by caney's `confirmRemoval`: on
   Back and Escape, and on closing its window
   (`CloseGuard`, in any window). A dialog also asks on Close, outside press
-  and sheet dismissal. While a save is not answered, the editor and the window
-  stay. The app owns any navigation that replaces the editor without asking
-  its route to pop.
+  and sheet dismissal. The question takes the focus, and guatiao's add box adds
+  its entry as the focus leaves it, so Keep editing shows the entry added.
+  While a save is not answered, the editor and the window stay. The app owns
+  any navigation that replaces the editor without asking its route to pop.
 - One answer serves every form of a page, and any other `PopScope` of the
   route is still asked. On the app's first route Back is the system's and is
   not held.
