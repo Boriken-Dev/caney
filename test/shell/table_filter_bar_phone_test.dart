@@ -280,6 +280,44 @@ void main() {
     expect(node.hasPrimaryFocus, isTrue);
   });
 
+  testWidgets('a ticked row moves no row', (tester) async {
+    // One line of the selection, in the test's wide font.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(560, 800);
+    addTearDown(tester.view.reset);
+    Future<double> under(Set<String> selected) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(visualDensity: VisualDensity.standard),
+          home: Scaffold(
+            body: Column(
+              children: [
+                TableFilterBar<String>(
+                  filters: const TableFilters.empty(),
+                  onChanged: (_) {},
+                  shown: 1,
+                  total: 1,
+                  selection: TableSelection(
+                    rows: const ['a'],
+                    rowId: (row) => row,
+                    selected: selected,
+                    onClear: () {},
+                    actions: [TableAction('Stop', onPressed: (_) {})],
+                  ),
+                ),
+                const Text('first row'),
+              ],
+            ),
+          ),
+        ),
+      );
+      return _rowTop(tester);
+    }
+
+    expect(await under({'a'}), await under({}));
+  });
+
   testWidgets('wide, the bar is as before with the tools at its end', (
     tester,
   ) async {

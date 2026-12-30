@@ -478,7 +478,12 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
     return chips.isEmpty ? const SizedBox.shrink() : _wrap(chips);
   }
 
-  Widget _selection(BuildContext context, TableSelection<T> selection) {
+  /// [folded]: its buttons are no higher than the row whose place it takes, so that a tick moves no row.
+  Widget _selection(
+    BuildContext context,
+    TableSelection<T> selection, {
+    required bool folded,
+  }) {
     final words = ShellWords.of(context);
     final rows = selection.rows;
     return _wrap([
@@ -494,8 +499,14 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
             action.enabled?.call(rows) == false
                 ? null
                 : () => action.onPressed(rows),
+            close: folded,
           ),
-      _button(context, words.clearTableSelection, selection.onClear),
+      _button(
+        context,
+        words.clearTableSelection,
+        selection.onClear,
+        close: folded,
+      ),
     ]);
   }
 
@@ -554,12 +565,13 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
                       maintainState: true,
                       child: filtering,
                     ),
-                    if (selecting) _selection(context, selection),
+                    if (selecting)
+                      _selection(context, selection, folded: folded),
                   ],
                 ),
                 if (folded) _holds(context),
                 if (!selecting && (selection?.hiddenCount ?? 0) > 0)
-                  _selection(context, selection!),
+                  _selection(context, selection!, folded: folded),
               ],
             );
             return BackHandler(
@@ -1026,19 +1038,25 @@ Widget _status(BuildContext context, String label) => Semantics(
   ),
 );
 
-Widget _button(BuildContext context, String label, VoidCallback? onPressed) =>
-    TextButton(
-      onPressed: onPressed,
-      style: ButtonStyle(
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.disabled)
-              ? null
-              : LookTokens.of(context).accent,
-        ),
-        side: ringSide(context, themed: TextButtonTheme.of(context).style),
-      ),
-      child: Text(label),
-    );
+/// [close]: without the room for a finger above and below what it draws.
+Widget _button(
+  BuildContext context,
+  String label,
+  VoidCallback? onPressed, {
+  bool close = false,
+}) => TextButton(
+  onPressed: onPressed,
+  style: ButtonStyle(
+    tapTargetSize: close ? MaterialTapTargetSize.shrinkWrap : null,
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? null
+          : LookTokens.of(context).accent,
+    ),
+    side: ringSide(context, themed: TextButtonTheme.of(context).style),
+  ),
+  child: Text(label),
+);
 
 Widget _removal(
   BuildContext context,
