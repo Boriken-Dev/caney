@@ -38,7 +38,7 @@ Future<Uint8List> platformFetchPictureBytes(
     body?.cancel();
   }
 
-  unwanted?.then((_) => hangUp());
+  unawaited(unwanted?.then((_) => hangUp()));
   Future<T> wait<T>(Future<T> future) => Future.any([future, gone.future]);
 
   try {

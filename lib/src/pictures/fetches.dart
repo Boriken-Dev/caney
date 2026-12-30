@@ -145,7 +145,7 @@ final class PictureFetch {
 
   /// Takes [bytes] already here, where nothing was asked for.
   void offer(Uint8List bytes) {
-    if (_answer == null) _answer = Completer<Uint8List>()..complete(bytes);
+    _answer ??= Completer<Uint8List>()..complete(bytes);
   }
 
   void _start() {

@@ -25,7 +25,7 @@ Future<Uint8List> platformFetchPictureBytes(
     abort.abort();
   }
 
-  unwanted?.then((_) => stop());
+  unawaited(unwanted?.then((_) => stop()));
   Timer? silence;
   void heard() {
     silence?.cancel();

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// Where a picture is: further than its margin or not shown, within the margin, or on the screen.
@@ -16,10 +15,8 @@ final class PictureWatch {
   static final _watched = <PictureWatched>{};
   static var _scheduled = false;
 
-  /// Frames looked at, and pictures followed all the way to the screen, for tests.
-  @visibleForTesting
+  /// Frames looked at, and pictures followed all the way to the screen: what a test counts.
   static int frames = 0;
-  @visibleForTesting
   static int walks = 0;
 
   static void add(PictureWatched one) {
