@@ -161,10 +161,7 @@ void main() {
     await pushPage(tester, (_) => pageForm(model, (_) => const {}));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(
-      tester.takeAnnouncements().map((said) => said.message),
-      ['Saved'],
-    );
+    expect(tester.takeAnnouncements().map((said) => said.message), ['Saved']);
   });
 
   testWidgets('Enter in a one-line field saves a dialog', (tester) async {

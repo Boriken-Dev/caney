@@ -103,9 +103,7 @@ void main() {
       (_) => ValueListenableBuilder(
         valueListenable: shown,
         builder: (context, on, _) => ListView(
-          children: [
-            if (on) CaneyForm(model: model, onSave: (_) => const {}),
-          ],
+          children: [if (on) CaneyForm(model: model, onSave: (_) => const {})],
         ),
       ),
     );
@@ -150,9 +148,7 @@ void main() {
       await tester.enterText(field('name'), 'x');
       Future<AppExitResponse?> close(String button) async {
         AppExitResponse? said;
-        unawaited(
-          tester.binding.handleRequestAppExit().then((a) => said = a),
-        );
+        unawaited(tester.binding.handleRequestAppExit().then((a) => said = a));
         await tester.pumpAndSettle();
         expect(said, isNull);
         await answer(tester, button);
@@ -167,9 +163,6 @@ void main() {
   testWidgets('a window with nothing changed closes', (tester) async {
     final model = draftOf(oneField);
     await openDialog(tester, model, onSave: (_) => const {});
-    expect(
-      await tester.binding.handleRequestAppExit(),
-      AppExitResponse.exit,
-    );
+    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
   });
 }

@@ -624,4 +624,3 @@ int _closingBracket(String path, int start) {
   }
   return -1;
 }
-

@@ -56,10 +56,7 @@ Future<void> pushPage(
           app = ShellNoticesScope(notices: notices, child: app);
         }
         return tv
-            ? ShellReachScope(
-                reach: const ShellReach.television(),
-                child: app,
-              )
+            ? ShellReachScope(reach: const ShellReach.television(), child: app)
             : app;
       },
       home: Builder(
