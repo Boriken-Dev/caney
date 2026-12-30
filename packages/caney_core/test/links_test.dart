@@ -711,6 +711,27 @@ void main() {
       expect(of([load(0, 10, 2330, 4000000)]), isNotNull);
     });
 
+    test('a load that something else holds back is not the link', () {
+      final page = [
+        load(6, 10, 11, 1119),
+        load(232, 315, 413, 2971204),
+        load(260, 305, 495, 1269361),
+      ];
+      final alone = of(page)!;
+      expect(alone.bitsPerSecond, closeTo(4240565 * 8 / 0.190, 1));
+      // Events told for ten minutes, and a film sent as it is watched.
+      expect(of([...page, load(200, 210, 600210, 40000)]), alone);
+      expect(of([...page, load(200, 210, 1200210, 750000000)]), alone);
+      expect(
+        of([
+          load(200, 210, 1200210, 750000000),
+          ...page,
+          load(200, 210, 600210, 40000),
+        ]),
+        alone,
+      );
+    });
+
     test('what no browser times, and a cache, count for nothing', () {
       final good = load(0, 10, 1000, 2000000);
       expect(

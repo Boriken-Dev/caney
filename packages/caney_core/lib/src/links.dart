@@ -206,7 +206,9 @@ const int _firstWindow = 14600;
 ///
 /// The speed is that of the stretch without a gap in which the most bytes came, files side by side counted once. A
 /// young connection doubles its pace each round trip, so a stretch is read only where it lasted twice that long: the
-/// link then carries at most twice what is said, and a fast link far away is not taken for a slow one.
+/// link then carries at most twice what is said, and a fast link far away is not taken for a slow one. A load held
+/// back by something else, as a stream of events is, is left out where files within its time show a link more than
+/// twice as fast.
 PlayerLink? linkFromLoads(Iterable<LoadTiming> loads) {
   final came = [
     for (final load in loads)
@@ -215,40 +217,63 @@ PlayerLink? linkFromLoads(Iterable<LoadTiming> loads) {
           !load.lastByte.isBefore(load.firstByte))
         load,
   ]..sort((a, b) => a.firstByte.compareTo(b.firstByte));
-  if (came.isEmpty) return null;
 
-  var lag = came.first.firstByte.difference(came.first.asked);
-  var most = 0, bytes = 0;
-  late DateTime begin, end, mostBegin, mostEnd;
+  while (came.isNotEmpty) {
+    final stretch = _fullest(came);
+    final bytes = _bytesOf(stretch);
+    if (bytes < _leastLoaded) return null;
+    final begin = stretch.first.firstByte;
+    final end = stretch.map((load) => load.lastByte).reduce(_later);
+    final us = end.difference(begin).inMicroseconds;
+    if (us < LinkMeasure._minStretchUs) return null;
+    final perUs = bytes / us;
+    if (stretch.any((load) => _paceWithin(load, stretch) > 2 * perUs)) {
+      came.remove(stretch.reduce((a, b) => _lasted(b) > _lasted(a) ? b : a));
+      continue;
+    }
+    final lag = came
+        .map((load) => load.firstByte.difference(load.asked))
+        .reduce((a, b) => b < a ? b : a);
+    final trips = math.log(1 + bytes / _firstWindow) / math.ln2;
+    if (us < 2 * trips * lag.inMicroseconds) return null;
+    return PlayerLink(lag: lag, bitsPerSecond: perUs * 8e6, measured: end);
+  }
+  return null;
+}
+
+DateTime _later(DateTime a, DateTime b) => b.isAfter(a) ? b : a;
+
+int _lasted(LoadTiming load) =>
+    load.lastByte.difference(load.firstByte).inMicroseconds;
+
+int _bytesOf(Iterable<LoadTiming> loads) =>
+    loads.fold(0, (sum, load) => sum + load.bytes);
+
+/// Of [came], by their first bytes, those of the stretch without a gap in which the most bytes came.
+List<LoadTiming> _fullest(List<LoadTiming> came) {
+  var fullest = <LoadTiming>[], stretch = <LoadTiming>[];
+  var end = came.first.lastByte;
   for (final load in came) {
-    final wait = load.firstByte.difference(load.asked);
-    if (wait < lag) lag = wait;
-    if (bytes == 0 || load.firstByte.isAfter(end)) {
-      begin = load.firstByte;
-      end = load.lastByte;
-      bytes = 0;
-    } else if (load.lastByte.isAfter(end)) {
-      end = load.lastByte;
-    }
-    bytes += load.bytes;
-    if (bytes > most) {
-      most = bytes;
-      mostBegin = begin;
-      mostEnd = end;
-    }
+    if (load.firstByte.isAfter(end)) stretch = [];
+    stretch.add(load);
+    end = _later(end, load.lastByte);
+    if (_bytesOf(stretch) > _bytesOf(fullest)) fullest = [...stretch];
   }
-  if (most < _leastLoaded) return null;
-  final stretchUs = mostEnd.difference(mostBegin).inMicroseconds;
-  final trips = math.log(1 + most / _firstWindow) / math.ln2;
-  if (stretchUs < LinkMeasure._minStretchUs ||
-      stretchUs < 2 * trips * lag.inMicroseconds) {
-    return null;
-  }
-  return PlayerLink(
-    lag: lag,
-    bitsPerSecond: most * 8e6 / stretchUs,
-    measured: mostEnd,
+  return fullest;
+}
+
+/// The bytes a microsecond that wholly came within the time of [load], the least the link carried then; 0 where they
+/// are too few to say, or came too quickly to be timed.
+double _paceWithin(LoadTiming load, List<LoadTiming> stretch) {
+  if (_lasted(load) < LinkMeasure._minStretchUs) return 0;
+  final bytes = _bytesOf(
+    stretch.where(
+      (each) =>
+          !each.firstByte.isBefore(load.firstByte) &&
+          !each.lastByte.isAfter(load.lastByte),
+    ),
   );
+  return bytes < _leastLoaded ? 0 : bytes / _lasted(load);
 }
 
 /// The answer of [pieceLength]: a piece length that keeps up, or why there is none.

@@ -60,7 +60,8 @@ String? originKey(Uri address) {
   }
 }
 
-/// What the page loaded from this origin, itself among it, as the browser timed it.
+/// What the page loaded from this origin, itself among it, as the browser timed it. Not what a media element fetched: it
+/// takes that as it plays.
 List<LoadTiming> platformLoads(String origin) {
   final performance = web.window.performance;
   final zero = performance.timeOrigin;
@@ -72,8 +73,9 @@ List<LoadTiming> platformLoads(String origin) {
   for (final kind in const ['navigation', 'resource']) {
     for (final entry in performance.getEntriesByType(kind).toDart) {
       final timed = entry as web.PerformanceResourceTiming;
-      // Zero for one of the cache, and where the server does not let its times be read.
-      if (timed.transferSize == 0 ||
+      // Sizes are zero for one of the cache, and where the server does not let its times be read.
+      if (const {'video', 'audio'}.contains(timed.initiatorType) ||
+          timed.transferSize == 0 ||
           timed.requestStart == 0 ||
           web.URL.canParse(timed.name) != true ||
           web.URL(timed.name).origin != origin) {

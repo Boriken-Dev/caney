@@ -227,8 +227,8 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   - **Before the first piece** it is what the browser timed (Resource Timing) of the page itself and of what the page loaded from that
     origin, by `linkFromLoads` of `caney_core`: an app served by the server it plays from knows its link at the first item. Null after a
     visit whose files came from the cache or a service worker, where a browser hides the sizes, and for another origin without
-    `Timing-Allow-Origin`. A browser keeps some 250 entries, the first ones, which are the page's own. A measured piece always
-    takes its place.
+    `Timing-Allow-Origin`. A browser keeps some 250 entries, the first ones, which are the page's own. What an audio or
+    video element fetched is left out. A measured piece always takes its place.
 - **A DASH server** that answers at the first fragment of a channel just tuned, for this player to show it still, writes its
   manifest as [`DASH_SERVER.md`](DASH_SERVER.md) says.
 - **A DASH init segment** is asked for once for each period and representation, and kept while the way is open, at most 50 of
