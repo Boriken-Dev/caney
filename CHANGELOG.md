@@ -519,6 +519,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- caney names cabuya 958a0b4f, whose Dart is the same as before: an app that names cabuya itself has to name the same commit. `caney_access` names coqui-access 0b5a8d1f.
 - **A passkey on Windows is asked for the site of the app's own server only.** The app must give `PasskeyRequest.origin` there, the address of its server (an `ArgumentError` without; it was `https://<rpId>`), and an
   `rpId` that is not its host or a parent domain of it is refused with the new `PasskeySiteRefused` (`SignInStrings.passkeySite`), as a browser refuses it. `PasskeyRequest.fromJson` takes `origin`.
 - A class of an app's that implements `AppWindowHandle` needs `setPlace`, and one that implements `ViewWindowBackend` needs `setPlace`
