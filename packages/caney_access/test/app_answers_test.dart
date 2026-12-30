@@ -373,6 +373,36 @@ void main() {
     });
   });
 
+  test(
+    'a step given up as the host is told of the one before is not sent',
+    () async {
+      final slow = Completer<Object?>();
+      final told = Completer<Object?>();
+      final host = _host()
+        ..on[SignInCall.password] = () {
+          return slow.future;
+        }
+        ..on[SignInCall.accessKey] = () {
+          return done('session');
+        }
+        ..on[SignInCall.startAgain] = () {
+          return told.future;
+        };
+      final backend = Kept(host).backend;
+      unawaited(backend.password('alice', 'x'));
+      await pumpEventQueue();
+      backend.abandon();
+      slow.complete(more(['totp'], next: true));
+      await pumpEventQueue();
+      final answer = backend.accessKey('k');
+      await pumpEventQueue();
+      backend.abandon();
+      told.complete(null);
+      expect(await answer, _denied('ended', ended: true));
+      expect(host.calls, ['password', 'start_again']);
+    },
+  );
+
   // coqui-access's client drops its token before it sends the end, and at a `done`.
   group('start_again names the waiting sign-in', () {
     ({Host host, AccessSignIn backend, List<Object?> named}) waiting() {
