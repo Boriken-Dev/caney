@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `package:caney_player/elsewhere_widgets.dart`: what a person sees of playing on another device. `ElsewhereButton`, the
   list of devices it opens, `ElsewherePlace` where the picture was, `ElsewhereBar` for `ShellFrame.dock`, `PlayElsewhere`,
   which runs the moves, and `moveMessage`. See `ELSEWHERE_WIDGETS.md`. The package now depends on `material_ui`.
+- `MoveEndpoint.player` takes `has`, whether the player has an item now: a move then closes no other.
 - `ElsewherePlayer`: `PlayerControls` for a device that plays an item itself, from the states the app gives and a callback that
   takes its commands. It counts the place on, shows a command at once and says what became of each. `ScriptedElsewhere` in
   `testing.dart` drives it. See `ELSEWHERE.md`.

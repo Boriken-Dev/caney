@@ -73,6 +73,8 @@ final class MoveEndpoint<T> {
   /// The player here. It is closed to stop it, and [open] opens an item on it again, with the `start` and `paused`
   /// it is given. The sound and subtitles the person had as it was stopped are chosen again for the same item.
   /// A pause pressed as it is told to play counts: the move is made, and it stands paused.
+  /// [has]: whether the player has an item now, for an app that may open another during a move; a move then reads its
+  /// place and closes it only while it does. Null: always.
   factory MoveEndpoint.player(
     AppPlayer player, {
     required FutureOr<PlayerWay?> Function(
@@ -81,6 +83,7 @@ final class MoveEndpoint<T> {
       required bool paused,
     })
     open,
+    bool Function(T item)? has,
   }) {
     ({T item, PlayerTrack? sound, PlayerTrack? subtitles})? chosen;
     var loading = false;
@@ -234,6 +237,7 @@ final class MoveEndpoint<T> {
           going(item, paused: paused, alone: true),
       stop: (item) async {
         over?.call();
+        if (has != null && !has(item)) return null;
         // One stopped as it loads shows the item's own choices, not the person's.
         if (!loading && player.state.value.tracks.isNotEmpty) {
           chosen = (
@@ -247,6 +251,7 @@ final class MoveEndpoint<T> {
       },
       paused: () => player.state.value.phase == PlayerPhase.paused,
       silenced: () => player.state.value.silenced,
+      has: has,
     );
   }
 

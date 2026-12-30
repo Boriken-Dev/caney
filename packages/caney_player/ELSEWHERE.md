@@ -139,7 +139,8 @@ final class MoveEndpoint<T> {
       required FutureOr<String?> Function(T item) stop,
       bool Function(T item)? has, bool Function()? paused, bool Function()? silenced});
   factory MoveEndpoint.player(AppPlayer player,
-      {required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open});
+      {required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open,
+      bool Function(T item)? has});      // whether it has that item now; null: always
   factory MoveEndpoint.elsewhere(ElsewherePlayer device,
       {required FutureOr<ElsewhereLoad> Function(T item, PlaybackPlace? place) load,
       required FutureOr<String?> Function(T item) stop});
@@ -188,9 +189,11 @@ cancel while the destination only loads does not wait for its stop; any other wa
 **`silenced`** means playing without sound: a browser gives sound to a press, and this one was long ago. Offer `AppPlayer.hear`. A move
 that failed or was cancelled says it too, of a player here that it started again.
 
-**`MoveEndpoint.player`** closes the player to stop it and opens with your `open`. The sound and subtitles the person had as it was
-stopped are chosen again for the same item. An `open` that waits for something first (an address, say) opens nothing once the move was
-cancelled. A player still paused a second after it was told to play was paused by the person: the move is made.
+**`MoveEndpoint.player`** closes the player to stop it and opens with your `open`. With `has`, a
+move reads its place and closes it only while it has the item moved, for an app that opens another during one. The sound and
+subtitles the person had as it was stopped are chosen again for the same item. An `open` that waits for something first (an address,
+say) opens nothing once the move was cancelled. A player still paused a second after it was told to play was paused by the person:
+the move is made.
 
 **`MoveEndpoint.elsewhere`** reads how the device stands from states made after your `load` was asked for that name the item. Where
 `load` answers `from`, only those with that `order` or a higher one.
