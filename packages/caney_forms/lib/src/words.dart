@@ -52,12 +52,19 @@ class HostedWords extends FormWords {
   String invalid(FieldSchema field, FormRefusal refusal) {
     final limit = refusal.limit;
     if (limit is num || limit is BigInt) {
-      final words = _say.maybe('form.${refusal.keyword}', {'limit': limit});
+      final key = 'form.${refusal.keyword}';
+      if (limit is int && _say.maybe('$key.other') != null) {
+        return _say.count(key, limit, {'limit': limit});
+      }
+      final words = _say.maybe(key, {'limit': limit});
       if (words != null) return words;
     }
-    return app.language.split('-').first == 'es'
-        ? _say('form.invalid')
-        : schemaWords.invalid(field, refusal);
+    // Caney's own English says less than the schema's refusal; any other words
+    // for this, the app's or a translation, win over it.
+    final general = _say('form.invalid');
+    return general == _pack.strings['en']!['form.invalid']
+        ? schemaWords.invalid(field, refusal)
+        : general;
   }
 
   @override
@@ -140,7 +147,8 @@ class HostedWords extends FormWords {
   String get held => _say('form.held');
 
   @override
-  String bytes(int count) => _say('form.bytes', {'count': number(count)});
+  String bytes(int count) =>
+      _say.count('form.bytes', count, {'count': number(count)});
 
   @override
   String get choose => _say('form.choose');
@@ -240,7 +248,8 @@ const _pack = WordPack(
       'form.chooseFolder': 'Choose a folder',
       'form.empty': 'Empty',
       'form.held': 'Set',
-      'form.bytes': '{count} bytes',
+      'form.bytes.one': '{count} byte',
+      'form.bytes.other': '{count} bytes',
       'form.choose': 'Choose',
       'form.save': 'Save',
       'form.clear': 'Clear',
@@ -270,19 +279,24 @@ const _pack = WordPack(
       'form.keepEditing': 'Keep editing',
       'form.discard': 'Discard',
       'form.saving': 'Saving…',
+      'form.saved': 'Saved',
       'form.saveRefused': 'The form could not be saved.',
       'form.pickRefused': 'The chooser could not give a path.',
       'form.copyRefused': 'The secret could not be copied.',
       'form.invalid': 'This value does not meet the field’s requirements.',
-      'form.minLength': 'Enter at least {limit} characters.',
-      'form.maxLength': 'Enter at most {limit} characters.',
+      'form.minLength.one': 'Enter at least {limit} character.',
+      'form.minLength.other': 'Enter at least {limit} characters.',
+      'form.maxLength.one': 'Enter at most {limit} character.',
+      'form.maxLength.other': 'Enter at most {limit} characters.',
       'form.minimum': 'Enter {limit} or more.',
       'form.maximum': 'Enter {limit} or less.',
       'form.exclusiveMinimum': 'Enter a number greater than {limit}.',
       'form.exclusiveMaximum': 'Enter a number less than {limit}.',
       'form.multipleOf': 'Enter a multiple of {limit}.',
-      'form.minItems': 'Enter at least {limit} entries.',
-      'form.maxItems': 'Enter at most {limit} entries.',
+      'form.minItems.one': 'Enter at least {limit} entry.',
+      'form.minItems.other': 'Enter at least {limit} entries.',
+      'form.maxItems.one': 'Enter at most {limit} entry.',
+      'form.maxItems.other': 'Enter at most {limit} entries.',
     },
     'es': {
       'form.partPending': 'Se está solicitando. Espera un momento.',
@@ -311,7 +325,8 @@ const _pack = WordPack(
       'form.chooseFolder': 'Elegir una carpeta',
       'form.empty': 'Vacío',
       'form.held': 'Configurado',
-      'form.bytes': '{count} bytes',
+      'form.bytes.one': '{count} byte',
+      'form.bytes.other': '{count} bytes',
       'form.choose': 'Elegir',
       'form.save': 'Guardar',
       'form.clear': 'Borrar',
@@ -341,19 +356,24 @@ const _pack = WordPack(
       'form.keepEditing': 'Seguir editando',
       'form.discard': 'Descartar',
       'form.saving': 'Guardando…',
+      'form.saved': 'Guardado',
       'form.saveRefused': 'No se pudo guardar el formulario.',
       'form.pickRefused': 'El selector no pudo obtener una ruta.',
       'form.copyRefused': 'No se pudo copiar el secreto.',
       'form.invalid': 'Este valor no cumple los requisitos del campo.',
-      'form.minLength': 'Escribe al menos {limit} caracteres.',
-      'form.maxLength': 'Escribe como máximo {limit} caracteres.',
+      'form.minLength.one': 'Escribe al menos {limit} carácter.',
+      'form.minLength.other': 'Escribe al menos {limit} caracteres.',
+      'form.maxLength.one': 'Escribe como máximo {limit} carácter.',
+      'form.maxLength.other': 'Escribe como máximo {limit} caracteres.',
       'form.minimum': 'Escribe {limit} o más.',
       'form.maximum': 'Escribe {limit} o menos.',
       'form.exclusiveMinimum': 'Escribe un número mayor que {limit}.',
       'form.exclusiveMaximum': 'Escribe un número menor que {limit}.',
       'form.multipleOf': 'Escribe un múltiplo de {limit}.',
-      'form.minItems': 'Añade al menos {limit} entradas.',
-      'form.maxItems': 'Añade como máximo {limit} entradas.',
+      'form.minItems.one': 'Añade al menos {limit} entrada.',
+      'form.minItems.other': 'Añade al menos {limit} entradas.',
+      'form.maxItems.one': 'Añade como máximo {limit} entrada.',
+      'form.maxItems.other': 'Añade como máximo {limit} entradas.',
     },
   },
 );

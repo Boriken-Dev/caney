@@ -79,16 +79,17 @@ void main() {
     addTearDown(model.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) => ShellReachScope(
+          reach: const ShellReach.television(),
+          child: child!,
+        ),
         home: AppWordsScope(
           words: AppWords('es-PR'),
-          child: ShellReachScope(
-            reach: const ShellReach.television(),
-            child: Scaffold(
-              body: ListView(
-                children: [
-                  CaneyForm(model: model, folders: const ['/library']),
-                ],
-              ),
+          child: Scaffold(
+            body: ListView(
+              children: [
+                CaneyForm(model: model, folders: const ['/library']),
+              ],
             ),
           ),
         ),

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'dialog.dart';
 import 'words.dart';
 
 class PathPickers {
@@ -31,24 +30,12 @@ class PathPickers {
         _ => false,
       };
 
-  bool _offers(BuildContext context, PathKind kind) {
-    if (kind == PathKind.folder && folders.isNotEmpty) return true;
-    if (!local || kIsWeb) return false;
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.windows ||
-      TargetPlatform.macOS ||
-      TargetPlatform.linux => true,
-      TargetPlatform.android => !byArrows(context) && kind != PathKind.newFile,
-      TargetPlatform.iOS => kind == PathKind.file,
-      TargetPlatform.fuchsia => false,
-    };
-  }
-
   Future<String?> pick(BuildContext context, String path, PathKind kind) async {
     if (kind == PathKind.folder && folders.isNotEmpty) {
       final words = formWords(context);
-      return formDialog<String>(
+      return showShellDialog<String>(
         context,
+        selectableText: false,
         builder: (context) => ShellDialog(
           title: words('form.chooseFolder'),
           body: Column(
@@ -112,10 +99,12 @@ class PathPickers {
     return null;
   }
 
-  // Guatiao's picker hook is all or none. On platforms with only some
-  // choosers, attach buttons to the fields that can use them.
+  // Guatiao's picker hook is all or none. Where there is no system chooser, a
+  // folder field gets a button for the app's folders.
   Widget field(BuildContext context, FormFieldSlot slot, Widget standard) {
-    if (slot.sensitive ||
+    if (folders.isEmpty ||
+        slot.widget != 'folder' ||
+        slot.sensitive ||
         !slot.enabled ||
         !slot.schema.isText ||
         slot.schema.choices != null ||
@@ -123,35 +112,26 @@ class PathPickers {
         choicesFor?.call(slot) != null) {
       return standard;
     }
-    final kind = switch (slot.widget) {
-      'file' => PathKind.file,
-      'new_file' => PathKind.newFile,
-      'folder' => PathKind.folder,
-      _ => null,
-    };
-    if (kind == null || !_offers(context, kind)) return standard;
-    return _PathControl(slot: slot, kind: kind, pickers: this, child: standard);
+    return _FolderControl(slot: slot, pickers: this, child: standard);
   }
 }
 
-class _PathControl extends StatefulWidget {
-  const _PathControl({
+class _FolderControl extends StatefulWidget {
+  const _FolderControl({
     required this.slot,
-    required this.kind,
     required this.pickers,
     required this.child,
   });
 
   final FormFieldSlot slot;
-  final PathKind kind;
   final PathPickers pickers;
   final Widget child;
 
   @override
-  State<_PathControl> createState() => _PathControlState();
+  State<_FolderControl> createState() => _FolderControlState();
 }
 
-class _PathControlState extends State<_PathControl> {
+class _FolderControlState extends State<_FolderControl> {
   bool _picking = false;
 
   Future<void> _pick() async {
@@ -159,7 +139,11 @@ class _PathControlState extends State<_PathControl> {
     final before = widget.slot;
     final text = before.text;
     setState(() => _picking = true);
-    final path = await widget.pickers.pick(context, before.path, widget.kind);
+    final path = await widget.pickers.pick(
+      context,
+      before.path,
+      PathKind.folder,
+    );
     if (!mounted) return;
     setState(() => _picking = false);
     final now = widget.slot;
@@ -174,17 +158,9 @@ class _PathControlState extends State<_PathControl> {
       Expanded(child: widget.child),
       IconButton(
         key: Key('form-pick-${widget.slot.path}'),
-        tooltip: switch (widget.kind) {
-          PathKind.file => formWords(context)('form.chooseFile'),
-          PathKind.newFile => formWords(context)('form.chooseNewFile'),
-          PathKind.folder => formWords(context)('form.chooseFolder'),
-        },
+        tooltip: formWords(context)('form.chooseFolder'),
         onPressed: _picking ? null : _pick,
-        icon: Icon(
-          widget.kind == PathKind.folder
-              ? Icons.folder_open
-              : Icons.insert_drive_file_outlined,
-        ),
+        icon: const Icon(Icons.folder_open),
       ),
     ],
   );
