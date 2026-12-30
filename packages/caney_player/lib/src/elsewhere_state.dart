@@ -7,12 +7,13 @@ final class ElsewhereState {
   const ElsewhereState({
     this.phase = PlayerPhase.idle,
     this.item,
+    this.order,
     this.position,
     this.age = Duration.zero,
     this.length,
     this.isLive = false,
     this.liveRange,
-    this.windowMoves = true,
+    this.liveMoves = true,
     this.behind,
     this.shownAt,
     this.speed = 1,
@@ -38,12 +39,13 @@ final class ElsewhereState {
   const ElsewhereState._absent(this.presence, this.reason)
     : phase = PlayerPhase.idle,
       item = null,
+      order = null,
       position = null,
       age = Duration.zero,
       length = null,
       isLive = false,
       liveRange = null,
-      windowMoves = true,
+      liveMoves = true,
       behind = null,
       shownAt = null,
       speed = 1,
@@ -58,8 +60,12 @@ final class ElsewhereState {
 
   final PlayerPhase phase;
 
-  /// The app's own id of the item this is about, compared by `==`. Null: the state does not say.
+  /// The app's own id of the item this is about, compared by `==`. Null where [phase] is idle: the one it had.
+  /// Null with anything on: somebody else's.
   final Object? item;
+
+  /// A number that grows from one state to the next, where the host's link sends one. A lower one is passed over.
+  final int? order;
 
   /// From the item's own beginning. Null when the device gives no place.
   final Duration? position;
@@ -69,7 +75,7 @@ final class ElsewhereState {
   final PlayerStretch? liveRange;
 
   /// Whether the oldest of [liveRange] moves on with its newest: false for a recording still being made.
-  final bool windowMoves;
+  final bool liveMoves;
   final Duration? behind;
   final DateTime? shownAt;
   final double speed, volume;

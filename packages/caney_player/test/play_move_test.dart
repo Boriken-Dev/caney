@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:caney_player/caney_player.dart';
 import 'package:caney_player/testing.dart';
+import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,7 +21,7 @@ final class _Side {
   PlaybackPlace? at = _place;
   PlaybackPlace? loadedAt;
   bool playing, audible;
-  bool paused = false, playsAtOnce = false, holdsIt = true, silenced = false;
+  bool paused = false, playsAtOnce = false, hasIt = true, silenced = false;
 
   /// It was told to stop and has not said it did.
   bool unconfirmed = false;
@@ -30,7 +31,7 @@ final class _Side {
   MoveEndpoint<Object> get endpoint => MoveEndpoint(
     place: () => at,
     paused: () => paused,
-    holds: (_) => holdsIt,
+    has: (_) => hasIt,
     silenced: () => silenced,
     load: (item, place) async {
       events.add('$name load');
@@ -46,7 +47,7 @@ final class _Side {
       if (!playsAtOnce) check();
       return playsAtOnce ? const MoveLoad.playing() : const MoveLoad.paused();
     },
-    stop: () async {
+    stop: (item) async {
       events.add('$name stop');
       unconfirmed = true;
       final refusal = await stopAnswer?.call();
@@ -57,7 +58,7 @@ final class _Side {
       }
       return refusal;
     },
-    goOn: ({required paused}) async {
+    goOn: (item, {required paused}) async {
       events.add('$name ${paused ? 'pause' : 'go'}');
       final generation = _generation;
       final refusal = await goAnswer?.call();
@@ -111,21 +112,81 @@ Future<String?> _never() => Completer<String?>().future;
 PlayMove<String> example(
   AppPlayer player,
   ElsewherePlayer tv, {
-  required Future<String?> Function(String film, PlaybackPlace? place) load,
-  required Future<String?> Function() stop,
+  required Future<ElsewhereLoad> Function(String film, PlaybackPlace? place)
+  load,
+  required Future<String?> Function(String film) stop,
 }) => PlayMove<String>(
   here: MoveEndpoint.player(
     player,
-    ways: (film) => [
-      PlayerWay(
-        name: film,
-        address: Uri.https('example.com', '/$film.m3u8'),
-        packaging: Packaging.hls,
-      ),
-    ],
+    open: (film, {start, required paused}) => player.open(
+      [
+        PlayerWay(
+          name: film,
+          address: Uri.https('example.com', '/$film.m3u8'),
+          packaging: Packaging.hls,
+        ),
+      ],
+      start: start,
+      paused: paused,
+    ),
   ),
   there: MoveEndpoint.elsewhere(tv, load: load, stop: stop),
 );
+
+/// The example's "Play here".
+Future<void> playHere(
+  PlayMove<String> move,
+  String film,
+  void Function(String words) say,
+) async {
+  final home = await move.back(film, feedsBoth: true);
+  if (home.outcome == MoveOutcome.failed) say('It did not move');
+  if (home.reasons.contains(MoveReason.stillThere)) {
+    say('The television may still be playing');
+  }
+}
+
+/// The example's two sides over a stand-in player and a scripted device.
+final class _Rig {
+  _Rig() {
+    move = example(
+      player,
+      script.player,
+      load: (film, place) async {
+        asked.add('load $film ${place?.position?.inSeconds ?? 0}');
+        return ElsewhereLoad.taken(from: from);
+      },
+      stop: (film) {
+        asked.add('stop $film');
+        return stopAnswer ?? Future.value();
+      },
+    );
+  }
+
+  final player = StandInPlayer();
+  final script = ScriptedElsewhere();
+  final asked = <String>[];
+  late final PlayMove<String> move;
+  Future<String?>? stopAnswer;
+  int? from;
+
+  void show(
+    PlayerPhase phase, {
+    String item = 'film',
+    int age = 0,
+    int? order,
+  }) => script.show(
+    ElsewhereState(
+      phase: phase,
+      item: item,
+      order: order,
+      age: Duration(seconds: age),
+      position: const Duration(seconds: 84),
+      length: const Duration(seconds: 600),
+      can: const {PlayerAction.pause},
+    ),
+  );
+}
 
 void main() {
   test('there loads paused, stops here, then goes on; back mirrors it', () {
@@ -142,7 +203,7 @@ void main() {
       ready.complete(null);
       time.flushMicrotasks();
       expect(pair.result?.outcome, MoveOutcome.moved);
-      expect(pair.result?.reason, isNull);
+      expect(pair.result?.reasons, isEmpty);
       expect(pair.events, ['there load', 'here stop', 'there go']);
       expect(pair.there.loadedAt, same(_place), reason: 'where it was pressed');
       expect(pair.move.stage.value, isNull);
@@ -216,7 +277,7 @@ void main() {
         time.elapse(const Duration(milliseconds: 100));
         expect(pair.here.audible, isTrue);
         expect(pair.result?.outcome, MoveOutcome.moved);
-        expect(pair.result?.reason, MoveReason.stillThere);
+        expect(pair.result?.reasons, {MoveReason.stillThere});
       }
     });
   });
@@ -232,7 +293,10 @@ void main() {
       expect(pair.here.audible, isFalse);
       time.elapse(_limit + const Duration(seconds: 2));
       expect(pair.result?.outcome, MoveOutcome.failed);
-      expect(pair.result?.reason, MoveReason.noAnswer);
+      expect(pair.result?.reasons, {
+        MoveReason.noAnswer,
+        MoveReason.stillThere,
+      });
       expect(pair.result?.sourceGoesOn, isTrue);
       expect(pair.here.audible, isTrue);
     });
@@ -248,6 +312,12 @@ void main() {
         time.flushMicrotasks();
         expect(pair.move.cancel(), isTrue);
         time.flushMicrotasks();
+        if (!feedsBoth) {
+          expect(pair.result, isNull, reason: 'the host feeds one');
+          expect(pair.events.last, 'there stop');
+          time.elapse(const Duration(seconds: 2));
+          expect(pair.result?.reasons, {MoveReason.stillThere});
+        }
         expect(pair.result?.outcome, MoveOutcome.cancelled);
         expect(pair.here.audible, isTrue);
         pair.there.loadAnswer = null;
@@ -287,7 +357,7 @@ void main() {
       ready.complete(null);
       time.flushMicrotasks();
       expect(pair.result?.outcome, MoveOutcome.failed);
-      expect(pair.result?.reason, MoveReason.refused);
+      expect(pair.result?.reasons, {MoveReason.refused});
       expect(pair.result?.detail, 'No');
       expect(pair.here.loadedAt, same(_later));
       expect(pair.here.audible, isTrue);
@@ -303,7 +373,7 @@ void main() {
           ..there.stopAnswer = _never;
         pair.toThere();
         time.elapse(const Duration(seconds: 10));
-        expect(pair.result?.reason, MoveReason.noAnswer);
+        expect(pair.result?.reasons, contains(MoveReason.noAnswer));
         expect(pair.result?.sourceGoesOn, isFalse);
         expect(pair.here.playing, isFalse);
       });
@@ -326,15 +396,15 @@ void main() {
 
   test('nothing of another item is touched', () {
     fakeAsync((time) {
-      final pair = _Pair()..there.holdsIt = false;
+      final pair = _Pair()..there.hasIt = false;
       pair.toHere();
       time.flushMicrotasks();
       expect(pair.result?.outcome, MoveOutcome.failed);
-      expect(pair.result?.reason, MoveReason.anotherItem);
+      expect(pair.result?.reasons, {MoveReason.anotherItem});
       expect(pair.events, isEmpty);
 
       // Taken over while here loads: it plays here, and their item is left alone.
-      pair.there.holdsIt = true;
+      pair.there.hasIt = true;
       pair.here
         ..playing = false
         ..audible = false;
@@ -342,7 +412,7 @@ void main() {
       pair.here.loadAnswer = () => ready.future;
       pair.toHere();
       time.flushMicrotasks();
-      pair.there.holdsIt = false;
+      pair.there.hasIt = false;
       ready.complete(null);
       time.flushMicrotasks();
       expect(pair.result?.outcome, MoveOutcome.moved);
@@ -384,7 +454,7 @@ void main() {
       pair.toHere();
       time.flushMicrotasks();
       expect(pair.result?.outcome, MoveOutcome.moved);
-      expect(pair.result?.reason, MoveReason.silenced);
+      expect(pair.result?.reasons, {MoveReason.silenced});
     });
   });
 
@@ -416,7 +486,9 @@ void main() {
           pair.toThere(feedsBoth: feedsBoth);
         }
         MoveResult? second;
-        pair.move.back(Object()).then((value) => second = value);
+        pair.move
+            .back(Object(), feedsBoth: true)
+            .then((value) => second = value);
         time.elapse(Duration(milliseconds: random.nextInt(6000)));
         expect(second?.outcome, MoveOutcome.busy);
         if (random.nextBool()) pair.move.cancel();
@@ -432,12 +504,12 @@ void main() {
             reason: '$i',
           );
           if (result!.outcome == MoveOutcome.moved) {
-            expect(result.reason, MoveReason.stillThere, reason: '$i');
+            expect(result.reasons, contains(MoveReason.stillThere));
           }
         }
         if (result!.outcome == MoveOutcome.moved) {
           expect(destination.audible, isTrue, reason: '$i');
-          if (result.reason != MoveReason.stillThere) {
+          if (!result.reasons.contains(MoveReason.stillThere)) {
             expect(source.playing, isFalse, reason: '$i');
           }
         } else if (result.sourceGoesOn) {
@@ -449,91 +521,238 @@ void main() {
 
   test('the page\'s example takes a film to a device and back', () {
     fakeAsync((time) {
-      final player = StandInPlayer()
-        ..show(const PlayerState(phase: PlayerPhase.playing))
-        ..at(const Duration(seconds: 84));
-      final script = ScriptedElsewhere();
-      final asked = <String>[];
-      final move = example(
-        player,
-        script.player,
-        load: (film, place) async {
-          asked.add('load $film ${place?.position?.inSeconds}');
-          return null;
-        },
-        stop: () async {
-          asked.add('stop');
-          return null;
-        },
-      );
-      void show(PlayerPhase phase, {String film = 'film'}) => script.show(
-        ElsewhereState(
-          phase: phase,
-          item: film,
-          position: const Duration(seconds: 84),
-          length: const Duration(seconds: 600),
-          can: const {PlayerAction.play, PlayerAction.pause},
-        ),
-      );
-
+      final rig = _Rig()
+        ..player.show(const PlayerState(phase: PlayerPhase.playing))
+        ..player.at(const Duration(seconds: 84));
       MoveResult? result;
-      move.there('film', feedsBoth: true).then((value) => result = value);
+      rig.move.there('film', feedsBoth: true).then((value) => result = value);
       time.flushMicrotasks();
-      expect(asked, ['load film 84']);
-      show(PlayerPhase.paused, film: 'other');
+      expect(rig.asked, ['load film 84']);
+      rig.show(PlayerPhase.paused, item: 'other');
       time.flushMicrotasks();
-      expect(player.asked, isEmpty, reason: 'another item is not ours');
-      show(PlayerPhase.paused);
+      expect(rig.player.asked, isEmpty, reason: 'another item is not ours');
+      rig.show(PlayerPhase.paused);
       time.elapse(const Duration(milliseconds: 500));
-      expect(player.asked, ['close']);
-      expect(script.asked.single, isA<ElsewherePlay>());
-      show(PlayerPhase.playing);
+      expect(rig.player.asked, ['close']);
+      expect(rig.script.asked.single, isA<ElsewherePlay>());
+      rig.show(PlayerPhase.playing);
       time.flushMicrotasks();
       expect(result?.outcome, MoveOutcome.moved);
 
-      player.asked.clear();
-      move.back('film').then((value) => result = value);
+      rig.player.asked.clear();
+      final said = <String>[];
+      playHere(rig.move, 'film', said.add);
       time.flushMicrotasks();
-      expect(player.asked, ['open film start 0:01:24.000000 paused', 'play']);
-      expect(asked.last, 'stop');
-      expect(result?.outcome, MoveOutcome.moved);
+      expect(rig.player.asked, [
+        'open film start 0:01:24.000000 paused',
+        'play',
+      ]);
+      expect(rig.asked.last, 'stop film');
+      rig.player.show(const PlayerState(phase: PlayerPhase.playing));
+      time.flushMicrotasks();
+      expect(said, isEmpty);
 
-      show(PlayerPhase.playing, film: 'other');
-      move.back('film').then((value) => result = value);
+      // The television answers no stop.
+      rig
+        ..show(PlayerPhase.playing)
+        ..stopAnswer = _never();
+      playHere(rig.move, 'film', said.add);
+      time.elapse(const Duration(seconds: 3));
+      rig.player.show(const PlayerState(phase: PlayerPhase.playing));
       time.flushMicrotasks();
-      expect(result?.reason, MoveReason.anotherItem);
-      expect(asked, hasLength(2));
-      script.dispose();
+      expect(said, ['The television may still be playing']);
+      rig.script.dispose();
+    });
+  });
+
+  test('a takeover without a name is left alone, at each step', () {
+    fakeAsync((time) {
+      // Before "play here": nothing of theirs is read or stopped.
+      var rig = _Rig()..show(PlayerPhase.playing);
+      rig.script.show(const ElsewhereState(phase: PlayerPhase.playing));
+      MoveResult? result;
+      rig.move.back('film', feedsBoth: true).then((value) => result = value);
+      time.flushMicrotasks();
+      expect(result?.reasons, {MoveReason.anotherItem});
+      expect(rig.asked, isEmpty);
+
+      // While ours loads there: theirs playing is not our load, and the stop names ours.
+      rig = _Rig()..player.show(const PlayerState(phase: PlayerPhase.playing));
+      rig.move.there('film', feedsBoth: true).then((value) => result = value);
+      time.flushMicrotasks();
+      rig.script.show(const ElsewhereState(phase: PlayerPhase.playing));
+      time.flushMicrotasks();
+      expect(rig.player.asked, isEmpty);
+      time.elapse(const Duration(seconds: 15));
+      expect(result?.reasons, {MoveReason.noAnswer});
+      expect(rig.asked, ['load film 0', 'stop film']);
+
+      // As ours is told to go on.
+      rig = _Rig()..player.show(const PlayerState(phase: PlayerPhase.playing));
+      rig.script.take = (_) => Completer<bool>().future;
+      rig.move.there('film', feedsBoth: true).then((value) => result = value);
+      time.flushMicrotasks();
+      rig.show(PlayerPhase.paused);
+      time.elapse(const Duration(milliseconds: 500));
+      rig.script.show(const ElsewhereState(phase: PlayerPhase.playing));
+      time.flushMicrotasks();
+      expect(result?.outcome, MoveOutcome.failed);
+      expect(result?.reasons, {MoveReason.anotherItem});
+    });
+  });
+
+  test('a device that fills its buffer, or is slow to say, has moved', () {
+    fakeAsync((time) {
+      for (final (wait, phase) in [
+        (1, PlayerPhase.waiting),
+        (8, PlayerPhase.playing),
+      ]) {
+        final rig = _Rig()
+          ..player.show(const PlayerState(phase: PlayerPhase.playing));
+        MoveResult? result;
+        rig.move.there('film', feedsBoth: true).then((value) => result = value);
+        time.flushMicrotasks();
+        rig.show(PlayerPhase.paused);
+        time.elapse(Duration(seconds: wait));
+        expect(result, isNull);
+        rig.show(phase);
+        time.flushMicrotasks();
+        expect(result?.outcome, MoveOutcome.moved);
+        time.elapse(const Duration(seconds: 30));
+        expect(rig.asked, isNot(contains('stop film')));
+        rig.script.dispose();
+      }
+    });
+  });
+
+  test('a state from before the load is not its answer', () {
+    fakeAsync((time) {
+      final rig = _Rig()
+        ..player.show(const PlayerState(phase: PlayerPhase.playing))
+        ..from = 7;
+      MoveResult? result;
+      rig.move.there('film', feedsBoth: true).then((value) => result = value);
+      time.elapse(const Duration(seconds: 1));
+      // One the host numbers as before the load, then one made before it was asked for.
+      rig.show(PlayerPhase.paused, order: 6);
+      rig.show(PlayerPhase.paused, age: 2, order: 9);
+      time.flushMicrotasks();
+      expect(rig.player.asked, isEmpty);
+      rig.show(PlayerPhase.paused, order: 10);
+      time.flushMicrotasks();
+      expect(rig.player.asked, ['close']);
+      rig.show(PlayerPhase.playing, order: 11);
+      time.flushMicrotasks();
+      expect(result?.outcome, MoveOutcome.moved);
+      rig.script.dispose();
+    });
+  });
+
+  test('sound and subtitles come back with the same item', () {
+    fakeAsync((time) {
+      const es = PlayerTrack(
+        id: '2',
+        kind: TrackKind.sound,
+        place: 1,
+        chosen: true,
+      );
+      const words = PlayerTrack(
+        id: 's',
+        kind: TrackKind.subtitles,
+        language: 'es',
+        chosen: true,
+      );
+      final rig = _Rig()
+        ..player.show(
+          const PlayerState(phase: PlayerPhase.playing, tracks: [es, words]),
+        );
+      rig.move.there('film', feedsBoth: true);
+      time.flushMicrotasks();
+      rig.show(PlayerPhase.paused);
+      time.elapse(const Duration(milliseconds: 500));
+      rig.show(PlayerPhase.playing);
+      time.flushMicrotasks();
+      // As a new open has them: the item's own, under new ids.
+      rig.player
+        ..show(
+          const PlayerState(
+            phase: PlayerPhase.paused,
+            tracks: [
+              PlayerTrack(
+                id: 'a',
+                kind: TrackKind.sound,
+                place: 0,
+                chosen: true,
+              ),
+              PlayerTrack(id: 'b', kind: TrackKind.sound, place: 1),
+              PlayerTrack(id: 't', kind: TrackKind.subtitles, language: 'es'),
+            ],
+          ),
+        )
+        ..asked.clear();
+      rig.move.back('film', feedsBoth: true);
+      time.flushMicrotasks();
+      expect(rig.player.asked, [
+        'open film start 0:01:24.000000 paused',
+        'choose b',
+        'choose t',
+        'play',
+      ]);
+      rig.script.dispose();
+    });
+  });
+
+  test('a browser that refuses sound later is said to', () {
+    fakeAsync((time) {
+      final rig = _Rig()..show(PlayerPhase.playing);
+      MoveResult? result;
+      rig.move.back('film', feedsBoth: true).then((value) => result = value);
+      time.flushMicrotasks();
+      expect(rig.player.asked.last, 'play');
+      time.elapse(const Duration(seconds: 1));
+      expect(result, isNull, reason: 'neither plays nor refused yet');
+      rig.player.show(
+        const PlayerState(phase: PlayerPhase.playing, silenced: true),
+      );
+      time.flushMicrotasks();
+      expect(result?.reasons, {MoveReason.silenced});
+      rig.script.dispose();
     });
   });
 
   test('a live item is as far behind here as it was there', () {
     fakeAsync((time) {
-      final player = StandInPlayer()
-        ..reaches(const PlayerStretch(Duration.zero, Duration(seconds: 500)));
-      final script = ScriptedElsewhere();
-      final move = example(
-        player,
-        script.player,
-        load: (film, place) async => null,
-        stop: () async => null,
-      );
-      script.show(
-        ElsewhereState(
-          phase: PlayerPhase.playing,
-          item: 'news',
-          position: const Duration(seconds: 970),
-          liveRange: const PlayerStretch(
-            Duration.zero,
-            Duration(seconds: 1000),
+      // By the distance, by the time of day alone, and by one the range here does not reach.
+      for (final (behind, ago, seek) in [
+        (30, null, 'seek 0:07:50.000000'),
+        (null, 20, 'seek 0:08:00.000000'),
+        (null, 900, null),
+      ]) {
+        final rig = _Rig()
+          ..player.reaches(
+            const PlayerStretch(Duration.zero, Duration(seconds: 500)),
+          );
+        rig.script.show(
+          ElsewhereState(
+            phase: PlayerPhase.playing,
+            item: 'film',
+            isLive: true,
+            position: const Duration(seconds: 970),
+            behind: behind == null ? null : Duration(seconds: behind),
+            shownAt: ago == null
+                ? null
+                : clock.now().subtract(Duration(seconds: ago)),
           ),
-          shownAt: DateTime.utc(2026),
-        ),
-      );
-      move.back('news');
-      time.flushMicrotasks();
-      expect(player.asked, ['open news paused', 'seek 0:07:50.000000', 'play']);
-      script.dispose();
+        );
+        MoveResult? result;
+        rig.move.back('film', feedsBoth: true).then((value) => result = value);
+        time.flushMicrotasks();
+        rig.player.show(const PlayerState(phase: PlayerPhase.playing));
+        time.flushMicrotasks();
+        expect(rig.player.asked, ['open film paused', ?seek, 'play']);
+        expect(result?.reasons, {if (seek == null) MoveReason.atNewest});
+        rig.script.dispose();
+      }
     });
   });
 }

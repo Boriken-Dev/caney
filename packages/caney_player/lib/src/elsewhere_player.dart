@@ -18,11 +18,13 @@ const _small = Duration(seconds: 1);
 /// A state made this long after the device took a command is its word on it.
 const _settled = Duration(seconds: 2);
 
-/// A state made this much before the last one is out of date.
+/// A state with no order made this much before the last one is out of date.
 const _older = Duration(milliseconds: 500);
 
-/// A gap this long between two looks is the computer's sleep, or a page set aside.
-const _asleep = Duration(seconds: 10);
+/// What the device has where it has something on that no state names: somebody else's.
+final _theirs = Object();
+
+const _playAndPause = {PlayerAction.play, PlayerAction.pause};
 
 Duration _nonnegative(Duration value) =>
     value < Duration.zero ? Duration.zero : value;
@@ -90,11 +92,9 @@ final class _Reading<T> extends ChangeNotifier implements ValueListenable<T> {
 
 /// Playback controls for a device managed by the app.
 final class ElsewherePlayer implements PlayerControls {
-  /// With no state for [quiet] the last one stands and is not counted on.
   ElsewherePlayer({
     required Stream<ElsewhereState> states,
     required this._take,
-    this.quiet = const Duration(minutes: 5),
   }) {
     _subscription = states.listen(
       _receive,
@@ -103,7 +103,6 @@ final class ElsewherePlayer implements PlayerControls {
     );
   }
 
-  final Duration quiet;
   final FutureOr<bool> Function(ElsewhereCommand) _take;
   late final StreamSubscription<ElsewhereState> _subscription;
   final _clock = clock.stopwatch()..start();
@@ -125,8 +124,8 @@ final class ElsewherePlayer implements PlayerControls {
   /// The latest state of any kind, and the latest the device itself was in.
   ElsewhereState _observed = const ElsewhereState();
   ElsewhereState _last = const ElsewhereState();
-  Duration _arrived = Duration.zero;
   Duration? _madeAt;
+  int? _order;
   Object? _item;
 
   /// The latest state that had a place: it stays until another comes. Counting on from it stopped at
@@ -135,8 +134,6 @@ final class ElsewherePlayer implements PlayerControls {
   Duration _placedAt = Duration.zero;
   Duration? _stopped;
 
-  DateTime _lookedAt = clock.now();
-  Duration _looked = Duration.zero;
   Duration? _waitingSince;
   bool _played = false;
 
@@ -148,8 +145,11 @@ final class ElsewherePlayer implements PlayerControls {
   /// What the app's states said last: presence, reason, whose hands.
   ValueListenable<ElsewhereState> get reported => _reported;
 
-  /// The item of the last state that named one.
-  Object? get item => _item;
+  /// The app's id of what the device has on, or had before it went idle. Null: none yet, or somebody else's.
+  Object? get item => identical(_item, _theirs) ? null : _item;
+
+  /// Whether what the device has may be [item]: false once it has had something else on, named or not.
+  bool has(Object? item) => _item == null || _item == item;
 
   /// One for every command asked for.
   Stream<ElsewhereCommandResult> get commandResults => _results.stream;
@@ -175,11 +175,8 @@ final class ElsewherePlayer implements PlayerControls {
   }
 
   /// How long [_placed] is counted on at [now].
-  Duration _ageAt(Duration now) {
-    var until = _stopped ?? now;
-    if (until > _arrived + quiet) until = _arrived + quiet;
-    return _nonnegative(_placed!.age) + _nonnegative(until - _placedAt);
-  }
+  Duration _ageAt(Duration now) =>
+      _nonnegative(_placed!.age) + _nonnegative((_stopped ?? now) - _placedAt);
 
   PlayerStretch? _rangeAt(Duration now) {
     final placed = _placed;
@@ -194,7 +191,7 @@ final class ElsewherePlayer implements PlayerControls {
     if (range == null || range.from > range.to) return null;
     final age = placed.phase == PlayerPhase.ended ? Duration.zero : _ageAt(now);
     return PlayerStretch(
-      placed.windowMoves ? range.from + age : range.from,
+      placed.liveMoves ? range.from + age : range.from,
       range.to + age,
     );
   }
@@ -276,19 +273,29 @@ final class ElsewherePlayer implements PlayerControls {
     if (report.presence != ElsewherePresence.present) {
       _observed = report;
       _stopped ??= now;
+      // A link that comes again may number from the start.
       _madeAt = null;
+      _order = null;
       _drop();
       _publish(now);
       return;
     }
     final madeAt = now - _nonnegative(report.age);
     final latest = _madeAt;
-    if (latest != null && madeAt < latest - _older) return;
+    final order = report.order;
+    if (order == null) {
+      if (latest != null && madeAt < latest - _older) return;
+    } else {
+      if (_order != null && order < _order!) return;
+      _order = order;
+    }
     _madeAt = latest == null || madeAt > latest ? madeAt : latest;
 
-    final another =
-        report.item != null && _item != null && report.item != _item;
-    _item = report.item ?? _item;
+    // Only an idle device that names nothing still has what it had.
+    final item =
+        report.item ?? (report.phase == PlayerPhase.idle ? _item : _theirs);
+    final another = _item != null && item != _item;
+    _item = item;
     if (another) {
       _drop();
       _placed = null;
@@ -298,9 +305,6 @@ final class ElsewherePlayer implements PlayerControls {
     final held = from ?? _actualAt(now);
     _observed = report;
     _last = report;
-    _arrived = now;
-    _lookedAt = clock.now();
-    _looked = now;
     _bias = Duration.zero;
     if (report.position != null) {
       _placed = report;
@@ -465,7 +469,11 @@ final class ElsewherePlayer implements PlayerControls {
 
   Set<PlayerAction> _actions(Duration now) => {
     if (_present)
-      for (final action in _last.can)
+      // A host may list only the one of play and pause that would change something now.
+      for (final action in {
+        ..._last.can,
+        if (_last.can.any(_playAndPause.contains)) ..._playAndPause,
+      })
         if ((action != PlayerAction.seek || _rangeAt(now) != null) &&
             (action != PlayerAction.toNewest || _live))
           action,
@@ -627,16 +635,6 @@ final class ElsewherePlayer implements PlayerControls {
     }
   }
 
-  void _tick() {
-    final now = _clock.elapsed;
-    final wall = clock.now();
-    // After a sleep nothing says the device went on: counted to the last look, until a state comes.
-    if (wall.difference(_lookedAt) >= _asleep) _stopped ??= _looked;
-    _lookedAt = wall;
-    _looked = now;
-    _publish(now);
-  }
-
   void _publish(Duration now) {
     final gone = _observed.presence == ElsewherePresence.gone;
     final phase = gone ? PlayerPhase.ended : _phase;
@@ -686,10 +684,8 @@ final class ElsewherePlayer implements PlayerControls {
     if (!tick) {
       _ticker?.cancel();
       _ticker = null;
-    } else if (_ticker == null) {
-      _lookedAt = clock.now();
-      _looked = now;
-      _ticker = Timer.periodic(_step, (_) => _tick());
+    } else {
+      _ticker ??= Timer.periodic(_step, (_) => _publish(_clock.elapsed));
     }
 
     final changed = [

@@ -409,14 +409,14 @@ void main() {
 
   test('a recording still being made keeps its beginning', () {
     fakeAsync((time) {
-      final script = ScriptedElsewhere(quiet: const Duration(hours: 1));
+      final script = ScriptedElsewhere();
       final player = script.player;
       script.show(
         ElsewhereState(
           phase: PlayerPhase.paused,
           position: ms(60000),
           liveRange: PlayerStretch(Duration.zero, ms(1800000)),
-          windowMoves: false,
+          liveMoves: false,
         ),
       );
       time.elapse(const Duration(minutes: 10));
@@ -427,28 +427,26 @@ void main() {
     });
   });
 
-  test('with no state, or after a sleep, the place is not counted on', () {
+  test('the place is counted on with no state, and stands once away', () {
     fakeAsync((time) {
-      final script = ScriptedElsewhere(quiet: const Duration(minutes: 1));
+      final script = ScriptedElsewhere();
       final player = script.player;
-      void show() => script.show(
+      script.show(
         ElsewhereState(
           phase: PlayerPhase.playing,
           position: ms(1000),
           length: const Duration(hours: 2),
         ),
       );
-      show();
-      time.elapse(const Duration(minutes: 30));
-      expect(player.position.value, ms(61000));
-      show();
-      time.elapse(ms(2000));
+      time.elapse(const Duration(minutes: 55));
+      expect(player.playhead!.position, const Duration(minutes: 55) + ms(1000));
       time.elapseBlocking(const Duration(seconds: 40));
       time.elapse(ms(250));
-      expect(player.position.value, ms(3000));
-      show();
-      time.elapse(ms(1000));
-      expect(player.position.value, ms(2000), reason: 'a state takes it up');
+      final here = player.position.value;
+      expect(here, const Duration(minutes: 55) + ms(41250), reason: 'a sleep');
+      script.show(const ElsewhereState.away('No link'));
+      time.elapse(const Duration(minutes: 30));
+      expect(player.position.value, here);
       script.dispose();
     });
   });
@@ -765,5 +763,71 @@ void main() {
         script.dispose();
       });
     }
+  });
+
+  test('what is on and names no item is somebody else\'s', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      void show(PlayerPhase phase, {String? item, int? at}) => script.show(
+        ElsewhereState(
+          phase: phase,
+          item: item,
+          position: at == null ? null : ms(at),
+          length: ms(60000),
+        ),
+      );
+      expect(player.has('film'), isTrue, reason: 'nothing has been on');
+      show(PlayerPhase.playing, item: 'film', at: 3000);
+      show(PlayerPhase.idle);
+      expect(player.item, 'film');
+      expect(player.has('film'), isTrue);
+      expect(player.playhead!.position, ms(3000));
+      show(PlayerPhase.playing);
+      expect(player.item, isNull);
+      expect(player.has('film'), isFalse);
+      expect(player.playhead, isNull, reason: 'not their place for ours');
+      show(PlayerPhase.idle);
+      expect(player.has('film'), isFalse);
+      script.dispose();
+    });
+  });
+
+  test('a growing number says which state is older, in place of age', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      void show(PlayerPhase phase, int order, {int age = 0}) =>
+          script.show(ElsewhereState(phase: phase, order: order, age: ms(age)));
+      show(PlayerPhase.paused, 5);
+      time.elapse(ms(100));
+      show(PlayerPhase.playing, 4);
+      expect(player.state.value.phase, PlayerPhase.paused, reason: 'older');
+      show(PlayerPhase.playing, 6, age: 3000);
+      expect(player.state.value.phase, PlayerPhase.playing, reason: 'newer');
+      script.show(const ElsewhereState.away('Trying again'));
+      show(PlayerPhase.paused, 1);
+      expect(player.state.value.phase, PlayerPhase.paused, reason: 'anew');
+      script.dispose();
+    });
+  });
+
+  test('a host that lists play or pause gets both', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      script.show(
+        const ElsewhereState(
+          phase: PlayerPhase.playing,
+          can: {PlayerAction.pause},
+        ),
+      );
+      expect(player.state.value.can, {PlayerAction.play, PlayerAction.pause});
+      player.pause();
+      player.play();
+      time.elapse(ms(300));
+      expect(script.asked.last, isA<ElsewherePlay>());
+      script.dispose();
+    });
   });
 }

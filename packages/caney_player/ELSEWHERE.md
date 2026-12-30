@@ -7,22 +7,31 @@ A bar, a menu, keys and `NowPlaying` take `PlayerControls`, which `AppPlayer` an
 
 ## An example
 
-A film or a channel goes to a device and back. `tv` is an `ElsewherePlayer` over the states of the app's own host.
+A film or a channel goes to a device and back. `tv` is an `ElsewherePlayer` over the states of the app's own host. `tv` and `player`
+outlive the page that shows the buttons: a `tv` disposed during a move ends it, and the film there.
 
 ```dart
-// load: asks the host for the film at `place`, standing paused. stop: ends it there. Each answers null, or why not.
 final move = PlayMove<String>(                                   // the app's own id of an item
   here: MoveEndpoint.player(
     player,
-    ways: (film) => [
-      PlayerWay(name: film, address: Uri.https('example.com', '/$film.m3u8'), packaging: Packaging.hls),
-    ],
+    open: (film, {start, required paused}) => player.open(waysOf(film), start: start, paused: paused),
   ),
-  there: MoveEndpoint.elsewhere(tv, load: load, stop: stop),
+  there: MoveEndpoint.elsewhere(tv,
+    // The host loads the film, standing paused. A live one goes by place.behind: position means nothing to a device.
+    load: (film, place) => host.load(film, place),               // ElsewhereLoad.taken(), or .refused(why)
+    // The host ends this film there, and no other. A load asked before starts nothing afterwards.
+    stop: (film) => host.stop(film),                             // null, or why not
+  ),
 );
 
-final away = await move.there(film, feedsBoth: true);            // "Play on the TV"
-final home = await move.back(film);                              // "Play here"
+// "Play on the TV". Where somebody else is watching it, ask before replacing that.
+final away = await move.there(film, feedsBoth: true);
+
+// "Play here".
+final home = await move.back(film, feedsBoth: true);
+if (home.outcome == MoveOutcome.failed) say('It did not move');
+if (home.reasons.contains(MoveReason.stillThere)) say('The television may still be playing');
+
 move.dispose();                                                  // as `player` is disposed
 ```
 
@@ -32,20 +41,20 @@ One player is one session with a device. Make another for another session.
 
 ```dart
 final class ElsewherePlayer implements PlayerControls {
-  ElsewherePlayer({required Stream<ElsewhereState> states, required FutureOr<bool> Function(ElsewhereCommand) take,
-      Duration quiet = const Duration(minutes: 5)});
+  ElsewherePlayer({required Stream<ElsewhereState> states, required FutureOr<bool> Function(ElsewhereCommand) take});
   ValueListenable<ElsewhereState> get reported;          // the last one taken: presence, reason, inHandsOf
-  Object? get item;                                      // of the last state that named one
+  Object? get item;                                      // what the device has, or had; null: none yet, or somebody else's
+  bool has(Object? item);                                // whether what it has may be this one
   Stream<ElsewhereCommandResult> get commandResults;     // one for every command asked for
   PlaybackPlace? get playhead;                           // for a move; kept when away or gone
   Future<void> dispose();
 }
 
 final class ElsewhereState {
-  const ElsewhereState({PlayerPhase phase = PlayerPhase.idle, Object? item, Duration? position, Duration age = Duration.zero,
-      Duration? length, bool isLive = false, PlayerStretch? liveRange, bool windowMoves = true, Duration? behind,
-      DateTime? shownAt, double speed = 1, double volume = 1, bool muted = false, List<PlayerTrack> tracks = const [],
-      List<PlayerSize> sizes = const [], PlayerSize? size, bool held = false,
+  const ElsewhereState({PlayerPhase phase = PlayerPhase.idle, Object? item, int? order, Duration? position,
+      Duration age = Duration.zero, Duration? length, bool isLive = false, PlayerStretch? liveRange, bool liveMoves = true,
+      Duration? behind, DateTime? shownAt, double speed = 1, double volume = 1, bool muted = false,
+      List<PlayerTrack> tracks = const [], List<PlayerSize> sizes = const [], PlayerSize? size, bool held = false,
       Set<PlayerAction> can = const {}, String? inHandsOf, String? reason});
   const ElsewhereState.away(String? reason);             // it does not answer and is being tried again
   const ElsewhereState.gone(String reason);              // over for this player
@@ -65,24 +74,27 @@ final class ElsewhereCommandResult { final ElsewhereCommand command; final Elsew
 enum ElsewhereCommandOutcome { applied, corrected, superseded, refused, timedOut, unavailable }
 ```
 
-**What a state says.** Give a new one whenever something changes, with its `age` as it arrives: how long ago it was so. `position`,
-`length` and `liveRange` count from the item's own beginning. Lists and sets are not changed after they are given. A state made before
-the last one taken (by 0.5 s or more, going by `age`) is passed over.
+**What a state says.** Give a new one whenever something changes, with its `age` as it arrives: how long ago it was so. Ask the device
+for one after the computer wakes and after the link comes again. `position`, `length` and `liveRange` count from the item's own
+beginning. Lists and sets are not changed after they are given.
 
-- `item` is the app's own id of what the device has, compared by `==`. Name it in every state. What someone else put on has another id.
-  A state that names another item starts with no place.
-- `windowMoves` is false where the beginning of `liveRange` stays: a recording still being made.
+- `item` is the app's own id of what the device has, compared by `==`. Name it in every state where anything is on: any phase but
+  `idle` without one is somebody else's. An `idle` one without it keeps the item and the place. A state of another item starts with no
+  place.
+- `order` is a number that grows from state to state, where the host's link sends one: a state with a lower one is passed over, and it
+  may start anew after `away`. Without it, a state made 0.5 s or more before the last one taken (going by `age`) is passed over.
+- `liveMoves` is false where the beginning of `liveRange` stays: a recording still being made.
 - `reason` of a `failed` state is the host's words, in `state.value.failures`.
-- `can` is what has an effect now; a command not in it is `unavailable` and is not sent. Where a device plays and pauses, both `play` and
-  `pause` belong in it, whatever it does now: a person may press both before the next state.
+- `can` is what has an effect now; a command not in it is `unavailable` and is not sent. Where it lists `play` or `pause`, both count.
 - `inHandsOf` is the host's words for who has the session; the player does nothing about it.
 
 **The place** is counted on from a state's arrival by a steady clock: only while playing, times `speed`, and held within the length or
-the live range. The live range moves on at the clock's pace, paused too. The last place a state had stays until another comes: a state
-with none leaves it standing. It is not counted on while the device is away, after `quiet` with no state, or after the computer slept.
-While it plays, a new state under a second off does not move the place at once: it runs a quarter slower or faster until it is right.
-Anything else moves it at once, a pause by the device's own remote too. A photo, or anything with no place, gives an `item` of its own
-and no `position`: `length` and `seekable` are then null and `position` reads zero.
+the live range. The live range moves on at the clock's pace, paused too. It is counted on however long no state comes: the device plays
+on while this computer sleeps or its page is hidden. That the link to the host is lost is the app's to say, by `away`. The last place a
+state had stays until another comes: a state with none leaves it standing. While it plays, a new state under a second off does not move
+the place at once: it runs a quarter slower or faster until it is right. Anything else moves it at once, a pause by the device's own
+remote too. A photo, or anything with no place, gives an `item` of its own and no `position`: `length` and `seekable` are then null and
+`position` reads zero.
 
 **A command** shows at once; while a seek, a play or a pause is out the place holds. `take` answers whether the device took it; deliver
 them in the order it is called. Of several for one control only the last counts, and at most four a second are sent. One is over when:
@@ -93,7 +105,7 @@ them in the order it is called. Of several for one control only the last counts,
 - `take` answered false or threw: `refused`;
 - 5 s have passed since it was asked for: `timedOut` where it was not taken or no state has come since it was sent, else `corrected`.
   A choice of a track has 15 s, and so has a command the device is opening or waiting on, and a seek it has said nothing about;
-- the device went away or is gone, names another item, or the player was disposed: `unavailable`.
+- the device went away or is gone, has another item, or the player was disposed: `unavailable`.
 
 In each but the first the device's own word is shown again. While a track is chosen its kind is in `state.value.choosing` and the old
 one stays marked.
@@ -112,7 +124,7 @@ final class PlayMove<T> {                        // T: the app's own id of an it
   PlayMove({required MoveEndpoint<T> here, required MoveEndpoint<T> there,
       Duration patience = const Duration(seconds: 10)});       // for a load and a going on; a stop has 2 s
   Future<MoveResult> there(T item, {required bool feedsBoth});
-  Future<MoveResult> back(T item, {bool feedsBoth = true});
+  Future<MoveResult> back(T item, {required bool feedsBoth});
   ValueListenable<MoveStage?> get stage;         // loading, stopping, starting, restoring; null: nothing under way
   bool cancel();                                 // false once the destination may be heard
   void dispose();                                // as you dispose the player here
@@ -121,24 +133,27 @@ final class PlayMove<T> {                        // T: the app's own id of an it
 final class MoveEndpoint<T> {
   const MoveEndpoint({required PlaybackPlace? Function() place,
       required FutureOr<MoveLoad> Function(T item, PlaybackPlace? place) load,
-      required FutureOr<String?> Function({required bool paused}) goOn,   // null for done, or why not
-      required FutureOr<String?> Function() stop,
-      bool Function(T item)? holds, bool Function()? paused, bool Function()? silenced});
-  factory MoveEndpoint.player(AppPlayer player, {required FutureOr<List<PlayerWay>> Function(T item) ways});
+      required FutureOr<String?> Function(T item, {required bool paused}) goOn,   // null for done, or why not
+      required FutureOr<String?> Function(T item) stop,
+      bool Function(T item)? has, bool Function()? paused, bool Function()? silenced});
+  factory MoveEndpoint.player(AppPlayer player,
+      {required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open});
   factory MoveEndpoint.elsewhere(ElsewherePlayer device,
-      {required FutureOr<String?> Function(T item, PlaybackPlace? place) load,
-      required FutureOr<String?> Function() stop});
+      {required FutureOr<ElsewhereLoad> Function(T item, PlaybackPlace? place) load,
+      required FutureOr<String?> Function(T item) stop});
 }
-final class MoveLoad { const MoveLoad.paused(); const MoveLoad.playing(); const MoveLoad.refused(String reason); }
+final class MoveLoad { const MoveLoad.paused({bool atNewest = false}); const MoveLoad.playing(); const MoveLoad.refused(String reason); }
+final class ElsewhereLoad { const ElsewhereLoad.taken({int? from}); const ElsewhereLoad.refused(String reason); }
 
-final class MoveResult { final MoveOutcome outcome; final MoveReason? reason; final String? detail; final bool sourceGoesOn; }
+final class MoveResult { final MoveOutcome outcome; final Set<MoveReason> reasons; final String? detail; final bool sourceGoesOn; }
 enum MoveOutcome { moved, cancelled, failed, busy }
-enum MoveReason { anotherItem, refused, noAnswer, error, stillThere, silenced }
+enum MoveReason { anotherItem, refused, noAnswer, error, stillThere, silenced, atNewest }
 enum MoveStage { loading, stopping, starting, restoring }
 ```
 
 **The order.** The destination loads the item, standing paused. Then the source stops. Then the destination goes on. With `feedsBoth`
-the source plays while the destination loads; without it, for a host that cannot send to both, the source stops first.
+the source plays while the destination loads; without it, for a host that cannot send to both, the source stops first. A move is
+`moved` once the destination plays, or says it is filling its buffer to.
 
 **Never both, where the destination can wait.** A destination that answers `MoveLoad.paused` is not heard before the source has stopped.
 One that can only play at once answers `MoveLoad.playing`: the source is stopped as it says so, and both are heard for the time that
@@ -147,27 +162,30 @@ takes. A device's own mute is never used: people in the room would see it, and a
 **Play here comes first.** `back` waits 2 s for the device to stop. Then it plays here all the same, and says `stillThere`.
 
 **The place** is where the source was at the press: a film starts there, and what played here while the device loaded plays again. A live
-item goes as far behind its newest as it was. Where nothing is known but the time of day (`shownAt`), the app's own `load` uses it;
-`MoveEndpoint.player` cannot, and opens at the newest. What was paused arrives paused.
+item goes as far behind its newest as it was. Where only the time of day is known (`shownAt`), `MoveEndpoint.player` goes that long ago,
+if the range here reaches so far; else it plays at the newest and says `atNewest`. What was paused arrives paused.
 
-**Another item.** `holds` false for the source means someone else's item is there. At the press the move fails with `anotherItem` and
-nothing is touched. Found later, the source is not stopped.
+**Another item.** `has` false for the source means someone else's item is there. At the press the move fails with `anotherItem` and
+nothing is touched. Found later, the source is not stopped. A device that takes another item as it is told to go on fails the move too.
 
 **When a step fails or the person cancels,** the destination is stopped and a source that had been stopped is loaded again where it was.
 `sourceGoesOn` is true where the source was never stopped or goes again. It is false where it may be stopped: a `stop` that did not
 answer, a load that failed, or a destination that was told to go on and did not confirm it stopped. Say so then, and let the person
-choose. A cancel while the destination only loads does not wait for its stop.
+choose. `reasons` holds all there is to say: `noAnswer` and `stillThere` may both be so. With `feedsBoth`, a cancel while the
+destination only loads does not wait for its stop; without it, the stop is waited for, so that the host has let go.
 
-**`silenced`** means moved, and playing without sound: a browser gives sound to a press, and this one was long ago. Offer
-`AppPlayer.hear`.
+**`silenced`** means playing without sound: a browser gives sound to a press, and this one was long ago. Offer `AppPlayer.hear`.
+
+**`MoveEndpoint.player`** closes the player to stop it and opens with your `open`. The sound and subtitles the person had as it was
+stopped are chosen again for the same item. **`MoveEndpoint.elsewhere`** reads how the device stands from states made after your
+`load` was asked for that name the item. Where `load` answers `from`, only those with that `order` or a higher one.
 
 **The callbacks of your own endpoint** promise what the rest rests on:
 
 - `load` answers `paused` only once it stands, and nothing but `goOn` may then make it heard, however late it comes.
-- `stop` answering null means stopped for good: nothing asked before starts it afterwards. A device that is gone has nothing to stop.
-
-`MoveEndpoint.elsewhere` reads how the device stands from the states that come after your `load` was called, so they have to name the
-item. `MoveEndpoint.player` closes the player to stop it, and opens it again with `ways`.
+- `goOn` answers once it is so, and does it to no other item.
+- `stop` answering null means that item is stopped for good: nothing asked before starts it afterwards. It stops no other. A device
+  that is gone has nothing to stop.
 
 ## In an app's tests
 
@@ -175,7 +193,7 @@ item. `MoveEndpoint.player` closes the player to stop it, and opens it again wit
 
 ```dart
 final class ScriptedElsewhere {
-  ScriptedElsewhere({Duration quiet = const Duration(minutes: 5)});
+  ScriptedElsewhere();
   late final ElsewherePlayer player;
   final List<ElsewhereCommand> asked;                    // what was sent
   FutureOr<bool> Function(ElsewhereCommand) take;        // answers true until replaced
@@ -184,4 +202,5 @@ final class ScriptedElsewhere {
 }
 ```
 
-Drive it with a fake clock (`fakeAsync`): the player's clock and timers follow it.
+Drive it with a fake clock (`fakeAsync`): the player's clock and timers follow it. A `StandInPlayer` changes no state by itself: a
+move to it ends once the test shows it `playing`.
