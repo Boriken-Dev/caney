@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'address.dart';
 import 'box.dart';
+import 'fetches.dart';
 import 'limits.dart';
 import 'near.dart';
 import 'provider.dart';
 import 'steps.dart';
+import 'watch.dart';
 import 'web_element_stub.dart'
     if (dart.library.js_interop) 'web_element_web.dart';
 
@@ -184,15 +186,15 @@ class AppPicture extends StatefulWidget {
   }
 }
 
-class _AppPictureState extends State<AppPicture> {
+class _AppPictureState extends State<AppPicture> implements PictureWatched {
   ParsedPictureAddress? _parsed;
   bool _hasSource = false;
   PictureFailure? _failure;
 
   /// Once near the screen, it stays fetched.
   bool _near = false;
-  bool _watching = false;
   bool _resolving = false;
+  PicturePlace _place = PicturePlace.away;
 
   Size _box = Size.zero;
   double _ratio = 1;
@@ -206,7 +208,8 @@ class _AppPictureState extends State<AppPicture> {
   PictureAsk? _asked;
   bool _whole = false;
 
-  PictureBytes _fetched = PictureBytes();
+  /// This widget's share of the request for its address.
+  PictureWant? _want;
   ImageStream? _stream;
   bool _listening = false;
   ImageStreamCompleterHandle? _resting;
@@ -274,14 +277,20 @@ class _AppPictureState extends State<AppPicture> {
       _scheduleResolve();
       _watch();
     } else {
-      // What is drawn stays; the next request has the new headers.
-      if (headers) _drop();
+      // What is drawn stays; the next request has the new headers. One on its way is asked for again.
+      if (headers) {
+        final pending = _want?.fetch.isPending ?? false;
+        _drop();
+        if (pending) _asked = null;
+        if (pending) _scheduleResolve();
+      }
       if (old.fit != widget.fit) _scheduleResolve();
     }
   }
 
   @override
   void dispose() {
+    PictureWatch.remove(this);
     _stopStream();
     _image?.dispose();
     _drop();
@@ -289,8 +298,8 @@ class _AppPictureState extends State<AppPicture> {
   }
 
   void _drop() {
-    _fetched.drop();
-    _fetched = PictureBytes();
+    _want?.release();
+    _want = null;
   }
 
   void _syncSource() {
@@ -325,22 +334,33 @@ class _AppPictureState extends State<AppPicture> {
     _elementShown = false;
   }
 
-  /// Asks after each frame, whatever moved, until the box is near the screen. It asks for no frame of its own.
+  /// Looked at after each frame, whatever moved, until the box is near the screen and what it asked for is here.
   void _watch() {
-    if (_watching || _near || !_wanted) return;
-    _watching = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _watching = false;
-      if (!mounted || _near || !_wanted) return;
-      if (!isNearTheScreen(context, widget.preloadMargin)) return _watch();
+    if (_wanted && (!_near || (_want?.fetch.isPending ?? false))) {
+      PictureWatch.add(this);
+    } else {
+      PictureWatch.remove(this);
+    }
+  }
+
+  @override
+  PicturePlace look() => placeOfPicture(context, widget.preloadMargin);
+
+  @override
+  void saw(PicturePlace place) {
+    if (!mounted) return;
+    _place = place;
+    _want?.place = place.index;
+    if (!_near && place != PicturePlace.away) {
       // A fling passes a picture by: one more frame, to ask again.
       if (Scrollable.recommendDeferredLoadingForContext(context)) {
         WidgetsBinding.instance.scheduleFrame();
-        return _watch();
+        return;
       }
       _near = true;
       _resolve();
-    });
+    }
+    _watch();
   }
 
   /// Told from layout.
@@ -392,7 +412,7 @@ class _AppPictureState extends State<AppPicture> {
               address: _parsed!,
               headers: widget._headers ?? const {},
               fetch: widget._fetch,
-              bytes: _fetched,
+              want: _parsed!.isData ? null : (_want ??= _newWant()),
               ask: ask,
             ),
     _SourceKind.bytes =>
@@ -404,6 +424,13 @@ class _AppPictureState extends State<AppPicture> {
           ? null
           : SafeWrappedPictureProvider(widget._provider!, ask),
   };
+
+  PictureWant _newWant() => PictureWant(
+    _parsed!.uri,
+    headers: widget._headers ?? const {},
+    fetch: widget._fetch,
+    limits: widget.limits,
+  )..place = _place.index;
 
   /// Never called while building: a frame already decoded arrives at once and is set as state.
   void _resolve() {
@@ -427,10 +454,16 @@ class _AppPictureState extends State<AppPicture> {
     _asked = ask;
     _whole = false;
     final stream = provider.resolve(createLocalImageConfiguration(context));
+    // A picture found in the image cache may still have its bytes beside it.
+    if (stream.completer case final completer?) {
+      final bytes = bytesBehind(completer);
+      if (bytes != null) _want?.fetch.offer(bytes);
+    }
     if (stream.key == _stream?.key) return;
     _stopStream();
     _stream = stream;
     _listen();
+    _watch();
   }
 
   void _listen() {
@@ -477,6 +510,8 @@ class _AppPictureState extends State<AppPicture> {
   void _handleError(Object error, StackTrace? stackTrace) {
     if (!mounted) return;
     _stopStream();
+    // Whoever asks next asks anew.
+    _want?.fetch.forget();
     final failure = error is PictureFailureException
         ? error.failure
         : const PictureFailure(kind: PictureFailureKind.loadFailed);

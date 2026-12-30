@@ -13,7 +13,7 @@ const AppPicture.provider(ImageProvider? image, {...});
 //   bool animate = true; String? label; Widget? empty, loading; Widget Function(BuildContext, PictureFailure)? failed;
 //   double preloadMargin = 250;
 
-typedef PictureFetcher = Future<Uint8List> Function(Uri address, Map<String, String> headers);
+typedef PictureFetcher = Future<Uint8List> Function(Uri address, Map<String, String> headers, Future<void> unwanted);
 enum PictureWebMode { decodeOnly, elementFallback }
 
 class PictureLimits { const PictureLimits({int maxWidth = 8192, maxHeight = 8192, maxPixels = 50000000,
@@ -39,7 +39,8 @@ class PictureFailure {
 - The box in screen pixels, rounded up to a step (32, 48, 64, 96, ... 8192: each power of two and one and a half of it), is what is decoded
   for. Its own shape is kept and it is never scaled up. `cover` and `fill` decode enough for both sides; `none` decodes all of it.
 - A box that grows past its step decodes again, the old frame staying until the new one is there. It shrinks its decode only at half. An address
-  is not fetched again for it: the widget keeps the bytes while it is there.
+  is not fetched again for it: the widget keeps the bytes while it is there. So does one that found the picture in the image cache, while the
+  bytes are among the last 32 MiB fetched; past that it fetches once.
 - A screen of less than one pixel a point (a browser zoomed out) is taken as one.
 - A picture the person zooms into is decoded for its box: give the box its largest size, or `fit: BoxFit.none`.
 - Decoded pictures are in Flutter's `ImageCache`. Two widgets that ask the same share one: the same bytes list, or the same address, headers,
@@ -76,12 +77,23 @@ class PictureFailure {
 - `AppPicture.provider` has no rule of addresses: the app vouches for its provider. A provider that makes images without the engine's decode
   callback is not held to the limits or the box.
 
-## Fetching and states
+## Fetching
 
 - Nothing is fetched until the box is shown and within `preloadMargin` of the screen and of each scrolled view around it. Hidden by `KeptAlive`,
   `Visibility`, `IndexedStack`, `Offstage`, `TickerMode` off or an opacity of 0 is not shown.
+- Widgets of one address (with the same headers, `fetch`, `maxBytes` and `maxFetchTime`) that are there together make **one request**,
+  whatever their sizes.
+- **A request ends as soon as no widget wants it**: one gone, or showing another source.
+- It fails when the server is silent for 30 seconds, and when it has taken `maxFetchTime` in all. Off the web and on it.
+- **6 at once for one server and 12 in all.** The rest wait: those on the screen go first, then those near it. One nobody wants is dropped.
+- The app's `fetch` has the same limits and is told by `unwanted`. One that goes on anyway keeps its place among the 6 until it answers or
+  its time is up. Its bytes are counted when it is done, not as they arrive.
+
+## States
+
 - A failure stands until the source changes: the address, the bytes (by identity), the provider, `limits`, `animate`, `webMode`, or, while
-  nothing is drawn, the headers. A rebuild tries nothing again. New headers with a picture drawn keep it, and go with the next request.
+  nothing is drawn, the headers. A rebuild tries nothing again. **To try again, give the widget a new `key`.** New headers with a picture
+  drawn keep it, and go with the next request.
 - `empty` for no source, `loading` until the first frame, `failed` for a refusal or a failure. Without them: the look's `surface`, and a
   broken-picture mark in `muted`.
 - An animation rests while `TickerMode` is off. It keeps its first frame with `animate: false` or where the system turns animations off.

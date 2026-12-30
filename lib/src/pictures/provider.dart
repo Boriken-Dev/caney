@@ -7,28 +7,9 @@ import 'package:flutter/widgets.dart';
 
 import 'address.dart';
 import 'checks.dart';
-import 'fetch_stub.dart'
-    if (dart.library.io) 'fetch_io.dart'
-    if (dart.library.js_interop) 'fetch_web.dart';
+import 'fetches.dart';
 import 'header.dart';
 import 'limits.dart';
-
-/// Gets a picture's bytes for [AppPicture.address] in place of caney's own request: the app's client, its sign-in or
-/// a scheme of its own. What it throws is shown as [PictureFailureKind.loadFailed] and is not logged.
-typedef PictureFetcher = Future<Uint8List> Function(
-  Uri address,
-  Map<String, String> headers,
-);
-
-/// What one widget has fetched, so a box that grows decodes the same bytes again. Not part of a provider's identity, and
-/// holding no more than the bytes: a provider stays in the image cache after its widget is gone.
-final class PictureBytes {
-  Future<Uint8List>? _kept;
-
-  Future<Uint8List> of(Future<Uint8List> Function() fetch) => _kept ??= fetch();
-
-  void drop() => _kept = null;
-}
 
 /// The size to decode at for a picture of [intrinsicWidth] by [intrinsicHeight] in a box of [maxWidth] by [maxHeight]
 /// screen pixels (null: that side does not bound it): its own shape kept, never larger than it is.
@@ -292,14 +273,16 @@ final class SafeAddressPictureProvider extends ImageProvider<Object> {
     required this.address,
     required this.headers,
     required this.fetch,
-    required this.bytes,
+    required this.want,
     required this.ask,
   });
 
   final ParsedPictureAddress address;
   final Map<String, String> headers;
   final PictureFetcher? fetch;
-  final PictureBytes bytes;
+
+  /// Whose request gets the bytes; null for a `data:` address.
+  final PictureWant? want;
   final PictureAsk ask;
 
   @override
@@ -309,34 +292,32 @@ final class SafeAddressPictureProvider extends ImageProvider<Object> {
       );
 
   @override
-  ImageStreamCompleter loadImage(Object key, ImageDecoderCallback decode) =>
-      _completer(key, _load(decode));
-
-  Future<Uint8List> _fetch() async {
-    if (address.isData) {
-      return decodeDataPictureAddress(address.data!, ask.limits);
-    }
-    final own = fetch;
-    if (own == null) {
-      return platformFetchPictureBytes(address.uri, headers, ask.limits);
-    }
-    try {
-      return await own(address.uri, Map.unmodifiable(headers));
-    } on Object {
-      throw const PictureFailureException(
-        PictureFailure(kind: PictureFailureKind.loadFailed),
-      );
-    }
+  ImageStreamCompleter loadImage(Object key, ImageDecoderCallback decode) {
+    late final ImageStreamCompleter completer;
+    return completer = _completer(key, _load(key, decode, () => completer));
   }
 
-  Future<ui.Codec> _load(ImageDecoderCallback decode) async => decodeSafeBytes(
-    bytes: await bytes.of(_fetch),
-    limits: ask.limits,
-    targetWidth: ask.width,
-    targetHeight: ask.height,
-    fit: ask.fit,
-    decode: decode,
-  );
+  Future<ui.Codec> _load(
+    Object key,
+    ImageDecoderCallback decode,
+    ImageStreamCompleter Function() completer,
+  ) async {
+    final Uint8List bytes;
+    if (address.isData) {
+      bytes = decodeDataPictureAddress(address.data!, ask.limits);
+    } else {
+      bytes = await want!.fetch.bytes(key);
+      keepBytesBehind(completer(), bytes);
+    }
+    return decodeSafeBytes(
+      bytes: bytes,
+      limits: ask.limits,
+      targetWidth: ask.width,
+      targetHeight: ask.height,
+      fit: ask.fit,
+      decode: decode,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>

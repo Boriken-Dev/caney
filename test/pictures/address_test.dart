@@ -57,7 +57,7 @@ void main() {
       address: parsePictureAddress(address)!,
       headers: const {},
       fetch: null,
-      bytes: PictureBytes(),
+      want: null,
       ask: const PictureAsk(PictureLimits(), 64, 64, BoxFit.contain),
     );
     final key = await provider.obtainKey(ImageConfiguration.empty);
@@ -74,7 +74,7 @@ void main() {
       address: parsePictureAddress(address)!,
       headers: const {'X-Token': 'h3ader'},
       fetch: null,
-      bytes: PictureBytes(),
+      want: null,
       ask: const PictureAsk(PictureLimits(), 64, 64, BoxFit.contain),
     );
     for (final said in [widget.toStringDeep(), '$provider']) {

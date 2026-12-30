@@ -6,8 +6,10 @@ import 'limits.dart';
 Future<Uint8List> platformFetchPictureBytes(
   Uri uri,
   Map<String, String> headers,
-  PictureLimits limits,
-) => Future.error(
+  PictureLimits limits, {
+  Future<void>? unwanted,
+  Duration quiet = const Duration(seconds: 30),
+}) => Future.error(
   const PictureFailureException(
     PictureFailure(kind: PictureFailureKind.loadFailed),
   ),

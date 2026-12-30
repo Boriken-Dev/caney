@@ -4,119 +4,97 @@ import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
+import 'checks.dart';
 import 'limits.dart';
 
-/// Fetches [uri] in a browser via `XMLHttpRequest`, aborting if [limits.maxBytes] is exceeded and flagging cross-origin
-/// read refusals via [PictureFailure.corsBlocked]. Never logs [uri] or [headers].
+/// Fetches [uri] in a browser, reading no more than [limits] allow and flagging cross-origin read refusals by
+/// [PictureFailure.corsBlocked]. It is aborted when [unwanted] completes, or when nothing comes for [quiet]. The page's
+/// address is not sent with it. Never logs [uri] or [headers].
 Future<Uint8List> platformFetchPictureBytes(
   Uri uri,
   Map<String, String> headers,
-  PictureLimits limits,
-) {
-  final completer = Completer<Uint8List>();
-  final request = web.XMLHttpRequest();
-  var abortedForSize = false;
-
-  void fail(PictureFailure failure) {
-    if (!completer.isCompleted) {
-      completer.completeError(PictureFailureException(failure));
-    }
+  PictureLimits limits, {
+  Future<void>? unwanted,
+  Duration quiet = const Duration(seconds: 30),
+}) async {
+  final abort = web.AbortController();
+  var stopped = false;
+  var answered = false;
+  void stop() {
+    stopped = true;
+    abort.abort();
   }
 
+  unwanted?.then((_) => stop());
+  Timer? silence;
+  void heard() {
+    silence?.cancel();
+    silence = Timer(quiet, stop);
+  }
+
+  heard();
   try {
-    request
-      ..open('GET', uri.toString(), true)
-      ..responseType = 'arraybuffer';
-    headers.forEach((name, value) => request.setRequestHeader(name, value));
-  } on Object {
-    fail(const PictureFailure(kind: PictureFailureKind.loadFailed));
-    return completer.future;
-  }
-
-  request.addEventListener(
-    'progress',
-    ((web.ProgressEvent event) {
-      if (completer.isCompleted) return;
-      final size = event.lengthComputable && event.total > event.loaded
-          ? event.total
-          : event.loaded;
-      if (size > limits.maxBytes) {
-        abortedForSize = true;
-        request.abort();
-        fail(PictureFailure(kind: PictureFailureKind.tooLarge, bytes: size));
-      }
-    }).toJS,
-  );
-
-  request.addEventListener(
-    'load',
-    ((web.Event _) {
-      if (completer.isCompleted) return;
-      final status = request.status;
-      final ok = (status >= 200 && status < 300) || status == 304;
-      if (!ok) {
-        fail(
-          PictureFailure(
-            kind: PictureFailureKind.loadFailed,
-            statusCode: status == 0 ? null : status,
+    final sent = web.Headers();
+    headers.forEach((name, value) => sent.append(name, value));
+    final response = await web.window
+        .fetch(
+          uri.toString().toJS,
+          web.RequestInit(
+            headers: sent,
+            signal: abort.signal,
+            referrerPolicy: 'no-referrer',
           ),
-        );
-        return;
-      }
-      final response = request.response;
-      if (response == null || !response.isA<JSArrayBuffer>()) {
-        fail(const PictureFailure(kind: PictureFailureKind.unreadable));
-        return;
-      }
-      final bytes = (response as JSArrayBuffer).toDart.asUint8List();
-      if (bytes.length > limits.maxBytes) {
-        fail(
-          PictureFailure(
-            kind: PictureFailureKind.tooLarge,
-            bytes: bytes.length,
-          ),
-        );
-        return;
-      }
-      if (bytes.isEmpty) {
-        fail(const PictureFailure(kind: PictureFailureKind.unreadable));
-        return;
-      }
-      completer.complete(bytes);
-    }).toJS,
-  );
-
-  request.addEventListener(
-    'error',
-    ((web.Event _) {
-      if (abortedForSize || completer.isCompleted) return;
-      final scheme = uri.scheme.toLowerCase();
-      final crossOrigin =
-          (scheme == 'http' || scheme == 'https') &&
-          Uri.base.hasAuthority &&
-          uri.origin != Uri.base.origin;
-      fail(
+        )
+        .toDart;
+    answered = true;
+    heard();
+    if (!response.ok) {
+      throw PictureFailureException(
         PictureFailure(
           kind: PictureFailureKind.loadFailed,
-          corsBlocked: crossOrigin,
+          statusCode: response.status,
         ),
       );
-    }).toJS,
-  );
+    }
+    final length = int.tryParse(response.headers.get('content-length') ?? '');
+    final declared = length == null ? null : limits.checkBytes(length);
+    if (declared != null) throw PictureFailureException(declared);
 
-  request.addEventListener(
-    'abort',
-    ((web.Event _) {
-      if (!abortedForSize) {
-        fail(const PictureFailure(kind: PictureFailureKind.loadFailed));
+    final read = BytesBuilder(copy: false);
+    final body = response.body;
+    if (body != null) {
+      final reader = body.getReader() as web.ReadableStreamDefaultReader;
+      while (true) {
+        final part = await reader.read().toDart;
+        if (part.done) break;
+        heard();
+        read.add((part.value! as JSUint8Array).toDart);
+        final over = limits.checkBytes(read.length);
+        if (over != null) throw PictureFailureException(over);
       }
-    }).toJS,
-  );
-
-  try {
-    request.send();
+    }
+    if (read.isEmpty) {
+      throw const PictureFailureException(
+        PictureFailure(kind: PictureFailureKind.unreadable),
+      );
+    }
+    return read.takeBytes();
+  } on PictureFailureException {
+    abort.abort();
+    rethrow;
   } on Object {
-    fail(const PictureFailure(kind: PictureFailureKind.loadFailed));
+    // A page is not told a refused read from a server it could not reach.
+    final other =
+        (uri.isScheme('http') || uri.isScheme('https')) &&
+        Uri.base.hasAuthority &&
+        uri.origin != Uri.base.origin;
+    throw PictureFailureException(
+      PictureFailure(
+        kind: PictureFailureKind.loadFailed,
+        corsBlocked: other && !answered && !stopped,
+      ),
+    );
+  } finally {
+    silence?.cancel();
   }
-  return completer.future;
 }

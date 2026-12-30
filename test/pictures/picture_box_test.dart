@@ -115,7 +115,7 @@ void main() {
           constraints: const BoxConstraints(maxWidth: 200, maxHeight: 180),
           child: AppPicture.address(
             'https://example.com/a.png',
-            fetch: (_, _) => bytes.future,
+            fetch: (_, _, _) => bytes.future,
           ),
         ),
       ),
@@ -216,7 +216,11 @@ void main() {
       var fetches = 0;
       final top = ValueNotifier<double>(2000);
       addTearDown(top.dispose);
-      Future<Uint8List> fetch(Uri _, Map<String, String> _) async {
+      Future<Uint8List> fetch(
+        Uri _,
+        Map<String, String> _,
+        Future<void> _,
+      ) async {
         fetches++;
         return small;
       }
@@ -255,7 +259,11 @@ void main() {
   ) async {
     _screen(tester);
     final fetched = <String>[];
-    Future<Uint8List> fetch(Uri address, Map<String, String> _) async {
+    Future<Uint8List> fetch(
+      Uri address,
+      Map<String, String> _,
+      Future<void> _,
+    ) async {
       fetched.add(address.path);
       return small;
     }
@@ -290,7 +298,11 @@ void main() {
   ) async {
     _screen(tester);
     var fetches = 0;
-    Future<Uint8List> fetch(Uri _, Map<String, String> _) async {
+    Future<Uint8List> fetch(
+      Uri _,
+      Map<String, String> _,
+      Future<void> _,
+    ) async {
       fetches++;
       return wide;
     }
@@ -317,7 +329,11 @@ void main() {
   ) async {
     _screen(tester);
     final sent = <String?>[];
-    Future<Uint8List> fetch(Uri _, Map<String, String> headers) async {
+    Future<Uint8List> fetch(
+      Uri _,
+      Map<String, String> headers,
+      Future<void> _,
+    ) async {
       sent.add(headers['Authorization']);
       if (headers['Authorization'] == 'old') throw StateError('refused');
       return small;

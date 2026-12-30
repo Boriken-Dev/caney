@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:caney/src/pictures/fetch_io.dart';
@@ -32,6 +33,43 @@ Future<PictureFailure> _refusal(Future<Object?> fetch) async {
     return error.failure;
   }
   fail('not refused');
+}
+
+/// A server that says it sends 1000 bytes and then does as [then] does. The future ends when the client hangs up.
+Future<(Uri, Future<void>)> _slow(void Function(Socket socket) then) async {
+  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(server.close);
+  final gone = Completer<void>();
+  void end() {
+    if (!gone.isCompleted) gone.complete();
+  }
+
+  server.listen((socket) {
+    addTearDown(socket.destroy);
+    var answered = false;
+    socket.listen(
+      (_) {
+        if (answered) return;
+        answered = true;
+        then(socket);
+      },
+      onDone: end,
+      onError: (_) => end(),
+    );
+    socket.done.then((_) {}, onError: (_) => end());
+  });
+  return (Uri.parse('http://127.0.0.1:${server.port}/a'), gone.future);
+}
+
+void _trickle(Socket socket) {
+  socket.write('HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n');
+  Timer.periodic(const Duration(milliseconds: 20), (timer) {
+    try {
+      socket.add([1]);
+    } on Object {
+      timer.cancel();
+    }
+  });
 }
 
 void main() {
@@ -111,6 +149,59 @@ void main() {
     );
     expect(why.kind, PictureFailureKind.loadFailed);
     expect(reached, 0);
+  });
+
+  test('a fetch nobody wants hangs up, with its answer half read', () async {
+    final (address, hungUp) = await _slow(_trickle);
+    final unwanted = Completer<void>();
+    final refused = _refusal(
+      platformFetchPictureBytes(
+        address,
+        const {},
+        const PictureLimits(),
+        unwanted: unwanted.future,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    unwanted.complete();
+    await hungUp.timeout(const Duration(seconds: 3));
+    expect((await refused).kind, PictureFailureKind.loadFailed);
+  });
+
+  test('a fetch nobody wants hangs up before any answer', () async {
+    final (address, hungUp) = await _slow((_) {});
+    final unwanted = Completer<void>();
+    final refused = _refusal(
+      platformFetchPictureBytes(
+        address,
+        const {},
+        const PictureLimits(),
+        unwanted: unwanted.future,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    unwanted.complete();
+    await hungUp.timeout(const Duration(seconds: 3));
+    expect((await refused).kind, PictureFailureKind.loadFailed);
+  });
+
+  test('a server silent for too long fails, and is hung up on', () async {
+    for (final answer in <void Function(Socket)>[
+      (_) {},
+      (socket) => socket.write('HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n'),
+    ]) {
+      final (address, hungUp) = await _slow(answer);
+      final why = await _refusal(
+        platformFetchPictureBytes(
+          address,
+          const {},
+          const PictureLimits(),
+          quiet: const Duration(milliseconds: 200),
+        ),
+      ).timeout(const Duration(seconds: 3));
+      expect(why.kind, PictureFailureKind.loadFailed);
+      await hungUp.timeout(const Duration(seconds: 3));
+    }
   });
 
   test('more bytes than allowed are not read, declared or not', () async {

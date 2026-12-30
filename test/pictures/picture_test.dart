@@ -118,7 +118,11 @@ void main() {
         addTearDown(tester.view.reset);
 
         var fetchCount = 0;
-        Future<Uint8List> fetch(Uri uri, Map<String, String> headers) async {
+        Future<Uint8List> fetch(
+          Uri uri,
+          Map<String, String> headers,
+          Future<void> _,
+        ) async {
           fetchCount++;
           return png800x400;
         }
@@ -234,7 +238,7 @@ void main() {
                 alignment: Alignment.topLeft,
                 child: AppPicture.address(
                   'https://example.com/small.png',
-                  fetch: (_, _) async {
+                  fetch: (_, _, _) async {
                     fetches++;
                     return png120x60;
                   },
@@ -363,7 +367,7 @@ void main() {
                 key: key,
                 child: AppPicture.address(
                   'https://example.com/a.png',
-                  fetch: (_, _) => completer.future,
+                  fetch: (_, _, _) => completer.future,
                   width: 160,
                   height: 90,
                   loading: const Text('loading'),
@@ -422,7 +426,7 @@ void main() {
                 url.value,
                 width: 100,
                 height: 100,
-                fetch: (uri, _) async {
+                fetch: (uri, _, _) async {
                   calls++;
                   if (uri.path.contains('broken')) {
                     throw StateError('network down');
@@ -483,7 +487,7 @@ void main() {
                         width: 100,
                         height: 100,
                         preloadMargin: 200,
-                        fetch: (_, _) async {
+                        fetch: (_, _, _) async {
                           offscreenFetches++;
                           return png120x60;
                         },
@@ -499,7 +503,7 @@ void main() {
                       'https://example.com/hidden.png',
                       width: 100,
                       height: 100,
-                      fetch: (_, _) async {
+                      fetch: (_, _, _) async {
                         hiddenFetches++;
                         return png120x60;
                       },
@@ -545,7 +549,7 @@ void main() {
         headers: const {'Authorization': secretHeader},
         width: 100,
         height: 100,
-        fetch: (_, headers) async {
+        fetch: (_, headers, _) async {
           sentHeaders = headers;
           throw Exception(
             'failed for https://example.com/private.png?$secretQuery $secretHeader',

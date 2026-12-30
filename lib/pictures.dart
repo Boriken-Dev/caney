@@ -5,4 +5,4 @@ library;
 export 'src/pictures/limits.dart'
     show PictureFailure, PictureFailureKind, PictureLimits;
 export 'src/pictures/picture.dart' show AppPicture, PictureWebMode;
-export 'src/pictures/provider.dart' show PictureFetcher;
+export 'src/pictures/fetches.dart' show PictureFetcher;

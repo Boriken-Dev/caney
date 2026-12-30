@@ -8,32 +8,53 @@ import 'limits.dart';
 final HttpClient _client = HttpClient()
   ..connectionTimeout = const Duration(seconds: 30);
 
-/// The longest a server may be silent.
-const _quiet = Duration(seconds: 30);
 const _maxRedirects = 5;
 
 const _failed = PictureFailureException(
   PictureFailure(kind: PictureFailureKind.loadFailed),
 );
 
-/// Gets [uri], reading no more than [limits] allow and putting nothing of [uri] or [headers] into an error.
+/// Gets [uri], reading no more than [limits] allow and putting nothing of [uri] or [headers] into an error. It hangs up
+/// when [unwanted] completes, or when the server is silent for [quiet].
 ///
 /// Redirects are followed here: [headers] stop at the first one that leaves [uri]'s scheme, host and port, which
 /// `HttpClient` would do for the sign-in headers it knows and not for the app's own.
 Future<Uint8List> platformFetchPictureBytes(
   Uri uri,
   Map<String, String> headers,
-  PictureLimits limits,
-) async {
+  PictureLimits limits, {
+  Future<void>? unwanted,
+  Duration quiet = const Duration(seconds: 30),
+}) async {
   HttpClientRequest? request;
+  StreamSubscription<List<int>>? body;
+  final gone = Completer<Never>();
+  gone.future.ignore();
+  void hangUp() {
+    if (gone.isCompleted) return;
+    gone.completeError(_failed);
+    // Before an answer this closes the connection; after it, cancelling the body does.
+    request?.abort();
+    body?.cancel();
+  }
+
+  unwanted?.then((_) => hangUp());
+  Future<T> wait<T>(Future<T> future) => Future.any([future, gone.future]);
+
   try {
     var at = uri;
     var trusted = true;
     for (var redirects = 0; redirects <= _maxRedirects; redirects++) {
-      request = await _client.getUrl(at).timeout(_quiet);
+      request = null;
+      request = await wait(
+        _client.getUrl(at).then((opened) {
+          if (gone.isCompleted) opened.abort();
+          return opened;
+        }),
+      ).timeout(quiet);
       request.followRedirects = false;
       if (trusted) headers.forEach(request.headers.set);
-      final response = await request.close().timeout(_quiet);
+      final response = await wait(request.close()).timeout(quiet);
       final status = response.statusCode;
       final to = response.headers.value(HttpHeaders.locationHeader);
       if (to != null && const [301, 302, 303, 307, 308].contains(status)) {
@@ -47,45 +68,51 @@ Future<Uint8List> platformFetchPictureBytes(
         trusted = trusted && at.origin == uri.origin;
         continue;
       }
-      if (status < 200 || status >= 300) {
+      final declared = status < 200 || status >= 300
+          ? PictureFailure(
+              kind: PictureFailureKind.loadFailed,
+              statusCode: status,
+            )
+          : limits.checkBytes(response.contentLength);
+      if (declared != null) {
         await _leave(response);
-        throw PictureFailureException(
-          PictureFailure(
-            kind: PictureFailureKind.loadFailed,
-            statusCode: status,
-          ),
-        );
+        throw PictureFailureException(declared);
       }
-      return await _read(response, limits);
+      final read = BytesBuilder(copy: false);
+      final whole = Completer<Uint8List>();
+      whole.future.ignore();
+      body = response
+          .timeout(quiet)
+          .listen(
+            (chunk) {
+              if (whole.isCompleted) return;
+              read.add(chunk);
+              final over = limits.checkBytes(read.length);
+              if (over != null) {
+                whole.completeError(PictureFailureException(over));
+              }
+            },
+            onError: (Object _) {
+              if (!whole.isCompleted) whole.completeError(_failed);
+            },
+            onDone: () {
+              if (!whole.isCompleted) whole.complete(read.takeBytes());
+            },
+            cancelOnError: true,
+          );
+      return await wait(whole.future);
     }
     throw _failed;
   } on PictureFailureException {
     rethrow;
   } on Object {
-    request?.abort();
+    hangUp();
     throw _failed;
+  } finally {
+    unawaited(body?.cancel());
   }
 }
 
 /// Closes the connection with the body unread.
 Future<void> _leave(HttpClientResponse response) =>
     response.listen(null).cancel();
-
-Future<Uint8List> _read(
-  HttpClientResponse response,
-  PictureLimits limits,
-) async {
-  final declared = limits.checkBytes(response.contentLength);
-  if (declared != null) {
-    await _leave(response);
-    throw PictureFailureException(declared);
-  }
-  final read = BytesBuilder(copy: false);
-  // Leaving the loop by the throw cancels the response.
-  await for (final chunk in response.timeout(_quiet)) {
-    read.add(chunk);
-    final over = limits.checkBytes(read.length);
-    if (over != null) throw PictureFailureException(over);
-  }
-  return read.takeBytes();
-}
