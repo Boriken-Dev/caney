@@ -6,6 +6,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:caney/shell.dart';
 import 'package:caney_forms/caney_forms.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:guatiao_flutter/guatiao_flutter.dart' show IntakeFormView;
 import 'package:material_ui/material_ui.dart';
 
 import 'form_test.dart' show field;
@@ -84,7 +85,7 @@ class _NewSecretState extends State<_NewSecret> {
         ),
       ],
     ),
-    aboveChanged: () =>
+    ownChanged: () =>
         name.text.isNotEmpty ||
         kind != 'password' ||
         drafts.values.any(
@@ -365,7 +366,7 @@ void main() {
                 onChanged: (to) => set(() => ticked = to!),
               ),
             ),
-            aboveChanged: () => ticked,
+            ownChanged: () => ticked,
             onSave: (_) => const {},
           ),
         ],
@@ -556,6 +557,94 @@ void main() {
     expect(find.text('Save'), findsNothing);
     await _press(tester, 'Close');
     expect(find.text('New secret'), findsNothing);
+  });
+
+  testWidgets('the latest judgement is shown, the app\'s or a save\'s', (
+    tester,
+  ) async {
+    final model = draftOf(const {
+      'type': 'object',
+      'properties': {
+        'one': {'type': 'string'},
+        'two': {
+          'type': 'string',
+          'enum': ['a', 'b'],
+        },
+      },
+    });
+    final found = ValueNotifier({'one': 'Taken'});
+    addTearDown(found.dispose);
+    await _open(
+      tester,
+      (_) => ValueListenableBuilder(
+        valueListenable: found,
+        builder: (context, problems, _) => CaneyForm(
+          model: model,
+          // Another map of the same content at each build.
+          problems: {...problems},
+          unavailableChoices: const {
+            'two': {'b': 'Locked'},
+          },
+          onSave: (_) => {'two': 'Refused'},
+        ),
+      ),
+    );
+    expect(find.text('Taken'), findsOneWidget);
+    expect(
+      tester
+          .widget<IntakeFormView>(find.byType(IntakeFormView))
+          .unavailableChoices,
+      {
+        'two': {'b': 'Locked'},
+      },
+    );
+    await _press(tester, 'Save');
+    expect(find.text('Taken'), findsNothing);
+    expect(find.text('Refused'), findsOneWidget);
+    found.value = {'one': 'Taken'};
+    await tester.pumpAndSettle();
+    expect(find.text('Refused'), findsOneWidget);
+    found.value = {'one': 'Too long'};
+    await tester.pumpAndSettle();
+    expect(find.text('Refused'), findsNothing);
+    expect(find.text('Too long'), findsOneWidget);
+  });
+
+  testWidgets('what stands below the fields is held during a save', (
+    tester,
+  ) async {
+    final model = draftOf(oneField);
+    final saved = Completer<Map<String, String>?>();
+    var ticked = 0;
+    await _open(
+      tester,
+      (_) => CaneyForm(
+        model: model,
+        below: TextButton(
+          onPressed: () => ticked++,
+          child: const Text('Below'),
+        ),
+        ownChanged: () => ticked > 0,
+        onSave: (_) => saved.future,
+      ),
+    );
+    await _press(tester, 'Below');
+    expect(ticked, 1);
+    final below = tester.getCenter(find.text('Below'));
+    expect(below.dy, lessThan(tester.getCenter(find.text('Save')).dy));
+    expect(
+      below.dy,
+      greaterThan(tester.getBottomLeft(find.byType(IntakeFormView)).dy),
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.tapAt(below);
+    await tester.pump();
+    expect(ticked, 1);
+    saved.complete(null);
+    await tester.pumpAndSettle();
+    await _press(tester, 'Close');
+    expect(find.text('Discard changes?'), findsOneWidget);
   });
 
   testWidgets('the dialog takes the app\'s word, icon and width', (

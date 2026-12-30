@@ -37,10 +37,13 @@ class CaneyForm extends StatefulWidget {
     this.onSave,
     this.saveLabel,
     this.above,
-    this.aboveChanged,
+    this.below,
+    this.ownChanged,
     this.fieldBuilder,
     this.notes = const {},
     this.unavailable = const {},
+    this.unavailableChoices = const {},
+    this.problems = const {},
     this.unsetChoice = false,
     this.placeholder,
     this.folders = const [],
@@ -49,9 +52,9 @@ class CaneyForm extends StatefulWidget {
     this.proposePath,
     this.proposeAgain,
   }) : assert(
-         above == null || onSave == null || aboveChanged != null,
-         'above needs aboveChanged where there is a Save, or what it holds '
-         'is left without a question',
+         above == null && below == null || onSave == null || ownChanged != null,
+         'above and below need ownChanged where there is a Save, or what they '
+         'hold is left without a question',
        );
 
   /// The caller owns this draft and disposes it after the view leaves. One put
@@ -68,9 +71,12 @@ class CaneyForm extends StatefulWidget {
   /// The app's own controls, above the fields.
   final Widget? above;
 
-  /// Whether what [above] holds differs from what it began with: it counts as
-  /// changes to lose.
-  final bool Function()? aboveChanged;
+  /// The app's own controls between the fields and Save, held as [above] is.
+  final Widget? below;
+
+  /// Whether what [above] and [below] hold differs from what it began with: it
+  /// counts as changes to lose.
+  final bool Function()? ownChanged;
 
   /// Draws fields in the app's way.
   final CaneyFieldBuilder? fieldBuilder;
@@ -80,6 +86,15 @@ class CaneyForm extends StatefulWidget {
 
   /// Fields the person may not change, by path, with the reason.
   final Map<String, String> unavailable;
+
+  /// Choices the person may not pick, by the field's path and then the
+  /// choice's value, with the reason.
+  final Map<String, Map<Object, String>> unavailableChoices;
+
+  /// What the app finds wrong itself, by path. The latest judgement is shown:
+  /// a Save takes these away, and a map of other content the refusals of a
+  /// Save. They do not keep Save from running.
+  final Map<String, String> problems;
 
   /// Draws an optional boolean as on, off or not set.
   final bool unsetChoice;
@@ -199,7 +214,7 @@ class _CaneyFormState extends State<CaneyForm>
   int? _view;
   // The refusals of one judgement: one map until the next, as guatiao's view
   // takes another instance for another judgement. Never written into.
-  Map<String, String> _problems = const {};
+  late Map<String, String> _problems = Map.of(widget.problems);
 
   /// Changes nobody saved, an entry not added yet, or a save not answered.
   bool get _toLose =>
@@ -208,7 +223,7 @@ class _CaneyFormState extends State<CaneyForm>
       (_saving ||
           widget.model.isChanged ||
           widget.model.pendingEntries.isNotEmpty ||
-          (widget.aboveChanged?.call() ?? false));
+          (widget.ownChanged?.call() ?? false));
 
   // One of [forms] asks for all of them: one whose save runs, if any, as its
   // answer takes that question away.
@@ -277,12 +292,14 @@ class _CaneyFormState extends State<CaneyForm>
       widget.model.addListener(_changed);
       _queueLook();
       // Nothing of the other draft is carried over. A save that runs goes on.
-      _problems = const {};
+      _problems = Map.of(widget.problems);
       _noPath.clear();
       _offered = const {};
       _toType = const {};
       _worded = false;
       _queueWords();
+    } else if (!mapEquals(oldWidget.problems, widget.problems)) {
+      _problems = Map.of(widget.problems);
     }
     if (oldWidget.proposeAgain != widget.proposeAgain) {
       oldWidget.proposeAgain?.removeListener(_queueLook);
@@ -654,6 +671,7 @@ class _CaneyFormState extends State<CaneyForm>
         problems: _problems,
         notes: notes,
         unavailable: widget.unavailable,
+        unavailableChoices: widget.unavailableChoices,
         unsetChoice: widget.unsetChoice,
         focusController: _focus,
         // Not from a group's own dialog, which would stay over what is saved.
@@ -687,6 +705,8 @@ class _CaneyFormState extends State<CaneyForm>
                   child: above,
                 ),
               view,
+              if (widget.below case final below?)
+                Padding(padding: const EdgeInsets.only(top: 12), child: below),
             ],
           ),
         ),

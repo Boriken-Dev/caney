@@ -26,10 +26,13 @@ CaneyForm({
   FormSave? onSave,
   String? saveLabel,                // the word on Save: "Add", "Open"
   Widget? above,                    // the app's own controls, above the fields
-  bool Function()? aboveChanged,
+  Widget? below,                    // and between the fields and Save
+  bool Function()? ownChanged,
   CaneyFieldBuilder? fieldBuilder,
   Map<String, String> notes = const {},
   Map<String, String> unavailable = const {},
+  Map<String, Map<Object, String>> unavailableChoices = const {},   // by path, then the choice's value
+  Map<String, String> problems = const {},                          // the app's own, beside a refused save's
   bool unsetChoice = false,
   String? placeholder,
   List<String> folders = const [],
@@ -143,8 +146,15 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   takes the proposal's name in one of them, asked for where there are several.
 - `notes` are shown under their fields, above the form's own ("type the
   path"). `unavailable` disables fields by path with the reason shown, and no
-  proposal is written there. `unsetChoice` draws an optional boolean as on,
+  proposal is written there. `unavailableChoices` greys single choices with
+  their reason; a field holding one keeps it. `unsetChoice` draws an optional boolean as on,
   off or not set.
+- `problems` are what the app finds wrong itself, by path, as `onSave` answers
+  them: from a check of its own, or known as the form opens. The latest
+  judgement is shown: a Save takes them away, and a map of other content takes
+  away the refusals of a Save. Each goes as the person changes what it is
+  about. The focus does not go to them, and Save runs all the same.
+- Helps, notes and reasons draw what stands between backticks as code.
 - `proposePath` answers the path the app proposes for the field at `path`, from
   the draft as it is. Null for none. It is called after a frame and at Save,
   not while building. One that throws goes to `FlutterError.reportError` and
@@ -229,7 +239,7 @@ class _NewSecretState extends State<NewSecret> {
         onChanged: (next) => setState(() => kind = next),
       ),
     ]),
-    aboveChanged: () =>
+    ownChanged: () =>
         name.text.isNotEmpty ||
         kind != 'password' ||
         drafts.values.any((d) => d.isChanged || d.pendingEntries.isNotEmpty),
@@ -245,14 +255,16 @@ final added = await showCaneyFormDialog(
 ```
 
 That is the whole dialog: Close and this one Save button. The app's name, kind,
-switches and ticks all stand in `above`, `aboveChanged` counts them and
+switches and ticks all stand in `above`, `ownChanged` counts them and
 `onSave` reads them. Enter in a box of `above` does not save.
 
-- `above` stands above the fields, in a page and in a dialog. While a save is
+- `above` stands above the fields, in a page and in a dialog; `below` between
+  the fields and Save, for what few people open. All here holds for both.
+  While a save is
   not answered it takes no press and no key, like the fields: the save has read
   it. What `onSave` opens over the form, a question say, is not held.
-- `aboveChanged` answers whether what `above` holds differs from what it began
-  with: true counts as changes to lose, and `above` with `onSave` has to have
+- `ownChanged` answers whether what `above` and `below` hold differs from what
+  they began with: true counts as changes to lose, and either with `onSave` has to have
   it (asserted). A dialog that edits compares with what it began with, not
   with empty. The form asks its own draft alone, so drafts not shown are
   counted here. After a save a page stays, so the app has it answer false

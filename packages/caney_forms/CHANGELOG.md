@@ -10,8 +10,9 @@
   person writes their own.
 - `showCaneyFormDialog` shows the `CaneyForm` its `builder` answers, with a
   `title`, `leading` and `maxWidth`.
-- `above` and `aboveChanged`: the app's own controls above the fields, held
+- `above`, `below` and `ownChanged`: the app's own controls around the fields, held
   while a save runs, and another `model` in the form's place as they change.
-- `fieldBuilder`: fields drawn by the app. `notes`, `unavailable` and
-  `unsetChoice` reach guatiao's view. `saveLabel` words the Save button.
+- `fieldBuilder`: fields drawn by the app. `notes`, `unavailable`,
+  `unavailableChoices` and `unsetChoice` reach guatiao's view. `problems` are
+  the app's own, shown until a save judges. `saveLabel` words the Save button.
 - `onSave` answers null when nothing was saved and nothing is refused.
