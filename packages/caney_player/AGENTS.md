@@ -2,7 +2,7 @@
 
 One video and sound player over several engines, whose picture shows in any window through `package:caney/playback.dart`. The app gives
 the ways to get an item, in the order it wants them tried; the player takes the first this device plays, says which, and goes on to the
-next when one fails. It has no page, no button and no text for a person.
+next when one fails. The player itself has no page, no button and no text for a person.
 
 | engine | where | by |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ An app names `caney` and `caney_player` by the same git url and `ref`, the secon
 caneys. It shows the picture with `PictureSurface(host: player.host)`.
 
 Playing on a device elsewhere (`ElsewherePlayer`, `PlayMove`, their test double) is in [ELSEWHERE.md](ELSEWHERE.md).
+What a person sees of it (button, list, picture's place, bar) is `elsewhere_widgets.dart`, in [ELSEWHERE_WIDGETS.md](ELSEWHERE_WIDGETS.md).
 
 ## `package:caney_player/caney_player.dart`
 

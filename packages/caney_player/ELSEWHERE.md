@@ -1,7 +1,8 @@
 # caney_player: playing elsewhere
 
 For a device that fetches and plays an item itself. Nothing here knows a protocol, a maker, an address or a format: the app gives states
-and takes commands. There is no picture, button or list here.
+and takes commands. The button, the list of devices, the picture's place and the bar are a library of their own:
+[ELSEWHERE_WIDGETS.md](ELSEWHERE_WIDGETS.md).
 
 A bar, a menu, keys and `NowPlaying` take `PlayerControls`, which `AppPlayer` and `ElsewherePlayer` both are (`AGENTS.md`).
 

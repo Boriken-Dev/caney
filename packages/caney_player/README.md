@@ -2,11 +2,13 @@
 
 One video and sound player over several engines, whose picture shows in any window of a [caney](https://github.com/Boriken-Dev/caney) app.
 The app gives the ways to get an item, in the order it wants them tried; the player takes the first this device plays, says which, and goes
-on to the next when one fails. It has no page, no button and no text for a person.
+on to the next when one fails. The player itself has no page, no button and no text for a person.
 
 Use `PlayerControls` for bars, menus and media keys. Read `PlayerState.can` to see which commands are available. `AppPlayer`
 adds the picture and opens ways on this device. `ElsewherePlayer` takes states and commands for a device the app manages,
 and `PlayMove` moves an item there and back. See [ELSEWHERE.md](ELSEWHERE.md) and the rest of the interface in `AGENTS.md`.
+The button, the list of devices, what stands in the picture's place and a bar are in
+`package:caney_player/elsewhere_widgets.dart`: [ELSEWHERE_WIDGETS.md](ELSEWHERE_WIDGETS.md).
 
 **What plays today:** a web build. A `file` or a `stream` by the browser's own element, HLS by hls.js, DASH by dash.js. Everywhere else
 every way is `unsupported`; the other engines are not written yet.
