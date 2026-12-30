@@ -25,6 +25,14 @@ typedef MarkdownLinkPress = void Function(
   String label,
 );
 
+/// A link to a file was pressed: [path] as a plain path, percent-decoded once, [label] the link's words. Called in the
+/// click or key itself. The text's writer chose the path: show the file, never run it.
+typedef MarkdownFilePress = void Function(
+  BuildContext context,
+  String path,
+  String label,
+);
+
 /// The app's own words that become links: references, file names.
 @immutable
 class MarkdownWords {

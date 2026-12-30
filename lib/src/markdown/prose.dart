@@ -70,11 +70,15 @@ class _ProseState extends State<Prose> {
     final address = link.address!;
     final scope = context.getInheritedWidgetOfExactType<ReaderScope>()!;
     final follow = scope.onLink;
+    final file = scope.onFile;
+    final path = show || link.own || file == null ? null : filePath(address);
     final taken =
         link.own ||
         !barred(address) &&
             (offered(address) || (scope.followsAlso?.call(address) ?? false));
-    if (!show && follow != null && taken) {
+    if (path != null) {
+      file!(context, path, link.label);
+    } else if (!show && follow != null && taken) {
       follow(context, address, link.label);
     } else {
       // Shows it first, and opens it only at a press there.
@@ -131,7 +135,7 @@ class _ProseState extends State<Prose> {
         sheet = Sheet.of(context, scope.style);
     final words = ShellWords.of(context);
     // A tap that the app takes shows no address: a screen reader is given the long press that does.
-    final hint = scope.onLink == null ? null : words.markdownShowAddress;
+    final hint = scope.presses ? words.markdownShowAddress : null;
     final inline = Inline.of(
       context,
       scope,

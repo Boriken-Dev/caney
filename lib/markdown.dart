@@ -8,7 +8,12 @@
 library;
 
 export 'src/markdown/calls.dart'
-    show MarkdownCode, MarkdownLinkPress, MarkdownPicture, MarkdownWords;
+    show
+        MarkdownCode,
+        MarkdownFilePress,
+        MarkdownLinkPress,
+        MarkdownPicture,
+        MarkdownWords;
 export 'src/markdown/plain.dart' show plainMarkdown;
 export 'src/markdown/style.dart' show MarkdownStyle;
 export 'src/markdown/view.dart' show MarkdownView, SliverMarkdown;

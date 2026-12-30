@@ -14,7 +14,7 @@ CustomScrollView(slivers: [SliverMarkdown(text)])         // inside a scroll vie
 ```dart
 class MarkdownView extends StatefulWidget {
   const MarkdownView(String text, {
-    MarkdownLinkPress? onLink, bool Function(String address)? followsAlso,
+    MarkdownLinkPress? onLink, bool Function(String address)? followsAlso, MarkdownFilePress? onFile,
     MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [],
     bool lineBreaks = false, bool showHidden = true, bool copyCode = true, bool selectableText = true,
     bool scrolls = false, ScrollController? controller, EdgeInsetsGeometry padding = EdgeInsets.zero,
@@ -22,7 +22,7 @@ class MarkdownView extends StatefulWidget {
   });
 }
 class SliverMarkdown extends StatefulWidget {             // the same, but no scrolls, controller or padding
-  const SliverMarkdown(String text, {onLink, followsAlso, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style});
+  const SliverMarkdown(String text, {onLink, followsAlso, onFile, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style});
 }
 ```
 
@@ -30,6 +30,7 @@ class SliverMarkdown extends StatefulWidget {             // the same, but no sc
 | --- | --- |
 | `onLink` | Called for a pressed link that is offered (below). Null: the reader shows the address itself. |
 | `followsAlso` | What else than `http`, `https` and `mailto` `onLink` is called for. |
+| `onFile` | Called for a pressed link to a file of this computer (below). Null: such a link is as any other. |
 | `picture` | Draws a picture. Null, or null answered: the picture's words, `Picture` where it has none. |
 | `code` | Colours a code block: `codeColours()`, or the app's own. |
 | `words` | The app's words that become links. |
@@ -47,6 +48,7 @@ class SliverMarkdown extends StatefulWidget {             // the same, but no sc
 typedef MarkdownPicture = Widget? Function(BuildContext context, String address, String alt);
 typedef MarkdownCode = TextSpan? Function(BuildContext context, String code, String? info, TextStyle style);   // null: plain
 typedef MarkdownLinkPress = void Function(BuildContext context, String address, String label);
+typedef MarkdownFilePress = void Function(BuildContext context, String path, String label);
 
 class MarkdownWords {
   const MarkdownWords({required RegExp pattern, required String? Function(Match match) address, bool asCode = false});
@@ -63,7 +65,7 @@ link. The address is the app's own: it goes to `onLink` as it is.
 ## A text from a stranger
 
 - **Nothing is fetched.** A picture is its words unless `picture` draws it, and what that loads is the app's to judge.
-- **Nothing opens without a person's press.** `onLink` is called in the click or key itself, with nothing awaited, so it may open a window or a link.
+- **Nothing opens without a person's press.** `onLink`, like `onFile`, is called in the click or key itself, with nothing awaited, so it may open a window or a link.
 - `onLink` gets `http` and `https` with a host, `mailto` with no `//`, what `followsAlso` takes, and the addresses of `words`. An address with a space, a backslash, a control or a hidden
   character in it is not among them.
 - **Never to `onLink`**, whatever `followsAlso` answers: `javascript:`, `vbscript:`, `data:`, `file:`; an address with a user name, or that is no address; `http` and
@@ -72,7 +74,7 @@ link. The address is the app's own: it goes to `onLink` as it is.
   answer is the app's whole check of those.
 - A press goes to the link that was under it, and a screen reader's action to the link its node stood for. Where the text changes so that the link is no longer there,
   it is dropped, and the focus goes to no link.
-- Every other press, and every press with no `onLink`, is `openAddressText(context, address, mail: true)`: what it shows, copies and opens is in
+- Every other press that `onFile` does not take, and every one with no `onLink`, is `openAddressText(context, address, mail: true)`: what it shows, copies and opens is in
   `lib/src/shell/ACTIONS.md`. The address in it is as it is sent, percent-encoded.
 - The address is shown by a link while the pointer or the focus is on it, cut after 12 lines; the dialog has all of it. A link with no words shows its address.
   By touch, a link that is held shows the dialog, with an `onLink` or without: an app that opens a link at a tap shows the person nothing else first.
@@ -93,6 +95,27 @@ link. The address is the app's own: it goes to `onLink` as it is.
   only those in view. A table within a list or a quote counts as one for each 20 of its cells. What is in a stretch stays in it as the text grows.
   **Without `scrolls` all of it is built**, so give a long text from a stranger `scrolls` or the sliver.
 
+## Links to files
+
+With `onFile`, a press on a link to a file of this computer calls it, in the click or key itself, with a plain path, percent-decoded once. `onLink` and `followsAlso`
+are not asked. The other rules of a link hold: the long press and the address shown by the link are of the address as the text has it, percent-encoded.
+
+| The link's address | `path` |
+| --- | --- |
+| `file:` with no host or `localhost` | `file:///C:/a%20b` gives `C:/a b`, `file:///home/a` gives `/home/a` |
+| A path with a drive letter | `C:\x\y` or `C:/x/y`, as it is |
+| A relative path with a backslash | `src\main.rs`, `..\a`, as it is. With forward slashes only it is an address, as with no `onFile` |
+
+- **A line number or a fragment stays on the path**, as written: `#L10`, `#L10-L20`, `:10`, `:10:2`. The app takes off what it reads.
+- In a path with a drive letter every backslash is the path's (`C:\a\.config`). In a relative one, a backslash before a mark is Markdown's escape, as in any text
+  (`src\_x` is `src_x`, and `<...>` changes nothing in that).
+- **Never given**, however it is written or coded: a path to another computer or to a device (`\\server\share`, `//server`, `\\?\`, `\\.\`, `\??\`, a `file:` with a host),
+  a path with a control or a hidden character, codes that are no UTF-8. Such a link is as with no `onFile`. Nor a path from the root that is no `file:` (`\x`, `/x`), or a
+  drive with no separator (`C:x`).
+- What is judged is what is given. Do not decode, trim from the front or join the path as a URL again: what comes of that was not judged.
+- **A stranger wrote the path.** Show the file; never run it, nor hand it to the program that would open it. It may lead anywhere the person can read (`..`, any drive,
+  a mapped one too) and name a device (`CON`, `NUL`): check that it is a file, and in a folder you mean to show.
+
 ## What is drawn
 
 Headings, paragraphs, emphasis, struck text, code in a line, fenced and indented code, lists nested and loose, task lists (the boxes are not pressed), quotes, rules, tables,
@@ -107,7 +130,7 @@ are each a mark), autolinks, pictures.
 
 - Every link is a stop for Tab and for a remote's arrows, with caney's ring on each of its lines; Enter and OK press it. With `scrolls`, Tab reaches the links that are built. A long list in stretches is told as several lists. A long text with no link scrolls by the arrows where
   its scroll view does (`lib/src/shell/ARROWS.md`).
-- A screen reader hears headings with their level, links, lists and their items, checked or not, and tables as rows and cells. With an `onLink` a link also has
+- A screen reader hears headings with their level, links, lists and their items, checked or not, and tables as rows and cells. With an `onLink` or an `onFile` a link also has
   the long press as its action, hinted `markdownShowAddress`: the address before it is followed.
 - Selected as caney's text is (`lib/src/shell/TEXT.md`), and copied in lines, in an app's `SelectionArea` as in caney's own areas: a paragraph, a list's item and a
   line of code each to a line, a table's row to a line with its cells by tab, empty ones too, list marks left out, code exactly as it is. What is selected before or

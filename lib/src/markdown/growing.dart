@@ -548,7 +548,7 @@ class _Document extends md.Document {
   _Document._(this.linkReferences, this.footnoteReferences, this._part)
     : super(
         blockSyntaxes: [_part],
-        inlineSyntaxes: [_MarkSyntax()],
+        inlineSyntaxes: [_MarkSyntax(), _DriveSyntax()],
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
       );
@@ -616,6 +616,24 @@ class _MarkSyntax extends md.InlineSyntax {
   // [tryMatch] does it all.
   @override
   bool onMatch(md.InlineParser parser, Match match) => false;
+}
+
+/// Links, with each backslash of a path that has a drive letter kept: Markdown's escape would make `C:\a\.b` `C:\a.b`.
+class _DriveSyntax extends md.LinkSyntax {
+  static final _drive = RegExp(r'^[A-Za-z]:[\\/]');
+
+  @override
+  md.Node createNode(
+    String destination,
+    String? title, {
+    required List<md.Node> Function() getChildren,
+  }) => super.createNode(
+    _drive.hasMatch(destination)
+        ? destination.replaceAll(r'\', r'\\')
+        : destination,
+    title,
+    getChildren: getChildren,
+  );
 }
 
 /// The link references: those of [base], and [own]. What is taken from them is counted against [mostExpanded].

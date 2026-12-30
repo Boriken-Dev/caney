@@ -18,6 +18,7 @@ abstract class _Reader extends StatefulWidget {
     super.key,
     this.onLink,
     this.followsAlso,
+    this.onFile,
     this.picture,
     this.code,
     this.words = const [],
@@ -38,6 +39,11 @@ abstract class _Reader extends StatefulWidget {
   /// What else than `http`, `https` and `mailto` [onLink] is called for. Never `javascript:`, `vbscript:`, `data:`,
   /// `file:` or an address with a user name, whatever it answers.
   final bool Function(String address)? followsAlso;
+
+  /// Called in the click or key that presses a link to a file of this computer: `file:` with no host or `localhost`, a
+  /// path with a drive letter, or a relative path with a backslash. Never a path to another computer. Null: such a link is
+  /// as any other the app does not take.
+  final MarkdownFilePress? onFile;
 
   /// Draws a picture, by the app's leave. Null, or null answered: the picture's words.
   final MarkdownPicture? picture;
@@ -104,6 +110,7 @@ class _ReaderState extends State<_Reader> {
       code: widget.code,
       onLink: widget.onLink,
       followsAlso: widget.followsAlso,
+      onFile: widget.onFile,
       place: _place,
       child: widget._setOut(blocks, gap),
     );
@@ -120,6 +127,7 @@ class MarkdownView extends _Reader {
     super.key,
     super.onLink,
     super.followsAlso,
+    super.onFile,
     super.picture,
     super.code,
     super.words,
@@ -203,6 +211,7 @@ class SliverMarkdown extends _Reader {
     super.key,
     super.onLink,
     super.followsAlso,
+    super.onFile,
     super.picture,
     super.code,
     super.words,

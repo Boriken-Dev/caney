@@ -38,10 +38,16 @@ final _followed = <(String, String)>[];
 void _follow(BuildContext context, String address, String label) =>
     _followed.add((address, label));
 
+final _files = <(String, String)>[];
+
+void _file(BuildContext context, String path, String label) =>
+    _files.add((path, label));
+
 Future<void> _show(
   WidgetTester tester,
   String text, {
   MarkdownLinkPress? onLink,
+  MarkdownFilePress? onFile,
   bool Function(String)? opens,
   List<MarkdownWords> words = const [],
   Steering? steering,
@@ -51,6 +57,7 @@ Future<void> _show(
     MarkdownView(
       text,
       onLink: onLink,
+      onFile: onFile,
       followsAlso: opens,
       words: words,
       scrolls: scrolls,
@@ -152,6 +159,7 @@ void main() {
   late _Launcher launcher;
   setUp(() {
     _followed.clear();
+    _files.clear();
     UrlLauncherPlatform.instance = launcher = _Launcher();
   });
 
@@ -927,6 +935,187 @@ void main() {
       await tester.pump();
       expect(copies.last, 'c\u202e');
       await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  group('a link to a file', () {
+    for (final (source, given) in [
+      ('file:///C:/a/b.txt', 'C:/a/b.txt'),
+      ('file:///home/a/b.txt', '/home/a/b.txt'),
+      ('file://localhost/C:/a', 'C:/a'),
+      ('FILE:/tmp/a', '/tmp/a'),
+      // Decoded once: what is coded twice stays coded.
+      ('file:///C:/My%20Files/a%2541.txt', 'C:/My Files/a%41.txt'),
+      ('file:///src/a.dart#L10-L20', '/src/a.dart#L10-L20'),
+      ('file:///C:/%C3%A9t%C3%A9.txt', 'C:/été.txt'),
+      (r'C:\x\y.txt', r'C:\x\y.txt'),
+      ('c:/x/y.dart:10:2', 'c:/x/y.dart:10:2'),
+      (r'C:\x#L3', r'C:\x#L3'),
+      (r'<C:\My Files\a.txt>', r'C:\My Files\a.txt'),
+      // A backslash before a mark is a backslash of the path, not Markdown's escape.
+      (r'C:\p\a\.config\_b', r'C:\p\a\.config\_b'),
+      (r'src\main.rs:10', r'src\main.rs:10'),
+      (r'..\a\b.txt', r'..\a\b.txt'),
+      (r'C:\été', r'C:\été'),
+    ]) {
+      testWidgets('$source is given as a path', (tester) async {
+        await _show(
+          tester,
+          '[words]($source)',
+          onLink: _follow,
+          onFile: _file,
+          opens: (_) => true,
+        );
+        await tapWords(tester, 'words');
+        await tester.pumpAndSettle();
+        expect(_files, [(given, 'words')]);
+        expect(_followed, isEmpty);
+        expect(find.byType(ShellDialog), findsNothing);
+      });
+    }
+
+    testWidgets('by a reference, and between angle brackets alone', (
+      tester,
+    ) async {
+      await _show(
+        tester,
+        '[a][d] and <file:///C:/b.txt>\n\n[d]: C:\\a\\.b',
+        onFile: _file,
+      );
+      await tapWords(tester, 'a');
+      await tapWords(tester, 'file:///C:/b.txt');
+      expect(_files, [(r'C:\a\.b', 'a'), ('C:/b.txt', 'file:///C:/b.txt')]);
+    });
+
+    for (final source in [
+      'file://server/share/a',
+      'file:////server/share/a',
+      'file:///%5C%5Cserver%5Cshare',
+      'file:///%2F%2Fserver/share',
+      'file:/%2Fserver/share',
+      'file://localhost//server/share',
+      'file://%6Cocalhost/C:/a',
+      'file://localhost:80/C:/a',
+      'file://me@localhost/C:/a',
+      'file:///??/UNC/server/share',
+      'file:C:/a',
+      'file:///C:/a%00b',
+      'file:///C:/a%0Ab',
+      'file:///C:/a%E2%80%AEtxt.exe',
+      'file:///C:/a%FFb',
+      r'<\\\\server\\share>',
+      r'\\\\server\\share',
+      '%5C%5Cserver%5Cshare',
+      '%2F%2Fserver/share',
+      '//server/share',
+      '/%5Cserver/share',
+      '%5C/server/share',
+      '&bsol;&bsol;server&bsol;share',
+      r'<\\\\?\\C:\\a>',
+      '%5C%5C.%5Cpipe%5Cx',
+      '%5C%3F%3F%5CUNC%5Cserver',
+      r'\windows\x',
+      '/home/a',
+      'src/a.dart',
+      'c:a%5Cb',
+      r'javascript:alert\1',
+      r'https://e.test/a\b',
+      r'tel:1\2',
+      'C:%5Ca%0Ab',
+      'C:%5Ca%E2%80%8Bb',
+      'a%5Cb%E2%80%AE',
+    ]) {
+      testWidgets('$source is not', (tester) async {
+        final handle = tester.ensureSemantics();
+        await _show(
+          tester,
+          '[words]($source)',
+          onLink: _follow,
+          onFile: _file,
+          opens: (_) => true,
+        );
+        expect(_linkNodes(tester), hasLength(1), reason: 'it is a link');
+        await tapWords(tester, 'words');
+        await tester.pumpAndSettle();
+        expect(_files, isEmpty);
+        handle.dispose();
+      });
+    }
+
+    testWidgets('is shown and not opened with no onFile, as before', (
+      tester,
+    ) async {
+      for (final source in ['file:///C:/a', r'C:\a', r'src\a']) {
+        await _show(tester, '[words]($source)', onLink: _follow);
+        await tapWords(tester, 'words');
+        await tester.pumpAndSettle();
+        expect(find.byType(ShellDialog), findsOneWidget, reason: source);
+        expect(find.widgetWithText(FilledButton, 'Open'), findsNothing);
+        await _key(tester, LogicalKeyboardKey.escape);
+      }
+      expect(_followed, isEmpty);
+    });
+
+    testWidgets('is pressed by the keys, and by a screen reader', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _show(tester, r'[words](C:\a)', onFile: _file);
+      // With no onLink, and before the focus, which shows the address too.
+      final link = _linkNodes(tester).single;
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(_files, [(r'C:\a', 'words')]);
+      expect(
+        link.getSemanticsData().hasAction(SemanticsAction.longPress),
+        isTrue,
+      );
+      _act(tester, link.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(_files, hasLength(2));
+      _act(tester, link.id, SemanticsAction.longPress);
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellDialog), findsOneWidget);
+      expect(_files, hasLength(2));
+      handle.dispose();
+    });
+
+    testWidgets('held by touch shows where it leads', (tester) async {
+      await _show(tester, r'[words](C:\a)', onFile: _file);
+      await tester.longPressAt(placeOfWords(tester, 'words').center);
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellDialog), findsOneWidget);
+      expect(_files, isEmpty);
+    });
+
+    testWidgets('of a sliver too, and of a text that grew', (tester) async {
+      Widget view(String text) => page(
+        CustomScrollView(slivers: [SliverMarkdown(text, onFile: _file)]),
+        bare: true,
+      );
+      await tester.pumpWidget(view(r'[words](C:\a'));
+      await tester.pumpWidget(view(r'[words](C:\a\b.txt) more'));
+      await tester.pumpAndSettle();
+      await tapWords(tester, 'words');
+      expect(_files, [(r'C:\a\b.txt', 'words')]);
+    });
+
+    testWidgets('of the app\'s own words stays an address', (tester) async {
+      await _show(
+        tester,
+        'see M-1',
+        onLink: _follow,
+        onFile: _file,
+        words: [
+          MarkdownWords(
+            pattern: RegExp(r'M-\d'),
+            address: (m) => 'file:///C:/notes',
+          ),
+        ],
+      );
+      await tapWords(tester, 'M-1');
+      expect(_followed, [('file:///C:/notes', 'M-1')]);
+      expect(_files, isEmpty);
     });
   });
 }
