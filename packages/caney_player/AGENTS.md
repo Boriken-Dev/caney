@@ -132,7 +132,9 @@ final class PlayerState {                          // == by all
   final bool silenced;                             // plays without its sound until [AppPlayer.hear]
   final List<PlayerTrack> tracks;
   final List<PlayerSize> sizes;                    // of this way; empty where the engine does not say
-  final PlayerSize? size;                          // the one shown now
+  final PlayerSize? size;                          // of [sizes], the one shown now
+  final Size? pictureSize;                         // the picture's own, as it is shown (dart:ui); null: none yet, sound alone,
+                                                   // or not said (a player elsewhere). A change of it alone is told
   final bool held;                                 // [AppPlayer.hold] chose it
   final int? bitsPerSecond;                        // the link as measured; null: not known
   final List<PlayerFailure> failures;              // since [AppPlayer.open], oldest first

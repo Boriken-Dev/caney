@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Size;
 
 import 'package:caney_player/caney_player.dart';
 import 'package:caney_player/src/engine.dart';
@@ -1654,6 +1655,36 @@ void main() {
         player.hold(const PlayerSize(id: '2'));
         player.hold(null);
         expect(engine.asked, ['hear', 'hold 2', 'hold null']);
+      });
+    });
+
+    test("the picture's own size is told when it alone changes", () {
+      run((async) {
+        open(async, [way('a'), way('b')]);
+        shows(async);
+        expect(player.state.value.pictureSize, isNull);
+        final told = <Size?>[];
+        player.state.addListener(
+          () => told.add(player.state.value.pictureSize),
+        );
+        const small = EngineFacts(
+          phase: StreamPhase.playing,
+          pictureSize: Size(640, 360),
+        );
+        report(async, (r) => r.facts(small));
+        report(async, (r) => r.facts(small));
+        report(
+          async,
+          (r) => r.facts(
+            const EngineFacts(
+              phase: StreamPhase.playing,
+              pictureSize: Size(1280, 720),
+            ),
+          ),
+        );
+        expect(told, const [Size(640, 360), Size(1280, 720)]);
+        report(async, (r) => r.failed(PlayerProblem.broken));
+        expect(player.state.value.pictureSize, isNull);
       });
     });
 

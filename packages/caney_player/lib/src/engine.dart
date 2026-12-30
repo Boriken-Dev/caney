@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:caney/playback.dart';
 
 import 'values.dart';
@@ -59,6 +61,7 @@ final class EngineFacts {
     this.tracks = const [],
     this.sizes = const [],
     this.size,
+    this.pictureSize,
     this.held = false,
     this.bitsPerSecond,
   });
@@ -69,6 +72,7 @@ final class EngineFacts {
   final List<PlayerTrack> tracks;
   final List<PlayerSize> sizes;
   final PlayerSize? size;
+  final Size? pictureSize;
   final bool held;
   final int? bitsPerSecond;
 }

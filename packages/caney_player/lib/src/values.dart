@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter/foundation.dart';
 
 /// How an item is wrapped. [stream] is one response that never ends.
@@ -225,6 +227,7 @@ final class PlayerState {
     this.tracks = const [],
     this.sizes = const [],
     this.size,
+    this.pictureSize,
     this.held = false,
     this.bitsPerSecond,
     this.failures = const [],
@@ -256,8 +259,12 @@ final class PlayerState {
   /// Of this way; empty where the engine does not say.
   final List<PlayerSize> sizes;
 
-  /// The one shown now.
+  /// The one of [sizes] shown now.
   final PlayerSize? size;
+
+  /// The size the picture has as it is shown, in its own pixels: square ones, a turned film turned. Null: no picture
+  /// yet, sound alone, or a player that does not say.
+  final Size? pictureSize;
 
   /// `AppPlayer.hold` chose it.
   final bool held;
@@ -284,6 +291,7 @@ final class PlayerState {
       listEquals(other.tracks, tracks) &&
       listEquals(other.sizes, sizes) &&
       other.size == size &&
+      other.pictureSize == pictureSize &&
       other.held == held &&
       other.bitsPerSecond == bitsPerSecond &&
       listEquals(other.failures, failures);
@@ -303,6 +311,7 @@ final class PlayerState {
     Object.hashAll(tracks),
     Object.hashAll(sizes),
     size,
+    pictureSize,
     held,
     bitsPerSecond,
     Object.hashAll(failures),
@@ -311,8 +320,8 @@ final class PlayerState {
   @override
   String toString() =>
       'PlayerState(${phase.name}, way: $way, length: $length, isLive: $isLive, speed: $speed, volume: $volume, '
-      'silenced: $silenced, muted: $muted, can: $can, tracks: $tracks, sizes: $sizes, size: $size, held: $held, '
-      'bitsPerSecond: $bitsPerSecond, failures: $failures)';
+      'silenced: $silenced, muted: $muted, can: $can, tracks: $tracks, sizes: $sizes, size: $size, '
+      'pictureSize: $pictureSize, held: $held, bitsPerSecond: $bitsPerSecond, failures: $failures)';
 }
 
 /// A stretch of an item, from one place to another.

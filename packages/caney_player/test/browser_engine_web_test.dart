@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:ui' show Size;
 
 import 'package:caney/playback.dart';
 import 'package:caney_player/caney_player.dart';
@@ -252,6 +253,14 @@ void main() {
     addTearDown(engine.dispose);
     expect(engine.video.hasAttribute('disableremoteplayback'), isTrue);
   });
+
+  test("the state says the picture's own size", () async {
+    await opens(film);
+    await until(() => player.state.value.pictureSize != null);
+    expect(player.state.value.pictureSize, const Size(640, 360));
+    await player.close();
+    expect(player.state.value.pictureSize, isNull);
+  }, skip: skip);
 
   test('a file moves, seeks and says its length', () async {
     await opens(film);

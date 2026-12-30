@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
+import 'dart:ui' show Size;
 
 import 'package:caney/playback.dart';
 import 'package:web/web.dart' as web;
@@ -605,12 +606,18 @@ final class BrowserSession {
       tracks: _anew ? _told.tracks : source.tracks(),
       sizes: _anew ? _told.sizes : source.sizes(),
       size: _anew ? _told.size : source.size(),
+      pictureSize: _anew ? _told.pictureSize : _pictureSize(),
       held: _anew ? _told.held : source.held,
       bitsPerSecond: _anew ? _told.bitsPerSecond : source.bitsPerSecond,
     );
     reports.facts(_told);
     if (!_anew) reports.seekable(source.seekable());
   }
+
+  /// An element's own size is the one to show it at: it has the shape of the pixels and the turn reckoned in.
+  Size? _pictureSize() => video.videoWidth == 0 || video.videoHeight == 0
+      ? null
+      : Size(video.videoWidth.toDouble(), video.videoHeight.toDouble());
 
   void fail(PlayerProblem problem, {int? status, String detail = ''}) {
     if (!ended) reports.failed(problem, status: status, detail: detail);

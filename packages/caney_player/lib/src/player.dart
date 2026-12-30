@@ -604,6 +604,7 @@ final class EnginePlayer implements AppPlayer {
         tracks: tracks,
         sizes: facts.sizes,
         size: facts.size,
+        pictureSize: facts.pictureSize,
         held: facts.held,
         bitsPerSecond: facts.bitsPerSecond,
         failures: _failures,
