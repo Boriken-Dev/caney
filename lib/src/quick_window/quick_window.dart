@@ -75,6 +75,7 @@ final class QuickWindow {
 
   // Whether it had the keyboard since it was opened: only then can it lose it.
   bool _had = false;
+  bool _closing = false;
   bool _disposed = false;
   late final _escape = _UnusedEscape(() => unawaited(close()));
 
@@ -170,11 +171,13 @@ final class QuickWindow {
 
   // The system says so itself, also of one that opened without the keyboard and was clicked since.
   void _lost() {
-    if (_open.value) unawaited(_next(() => _closed(giveBack: false)));
+    if (_open.value && !_closing) {
+      unawaited(_next(() => _closed(giveBack: false)));
+    }
   }
 
   void _judge() {
-    if (!_open.value) return;
+    if (!_open.value || _closing) return;
     final active = _view?.isActive ?? false;
     if (_had && !active) {
       _had = false;
@@ -185,14 +188,22 @@ final class QuickWindow {
   }
 
   Future<void> _closed({required bool giveBack}) async {
-    if (!_open.value) return;
-    _open.value = false;
+    if (!_open.value || _closing) return;
+    _closing = true;
     _had = false;
     if (_current == this) _current = null;
+    final view = _view;
+    final Future<void>? closed;
+    try {
+      // Hand the keyboard back and hide before isOpen listeners run.
+      closed = view == null ? null : _show.close(view, giveBack: giveBack);
+    } finally {
+      _closing = false;
+      _open.value = false;
+    }
     unawaited(_person?.cancel());
     _person = null;
-    final view = _view;
-    if (view != null) await _show.close(view, giveBack: giveBack);
+    if (closed != null) await closed;
     // It would keep the runner's window from ever being the last, whose `CloseGuard` is asked.
     if (_show.hiddenCounts && windows.main == null) {
       _view = null;

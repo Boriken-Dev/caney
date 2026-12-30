@@ -34,7 +34,7 @@ AnywhereKeys.follow(table, {'find': quick.toggle});
 
 - **It goes** on Escape, as it loses the keyboard (a click elsewhere, another window), as the session is locked or the computer sleeps, and by `close`. Escape is heard after the widgets inside: one that
   handles it, such as an open menu, a dialog or a text field's toolbar, has it to itself. A text field below a `MaterialApp` of the contents does not keep it; nor do its suggestions (`Autocomplete`) or its menu (`DropdownMenu`) while they are closed. Text that is only selectable keeps it (`SelectionArea`), and so do contents with an `ActionDispatcher` of their own. A file chooser or another window opened from it takes the keyboard, and it goes.
-- **Whoever had the keyboard has it again** after `close`, Escape and `toggle`, once `close` completes on Windows. After a click elsewhere it stays there.
+- **Whoever had the keyboard has it again** after `close`, Escape and `toggle`, asked for in the same turn before `isOpen` listeners run, and settled once `close` completes on Windows. After a click elsewhere it stays there.
 - **Built anew each time**: as it closes its contents leave the tree, so nothing that was typed stays, and the next opening shows nothing of the last. With `keeps: true` it comes back as it was, its
   animations at rest meanwhile.
 - When the window gets the keyboard, its contents keep their focus choice. A field with `autofocus: true` can take focus once it is laid out, whether it is bare, inside an app of its own, or on a page that arrives later. A kept window can return focus to its last field.

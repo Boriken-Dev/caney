@@ -25,6 +25,7 @@ final class _Show implements QuickShow {
   bool hiddenCounts = false;
   late QuickView view;
   void Function(QuickView)? onOpen;
+  void Function(QuickView, bool)? onClose;
 
   @override
   void prepare(QuickView view) {
@@ -45,8 +46,10 @@ final class _Show implements QuickShow {
       log.add('resize ${size.width}x${size.height}');
 
   @override
-  Future<void> close(QuickView view, {required bool giveBack}) async =>
-      log.add('close $giveBack');
+  Future<void> close(QuickView view, {required bool giveBack}) async {
+    log.add('close $giveBack');
+    onClose?.call(view, giveBack);
+  }
 }
 
 /// Contents that keep what was done to them.
@@ -137,6 +140,32 @@ void main() {
     expect(find.text('taps 0'), findsNothing);
     expect(show.log, ['prepare', 'open 640.0x60.0 token', 'close true']);
   });
+
+  testWidgets(
+    'Escape hands the keyboard back before notifying isOpen listeners',
+    (tester) async {
+      await start(tester);
+      final quick = window();
+      final order = <String>[];
+      quick.isOpen.addListener(() => order.add('isOpen ${quick.isOpen.value}'));
+      show.onClose = (view, giveBack) {
+        order.add('show.close $giveBack');
+        // Mimic Win32 ShowWindow(SW_HIDE) reporting deactivation synchronously.
+        unawaited(activateWindowOf(inside));
+        view.resize(const Size(640, 60));
+      };
+      await done(tester, quick.open());
+      order.clear();
+      show.log.clear();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(order, ['show.close true', 'isOpen false']);
+      await tester.pump();
+      await tester.pump();
+      expect(show.log, ['close true']);
+      await done(tester, quick.dispose());
+    },
+  );
 
   testWidgets('a text field in an app of its own leaves Escape to it', (
     tester,
@@ -509,21 +538,20 @@ void main() {
     expect(show.log.last, 'close false');
   });
 
-  testWidgets(
-    'it goes also where it was told while it still had the keyboard',
-    (tester) async {
-      await start(tester);
-      final quick = window();
-      await done(tester, quick.open());
-      // As Windows says it between two windows of an app: the one that loses the keyboard hears of it first, and nothing after.
-      show.view.resize(const Size(640, 60));
-      unawaited(activateWindowOf(inside));
-      expect(quick.isOpen.value, isTrue);
-      await tester.pump(Duration.zero);
-      expect(quick.isOpen.value, isFalse);
-      expect(show.log.last, 'close false');
-    },
-  );
+  testWidgets('it goes also where it was told while it still had the keyboard', (
+    tester,
+  ) async {
+    await start(tester);
+    final quick = window();
+    await done(tester, quick.open());
+    // As Windows says it between two windows of an app: the one that loses the keyboard hears of it first, and nothing after.
+    show.view.resize(const Size(640, 60));
+    unawaited(activateWindowOf(inside));
+    expect(quick.isOpen.value, isTrue);
+    await tester.pump(Duration.zero);
+    expect(quick.isOpen.value, isFalse);
+    expect(show.log.last, 'close false');
+  });
 
   testWidgets(
     'one that did not get the keyboard stays, and the key raises it',
