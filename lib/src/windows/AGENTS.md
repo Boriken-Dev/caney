@@ -248,6 +248,7 @@ places.openAgain(windows, (last) => switch (last.kind) {
 PlatformRouteInformationProvider pageRouteInformationProvider();   // for MaterialApp.router or a RouterConfig; dispose it with the app
 // package:caney/testing.dart, not in caney.dart: the same provider over an address a test keeps (null: the route in memory alone)
 PlatformRouteInformationProvider addressRouteInformationProvider(PageAddress? address);
+final class TestPageAddress implements PageAddress { TestPageAddress([String route = '/', Object? state]); }   // a history in memory: ../shell/ADDRESS.md, "In a test"
 abstract interface class PageAddress {
   String get route; Object? get state;                 // the entry shown: its route, `/` for none, and its history.state
   void push(Object? state, String route); void replace(Object? state, String route);

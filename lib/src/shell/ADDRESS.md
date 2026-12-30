@@ -3,6 +3,7 @@
 `package:caney/shell.dart` (also in `caney.dart`). For an app where a page's address (a browser's, or a link the system hands over) says what
 the screen shows. `ShellRoutes` (`AGENTS.md` beside this file) is for a shell whose address is a section and an item, each change an entry of
 its own. These two are for the rest: `ScreenAddress` for an app that keeps what it shows itself, `PageStack` for pages one over the other.
+Either gives a config for `MaterialApp.router`; how the app itself starts is in the root [AGENTS.md](../../../AGENTS.md), "Start".
 
 ## `ScreenAddress`
 
@@ -11,6 +12,7 @@ enum AddressStep {
   enter,     // a new entry of the history
   replace,   // the entry shown takes the new address
   pass,      // an entry of its own that the next pass takes the place of, unless it was shown for `passing`
+  back,      // the nearest entry under that shows the address is gone back to; with none, the entry shown takes it
 }
 
 class ScreenAddress extends RouterDelegate<RouteInformation>
@@ -43,18 +45,31 @@ class Watching extends ChangeNotifier {
 
 final watching = Watching();
 final address = ScreenAddress(
-  home: (context) => Channels(watching: watching),
+  home: (context) => ListenableBuilder(
+    listenable: watching,
+    builder: (context, _) => switch (watching.channel) {
+      null => ChannelList(onOpen: watching.watch),
+      // The channel's own Back goes to the list.
+      final id => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) watching.watch(null);
+        },
+        child: ChannelScreen(id),
+      ),
+    },
+  ),
   changes: watching,
   shown: () => switch (watching.channel) {
     null => Uri(path: '/'),
     final id => Uri.parse('/channel/${Uri.encodeComponent(id)}'),
   },
   show: (uri) => watching.watch(switch (uri.pathSegments) {
-    ['channel', final id] => id,
+    ['channel', final id] when id.isNotEmpty => id,
     _ => null,
   }),
-  // Channels passed with an arrow leave one entry; one that was watched is a step of its own.
-  step: (from, to) => to.path.startsWith('/channel/') ? AddressStep.pass : AddressStep.enter,
+  // The list is gone back to. Channels passed with an arrow leave one entry; one that was watched is a step of its own.
+  step: (from, to) => to.path == '/' ? AddressStep.back : AddressStep.pass,
 );
 // MaterialApp.router(routerConfig: address.config)
 ```
@@ -64,19 +79,18 @@ final address = ScreenAddress(
 - **The screen is the truth.** After `changes` tells, `shown` is asked; an address other than the entry's is written, escaping aside. The order of a query's pairs counts.
 - **`shown` answers null until what `show` was asked for is on the screen** (a list still loading). An address it gives meanwhile is written over the one asked for.
 - **What `show` did with an address is written back into its entry**: one written another way, or that names nothing, ends as the app writes it.
-- **Each entry has an id and lists the entries under it** (the newest 50), and whether `pass` made it, so a reload keeps them.
-- **Going back in the app goes back in the browser**: a change to the address of an entry under goes to the nearest one and writes nothing, so forward still leads on. `replace` goes back to the entry directly under
-  alone. An entry `pass` made is not gone back from by the next passed one.
-- **What is not known is never stepped over.** An entry with nothing of the app's (another version's, a script's, one replaced in place) lists nothing under it; a typed address or a link lists what was shown before it
-  where the browser is known to have added it. With nothing under, a Back of the app's (`popRoute`) takes the entry's place; a button of the app's own that only changes what is shown adds an entry instead.
-- **The Navigation API**, where the browser has it, says what is still under. Without it steps are counted only from an entry of the app's, and none once the history has held 50; a Back of the browser's in the same moment as the app's counts twice there, which can leave the app.
-- **A browser that does not answer** a step in 2 seconds has the screen written into the entry it is at. A late answer is shown like any other, and an entry added meanwhile is added again; without the Navigation API no other step is asked until then.
+- **Going back in the app goes back in the browser**: a change to the address that an entry under shows goes to the nearest one and adds nothing, so forward still leads on; after a reload too. `replace` goes back
+  to the entry directly under alone, `back` however far. An entry `pass` made is not gone back from by the next passed one.
+- **Return `back` for where a screen's own Back goes** (the list): with the default, where no entry under shows the list, as on a screen opened by its address, one is added, and Back goes round the two for ever.
+- **Nothing unknown is stepped over.** Under an entry the app did not write (another version's, a script's), nothing is known. In a browser without the Navigation API, once the history has held 50 entries the
+  app goes back to none, and it takes more presses of Back to leave.
+- **Two Backs at once, the browser's and the app's, count as two**, with the Navigation API too: one page above the start, that can leave the app.
 - **The browser's Back asks a screen that refuses**: with a `PopScope` under `navigatorKey` (or a page's, in a `PageStack`) whose `canPop` is false, the step is taken back and the `PopScope` is called as by the app's
-  Back. Not held: a step to another document, or onto an entry with nothing of the app's.
+  Back. Not held: a step to another document, or onto an entry the app did not write.
 - **The opening address** is shown after the first frame, so that `show` may change anything, what is above the router too.
 - **Off the web** (`follows` false) nothing is written. `show` is still handed the opening address and every link the system gives the app, which may have a scheme and a host: read its path and query. In a browser an address is a
   path: `item:3` typed after the hash is `/item:3`.
-- **A dialog with an address** is the app's own: `shown` gives its address while it is open, `show` opens and closes it (from `navigatorKey.currentContext`).
+- **A dialog with an address** is the app's own: `shown` gives its address while it is open, `show` opens and closes it (from `navigatorKey.currentContext`). Its `step` returns `back` for the address under it.
 - **A dialog over the screen goes with it.** When an address come to changes the path, what was open over `home` at that moment is closed after the frame, once `shown` is not null; one a `PopScope` holds stays. `home`
   cannot be popped, but a `Navigator.pop()` that comes after caney closed the dialog takes what is then on top: an app that pops late pops its own (`Navigator.of(dialogContext).pop()` while `dialogContext.mounted`).
 - **What `show`, `shown` or `step` throws** goes to `FlutterError.reportError`, and the address names nothing. An address with a part that is no text (`%E9` alone) never reaches `show`.
@@ -100,7 +114,7 @@ class PageStack<T> extends ChangeNotifier {
   Future<void> push(T page, {Object? held});   // over the one shown, an entry of its own; completes when the page leaves
   void showFoot(T page);                   // in place of every page, an entry of its own
   void replace(T page, {StackPage<T>? of});    // what a page shows changed (a filter): no entry of its own
-  void removed(LocalKey key);              // that page and those over it leave: for Navigator.onDidRemovePage; the foot stays
+  void removed(LocalKey key);              // that page and those over it leave: for Navigator.onDidRemovePage; the foot stays, under a new key
   void forget();                           // every `held` is dropped and every page gets a new key
   RouterConfig<RouteInformation> config({  // a ScreenAddress over the stack, for MaterialApp.router; a second call throws
     required WidgetBuilder home,           // built again as the stack or `also` tells
@@ -141,7 +155,7 @@ final stack = PageStack<Place>(
   },
   read: (uri) => switch (uri.pathSegments) {
     [] => const Films(),
-    ['film', final id] => Film(id),
+    ['film', final id] when id.isNotEmpty => Film(id),
     _ => null,
   },
 );
@@ -152,9 +166,9 @@ final config = stack.config(
         MaterialPage<void>(
           key: entry.key,
           child: switch (entry.page) {
-            Films() => FilmsPage(onOpen: (title) => stack.push(Film(title.id), held: title)),
+            Films() => FilmsPage(onOpen: (film) => stack.push(Film(film.id), held: film)),
             // `held` is null after a reload or a typed address: the page asks for what `id` names.
-            Film(:final id) => FilmPage(id: id, known: entry.held as Title?),
+            Film(:final id) => FilmPage(id: id, known: entry.held as FilmTitle?),
           },
         ),
     ],
@@ -171,7 +185,7 @@ final config = stack.config(
 - **A back in the app** (`removed`: the page's back button, a gesture, `Navigator.pop`) goes back in the browser to the entry that showed the page then on top, in one step when several leave; `showFoot`, to one that
   shows that foot. With none, the entry shown takes the address.
 - **`push` never goes back.** `showFoot` with the address of the only page replaces it.
-- **An address come to.** The page its entry showed is found by the id, and those over it are taken off, so a page changed by `replace` meanwhile is found too. Forward opens a page over those that lie under its
+- **An address come to.** The page its entry showed is found again, one changed by `replace` meanwhile too, and those over it are taken off. Forward opens a page over those that lie under its
   entry. A typed address whose page is in the stack takes off those over it; another is put on top where the browser is known to have added the entry, else it takes the place of what `under` does not give. A foot
   takes the place of the stack.
 - **After a reload or an address opened** the stack is what `under` gives and the page itself.
@@ -180,5 +194,31 @@ final config = stack.config(
 - **A system's Back** goes to the `Navigator` under `home` that holds the page shown: its dialogs and the page's `PopScope` have their say. An app with no such `Navigator` draws the page under its key
   (`KeyedSubtree(key: stack.top.key, child: ...)`), and Back takes it off. A page drawn in neither way, a sign-in shown in its place say, is not taken off.
 - A `Navigator` of the app's own flies no `Hero` by itself: put it under a `HeroControllerScope(controller: MaterialApp.createMaterialHeroController(), child: ...)` that lasts as long as it does.
+
+## In a test
+
+`TestPageAddress` (`package:caney/testing.dart`) is a browser's history to run either over, on any system:
+
+```dart
+final history = TestPageAddress();                                    // or TestPageAddress('/channel/1'): opened there
+final address = ScreenAddress(
+  information: addressRouteInformationProvider(history),              // PageStack.config takes the same two
+  follows: true,                                                      // written off the web too
+  home: home, changes: watching, shown: shown, show: show, step: step,
+);
+addTearDown(address.dispose);
+await tester.pumpWidget(MaterialApp.router(routerConfig: address.config));
+await tester.pumpAndSettle();
+
+watching.watch('1');
+await tester.pumpAndSettle();
+expect(history.routes, ['/', '>/channel/1']);                         // the one shown is marked
+history.personBack();                                                 // the browser's Back
+await tester.pumpAndSettle();
+expect(watching.channel, isNull);
+await address.popRoute();                                             // a system's Back, or a remote's
+```
+
+`navigation = true` gives it the Navigation API, and `holds = true` keeps the steps the app asks for until `answer()`.
 
 What was tried in which browser: `tool/browser_test/MEASURED.md`, "Addresses that follow the screen".
