@@ -1,12 +1,15 @@
 import 'dart:async';
 
-import 'package:caney/testing.dart';
 import 'package:flutter/foundation.dart';
 
-/// A browser's history over a stand-in: entries of a route and a state, and the one shown. A step the app asks for is
-/// answered a moment later, as a browser does; with [holds] it waits for [answer], which may never be called.
-final class History implements PageAddress {
-  History([String route = '/', Object? state]) : entries = [(route, state)];
+import 'page_address.dart';
+
+/// A browser's history over a stand-in, for a test of an address: entries of a route and a state, and the one shown.
+/// Give it to `addressRouteInformationProvider`. A step the app asks for is answered a moment later, as a browser
+/// does; with [holds] it waits for [answer], which may never be called.
+final class TestPageAddress implements PageAddress {
+  TestPageAddress([String route = '/', Object? state])
+    : entries = [(route, state)];
 
   final List<(String, Object?)> entries;
   int at = 0;

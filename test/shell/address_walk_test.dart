@@ -6,8 +6,6 @@ import 'package:caney/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'address_history.dart';
-
 /// Random walks of a person's steps and an app's over a browser's history, with what must hold after each.
 ///
 /// A longer run: `--dart-define=CANEY_WALKS=5000`. One walk again: `--dart-define=CANEY_SEED=<the seed it printed>`.
@@ -81,7 +79,7 @@ abstract class _App {
 }
 
 final class _Stack extends _App {
-  _Stack(History history) {
+  _Stack(TestPageAddress history) {
     stack = PageStack<String>(
       foot: '/',
       address: Uri.parse,
@@ -200,7 +198,7 @@ final class _Stack extends _App {
 }
 
 final class _Screens extends _App {
-  _Screens(History history) {
+  _Screens(TestPageAddress history) {
     address = ScreenAddress(
       information: addressRouteInformationProvider(history),
       follows: true,
@@ -287,24 +285,24 @@ final class _Walk {
     : random = Random(seed);
 
   final WidgetTester tester;
-  final _App Function(History history) make;
+  final _App Function(TestPageAddress history) make;
   final int seed;
   final bool navigation;
   final Random random;
   final log = <String>[];
 
-  late History history;
+  late TestPageAddress history;
   late _App app;
 
   /// A script added an entry the app was not told of: the address is not the app's until it writes or is told.
   bool foreignShown = false;
   int _writes = 0;
 
-  History _begin() {
+  TestPageAddress _begin() {
     // Without the Navigation API a browser's limit is what the library takes it to be, so the history starts near it.
     final full = !navigation && random.nextInt(5) == 0;
     final before = full ? 40 + random.nextInt(9) : 1;
-    final made = History('/elsewhere')
+    final made = TestPageAddress('/elsewhere')
       ..entries.addAll([
         for (var i = 1; i < before; i++) ('/elsewhere', null),
         ('/', null),
@@ -519,7 +517,7 @@ final class _Walk {
 }
 
 void main() {
-  for (final (name, make) in <(String, _App Function(History))>[
+  for (final (name, make) in <(String, _App Function(TestPageAddress))>[
     ('pages', _Stack.new),
     ('screens', _Screens.new),
   ]) {

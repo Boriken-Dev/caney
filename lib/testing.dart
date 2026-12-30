@@ -25,6 +25,7 @@ export 'src/tray/test_tray.dart' show TestTray, TestTrayMenu;
 export 'src/windows/page_address.dart'
     show PageAddress, addressRouteInformationProvider;
 export 'src/windows/seam.dart' show TestWindowOpening;
+export 'src/windows/test_page_address.dart' show TestPageAddress;
 
 /// The pairs of [look] below [minimum] (WCAG 2 relative luminance), one line each; empty when all pass.
 ///

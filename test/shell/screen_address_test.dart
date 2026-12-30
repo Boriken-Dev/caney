@@ -4,8 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'address_history.dart';
-
 /// An app's screen: what it shows as an address, and what it was asked to show.
 final class _Screen extends ChangeNotifier {
   Uri? at = Uri(path: '/');
@@ -61,20 +59,20 @@ AddressStep _channels(Uri from, Uri to) {
 }
 
 void main() {
-  late History history;
+  late TestPageAddress history;
   late _Screen screen;
   late ScreenAddress address;
   final disposed = <ScreenAddress>{};
 
   Future<void> start(
     WidgetTester tester, {
-    History? over,
+    TestPageAddress? over,
     String route = '/',
     AddressStep Function(Uri from, Uri to)? step,
     bool follows = true,
     void Function(_Screen screen)? before,
   }) async {
-    history = over ?? History(route);
+    history = over ?? TestPageAddress(route);
     screen = _Screen();
     before?.call(screen);
     address = ScreenAddress(
@@ -410,7 +408,7 @@ void main() {
     });
 
     testWidgets('how long it was watched is asked for', (tester) async {
-      history = History();
+      history = TestPageAddress();
       screen = _Screen();
       address = ScreenAddress(
         information: addressRouteInformationProvider(history),
@@ -489,7 +487,7 @@ void main() {
   group('an entry under that is not known to be ours is not gone back to', () {
     /// Another site's entry and two an older version of the app wrote nothing
     /// of ours in.
-    History older([Object? state]) => History('/other')
+    TestPageAddress older([Object? state]) => TestPageAddress('/other')
       ..entries.addAll([('/a', state), ('/b', state)])
       ..at = 2;
 

@@ -7,8 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'address_history.dart';
-
 /// A page is its address here: `/`, `/films`, `/item/1`, `/item/1/play`.
 Uri _address(String page) => Uri.parse(page);
 
@@ -27,7 +25,7 @@ List<String> _under(String page) => switch (Uri.parse(page).pathSegments) {
 };
 
 void main() {
-  late History history;
+  late TestPageAddress history;
   late PageStack<String> stack;
   late RouterConfig<RouteInformation> config;
   late List<String> read;
@@ -41,13 +39,13 @@ void main() {
   Future<void> start(
     WidgetTester tester, {
     String route = '/',
-    History? over,
+    TestPageAddress? over,
     List<String> Function(String page)? under = _under,
     bool follows = true,
     ValueListenable<String>? also,
     void Function(PageStack<String> stack)? before,
   }) async {
-    history = over ?? History(route);
+    history = over ?? TestPageAddress(route);
     final asked = read = <String>[];
     stack = PageStack<String>(
       foot: '/',
@@ -148,7 +146,7 @@ void main() {
 
   testWidgets('an address come to that is in the stack takes off what is over '
       'it; another is pushed', (tester) async {
-    await start(tester, over: History()..navigation = true);
+    await start(tester, over: TestPageAddress()..navigation = true);
     await push(tester, '/item/1');
     await push(tester, '/item/2');
     final under = stack.pages[1];
@@ -605,7 +603,7 @@ void main() {
         read: _read,
       );
       final router = plain.config(
-        information: addressRouteInformationProvider(History()),
+        information: addressRouteInformationProvider(TestPageAddress()),
         follows: false,
         home: (context) =>
             KeyedSubtree(key: plain.top.key, child: Text(plain.top.page)),

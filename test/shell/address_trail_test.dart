@@ -5,15 +5,13 @@ import 'package:caney/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'address_history.dart';
-
 /// Where a history is all that can go wrong: what lies under an entry is only what is known.
 void main() {
-  late History history;
+  late TestPageAddress history;
 
   /// A history with another document under the app's first entry.
-  History outside({bool navigation = false, String route = '/'}) =>
-      History('/elsewhere')
+  TestPageAddress outside({bool navigation = false, String route = '/'}) =>
+      TestPageAddress('/elsewhere')
         ..entries.add((route, null))
         ..at = 1
         ..foreign = 1
@@ -32,14 +30,14 @@ void main() {
 
     Future<void> start(
       WidgetTester tester, {
-      History? over,
+      TestPageAddress? over,
       bool slow = false,
       bool leaves = false,
       // What a channel's Back waits for before it goes to the list.
       Duration? asks,
       void Function(BuildContext context)? shows,
     }) async {
-      history = over ?? History();
+      history = over ?? TestPageAddress();
       screen = ValueNotifier('/');
       asked = [];
       late BuildContext home;
@@ -272,10 +270,10 @@ void main() {
 
     Future<void> start(
       WidgetTester tester, {
-      History? over,
+      TestPageAddress? over,
       bool signIn = false,
     }) async {
-      history = over ?? History();
+      history = over ?? TestPageAddress();
       refused = 0;
       signedIn = ValueNotifier(!signIn);
       stack = PageStack<String>(
@@ -340,7 +338,7 @@ void main() {
       for (final navigation in [false, true]) {
         testWidgets('an entry replaced in place (with $to, Navigation API: '
             '$navigation) takes no other entry\'s place', (tester) async {
-          await start(tester, over: History()..navigation = navigation);
+          await start(tester, over: TestPageAddress()..navigation = navigation);
           await push(tester, '/1');
           await push(tester, '/2');
           await person(tester, history.personBack);
@@ -403,7 +401,7 @@ void main() {
     for (final reload in [false, true]) {
       testWidgets('a history once full is not counted in after it shrinks'
           '${reload ? ', after a reload either' : ''}', (tester) async {
-        final full = History('/elsewhere')
+        final full = TestPageAddress('/elsewhere')
           ..entries.addAll([
             for (var i = 1; i < 10; i++) ('/elsewhere', null),
             ('/', null),
@@ -435,7 +433,7 @@ void main() {
     testWidgets('entries that hold nothing of ours are not walked in reverse', (
       tester,
     ) async {
-      final older = History()
+      final older = TestPageAddress()
         ..entries.addAll([('/a', null), ('/b', null), ('/c', null)])
         ..at = 3;
       await start(tester, over: older);
@@ -483,7 +481,7 @@ void main() {
     for (final navigation in [false, true]) {
       testWidgets('a late answer takes no page pushed meanwhile (Navigation '
           'API: $navigation)', (tester) async {
-        await start(tester, over: History()..navigation = navigation);
+        await start(tester, over: TestPageAddress()..navigation = navigation);
         await push(tester, '/1');
         history.holds = true;
         await back(tester);
@@ -552,7 +550,7 @@ void main() {
     });
 
     testWidgets('a Back takes off no page that is not drawn', (tester) async {
-      await start(tester, over: History('/a'), signIn: true);
+      await start(tester, over: TestPageAddress('/a'), signIn: true);
       expect(pages(), ['/', '/a']);
       expect(await back(tester), isFalse);
       expect(pages(), ['/', '/a']);
@@ -578,7 +576,7 @@ void main() {
         "the browser's Back asks a page that refuses, and the step is "
         'taken back (Navigation API: $navigation)',
         (tester) async {
-          await start(tester, over: History()..navigation = navigation);
+          await start(tester, over: TestPageAddress()..navigation = navigation);
           await push(tester, '/keep');
           await person(tester, history.personBack);
           expect(refused, 1);

@@ -9,22 +9,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'address_history.dart';
-
 final _keys = {
   LogicalKeyboardKey.goBack: PhysicalKeyboardKey.f24,
   LogicalKeyboardKey.browserBack: PhysicalKeyboardKey.browserBack,
 };
 
 void main() {
-  late History history;
+  late TestPageAddress history;
   late PageStack<String> stack;
   late BuildContext page;
 
   List<String> pages() => [for (final each in stack.pages) each.page];
 
   Future<void> start(WidgetTester tester, {bool follows = true}) async {
-    history = History();
+    history = TestPageAddress();
     stack = PageStack<String>(
       foot: '/',
       address: Uri.parse,
