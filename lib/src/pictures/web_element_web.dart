@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import 'checks.dart';
 import 'limits.dart';
 
 /// Builds a transparent-hit-test `<img>` platform view for cross-origin web pictures whose server omits CORS headers.

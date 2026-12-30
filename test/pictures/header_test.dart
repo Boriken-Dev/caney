@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:caney/pictures.dart';
 import 'package:caney/src/pictures/address.dart';
+import 'package:caney/src/pictures/checks.dart';
 import 'package:caney/src/pictures/header.dart';
 import 'package:caney/src/pictures/steps.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -477,46 +478,39 @@ void main() {
   });
 
   group('PictureLimits', () {
-    test(
-      'checks width, height, pixels, and animation frames without overflow',
-      () {
-        const limits = PictureLimits(
-          maxWidth: 1000,
-          maxHeight: 1000,
-          maxPixels: 500000,
-          maxFrames: 10,
-        );
-        expect(limits.check(width: 500, height: 500), isNull);
-        expect(
-          limits.check(width: 1001, height: 10)?.kind,
-          PictureFailureKind.tooLarge,
-        );
-        expect(
-          limits.check(width: 10, height: 1001)?.kind,
-          PictureFailureKind.tooLarge,
-        );
-        // Within width & height, but product exceeds maxPixels.
-        expect(
-          limits.check(width: 800, height: 800)?.kind,
-          PictureFailureKind.tooLarge,
-        );
-        // Animation frames count toward pixels and maxFrames.
-        expect(limits.check(width: 300, height: 300, frames: 5), isNull);
-        expect(
-          limits.check(width: 300, height: 300, frames: 6)?.kind,
-          PictureFailureKind.tooLarge,
-        );
-        expect(
-          limits.check(width: 10, height: 10, frames: 11)?.kind,
-          PictureFailureKind.tooLarge,
-        );
-        // Huge 32-bit values never overflow into a negative product.
-        expect(
-          limits.check(width: 0x7fffffff, height: 0x7fffffff, frames: 10)?.kind,
-          PictureFailureKind.tooLarge,
-        );
-      },
-    );
+    test('checks width, height, pixels and frames without overflow', () {
+      const limits = PictureLimits(
+        maxWidth: 1000,
+        maxHeight: 1000,
+        maxPixels: 500000,
+        maxFrames: 10,
+      );
+      expect(limits.check(width: 500, height: 500), isNull);
+      expect(
+        limits.check(width: 1001, height: 10)?.kind,
+        PictureFailureKind.tooLarge,
+      );
+      expect(
+        limits.check(width: 10, height: 1001)?.kind,
+        PictureFailureKind.tooLarge,
+      );
+      // Within width & height, but product exceeds maxPixels.
+      expect(
+        limits.check(width: 800, height: 800)?.kind,
+        PictureFailureKind.tooLarge,
+      );
+      // Frames are held to their own limit.
+      expect(limits.check(width: 300, height: 300, frames: 10), isNull);
+      expect(
+        limits.check(width: 10, height: 10, frames: 11)?.kind,
+        PictureFailureKind.tooLarge,
+      );
+      // Huge 32-bit values never overflow into a negative product.
+      expect(
+        limits.check(width: 0x7fffffff, height: 0x7fffffff, frames: 10)?.kind,
+        PictureFailureKind.tooLarge,
+      );
+    });
   });
 
   group('pictureStep', () {

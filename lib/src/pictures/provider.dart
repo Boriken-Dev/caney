@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'address.dart';
+import 'checks.dart';
 import 'fetch_stub.dart'
     if (dart.library.io) 'fetch_io.dart'
     if (dart.library.js_interop) 'fetch_web.dart';
@@ -85,7 +86,8 @@ Future<ui.Codec> decodeSafeBytes({
       frames: header.frames,
     );
     if (over != null) throw PictureFailureException(over);
-  } else if (hasKnownPictureSignature(bytes)) {
+  } else if (!limits.allowUnreadSizes ||
+      (hasKnownPictureSignature(bytes) && !isHeifPicture(bytes))) {
     // A browser decodes before it says a size: what cannot be read here is not handed to it.
     throw unreadable;
   }

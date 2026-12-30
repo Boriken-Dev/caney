@@ -94,16 +94,18 @@ final class PictureFailure {
   }
 }
 
-/// Bounds a picture is held to before it is decoded. The defaults allow a 36 megapixel photograph, about 160 MB for a
+/// Bounds a picture is held to before it is decoded. The defaults allow a 48 megapixel photograph, about 200 MB for a
 /// moment as some decoders work, and refuse what claims gigabytes.
 @immutable
 final class PictureLimits {
   const PictureLimits({
     this.maxWidth = 8192,
     this.maxHeight = 8192,
-    this.maxPixels = 40 * 1000 * 1000,
-    this.maxFrames = 500,
+    this.maxPixels = 50 * 1000 * 1000,
+    this.maxFrames = 2000,
     this.maxBytes = 20 * 1024 * 1024,
+    this.maxFetchTime = const Duration(minutes: 2),
+    this.allowUnreadSizes = false,
   }) : assert(maxWidth > 0),
        assert(maxHeight > 0),
        assert(maxPixels > 0),
@@ -116,60 +118,22 @@ final class PictureLimits {
   /// Maximum allowed height in pixels.
   final int maxHeight;
 
-  /// Maximum allowed total pixels (`width * height * frames`), so an animation counts every frame.
+  /// Maximum allowed pixels of one frame (`width * height`).
   final int maxPixels;
 
-  /// Maximum allowed animation frames.
+  /// Maximum allowed animation frames. They are decoded one at a time, so they do not add to [maxPixels].
   final int maxFrames;
 
   /// Maximum allowed encoded size in bytes.
   final int maxBytes;
 
-  /// Returns a [PictureFailure] if [width], [height] and [frames] exceed these limits, or null when within bounds.
-  PictureFailure? check({
-    required int width,
-    required int height,
-    int frames = 1,
-  }) {
-    if (width <= 0 || height <= 0 || frames <= 0) {
-      return const PictureFailure(kind: PictureFailureKind.unreadable);
-    }
-    if (width > maxWidth || height > maxHeight || frames > maxFrames) {
-      return PictureFailure(
-        kind: PictureFailureKind.tooLarge,
-        width: width,
-        height: height,
-        frames: frames,
-      );
-    }
-    // Division avoids 64-bit signed integer overflow for huge 32-bit header values.
-    if (height > maxPixels ~/ width) {
-      return PictureFailure(
-        kind: PictureFailureKind.tooLarge,
-        width: width,
-        height: height,
-        frames: frames,
-      );
-    }
-    final framePixels = width * height;
-    if (frames > maxPixels ~/ framePixels) {
-      return PictureFailure(
-        kind: PictureFailureKind.tooLarge,
-        width: width,
-        height: height,
-        frames: frames,
-      );
-    }
-    return null;
-  }
+  /// The longest a fetch may take in all. One silent for 30 seconds ends sooner.
+  final Duration maxFetchTime;
 
-  /// Returns a [PictureFailure] if [length] exceeds [maxBytes], or null when within bounds.
-  PictureFailure? checkBytes(int length) {
-    if (length > maxBytes) {
-      return PictureFailure(kind: PictureFailureKind.tooLarge, bytes: length);
-    }
-    return null;
-  }
+  /// Hands the engine a picture whose size cannot be read from its header first: a format other than PNG, JPEG, GIF,
+  /// WebP, BMP, AVIF and HEIF, or an AVIF or HEIF that says none. Its size is then checked only by the engine, which
+  /// in a browser, and for AVIF and HEIF on Android, decodes it before it says one.
+  final bool allowUnreadSizes;
 
   @override
   bool operator ==(Object other) =>
@@ -178,16 +142,26 @@ final class PictureLimits {
       other.maxHeight == maxHeight &&
       other.maxPixels == maxPixels &&
       other.maxFrames == maxFrames &&
-      other.maxBytes == maxBytes;
+      other.maxBytes == maxBytes &&
+      other.maxFetchTime == maxFetchTime &&
+      other.allowUnreadSizes == allowUnreadSizes;
 
   @override
-  int get hashCode =>
-      Object.hash(maxWidth, maxHeight, maxPixels, maxFrames, maxBytes);
+  int get hashCode => Object.hash(
+    maxWidth,
+    maxHeight,
+    maxPixels,
+    maxFrames,
+    maxBytes,
+    maxFetchTime,
+    allowUnreadSizes,
+  );
 
   @override
   String toString() =>
       'PictureLimits(${maxWidth}x$maxHeight, maxPixels: $maxPixels, '
-      'maxFrames: $maxFrames, maxBytes: $maxBytes)';
+      'maxFrames: $maxFrames, maxBytes: $maxBytes, '
+      'maxFetchTime: $maxFetchTime, allowUnreadSizes: $allowUnreadSizes)';
 }
 
 /// A [PictureFailure] on its way to the widget; not exported.

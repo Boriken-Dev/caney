@@ -67,6 +67,9 @@ PictureHeader? inspectPictureHeader(Uint8List bytes) {
   return null;
 }
 
+/// Whether [bytes] is an AVIF or a HEIF, by its brand.
+bool isHeifPicture(Uint8List bytes) => _isHeif(bytes);
+
 /// Whether [bytes] begins with the signature of a format [inspectPictureHeader] handles.
 bool hasKnownPictureSignature(Uint8List bytes) {
   if (bytes.length < 2) return false;

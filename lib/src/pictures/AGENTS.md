@@ -16,8 +16,9 @@ const AppPicture.provider(ImageProvider? image, {...});
 typedef PictureFetcher = Future<Uint8List> Function(Uri address, Map<String, String> headers);
 enum PictureWebMode { decodeOnly, elementFallback }
 
-class PictureLimits { const PictureLimits({int maxWidth = 8192, maxHeight = 8192, maxPixels = 40000000,
-    maxFrames = 500, maxBytes = 20 * 1024 * 1024}); }   // equal by value
+class PictureLimits { const PictureLimits({int maxWidth = 8192, maxHeight = 8192, maxPixels = 50000000,
+    maxFrames = 2000, maxBytes = 20 * 1024 * 1024, Duration maxFetchTime = const Duration(minutes: 2),
+    bool allowUnreadSizes = false}); }   // equal by value
 enum PictureFailureKind { refusedAddress, tooLarge, loadFailed, unreadable }
 class PictureFailure {
   final PictureFailureKind kind;
@@ -46,12 +47,15 @@ class PictureFailure {
 
 ## What is refused
 
-- `limits` are checked on the header (PNG and APNG, JPEG, GIF, WebP, BMP) before the engine sees the bytes, then on what the engine says
-  before it decodes, then on its count of frames. `maxPixels` is width x height x frames. So a header that says less than the truth is found
-  by the second check, and one that says more costs only the refusal.
-- One of those formats whose header cannot be read is `unreadable`.
-- Another format (ICO, AVIF) has only the engine's size. **In a browser the engine decodes the first frame before it says a size**, so there the
-  header check is the only one before a decode.
+- `limits` are checked on the header (PNG and APNG, JPEG, GIF, WebP, BMP, AVIF and HEIF) before the engine sees the bytes, then on what the
+  engine says before it decodes, then on its count of frames. So a header that says less than the truth is found by the second check, and
+  one that says more costs only the refusal.
+- `maxPixels` is width x height of one frame; frames are decoded one at a time and have a limit of their own.
+- An AVIF or HEIF is read by its largest `ispe` or track.
+- A header that cannot be read is `unreadable`: one that is cut, or has more parts (65,536) than are walked.
+- So is any other format (ICO among them), and an AVIF or HEIF that says no size, unless `allowUnreadSizes`.
+- **The second check comes after a decode** in a browser, and for AVIF and HEIF on Android. There the header is the only check before one:
+  `allowUnreadSizes` gives that up, and so does a file whose `ispe` says less than what it holds.
 - `maxBytes` is checked as the bytes arrive, on a `data:` address by its length, and on the app's own bytes too.
 
 ## Addresses
