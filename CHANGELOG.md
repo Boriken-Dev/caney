@@ -622,6 +622,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A `ShellFrame.dock` that draws nothing takes no room. Where nothing else lay under it, it left a strip of the screen's edge.
 - `caney_player`: in a browser, a live DASH item in pieces that has only just begun (its manifest keeping a window of which
   little is there) no longer begins with a few tenths of a second in hand and stands at the first late piece. It waits until it
   is a piece, the lateness seen and 0.2 s behind now, never past its delay; `LiveEdge.behind` is the most a start waits for.

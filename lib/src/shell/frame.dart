@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart' show BoxParentData, RenderShiftedBox;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show TextInput;
 import 'package:material_ui/material_ui.dart';
@@ -191,7 +192,8 @@ class ShellFrame extends StatefulWidget {
   /// sections that give none of their own ([AppSection.right]); [ShellLayout.panelOpen] says whether each is open.
   final ShellPanel? right, bottom;
 
-  /// Along the bottom, above the status bar; above the phone bar on a phone. Null takes no room.
+  /// Along the bottom, above the status bar; above the phone bar on a phone. Null takes no room, and nor does one
+  /// that draws nothing.
   final Widget? dock;
 
   /// Along the very bottom, above the phone bar.
@@ -281,6 +283,8 @@ class _ShellFrameState extends State<ShellFrame>
   final _mainKey = GlobalKey(debugLabel: 'main');
   final _sideKey = GlobalKey(debugLabel: 'side');
   final _dockKey = GlobalKey(debugLabel: 'dock');
+  // Whether a dock alone at the bottom has any height: as shown, and as last laid out.
+  bool _dockDraws = true, _dockDrew = true;
   final _stackKey = GlobalKey(debugLabel: 'frame');
   final _workKey = GlobalKey(debugLabel: 'work');
   final _overBarKey = GlobalKey(debugLabel: 'bar over');
@@ -1485,7 +1489,9 @@ class _ShellFrameState extends State<ShellFrame>
     ];
     final middle = _Unpad(
       top: top.isNotEmpty && !over,
-      bottom: bottoms.isNotEmpty,
+      bottom:
+          bottoms.isNotEmpty &&
+          (bottoms.length > 1 || widget.dock == null || _dockDraws),
       child: _middle(context, side),
     );
     if (!over) {
@@ -1545,16 +1551,41 @@ class _ShellFrameState extends State<ShellFrame>
         _region(9, PartText(child: status)),
       ?bar,
     ];
+    // A dock alone at the bottom that draws nothing leaves the edge to the sections.
+    final alone = widget.dock != null && parts.length == 1;
     return [
       for (final (index, part) in parts.indexed)
         _Unpad(
           top: true,
           bottom: index < parts.length - 1,
-          child: index == parts.length - 1
-              ? SafeArea(top: false, child: part)
-              : part,
+          child: index < parts.length - 1
+              ? part
+              : alone
+              ? SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: Builder(
+                    builder: (context) => _ClearBelow(
+                      room: MediaQuery.paddingOf(context).bottom,
+                      laid: _dockLaid,
+                      child: _Unpad(top: false, bottom: true, child: part),
+                    ),
+                  ),
+                )
+              : SafeArea(top: false, child: part),
         ),
     ];
+  }
+
+  void _dockLaid(bool draws) {
+    _dockDrew = draws;
+    if (draws == _dockDraws) return;
+    // Told during layout: the sections are padded anew in the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _dockDrew != _dockDraws) {
+        setState(() => _dockDraws = _dockDrew);
+      }
+    });
   }
 
   Widget? _phoneBar(BuildContext context) {
@@ -1901,5 +1932,57 @@ class _Sections extends StatelessWidget {
             ),
       ],
     );
+  }
+}
+
+/// Keeps [room] under a child that draws something; one of no height takes none.
+class _ClearBelow extends SingleChildRenderObjectWidget {
+  const _ClearBelow({
+    required this.room,
+    required this.laid,
+    required super.child,
+  });
+
+  final double room;
+
+  /// Told at each layout whether the child has any height.
+  final ValueChanged<bool> laid;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderClearBelow(room, laid);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderClearBelow render) =>
+      render
+        ..laid = laid
+        ..room = room;
+}
+
+class _RenderClearBelow extends RenderShiftedBox {
+  _RenderClearBelow(this._room, this.laid) : super(null);
+
+  ValueChanged<bool> laid;
+
+  double _room;
+  set room(double value) {
+    if (value == _room) return;
+    _room = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final below = child!;
+    below.layout(
+      constraints.deflate(EdgeInsets.only(bottom: _room)),
+      parentUsesSize: true,
+    );
+    final draws = below.size.height > 0;
+    size = constraints.constrain(
+      Size(below.size.width, below.size.height + (draws ? _room : 0)),
+    );
+    (below.parentData! as BoxParentData).offset = Offset.zero;
+    laid(draws);
   }
 }

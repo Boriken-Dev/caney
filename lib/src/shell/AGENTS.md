@@ -294,7 +294,8 @@ class LayoutControls extends StatelessWidget {
 - **Routes and the dock.** The sections' part has a `Navigator` of the frame's own: `Navigator.of(context).push` from a section covers that part only,
   under the bars, the rail, the panels and the dock, and choosing a section takes those routes away; a route on the app's root navigator
   (`rootNavigator: true`, a dialog) covers the whole window. `dock` lies along the bottom, above the status bar, and above the phone bar on a phone; it
-  keeps its `State` through a change of section, width, form or `topBarOver`, and stays usable while a route is pushed in the frame. Null takes no room.
+  keeps its `State` through a change of section, width, form or `topBarOver`, and stays usable while a route is pushed in the frame. Null takes no room, and
+  nor does a dock that draws nothing, so one that comes and goes may stay in place.
 - **Bars and safe areas.** `topBar` across the top, `strips` full width under it, `statusBar` at the very bottom (above the phone bar). Each safe area is
   counted once in every form: the top by the top bar, or the first strip, or the sections when there is neither; the bottom by the last bar. With
   `topBarOver` containing the form, the bar lies over the sections, which draw from the top with its height added to their `MediaQuery` top padding.

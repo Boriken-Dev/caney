@@ -569,6 +569,57 @@ void main() {
       },
     );
 
+    testWidgets('one that draws nothing takes no room, at the edge too', (
+      tester,
+    ) async {
+      setSize(tester, 390);
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      addTearDown(tester.view.resetPadding);
+      final shown = ValueNotifier(false);
+      double? under;
+      await tester.pumpWidget(
+        host(
+          ShellFrame(
+            sections: [
+              AppSection(
+                id: 'a',
+                label: 'A',
+                icon: Icons.home,
+                main: (context) {
+                  under = MediaQuery.paddingOf(context).bottom;
+                  return const SizedBox.expand(key: ValueKey('whole'));
+                },
+              ),
+            ],
+            layout: _layout(),
+            // One that keeps clear of the edge itself is not to flip between the two.
+            dock: ValueListenableBuilder(
+              valueListenable: shown,
+              builder: (_, on, _) =>
+                  SafeArea(child: on ? _dock() : const SizedBox.shrink()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final height =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      double bottom() =>
+          tester.getRect(find.byKey(const ValueKey('whole'))).bottom;
+      expect(bottom(), height);
+      expect(under, 34 / tester.view.devicePixelRatio);
+      shown.value = true;
+      await tester.pumpAndSettle();
+      final edge = 34 / tester.view.devicePixelRatio;
+      expect(_rectOf(tester, 'dock').bottom, height - edge);
+      expect(bottom(), height - edge - 64);
+      expect(under, 0);
+      shown.value = false;
+      await tester.pumpAndSettle();
+      expect(bottom(), height);
+      expect(under, edge);
+    });
+
     testWidgets(
       'stays and works under a route pushed in the frame; a route on the root navigator covers it',
       (tester) async {
