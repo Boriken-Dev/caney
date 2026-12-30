@@ -384,7 +384,7 @@ enum MoveOutcome {
   /// [PlayMove.cancel] or [PlayMove.dispose] took effect.
   cancelled,
 
-  /// It did not move: [MoveResult.reason] says why.
+  /// It did not move: [MoveResult.reasons] say why.
   failed,
 
   /// Another move was under way; nothing was asked.

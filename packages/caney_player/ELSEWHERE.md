@@ -177,7 +177,8 @@ destination only loads does not wait for its stop; without it, the stop is waite
 **`silenced`** means playing without sound: a browser gives sound to a press, and this one was long ago. Offer `AppPlayer.hear`.
 
 **`MoveEndpoint.player`** closes the player to stop it and opens with your `open`. The sound and subtitles the person had as it was
-stopped are chosen again for the same item. **`MoveEndpoint.elsewhere`** reads how the device stands from states made after your
+stopped are chosen again for the same item. An `open` that waits for something first (an address, say) opens nothing once the move was
+cancelled. **`MoveEndpoint.elsewhere`** reads how the device stands from states made after your
 `load` was asked for that name the item. Where `load` answers `from`, only those with that `order` or a higher one.
 
 **The callbacks of your own endpoint** promise what the rest rests on:
