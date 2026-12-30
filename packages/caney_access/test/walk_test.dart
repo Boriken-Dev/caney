@@ -1,6 +1,8 @@
-// The sign-in walked at random: a model of the flow over the backend and a stand-in host, in random orders of replies, losses,
-// requests that never end, refusals of the app's own, `onDone`s that fail and time passing. The app's send signs some in by
-// itself and asks again after one refusal. `--dart-define=WALKS=20000` walks longer.
+// The sign-in walked at random: a model of the flow over the backend and a stand-in host, in random orders of replies, losses
+// (some after the cookie came), requests that never end, refusals of the app's own and of an end by the host, `onDone`s that
+// fail and time passing. The app's send signs some in by itself and asks again after one refusal. Each rule it flags is
+// looked at as early as the model can tell, since few walks reach the end with the fault still to be seen.
+// `--dart-define=WALKS=20000` walks longer.
 import 'dart:async';
 import 'dart:math';
 
@@ -47,6 +49,9 @@ class _Flow {
   int epoch = 0;
   final out = <Object>{};
 
+  /// The app refused the reply of the call it waits for.
+  bool refused = false;
+
   /// Whose password it took last.
   String? who;
 
@@ -89,6 +94,12 @@ class _Walk {
   /// send that ignores `givenUp` lets happen. No client can stop that cookie: it can only answer it with `start_again`.
   int? stray;
 
+  /// How many requests had been made when the app refused one that can sign in: an end is to follow.
+  int? refusedAt;
+
+  /// The last end of a sign-in that was answered did not get through.
+  bool unended = false;
+
   void flag(String rule) {
     if (broken.add(rule)) trace.add('!!! $rule');
   }
@@ -105,9 +116,17 @@ class _Walk {
   }
 
   Future<Object?> post(SignInRequest request, Future<void> givenUp) {
-    final own = request.call == SignInCall.password && random.nextInt(8) == 0;
+    final own = request.call == SignInCall.password && random.nextInt(4) == 0;
+    if (unended && request.call != SignInCall.startAgain) {
+      flag('something was asked before an owed end got through');
+    }
     final sent = _Request(request, jarPending, jarSession, own: own)
       ..never = random.nextInt(12) == 0;
+    if (request.call != SignInCall.startAgain &&
+        sent.flow != null &&
+        !sent.waitedFor) {
+      flag('something was asked for a sign-in nobody waits for');
+    }
     requests.add(sent);
     trace.add(
       '  #${requests.length} ${request.call}${own ? ' (the app\'s own)' : ''}'
@@ -134,6 +153,11 @@ class _Walk {
         // It takes the place of what an earlier screen said.
         lastSaid = null;
       }
+      // The app's own sets no cookie, so none of another may stand as it is kept.
+      final named = sessions[jarSession];
+      if (cookie && stray == null && named != null && named != who) {
+        flag('a sign-in of the app\'s own was kept beside another\'s cookie');
+      }
     } else if (!announced.contains(who) &&
         held?['who'] != who &&
         !flows.any((f) => f.live && f.who == who)) {
@@ -147,7 +171,8 @@ class _Walk {
     trace.add('  kept $who');
   }
 
-  void process(_Request sent) {
+  /// [mayRefuse]: the host may refuse to end a sign-in.
+  void process(_Request sent, {required bool mayRefuse}) {
     sent.processed = true;
     final call = sent.request.call;
     if (sent.own) {
@@ -195,6 +220,8 @@ class _Walk {
         } else {
           signIn(who);
         }
+      case SignInCall.startAgain when mayRefuse && random.nextInt(5) == 0:
+        sent.reply = refused('unavailable');
       case SignInCall.startAgain:
         pendings.remove(pending);
         if (cookie && sessions.remove(sent.session) != null) {
@@ -209,6 +236,8 @@ class _Walk {
   /// The reply reaches the browser, its cookies with it.
   void arrive(_Request sent) {
     sent.over = true;
+    // A host's sign-in that is waited for takes the place of whatever was to be ended.
+    if (sent.reply case {'kind': 'done'} when !sent.givenUp) refusedAt = null;
     final before = jarSession;
     if (cookie) sent.cookies?.call();
     if (jarSession != before) {
@@ -220,6 +249,7 @@ class _Walk {
   // The flow.
 
   int supersede(_Flow flow) {
+    flow.refused = false;
     if (flow.out.isNotEmpty) backend.abandon();
     flow.out.clear();
     return ++flow.epoch;
@@ -261,6 +291,7 @@ class _Walk {
     try {
       final offer = await ask(flow, backend.offer);
       if (!flow.live || epoch != flow.epoch) return;
+      answered(flow, offer);
       if (offer == null) {
         flow.state = 'signed';
         announce(flow, null);
@@ -268,9 +299,28 @@ class _Walk {
         flow.state = offer.next ? 'code' : 'first';
         flow.who = null;
       }
-    } on Object {
-      if (flow.live && epoch == flow.epoch) flow.state = 'panel';
+    } on Object catch (error) {
+      if (flow.live && epoch == flow.epoch) {
+        answered(flow, error);
+        flow.state = 'panel';
+      }
     }
+  }
+
+  /// How an end of a sign-in was answered, while the backend still waited.
+  void ended(_Request sent, {required bool through}) {
+    if (sent.request.call == SignInCall.startAgain && !sent.aged) {
+      unended = !through;
+    }
+  }
+
+  /// What the app refused is what the screen is told, and whose password it was is nobody's to sign in.
+  void answered(_Flow flow, Object? answer) {
+    if (flow.refused && !(answer is SignInDenied && answer.reason == 'older')) {
+      flag('the app\'s refusal was not the answer');
+    }
+    if (flow.refused) flow.who = null;
+    flow.refused = false;
   }
 
   void restart(_Flow flow) {
@@ -289,6 +339,7 @@ class _Walk {
     try {
       final answer = await ask(flow, call);
       if (!flow.live || epoch != flow.epoch) return;
+      answered(flow, answer);
       switch (answer) {
         case SignInDone():
           flow.state = 'signed';
@@ -329,35 +380,84 @@ class _Walk {
         keeps.every((k) => k.$2.isCompleted);
     return [
       for (final sent in requests)
-        if (!sent.never && !sent.processed) ('', () => process(sent)),
+        if (!sent.never && !sent.processed)
+          ('', () => process(sent, mayRefuse: fails && !draining)),
       for (final sent in requests)
         if (sent.processed && !sent.over)
           (
             'reply of #${requests.indexOf(sent) + 1} arrives',
             () {
+              // What the app checked and answers too late owes the host nothing.
+              final late_ = sent.own && sent.aged;
+              final before = requests.length;
+              final reply = sent.reply;
+              ended(sent, through: reply is! Map || reply['kind'] != 'refused');
               arrive(sent);
               sent.answer.complete(sent.reply);
+              async.flushMicrotasks();
+              if (late_ &&
+                  requests
+                      .skip(before)
+                      .any((r) => r.request.call == SignInCall.startAgain)) {
+                flag(
+                  'a late sign-in of the app\'s own was answered with start_again',
+                );
+              }
             },
           ),
       for (final sent in requests)
+        // More often for one given up: what comes late is what is seldom met.
         if (fails &&
-            !draining &&
+            (!draining || sent.givenUp) &&
             sent.processed &&
             !sent.over &&
-            random.nextInt(6) == 0)
+            random.nextInt(sent.givenUp ? 2 : 4) == 0)
           (
             'the app refuses the reply of #${requests.indexOf(sent) + 1}',
             () {
+              ended(sent, through: false);
               arrive(sent);
-              sent.answer.completeError(const SignInDenied('older'));
+              if (!{
+                SignInCall.offer,
+                SignInCall.startAgain,
+              }.contains(sent.request.call)) {
+                refusedAt = requests.length;
+              }
+              if (sent.waitedFor &&
+                  sent.request.call != SignInCall.startAgain) {
+                sent.flow!.refused = true;
+              }
+              const older = SignInDenied('older');
+              random.nextBool()
+                  ? sent.answer.completeError(older)
+                  : sent.answer.complete(older);
             },
           ),
       for (final sent in requests)
-        if (fails && !draining && !sent.over && random.nextInt(6) == 0)
+        if (fails && !draining && !sent.over && random.nextInt(4) == 0)
           (
             '#${requests.indexOf(sent) + 1} is lost',
             () {
+              ended(sent, through: false);
               sent.over = true;
+              sent.answer.completeError(StateError('net'));
+            },
+          ),
+      // The head of a reply, the cookie with it, and no body. One lost so after the backend stopped waiting for it is
+      // beyond any client.
+      for (final sent in requests)
+        if (cookie &&
+            fails &&
+            !draining &&
+            sent.cookies != null &&
+            !sent.over &&
+            !sent.aged &&
+            random.nextBool())
+          (
+            '#${requests.indexOf(sent) + 1} brings its cookie and no body',
+            () {
+              ended(sent, through: false);
+              arrive(sent);
               sent.answer.completeError(StateError('net'));
             },
           ),
@@ -394,7 +494,7 @@ class _Walk {
             },
           ),
         for (final flow in live) ...[
-          if (random.nextInt(5) == 0)
+          if (random.nextInt(12) == 0)
             (
               '$flow goes',
               () {
@@ -402,14 +502,15 @@ class _Walk {
                 flow.live = false;
               },
             ),
+          // Twice: what a password leaves behind is met by the next one.
           if (flow.state == 'first')
-            (
+            ...List.filled(2, (
               '$flow takes a password',
               () {
                 final who = flow.who = 'p${people++}';
                 unawaited(step(flow, () => backend.password(who, 'x')));
               },
-            ),
+            )),
           if (flow.state == 'code') ...[
             (
               '$flow takes a code',
@@ -484,7 +585,10 @@ class _Walk {
     if (flows.any((f) => f.live && {'busy', 'loading'}.contains(f.state))) {
       flag('a screen is busy for ever');
     }
-    if (stray case final after?) {
+    for (final (after, rule) in [
+      if (stray != null) (stray!, 'a late sign-in was not answered'),
+      if (refusedAt != null) (refusedAt!, 'a refused step was not answered'),
+    ]) {
       // One that was under way may have failed: what is owed goes before the next question.
       async.elapse(const Duration(seconds: 31));
       backend.offer().ignore();
@@ -492,7 +596,7 @@ class _Walk {
       if (requests
           .skip(after)
           .every((r) => r.request.call != SignInCall.startAgain)) {
-        flag('a late sign-in was not answered with start_again');
+        flag('$rule with start_again');
       }
     }
     if (cookie && held != null && stray == null) {
@@ -523,7 +627,7 @@ void main() {
             cookie: cookie,
             honours: honours,
             fails: fails,
-          )..run(async, 8 + seed % 30);
+          )..run(async, 10 + seed % 50);
           for (final rule in walk.broken) {
             counts[rule] = (counts[rule] ?? 0) + 1;
             if (walk.trace.length < (shortest[rule]?.length ?? 1 << 30)) {
