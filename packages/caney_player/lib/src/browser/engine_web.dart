@@ -694,7 +694,8 @@ final class BrowserSession {
   void reload(Duration at, bool playing) {
     final old = source;
     if (ended || old == null) return;
-    wantPaused = !playing;
+    // An element that had not begun stands because it waited: what was asked of the way holds.
+    if (shown) wantPaused = !playing;
     _played = false;
     _loadingAgain(at);
     _stopWaiting();

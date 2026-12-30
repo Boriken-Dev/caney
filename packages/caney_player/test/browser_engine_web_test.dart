@@ -1706,6 +1706,69 @@ void main() {
     expect(video().muted, isFalse);
   }, skip: skip);
 
+  /// Moves the element into a document of its own, where this browser loads it again, and does what the picture's
+  /// host does then: asks the engine to go on once the element has its metadata or says that it cannot.
+  Future<void> moved() async {
+    final frame = web.document.createElement('iframe') as web.HTMLIFrameElement;
+    web.document.body!.append(frame);
+    addTearDown(() async {
+      await player.dispose();
+      frame.remove();
+    });
+    final restart = PictureRestart(
+      at: seconds(video().currentTime),
+      playing: !video().paused,
+    );
+    final resumed = Completer<void>();
+    late final JSFunction heard;
+    heard = ((web.Event _) {
+      if (resumed.isCompleted) return;
+      resumed.complete(engine.resume!(restart));
+    }).toJS;
+    // Ahead of the player's own listeners, as the host's are.
+    for (final type in const ['loadedmetadata', 'error']) {
+      video().addEventListener(type, heard, true.toJS);
+      addTearDown(() => video().removeEventListener(type, heard, true.toJS));
+    }
+    frame.contentDocument!.body!.append(video());
+    expect(video().readyState, 0, reason: 'this browser loads it again');
+    await resumed.future.timeout(const Duration(seconds: 10));
+  }
+
+  for (final (what, open, more) in [
+    ('a stream', () => opensHeld(0.8), goOn),
+    ('a list of one piece', () => onePiece(times: 1), grow),
+    (
+      'a channel just tuned',
+      () async {
+        final opening = opens(await tuned('timeline.mpd'));
+        await until(() => video().readyState >= 2, what: 'a picture');
+        return (opening,);
+      },
+      () async {},
+    ),
+  ]) {
+    test('$what moved while it waits begins after the wait', () async {
+      final (opening,) = await open();
+      await moved();
+      await more();
+      await opening;
+      expect(player.state.value.phase, PlayerPhase.playing);
+      final from = video().currentTime;
+      await until(() => video().currentTime > from + 0.5);
+      expect(player.state.value.failures, isEmpty);
+    }, skip: skip);
+  }
+
+  test('a list opened paused and moved while it waits stays paused', () async {
+    final (opening,) = await onePiece(paused: true, times: 1);
+    await moved();
+    await grow();
+    await opening;
+    expect(player.state.value.phase, PlayerPhase.paused);
+    expect(video().paused, isTrue);
+  }, skip: skip);
+
   test('a picture is there while its way waits to begin', () async {
     final (opening,) = await opensHeld(0.8);
     await until(() => player.pictureThere.value);
