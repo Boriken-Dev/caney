@@ -155,6 +155,16 @@ class ShellWords {
   String get markdownCopyCode => 'Copy the code';
   String markdownFootnote(int number) => 'Footnote $number';
 
+  /// Why a picture was refused or could not be shown.
+  String pictureTooLarge(int width, int height) =>
+      'Picture is too large ($width × $height)';
+  String pictureTooLargeFrames(int width, int height, int frames) =>
+      'Picture is too large ($width × $height, $frames frames)';
+  String get pictureTooManyBytes => 'Picture file is too large';
+  String get pictureRefused => 'Picture address was not allowed';
+  String get pictureFailed => 'Picture could not be loaded';
+  String get pictureUnreadable => 'Picture could not be read';
+
   String get copyCommand => 'Copy the command';
   String get copy => 'Copy';
   String get copied => 'Copied';

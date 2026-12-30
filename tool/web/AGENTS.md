@@ -78,6 +78,9 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   An app with a `PictureHost` over an element needs `media-src 'self' blob:` added to it: without it caney's own test of the
   browser (a silent `blob:` clip, `lib/src/playback/AGENTS.md`) cannot run and caney assumes that a moved element restarts.
 
+  An app that shows another server's pictures (`lib/src/pictures/AGENTS.md`) names that server in `connect-src`, and in `img-src` too where it
+  asks for the `<img>` fallback.
+
   `wasm-unsafe-eval` is for CanvasKit's WebAssembly; `'unsafe-inline'` for `<style>` elements only, since the engine writes its own
   `<style>` elements into the page (without it the browser refuses them and logs a violation, though the page still paints). Nothing of
   Google's is needed. With `engineFiles: "cdn"` the engine asks `https://www.gstatic.com` (CanvasKit) and `https://fonts.gstatic.com`

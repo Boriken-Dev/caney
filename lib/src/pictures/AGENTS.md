@@ -1,0 +1,97 @@
+# Pictures from anywhere
+
+`package:caney/pictures.dart` (also in `caney.dart`). One widget: a picture from an address, from bytes or from any `ImageProvider`, refused when
+too large to decode and decoded no larger than it is drawn.
+
+```dart
+const AppPicture.address(String? address, {Map<String, String>? headers, bool Function(Uri address)? allowsAlso,
+    PictureFetcher? fetch, PictureWebMode webMode = PictureWebMode.decodeOnly, ...});
+const AppPicture.bytes(Uint8List? bytes, {...});
+const AppPicture.provider(ImageProvider? image, {...});
+// All three: double? width, height; BoxFit fit = BoxFit.contain; AlignmentGeometry alignment = AlignmentDirectional.center;
+//   bool matchTextDirection = false; FilterQuality filterQuality = FilterQuality.medium; PictureLimits limits = const PictureLimits();
+//   bool animate = true; String? label; Widget? empty, loading; Widget Function(BuildContext, PictureFailure)? failed;
+//   double preloadMargin = 250;
+
+typedef PictureFetcher = Future<Uint8List> Function(Uri address, Map<String, String> headers);
+enum PictureWebMode { decodeOnly, elementFallback }
+
+class PictureLimits { const PictureLimits({int maxWidth = 8192, maxHeight = 8192, maxPixels = 40000000,
+    maxFrames = 500, maxBytes = 20 * 1024 * 1024}); }   // equal by value
+enum PictureFailureKind { refusedAddress, tooLarge, loadFailed, unreadable }
+class PictureFailure {
+  final PictureFailureKind kind;
+  final int? width, height, frames, bytes, statusCode;
+  final bool corsBlocked;
+  String message(BuildContext context);   // one sentence, through ShellWords
+}
+```
+
+## The box
+
+- The picture's size is its box, never the picture's own: `width` and `height`, else all the constraints give. A side with neither takes the
+  other's (a square), and with neither side 48. So nothing moves when it loads. For a picture's own shape, give it an `AspectRatio`.
+- It answers intrinsic sizes (`width`, `height`, else 0), so it can stand in a dialog.
+
+## Decoding
+
+- The box in screen pixels, rounded up to a step (32, 48, 64, 96, ... 8192: each power of two and one and a half of it), is what is decoded
+  for. Its own shape is kept and it is never scaled up. `cover` and `fill` decode enough for both sides; `none` decodes all of it.
+- A box that grows past its step decodes again, the old frame staying until the new one is there. It shrinks its decode only at half. An address
+  is not fetched again for it: the widget keeps the bytes while it is there.
+- A screen of less than one pixel a point (a browser zoomed out) is taken as one.
+- A picture the person zooms into is decoded for its box: give the box its largest size, or `fit: BoxFit.none`.
+- Decoded pictures are in Flutter's `ImageCache`. Two widgets that ask the same share one: the same bytes list, or the same address, headers,
+  `fetch` function and box step.
+
+## What is refused
+
+- `limits` are checked on the header (PNG and APNG, JPEG, GIF, WebP, BMP) before the engine sees the bytes, then on what the engine says
+  before it decodes, then on its count of frames. `maxPixels` is width x height x frames. So a header that says less than the truth is found
+  by the second check, and one that says more costs only the refusal.
+- One of those formats whose header cannot be read is `unreadable`.
+- Another format (ICO, AVIF) has only the engine's size. **In a browser the engine decodes the first frame before it says a size**, so there the
+  header check is the only one before a decode.
+- `maxBytes` is checked as the bytes arrive, on a `data:` address by its length, and on the app's own bytes too.
+
+## Addresses
+
+- Taken: `http` and `https` with a host and no user name, `data:image/*` but SVG, in a browser a path of the app's own server, and what
+  `allowsAlso` says yes to. Refused: everything else, and any address with a space, a control, a backslash or a hidden character.
+  `javascript:` and `vbscript:` are refused whatever `allowsAlso` says.
+- `allowsAlso` needs `fetch` for a scheme of the app's own. An asset is `AppPicture.provider(AssetImage(...))`.
+- **Headers** go to the address's own scheme, host and port only: off the web a redirect elsewhere (from `https` to `http` too) is followed
+  without them. In a browser the browser follows redirects by its own rules.
+- A server silent for 30 seconds fails. There are 5 redirects at most.
+- Headers, a query and a `data:` address's content are in no `toString`, failure or log. Give the app's `failed` widget care: the address is the
+  app's to keep out of it.
+- `AppPicture.provider` has no rule of addresses: the app vouches for its provider. A provider that makes images without the engine's decode
+  callback is not held to the limits or the box.
+
+## Fetching and states
+
+- Nothing is fetched until the box is shown and within `preloadMargin` of the screen and of each scrolled view around it. Hidden by `KeptAlive`,
+  `Visibility`, `IndexedStack`, `Offstage`, `TickerMode` off or an opacity of 0 is not shown.
+- A failure stands until the source changes: the address, the bytes (by identity), the provider, `limits`, `animate`, `webMode`, or, while
+  nothing is drawn, the headers. A rebuild tries nothing again. New headers with a picture drawn keep it, and go with the next request.
+- `empty` for no source, `loading` until the first frame, `failed` for a refusal or a failure. Without them: the look's `surface`, and a
+  broken-picture mark in `muted`.
+- An animation rests while `TickerMode` is off. It keeps its first frame with `animate: false` or where the system turns animations off.
+
+## Screen reader, remote, right to left
+
+- `label` is read out as an image; null or empty leaves the picture out as decoration. A failed picture with a label says the label and why. The
+  app's own `empty`, `loading` and `failed` widgets keep what they say and do, after the label.
+- It takes no focus and no pointer: a button around it is the app's.
+- `alignment` is directional. `matchTextDirection` mirrors a picture drawn for left to right.
+
+## In a browser
+
+- A picture is fetched by the page and decoded by the engine, so **another server's picture needs that server's leave** (CORS). Without it
+  `PictureWebMode.decodeOnly` fails with `corsBlocked`, which a server that cannot be reached gives too.
+- `elementFallback` shows it then in an `<img>` element, where there are no headers and no `fetch`. The browser fetches it a second time. Its
+  size is checked once the browser has it; its frames and bytes are not.
+- The element shows in the page and in a window `AppWindows` opens, takes no tap from what is around it, and so does the element of Flutter's
+  own `WebHtmlElementStrategy.fallback` show in both (`tool/browser_test/picture.mjs`; Safari not measured).
+- A content security policy must name other servers in `connect-src` (to read a picture) and in `img-src` (for the element): caney's own names
+  neither (`tool/web/AGENTS.md`).

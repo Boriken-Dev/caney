@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `AgeText` says the exact time so. `AppWords.dayTime` takes `writeDate` and `writeTime`.
 - `ChoiceStrip` (`package:caney/shell.dart`): a line of choices that scrolls sideways by remote arrows, Home/End, touch drag, mouse drag, mouse wheel and end chevrons, with right-to-left support and screen reader position announcements (`ShellWords.choicePosition`, `choiceScrollBack`, `choiceScrollForward` in English and Spanish). It is one Tab stop with arrows inside, coloured as `SegmentedChoice`, and keeps the chosen one in view.
 - `FirstFocus.here` (`package:caney/shell.dart`): marks the control an enclosing `FirstFocus` begins at without Flutter's `autofocus`, so replacing content inside a `FocusScope` of its own (such as a `ShellFrame` section) never takes the focus from a control beside it. It comes before an `autofocus` in the same `FirstFocus`, and in a `ChoiceStrip` it is the chosen option.
+- `package:caney/pictures.dart` (also in `caney.dart`): `AppPicture`, a picture from an address, bytes or any `ImageProvider`. It is refused when its
+  header or the engine says it is over `PictureLimits` (with a reason to show, in English and Spanish), decoded no larger than the box it is
+  drawn in, fetched only when near the screen, and sized by its box, so nothing moves as it loads.
+- `ShellWords` has `pictureTooLarge`, `pictureTooLargeFrames`, `pictureTooManyBytes`, `pictureRefused`, `pictureFailed` and `pictureUnreadable`.
+  **An app that `implements` `ShellWords` has to add them** (one that `extends` it changes nothing).
 - `FirstFocus` (`package:caney/shell.dart`): where arrows steer, a control has the focus as it appears, and as what had the
   focus in it is taken down, disabled or put out of sight; a text field rests, its `autofocus` too, and nothing is taken
   from anybody else. `ShellDialog` and `EmptyState` have one of their own: with a remote a dialog opens marked, with no keyboard over it,

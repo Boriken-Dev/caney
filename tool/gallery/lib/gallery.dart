@@ -7,6 +7,7 @@ import 'entries/input.dart';
 import 'entries/lists.dart';
 import 'entries/markdown.dart';
 import 'entries/messages.dart';
+import 'entries/pictures.dart';
 import 'entries/plots.dart';
 import 'entries/shell.dart';
 import 'entries/sign_in.dart';
@@ -41,6 +42,12 @@ const List<GalleryGroup> galleryGroups = [
     label: 'Markdown',
     icon: Icons.article_outlined,
     entries: markdownEntries,
+  ),
+  (
+    id: 'pictures',
+    label: 'Pictures',
+    icon: Icons.image_outlined,
+    entries: pictureEntries,
   ),
   (id: 'plots', label: 'Plots', icon: Icons.show_chart, entries: plotEntries),
   (

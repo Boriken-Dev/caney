@@ -223,6 +223,22 @@ final class _Shell extends ShellWords {
   String markdownFootnote(int number) =>
       _word('markdownFootnote', {'number': '$number'});
   @override
+  String pictureTooLarge(int width, int height) =>
+      _word('pictureTooLarge', {'width': '$width', 'height': '$height'});
+  @override
+  String pictureTooLargeFrames(int width, int height, int frames) => _word(
+    'pictureTooLargeFrames',
+    {'width': '$width', 'height': '$height', 'frames': '$frames'},
+  );
+  @override
+  String get pictureTooManyBytes => _word('pictureTooManyBytes');
+  @override
+  String get pictureRefused => _word('pictureRefused');
+  @override
+  String get pictureFailed => _word('pictureFailed');
+  @override
+  String get pictureUnreadable => _word('pictureUnreadable');
+  @override
   String get copyCommand => _word('copyCommand');
   @override
   String get copy => _word('copy');

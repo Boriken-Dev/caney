@@ -40,6 +40,8 @@
 ///
 /// Playback: [PictureHost] and [PictureSurface] show a player's picture in whichever window. See `playback.dart`.
 ///
+/// Pictures: [AppPicture] decodes pictures safely and no larger than drawn. See `pictures.dart`.
+///
 /// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
 /// See `plots.dart`.
 ///
@@ -69,6 +71,7 @@ export 'measures.dart';
 export 'notify.dart';
 export 'one_app.dart';
 export 'person_here.dart';
+export 'pictures.dart';
 export 'playback.dart';
 export 'plots.dart';
 export 'qr.dart';
