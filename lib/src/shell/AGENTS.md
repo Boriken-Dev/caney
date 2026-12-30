@@ -330,7 +330,7 @@ class LayoutControls extends StatelessWidget {
 - **A window.** `openWindow` calls `AppWindows.open` in the click itself (`windowTitle`, `windowSize`); when that answers null the panel is shown
   where it would be without a window (its pin stays) and a notice says `ShellWords.windowRefused(lastRefusal)`, with `tryAgain` where the browser blocked it. An app that opens
   windows of its own may say the same words.
-  On desktop an opening asked in a frame waits for that frame to end. Closing or placing the panel, or selecting another section, cancels the request.
+  On desktop an opening asked in a frame waits for that frame to end. Closing or placing the panel, on the frame or its `ShellLayout`, cancels the request; selecting another section cancels it for a section's own panel.
   While it is out the frame gives its room back; the window has the app's theme, localizations, words and direction, an `Overlay` of its own, a `Navigator` for its dialogs and menus, under it what `wrapWindow` puts around the panel
   (the app's own inherited widgets, read from the frame's context and asked again when they change), its own `ShellNoticesScope` and `NoticeView`, and a
   button (`ShellWords.panelBack`) that closes it. Closing the window brings the panel back as it was placed before; closing the panel, or an app that

@@ -18,6 +18,7 @@ import 'frame_panels.dart';
 import 'frame_phone_bar.dart';
 import 'kept_alive.dart';
 import 'layout.dart';
+import 'panel_told.dart';
 import 'menu_back.dart';
 import 'moved.dart';
 import 'notice_place.dart';
@@ -267,6 +268,12 @@ class ShellFrame extends StatefulWidget {
 /// A panel: the section that gives it, or null for the frame's own, and its slot.
 typedef _PanelId = ({String? section, PanelSlot slot});
 
+/// A window asked inside a frame, and what the layout had been told about its slot by then.
+final class _Waiting {
+  _Waiting(this.told);
+  final int told;
+}
+
 class _ShellFrameState extends State<ShellFrame>
     implements ShellFrameControl, ArrowFrame {
   final _scaffold = GlobalKey<ScaffoldState>();
@@ -307,7 +314,7 @@ class _ShellFrameState extends State<ShellFrame>
   final _out = <_PanelId, AppWindowHandle>{};
   // Those whose window is being made.
   final _opening = <_PanelId>{};
-  final _openAfterFrame = <_PanelId, Object>{};
+  final _openAfterFrame = <_PanelId, _Waiting>{};
   final _before = <_PanelId, PanelPlacement?>{};
   // Panels whose window is open and whose body is still in the frame, for the one frame in which what
   // a field of it has in the frame's overlay goes.
@@ -573,7 +580,9 @@ class _ShellFrameState extends State<ShellFrame>
   @override
   void select(String id) {
     final chosen = _sections.where((s) => s.id == id).firstOrNull;
-    if (chosen != null && id != section) _openAfterFrame.clear();
+    if (chosen != null && id != section) {
+      _openAfterFrame.removeWhere((panel, _) => panel.section != null);
+    }
     final onSection = widget.onSection;
     if (onSection != null) {
       onSection(id);
@@ -691,9 +700,12 @@ class _ShellFrameState extends State<ShellFrame>
       canOpenWindows && (_panel(slot)?.windowed ?? false);
 
   @override
-  void openWindow(PanelSlot slot) {
+  void openWindow(PanelSlot slot) => _openWindow(_idOf(slot));
+
+  /// [openWindow] of the panel [id], which a request that waited may ask for while another section is shown.
+  void _openWindow(_PanelId id) {
     if (!_placed) return;
-    final id = _idOf(slot);
+    final slot = id.slot;
     final panel = _panelOf(id);
     final windows = AppWindows.maybeOf(context);
     if (panel == null || !panel.windowed) return;
@@ -703,13 +715,17 @@ class _ShellFrameState extends State<ShellFrame>
     // Asked from inside a frame a desktop's window is made after it, and the body would leave this one before the window
     // is there to take it: so the whole of this waits. A browser is asked in a click, outside any frame.
     if (!kIsWeb && inFrame) {
-      if (_openAfterFrame.containsKey(id)) return;
-      final request = _openAfterFrame[id] = Object();
-      final from = section;
+      final told = panelTold(_layout, slot);
+      if (_openAfterFrame[id]?.told == told) return;
+      final request = _openAfterFrame[id] = _Waiting(told);
       afterFrame(() {
         if (!mounted || !identical(_openAfterFrame[id], request)) return;
         _openAfterFrame.remove(id);
-        if (_placed && from == section && id == _idOf(slot)) openWindow(slot);
+        // Closed or placed since, or a section's own panel whose section is not the one shown.
+        if (panelTold(_layout, slot) == told &&
+            (id.section == null || id.section == section)) {
+          _openWindow(id);
+        }
       });
       return;
     }
@@ -835,7 +851,6 @@ class _ShellFrameState extends State<ShellFrame>
   @override
   void place(PanelSlot slot, PanelPlacement? placement) {
     final id = _idOf(slot);
-    _openAfterFrame.remove(id);
     final window = _out.remove(id);
     _leaving.remove(id);
     if (window != null) _letGo(id);
@@ -846,10 +861,7 @@ class _ShellFrameState extends State<ShellFrame>
   }
 
   @override
-  void closePanel(PanelSlot slot) {
-    _openAfterFrame.remove(_idOf(slot));
-    _layout.setPanelOpen(slot, false);
-  }
+  void closePanel(PanelSlot slot) => _layout.setPanelOpen(slot, false);
 
   // Back: the drawer, a sheet or a full-screen panel, then a route in the frame.
 

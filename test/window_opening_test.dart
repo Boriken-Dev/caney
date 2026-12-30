@@ -969,11 +969,25 @@ void main() {
     expect(made, 1);
   });
 
-  for (final (name, cancel) in <(String, void Function(ShellFrameControl))>[
-    ('close', (frame) => frame.closePanel(PanelSlot.right)),
-    ('place', (frame) => frame.place(PanelSlot.right, PanelPlacement.side)),
-    ('select', (frame) => frame.select('b')),
-  ]) {
+  for (final (name, cancel)
+      in <(String, void Function(ShellFrameControl, ShellLayout))>[
+        ('close', (frame, _) => frame.closePanel(PanelSlot.right)),
+        (
+          'place',
+          (frame, _) => frame.place(PanelSlot.right, PanelPlacement.side),
+        ),
+        ('select', (frame, _) => frame.select('b')),
+        (
+          'the layout closing',
+          (_, layout) => layout.setPanelOpen(PanelSlot.right, false),
+        ),
+        (
+          'the layout placing',
+          (_, layout) =>
+              layout.setPanelPlacement(PanelSlot.right, PanelPlacement.side),
+        ),
+        ('a reset of the layout', (_, layout) => layout.reset()),
+      ]) {
     testWidgets('$name cancels a panel window deferred in the same frame', (
       tester,
     ) async {
@@ -1015,7 +1029,7 @@ void main() {
 
       SchedulerBinding.instance.scheduleFrameCallback((_) {
         control.openWindow(PanelSlot.right);
-        cancel(control);
+        cancel(control, layout);
       });
       await tester.pumpAndSettle();
       expect(opening.count, 0);
@@ -1026,6 +1040,112 @@ void main() {
       expect(opening.count, 1);
     });
   }
+
+  for (final own in [false, true]) {
+    testWidgets(
+      'a window asked of the frame\'s panel outlives a change of section'
+      '${own ? ' to one with a panel of its own' : ''}',
+      (tester) async {
+        final windows = FlutterWindows();
+        final opening = TestWindowOpening();
+        addTearDown(() {
+          opening.dispose();
+          windows.dispose();
+        });
+        late ShellFrameControl control;
+        await tester.pumpWidget(
+          WindowsHost.wrap(
+            windows: windows,
+            material.MaterialApp(
+              home: ShellFrame(
+                layout: ShellLayout(store: MemoryLayoutStore()),
+                sections: [
+                  for (final id in ['a', 'b'])
+                    AppSection(
+                      id: id,
+                      label: id,
+                      icon: material.Icons.home,
+                      main: (context) {
+                        control = ShellFrame.of(context);
+                        return Text(id);
+                      },
+                      right: own && id == 'b'
+                          ? ShellPanel(
+                              title: 'Of b',
+                              body: (_) => const Text('panel of b'),
+                            )
+                          : null,
+                    ),
+                ],
+                right: ShellPanel(
+                  title: 'Inspector',
+                  body: (_) => const Text('panel of the frame'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        SchedulerBinding.instance.scheduleFrameCallback((_) {
+          control.openWindow(PanelSlot.right);
+          control.select('b');
+        });
+        tester.binding.scheduleFrame();
+        await tester.pumpAndSettle();
+        expect(opening.count, 1);
+        expect(find.text('panel of the frame'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('a window asked again after a close in the same frame opens', (
+    tester,
+  ) async {
+    final windows = FlutterWindows();
+    final opening = TestWindowOpening();
+    addTearDown(() {
+      opening.dispose();
+      windows.dispose();
+    });
+    late ShellFrameControl control;
+    await tester.pumpWidget(
+      WindowsHost.wrap(
+        windows: windows,
+        material.MaterialApp(
+          home: ShellFrame(
+            layout: ShellLayout(store: MemoryLayoutStore()),
+            sections: [
+              AppSection(
+                id: 'a',
+                label: 'A',
+                icon: material.Icons.home,
+                main: (context) {
+                  control = ShellFrame.of(context);
+                  return const Text('main');
+                },
+              ),
+            ],
+            right: ShellPanel(
+              title: 'Inspector',
+              body: (_) => const Text('panel'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      control
+        ..openWindow(PanelSlot.right)
+        ..closePanel(PanelSlot.right)
+        ..openWindow(PanelSlot.right);
+    });
+    tester.binding.scheduleFrame();
+    await tester.pumpAndSettle();
+    expect(opening.count, 1);
+  });
 
   testWidgets('web windowing still opens synchronously even inside a frame', (
     tester,

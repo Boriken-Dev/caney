@@ -596,7 +596,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `QuickWindow` hands the keyboard back and hides before notifying `isOpen` listeners, so Escape does not wait behind listener work on Windows.
 - An `isOpen` listener that calls `QuickWindow.open` as it closes gets a window with its contents, not an empty one.
 - A dialog opened with `showShellDialog` keeps the focus when a page below takes it (a control with `autofocus` built late, a page put there, a `requestFocus`), and that one has it once the dialog closes.
-- Closing or placing a panel, or changing sections, cancels its window request still waiting for the current frame to end.
+- Closing or placing a panel, on a `ShellFrame` or its `ShellLayout`, cancels its window request still waiting for the current frame to end. A change of section cancels it for a section's own panel.
 - The sign-in button that shows or hides a secret is announced once per focus.
 - An app's widget test opens its windows on macOS too: under `flutter test` a `WindowsHost.wrap` there opened none, a `QuickWindow` among them.
 - A widget's words among a paragraph's words are copied with no space added beside those that are there.

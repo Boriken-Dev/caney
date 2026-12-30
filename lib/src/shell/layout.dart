@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'panel_told.dart';
+
 /// Where a layout is kept between runs: one text.
 ///
 /// The app says where: a file, the browser's storage, a database. `read` answers null when nothing
@@ -237,6 +239,7 @@ class ShellLayout extends ChangeNotifier {
   };
 
   void setPanelOpen(PanelSlot slot, bool open) {
+    if (!open) tellPanel(this, slot);
     final panel = _panelFor(slot)..set.add('open');
     final wasHeld = panel.held;
     panel.held = panel.fresh = false;
@@ -269,6 +272,7 @@ class ShellLayout extends ChangeNotifier {
   PanelPlacement? panelPlacement(PanelSlot slot) => _panel(slot)?.placement;
 
   void setPanelPlacement(PanelSlot slot, PanelPlacement? placement) {
+    tellPanel(this, slot);
     final panel = _panelFor(slot)..set.add('placement');
     if (panel.placement == placement) return;
     panel.placement = placement;
@@ -287,6 +291,9 @@ class ShellLayout extends ChangeNotifier {
       side
         ..width = null
         ..collapsed = false;
+    }
+    for (final slot in PanelSlot.values) {
+      tellPanel(this, slot);
     }
     for (final panel in _panels.values) {
       panel
