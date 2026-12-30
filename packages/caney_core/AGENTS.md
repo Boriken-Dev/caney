@@ -85,24 +85,28 @@ final class DiffLimits { const DiffLimits({int chars = 256 * 1024, int lines = 5
 String clockText(Duration time);                       // 1:02:03, 2:05
 extension Measures on AppWords {
   String ago(DateTime then, {required DateTime now, Duration justNow = const Duration(minutes: 1)});   // 3 min ago, in 5 min
-  String span(Duration time, {int units = 2});         // 1 h 20 min, 3 days 4 h, 45 s
+  String span(Duration time, {int units = 2, SpanUnit largest = SpanUnit.days});   // 1 h 20 min, 3 days 4 h, 45 s
   String dayTime(DateTime at, {required DateTime now,
       String Function(DateTime at)? writeDate, String Function(DateTime at)? writeTime}); // today at 12:02, 2026-03-01 at 12:02
   String byteSize(int bytes, {bool thousands = false}); // 512 bytes, 4.2 MiB; thousands: 4.4 MB
+  String bitRate(num bitsPerSecond);                   // 800 bit/s, 4.2 Mbit/s; no number: ArgumentError
   String compactCount(num count);                      // 950, 1.5k, 120k, 2.4M; no number: ArgumentError
 }
+enum SpanUnit { seconds, minutes, hours, days }
 ```
 
 - **No clock is read**: `now` is given.
 - **Words** are `measure.` keys, key by key from the look, the app, a library's base, then caney's English and Spanish, so any
   `AppWords` says them, one with no packs too: `justNow`, `soon`, `ago` and `ahead` (`{time}`), `seconds`, `minutes`, `hours`,
   `days` and `bytes` (with `.one` or `.other`), `pair` (`{first}`, `{second}`), `today`, `tomorrow`, `yesterday` (`{time}`), `date`
-  (`{date}`, `{time}`), `KiB` to `PiB` and `kB` to `PB`, `thousand`, `million`, `billion`, `trillion` (`{n}`).
-- `ago` and `span` floor: 119 s is `1 min`. `byteSize` and `compactCount` round, one decimal under 100 of a unit, and go to the
+  (`{date}`, `{time}`), `KiB` to `PiB` and `kB` to `PB`, `bps`, `kbps`, `Mbps`, `Gbps`, `Tbps` (`{n}`), `thousand`, `million`, `billion`, `trillion` (`{n}`).
+- `ago` and `span` floor: 119 s is `1 min`. `byteSize`, `bitRate` and `compactCount` round, one decimal under 100 of a unit, and go to the
   next unit where that rounds to a whole one. The decimal mark is the language's (`4,2` in `es`, `4.2` in `es-PR`).
 - `dayTime` is in the zone `now` is written in, on a 24 hour clock, the date as `YYYY-MM-DD`, unless `writeTime` and `writeDate` write them. In a
   Flutter app `dayTimeOf(context, at)` of `package:caney/measures.dart` writes both as the person does.
-- `span` of a negative time is `0 s`; `units < 1` throws.
+- `span` of a negative time is `0 s`; `units < 1` throws. No unit of it is larger than `largest`: `30 h` with `SpanUnit.hours`.
+- `bitRate` is in units of 1000, as links and streams are told (`PlayerLink.bitsPerSecond` goes in as it is).
+- `ago` says no date. Where a day and a time are wanted (an old thing, an exact one), that is `dayTime`.
 
 ## `package:caney_core/caney_core.dart`
 

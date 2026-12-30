@@ -1,7 +1,7 @@
 import 'word_pack.dart';
 
-/// The words of ages, spans, sizes and counts, under `measure.`, in English and Spanish: what stands where no pack of the
-/// app's, the look's or a library's has the key.
+/// The words of ages, spans, sizes, rates and counts, under `measure.`, in English and Spanish: what stands where no
+/// pack of the app's, the look's or a library's has the key.
 const measureWords = WordPack(
   defaultLanguage: 'en',
   strings: {'en': _english, 'es': _spanish},
@@ -68,4 +68,9 @@ const _units = <String, String>{
   'measure.GB': '{n} GB',
   'measure.TB': '{n} TB',
   'measure.PB': '{n} PB',
+  'measure.bps': '{n} bit/s',
+  'measure.kbps': '{n} kbit/s',
+  'measure.Mbps': '{n} Mbit/s',
+  'measure.Gbps': '{n} Gbit/s',
+  'measure.Tbps': '{n} Tbit/s',
 };

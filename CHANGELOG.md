@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `ToolButton.iconSizeOf` answers; `toolIconSize` in a look's JSON sizes. A `ToolButton` grows where the icon does not fit.
 - `confirmAction` (`package:caney/shell.dart`): the dialog of `confirmRemoval` for a step that takes nothing away, such as signing
   out: its action is not in the colour of danger, and the button with the keys says Cancel.
+- `AppWords.bitRate` (`package:caney/measures.dart`): a rate in bits a second in words (`4.2 Mbit/s`), with the decimal mark of
+  the language.
+- `AppWords.span(largest:)` with `SpanUnit`: a span that goes no higher than a unit, as `30 h` in place of `1 day 6 h`.
 - `onNetworkFile` of `MarkdownView` and `SliverMarkdown`: a pressed link to a file of another computer (`\\server\share\...`, `file://server/share/...`)
   is given to the app, which shows it and asks. Without it the address is shown, as before.
 - `opensLinks: false` of `MarkdownView` and `SliverMarkdown`: an address of the text is shown and copied, and never opened, by any press;

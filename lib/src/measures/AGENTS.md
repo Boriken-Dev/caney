@@ -1,7 +1,7 @@
-# Ages, spans, sizes and counts in words
+# Ages, spans, sizes, rates and counts in words
 
 `package:caney/measures.dart` (also in `caney.dart`). It has the reckoning and the words of `package:caney_core/measures.dart`
-(`clockText`, and `ago`, `span`, `dayTime`, `byteSize`, `compactCount` on `AppWords`: `packages/caney_core/AGENTS.md`), and texts
+(`clockText`, and `ago`, `span`, `dayTime`, `byteSize`, `bitRate`, `compactCount` on `AppWords`: `packages/caney_core/AGENTS.md`), and texts
 that count on.
 
 ```dart
@@ -20,7 +20,11 @@ AgeText(run.finished)                              // 3 min ago; the day and tim
 ElapsedText(run.started, until: run.finished)      // 1 h 20 min, counting while `finished` is null
 ElapsedText(track.started, asClock: true)          // 1:02:03
 CountingText((now) => 'Closes in ${AppWords.of(context).span(closing.difference(now))}')
+Text(AppWords.of(context).bitRate(link.bitsPerSecond))            // 4.2 Mbit/s
+Text(AppWords.of(context).span(uptime, largest: SpanUnit.hours))  // 30 h 5 min
 ```
+
+- `ago` says no date. For a day and a time (`yesterday at 17:05`, `2026-03-01 at 17:05`) use `dayTime`, or `dayTimeOf` in a widget.
 
 - **One timer, a second long, for all of them**, and none while nothing counts: a text with `counting` false, one that
   `TickerMode` hides (a page covered by another, a section not shown) and every one while the app has no window on the screen.

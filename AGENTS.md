@@ -28,7 +28,7 @@ for a program without Flutter.
 | `appearance.dart` | `AppLook` (a theme with a light and a dark side), `BasicLooks`, `AppBrand`, `WordPack` and `AppWords`, the person's choice of look, mode and language, `AppearanceBuilder`, `AppearanceSettings`, `AppSymbol`, `LookScene`, `LookSideOf` | `lib/src/appearance/AGENTS.md` |
 | `language_names.dart` | `languageName`: the name of a language by its code | `packages/caney_core/AGENTS.md` |
 | `text.dart` | `showHidden`, `oneLine`: somebody else's text with what hides in it shown, or made one line for a name | `packages/caney_core/AGENTS.md` |
-| `measures.dart` | `clockText`, `ago`, `span`, `dayTime`, `byteSize`, `compactCount` on `AppWords`; `AgeText`, `ElapsedText`, `CountingText`: texts that count on | `lib/src/measures/AGENTS.md` |
+| `measures.dart` | `clockText`, `ago`, `span`, `dayTime`, `byteSize`, `bitRate`, `compactCount` on `AppWords`; `AgeText`, `ElapsedText`, `CountingText`: texts that count on | `lib/src/measures/AGENTS.md` |
 | `timers.dart` | `ClockTimer`, `LongTimer`: waits of any length, past a browser's 24.8 days, by the time of day or by elapsed time | `lib/src/timers/AGENTS.md` |
 | `package:caney_core/diff.dart`, plain Dart | `compareTexts`, `readDiff`, `changedParts`, `TextDiff`, `DiffLine`, `DiffLimits`: two texts compared, or a unified diff read | `packages/caney_core/AGENTS.md` |
 | `package:caney_core/links.dart`, plain Dart | `LinkMeasure`, `PlayerLink`, `PieceLength`, `pieceLength`: what a link carries, and how long a piece should be | `packages/caney_core/AGENTS.md` |

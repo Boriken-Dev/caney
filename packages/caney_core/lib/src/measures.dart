@@ -13,7 +13,10 @@ String clockText(Duration time) {
       '${hours > 0 ? '$hours:${two(minutes)}' : '$minutes'}:${two(seconds % 60)}';
 }
 
-/// Ages, spans, sizes and counts in words. Each word is the app's where the app or the look has its key (`measure.`), else
+/// The units of a [Measures.span], the smallest first.
+enum SpanUnit { seconds, minutes, hours, days }
+
+/// Ages, spans, sizes, rates and counts in words. Each word is the app's where the app or the look has its key (`measure.`), else
 /// caney's in English or Spanish. No time is read from a clock: it is given.
 extension Measures on AppWords {
   /// How long before [now] [then] was, in one unit and floored: `3 min ago`, `2 h ago`, `4 days ago`; `in 5 min` for one
@@ -34,19 +37,30 @@ extension Measures on AppWords {
   }
 
   /// A length of time in its largest unit and the [units] - 1 after it that are not nothing, floored: `1 h 20 min`,
-  /// `3 days 4 h`, `45 s`. A negative one is `0 s`. Throws [ArgumentError] where [units] is under 1.
-  String span(Duration time, {int units = 2}) {
+  /// `3 days 4 h`, `45 s`. No unit is larger than [largest]: with hours, `30 h` and not `1 day 6 h`. A negative one
+  /// is `0 s`. Throws [ArgumentError] where [units] is under 1.
+  String span(
+    Duration time, {
+    int units = 2,
+    SpanUnit largest = SpanUnit.days,
+  }) {
     if (units < 1) {
       throw ArgumentError.value(units, 'units', 'must be 1 or more');
     }
     final words = _measures(this);
     final seconds = time.isNegative ? 0 : time.inSeconds;
-    final parts = [
-      ('measure.days', seconds ~/ 86400),
-      ('measure.hours', seconds ~/ 3600 % 24),
-      ('measure.minutes', seconds ~/ 60 % 60),
-      ('measure.seconds', seconds % 60),
-    ];
+    var left = seconds;
+    final parts = <(String, int)>[];
+    for (final (unit, size) in const [
+      (SpanUnit.days, 86400),
+      (SpanUnit.hours, 3600),
+      (SpanUnit.minutes, 60),
+      (SpanUnit.seconds, 1),
+    ]) {
+      if (unit.index > largest.index) continue;
+      parts.add(('measure.${unit.name}', left ~/ size));
+      left %= size;
+    }
     var first = parts.indexWhere((part) => part.$2 > 0);
     if (first < 0) first = parts.length - 1;
     final said = [
@@ -100,6 +114,23 @@ extension Measures on AppWords {
         ? const ['kB', 'MB', 'GB', 'TB', 'PB']
         : const ['KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
     final (number, unit) = _scaled(bytes / step, step, units.length);
+    return words('measure.${units[unit]}', {'n': _number(number)});
+  }
+
+  /// A rate in bits a second: `800 bit/s`, `4.2 Mbit/s`, in units of 1000. One decimal under 100 of a unit, none
+  /// from there on. What is no number is an [ArgumentError].
+  String bitRate(num bitsPerSecond) {
+    if (!bitsPerSecond.isFinite) {
+      throw ArgumentError.value(bitsPerSecond, 'bitsPerSecond');
+    }
+    final words = _measures(this);
+    if (bitsPerSecond.abs() < 999.5) {
+      return words('measure.bps', {
+        'n': _number(bitsPerSecond.roundToDouble() + 0.0),
+      });
+    }
+    const units = ['kbps', 'Mbps', 'Gbps', 'Tbps'];
+    final (number, unit) = _scaled(bitsPerSecond / 1000, 1000, units.length);
     return words('measure.${units[unit]}', {'n': _number(number)});
   }
 

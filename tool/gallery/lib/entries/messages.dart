@@ -35,7 +35,7 @@ const messageEntries = [
   ),
   GalleryEntry(
     'times',
-    'Ages, spans and sizes',
+    'Ages, spans, sizes and rates',
     widgets: {'AgeText', 'ElapsedText', 'CountingText'},
     builder: times,
     size: Size(560, 260),
@@ -233,6 +233,10 @@ Widget times(BuildContext context) => Held(
         // One timer counts for all of them.
         CountingText((now) => 'Open for ${words.span(now.difference(opened))}'),
         Text('${words.byteSize(4404019)} · ${words.compactCount(120400)} rows'),
+        Text(
+          '${words.bitRate(4200000)} · '
+          '${words.span(const Duration(hours: 30), largest: SpanUnit.hours)}',
+        ),
       ],
     );
   },

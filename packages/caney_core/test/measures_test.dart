@@ -53,6 +53,55 @@ void main() {
       expect(_es.span(const Duration(days: 1)), '1 día');
       expect(_es.span(const Duration(days: 4)), '4 días');
     });
+
+    test('goes no higher than the largest unit asked for', () {
+      const time = Duration(days: 1, hours: 6, minutes: 3, seconds: 4);
+      String said(SpanUnit largest, [int units = 2]) =>
+          _en.span(time, largest: largest, units: units);
+      expect(said(SpanUnit.days), '1 day 6 h');
+      expect(said(SpanUnit.hours), '30 h 3 min');
+      expect(said(SpanUnit.hours, 1), '30 h');
+      expect(said(SpanUnit.minutes), '1803 min 4 s');
+      expect(said(SpanUnit.seconds), '108184 s');
+      expect(_en.span(const Duration(hours: 30), largest: SpanUnit.hours), '30 h');
+      expect(_en.span(const Duration(seconds: 5), largest: SpanUnit.hours), '5 s');
+      expect(_en.span(Duration.zero, largest: SpanUnit.hours), '0 s');
+      expect(_en.span(Duration.zero, largest: SpanUnit.seconds), '0 s');
+    });
+  });
+
+  group('a bit rate', () {
+    test('is in thousands of bits, one decimal under a hundred', () {
+      expect(_en.bitRate(0), '0 bit/s');
+      expect(_en.bitRate(-0.4), '0 bit/s');
+      expect(_en.bitRate(800), '800 bit/s');
+      expect(_en.bitRate(999.6), '1 kbit/s');
+      expect(_en.bitRate(128000), '128 kbit/s');
+      expect(_en.bitRate(999960), '1 Mbit/s');
+      expect(_en.bitRate(4200000), '4.2 Mbit/s');
+      expect(_en.bitRate(2.5e9), '2.5 Gbit/s');
+      expect(_en.bitRate(3e12), '3 Tbit/s');
+    });
+
+    test('has the decimal mark of who reads', () {
+      expect(_es.bitRate(4200000), '4,2 Mbit/s');
+      expect(AppWords('es-PR').bitRate(4200000), '4.2 Mbit/s');
+    });
+
+    test('of no number is refused', () {
+      for (final number in [double.nan, double.infinity, -double.infinity]) {
+        expect(() => _en.bitRate(number), throwsArgumentError);
+      }
+    });
+
+    test('takes the app\'s word for a unit', () {
+      const app = WordPack(
+        strings: {
+          'en': {'measure.Mbps': '{n} Mbps'},
+        },
+      );
+      expect(AppWords('en', app: app).bitRate(4200000), '4.2 Mbps');
+    });
   });
 
   group('an age', () {
