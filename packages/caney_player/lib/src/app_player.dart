@@ -3,8 +3,8 @@ import 'package:caney_core/links.dart';
 import 'package:flutter/foundation.dart';
 
 import 'platform.dart';
-import 'player_controls.dart';
 import 'player.dart';
+import 'player_controls.dart';
 import 'stand_in_override.dart';
 import 'values.dart';
 

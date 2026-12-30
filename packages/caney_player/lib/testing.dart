@@ -20,7 +20,12 @@ final class StandInPlayer implements AppPlayer {
     TexturePicture(ValueNotifier<TextureFrame?>(null)),
   );
 
-  final _state = ValueNotifier(const PlayerState());
+  final _state = ValueNotifier(
+    // What a player offers with nothing open.
+    const PlayerState(
+      can: {PlayerAction.speed, PlayerAction.volume, PlayerAction.mute},
+    ),
+  );
   final _position = ValueNotifier(Duration.zero);
   final _buffered = ValueNotifier<PlayerStretch?>(null);
   final _seekable = ValueNotifier<PlayerStretch?>(null);

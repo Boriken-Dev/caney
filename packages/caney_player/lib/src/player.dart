@@ -879,10 +879,11 @@ final class EnginePlayer implements AppPlayer {
     _ways = const [];
     _failures = const [];
     _let();
-    if (opening == _opening)
+    if (opening == _opening) {
       _show(
         PlayerState(speed: _speed, volume: _volume, muted: _muted, can: _kept),
       );
+    }
   }
 
   @override

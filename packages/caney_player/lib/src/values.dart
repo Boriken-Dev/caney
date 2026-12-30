@@ -194,7 +194,7 @@ final class TrackChoice {
 /// What the player is doing.
 enum PlayerPhase { idle, opening, playing, paused, waiting, ended, failed }
 
-/// A command currently supported by the player.
+/// A command of `PlayerControls`.
 enum PlayerAction {
   play,
   pause,
@@ -244,6 +244,8 @@ final class PlayerState {
 
   /// The person's mute choice, independent of [volume] and [silenced].
   final bool muted;
+
+  /// What has an effect now: a control for anything else is hidden or disabled.
   final Set<PlayerAction> can;
   final List<PlayerTrack> tracks;
 
@@ -444,7 +446,7 @@ final class PlayerFailure {
   /// HTTP's, where the engine tells it.
   final int? status;
 
-  /// The engine's words, with addresses and headers removed, or the host's reason.
+  /// The engine's words, with every address and header taken out; or, with no [way], a host's.
   final String detail;
 
   /// What is tried now; null: none is left.
