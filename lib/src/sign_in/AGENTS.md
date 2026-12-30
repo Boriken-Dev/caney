@@ -69,11 +69,11 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error, and a `PasskeySiteRefused` `strings.passkeySite`.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
   `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code, recovery code and name alone. The password field has a
-  show/hide button (`strings.showPassword`, `hidePassword` as tooltip and semantics label).
+  show/hide button (`strings.showPassword`, `hidePassword`).
 - A revealed key or password and a code are copied and cut as secrets, private and cleared after 30 seconds, and not at all on a phone: a `SecretField`
   (`lib/src/files/SECRETS.md`, "A field"). When the screen clears a secret (a refusal, another method, another step, starting again), it resets the reveal.
   Ctrl+Z does not bring back the cleared secret.
-- The button that shows or hides a secret uses the same words for its tooltip and its single screen reader announcement.
+- The button that shows or hides a secret has the same words as its name, said once, and as its tooltip (not for a screen reader: `find.bySemanticsLabel` finds it in a test, `find.byTooltip` does not).
 - The submit button is off while a field the current method needs is empty (the account where asked, the password or code); it follows
   the controllers, so typing and a password manager's fill both enable it. Nothing says "enter it": the empty case cannot be pressed.
 - **In a browser, a password manager fills both fields only on a Flutter with flutter/flutter#190126**: the one `tool/flutter.lock` names has it, flutter/flutter itself not yet.

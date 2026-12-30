@@ -336,11 +336,25 @@ void main() {
           .obscureText;
       final toggle = find.byKey(const ValueKey('sign-in-show-password'));
       expect(obscured(), isTrue);
-      expect(tester.widget<IconButton>(toggle).tooltip, 'Show password');
+      expect(
+        tester
+            .widget<Tooltip>(
+              find.ancestor(of: toggle, matching: find.byType(Tooltip)),
+            )
+            .message,
+        'Show password',
+      );
       await tester.tap(toggle);
       await tester.pump();
       expect(obscured(), isFalse);
-      expect(tester.widget<IconButton>(toggle).tooltip, 'Hide password');
+      expect(
+        tester
+            .widget<Tooltip>(
+              find.ancestor(of: toggle, matching: find.byType(Tooltip)),
+            )
+            .message,
+        'Hide password',
+      );
       await tester.tap(toggle);
       await tester.pump();
       expect(obscured(), isTrue);
@@ -367,9 +381,8 @@ void main() {
       final toggle = find.byKey(const ValueKey('sign-in-show-password'));
       for (final label in ['Show password', 'Hide password']) {
         final data = tester.getSemantics(toggle).getSemanticsData();
-        expect([data.label, data.tooltip].where((part) => part.isNotEmpty), [
-          label,
-        ]);
+        // The name is the label, which every system reads; a desktop takes a tooltip for help text.
+        expect((data.label, data.tooltip), (label, ''));
         await tester.tap(toggle);
         await tester.pumpAndSettle();
       }

@@ -55,10 +55,13 @@ Future<void> _pump(
   );
 }
 
+/// The button that shows or hides the secret.
+final _reveal = find.byKey(const ValueKey('sign-in-show-password'));
+
 void main() {
-  for (final (first, next, show) in [
-    (_key, passwordMethod, 'Show key'),
-    (passwordMethod, _key, 'Show password'),
+  for (final (first, next) in [
+    (_key, passwordMethod),
+    (passwordMethod, _key),
   ]) {
     testWidgets('a revealed ${first.kind.id} does not reveal the next step', (
       tester,
@@ -75,7 +78,7 @@ void main() {
         await type(tester, accountField(), 'ana');
       }
       await type(tester, secretField(first.kind), 'secret');
-      await tester.tap(find.byTooltip(show));
+      await tester.tap(_reveal);
       await tester.tap(submitButton());
       await tester.pumpAndSettle();
       expect(_drawn(tester, secretField(next.kind)).obscureText, isTrue);
@@ -94,7 +97,7 @@ void main() {
       ),
     );
     await type(tester, secretField(_key.kind), 'secret');
-    await tester.tap(find.byTooltip('Show key'));
+    await tester.tap(_reveal);
     await tester.tap(find.text(const SignInStrings().startAgain));
     await tester.pumpAndSettle();
     expect(again, 1);
@@ -109,7 +112,7 @@ void main() {
       password: (_, _) => const SignedIn(),
     );
     await _pump(tester, methods: const [_key], callbacks: callbacks);
-    await tester.tap(find.byTooltip('Show key'));
+    await tester.tap(_reveal);
     await tester.pump();
     await _pump(tester, methods: const [passwordMethod], callbacks: callbacks);
     expect(
@@ -130,7 +133,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await type(tester, secretField(_key.kind), 'secret');
-    await tester.tap(find.byTooltip('Show key'));
+    await tester.tap(_reveal);
     await tester.tap(submitButton());
     await tester.pumpAndSettle();
     expect(
@@ -183,11 +186,11 @@ void main() {
     expect(_enabled(tester), isFalse);
     await type(tester, field, ' k 1 ');
     expect(_enabled(tester), isTrue);
-    expect(find.bySemanticsLabel('Show key'), findsWidgets);
-    await tester.tap(find.byTooltip('Show key'));
+    expect(find.bySemanticsLabel('Show key'), findsOneWidget);
+    await tester.tap(_reveal);
     await tester.pump();
     expect(_drawn(tester, field).obscureText, isFalse);
-    expect(find.byTooltip('Hide key'), findsOneWidget);
+    expect(find.bySemanticsLabel('Hide key'), findsOneWidget);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(sent, [(null, ' k 1 ')]);
@@ -209,7 +212,7 @@ void main() {
         accessKey: (_, _) => const SignedIn(),
       ),
     );
-    await tester.tap(find.byTooltip('Show password'));
+    await tester.tap(_reveal);
     await tester.tap(tabFor(SignInMethodKind.accessKey));
     await tester.pump();
     expect(

@@ -863,23 +863,28 @@ class _SignInScreenState extends State<SignInScreen> {
           labelText: label,
           border: const OutlineInputBorder(),
           suffixIcon: toggle
-              ? IconButton(
-                  key: const ValueKey('sign-in-show-password'),
-                  style: ButtonStyle(
-                    side: ringSide(
-                      context,
-                      themed: Theme.of(context).iconButtonTheme.style,
+              // The name is the icon's label: a desktop takes a tooltip for help text, not for a name.
+              ? Tooltip(
+                  message: _reveal ? hideWords : showWords,
+                  excludeFromSemantics: true,
+                  child: IconButton(
+                    key: const ValueKey('sign-in-show-password'),
+                    style: ButtonStyle(
+                      side: ringSide(
+                        context,
+                        themed: Theme.of(context).iconButtonTheme.style,
+                      ),
                     ),
+                    icon: Icon(
+                      _reveal
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      semanticLabel: _reveal ? hideWords : showWords,
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() => _reveal = !_reveal),
                   ),
-                  tooltip: _reveal ? hideWords : showWords,
-                  icon: Icon(
-                    _reveal
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                  ),
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _reveal = !_reveal),
                 )
               : null,
         ),
