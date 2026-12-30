@@ -83,9 +83,6 @@ abstract interface class AppPlayer implements PlayerControls {
     int? linkBitsPerSecond,
   });
 
-  /// Gives the sound back where a browser plays without it ([PlayerState.silenced]). Call it in the press itself.
-  Future<void> hear();
-
   /// Of what plays now, only what the engine knows, in no language.
   Future<Map<PlayerDetail, String>> details();
 

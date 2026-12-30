@@ -186,7 +186,8 @@ answer, a load that failed, or a destination, told to go on with the source stop
 then, and let the person choose. `reasons` holds all there is to say: `noAnswer` and `stillThere` may both be so. With `feedsBoth`, a
 cancel while the destination only loads does not wait for its stop; any other waits for it, so that the host has let go.
 
-**`silenced`** means playing without sound: a browser gives sound to a press, and this one was long ago. Offer `AppPlayer.hear`. A move
+**`silenced`** means playing without sound: a browser gives sound to a press, and this one was long ago. Offer `PlayerControls.hear`
+(an `ElsewherePlayer` is never silenced, and its `hear` does nothing). A move
 that failed or was cancelled says it too, of a player here that it started again.
 
 **`MoveEndpoint.player`** closes the player to stop it and opens with your `open`. With `has`, a

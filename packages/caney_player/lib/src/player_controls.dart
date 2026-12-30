@@ -52,4 +52,8 @@ abstract interface class PlayerControls {
 
   /// One size of this way; null: automatic again.
   Future<void> hold(PlayerSize? size);
+
+  /// Gives the sound back where a browser plays without it ([PlayerState.silenced]). Call it in the press itself. A player
+  /// elsewhere has nothing to give back.
+  Future<void> hear();
 }

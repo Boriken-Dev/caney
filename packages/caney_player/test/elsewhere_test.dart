@@ -44,6 +44,20 @@ void main() {
     },
   );
 
+  test('hear asks a device for nothing: it has its sound', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final PlayerControls player = script.player;
+      script.show(const ElsewhereState(phase: PlayerPhase.playing));
+      player.hear();
+      time.flushMicrotasks();
+      expect(script.asked, isEmpty);
+      script.dispose();
+      time.flushMicrotasks();
+      expect(player.hear, throwsStateError);
+    });
+  });
+
   test('says where it is this moment, between its steps too', () {
     fakeAsync((time) {
       final script = ScriptedElsewhere();

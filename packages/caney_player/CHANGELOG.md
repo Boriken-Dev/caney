@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Bars, menus and media keys can take `PlayerControls`. `AppPlayer` implements it and keeps picture and engine operations.
   Implementations and test doubles add `toNewest` and `setMuted`. Use `PlayerState.can` to show available commands and
   `PlayerState.muted` for the person's mute choice. Check `PlayerFailure.way` for null before reading a way's fields.
+- `hear()` is on `PlayerControls`, as `silenced` is in the state they share; `ElsewherePlayer.hear` does nothing.
+  Implementations of `PlayerControls` add it.
 - `TrackKind.picture` is new, so a `switch` over the kinds names it; so is `PlayerState.choosing`, the kinds whose choice is
   still waiting.
 

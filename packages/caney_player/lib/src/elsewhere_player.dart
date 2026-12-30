@@ -742,6 +742,13 @@ final class ElsewherePlayer implements PlayerControls {
   @override
   Future<void> hold(PlayerSize? size) => _ask(ElsewhereHold(size));
 
+  /// Nothing to give back: a device gives its sound no press.
+  @override
+  Future<void> hear() {
+    if (_disposed) throw StateError('the player is disposed');
+    return Future.value();
+  }
+
   /// Releases the subscription and resolves commands still waiting.
   Future<void> dispose() async {
     if (_disposed) return;

@@ -55,8 +55,6 @@ abstract interface class AppPlayer implements PlayerControls {
   Future<PlayerWay?> open(List<PlayerWay> ways, {Duration? start, bool paused = false, bool hasPicture = true,
       TrackChoice? sound, TrackChoice? subtitles,
       int? linkBitsPerSecond});                    // to begin with, where the app knows it
-  /// Gives the sound back where a browser plays without it ([PlayerState.silenced]). Call it in the press itself.
-  Future<void> hear();
   Future<Map<PlayerDetail, String>> details();     // of what plays now, only what the engine knows, in no language: see below
   PlayerLink? linkTo(Uri address);                 // measured link to [address]'s origin across all ways opened; re-exported from caney_core/links.dart
   Future<void> close();                            // lets the stream go, and keeps the player
@@ -81,6 +79,8 @@ abstract interface class PlayerControls {
   Future<void> choose(PlayerTrack track);
   Future<void> withoutSubtitles();
   Future<void> hold(PlayerSize? size);             // null: automatic again
+  Future<void> hear();                             // the sound back where a browser plays without it ([PlayerState.silenced]);
+                                                   // in the press itself. A player elsewhere: nothing
 }
 
 enum PlayerAction { play, pause, seek, toNewest, speed, volume, mute, track, withoutSubtitles, hold }
