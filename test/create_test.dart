@@ -44,6 +44,45 @@ void main() {
     },
   );
 
+  test('the forms package comes from the same checkout as caney', () {
+    final app = Directory.current.createTempSync('.create_forms_test_');
+    const config = '.dart_tool/package_config.json';
+    Directory('${app.path}/.dart_tool').createSync();
+    File(config).copySync('${app.path}/$config');
+    addTearDown(() => app.deleteSync(recursive: true));
+    const ref = '51af29a73e2152446ce13b2281599e10196210d1';
+    const dependency =
+        '    git:\n'
+        '      url: https://github.com/Boriken-Dev/caney.git\n'
+        '      ref: $ref';
+    expect(
+      fillApp(
+        app,
+        Directory.current,
+        name: 'sample',
+        dependency: dependency,
+        forms: true,
+      ),
+      isEmpty,
+    );
+    final manifest = File('${app.path}/pubspec.yaml').readAsStringSync();
+    expect(
+      manifest,
+      contains(
+        '  caney_forms:\n$dependency\n'
+        '      path: packages/caney_forms',
+      ),
+    );
+    expect(manifest, isNot(contains('  guatiao_flutter:')));
+    final host = File('packages/caney_forms/pubspec.yaml').readAsStringSync();
+    final pinned = RegExp(r'ref: ([a-f0-9]{40})')
+        .allMatches(host)
+        .map((match) => match[1]!)
+        .toSet()
+        .single;
+    expect('ref: $pinned'.allMatches(manifest), hasLength(2));
+  });
+
   test('what cannot be made is said, with nothing done', () {
     for (final (arguments, words) in [
       (<String>[], 'Name a folder'),

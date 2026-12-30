@@ -77,7 +77,7 @@ void _checks({required bool forms}) {
     ]);
   });
 
-  test('its own tests pass', () => run([flutter, 'test']));
+  test('its own tests pass', () => run([flutter, 'test', '-j', '1']));
 
   if (!forms) {
     test('the files of its page are the ones of its caney', () async {
@@ -109,7 +109,9 @@ void _checks({required bool forms}) {
     ];
     expect(
       File('${app.path}/pubspec.yaml').readAsStringSync(),
-      forms ? contains('guatiao') : isNot(contains('guatiao')),
+      forms
+          ? allOf(contains('caney_forms:'), contains('guatiao_intake:'))
+          : allOf(isNot(contains('caney_forms:')), isNot(contains('guatiao'))),
     );
     for (final file in files) {
       final text = file.readAsStringSync();

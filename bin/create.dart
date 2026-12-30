@@ -12,7 +12,7 @@ import 'web.dart' show copyWebFiles;
 const _git = 'https://github.com/Boriken-Dev/caney.git';
 
 // The commit of guatiao an app made with --forms depends on.
-const _guatiao = '16f514dfe18bcee76ed8b9047d977d21c75df325';
+const _guatiao = '79c9a64b01e60d3d44edd3fdc5939d329a4fec40';
 
 String _guatiaoPackage(String name) =>
     '''
@@ -209,12 +209,18 @@ List<String> fillApp(
   if (forms) {
     copyAll('lib', 'forms/');
     copyAll('test', 'forms/');
+    final formsPath = caney.absolute.uri
+        .resolve('packages/caney_forms')
+        .toFilePath();
+    final formsDependency = dependency.startsWith('    git:')
+        ? '$dependency\n      path: packages/caney_forms'
+        : '    path: ${jsonEncode(formsPath.replaceAll(r'\', '/'))}';
     change(
       'pubspec.yaml',
       (text) => text.replaceFirst(
         '\ndev_dependencies:',
         '  # The settings\' form. Its libraries are built by the app\'s own build, with Rust.\n'
-            '${_guatiaoPackage('guatiao_flutter')}\n'
+            '  caney_forms:\n$formsDependency\n\n'
             '# guatiao_flutter names these two as released packages: all three are of one commit.\n'
             'dependency_overrides:\n'
             '${_guatiaoPackage('guatiao')}${_guatiaoPackage('guatiao_intake')}\n'
@@ -401,6 +407,13 @@ Future<int> runCreate(List<String> arguments) async {
     if (!Directory('${caney.path}/tool/new_app').existsSync()) {
       stderr.writeln(
         'That caney is from before it could make an app. Delete ${app.path} and give a later one with --ref.',
+      );
+      return 1;
+    }
+    if (asked.forms &&
+        !Directory('${caney.path}/packages/caney_forms').existsSync()) {
+      stderr.writeln(
+        'That caney has no caney_forms package. Delete ${app.path} and give a later one with --ref.',
       );
       return 1;
     }

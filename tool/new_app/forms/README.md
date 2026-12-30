@@ -1,7 +1,7 @@
 # New app
 
-An app on [caney](https://github.com/Boriken-Dev/caney), which has the windows, the shell and the widgets. Its settings are drawn from a schema by
-[guatiao](https://github.com/Boriken-Dev/guatiao).
+An app on [caney](https://github.com/Boriken-Dev/caney), which has the windows, the shell and the widgets. General settings opens
+a `caney_forms` dialog drawn from a [guatiao](https://github.com/Boriken-Dev/guatiao) schema. Save checks and keeps the draft.
 
 ```
 flutter run -d windows       # or macos, linux
@@ -23,4 +23,5 @@ no web: a page needs a WebAssembly module of guatiao, which `bindings/dart/guati
 | `lib/store.dart` | where it is kept from one run to the next |
 | `lib/store_web.dart`, `lib/tabs_web.dart`, `lib/tabs.dart` | for a browser alone |
 
-caney is a commit in `pubspec.yaml`, and guatiao is one, the same in its three places there. caney's `AGENTS.md` says what there is to use.
+The caney packages use the same checkout. The guatiao overrides in `pubspec.yaml` use the forms package's guatiao commit.
+See caney's `packages/caney_forms/AGENTS.md` for the form host.

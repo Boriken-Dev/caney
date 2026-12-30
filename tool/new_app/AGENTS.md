@@ -28,9 +28,10 @@ cmd. `ref: <commit>` inside the braces takes another commit than the last one of
   Ctrl+K; the section and the item in the address; the layout and the settings kept from one run to the next; light and dark looks; a
   notice; a sign-in over a `SignInBackend` to be filled in, shown when `signInFirst` in `lib/main.dart` is true. The one it comes with takes the password
   `demo` in a debug build and refuses everybody in a release. Its `README.md` says which file is for what.
-- **`--forms`**: `lib/settings.dart` is one JSON Schema (a choice, a switch, a text) drawn by `IntakeFormView` of
-  [guatiao](https://github.com/Boriken-Dev/guatiao) in caney's rows, each setting kept once it passes its check; the shortcuts stay `ShortcutSettings`. guatiao's
-  three packages are of one commit, `_guatiao` in `bin/create.dart`. Its libraries are built from their sources by every build, run and test of the app:
+- **`--forms`**: General settings opens a `caney_forms` dialog for the JSON Schema in `lib/settings.dart`. Save keeps a valid
+  draft, and closing with changes asks before discarding them. The shortcuts stay `ShortcutSettings`. The forms package comes
+  from the same caney checkout. Its three guatiao packages use one commit, `_guatiao` in `bin/create.dart`.
+  The libraries are built from their sources by every build, run and test of the app:
   with no cargo on the PATH or in `~/.cargo/bin` the command says so and makes nothing (exit code 1). **No web**: a page needs a WebAssembly
   module of guatiao that the app would have to build itself, so `web` is not among its platforms, and asking for it is exit code 2.
 - **Two tabs of its page** have the same settings: a look, mode or language chosen in one is seen in the other at once, and neither writes over what the other kept.
