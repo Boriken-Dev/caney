@@ -95,6 +95,7 @@ List<String> _shell(ShellWords words) => [
   words.clearTableSelection,
   words.tableNoRows,
   words.tableNoMatches,
+  words.facetNothing,
   words.selectAll,
   words.selectRow(null),
   words.selectRow('a.txt'),

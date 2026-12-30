@@ -223,6 +223,7 @@ class ShellWords {
   String get clearTableSelection => 'Clear selection';
   String get tableNoRows => 'No rows';
   String get tableNoMatches => 'No rows match the filters';
+  String get facetNothing => 'Nothing found';
   String get copyRefused =>
       'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.';
 

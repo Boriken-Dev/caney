@@ -304,6 +304,8 @@ final class _Shell extends ShellWords {
   @override
   String get tableNoMatches => _word('tableNoMatches');
   @override
+  String get facetNothing => _word('facetNothing');
+  @override
   String get addressNotOpened => _word('addressNotOpened');
   @override
   String get addressNotWeb => _word('addressNotWeb');

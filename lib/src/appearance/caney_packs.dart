@@ -154,6 +154,7 @@ const _english = <String, String>{
   'shell.clearTableSelection': 'Clear selection',
   'shell.tableNoRows': 'No rows',
   'shell.tableNoMatches': 'No rows match the filters',
+  'shell.facetNothing': 'Nothing found',
   'shell.addressNotOpened': 'This address is not opened',
   'shell.addressNotWeb': 'Only http and https addresses are opened.',
   'shell.addressNamesUser':
@@ -582,6 +583,7 @@ const _spanish = <String, String>{
   'shell.clearTableSelection': 'Quitar selección',
   'shell.tableNoRows': 'No hay filas',
   'shell.tableNoMatches': 'Ninguna fila coincide con los filtros',
+  'shell.facetNothing': 'No se encontró nada',
   'shell.addressNotOpened': 'Esta dirección no se abre',
   'shell.addressNotWeb': 'Solo se abren direcciones http y https.',
   'shell.addressNamesUser':

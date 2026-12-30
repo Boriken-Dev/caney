@@ -1,15 +1,24 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import 'dialog.dart';
 import 'empty_state.dart';
 import 'focus_ring.dart';
+import 'menu_back.dart';
+import 'reach.dart';
 import 'search_field.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
 import 'table_filters.dart';
+import 'tool_button.dart';
+
+/// A facet with more values than this has a search field over them.
+const _manyValues = 12;
 
 /// An action on the currently shown, checked rows.
 final class TableAction<T> {
@@ -69,6 +78,7 @@ class TableFilterBar<T> extends StatefulWidget {
     required this.total,
     this.facets = const [],
     this.searchable = true,
+    this.searchFocus,
     this.foldBelow = 600,
     this.selection,
   }) : assert(shown >= 0 && total >= shown),
@@ -80,6 +90,9 @@ class TableFilterBar<T> extends StatefulWidget {
   final int shown;
   final int total;
   final bool searchable;
+
+  /// The app's, to go to the search from a key of its own. Of a folded bar, its button has it.
+  final FocusNode? searchFocus;
   final double foldBelow;
   final TableSelection<T>? selection;
 
@@ -146,20 +159,28 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
           valueListenable: _dialogData,
           builder: (context, data, _) {
             final words = ShellWords.of(context);
-            final field = data.facets
-                .where((item) => item.id == facet?.id)
-                .firstOrNull;
+            final field = facet == null
+                ? null
+                : data.facets
+                          .where((item) => item.id == facet.id)
+                          .firstOrNull ??
+                      TableFacet(facet.id, label: facet.label);
+            final long = field != null && field.values.length > _manyValues;
             return ShellDialog(
-              title: facet == null
-                  ? words.filters
-                  : field?.label ?? facet.label,
-              body: facet == null
-                  ? _filters(context, data)
-                  : _options(
-                      context,
-                      field ?? TableFacet(facet.id, label: facet.label),
-                      data.filters,
-                    ),
+              title: field?.label ?? words.filters,
+              // A long list scrolls under its search, in a height that stays as the values narrow.
+              scrolls: !long,
+              body: field == null
+                  ? _filters(context, data, bar: false)
+                  : long
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: SizedBox(
+                        height: 400,
+                        child: _options(context, field, data.filters),
+                      ),
+                    )
+                  : _options(context, field, data.filters),
               actions: [
                 _button(
                   context,
@@ -174,43 +195,47 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
     );
   }
 
+  /// The values of [facet] as the boxes of its dialog.
   Widget _options(
     BuildContext context,
     TableFacet facet,
     TableFilters filters,
   ) {
-    final chosen = filters.chosen[facet.id] ?? const <String>{};
-    final values = {for (final value in facet.values) value.id: value};
-    for (final id in chosen) {
-      values.putIfAbsent(id, () => TableFacetValue(id));
-    }
     final look = LookTokens.of(context);
     final words = ShellWords.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final value in values.values)
-          FocusRing(
-            key: ValueKey(value.id),
-            radius: BorderRadius.circular(look.controlRadius),
-            child: CheckboxListTile(
-              value: chosen.contains(value.id),
-              onChanged: (_) => _pick(facet, value.id),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              activeColor: look.accent,
-              checkColor: look.onAccent,
-              title: Text(
-                words.facetValueCount(value.label, value.count),
-                style: TextStyle(color: look.text),
-              ),
-            ),
+    return _FacetValues(
+      key: ValueKey(facet.id),
+      facet: facet,
+      chosen: filters.chosen[facet.id] ?? const <String>{},
+      scrolls: facet.values.length > _manyValues,
+      searchAtOnce:
+          !byArrows(context) &&
+          FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
+      entry: (context, value, checked, _) => FocusRing(
+        key: ValueKey(value.id),
+        radius: BorderRadius.circular(look.controlRadius),
+        child: CheckboxListTile(
+          value: checked,
+          onChanged: (_) => _pick(facet, value.id),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          activeColor: look.accent,
+          checkColor: look.onAccent,
+          title: Text(
+            words.facetValueCount(value.label, value.count),
+            style: TextStyle(color: look.text),
           ),
-      ],
+        ),
+      ),
     );
   }
 
-  Widget _filters(BuildContext context, TableFilterBar<T> data) {
+  /// What narrows the rows: in the bar, where a facet opens under its chip, or in the folded bar's dialog.
+  Widget _filters(
+    BuildContext context,
+    TableFilterBar<T> data, {
+    required bool bar,
+  }) {
     final words = ShellWords.of(context);
     final filters = data.filters;
     final facets = {for (final facet in data.facets) facet.id: facet};
@@ -224,24 +249,20 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
           width: 260,
           child: _FilterSearch(
             query: filters.query,
+            focusNode: bar ? data.searchFocus : null,
             onChanged: (text) {
               if (mounted) _change(widget.filters.withQuery(text));
             },
           ),
         ),
       for (final facet in data.facets)
-        Semantics(
+        _FacetChip(
           key: ValueKey(facet.id),
-          selected: filters.chosen.containsKey(facet.id),
-          child: _chip(
-            context,
-            facet.label,
-            Icons.expand_more,
-            facet.values.isEmpty && !filters.chosen.containsKey(facet.id)
-                ? null
-                : () => _open(context, facet),
-            selected: filters.chosen.containsKey(facet.id),
-          ),
+          facet: facet,
+          chosen: filters.chosen[facet.id] ?? const <String>{},
+          menu: bar,
+          onDialog: () => _open(context, facet),
+          onPick: (value) => _pick(facet, value),
         ),
       if (!data.searchable && filters.query.trim().isNotEmpty)
         _removal(context, words.filterValue(words.search, filters.query), () {
@@ -308,6 +329,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
                       count == 0 ? words.filters : words.filtersCount(count),
                       Icons.filter_list,
                       () => _open(context),
+                      focusNode: widget.searchFocus,
                     ),
                     rows,
                   ])
@@ -319,7 +341,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
                           constraints: const BoxConstraints(maxHeight: 144),
                           child: SingleChildScrollView(
                             primary: false,
-                            child: _filters(context, widget),
+                            child: _filters(context, widget, bar: true),
                           ),
                         ),
                       ),
@@ -380,11 +402,376 @@ Widget tableFilterEmpty({
   },
 );
 
+/// A facet's chip. In the bar its values open under it, but in a dialog where arrows steer.
+class _FacetChip extends StatefulWidget {
+  const _FacetChip({
+    super.key,
+    required this.facet,
+    required this.chosen,
+    required this.menu,
+    required this.onDialog,
+    required this.onPick,
+  });
+
+  final TableFacet facet;
+  final Set<String> chosen;
+  final bool menu;
+  final VoidCallback onDialog;
+  final ValueChanged<String> onPick;
+
+  @override
+  State<_FacetChip> createState() => _FacetChipState();
+}
+
+class _FacetChipState extends State<_FacetChip> {
+  final _menu = MenuController();
+  final _node = FocusNode(debugLabel: 'facet');
+  final _inside = FocusScopeNode(debugLabel: 'facet menu');
+
+  /// The chip had the focus as its menu opened, so a key opened it.
+  bool _keyed = false;
+
+  @override
+  void dispose() {
+    _node.dispose();
+    _inside.dispose();
+    super.dispose();
+  }
+
+  void _press() {
+    if (_menu.isOpen) {
+      _menu.close();
+    } else if (!widget.menu || byArrows(context)) {
+      widget.onDialog();
+    } else {
+      // The menu's children are built with it, so before it opens.
+      setState(() => _keyed = _node.hasPrimaryFocus);
+      _menu.open();
+    }
+  }
+
+  void _pick(String value) {
+    if (!widget.facet.multiple) {
+      _menu.close();
+      _node.requestFocus();
+    }
+    widget.onPick(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.chosen.isNotEmpty;
+    Widget chip(BuildContext context) => MergeSemantics(
+      child: Semantics(
+        selected: selected,
+        child: _chip(
+          context,
+          widget.facet.label,
+          Icons.expand_more,
+          widget.facet.values.isEmpty && !selected ? null : _press,
+          selected: selected,
+          focusNode: _node,
+        ),
+      ),
+    );
+    if (!widget.menu) return chip(context);
+    return BackMenuAnchor(
+      controller: _menu,
+      childFocusNode: _node,
+      onClose: () {
+        // Escape, a choice or Back: the keyboard does not go with the menu.
+        if (_inside.hasFocus) _node.requestFocus();
+      },
+      menuChildren: [
+        FocusScope(
+          node: _inside,
+          child: _FacetMenu(
+            facet: widget.facet,
+            chosen: widget.chosen,
+            keyed: _keyed,
+            scope: _inside,
+            onPick: _pick,
+          ),
+        ),
+      ],
+      builder: (context, _, _) => chip(context),
+    );
+  }
+}
+
+/// The open menu of a facet, as wide as its longest value.
+class _FacetMenu extends StatefulWidget {
+  const _FacetMenu({
+    required this.facet,
+    required this.chosen,
+    required this.keyed,
+    required this.scope,
+    required this.onPick,
+  });
+
+  final TableFacet facet;
+  final Set<String> chosen;
+  final bool keyed;
+  final FocusScopeNode scope;
+  final ValueChanged<String> onPick;
+
+  @override
+  State<_FacetMenu> createState() => _FacetMenuState();
+}
+
+class _FacetMenuState extends State<_FacetMenu> {
+  /// Settled as it opens, so that nothing moves under a pointer.
+  double? _width;
+
+  late final bool _long = widget.facet.values.length > _manyValues;
+  late final bool _typing =
+      _long &&
+      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
+  @override
+  void initState() {
+    super.initState();
+    // Escape is the menu's only with the focus in it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.scope.hasFocus && !widget.keyed) {
+        widget.scope.requestFocus();
+      }
+    });
+  }
+
+  double _measure(BuildContext context) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final style = Theme.of(context).textTheme.bodyMedium;
+    var widest = 0.0;
+    for (final value in widget.facet.values) {
+      painter
+        ..text = TextSpan(text: '${value.label}${value.count}', style: style)
+        ..layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    final most = math.min(480.0, MediaQuery.sizeOf(context).width - 32);
+    // The check's room, the gap before the count and the two sides.
+    return math.max(240, math.min(widest + 76, most));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = ShellWords.of(context);
+    final look = LookTokens.of(context);
+    final width = _width ??= _measure(context);
+    final style = menuRowStyle(context, width);
+    final counted = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: look.muted);
+    return SizedBox(
+      width: width,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: math.min(400, MediaQuery.sizeOf(context).height * .6),
+        ),
+        child: _FacetValues(
+          facet: widget.facet,
+          chosen: widget.chosen,
+          scrolls: true,
+          inMenu: true,
+          searchAtOnce: _typing,
+          entry: (context, value, checked, first) => MenuRow(
+            key: ValueKey(value.id),
+            style: style,
+            fills: true,
+            enters: first && widget.keyed && !_typing,
+            close: () {},
+            item: ShellMenuItem(
+              label: value.label,
+              semanticsLabel: words.facetValueCount(value.label, value.count),
+              checked: checked,
+              trailing: Text('${value.count}', style: counted),
+              onPressed: () => widget.onPick(value.id),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A facet's values, the chosen first as it opens and each in its place from then on, under a search field where
+/// there are many.
+class _FacetValues extends StatefulWidget {
+  const _FacetValues({
+    super.key,
+    required this.facet,
+    required this.chosen,
+    required this.entry,
+    required this.scrolls,
+    this.inMenu = false,
+    this.searchAtOnce = false,
+  });
+
+  final TableFacet facet;
+  final Set<String> chosen;
+  final Widget Function(
+    BuildContext context,
+    TableFacetValue value,
+    bool checked,
+    bool first,
+  )
+  entry;
+
+  /// Whether it scrolls itself, in the height it is given.
+  final bool scrolls;
+  final bool inMenu, searchAtOnce;
+
+  @override
+  State<_FacetValues> createState() => _FacetValuesState();
+}
+
+class _FacetValuesState extends State<_FacetValues> {
+  /// In the order shown.
+  final _values = <String, TableFacetValue>{};
+  final _field = FocusNode(debugLabel: 'facet search');
+  var _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final given = {for (final value in widget.facet.values) value.id: value};
+    for (final MapEntry(key: id, :value) in given.entries) {
+      if (widget.chosen.contains(id)) _values[id] = value;
+    }
+    for (final id in widget.chosen) {
+      _values.putIfAbsent(id, () => given[id] ?? TableFacetValue(id));
+    }
+    _take();
+    if (widget.searchAtOnce && _values.length > _manyValues) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _field.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(_FacetValues oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _take();
+  }
+
+  /// The counts of now. A value that is gone stays, with none.
+  void _take() {
+    final given = {for (final value in widget.facet.values) value.id: value};
+    for (final MapEntry(key: id, value: old) in _values.entries.toList()) {
+      _values[id] =
+          given[id] ?? TableFacetValue(id, label: old.label, count: 0);
+    }
+    for (final value in given.values) {
+      _values[value.id] = value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = foldForSearch(_query).trim().split(RegExp(r'\s+'));
+    final shown = [
+      for (final value in _values.values)
+        if (words.every(foldForSearch(value.label).contains)) value,
+    ];
+    final Widget list = shown.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.all(12),
+            child: _status(context, ShellWords.of(context).facetNothing),
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, value) in shown.indexed)
+                widget.entry(
+                  context,
+                  value,
+                  widget.chosen.contains(value.id),
+                  index == 0,
+                ),
+            ],
+          );
+    if (!widget.scrolls) return list;
+    Widget? search;
+    if (_values.length > _manyValues) {
+      search = SearchField(
+        focusNode: _field,
+        onChanged: (text) => setState(() => _query = text),
+      );
+      // A menu takes the arrows for its entries: along the line they are the field's.
+      if (widget.inMenu) search = _caretKeys(search);
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (search != null)
+          Padding(
+            padding: widget.inMenu
+                ? const EdgeInsets.fromLTRB(12, 0, 12, 8)
+                : const EdgeInsets.only(bottom: 8),
+            child: search,
+          ),
+        Flexible(child: SingleChildScrollView(primary: false, child: list)),
+      ],
+    );
+  }
+}
+
+Widget _caretKeys(Widget field) {
+  // In a browser the caret is moved by the browser itself, which needs the key.
+  Intent along({required bool forward}) => kIsWeb
+      ? const DoNothingAndStopPropagationTextIntent()
+      : ExtendSelectionByCharacterIntent(
+          forward: forward,
+          collapseSelection: true,
+        );
+  return Shortcuts(
+    shortcuts: {
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): along(
+        forward: false,
+      ),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): along(
+        forward: true,
+      ),
+      const SingleActivator(
+        LogicalKeyboardKey.arrowUp,
+      ): const DirectionalFocusIntent(
+        TraversalDirection.up,
+        ignoreTextFields: false,
+      ),
+      const SingleActivator(
+        LogicalKeyboardKey.arrowDown,
+      ): const DirectionalFocusIntent(
+        TraversalDirection.down,
+        ignoreTextFields: false,
+      ),
+    },
+    child: field,
+  );
+}
+
 class _FilterSearch extends StatefulWidget {
-  const _FilterSearch({required this.query, required this.onChanged});
+  const _FilterSearch({
+    required this.query,
+    required this.onChanged,
+    this.focusNode,
+  });
 
   final String query;
   final ValueChanged<String> onChanged;
+  final FocusNode? focusNode;
 
   @override
   State<_FilterSearch> createState() => _FilterSearchState();
@@ -411,8 +798,11 @@ class _FilterSearchState extends State<_FilterSearch> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      SearchField(controller: _text, onChanged: widget.onChanged);
+  Widget build(BuildContext context) => SearchField(
+    controller: _text,
+    focusNode: widget.focusNode,
+    onChanged: widget.onChanged,
+  );
 }
 
 Wrap _wrap(List<Widget> children) => Wrap(
@@ -471,12 +861,14 @@ Widget _chip(
   VoidCallback? onPressed, {
   bool selected = false,
   String? semanticsLabel,
+  FocusNode? focusNode,
 }) {
   final look = LookTokens.of(context);
   final shell = ShellLook.of(context);
   final ring = ringSide(context);
   return OutlinedButton.icon(
     onPressed: onPressed,
+    focusNode: focusNode,
     icon: Icon(icon, size: 18),
     label: Text(label, semanticsLabel: semanticsLabel),
     iconAlignment: IconAlignment.end,

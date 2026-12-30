@@ -113,7 +113,7 @@ class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required 
   `ShellWords.of(context)`, English when there is none. Its words: `sections`, `badge(count)` ("3 new"), `resize`, `resizeHint`, `pixels(count)`,
   `paletteLabel`, `paletteHint`, `paletteNothing`, `paletteSearching`, `paletteFailed`, `paletteResults(count)`, `paletteFirst(shown, count)`, `withKeys(what, keys)`, `dismissNotice`, `noticeKind(kind)`,
   `noticesWaiting(count)`, `showControls` (a [picture](PICTURE.md) whose controls are away), `copyCommand`, `copy`, `copied`, `notCopied`, `copyRefused`, `openAddressAsk`, `open`, `cancel`, `address...`, `keepIt`, `fileThere...`, `part...`, `reloadPage`, `search`, `clearSearch`, `secret...` (of a `SecretText`, [SECRETS.md](../files/SECRETS.md)), `diff...` (of a `DiffView`, [../diff/AGENTS.md](../diff/AGENTS.md)), `selectAll`, `selectRow(name)`,
-  `sortedBy(label, ascending:)`, and those of the filters over a table ([FILTERS.md](FILTERS.md)): `filters...`, `filter...`, `facetValueCount`, `filteredRows`, `table...`, `clearTableSelection`.
+  `sortedBy(label, ascending:)`, and those of the filters over a table ([FILTERS.md](FILTERS.md)): `filters...`, `filter...`, `facet...`, `filteredRows`, `table...`, `clearTableSelection`.
 
 ### Sections and the rail
 

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import '../text_marks.dart';
 import '../web/browser_menu.dart' show NoBrowserMenu, holdBrowserMenu;
+import 'edges.dart' show fieldOf;
 import 'focus_mark.dart';
 import 'focus_ring.dart';
 import 'menu_back.dart';
@@ -403,16 +404,7 @@ class MenuAtState extends State<MenuAt> {
 
   List<Widget> _children(BuildContext context) {
     final words = ShellWords.of(context);
-    final height = ToolButton.sizeOf(context) + 4;
-    final style = ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(Size(_leastWidth, height)),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 12),
-      ),
-      visualDensity: VisualDensity.standard,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodyMedium),
-    );
+    final style = menuRowStyle(context, _leastWidth);
     final first = _enters
         ? _items?.where((item) => item.onPressed != null).firstOrNull
         : null;
@@ -476,6 +468,17 @@ class MenuAtState extends State<MenuAt> {
       );
 }
 
+/// The size and text of a [MenuRow] at least [width] wide.
+ButtonStyle menuRowStyle(BuildContext context, double width) => ButtonStyle(
+  minimumSize: WidgetStatePropertyAll(
+    Size(width, ToolButton.sizeOf(context) + 4),
+  ),
+  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+  visualDensity: VisualDensity.standard,
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodyMedium),
+);
+
 /// One [ShellMenuItem] of an open menu. Not a [MenuItemButton], which runs its callback a frame after the click:
 /// a browser may not count that as the click any more.
 class MenuRow extends StatefulWidget {
@@ -485,6 +488,7 @@ class MenuRow extends StatefulWidget {
     required this.style,
     required this.close,
     this.enters = false,
+    this.fills = false,
   });
 
   final ShellMenuItem item;
@@ -492,6 +496,10 @@ class MenuRow extends StatefulWidget {
 
   /// Takes the focus once it is there.
   final bool enters;
+
+  /// The label has all the width that is left, in a menu as wide as its longest. A pointer over the row leaves the
+  /// focus in a field that is being typed in.
+  final bool fills;
 
   /// Closes the menu and gives the keyboard back, before the entry runs and may take it elsewhere.
   final VoidCallback close;
@@ -530,7 +538,12 @@ class _MenuRowState extends State<MenuRow> {
         child: MouseRegion(
           // Not the button's onHover, which a scroll under a still pointer calls too.
           onHover: (_) {
-            if (!_node.hasPrimaryFocus) _node.requestFocus();
+            if (_node.hasPrimaryFocus) return;
+            if (widget.fills &&
+                fieldOf(FocusManager.instance.primaryFocus) != null) {
+              return;
+            }
+            _node.requestFocus();
           },
           child: TextButton(
             focusNode: _node,
@@ -577,9 +590,10 @@ class _MenuRowState extends State<MenuRow> {
                   ),
                 ),
                 Flexible(
+                  fit: widget.fills ? FlexFit.tight : FlexFit.loose,
                   child: Text(item.label, semanticsLabel: item.semanticsLabel),
                 ),
-                const Spacer(),
+                if (!widget.fills) const Spacer(),
                 if (item.keys case final keys?)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(start: 16),
