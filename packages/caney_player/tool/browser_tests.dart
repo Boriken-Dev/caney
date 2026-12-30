@@ -27,6 +27,9 @@ var _young = 1;
 /// When the cold channel's list was first asked for: it begins then, with one piece.
 DateTime? _coldFrom;
 
+/// When the manifest of the channel just tuned begins.
+DateTime? _tunedFrom;
+
 /// Until it completes, a held stream sends no more than its first bytes.
 var _streamGo = Completer<void>();
 
@@ -497,6 +500,49 @@ String _cold() {
   ].join('\n');
 }
 
+/// A live manifest of a channel tuned when it was first asked for: one piece made, one more for each piece's length
+/// that passes. [timeline]: it names the pieces made; else they go by the clock. Its period begins [start] seconds into
+/// the manifest's time. It asks to be played [delay] seconds behind its newest.
+String _tuned(
+  String own, {
+  required bool timeline,
+  int start = 0,
+  String delay = '4',
+}) {
+  final now = DateTime.now().toUtc();
+  final from = _tunedFrom ??= now.subtract(
+    const Duration(seconds: _segmentSeconds),
+  );
+  final made = now.difference(from).inSeconds ~/ _segmentSeconds;
+  var mpd = own
+      .replaceFirst(
+        'type="static"',
+        'type="dynamic" availabilityStartTime="${from.subtract(Duration(seconds: start)).toIso8601String()}" '
+            'publishTime="${now.toIso8601String()}" minimumUpdatePeriod="PT1S" timeShiftBufferDepth="PT30S" '
+            'suggestedPresentationDelay="PT${delay}S"',
+      )
+      .replaceFirst(RegExp(r'\s+mediaPresentationDuration="[^"]*"'), '')
+      .replaceFirst(
+        RegExp('<Period id="0" start="[^"]*"'),
+        '<Period id="0" start="PT${start}S"',
+      )
+      .replaceFirst(
+        '</MPD>',
+        '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014" value="${now.toIso8601String()}"/></MPD>',
+      );
+  if (timeline) {
+    mpd = mpd.replaceAllMapped(
+      RegExp(
+        '<SegmentTemplate [^>]*?(initialization="[^"]*")[^>]*?(media="[^"]*")[^>]*?/?>(\\s*</SegmentTemplate>)?',
+      ),
+      (m) =>
+          '<SegmentTemplate timescale="1000" ${m[1]} ${m[2]} startNumber="1"><SegmentTimeline>'
+          '<S t="0" d="${_segmentSeconds * 1000}" r="${made - 1}"/></SegmentTimeline></SegmentTemplate>',
+    );
+  }
+  return mpd;
+}
+
 /// A live source: [bytes] in one response that does not end, its first [lead] seconds at once and the rest no faster than
 /// it plays, [step] seconds at a time, as one that sends each fragment when it has made it. With [held] the rest waits for
 /// `/stream/go`.
@@ -750,6 +796,7 @@ Future<void> _answer(
     _manifestFrom = null;
     _young = 1;
     _coldFrom = null;
+    _tunedFrom = null;
     _streamGo = Completer<void>();
     _partsFrom = null;
     _heldFor = Duration.zero;
@@ -958,6 +1005,32 @@ Future<void> _answer(
       );
     }
     return say(200, mpd, body);
+  }
+  if (path.startsWith('/tuned/')) {
+    path = path.substring('/tuned'.length);
+    if (path.endsWith('.mpd')) {
+      return say(
+        200,
+        mpd,
+        _tuned(
+          await read('dlive/manifest.mpd'),
+          timeline: path == '/timeline.mpd',
+          start: path == '/later.mpd' ? 100 : 0,
+          delay: request.uri.queryParameters['delay'] ?? '4',
+        ),
+      );
+    }
+    // A piece is not there before it is made.
+    final piece = RegExp(r'chunk-stream\d+-(\d+)\.m4s$').firstMatch(path);
+    if (piece != null &&
+        DateTime.now().toUtc().isBefore(
+          (_tunedFrom ?? DateTime.now().toUtc()).add(
+            Duration(seconds: _segmentSeconds * int.parse(piece[1]!)),
+          ),
+        )) {
+      return say(404, 'text/plain', 'not made yet');
+    }
+    path = '/dlive$path';
   }
   // One piece alone is not there.
   if (path.startsWith('/hole/')) {
