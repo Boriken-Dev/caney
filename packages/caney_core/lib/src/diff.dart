@@ -22,9 +22,9 @@ enum DiffLimit { tooLarge, rough, cut }
 /// frame of a desktop; a program with larger texts raises them and compares off its UI thread.
 final class DiffLimits {
   const DiffLimits({
-    this.chars = 384 * 1024,
+    this.chars = 256 * 1024,
     this.lines = 5000,
-    this.work = 300000,
+    this.work = 200000,
   });
 
   /// The most code units of a text, of each of the two or of a unified diff.

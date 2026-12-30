@@ -247,7 +247,7 @@ void main() {
       final long = 'a\n' * 5001;
       expect(compareTexts(long, 'b').limit, DiffLimit.tooLarge);
       expect(
-        compareTexts('a' * (384 * 1024 + 1), 'b').limit,
+        compareTexts('a' * (256 * 1024 + 1), 'b').limit,
         DiffLimit.tooLarge,
       );
       expect(readDiff(long).limit, isNull);

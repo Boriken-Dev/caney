@@ -53,7 +53,7 @@ enum DiffEnding { lf, crlf, none }     // none: the last line, with no line end 
 enum DiffOnly { ending, spaces }       // all that a removed line and the added one in its place differ in
 enum DiffMove { renamed, copied }      // what git says became of a file with two names
 enum DiffLimit { tooLarge, rough, cut }
-final class DiffLimits { const DiffLimits({int chars = 384 * 1024, int lines = 5000, int work = 300000}); }
+final class DiffLimits { const DiffLimits({int chars = 256 * 1024, int lines = 5000, int work = 200000}); }
 ```
 
 - A line is without what ends it. A change is its removed lines and then its added ones; numbers count from 1. `pair` is the
