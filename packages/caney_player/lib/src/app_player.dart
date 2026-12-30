@@ -90,7 +90,8 @@ abstract interface class AppPlayer implements PlayerControls {
   Future<Map<PlayerDetail, String>> details();
 
   /// What this player has measured of the link to [address]'s origin across all ways it has opened; lives on as ways
-  /// close. Null until known, off the web, and for `file` and `stream`.
+  /// close. Until a piece came, what the browser timed of the page's own files from there, where they say enough. Null
+  /// until known and off the web; `file` and `stream` add nothing to it.
   PlayerLink? linkTo(Uri address);
 
   /// Lets the stream go, and keeps the player.

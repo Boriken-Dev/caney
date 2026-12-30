@@ -2,6 +2,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:ui_web' as ui_web;
 
+import 'package:caney_core/links.dart';
 import 'package:web/web.dart' as web;
 
 import '../engine.dart';
@@ -57,6 +58,36 @@ String? originKey(Uri address) {
   } on Object {
     return null;
   }
+}
+
+/// What the page loaded from this origin, itself among it, as the browser timed it.
+List<LoadTiming> platformLoads(String origin) {
+  final performance = web.window.performance;
+  final zero = performance.timeOrigin;
+  DateTime at(double ms) => DateTime.fromMicrosecondsSinceEpoch(
+    ((zero + ms) * 1000).round(),
+    isUtc: true,
+  );
+  final loads = <LoadTiming>[];
+  for (final kind in const ['navigation', 'resource']) {
+    for (final entry in performance.getEntriesByType(kind).toDart) {
+      final timed = entry as web.PerformanceResourceTiming;
+      // Zero for one of the cache, and where the server does not let its times be read.
+      if (timed.transferSize == 0 ||
+          timed.requestStart == 0 ||
+          web.URL.canParse(timed.name) != true ||
+          web.URL(timed.name).origin != origin) {
+        continue;
+      }
+      loads.add((
+        asked: at(timed.requestStart),
+        firstByte: at(timed.responseStart),
+        lastByte: at(timed.responseEnd),
+        bytes: timed.transferSize,
+      ));
+    }
+  }
+  return loads;
 }
 
 /// Whether two addresses have one origin, as this browser reads them: a host has many ways of being written.
