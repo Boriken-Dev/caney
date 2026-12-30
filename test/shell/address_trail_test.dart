@@ -318,6 +318,72 @@ void main() {
       });
     }
 
+    testWidgets(
+      "a script's entry come back to is not taken for one just added",
+      (tester) async {
+        await start(tester, over: outside());
+        history.scriptPush('/s');
+        await push(tester, '/1');
+        await push(tester, '/2');
+        history.scriptPush('/s2');
+        // The history has one entry more than the app wrote, as after an address
+        // typed.
+        await person(tester, () => history.personBack(3));
+        expect(pages(), ['/', '/s']);
+        await back(tester);
+        expect(history.routes, ['/elsewhere', '/', '>/', '/1', '/2', '/s2']);
+      },
+    );
+
+    testWidgets(
+      "nothing is counted from a script's entry that left the history "
+      'no longer',
+      (tester) async {
+        await start(tester, over: outside());
+        await push(tester, '/1');
+        await push(tester, '/2');
+        await person(tester, history.personBack);
+        // It takes the place of the entry ahead.
+        history.scriptPush('/s');
+        await back(tester);
+        await tester.pump(const Duration(seconds: 3));
+        expect(pages(), ['/']);
+        expect(history.route, '/');
+      },
+    );
+
+    for (final reload in [false, true]) {
+      testWidgets('a history once full is not counted in after it shrinks'
+          '${reload ? ', after a reload either' : ''}', (tester) async {
+        final full = History('/elsewhere')
+          ..entries.addAll([
+            for (var i = 1; i < 10; i++) ('/elsewhere', null),
+            ('/', null),
+          ])
+          ..at = 10
+          ..foreign = 10
+          ..limit = 50;
+        await start(tester, over: full);
+        for (var i = 0; i < 45; i++) {
+          await push(tester, '/$i');
+        }
+        // To an entry written before anything was dropped from under it, and
+        // once more when an address added there has cut the history short.
+        await person(tester, () => history.personBack(15));
+        await push(tester, '/x');
+        expect(history.length, lessThan(50));
+        if (reload) {
+          await tester.pumpWidget(const SizedBox());
+          await start(tester, over: history);
+        }
+        await person(tester, history.personBack);
+        await popAll(tester);
+        await tester.pump(const Duration(seconds: 3));
+        expect(history.left, isFalse);
+        expect(history.route, '/');
+      });
+    }
+
     testWidgets('entries that hold nothing of ours are not walked in reverse', (
       tester,
     ) async {
@@ -386,6 +452,21 @@ void main() {
         expect(history.route, '/');
       });
     }
+
+    testWidgets('without the Navigation API no step is asked while one is '
+        'unanswered', (tester) async {
+      await start(tester, over: outside());
+      await push(tester, '/1');
+      await push(tester, '/2');
+      history.holds = true;
+      await back(tester);
+      await tester.pump(const Duration(seconds: 3));
+      await push(tester, '/3');
+      await back(tester);
+      // The two would add up: the browser does both, however late.
+      expect(history.waiting, 1);
+      expect(pages(), ['/', '/1']);
+    });
 
     testWidgets('a Back takes off no page that is not drawn', (tester) async {
       await start(tester, over: History('/a'), signIn: true);

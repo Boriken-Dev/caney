@@ -106,6 +106,13 @@ Object? historyState(PlatformRouteInformationProvider information) =>
     ? _AddressProvider._read(information._address).state
     : platform.entryState();
 
+/// Whether the entry shown holds no `history.state` at all, as one a browser adds
+/// for an address typed or a link within the page.
+bool historyBare(PlatformRouteInformationProvider information) =>
+    information is _AddressProvider
+    ? information._address?.state == null
+    : platform.entryState() == null;
+
 /// How many entries the history [information] writes to holds; 0 off the web.
 int historyLength(PlatformRouteInformationProvider information) =>
     information is _AddressProvider

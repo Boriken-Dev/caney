@@ -69,8 +69,8 @@ final address = ScreenAddress(
   alone. An entry `pass` made is not gone back from by the next passed one.
 - **What is not known is never stepped over.** An entry with nothing of the app's (another version's, a script's, one replaced in place) lists nothing under it; a typed address or a link lists what was shown before it
   where the browser is known to have added it. With nothing under, a Back of the app's (`popRoute`) takes the entry's place; a button of the app's own that only changes what is shown adds an entry instead.
-- **The Navigation API**, where the browser has it, says what is still under. Without it nothing is gone back to in a history of 50 entries or more, or after another script added one.
-- **A browser that does not answer** a step in 2 seconds has the screen written into the entry it is at. A late answer is shown like any other, and an entry added meanwhile is added again.
+- **The Navigation API**, where the browser has it, says what is still under. Without it steps are counted only from an entry of the app's, and none once the history has held 50.
+- **A browser that does not answer** a step in 2 seconds has the screen written into the entry it is at. A late answer is shown like any other, and an entry added meanwhile is added again; without the Navigation API no other step is asked until then.
 - **The browser's Back asks a screen that refuses**: with a `PopScope` under `navigatorKey` (or a page's, in a `PageStack`) whose `canPop` is false, the step is taken back and the `PopScope` is called as by the app's
   Back. Not held: a step to another document, or onto an entry with nothing of the app's.
 - **The opening address** is shown after the first frame, so that `show` may change anything, what is above the router too.

@@ -36,8 +36,8 @@ const _most = 50;
 typedef _Under = ({String id, Uri at, String? key});
 
 /// What an entry's state holds: its id, the entries under it, the nearest last,
-/// and whether [AddressStep.pass] made it.
-typedef _Entry = ({String id, List<_Under> under, bool pass});
+/// whether [AddressStep.pass] made it, and whether the history had been full.
+typedef _Entry = ({String id, List<_Under> under, bool pass, bool full});
 
 /// What the history is to say next: an address; of a [PageStack] ([page]) the
 /// id of the entry that showed its page, what a change to it does, whether it is
@@ -130,6 +130,10 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// Whether the entry shown was made by [AddressStep.pass].
   bool _byPass = false;
 
+  /// Whether the history has been full: its limit may then have dropped any
+  /// entry, and without the Navigation API no steps are counted in it again.
+  bool _full = false;
+
   /// Running while such an entry has not been shown for long.
   Timer? _fresh;
 
@@ -209,9 +213,10 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   Future<void> setInitialRoutePath(RouteInformation configuration) {
     final uri = _arrived(configuration.uri);
     _at = _written(uri);
-    _length = historyLength(_information);
+    _length = _counted(historyLength(_information));
     _key = historyKeys(_information)?.lastOrNull;
     if (_entryIn(configuration.state) case final entry?) {
+      _full = _full || entry.full;
       _id = entry.id;
       _trail = entry.under;
       _byPass = entry.pass;
@@ -253,8 +258,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _late = null;
     _opening = false;
     final keys = historyKeys(_information);
-    final length = historyLength(_information);
+    final length = _counted(historyLength(_information));
     var entry = _entryIn(configuration.state);
+    _full = _full || (entry?.full ?? false);
     final answered = expected != null && entry?.id == expected.id;
     // Late, it goes a step back from where the browser then is: without the
     // Navigation API, from the entry added to the one the step was asked from.
@@ -271,6 +277,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
             if (each.id != expected.id) each,
         ],
         pass: entry.pass,
+        full: entry.full,
       );
     }
     if (entry != null && !answered && !answeredLate && _refused(entry.id)) {
@@ -279,8 +286,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     final from = (id: _id, at: _at, key: _key);
     final known = _trail;
     // Whether the browser put this entry over the one shown, or a system
-    // handed a link over.
-    final added = entry == null && (!_follows || _added(keys, length));
+    // handed a link over. One a browser adds holds no state: another script's
+    // entry come back to is told from it by that.
+    final added =
+        entry == null &&
+        (!_follows || historyBare(_information) && _added(keys, length));
     _at = _written(uri);
     _key = keys?.lastOrNull;
     _length = length;
@@ -409,6 +419,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         // Short of one, the steps to the others cannot be counted.
         under: entries.length == under.length ? entries : const [],
         pass: state['pass'] == true,
+        full: state['full'] == true,
       );
     }
     return null;
@@ -426,6 +437,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
             for (final each in _trail) [each.id, '${each.at}', each.key],
           ],
           if (_byPass) 'pass': true,
+          if (_full) 'full': true,
         },
       ),
       type: replace
@@ -436,7 +448,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       writtenHistoryLength(_information).then((length) {
         if (_disposed) return;
         _writing = false;
-        _length = length;
+        _length = _counted(length);
         _key = historyKeys(_information)?.lastOrNull;
         if (_skipped) {
           _skipped = false;
@@ -444,6 +456,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         }
       }),
     );
+  }
+
+  int _counted(int length) {
+    _full = _full || length >= _most;
+    return length;
   }
 
   /// Once, after whatever is changing has changed.
@@ -475,13 +492,15 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     final to = _written(target.at);
     final keys = historyKeys(_information);
     final ours = _entryIn(historyState(_information))?.id == _id;
-    // Without the Navigation API a trail is believed only while the history is
-    // short of what a browser keeps and no other script has added to it.
-    final length = historyLength(_information);
-    final trusted =
-        keys != null || length < _most && (ours || length == _length);
+    // Without the Navigation API a trail is believed only while the history has
+    // never been full and no other script is seen to have added to it.
+    final length = _counted(historyLength(_information));
+    final trusted = keys != null || !_full && (ours || length == _length);
     // Never back for a page just pushed, nor for the one this entry shows.
+    // Steps counted start at the entry shown, so it has to be ours, and add up,
+    // so none is asked while another may still be done.
     if (trusted &&
+        (keys != null || ours && _late == null) &&
         !target.pushed &&
         !_settling &&
         !(target.page && target.id == _id)) {
@@ -512,9 +531,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         _id = _newId();
       } else if (!ours) {
         // Another's entry, or ours with its state taken: an id of its own.
-        if (!trusted) {
+        if (keys == null) {
           _trail = const [];
-        } else if (keys != null && keys.last != _key) {
+        } else if (keys.last != _key) {
           _trail = _onto(_trail, from);
         }
         _id = _newId();
