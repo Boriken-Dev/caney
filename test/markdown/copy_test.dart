@@ -3,6 +3,7 @@ import 'package:caney/markdown.dart';
 import 'package:caney/shell.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -367,5 +368,107 @@ void main() {
       await copyKeys(tester);
       expect(copies.last, 'First one.\nitem\nSecond one.');
     });
+  }
+
+  for (final MapEntry(key: area, value: around) in _areas.entries) {
+    testWidgets('$area asks for the selected text as it builds its menu', (
+      tester,
+    ) async {
+      const answers = MethodChannel('flutter/processtext');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        answers,
+        (_) async => {'share': 'Share'},
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          answers,
+          null,
+        ),
+      );
+      await tester.pumpWidget(page(around(const MarkdownView(_sample))));
+      await tester.pumpAndSettle();
+      tester
+          .state<SelectableRegionState>(_region)
+          .selectAll(SelectionChangedCause.toolbar);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  }
+
+  for (final (name, asks, around) in <(String, bool, Widget Function(Widget))>[
+    ('an app\'s plain container', false, (child) => child),
+    (
+      'an app\'s container that asks for its frames, in a scroll view',
+      true,
+      (child) => _column([child]),
+    ),
+  ]) {
+    testWidgets('a text that stands still can be selected in $name', (
+      tester,
+    ) async {
+      String? selected;
+      await tester.pumpWidget(
+        page(
+          SelectionArea(
+            onSelectionChanged: (content) => selected = content?.plainText,
+            child: around(_Contained(asks: asks)),
+          ),
+        ),
+      );
+      // Only the frames that were asked for.
+      await tester.pumpAndSettle();
+      tester
+          .state<SelectableRegionState>(_region)
+          .selectAll(SelectionChangedCause.keyboard);
+      await tester.pump();
+      expect(selected, 'First\none');
+    });
+  }
+}
+
+/// The region of an area: caney's has one of its own kind.
+final _region = find.byWidgetPredicate((widget) => widget is SelectableRegion);
+
+/// An app's container around the reader; one that [asks] has Flutter draw the frame it is made known after.
+class _Contained extends StatefulWidget {
+  const _Contained({required this.asks});
+
+  final bool asks;
+
+  @override
+  State<_Contained> createState() => _ContainedState();
+}
+
+class _ContainedState extends State<_Contained> {
+  late final _delegate = widget.asks
+      ? _Asking()
+      : StaticSelectionContainerDelegate();
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SelectionContainer(
+    delegate: _delegate,
+    child: const MarkdownView('First\n\n- one'),
+  );
+}
+
+class _Asking extends StaticSelectionContainerDelegate {
+  @override
+  void add(Selectable selectable) {
+    super.add(selectable);
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void didChangeSelectables() {
+    super.didChangeSelectables();
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 }

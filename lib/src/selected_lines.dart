@@ -217,7 +217,8 @@ Map<Matrix4, Element> _paragraphsOf(
     element.visitChildren(visit);
   }
 
-  at.visitChildElements(visit);
+  // Not `visitChildElements`: Flutter's menu on Android asks for the selected text while it is built.
+  (at as Element).visitChildren(visit);
   return found;
 }
 

@@ -138,6 +138,8 @@ are each a mark), autolinks, pictures.
   (a `SelectionContainer`, or a scroll view around it) is not set apart from what is outside that one: Flutter joins its containers with nothing. An app whose own
   container puts line ends between what it holds gets two where a `MarkdownView` stands there beside something else, and between
   the blocks of a `SliverMarkdown`; where the view is all it holds, none.
+- An app's own container inside a scroll view, on a page that stands still, may not be selected: Flutter makes containers known a level at a time, each after a
+  frame it does not ask for. Call `SchedulerBinding.instance.ensureVisualUpdate()` in the delegate's `add` and after its `didChangeSelectables`.
 
 ## A text that grows
 
