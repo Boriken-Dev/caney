@@ -53,3 +53,28 @@ TableFilterBar<Host>(
 ```
 
 Don't draw a second line of buttons over it. Every rule: [FILTERS.md](FILTERS.md), "The bar and the empty table".
+
+## The page's one action
+
+```dart
+class PageAction extends StatefulWidget {
+  const PageAction({required String label, required IconData icon, required VoidCallback? onPressed, required Widget child,
+      double floatBelow = 600});
+  static double roomUnderOf(BuildContext context);
+}
+```
+
+```dart
+PageAction(
+  label: 'New host', icon: Icons.add, onPressed: newHost,
+  child: Column(children: [TableFilterBar<Host>(...), Expanded(child: ItemTable<Host>(...))]),
+)
+```
+
+- Say it once, around the whole page. It takes all the room it is given, so give it a bounded one.
+- **Narrower than `floatBelow`** the action is a button over the bottom corner at the line's end. It goes up over a notice's card, and is away while
+  the keyboard is up. An `ItemTable` that scrolls keeps room under its last row. A list of the app's own adds `PageAction.roomUnderOf(context)`
+  at its bottom, and so does a page that scrolls around a table with `scrolls: false`.
+- **Wider, and with `Steering.arrows`**, the first `TableFilterBar` below draws it at the end of its row: a button with its words, or an icon with
+  its name where the bar is folded. With no such bar it floats at any width.
+- A dialog, a sheet or a menu over the page is not the page's: nothing of it moves.

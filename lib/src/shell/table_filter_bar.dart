@@ -12,6 +12,7 @@ import 'empty_state.dart';
 import 'focus_ring.dart';
 import 'item_table.dart';
 import 'menu_back.dart';
+import 'page_action.dart';
 import 'reach.dart';
 import 'search_field.dart';
 import 'shell_look.dart';
@@ -141,6 +142,20 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
     });
   }
 
+  /// The [PageAction] above, where there is one, and whether this bar draws its button.
+  PageActionScope? _action;
+  bool _acts = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final action = context
+        .dependOnInheritedWidgetOfExactType<PageActionScope>();
+    if (action?.state != _action?.state) _action?.state.release(this);
+    _action = action;
+    _acts = action != null && action.state.claim(this) && action.inRow;
+  }
+
   List<ShellMenuItem> _sortItems(ShellWords words) => [
     for (final column in widget.columns)
       if (column.sortable)
@@ -173,6 +188,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
 
   @override
   void dispose() {
+    _action?.state.release(this);
     _dialogData.dispose();
     _own?.dispose();
     super.dispose();
@@ -442,6 +458,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
                     items: () => _sortItems(words),
                   ),
                 ...widget.tools,
+                if (_acts) _action!.button(context, folded: true),
               ],
             ),
     );
@@ -519,6 +536,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
                           mainAxisSize: MainAxisSize.min,
                           children: widget.tools,
                         ),
+                      if (_acts) _action!.button(context, folded: false),
                     ],
                   );
             final column = Column(

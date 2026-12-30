@@ -33,6 +33,7 @@ export 'src/shell/layout.dart' hide PanelsHeldBack;
 export 'src/shell/list_detail.dart';
 export 'src/shell/notices.dart';
 export 'src/shell/open_address.dart';
+export 'src/shell/page_action.dart' show PageAction;
 export 'src/shell/panels.dart';
 export 'src/shell/picture_frame.dart';
 export 'src/shell/reach.dart';

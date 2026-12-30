@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../look.dart';
 import 'focus_ring.dart';
 import 'line_end.dart';
+import 'notice_room.dart';
 import 'selectable_text_area.dart';
 import 'shell_words.dart';
 
@@ -428,7 +429,7 @@ class _NoticeViewState extends State<NoticeView> {
       NoticeKind.error => tokens.danger,
     };
     final action = notice.action;
-    return Padding(
+    final card = Padding(
       padding: const EdgeInsets.all(8),
       child: Align(
         child: ConstrainedBox(
@@ -556,5 +557,6 @@ class _NoticeViewState extends State<NoticeView> {
         ),
       ),
     );
+    return NoticeMeasure(notices: widget.notices, child: card);
   }
 }

@@ -11,6 +11,7 @@ import 'focus_ring.dart';
 import 'id_rows.dart';
 import 'item_brief.dart';
 import 'line_end.dart';
+import 'page_action.dart';
 import 'reach.dart';
 import 'selectable_text_area.dart';
 import 'shell_look.dart';
@@ -406,9 +407,14 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
   /// The table's padding at its sides, which a row in columns has inside, so that its ground and its line reach the edges.
   EdgeInsets get _sides => widget.padding.copyWith(top: 0, bottom: 0);
 
-  /// What of the table's padding is around the rows.
-  EdgeInsets _around(bool cards) =>
-      cards ? widget.padding : widget.padding.copyWith(left: 0, right: 0);
+  /// What of the table's padding is around the rows, with the room a [PageAction] floats over under the last.
+  EdgeInsets _around(bool cards) {
+    final padding = cards
+        ? widget.padding
+        : widget.padding.copyWith(left: 0, right: 0);
+    final under = widget.scrolls ? PageAction.roomUnderOf(context) : 0.0;
+    return padding.copyWith(bottom: padding.bottom + under);
+  }
 
   /// The side of a checkbox: a box of 18 and what a pointer or a finger needs around it.
   double get _checkSide => compactnessOf(context) > .5 ? 32 : 48;
