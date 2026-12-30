@@ -555,7 +555,92 @@ void main() {
     });
   });
 
+  group("the app's own answer to a Back", () {
+    AddressStep passes(Uri from, Uri to) =>
+        to.path == '/' ? AddressStep.back : AddressStep.pass;
+
+    testWidgets('stands: a filter changed while a detail is open', (
+      tester,
+    ) async {
+      await start(tester, (_) {
+        final query = {...screen.at.queryParameters};
+        final open = query.remove('item') != null;
+        final closed = Uri(
+          path: '/mail',
+          queryParameters: query.isEmpty ? null : query,
+        );
+        return BackHandler(
+          onBack: open ? () => screen.go('$closed') : null,
+          child: const Scaffold(),
+        );
+      });
+      await go(tester, '/mail');
+      await go(tester, '/mail?item=3');
+      await go(tester, '/mail?item=3&sort=date');
+      await browserBack(tester);
+      expect('${screen.at}', '/mail?sort=date');
+      expect(history.routes, ['/', '>/mail?sort=date']);
+    });
+
+    testWidgets('stands: the list, from a channel that was passed to', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        (_) => screen.at.path == '/'
+            ? const Scaffold()
+            : BackHandler(
+                key: ValueKey(screen.at),
+                onBack: () => screen.go('/'),
+                child: const Scaffold(),
+              ),
+        step: passes,
+      );
+      await go(tester, '/channel/1');
+      await go(tester, '/channel/2');
+      await browserBack(tester);
+      expect('${screen.at}', '/');
+      expect(history.routes, ['>/', '/channel/2']);
+    });
+
+    testWidgets("to what was there before takes the entry's place", (
+      tester,
+    ) async {
+      await start(
+        tester,
+        (_) => BackHandler(
+          onBack: screen.at.hasQuery ? () => screen.go('/channel/1') : null,
+          child: const Scaffold(),
+        ),
+        step: passes,
+      );
+      await go(tester, '/channel/1');
+      await go(tester, '/channel/1?info=1');
+      await browserBack(tester);
+      expect(history.routes, ['/', '>/channel/1']);
+      await browserBack(tester);
+      expect('${screen.at}', '/');
+    });
+  });
+
   group('forget', () {
+    testWidgets('has no address of before shown again', (tester) async {
+      await start(tester, (_) => const Scaffold());
+      await go(tester, '/mail');
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (_) => const AlertDialog(title: Text('of one')),
+        ),
+      );
+      await go(tester, '/mail?dialog=new');
+      address.forget();
+      await go(tester, '/sign-in');
+      await browserBack(tester);
+      expect(find.text('of one'), findsNothing);
+      expect('${screen.at}', '/sign-in');
+    });
+
     testWidgets('has a dialog of before close at an address come to', (
       tester,
     ) async {

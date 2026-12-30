@@ -189,6 +189,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   ({_Under to, int steps})? _owed;
   String? _letPast;
 
+  /// The address before the step a browser's Back is undoing.
+  Uri? _returnsTo;
+
   bool _scheduled = false;
   bool _disposed = false;
 
@@ -360,6 +363,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     }
     final index = _trail.lastIndexWhere((each) => each.id == id);
     if (index < 0) return false;
+    final here = (id: _id, at: _at, key: _key);
     final Future<bool> Function() ask;
     if (_guard(() => readHeld(_refuses)) == true) {
       ask = popRoute;
@@ -367,9 +371,8 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       if (index != _trail.length - 1) return false;
       final undone = _guard(() => _undone(_trail[index].at));
       if (undone == null) return false;
-      ask = () => _undo(undone);
+      ask = () => _undo(undone, here.at);
     }
-    final here = (id: _id, at: _at, key: _key);
     final owed = (to: _trail[index], steps: _trail.length - index);
     _wait(here);
     stepHistory(_information, owed.steps, _key);
@@ -425,16 +428,27 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   }
 
   /// Asks [what] to go, and, where its address took the place of the one before,
-  /// has the address be that one again. Answers whether anybody was asked.
-  Future<bool> _undo(_Undone what) async {
-    if (!await what.navigator.maybePop()) return false;
+  /// has the address be that one again. [pressed] is the address shown at the
+  /// press. Answers whether anybody was asked.
+  Future<bool> _undo(_Undone what, Uri pressed) async {
     final before = what.before;
+    // Gone to by the app's own answer, it takes the entry's place too.
+    _returnsTo = before;
+    if (!await what.navigator.maybePop()) {
+      _returnsTo = null;
+      return false;
+    }
     if (before == null) return true;
     // Until the app has closed it and said what it then shows.
     await WidgetsBinding.instance.endOfFrame;
-    if (_disposed || !what.gone()) return true;
+    if (_disposed) return true;
+    if (!what.gone()) {
+      _returnsTo = null;
+      return true;
+    }
+    // The app has gone somewhere itself: that stands.
     final shown = _guard(_shown);
-    if (shown == null || !_same(_written(shown), _at)) return true;
+    if (shown == null || !_same(_written(shown), pressed)) return true;
     _guard(() => _restore(before));
     final restored = _guard(_shown);
     // In the place of the entry, whatever a change of the app's own would do.
@@ -477,8 +491,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// sign-out, or as another account is taken up; the app closes its own
   /// dialogs.
   void forget() {
+    _returnsTo = null;
     for (final Object thing in [..._routes.open, ..._steps]) {
-      _seen[thing]?.at.clear();
+      _seen[thing]
+        ?..at.clear()
+        ..before = null;
     }
     for (final at in _left?.open.values ?? const <Set<Uri>>[]) {
       at.clear();
@@ -496,6 +513,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// to forwards over [under], or [added] over the one shown.
   void _take(Uri uri, {String? id, List<_Under>? under, bool added = false}) {
     _settling = true;
+    _returnsTo = null;
     // What is open over a screen that is left goes with it.
     final open = {
       for (final route in _routes.open)
@@ -657,6 +675,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         !_settling &&
         !(target.page && target.id == _id)) {
       if (_underShowing(target, to, keys) case (final entry, final steps)) {
+        _returnsTo = null;
         _wait(entry);
         stepHistory(_information, -steps, entry.key);
         return;
@@ -665,9 +684,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     if (!target.pushed && _same(to, _at)) {
       _settling = false;
     } else {
+      final returns = _returnsTo;
+      _returnsTo = null;
       final kind = target.pushed
           ? AddressStep.enter
-          : _settling
+          : _settling || returns != null && _same(to, returns)
           ? AddressStep.replace
           : target.step ?? _kind(to);
       final push =

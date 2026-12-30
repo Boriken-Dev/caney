@@ -547,7 +547,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A `ShellDialog` with no `dismissible` is popped as any dialog is: its route no longer refuses every pop to ask nobody, and a `PopScope(canPop: false)` in it now holds it against Back. Escape and a press on the
   ground still close it: a form with something to lose gives `dismissible`.
 - `ListDetail`'s open page and `ShellFrame` take Back as a `BackHandler` does: under a `ScreenAddress` the browser's Back goes to the entry under, where the open page or the section's step has an address, and a
-  `PopScope` in their content goes before them.
+  `PopScope` in their content goes before them. An open drawer or a bottom sheet of the route closes before a `ListDetail`'s page.
 - An app that goes back itself with a `PopScope(canPop: false)` (to a list, a step before) takes a `BackHandler` instead: a `PopScope` is for what must not be left, and under a `ScreenAddress` it has the
   browser's Back refused and asked.
 - **A passkey on Windows is asked for the site of the app's own server only.** The app must give `PasskeyRequest.origin` there, the address of its server (an `ArgumentError` without; it was `https://<rpId>`), and an

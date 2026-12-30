@@ -126,7 +126,7 @@ class BackHandler extends StatelessWidget {
   so does one that was shown at the new path before, with what is under it (`/settings` typed with `/settings/delivery` over it closes the upper one alone). `home`
   cannot be popped, but a `Navigator.pop()` that comes after caney closed the dialog takes what is then on top: an app that pops late pops its own (`Navigator.of(dialogContext).pop()` while `dialogContext.mounted`).
 - **At a sign-out, or as another account is taken up**, call `forget()` (a `PageStack`'s does it too): what is remembered of where each open dialog was shown is dropped, so none stays for the next one at an
-  address typed. The app closes its own dialogs there.
+  address typed. The app closes its own dialogs there. The browser's history still has the addresses of before, and a `PageStack` its pages: the app checks who is signed in when `show` or `read` is called.
 - **What `show`, `shown` or `step` throws** goes to `FlutterError.reportError`, and the address names nothing. An address with a part that is no text (`%E9` alone) never reaches `show`.
 - **A browser's Back keys** (`GoBack`, `BrowserBack`: a television's remote) are the app's where it has something to go back to (a caney menu in front, a route over `home`, a `PopScope` or a `BackHandler` there), and the browser's where
   not. What has the focus takes them first. Android's own Back key is the system's as everywhere.
