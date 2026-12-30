@@ -1534,6 +1534,43 @@ void main() {
     skip: skip,
   );
 
+  /// How often the manifest has been asked for since the log was last read.
+  Future<int> reads() async => (await requests())
+      .where((asked) => '${asked['path']}'.endsWith('.mpd'))
+      .length;
+
+  test('a channel just tuned that plays is read by dash.js alone', () async {
+    final slow = await tuned('timeline.mpd?delay=6');
+    await requests();
+    await opens(slow);
+    // Once a second while some 4 s are waited for; twice a second more would be twice as many again.
+    expect(await reads(), lessThan(8));
+    expect(inHand(), greaterThan(3.9));
+  }, skip: skip);
+
+  test(
+    'a channel just tuned that may not play yet is read all the same',
+    () async {
+      // A browser that gives no sound before a press: it refuses, and the element says nothing of playing.
+      final element = video() as JSObject;
+      final real = element['play']! as JSFunction;
+      element['play'] = ((JSObject self) {
+        if (video().muted) return real.callAsFunction(self);
+        final refused =
+            web.DOMException('no press', 'NotAllowedError') as JSAny;
+        return (globalContext['Promise']! as JSObject).callMethod<JSAny>(
+          'reject'.toJS,
+          refused,
+        );
+      }).toJSCaptureThis;
+      addTearDown(() => element.delete('play'.toJS));
+      await opens(await tuned('timeline.mpd?delay=6'));
+      expect(inHand(), greaterThan(3.9));
+      expect(player.state.value.silenced, isTrue);
+    },
+    skip: skip,
+  );
+
   test(
     'a channel just tuned that asks for a long delay begins 5 s on',
     () async {

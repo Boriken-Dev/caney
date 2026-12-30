@@ -91,6 +91,10 @@ final class DashSource extends Source {
   /// The ticks a channel just tuned has been held.
   int _ticksHeld = 0;
 
+  /// Whether the element has said that it was told to play: from then on dash.js reads a live manifest again by itself.
+  /// Not in one opened paused, nor where the browser refused the `play`.
+  bool _toldToPlay = false;
+
   /// The longest its picture stands while it is held: a manifest may ask for a delay of many seconds.
   static const _longest = Duration(seconds: 5);
 
@@ -176,6 +180,7 @@ final class DashSource extends Source {
       );
     }
 
+    session.listen(video, 'play', (_) => _toldToPlay = true);
     on('STREAM_INITIALIZED', (_) {
       _ready = true;
       // A place carried from another way means nothing in a live item.
@@ -743,8 +748,10 @@ final class DashSource extends Source {
   /// No larger size until there is enough in hand.
   @override
   void tick() {
-    // dash.js reads a manifest again only once the element has played: a timeline would name nothing further.
-    if (session.waits && (++_ticksHeld).isEven) _started?.refreshManifest();
+    // Until then a timeline names nothing further unless the manifest is asked for here, twice a second.
+    if (session.waits && !_toldToPlay && (++_ticksHeld).isEven) {
+      _started?.refreshManifest();
+    }
     if (_brief && session.shown) {
       _brief = false;
       _retry(_retries);
