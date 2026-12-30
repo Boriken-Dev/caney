@@ -40,34 +40,42 @@ Two texts compared, or a unified diff (git's) read, both to the same list of lin
 
 ```dart
 TextDiff compareTexts(String before, String after, {DiffLimits limits = const DiffLimits()});
-TextDiff readDiff(String text, {DiffLimits limits = const DiffLimits()});
+TextDiff readDiff(String text, {DiffLimits limits = const DiffLimits(chars: 1024 * 1024, lines: 20000)});
 ({List<(int, int)> before, List<(int, int)> after}) changedParts(String before, String after);
 
 final class TextDiff { const TextDiff(List<DiffLine> lines, {DiffLimit? limit}); int get added, removed; }
 final class DiffLine {
   const DiffLine(DiffKind kind, String text, {int? oldNumber, int? newNumber, DiffEnding ending = DiffEnding.lf,
-      DiffOnly? only, int? pair, String? oldName, String? newName, int? count});
+      DiffOnly? only, int? pair, String? oldName, String? newName, DiffMove? move, int? count, bool uncounted = false});
 }
 enum DiffKind { kept, added, removed, gap, file, other }
 enum DiffEnding { lf, crlf, none }     // none: the last line, with no line end after it
 enum DiffOnly { ending, spaces }       // all that a removed line and the added one in its place differ in
+enum DiffMove { renamed, copied }      // what git says became of a file with two names
 enum DiffLimit { tooLarge, rough, cut }
-final class DiffLimits { const DiffLimits({int chars = 2 * 1024 * 1024, int lines = 50000, int work = 5000000}); }
+final class DiffLimits { const DiffLimits({int chars = 384 * 1024, int lines = 5000, int work = 300000}); }
 ```
 
 - A line is without what ends it. A change is its removed lines and then its added ones; numbers count from 1. `pair` is the
   index in `lines` of the line that took a removed line's place, and the other way round.
-- **`compareTexts`** keeps as many lines as can be kept, and moves a block of changes as far down as it goes, as git does. Two
-  texts that both end with no line end are compared as if both had one.
+- **`compareTexts`** keeps as many lines as can be kept, and moves a block of changes as far down as it goes, as git does,
+  unless it can stand beside a change of the other text: what took a line's place is next to it. Where neither text ends with a
+  line end, each last line is read as ending as the rest of its own text does.
 - **`readDiff`**: a `file` line begins each file's (`oldName` null: new; `newName` null: taken away; `text` the new name, else
-  the old). A `gap` line stands for what the diff leaves out before a part (`count` lines, `text` the part's heading). The
-  `\ No newline at end of file` is `DiffEnding.none` of the line before. Every line that is none of the diff's own is `other`,
-  as it stands: a patch's letter, a mode change, `Binary files ... differ`, a combined (`--cc`) diff. The bytes of a
-  `GIT binary patch` are left out. Counts of a `@@` header that are wrong do not lose lines.
+  the old; the names without git's `a/`, `b/`, `i/`, `w/`, `c/`, `o/`, `1/`, `2/`). `move` is set only after git's `rename
+  from`/`to` or `copy from`/`to`: two names without it are two names, as `diff -u a.orig a` writes. A `gap` line stands for
+  what the diff leaves out before a part (`count` lines, `text` the part's heading). The `\ No newline at end of file` is
+  `DiffEnding.none` of the line before. Every line that is none of the diff's own is `other`, as it stands: a patch's letter,
+  a mode change, `Binary files ... differ`, a combined (`--cc`) diff. The bytes of a `GIT binary patch` are left out.
+- **A part is read by its header's counts**, whatever its lines look like. A `+`, `-` or space line that the counts do not
+  hold ends the part and is `other` with `uncounted`, as are the lines after it.
 - **The bounds** (`DiffLimits`), so that no text holds a program up. A text of `compareTexts` over `chars` or `lines` is not
-  compared: no lines, `limit` `tooLarge`. A comparison that takes over `work` steps, as long texts that differ all over in
-  lines both have, keeps the lines at the two ends, gives the part it did not do as all removed and then all added, and says
-  `rough`. `readDiff` of a text over `chars` or `lines` reads its start, at whole lines, and says `cut`. None of it throws.
+  compared: no lines, `limit` `tooLarge` (two that are the same: no lines and no limit). A comparison that takes over `work`
+  steps, as long texts that differ all over in lines both have, keeps the lines at the two ends, gives the part it did not do
+  as all removed and then all added, and says `rough`. `readDiff` of a text over `chars` or `lines` reads its start, at whole
+  lines, and says `cut`. None of it throws.
+- **Larger texts are compared off the UI thread.** The defaults keep the worst two texts near 16 ms on a desktop. A program
+  that takes more passes larger limits and runs it apart (`Isolate.run`, `compute` in Flutter; a browser has one thread).
 - **`changedParts`**: the parts of each line that the other has not, word by word, in code units. Both empty for a line over
   2,000 units, and where the two share so little that all of each would be marked.
 

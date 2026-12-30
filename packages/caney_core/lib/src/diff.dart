@@ -11,16 +11,20 @@ enum DiffEnding { lf, crlf, none }
 /// What alone a removed line and the added one that took its place differ in: what ends them, or their spaces and tabs.
 enum DiffOnly { ending, spaces }
 
+/// What git says became of a file that has two names.
+enum DiffMove { renamed, copied }
+
 /// What was not done: [tooLarge], nothing was compared; [rough], a part was not compared line by line and is shown all
 /// removed and then all added; [cut], a unified diff is longer than what is read, and only its start is here.
 enum DiffLimit { tooLarge, rough, cut }
 
-/// How much is compared, so that no text holds a program up.
+/// How much is compared, so that no text holds a program up. The defaults are what [compareTexts] does within about a
+/// frame of a desktop; a program with larger texts raises them and compares off its UI thread.
 final class DiffLimits {
   const DiffLimits({
-    this.chars = 2 * 1024 * 1024,
-    this.lines = 50000,
-    this.work = 5000000,
+    this.chars = 384 * 1024,
+    this.lines = 5000,
+    this.work = 300000,
   });
 
   /// The most code units of a text, of each of the two or of a unified diff.
@@ -45,7 +49,9 @@ final class DiffLine {
     this.pair,
     this.oldName,
     this.newName,
+    this.move,
     this.count,
+    this.uncounted = false,
   });
 
   final DiffKind kind;
@@ -68,8 +74,14 @@ final class DiffLine {
   /// Of a [DiffKind.file], its names: the old one null where the file is new, the new one where it was taken away.
   final String? oldName, newName;
 
+  /// Of a [DiffKind.file], whether the diff says that it was renamed or copied from its old name.
+  final DiffMove? move;
+
   /// Of a [DiffKind.gap], how many lines it stands for.
   final int? count;
+
+  /// Of a [DiffKind.other], that the counts of a part's header do not hold this line: the part was read no further.
+  final bool uncounted;
 }
 
 /// The difference between two texts, or what a unified diff says of some.
@@ -126,8 +138,8 @@ List<RawLine> _split(String text) {
 
 /// The lines of [before] and [after] compared: the removed ones of a change and then the added ones.
 ///
-/// Two texts that both end with no line end are compared as if both had one: neither says more of it than the other.
-/// Past [limits] the result says so in [TextDiff.limit].
+/// Where neither text ends with a line end, both last lines are compared as if they ended as the rest of their own text
+/// does. Past [limits] the result says so in [TextDiff.limit], but two that are the same are no difference at any size.
 TextDiff compareTexts(
   String before,
   String after, {
@@ -136,15 +148,22 @@ TextDiff compareTexts(
   bool tooLarge(String text) =>
       text.length > limits.chars || hasMoreLines(text, limits.lines);
   if (tooLarge(before) || tooLarge(after)) {
-    return const TextDiff([], limit: DiffLimit.tooLarge);
+    return TextDiff(
+      const [],
+      limit: before == after ? null : DiffLimit.tooLarge,
+    );
   }
   final old = _split(before), now = _split(after);
   if (old.isNotEmpty &&
       now.isNotEmpty &&
       old.last.$2 == DiffEnding.none &&
       now.last.$2 == DiffEnding.none) {
-    old.last = (old.last.$1, DiffEnding.lf);
-    now.last = (now.last.$1, DiffEnding.lf);
+    DiffEnding? rest(List<RawLine> lines) =>
+        lines.length > 1 ? lines[lines.length - 2].$2 : null;
+    // A text of one line says nothing of its endings, and takes the other's.
+    final a = rest(old), b = rest(now);
+    old.last = (old.last.$1, a ?? b ?? DiffEnding.lf);
+    now.last = (now.last.$1, b ?? a ?? DiffEnding.lf);
   }
   final numbers = <RawLine, int>{};
   List<int> numbered(List<RawLine> lines) => [
@@ -182,7 +201,16 @@ TextDiff compareTexts(
   return TextDiff(lines, limit: rough ? DiffLimit.rough : null);
 }
 
-final _spaces = RegExp(r'\s+');
+/// [text] without its spaces and tabs. A regular expression takes ten times as long, over every changed line.
+String _bare(String text) {
+  bool space(int unit) => unit == 0x20 || unit >= 0x09 && unit <= 0x0d;
+  final units = text.codeUnits;
+  if (!units.any(space)) return text;
+  return String.fromCharCodes([
+    for (final unit in units)
+      if (!space(unit)) unit,
+  ]);
+}
 
 /// Says of each removed line of a change which added one took its place, and where the two differ in little.
 void pairLines(List<DiffLine> lines) {
@@ -206,7 +234,7 @@ void pairLines(List<DiffLine> lines) {
 void _pair(List<DiffLine> lines, List<int> removed, List<int> added) {
   // Lines that are the same but for their spaces and their ends go together, in order.
   final byWords = <String, List<int>>{};
-  String words(int line) => lines[line].text.replaceAll(_spaces, '');
+  String words(int line) => _bare(lines[line].text);
   for (var i = added.length - 1; i >= 0; i--) {
     (byWords[words(added[i])] ??= []).add(i);
   }
@@ -245,12 +273,15 @@ void _pair(List<DiffLine> lines, List<int> removed, List<int> added) {
       join(i++, j++, null);
     }
     if (a < removed.length) {
+      final one = lines[removed[a]], two = lines[added[b]];
       join(
         a,
         b,
-        lines[removed[a]].text == lines[added[b]].text
+        one.text == two.text
             ? DiffOnly.ending
-            : DiffOnly.spaces,
+            : one.ending == two.ending
+            ? DiffOnly.spaces
+            : null,
       );
     }
     i = a + 1;

@@ -11,6 +11,7 @@ String said(DiffLine line) => [
   line.text,
   if (line.ending != DiffEnding.lf) line.ending.name,
   if (line.only != null) 'only ${line.only!.name}',
+  if (line.uncounted) 'uncounted',
   if (line.kind == DiffKind.gap) '(${line.count})',
 ].join(' ');
 
@@ -130,6 +131,45 @@ void main() {
       },
     );
 
+    test('a replaced line stays beside what took its place', () {
+      expect(all(compareTexts('x = 1;\nx = 1;\n', 'x = 2;\nx = 1;\n')), [
+        'removed 1 . x = 1;',
+        'added . 1 x = 2;',
+        'kept 2 2 x = 1;',
+      ]);
+      expect(all(compareTexts('a\n\n\nb\n', 'a\nz\n\nb\n')), [
+        'kept 1 1 a',
+        'removed 2 . ',
+        'added . 2 z',
+        'kept 3 3 ',
+        'kept 4 4 b',
+      ]);
+    });
+
+    test('an unfinished last line ends as the rest of its own text does', () {
+      expect(all(compareTexts('a\r\nb', 'a\r\nb\r\nc')), [
+        'kept 1 1 a crlf',
+        'kept 2 2 b crlf',
+        'added . 3 c crlf',
+      ]);
+    });
+
+    test('only spaces are not said where the line ending differs too', () {
+      expect(all(compareTexts('  a\r\n', '\ta\n')), [
+        'removed 1 .   a crlf',
+        'added . 1 \ta',
+      ]);
+    });
+
+    test('the same text twice is no difference, whatever its size', () {
+      final diff = compareTexts(
+        'a\n' * 11,
+        'a\n' * 11,
+        limits: const DiffLimits(lines: 10),
+      );
+      expect((diff.limit, diff.lines.length), (null, 0));
+    });
+
     test('whatever the two texts, the lines give both back', () {
       final random = math.Random(7);
       for (var run = 0; run < 400; run++) {
@@ -203,6 +243,17 @@ void main() {
       expect(compareTexts('a\n' * 10, 'b', limits: limits).limit, isNull);
     });
 
+    test('comparing is bound by default further than reading is', () {
+      final long = 'a\n' * 5001;
+      expect(compareTexts(long, 'b').limit, DiffLimit.tooLarge);
+      expect(
+        compareTexts('a' * (384 * 1024 + 1), 'b').limit,
+        DiffLimit.tooLarge,
+      );
+      expect(readDiff(long).limit, isNull);
+      expect(readDiff('a\n' * 20001).limit, DiffLimit.cut);
+    });
+
     test(
       'past the work they allow, the rest is all removed and then all added',
       () {
@@ -227,7 +278,11 @@ void main() {
       final before = [for (var i = 0; i < 40000; i++) 'old $i\n'].join();
       final after = [for (var i = 0; i < 40000; i++) 'new $i\n'].join();
       final clock = Stopwatch()..start();
-      final diff = compareTexts(before, after);
+      final diff = compareTexts(
+        before,
+        after,
+        limits: const DiffLimits(chars: 1 << 20, lines: 50000),
+      );
       expect(diff.limit, isNull);
       expect((diff.removed, diff.added), (40000, 40000));
       expect(clock.elapsed, lessThan(const Duration(seconds: 5)));
@@ -350,6 +405,62 @@ new mode 100755
       expect(diff.lines.first.text, 'café "1".txt');
     });
 
+    test('a part is read by the counts of its header', () {
+      final diff = readDiff(
+        '--- a/x.sql\n'
+        '+++ b/x.sql\n'
+        '@@ -1,2 +1,2 @@\n'
+        ' select 1;\n'
+        '--- old\n'
+        '+++ new\n'
+        '@@ -9 +9 @@\n'
+        '-a\n'
+        '+b\n',
+      );
+      expect(all(diff), [
+        'file . . x.sql',
+        'kept 1 1 select 1;',
+        'removed 2 . -- old',
+        'added . 2 ++ new',
+        'gap . .  (6)',
+        'removed 9 . a',
+        'added . 9 b',
+      ]);
+    });
+
+    test('renamed and copied only where git says so', () {
+      DiffMove? move(String text) => readDiff(text).lines.first.move;
+      expect(
+        move('diff --git a/x b/y\nrename from x\nrename to y\n'),
+        DiffMove.renamed,
+      );
+      final copied = readDiff('diff --git a/x b/y\ncopy from x\ncopy to y\n');
+      expect(copied.lines.single.move, DiffMove.copied);
+      expect(
+        (copied.lines.single.oldName, copied.lines.single.newName),
+        ('x', 'y'),
+      );
+      expect(move('--- a.txt.orig\n+++ a.txt\n@@ -1 +1 @@\n-a\n+b\n'), isNull);
+    });
+
+    test('names lose whichever prefixes git gave them', () {
+      (String?, String?) names(String text) {
+        final file = readDiff(text).lines.first;
+        return (file.oldName, file.newName);
+      }
+
+      expect(names('diff --git i/x.c w/x.c\n--- i/x.c\n+++ w/x.c\n'), (
+        'x.c',
+        'x.c',
+      ));
+      expect(names('diff --git c/x.c i/x.c\n--- /dev/null\n+++ i/x.c\n'), (
+        null,
+        'x.c',
+      ));
+      // One folder on both sides is a folder, not a prefix.
+      expect(names('diff --git w/x w/x\n--- w/x\n+++ w/x\n'), ('w/x', 'w/x'));
+    });
+
     test('of CRLF files, and with counts that are wrong', () {
       final diff = readDiff(
         '@@ -1,1 +1,1 @@\n'
@@ -360,7 +471,7 @@ new mode 100755
       expect(all(diff), [
         'removed 1 . a crlf only ending',
         'added . 1 a only ending',
-        'added . 2 more than the header said',
+        'other . . +more than the header said uncounted',
       ]);
     });
 

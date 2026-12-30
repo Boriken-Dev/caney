@@ -9,6 +9,7 @@ export 'src/diff.dart'
         DiffLimit,
         DiffLimits,
         DiffLine,
+        DiffMove,
         DiffOnly,
         TextDiff,
         changedParts,

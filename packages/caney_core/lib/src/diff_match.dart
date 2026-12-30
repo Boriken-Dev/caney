@@ -31,30 +31,64 @@ bool markChanges(
   for (var i = 0; i < atB.length; i++) {
     if (match.changedB[i] != 0) changedB[atB[i]] = true;
   }
-  _slide(a, changedA);
-  _slide(b, changedB);
+  _slide(a, changedA, changedB);
+  _slide(b, changedB, changedA);
   return match.rough;
 }
 
 /// Moves each block of changes as far down as it goes without changing what is kept, so that an added function is told from
-/// the line after it, as git does.
-void _slide(List<int> entries, List<bool> changed) {
-  var at = 0;
+/// the line after it, as git does. A block that can stand opposite a change of the [other] side stays there, so that what
+/// took a line's place is beside it.
+void _slide(List<int> entries, List<bool> changed, List<bool> other) {
+  // Where the other side has changes, told by how many kept entries are before them.
+  final opposite = <int>{};
+  var before = 0;
+  for (final gone in other) {
+    gone ? opposite.add(before) : before++;
+  }
+  var at = 0, kept = 0;
   while (at < entries.length) {
     if (!changed[at]) {
       at++;
+      kept++;
       continue;
     }
     var start = at, end = at;
-    while (end < entries.length && changed[end]) {
-      end++;
-    }
-    while (end < entries.length && entries[start] == entries[end]) {
-      changed[start++] = false;
-      changed[end++] = true;
+    void reach() {
       while (end < entries.length && changed[end]) {
         end++;
       }
+    }
+
+    void up() {
+      changed[--start] = true;
+      changed[--end] = false;
+      kept--;
+      while (start > 0 && changed[start - 1]) {
+        start--;
+      }
+    }
+
+    reach();
+    var size = 0;
+    var aligned = false;
+    // Again for as long as it grows by meeting another block.
+    while (size != end - start) {
+      size = end - start;
+      while (start > 0 && entries[start - 1] == entries[end - 1]) {
+        up();
+      }
+      aligned = opposite.contains(kept);
+      while (end < entries.length && entries[start] == entries[end]) {
+        changed[start++] = false;
+        changed[end++] = true;
+        kept++;
+        reach();
+        aligned = aligned || opposite.contains(kept);
+      }
+    }
+    while (aligned && !opposite.contains(kept)) {
+      up();
     }
     at = end;
   }

@@ -16,11 +16,25 @@ const _unsaid = [
   'deleted file mode ',
 ];
 
+/// What git writes before the two names, `a/` and `b/` or what `diff.mnemonicPrefix` has for them: no folders.
+const _given = {'a/', 'b/', 'c/', 'i/', 'o/', 'w/', '1/', '2/'};
+
+/// The prefixes of [old] and [now], null where the two do not begin with two different ones of git's.
+(String, String)? _prefixesOf(String old, String now) {
+  if (old.length < 2 || now.length < 2) return null;
+  final a = old.substring(0, 2), b = now.substring(0, 2);
+  return a != b && _given.contains(a) && _given.contains(b) ? (a, b) : null;
+}
+
 /// The unified diff [text] as lines: a [DiffKind.file] before each file's, a [DiffKind.gap] for what the diff leaves out
 /// between two parts, and as [DiffKind.other] every line that is none of the diff's own, so that nothing is lost.
 ///
-/// Past [limits] only the start is read, and [TextDiff.limit] is [DiffLimit.cut].
-TextDiff readDiff(String text, {DiffLimits limits = const DiffLimits()}) {
+/// Past [limits] only the start is read, and [TextDiff.limit] is [DiffLimit.cut]. Reading takes far less than comparing,
+/// so its limits are larger; [DiffLimits.work] is not used.
+TextDiff readDiff(
+  String text, {
+  DiffLimits limits = const DiffLimits(chars: 1024 * 1024, lines: 20000),
+}) {
   var cut = false;
   if (text.length > limits.chars) {
     cut = true;
@@ -48,6 +62,8 @@ class _Reader {
   /// The file whose headers are being read, until its first part: its names, and what is to stand under them.
   bool _file = false, _git = false;
   String? _old, _new;
+  (String, String)? _prefix;
+  DiffMove? _move;
   final _under = <String>[];
 
   bool _inHunk = false;
@@ -93,19 +109,20 @@ class _Reader {
       at + 1 < raw.length &&
       raw[at + 1].startsWith('+++ ');
 
+  /// Takes [line] for one of the part's, by the counts of its header alone, whatever it looks like. False where it is
+  /// none of the part's.
   bool _body(int at, String line, bool crlf) {
-    final spent = _oldLeft <= 0 && _newLeft <= 0;
-    if (line.isEmpty && (_oldLeft <= 0 || _newLeft <= 0)) return false;
     final first = line.isEmpty ? ' ' : line[0];
     if (first != ' ' && first != '+' && first != '-') return false;
-    // What a header's counts have used up may be the next file's names, or the end of a patch sent by mail.
-    if (spent && (line.trimRight() == '--' || _namesAt(at))) return false;
-    // Counts that are too large must not take the next file's names for lines of this one.
-    if (!spent &&
-        _namesAt(at) &&
-        at + 2 < raw.length &&
-        raw[at + 2].startsWith('@@ ')) {
-      return false;
+    if (first != '+' && _oldLeft <= 0 || first != '-' && _newLeft <= 0) {
+      // After a part comes a blank, the next file's names or the end of a patch sent by mail.
+      final spent = _oldLeft <= 0 && _newLeft <= 0;
+      if (line.isEmpty || spent && (line.trimRight() == '--' || _namesAt(at))) {
+        return false;
+      }
+      lines.add(DiffLine(DiffKind.other, line, uncounted: true));
+      _inHunk = false;
+      return true;
     }
     final text = line.isEmpty ? '' : line.substring(1);
     final ending = crlf ? DiffEnding.crlf : DiffEnding.lf;
@@ -142,14 +159,22 @@ class _Reader {
       _begin();
       _git = true;
       final names = line.substring(11);
-      // Two names with spaces in them part where the second one's `b/` begins.
+      // Names with spaces in them part in the middle where the two are the same, and else where the second one's `b/`
+      // begins.
+      final middle = names.length ~/ 2;
       var half = names.startsWith('"')
           ? names.indexOf('" ') + 1
+          : names.length.isOdd &&
+                middle > 2 &&
+                names[middle] == ' ' &&
+                names.substring(2, middle) == names.substring(middle + 3)
+          ? middle
           : names.lastIndexOf(' b/');
       if (half <= 0) half = names.indexOf(' ');
       if (half > 0) {
         _old = _name(names.substring(0, half));
         _new = _name(names.substring(half + 1));
+        _prefix = _prefixesOf(_old!, _new!);
       }
     } else if (_namesAt(at)) {
       // Without a `diff --git` each pair of names is a file of its own.
@@ -165,9 +190,17 @@ class _Reader {
     } else if (_file && _unsaid.any(line.startsWith)) {
       // Nothing to show.
     } else if (_file && line.startsWith('rename from ')) {
-      _old = 'a/${_name(line.substring(12))}';
+      _old = '${_prefix?.$1 ?? ''}${_name(line.substring(12))}';
+      _move = DiffMove.renamed;
     } else if (_file && line.startsWith('rename to ')) {
-      _new = 'b/${_name(line.substring(10))}';
+      _new = '${_prefix?.$2 ?? ''}${_name(line.substring(10))}';
+      _move = DiffMove.renamed;
+    } else if (_file && line.startsWith('copy from ')) {
+      _old = '${_prefix?.$1 ?? ''}${_name(line.substring(10))}';
+      _move = DiffMove.copied;
+    } else if (_file && line.startsWith('copy to ')) {
+      _new = '${_prefix?.$2 ?? ''}${_name(line.substring(8))}';
+      _move = DiffMove.copied;
     } else if (_file && line == 'GIT binary patch') {
       _under.add(line);
       // What follows is the file's bytes as letters, up to the next file.
@@ -192,6 +225,8 @@ class _Reader {
     _file = true;
     _git = false;
     _old = _new = null;
+    _prefix = null;
+    _move = null;
     _oldSeen = _newSeen = 1;
   }
 
@@ -201,15 +236,28 @@ class _Reader {
     _file = false;
     var old = _old == '/dev/null' ? null : _old;
     var now = _new == '/dev/null' ? null : _new;
-    // git's `a/` and `b/`, which are no folders.
-    if ((old == null || old.startsWith('a/')) &&
-        (now == null || now.startsWith('b/')) &&
-        (_git || (old != null && now != null))) {
-      old = old?.substring(2);
-      now = now?.substring(2);
+    var prefix = _prefix;
+    if (!_git && old != null && now != null) {
+      prefix = _prefixesOf(old, now);
+      // With no line of git's a name may well begin with a folder of one letter.
+      if (prefix != ('a/', 'b/') &&
+          prefix != null &&
+          old.substring(2) != now.substring(2)) {
+        prefix = null;
+      }
+    }
+    if (prefix case (final a, final b)) {
+      if (old != null && old.startsWith(a)) old = old.substring(2);
+      if (now != null && now.startsWith(b)) now = now.substring(2);
     }
     lines.add(
-      DiffLine(DiffKind.file, now ?? old ?? '', oldName: old, newName: now),
+      DiffLine(
+        DiffKind.file,
+        now ?? old ?? '',
+        oldName: old,
+        newName: now,
+        move: _move,
+      ),
     );
     for (final line in _under) {
       lines.add(DiffLine(DiffKind.other, line));
