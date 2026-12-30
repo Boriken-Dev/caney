@@ -42,7 +42,7 @@ abstract interface class AppPlayer {
   PictureHost get host;
   /// The picture of the way being tried is there, begun or not: for an app that covers it while [state] is opening. True at
   /// the latest as the way begins, where an engine cannot tell earlier. False from [open] on, as a way gives way to the next,
-  /// after [close] and for sound alone; it stays true once the way plays.
+  /// after [close] and for sound alone; it stays true once the way plays. False again while a way that has not begun loads again.
   ValueListenable<bool> get pictureThere;
   ValueListenable<PlayerState> get state;          // changes when something happens, never as time passes
   ValueListenable<Duration> get position;          // about four times a second while it plays

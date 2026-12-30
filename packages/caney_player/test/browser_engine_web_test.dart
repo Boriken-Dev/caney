@@ -133,7 +133,7 @@ class Reported implements EngineReports {
   @override
   void facts(EngineFacts facts) => last = facts;
   @override
-  void pictured() {}
+  void pictured(bool there) {}
   @override
   void holding(Duration atMost) {}
   @override
@@ -1767,6 +1767,19 @@ void main() {
     await opening;
     expect(player.state.value.phase, PlayerPhase.paused);
     expect(video().paused, isTrue);
+  }, skip: skip);
+
+  test('a picture moved while it waits is not there while loading', () async {
+    final (opening,) = await opensHeld(0.8);
+    await until(() => player.pictureThere.value);
+    final told = <bool>[];
+    player.pictureThere.addListener(() => told.add(player.pictureThere.value));
+    await moved();
+    await until(() => player.pictureThere.value);
+    expect(told, [false, true]);
+    await goOn();
+    await opening;
+    expect(told, [false, true]);
   }, skip: skip);
 
   test('a picture is there while its way waits to begin', () async {

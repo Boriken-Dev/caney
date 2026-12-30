@@ -70,8 +70,8 @@ final class _Attempt implements EngineReports {
   }
 
   @override
-  void pictured() {
-    if (live && player._hasPicture) player._pictureThere.value = true;
+  void pictured(bool there) {
+    if (live && player._hasPicture) player._pictureThere.value = there;
   }
 
   @override

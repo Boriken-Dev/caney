@@ -63,7 +63,8 @@ abstract interface class AppPlayer {
   /// Whether the picture of the way being tried is there, for an app that covers it while [state] is opening: a way may
   /// wait with it before it begins. True at the latest as the way begins, where an engine cannot tell earlier, so it
   /// serves on every engine. False from [open] on, as a way gives way to the next, after [close], and for sound alone.
-  /// It stays true once the way plays.
+  /// It stays true once the way plays. False again while a way that has not begun loads again, as after a move to
+  /// another window.
   ValueListenable<bool> get pictureThere;
 
   /// Changes when something happens, never as time passes.

@@ -113,7 +113,7 @@ void main() {
     run((async) {
       final done = open(async, [way('a')]);
       expect(player.pictureThere.value, isFalse);
-      report(async, (r) => r.pictured());
+      report(async, (r) => r.pictured(true));
       expect(player.pictureThere.value, isTrue);
       expect(player.state.value.phase, PlayerPhase.opening);
       expect(player.stoodStill.value, Duration.zero);
@@ -128,26 +128,37 @@ void main() {
     });
   });
 
+  test('a picture is taken back while its way loads again', () {
+    run((async) {
+      open(async, [way('a')]);
+      report(async, (r) => r.pictured(true));
+      report(async, (r) => r.pictured(false));
+      expect(player.pictureThere.value, isFalse);
+      report(async, (r) => r.pictured(true));
+      expect(player.pictureThere.value, isTrue);
+    });
+  });
+
   test('a picture is of one way of one open alone', () {
     run((async) {
       open(async, [way('a'), way('b')]);
       final first = engine.reports!;
-      report(async, (r) => r.pictured());
+      report(async, (r) => r.pictured(true));
       report(async, (r) => r.failed(PlayerProblem.broken));
       expect(engine.opening, 'b');
       expect(player.pictureThere.value, isFalse);
       // The way that gave way has nothing more to say.
-      first.pictured();
+      first.pictured(true);
       expect(player.pictureThere.value, isFalse);
       shows(async);
-      report(async, (r) => r.pictured());
+      report(async, (r) => r.pictured(true));
       final second = engine.reports!;
       unawaited(player.open([way('c')]));
       expect(player.pictureThere.value, isFalse);
       async.flushMicrotasks();
-      second.pictured();
+      second.pictured(true);
       expect(player.pictureThere.value, isFalse);
-      report(async, (r) => r.pictured());
+      report(async, (r) => r.pictured(true));
       unawaited(player.close());
       expect(player.pictureThere.value, isFalse);
     });
@@ -156,7 +167,7 @@ void main() {
   test('a way opened without a picture has none', () {
     run((async) {
       open(async, [way('a')], hasPicture: false);
-      report(async, (r) => r.pictured());
+      report(async, (r) => r.pictured(true));
       shows(async);
       expect(player.pictureThere.value, isFalse);
     });

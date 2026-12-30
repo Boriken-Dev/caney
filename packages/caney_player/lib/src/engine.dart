@@ -82,9 +82,9 @@ abstract interface class EngineReports {
 
   void facts(EngineFacts facts);
 
-  /// The way's picture is there, begun or not: said at the latest just before [shown], which is when an engine that
-  /// cannot tell earlier says it, and never for a way without a picture.
-  void pictured();
+  /// The way's picture is [there], begun or not: true at the latest just before [shown], which is when an engine that
+  /// cannot tell earlier says it, and never for a way without a picture. False: one that had not begun is loading again.
+  void pictured(bool there);
 
   /// The way has its picture and waits, [atMost] at most, before it begins: its patience counts anew after that wait.
   void holding(Duration atMost);

@@ -345,6 +345,12 @@ final class BrowserSession {
     listen(video, 'progress', (_) => check());
     // A picture whose size comes after its first data.
     listen(video, 'resize', (_) => _picture());
+    // Loaded again before it had begun, as after a move: its picture is gone until it comes anew.
+    listen(video, 'emptied', (_) {
+      if (shown || !_pictured) return;
+      _pictured = false;
+      reports.pictured(false);
+    });
     for (final type in const [
       'pause',
       'ended',
@@ -407,11 +413,11 @@ final class BrowserSession {
 
   bool _notAllowed(Object error) => '$error'.contains('NotAllowedError');
 
-  /// Says once that the element has a frame of the way's picture.
+  /// Says that the element has a frame of the way's picture, once until it is emptied.
   void _picture() {
     if (_pictured || video.videoWidth == 0 || video.readyState < 2) return;
     _pictured = true;
-    reports.pictured();
+    reports.pictured(true);
   }
 
   /// Says once that the way shows: playing, or held where it was asked to stand.
