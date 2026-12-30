@@ -109,6 +109,9 @@ class _LinesDelegate extends StaticSelectionContainerDelegate {
       };
 }
 
+/// Alone in a paragraph, what holds an empty line's place in a selection, and is not copied.
+const heldLine = '\u200B';
+
 /// What is selected in [delegate], whose containers and paragraphs are below [at], in lines. [unseen]: a container that
 /// is left out.
 String selectedLines(
@@ -189,7 +192,7 @@ void _gather(
               each.getTransformTo(of),
               each.boundingBoxes.reduce((a, b) => a.expandToInclude(b)),
             ),
-      text: text,
+      text: text == heldLine ? '' : text,
       direction: (found ?? at)
           .getInheritedWidgetOfExactType<Directionality>()
           ?.textDirection,

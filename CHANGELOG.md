@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `package:caney/diff.dart`, not in `caney.dart`: `DiffView` draws a `TextDiff` in one column, with line numbers, a `+` or `-`
+  that a screen reader hears as added or removed, the changed words, code colours, folded runs, next and previous change, and a
+  selection that copies the lines alone. `DiffView.inline` is for a chat. An app that `implements` `ShellWords` has to add its
+  `diff` members.
 - `package:caney_core/diff.dart`, plain Dart: `compareTexts` compares the lines of two texts and `readDiff` reads a unified diff, both to
   one list of `DiffLine`s; `changedParts` is what changed within a line. Bounded by `DiffLimits`, and the result says what was not done.
 - `onNetworkFile` of `MarkdownView` and `SliverMarkdown`: a pressed link to a file of another computer (`\\server\share\...`, `file://server/share/...`)

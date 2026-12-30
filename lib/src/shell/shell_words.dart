@@ -296,6 +296,44 @@ class ShellWords {
   /// What a screen reader calls a picture whose controls are away, to press it and have them.
   String get showControls => 'Show the controls';
 
+  // Differences between two texts (`diff.dart`): what a screen reader is told of a line, the folded and left out runs,
+  // what was not done, and the way from change to change.
+  String get diffLabel => 'Changes';
+  String diffAdded(int line, String text) => 'Added, line $line: $text';
+  String diffRemoved(int line, String text) => 'Removed, line $line: $text';
+  String diffKept(int line, String text) => 'Line $line: $text';
+  String get diffBlank => 'blank';
+  String diffAddedCount(int count) =>
+      count == 1 ? '1 line added' : '$count lines added';
+  String diffRemovedCount(int count) => '$count removed';
+  String get diffNone => 'No differences';
+  String diffSame(int count) =>
+      count == 1 ? '1 line the same' : '$count lines the same';
+  String diffSkipped(int count) =>
+      count == 1 ? '1 line not in this diff' : '$count lines not in this diff';
+  String get diffTooLarge => 'Too large to compare here';
+  String get diffRough =>
+      'Too different to compare line by line: some old lines are shown removed and then the new ones added';
+  String get diffCut => 'This diff is too long: only its start is shown';
+  String get diffSpaces => 'only spaces differ';
+  String diffOnlyEnding(String from, String to) =>
+      'only the line ending differs: $from to $to';
+  String get diffNoLineEnd => 'no line end';
+  String get diffNoNewline => 'no newline at the end';
+  String diffMore(int count) => count == 1
+      ? '1 more character not shown'
+      : '$count more characters not shown';
+  String diffShowAll(int count) => 'Show all $count lines';
+  String diffShowMore(int count) => 'Show $count more lines';
+  String get diffShowLess => 'Show less';
+  String get diffNext => 'Next change';
+  String get diffPrevious => 'Previous change';
+  String diffChange(int at, int count) => 'Change $at of $count';
+  String diffChanges(int count) => count == 1 ? '1 change' : '$count changes';
+  String get diffNewFile => 'new file';
+  String get diffDeletedFile => 'deleted';
+  String diffRenamed(String from, String to) => '$from renamed to $to';
+
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';
 

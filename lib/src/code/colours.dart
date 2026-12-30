@@ -26,6 +26,19 @@ MarkdownCode codeColours({
   );
 }
 
+/// How [kind] is drawn in [look].
+TextStyle codeStyle(CodeKind kind, LookTokens look) => switch (kind) {
+  CodeKind.plain => const TextStyle(),
+  CodeKind.keyword => TextStyle(color: look.accent),
+  CodeKind.type => TextStyle(color: look.text, fontWeight: FontWeight.w600),
+  CodeKind.literal || CodeKind.number => TextStyle(color: look.warning),
+  CodeKind.string => TextStyle(color: look.success),
+  CodeKind.comment => TextStyle(color: look.muted, fontStyle: FontStyle.italic),
+  CodeKind.meta => TextStyle(color: Color.lerp(look.muted, look.accent, .5)),
+  CodeKind.inserted => TextStyle(color: look.success),
+  CodeKind.deleted => TextStyle(color: look.danger),
+};
+
 final _made = <(String, int), MarkdownCode>{};
 
 MarkdownCode _colouring(Map<CodeKind, Color> colors, int maxChars) =>
@@ -36,25 +49,7 @@ MarkdownCode _colouring(Map<CodeKind, Color> colors, int maxChars) =>
       if (language == null) return null;
       final look = LookTokens.of(context);
       TextStyle of(CodeKind kind) {
-        final own = switch (kind) {
-          CodeKind.plain => const TextStyle(),
-          CodeKind.keyword => TextStyle(color: look.accent),
-          CodeKind.type => TextStyle(
-            color: look.text,
-            fontWeight: FontWeight.w600,
-          ),
-          CodeKind.literal || CodeKind.number => TextStyle(color: look.warning),
-          CodeKind.string => TextStyle(color: look.success),
-          CodeKind.comment => TextStyle(
-            color: look.muted,
-            fontStyle: FontStyle.italic,
-          ),
-          CodeKind.meta => TextStyle(
-            color: Color.lerp(look.muted, look.accent, .5),
-          ),
-          CodeKind.inserted => TextStyle(color: look.success),
-          CodeKind.deleted => TextStyle(color: look.danger),
-        };
+        final own = codeStyle(kind, look);
         final given = colors[kind];
         return given == null ? own : own.copyWith(color: given);
       }

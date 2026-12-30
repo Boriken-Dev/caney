@@ -391,6 +391,68 @@ final class _Shell extends ShellWords {
   @override
   String get treePartly => _word('treePartly');
   @override
+  String get diffLabel => _word('diffLabel');
+  @override
+  String diffAdded(int line, String text) =>
+      _word('diffAdded', {'line': line, 'text': text});
+  @override
+  String diffRemoved(int line, String text) =>
+      _word('diffRemoved', {'line': line, 'text': text});
+  @override
+  String diffKept(int line, String text) =>
+      _word('diffKept', {'line': line, 'text': text});
+  @override
+  String get diffBlank => _word('diffBlank');
+  @override
+  String diffAddedCount(int count) => _count('diffAddedCount', count);
+  @override
+  String diffRemovedCount(int count) => _count('diffRemovedCount', count);
+  @override
+  String get diffNone => _word('diffNone');
+  @override
+  String diffSame(int count) => _count('diffSame', count);
+  @override
+  String diffSkipped(int count) => _count('diffSkipped', count);
+  @override
+  String get diffTooLarge => _word('diffTooLarge');
+  @override
+  String get diffRough => _word('diffRough');
+  @override
+  String get diffCut => _word('diffCut');
+  @override
+  String get diffSpaces => _word('diffSpaces');
+  @override
+  String diffOnlyEnding(String from, String to) =>
+      _word('diffOnlyEnding', {'from': from, 'to': to});
+  @override
+  String get diffNoLineEnd => _word('diffNoLineEnd');
+  @override
+  String get diffNoNewline => _word('diffNoNewline');
+  @override
+  String diffMore(int count) => _count('diffMore', count);
+  @override
+  String diffShowAll(int count) => _count('diffShowAll', count);
+  @override
+  String diffShowMore(int count) => _count('diffShowMore', count);
+  @override
+  String get diffShowLess => _word('diffShowLess');
+  @override
+  String get diffNext => _word('diffNext');
+  @override
+  String get diffPrevious => _word('diffPrevious');
+  @override
+  String diffChange(int at, int count) =>
+      _word('diffChange', {'at': at, 'total': count});
+  @override
+  String diffChanges(int count) => _count('diffChanges', count);
+  @override
+  String get diffNewFile => _word('diffNewFile');
+  @override
+  String get diffDeletedFile => _word('diffDeletedFile');
+  @override
+  String diffRenamed(String from, String to) =>
+      _word('diffRenamed', {'from': from, 'to': to});
+  @override
   String get openMenu => _word('openMenu');
   @override
   String get showControls => _word('showControls');

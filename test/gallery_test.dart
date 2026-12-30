@@ -74,7 +74,7 @@ void main() {
 
   test('every widget of caney has a place in the gallery', () {
     final all = {
-      for (final library in ['caney', 'terminal', 'markdown', 'code'])
+      for (final library in ['caney', 'terminal', 'markdown', 'code', 'diff'])
         ...widgetsOf(Directory.current.uri.resolve('lib/$library.dart')),
     };
     // The search itself, so that a change of form does not leave it empty.

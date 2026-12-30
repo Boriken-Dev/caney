@@ -1,4 +1,5 @@
 import 'package:caney/code.dart';
+import 'package:caney/diff.dart';
 import 'package:caney/markdown.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +25,20 @@ const markdownEntries = [
     'Markdown in a scroll view',
     widgets: {'SliverMarkdown'},
     builder: sliver,
+    size: Size(560, 420),
+  ),
+  GalleryEntry(
+    'differences',
+    'Two texts compared',
+    widgets: {'DiffView'},
+    builder: differences,
+    size: Size(720, 420),
+  ),
+  GalleryEntry(
+    'differences_in_chat',
+    'A diff in a chat',
+    widgets: {'DiffView'},
+    builder: differencesInChat,
     size: Size(560, 420),
   ),
 ];
@@ -90,4 +105,50 @@ Widget sliver(BuildContext context) => CustomScrollView(
     ),
   ],
 );
+//<
+
+//> differences
+// From package:caney/diff.dart. It scrolls itself, so it needs a bounded height.
+Widget differences(BuildContext context) => DiffView(
+  diff: compareTexts(_shelves(12, 'oak'), _shelves(14, 'pine')),
+  path: 'shelves.dart',
+);
+
+String _shelves(int count, String wood) =>
+    '''
+/// The shelves to order.
+const wood = '$wood';
+const count = $count;
+const width = 80;
+const depth = 30;
+const holds = 12;
+
+double total({double each = 18.5}) {
+  return count * each;
+}
+''';
+//<
+
+//> differences_in_chat
+// A unified diff, as `git diff` prints it, as high as its lines: past 8 rows a
+// button shows the rest.
+Widget differencesInChat(BuildContext context) => SingleChildScrollView(
+  child: DiffView.inline(diff: readDiff(_patch), maxRows: 8),
+);
+
+const _patch = r'''
+diff --git a/lib/order.dart b/lib/order.dart
+--- a/lib/order.dart
++++ b/lib/order.dart
+@@ -12,7 +12,8 @@ class Order {
+   final int count;
+   final double each;
+ 
+-  double get total => count * each;
++  double get total => count * each * (1 - discount);
++  double get discount => count > 10 ? .1 : 0;
+ 
+   @override
+   String toString() => '$count at $each';
+''';
 //<
