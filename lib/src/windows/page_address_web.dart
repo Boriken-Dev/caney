@@ -32,8 +32,17 @@ extension type _NavigationEntry._(JSObject _) implements JSObject {
 }
 
 extension type _NavigationResult._(JSObject _) implements JSObject {
-  external JSPromise<JSAny?> get committed;
-  external JSPromise<JSAny?> get finished;
+  external _Promise get committed;
+  external _Promise get finished;
+}
+
+extension type _Promise._(JSObject _) implements JSObject {
+  @JS('catch')
+  external void caught(JSFunction rejected);
+}
+
+extension type _Refusal._(JSObject _) implements JSObject {
+  external String get name;
 }
 
 /// The keys of the history's entries up to the one shown; null where the
@@ -55,10 +64,17 @@ void stepHistory(int steps, String? key, [ui_web.UrlStrategy? strategy]) {
     (strategy ?? ui_web.urlStrategy)?.go(steps);
     return;
   }
-  // One that another overtakes is rejected, which is no fault.
+  // A browser may refuse the key of an entry it lists, as Chrome does in a tab
+  // it restored. One that another step overtakes is rejected too: left alone.
   final result = navigation.traverseTo(key);
-  result.committed.toDart.ignore();
-  result.finished.toDart.ignore();
+  result.committed.caught(
+    ((_Refusal why) {
+      if (why.name == 'InvalidStateError') {
+        (strategy ?? ui_web.urlStrategy)?.go(steps);
+      }
+    }).toJS,
+  );
+  result.finished.caught(((JSAny? _) {}).toJS);
 }
 
 /// How many entries the page's history holds.
