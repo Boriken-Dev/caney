@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   after `timeLimit`, and where it failed says the person may still be signed in, with Try again. `session` names the session,
   so that the next one in the same place is asked too, and Back does not take a pushed screen away. `SignInStrings` has `signOutHeading`,
   `signingOut`, `signedOut` and `signOutFailed`, in English and Spanish.
+- `packages/caney_forms` hosts guatiao forms in a caney app, on a page or in a shell dialog.
 - `packages/caney_access`, a package of its own: `AccessSignIn`, the `SignInBackend` of a host built on coqui-access.
 - `SignInFlow` names with `debugPrint`, in a debug build, a refusal's reason that it shows as `SignInStrings.unknownReason`.
 - `SignInBackend.abandon`: `SignInFlow` calls it when it stops waiting for a call that is out (the step's time is up, another backend, the flow is gone),

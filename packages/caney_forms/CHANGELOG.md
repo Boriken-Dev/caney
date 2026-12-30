@@ -1,0 +1,7 @@
+# Changelog
+
+## Unreleased
+
+- Host guatiao forms with caney's look, words, path choosers and private
+  secret copying. Edit on a page or in a shell dialog with Save, server
+  field errors, remote focus and a discard question.

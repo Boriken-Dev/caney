@@ -13,6 +13,7 @@ analyzer:
     # Analyzed in their own folders: they have dependencies this one has not.
     - packages/caney_access/**
     - packages/caney_player/**
+    - packages/caney_forms/**
     - android/**
     - macos/**
 

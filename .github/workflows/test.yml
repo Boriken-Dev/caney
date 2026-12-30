@@ -56,6 +56,12 @@ jobs:
           flutter pub get
           flutter analyze --fatal-infos
           flutter test
+      - name: Analyze and test the forms package
+        working-directory: packages/caney_forms
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
       - name: Make a new app, analyze and test it
         run: flutter test --run-skipped test/create_app_test.dart
       - name: Analyze the gallery and draw its pictures
