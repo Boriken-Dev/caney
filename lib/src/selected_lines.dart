@@ -79,10 +79,11 @@ class _LinesDelegate extends StaticSelectionContainerDelegate {
     final text = selectedLines(this, at);
     if (text.isEmpty) return null;
     var before = '', after = '';
-    // The container around this one joins with nothing: the line ends are written where the selection goes on there.
-    // Found in the tree: the registrar a row of a lazy list is given only passes on to it.
+    // A container around this one that does not gather in lines joins with nothing: the line ends are written where
+    // the selection goes on there. Found in the tree: the registrar a row of a lazy list is given only passes on to it.
     if (at.findAncestorWidgetOfExactType<SelectionContainer>()?.delegate
-        case final MultiSelectableSelectionContainerDelegate outer) {
+        case final MultiSelectableSelectionContainerDelegate outer
+        when outer is! _LinesDelegate) {
       final index = outer.selectables.indexWhere(
         (each) => _linesOf(each) == this,
       );

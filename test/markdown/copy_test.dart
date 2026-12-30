@@ -2,6 +2,7 @@
 import 'package:caney/markdown.dart';
 import 'package:caney/shell.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,6 +71,29 @@ Future<String?> _all(
   return copies.last;
 }
 
+/// An app's own container that puts a line end between what it holds, and goes into a container where that adds no words.
+class _Joining extends StaticSelectionContainerDelegate {
+  @override
+  SelectedContent? getSelectedContent() {
+    final parts = [for (final each in selectables) ..._parts(each)];
+    return parts.isEmpty ? null : SelectedContent(plainText: parts.join('\n'));
+  }
+
+  static List<String> _parts(Selectable selectable) {
+    final text = selectable.getSelectedContent()?.plainText;
+    if (text == null) return const [];
+    if (selectable case State(
+      widget: SelectionContainer(
+        delegate: final MultiSelectableSelectionContainerDelegate inner,
+      ),
+    )) {
+      final parts = [for (final each in inner.selectables) ..._parts(each)];
+      if (parts.join() == text) return parts;
+    }
+    return [text];
+  }
+}
+
 void main() {
   group('the reader\'s own lines are copied', () {
     for (final MapEntry(key: area, value: around) in _areas.entries) {
@@ -85,6 +109,26 @@ void main() {
         });
       }
     }
+
+    testWidgets(
+      'once, in a container of the app\'s that puts line ends between what it holds',
+      (tester) async {
+        final copies = Copies(tester);
+        final joining = _Joining();
+        addTearDown(joining.dispose);
+        await tester.pumpWidget(
+          page(
+            SelectionArea(
+              child: SelectionContainer(
+                delegate: joining,
+                child: const MarkdownView(_sample),
+              ),
+            ),
+          ),
+        );
+        expect(await _all(tester, copies), _lines);
+      },
+    );
 
     test('as plainMarkdown gives them', () {
       expect(plainMarkdown(_sample), _lines);

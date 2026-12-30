@@ -136,7 +136,8 @@ are each a mark), autolinks, pictures.
   line of code each to a line, a table's row to a line with its cells by tab, empty ones too, list marks left out, code exactly as it is. What is selected before or
   after the reader is on other lines, another reader's too, where the two are in one container of the selection. A reader that is alone in a container of the app's
   (a `SelectionContainer`, or a scroll view around it) is not set apart from what is outside that one: Flutter joins its containers with nothing. An app whose own
-  container puts line ends between what it holds gets two between the reader's blocks.
+  container puts line ends between what it holds gets two where a `MarkdownView` stands there beside something else, and between
+  the blocks of a `SliverMarkdown`; where the view is all it holds, none.
 
 ## A text that grows
 

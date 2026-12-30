@@ -197,7 +197,7 @@ class MarkdownView extends _Reader {
       );
     }
     // A list of its own has a container of its own, which keeps its blocks from what is around it.
-    return PartText(child: scrolls ? SelectedLines(child: content) : content);
+    return PartText(child: SelectedLines(child: content));
   }
 }
 
