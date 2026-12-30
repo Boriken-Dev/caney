@@ -213,21 +213,28 @@ void main() {
   });
 
   group('no reply, or one that cannot be read', () {
-    final ways = <String, Object? Function()>{
+    final lost = <String, Object? Function()>{
       'an exception of the sender': () => throw TimeoutException('slow'),
       'an error of the sender': () => throw StateError('closed'),
+    };
+    final odd = <String, Object? Function()>{
       'no reply at all': () => null,
       'a reply of no known kind': () => {'kind': 'perhaps'},
       'a field of another type': () => {'kind': 'refused', 'reason': 7},
     };
+    final ways = {...lost, ...odd};
 
     for (final MapEntry(key: call, value: step) in steps.entries) {
-      test('at $call is unreachable', () async {
+      test('at $call is unreachable, or unreadable', () async {
         for (final MapEntry(key: way, value: reply) in ways.entries) {
           final kept = Kept(answering(call, reply));
           expect(
             await step(kept.backend, Device()),
-            says(const SignInDenied('unreachable')),
+            says(
+              SignInDenied(
+                lost.containsKey(way) ? 'unreachable' : 'unreadable',
+              ),
+            ),
             reason: way,
           );
           expect(kept.kept, isEmpty);
@@ -235,12 +242,19 @@ void main() {
       });
     }
 
-    test('at the first question is thrown as it came', () async {
-      final lost = TimeoutException('slow');
-      final kept = Kept(answering(SignInCall.offer, () => throw lost));
-      await expectLater(kept.backend.offer(), throwsA(same(lost)));
-      final odd = Kept(answering(SignInCall.offer, () => {'kind': 'perhaps'}));
-      await expectLater(odd.backend.offer(), throwsA(isA<SignInReplyError>()));
+    test('at the first question is thrown', () async {
+      final failure = TimeoutException('slow');
+      final kept = Kept(answering(SignInCall.offer, () => throw failure));
+      await expectLater(kept.backend.offer(), throwsA(same(failure)));
+      final other = Kept(
+        answering(SignInCall.offer, () => {'kind': 'perhaps'}),
+      );
+      await expectLater(
+        other.backend.offer(),
+        throwsA(
+          isA<SignInDenied>().having((d) => d.reason, 'reason', 'unreadable'),
+        ),
+      );
     });
 
     test('keeps the token, and the same step can be tried again', () async {
@@ -347,7 +361,7 @@ void main() {
       final device = Device();
       expect(
         await Kept(host).backend.passkey(device),
-        says(const SignInDenied('unreachable')),
+        says(const SignInDenied('unreadable')),
       );
       expect(device.requests, isEmpty);
     });
@@ -363,7 +377,7 @@ void main() {
         expect(
           await Kept(signing(first: challenge(text: text))).backend
               .passkey(device),
-          says(const SignInDenied('unreachable')),
+          says(const SignInDenied('unreadable')),
           reason: text,
         );
         expect(device.requests, isEmpty);
@@ -422,8 +436,10 @@ void main() {
         onError: (Object error) => outcome = error,
       );
       await pumpEventQueue();
-      await giveUp(kept.backend);
+      // Starting again waits for the request to end.
+      final given = giveUp(kept.backend);
       reply.complete(done('late'));
+      await given;
       await running;
       return (kept, outcome);
     }
@@ -465,8 +481,9 @@ void main() {
         final device = Device();
         final running = kept.backend.passkey(device);
         await pumpEventQueue();
-        await giveUp(kept.backend);
+        final given = giveUp(kept.backend);
         reply.complete(challenge());
+        await given;
         expect(await running, isNot(isA<SignInDone>()));
         expect(device.requests, isEmpty);
       });

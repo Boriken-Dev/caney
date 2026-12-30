@@ -4,6 +4,9 @@
 [coqui-access](https://github.com/Boriken-Dev/coqui-access). `AccessSignIn` is the `SignInBackend`: it makes the calls, turns each
 reply into the flow's answer and holds the waiting sign-in's token. The app sends the requests and keeps the session.
 
+Sign out first, and show the flow only once the host confirmed it: the flow's first question is answered "signed in" while the
+browser's session cookie stands.
+
 `AGENTS.md` has the whole interface.
 
 ## Use
@@ -31,10 +34,11 @@ SignInFlow(
 )
 ```
 
-An example alone, with [`package:http`](https://pub.dev/packages/http): this package sends nothing itself and does not depend on it.
-The path of each call is the host's.
+An example alone, with [`package:http`](https://pub.dev/packages/http) 1.5 or later: this package sends nothing itself and does not
+depend on it. The path of each call is the host's.
 
 ```dart
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:caney_access/caney_access.dart';
@@ -48,18 +52,27 @@ AccessSignIn signInTo(
 ) => AccessSignIn(
   address: server,
   onDone: keep,
-  send: (request) async {
-    final reply = await requests
-        .post(
-          server.resolve('sign-in/${request.call}'),
-          headers: {'content-type': 'application/json'},
-          body: jsonEncode(request.body),
-        )
-        // Nothing else ends a request that is never answered.
-        .timeout(const Duration(seconds: 20));
-    // A refusal is a reply too, whatever its status: the body says which it is.
-    // What is no reply throws here or is refused as unreadable, and reads as a server not reached.
-    return jsonDecode(utf8.decode(reply.bodyBytes));
+  send: (request, givenUp) async {
+    // Nothing else ends a request that is never answered.
+    final late_ = Completer<void>();
+    final limit = Timer(const Duration(seconds: 20), late_.complete);
+    try {
+      // Aborted when nobody waits for it: in a browser its answer would still set the host's cookie.
+      final post =
+          http.AbortableRequest(
+              'POST',
+              server.resolve('sign-in/${request.call}'),
+              abortTrigger: Future.any([givenUp, late_.future]),
+            )
+            ..headers['content-type'] = 'application/json'
+            ..body = jsonEncode(request.body);
+      final reply = await http.Response.fromStream(await requests.send(post));
+      // A refusal is a reply too, whatever its status: the body says which it is.
+      // What throws here reads as a server not reached, a reply of another shape as one that cannot be read.
+      return jsonDecode(utf8.decode(reply.bodyBytes));
+    } finally {
+      limit.cancel();
+    }
   },
 );
 ```

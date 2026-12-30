@@ -317,7 +317,7 @@ void main() {
       final answer = await Kept(host).backend.passkey(device);
       expect(
         (answer as SignInDenied).reason,
-        'unreachable',
+        'unreadable',
         reason: '${c['name']}',
       );
       expect(device.requests, isEmpty);

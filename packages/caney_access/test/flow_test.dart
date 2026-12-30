@@ -26,7 +26,7 @@ class _Run {
   Widget app({AccessSignIn? backend}) => MaterialApp(
     home: SignInFlow(
       backend: backend ?? kept.backend,
-      brand: const SignInBrand(name: 'Canoa'),
+      brand: const SignInBrand(name: 'Acme'),
       passkeys: device,
       onSignedIn: () => events.add('signed in after ${kept.kept.length} kept'),
     ),
@@ -148,14 +148,14 @@ void main() {
     'no reply, or an unreadable one, keeps the step to be tried again',
     (tester) async {
       final run = await _atCode(tester);
-      for (final reply in <Object? Function()>[
-        () => throw TimeoutException('slow'),
-        () => throw StateError('closed'),
-        () => {'kind': 'perhaps'},
+      for (final (reply, said) in <(Object? Function(), String)>[
+        (() => throw TimeoutException('slow'), 'Cannot reach the server.'),
+        (() => throw StateError('closed'), 'Cannot reach the server.'),
+        (() => {'kind': 'perhaps'}, 'The server\'s answer could not be read.'),
       ]) {
         run.host.on[SignInCall.code] = reply;
         await _code(tester);
-        expect(find.text('Cannot reach the server.'), findsOneWidget);
+        expect(find.text(said), findsOneWidget);
         expect(_secret(SignInMethodKind.totp), findsOneWidget);
       }
       run.host.on[SignInCall.code] = done;
@@ -165,13 +165,16 @@ void main() {
     },
   );
 
-  testWidgets('no first reply shows that the server cannot be reached', (
+  testWidgets('an unreadable first reply is said, and asked again', (
     tester,
   ) async {
     final run = _Run();
     run.host.on[SignInCall.offer] = () => {'kind': 'perhaps'};
     await run.show(tester);
-    expect(find.text('Cannot reach the server.'), findsOneWidget);
+    expect(
+      find.text('The server\'s answer could not be read.'),
+      findsOneWidget,
+    );
     run.host.on[SignInCall.offer] = () => more(['password']);
     await tester.tap(find.byKey(const ValueKey('sign-in-retry')));
     await _settle(tester);

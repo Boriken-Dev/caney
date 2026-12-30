@@ -52,7 +52,7 @@ final class Host {
   /// What a call answers, by its name; it may answer later, or throw.
   final on = <String, FutureOr<Object?> Function()>{};
 
-  Future<Object?> send(SignInRequest request) async {
+  Future<Object?> send(SignInRequest request, [Future<void>? givenUp]) async {
     requests.add(request);
     final answer = on[request.call];
     if (answer == null) throw StateError('nothing answers ${request.call}');
