@@ -102,13 +102,15 @@ bool sameOrigin(String a, String b) {
   }
 }
 
+/// The element that is asked what plays: an app asks of every item of a page, and each new one holds a media player.
+final _asked = web.document.createElement('video') as web.HTMLVideoElement;
+
 /// A file by the element's own word, a list or a manifest by what can be fed to it.
 Plays browserPlays(Packaging packaging, String? codecs) {
   if (codecs == null) return Plays.unknown;
   switch (packaging) {
     case Packaging.file || Packaging.stream:
-      final video = web.document.createElement('video') as web.HTMLVideoElement;
-      return switch (video.canPlayType(codecs)) {
+      return switch (_asked.canPlayType(codecs)) {
         '' => Plays.no,
         'probably' => Plays.yes,
         _ => Plays.unknown,

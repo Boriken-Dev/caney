@@ -248,6 +248,21 @@ void main() {
     expect(platformUse(Packaging.file).movesBetweenSizes, isFalse);
   });
 
+  test('a page load full of questions of what plays makes one element', () {
+    final page = web.document as JSObject;
+    final real = page['createElement']! as JSFunction;
+    var made = 0;
+    page['createElement'] = ((JSString name) {
+      made++;
+      return real.callAsFunction(page, name);
+    }).toJS;
+    addTearDown(() => page.delete('createElement'.toJS));
+    for (var i = 0; i < 150; i++) {
+      browserPlays(Packaging.file, 'video/mp4; codecs="avc1.42c01e"');
+    }
+    expect(made, lessThanOrEqualTo(1));
+  });
+
   test("the element shows no cast button of the browser's own", () {
     final engine = BrowserEngine();
     addTearDown(engine.dispose);
