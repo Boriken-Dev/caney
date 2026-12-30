@@ -1018,6 +1018,7 @@ Future<void> _answer(
   if (path.startsWith('/tuned/')) {
     path = path.substring('/tuned'.length);
     if (path.endsWith('.mpd')) {
+      await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
       return say(
         200,
         mpd,

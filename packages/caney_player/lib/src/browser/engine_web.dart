@@ -207,6 +207,9 @@ final class BrowserSession {
   /// Whether one asked to stand paused is said to be there only after the wait.
   bool _keepsBack = false;
 
+  /// Whether [pause] was the last pressed: one pressed before a way knows that it has to wait ends that wait too.
+  bool _pausePressed = false;
+
   /// Keeps an opening way from beginning until [enough] says so, or for [atMost] after its picture is there. Its picture
   /// shows meanwhile. Nothing once the way has been shown.
   void waitFor(
@@ -218,7 +221,7 @@ final class BrowserSession {
     _stopWaiting();
     _enough = enough;
     _atMost = atMost;
-    _keepsBack = keepsBack;
+    _keepsBack = keepsBack && !_pausePressed;
     _allow();
   }
 
@@ -629,6 +632,7 @@ final class BrowserSession {
 
   void play() {
     wantPaused = false;
+    _pausePressed = false;
     // Paused for longer than a live item is kept: go on at the oldest there is.
     final kept = source?.seekable();
     if ((source?.isLive ?? false) &&
@@ -644,6 +648,7 @@ final class BrowserSession {
 
   void pause() {
     wantPaused = true;
+    _pausePressed = true;
     video.pause();
     // Whoever pauses has what there is to see at once.
     _keepsBack = false;

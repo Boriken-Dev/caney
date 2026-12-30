@@ -1580,6 +1580,33 @@ void main() {
     await until(() => video().currentTime > 4);
   }, skip: skip);
 
+  test(
+    'a pause before a tuned channel says what it is ends the wait',
+    () async {
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      await requests();
+      final slow = way(
+        '/shaped/1000/0/tuned/timeline.mpd',
+        packaging: Packaging.dash,
+      );
+      final opening = opens(slow);
+      // Asked for, and answered a second later.
+      for (var asked = false; !asked;) {
+        await pass(50);
+        asked = (await requests()).any(
+          (it) => '${it['path']}'.endsWith('.mpd'),
+        );
+      }
+      await player.pause();
+      await until(() => video().readyState >= 2, what: 'a picture');
+      final waited = Stopwatch()..start();
+      await opening;
+      expect(waited.elapsed, lessThan(const Duration(seconds: 1)));
+      expect(player.state.value.phase, PlayerPhase.paused);
+    },
+    skip: skip,
+  );
+
   test('a channel not just tuned begins with its picture', () async {
     await web.window.fetch('$media/live/reset'.toJS).toDart;
     final waited = Stopwatch();
