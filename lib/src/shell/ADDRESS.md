@@ -144,7 +144,9 @@ class PageStack<T> extends ChangeNotifier {
     required Uri Function(T page) address, // a page's address; what a person may not share has no place in it
     required T? Function(Uri address) read,   // the page an address names; null: the stack stays, and its address is written back
     List<T> Function(T page)? under,       // under a page opened by its address alone, the first first; [] says it is a foot itself.
-  });                                      // null: [foot] under every page of another path than the foot's
+                                           // null: [foot] under every page of another path than the foot's
+    bool footInPlace = false,              // another foot has the key of the one before: no animation, the same State
+  });
   List<StackPage<T>> get pages;            // the foot first
   StackPage<T> get top;                    // the page shown
   Future<void> push(T page, {Object? held});   // over the one shown, an entry of its own; completes when the page leaves
@@ -221,6 +223,8 @@ final config = stack.config(
 - **A back in the app** (`removed`: the page's back button, a gesture, `Navigator.pop`) goes back in the browser to the entry that showed the page then on top, in one step when several leave; `showFoot`, to one that
   shows that foot. With none, the entry shown takes the address.
 - **`push` never goes back.** `showFoot` with the address of the only page replaces it.
+- **Sections that do not animate** (a shell with a rail) take `footInPlace: true`: another foot, by `showFoot` or an address come to, has the `StackPage.key` of the one before, so a `Navigator` keeps its page and
+  what draws it keeps its State. A dialog or a menu open over it there stays too. Give each section a key of its own inside the page where it must start afresh. Do not key the page yourself: Back looks for it by `entry.key`.
 - **An address come to.** The page its entry showed is found again, one changed by `replace` meanwhile too, and those over it are taken off. Forward opens a page over those that lie under its
   entry. A typed address whose page is in the stack takes off those over it; another is put on top where the browser is known to have added the entry, else it takes the place of what `under` does not give. A foot
   takes the place of the stack.

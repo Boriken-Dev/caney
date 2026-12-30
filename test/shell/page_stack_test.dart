@@ -42,6 +42,7 @@ void main() {
     TestPageAddress? over,
     List<String> Function(String page)? under = _under,
     bool follows = true,
+    bool footInPlace = false,
     ValueListenable<String>? also,
     void Function(PageStack<String> stack)? before,
   }) async {
@@ -56,6 +57,7 @@ void main() {
         return _read(address);
       },
       under: under,
+      footInPlace: footInPlace,
     );
     before?.call(stack);
     final navigatorKey = GlobalObjectKey(stack);
@@ -209,6 +211,59 @@ void main() {
     stack.showFoot('/');
     await tester.pumpAndSettle();
     expect(history.routes, ['>/', '/films']);
+  });
+
+  testWidgets('with footInPlace another foot is in the same Page: nothing moves, '
+      'what draws it keeps its State, and Back still finds it', (tester) async {
+    await start(tester, footInPlace: true);
+    final key = stack.top.key;
+    final state = tester.state(find.byType(Scaffold));
+    var closed = false;
+    unawaited(stack.top.closed.then((_) => closed = true));
+    stack.showFoot('/films');
+    await tester.pump();
+    expect(find.text('/films'), findsOneWidget);
+    expect(find.byType(Scaffold), findsOneWidget);
+    expect(stack.top.key, key);
+    expect(tester.state(find.byType(Scaffold)), same(state));
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+
+    // Come to by the browser, not by the app.
+    history.personBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/']);
+    expect(stack.top.key, key);
+    expect(tester.state(find.byType(Scaffold)), same(state));
+
+    // From a page over it, the foot under takes the other one's place.
+    await push(tester, '/item/1');
+    stack.showFoot('/films');
+    await tester.pumpAndSettle();
+    expect(stack.top.key, key);
+    expect(tester.state(find.byType(Scaffold)), same(state));
+
+    unawaited(
+      showDialog<void>(
+        context: tester.element(find.byType(Scaffold)),
+        useRootNavigator: false,
+        builder: (_) => const AlertDialog(title: Text('Asks')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Asks'), findsNothing);
+  });
+
+  testWidgets('without footInPlace another foot is another Page', (
+    tester,
+  ) async {
+    await start(tester);
+    final key = stack.top.key;
+    stack.showFoot('/films');
+    await tester.pumpAndSettle();
+    expect(stack.top.key, isNot(key));
   });
 
   testWidgets('a push never goes back, whatever is under', (tester) async {

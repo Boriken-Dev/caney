@@ -51,15 +51,21 @@ class PageStack<T> extends ChangeNotifier {
   /// the page an address names, null for none. [under] is the pages under one
   /// that was opened by its address alone, the first first: an empty list says
   /// that it is a foot itself. Without [under] it is [foot] for every page of
-  /// another path than the foot's.
+  /// another path than the foot's. With [footInPlace] a foot that takes the
+  /// place of another has its [StackPage.key]: no animation between them, and
+  /// what draws it keeps its State, as sections of a shell do.
   PageStack({
     required T foot,
     required this.address,
     required this.read,
     this._under,
+    this.footInPlace = false,
   }) : _foot = foot {
     _pages = [StackPage._(this, foot)];
   }
+
+  /// Whether another foot is shown in the `Page` of the one before.
+  final bool footInPlace;
 
   /// A page's address. What a person may not share has no place in it.
   final Uri Function(T page) address;
@@ -188,6 +194,7 @@ class PageStack<T> extends ChangeNotifier {
     for (final entry in _pages) {
       if (!pages.contains(entry)) entry._close();
     }
+    if (footInPlace) pages.first._key = _pages.first._key;
     _pages = pages;
   }
 
