@@ -11,7 +11,8 @@ bool get engineKeepsAddress => true;
 PageAddress? pageAddress() => null;
 
 /// There is no page to go back in.
-void stepBack() {}
+void stepHistory(int steps, String? key) {}
+List<String>? historyKeys() => null;
 
 /// There is no history.
 int historyLength() => 0;

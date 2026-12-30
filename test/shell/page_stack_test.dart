@@ -148,7 +148,7 @@ void main() {
 
   testWidgets('an address come to that is in the stack takes off what is over '
       'it; another is pushed', (tester) async {
-    await start(tester);
+    await start(tester, over: History()..navigation = true);
     await push(tester, '/item/1');
     await push(tester, '/item/2');
     final under = stack.pages[1];
@@ -192,7 +192,7 @@ void main() {
     expect(pages(), ['/', '/item/1/play']);
   });
 
-  testWidgets('showFoot is an entry, and goes back to a foot that is under', (
+  testWidgets('showFoot goes back to a foot that is under, however far', (
     tester,
   ) async {
     await start(tester);
@@ -204,12 +204,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(pages(), ['/']);
     expect(closed, isTrue);
-    expect(history.routes, ['/', '/item/1', '/item/2', '>/']);
+    expect(history.routes, ['>/', '/item/1', '/item/2']);
     stack.showFoot('/films');
     await tester.pumpAndSettle();
+    expect(history.routes, ['/', '>/films']);
     stack.showFoot('/');
     await tester.pumpAndSettle();
-    expect(history.routes, ['/', '/item/1', '/item/2', '>/', '/films']);
+    expect(history.routes, ['>/', '/films']);
   });
 
   testWidgets('a push never goes back, whatever is under', (tester) async {
@@ -270,8 +271,8 @@ void main() {
       stack.removed(stack.pages[2].key);
       await tester.pumpAndSettle();
       expect(history.routes, ['/', '>/item/1', '/item/2', '/item/3']);
-      expect(history.asked, 2);
-      expect(read, isEmpty, reason: 'our own steps back are not shown');
+      expect(history.asked, 1);
+      expect(read, isEmpty, reason: 'our own step back is not shown');
     });
 
     testWidgets('three at once', (tester) async {
@@ -280,7 +281,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(pages(), ['/']);
       expect(history.routes, ['>/', '/item/1', '/item/2', '/item/3']);
-      expect(history.asked, 3);
+      expect(history.asked, 1);
       expect(read, isEmpty);
     });
 
@@ -579,7 +580,7 @@ void main() {
 
   testWidgets(
     'the system is told there is something to go back to, with no '
-    'Navigator under the home',
+    'Navigator under the home and the page drawn under its key',
     (tester) async {
       final told = <Object?>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -606,7 +607,8 @@ void main() {
       final router = plain.config(
         information: addressRouteInformationProvider(History()),
         follows: false,
-        home: (context) => Text(plain.top.page),
+        home: (context) =>
+            KeyedSubtree(key: plain.top.key, child: Text(plain.top.page)),
       );
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox());

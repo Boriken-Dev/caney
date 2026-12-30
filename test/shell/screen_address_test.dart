@@ -23,6 +23,9 @@ final class _Screen extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether a channel's Back goes to the list.
+  bool leaves = false;
+
   /// Addresses [show] throws at, after it has noted them.
   final bad = <String>{};
 
@@ -85,8 +88,9 @@ void main() {
         body: ListenableBuilder(
           listenable: screen,
           builder: (context, _) => PopScope(
-            // A channel's Back goes to the list.
-            canPop: !(screen.at?.path.startsWith('/channel/') ?? false),
+            canPop:
+                !screen.leaves ||
+                !(screen.at?.path.startsWith('/channel/') ?? false),
             onPopInvokedWithResult: (popped, _) {
               if (!popped) screen.go('/');
             },
@@ -452,7 +456,11 @@ void main() {
       'next press is the browser\'s',
       variant: TargetPlatformVariant.only(TargetPlatform.linux),
       (tester) async {
-        await start(tester, step: _channels);
+        await start(
+          tester,
+          step: _channels,
+          before: (screen) => screen.leaves = true,
+        );
         await go(tester, '/channel/1');
         await watch(tester);
         Future<bool> back() async {
@@ -624,14 +632,15 @@ void main() {
     expect(history.route, '//evil.test');
   });
 
-  testWidgets('a typed address with a scheme is taken for a link: it is shown, '
-      'and written over with what is shown', (tester) async {
+  testWidgets('a typed address with a scheme is a path like any other', (
+    tester,
+  ) async {
     await start(tester);
     history.type('javascript:alert(1)');
     await tester.pumpAndSettle();
-    expect(screen.asked.last, 'javascript:alert(1)');
-    expect(history.routes, ['/', '>javascript:alert(1)']);
-    expect(history.state, isNull);
+    expect(screen.asked.last, '/javascript:alert(1)');
+    expect(history.routes, ['/', '>/javascript:alert(1)']);
+    expect(history.state, isNotNull);
   });
 
   group('a browser that has not answered', () {

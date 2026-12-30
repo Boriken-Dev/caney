@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:caney/testing.dart';
 import 'package:flutter/foundation.dart';
 
-/// A browser's history over a stand-in: entries of a route and a state, and the one shown. A step back the app asks
-/// for is answered a moment later, as a browser does; with [holds] it waits for [answer], which may never be called.
+/// A browser's history over a stand-in: entries of a route and a state, and the one shown. A step the app asks for is
+/// answered a moment later, as a browser does; with [holds] it waits for [answer], which may never be called.
 final class History implements PageAddress {
   History([String route = '/', Object? state]) : entries = [(route, state)];
 
@@ -19,8 +19,27 @@ final class History implements PageAddress {
 
   /// Whether the answers to the steps asked for wait for [answer].
   bool holds = false;
-  int _held = 0;
+  final _held = <({int steps, String? key})>[];
   final _listeners = <VoidCallback>[];
+
+  /// Whether it has the Navigation API: each entry a key of its own, which a replacement keeps.
+  bool navigation = false;
+
+  /// The most entries it keeps: past it, the one after the app's first goes.
+  int? limit;
+
+  /// Entries before this one are another document: at one of them the app is gone and hears nothing.
+  int foreign = 0;
+  bool get left => at < foreign;
+
+  final _keys = <String>[];
+  int _made = 0;
+  List<String> get _all {
+    while (_keys.length < entries.length) {
+      _keys.add('k${_made++}');
+    }
+    return _keys;
+  }
 
   /// Every entry's route, the one shown marked.
   List<String> get routes => [
@@ -38,12 +57,28 @@ final class History implements PageAddress {
   int get length => entries.length;
 
   @override
-  void push(Object? state, String route) {
-    pushes++;
+  List<String>? get keys =>
+      navigation && !left ? _all.sublist(foreign, at + 1) : null;
+
+  void _add(String route, Object? state) {
+    _all.removeRange(at + 1, entries.length);
     entries
       ..removeRange(at + 1, entries.length)
       ..add((route, state));
     at++;
+    _all;
+    final most = limit;
+    if (most != null && entries.length > most) {
+      entries.removeAt(foreign + 1);
+      _keys.removeAt(foreign + 1);
+      at--;
+    }
+  }
+
+  @override
+  void push(Object? state, String route) {
+    pushes++;
+    _add(route, state);
   }
 
   @override
@@ -59,39 +94,68 @@ final class History implements PageAddress {
   }
 
   @override
-  void back() {
-    asked++;
+  void go(int steps, {String? key}) {
+    if (steps < 0) asked++;
+    _ask(steps, key);
+  }
+
+  void _ask(int steps, String? key) {
     if (holds) {
-      _held++;
+      _held.add((steps: steps, key: key));
     } else {
-      scheduleMicrotask(() => _go(-1));
+      scheduleMicrotask(() => _go(steps, key));
     }
   }
 
+  /// How many steps asked for are not answered.
+  int get waiting => _held.length;
+
   /// Answers one step that was held.
   void answer() {
-    assert(_held > 0, 'no step back was asked for');
-    _held--;
-    _go(-1);
+    assert(_held.isNotEmpty, 'no step was asked for');
+    final (:steps, :key) = _held.removeAt(0);
+    _go(steps, key);
   }
 
-  void _go(int delta) {
-    if (at + delta < 0 || at + delta >= entries.length) return;
-    at += delta;
+  void _go(int steps, [String? key]) {
+    if (left) return;
+    _move(key != null && navigation ? _all.indexOf(key) : at + steps);
+  }
+
+  void _move(int to) {
+    if (to < 0 || to >= entries.length || to == at) return;
+    at = to;
+    if (!left) _tell();
+  }
+
+  void _tell() {
     for (final each in [..._listeners]) {
       each();
     }
   }
 
-  /// The person's own back and forward.
-  void personBack([int steps = 1]) => _go(-steps);
-  void personForward([int steps = 1]) => _go(steps);
+  /// The person's own back and forward; from another document they come back too.
+  void personBack([int steps = 1]) => _move(at - steps);
+  void personForward([int steps = 1]) => _move(at + steps);
+
+  /// The person's own back, pressed but not yet done: [answer] does it in its turn.
+  void personBackSoon() => _held.add((steps: -1, key: null));
 
   /// The person types another address: the browser adds an entry with no state.
   void type(String route) {
-    entries
-      ..removeRange(at + 1, entries.length)
-      ..add((route, null));
-    _go(1);
+    _add(route, null);
+    _tell();
   }
+
+  /// Another script adds an entry of its own, which the app is not told of.
+  void scriptPush(String route) => _add(route, const {'other': true});
+
+  /// `location.replace` within the page, or a link to where it is: the entry loses its state.
+  void locationReplace(String route) {
+    entries[at] = (route, null);
+    _tell();
+  }
+
+  /// Another script replaces the entry's state, which the app is not told of.
+  void clearState() => entries[at] = (route, null);
 }

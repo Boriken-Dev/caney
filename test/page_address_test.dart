@@ -50,10 +50,11 @@ final class _History implements PageAddress {
   }
 
   @override
-  void back() => go(-1);
+  List<String>? get keys => null;
 
-  void go(int delta) {
-    at += delta;
+  @override
+  void go(int steps, {String? key}) {
+    at += steps;
     for (final each in [..._listeners]) {
       each();
     }

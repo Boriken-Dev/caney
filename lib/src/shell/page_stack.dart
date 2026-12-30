@@ -10,8 +10,8 @@ class StackPage<T> {
   LocalKey _key = UniqueKey();
   final Completer<void> _closed = Completer();
 
-  /// The number of the history entry that shows it, null where none does.
-  int? _entry;
+  /// The id of the history entry that shows it, null where none does.
+  String? _entry;
 
   /// Pushed, and not yet in the history.
   bool _new = false;
@@ -150,14 +150,16 @@ class PageStack<T> extends ChangeNotifier {
             _TellsBack(more: _pages.length > 1, child: home(context)),
       ),
     );
+    BuildContext? under() => screen.navigatorKey.currentContext;
     screen
       .._target = _target
       .._come = _come
       .._openNow = _open
       .._opened = notifyListeners
       .._settled = _noneNew
-      .._popUnder = (() => _back(screen.navigatorKey.currentContext))
-      .._canPopUnder = () => _canBack(screen.navigatorKey.currentContext);
+      .._lost = _enterAgain
+      .._popUnder = (() => _back(under()))
+      .._canPopUnder = () => _canBack(under());
     _screens.add(screen);
     return screen.config;
   }
@@ -172,20 +174,21 @@ class PageStack<T> extends ChangeNotifier {
     _pages = pages;
   }
 
-  /// What the entry [shownAt], whose address is [at], is to be followed by:
-  /// every page pushed has an entry of its own over that of the page under it.
-  _Target _target(int shownAt, Uri at) {
+  /// What the entry [shown], whose address is [at], is to be followed by: every
+  /// page pushed has an entry of its own over that of the page under it.
+  _Target _target(String shown, Uri at) {
     final first = _pages.indexWhere((entry) => entry._new);
     var page = first < 0 ? top : _pages[first];
     var pushed = false;
     if (first > 0) {
       final under = _pages[first - 1];
-      pushed = under._entry == shownAt && _isAt(under, at);
+      pushed = under._entry == shown && _isAt(under, at);
       if (!pushed) page = under;
     }
     return (
       at: address(page.page),
-      entry: page._entry,
+      page: true,
+      id: page._entry,
       // A new foot is entered, or gone back to where it lies under.
       step: first == 0 ? AddressStep.enter : AddressStep.replace,
       pushed: pushed,
@@ -193,10 +196,10 @@ class PageStack<T> extends ChangeNotifier {
     );
   }
 
-  /// The history's [entry] shows [page]: what was over it there is gone.
-  bool _wrote(StackPage<T> page, int entry) {
+  /// The history's [entry] shows [page].
+  bool _wrote(StackPage<T> page, String entry) {
     for (final each in _pages) {
-      if ((each._entry ?? -1) >= entry) each._entry = null;
+      if (each._entry == entry) each._entry = null;
     }
     page
       .._entry = entry
@@ -207,6 +210,14 @@ class PageStack<T> extends ChangeNotifier {
   void _noneNew() {
     for (final entry in _pages) {
       entry._new = false;
+    }
+  }
+
+  /// The browser is at [entry], under pages that are to be entries again.
+  void _enterAgain(String entry) {
+    final at = _pages.lastIndexWhere((each) => each._entry == entry);
+    for (final each in _pages.skip(max(at, 0) + 1)) {
+      each._new = true;
     }
   }
 
@@ -225,40 +236,51 @@ class PageStack<T> extends ChangeNotifier {
     ]);
   }
 
-  /// An address come to, in the history's [entry] if it has a number, [after]
-  /// the one that was shown or before it. The page of that entry, or of that
-  /// address, has what is over it taken off; another is put on. One gone back to
-  /// takes the place of what is not under it.
-  void _come(Uri uri, int? entry, bool? after) {
+  /// An address come to, in the history's entry of [id] if it is one of ours,
+  /// forwards over the entries [under], or [added] over the one shown. The page
+  /// of that entry, or of that address, has what is over it taken off; another
+  /// is put on. One gone back to takes the place of what is not under it.
+  void _come(Uri uri, {String? id, List<_Under>? under, required bool added}) {
     _noneNew();
     final page = read(uri);
     if (page == null) return;
     final at = _written(address(page));
-    var index = entry == null
+    var index = id == null
         ? -1
-        : _pages.indexWhere((each) => each._entry == entry);
+        : _pages.indexWhere((each) => each._entry == id);
     // Forward leads on to a page of its own, though one like it is under.
-    if (index < 0 && after != true) {
+    if (index < 0 && under == null) {
       index = _pages.lastIndexWhere((each) => _isAt(each, at));
     }
-    final under = index < 0 ? _pagesUnder(page) : <T>[];
+    final below = index < 0 ? _pagesUnder(page) : <T>[];
+    // The highest page that the entry come to lies over.
+    final over = under == null
+        ? -1
+        : _pages.lastIndexWhere(
+            (each) => under.any(
+              (entry) => entry.id == each._entry || _isAt(each, entry.at),
+            ),
+          );
     if (index >= 0) {
       _set(_pages.sublist(0, index + 1));
-    } else if (under.isEmpty) {
+    } else if (below.isEmpty) {
       _set([StackPage._(this, page)]);
-    } else if (after != false) {
-      _set([..._pages, StackPage._(this, page)]);
+    } else if (added || over >= 0) {
+      _set([
+        ...added ? _pages : _pages.take(over + 1),
+        StackPage._(this, page),
+      ]);
     } else {
       // Gone back to: what is not under it goes.
       var kept = 0;
-      while (kept < under.length &&
+      while (kept < below.length &&
           kept < _pages.length &&
-          _isAt(_pages[kept], _written(address(under[kept])))) {
+          _isAt(_pages[kept], _written(address(below[kept])))) {
         kept++;
       }
       _set([
         ..._pages.take(kept),
-        for (final each in [...under.skip(kept), page]) StackPage._(this, each),
+        for (final each in [...below.skip(kept), page]) StackPage._(this, each),
       ]);
     }
     notifyListeners();

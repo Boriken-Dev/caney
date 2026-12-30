@@ -33,7 +33,12 @@ final class _Page implements PageAddress {
   }
 
   @override
-  void back() {
+  List<String>? get keys => null;
+
+  void back() => go(-1);
+
+  @override
+  void go(int steps, {String? key}) {
     entries.removeLast();
     popped!();
   }

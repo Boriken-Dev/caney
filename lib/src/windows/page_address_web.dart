@@ -1,3 +1,4 @@
+import 'dart:js_interop';
 import 'dart:ui' show PlatformDispatcher, VoidCallback;
 import 'dart:ui_web' as ui_web;
 
@@ -15,8 +16,50 @@ PageAddress? pageAddress() {
   return strategy == null ? null : _StrategyAddress(strategy);
 }
 
-/// Goes one entry back where Flutter's engine keeps the address.
-void stepBack() => ui_web.urlStrategy?.go(-1);
+/// The Navigation API, where the browser has it.
+@JS('navigation')
+external _Navigation? get _navigation;
+
+extension type _Navigation._(JSObject _) implements JSObject {
+  external JSArray<_NavigationEntry> entries();
+  external _NavigationEntry? get currentEntry;
+  external _NavigationResult traverseTo(String key);
+}
+
+extension type _NavigationEntry._(JSObject _) implements JSObject {
+  external String get key;
+  external int get index;
+}
+
+extension type _NavigationResult._(JSObject _) implements JSObject {
+  external JSPromise<JSAny?> get committed;
+  external JSPromise<JSAny?> get finished;
+}
+
+/// The keys of the history's entries up to the one shown; null where the
+/// browser does not say.
+List<String>? historyKeys() {
+  final navigation = _navigation;
+  final current = navigation?.currentEntry;
+  if (navigation == null || current == null || current.index < 0) return null;
+  return [
+    for (final entry in navigation.entries().toDart.take(current.index + 1))
+      entry.key,
+  ];
+}
+
+/// [PageAddress.go], by [strategy] or the app's own.
+void stepHistory(int steps, String? key, [ui_web.UrlStrategy? strategy]) {
+  final navigation = _navigation;
+  if (key == null || navigation == null) {
+    (strategy ?? ui_web.urlStrategy)?.go(steps);
+    return;
+  }
+  // One that another overtakes is rejected, which is no fault.
+  final result = navigation.traverseTo(key);
+  result.committed.toDart.ignore();
+  result.finished.toDart.ignore();
+}
 
 /// How many entries the page's history holds.
 int historyLength() => web.window.history.length;
@@ -47,6 +90,9 @@ final class _StrategyAddress implements PageAddress {
   @override
   int get length => historyLength();
 
+  @override
+  List<String>? get keys => historyKeys();
+
   // The title is ignored by browsers; the engine passes 'flutter'.
   @override
   void push(Object? state, String route) =>
@@ -61,5 +107,5 @@ final class _StrategyAddress implements PageAddress {
       _strategy.addPopStateListener((_) => popped());
 
   @override
-  void back() => _strategy.go(-1);
+  void go(int steps, {String? key}) => stepHistory(steps, key, _strategy);
 }

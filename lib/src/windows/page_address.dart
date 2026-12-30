@@ -66,6 +66,10 @@ abstract interface class PageAddress {
   /// How many entries the history holds (`history.length`).
   int get length;
 
+  /// The keys of the Navigation API's entries up to the one shown, which is
+  /// last; null where the browser has no Navigation API.
+  List<String>? get keys;
+
   /// Adds an entry for [route] with [state] after the one shown.
   void push(Object? state, String route);
 
@@ -75,15 +79,32 @@ abstract interface class PageAddress {
   /// Calls [popped] when another entry is shown (back, forward, an address typed); the answer stops it.
   VoidCallback listen(VoidCallback popped);
 
-  /// Goes one entry back, as the browser's button does: [listen]'s callback says when it has.
-  void back();
+  /// Goes [steps] entries, back where negative, as the browser's buttons do: [listen]'s callback says when it has. Where
+  /// the browser has the Navigation API and [key] is one of [keys]', it goes to that entry, wherever the browser then is.
+  void go(int steps, {String? key});
 }
 
-/// Takes the page one entry back in the history [information] writes to. Nothing off the web.
-void stepBack(PlatformRouteInformationProvider information) =>
+/// [PageAddress.go] in the history [information] writes to. Nothing off the web.
+void stepHistory(
+  PlatformRouteInformationProvider information,
+  int steps,
+  String? key,
+) => information is _AddressProvider
+    ? information._address?.go(steps, key: key)
+    : platform.stepHistory(steps, key);
+
+/// [PageAddress.keys] of the history [information] writes to; null off the web.
+List<String>? historyKeys(PlatformRouteInformationProvider information) =>
     information is _AddressProvider
-    ? information._address?.back()
-    : platform.stepBack();
+    ? information._address?.keys
+    : platform.historyKeys();
+
+/// The router's state the entry shown holds in the history [information] writes
+/// to; null off the web.
+Object? historyState(PlatformRouteInformationProvider information) =>
+    information is _AddressProvider
+    ? _AddressProvider._read(information._address).state
+    : platform.entryState();
 
 /// How many entries the history [information] writes to holds; 0 off the web.
 int historyLength(PlatformRouteInformationProvider information) =>
