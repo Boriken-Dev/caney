@@ -210,6 +210,32 @@ void main() {
       });
     }
 
+    // The parser's own reading draws the first of two marks in a row as text.
+    test('footnote marks in a row', () {
+      const text =
+          'One[^a][^b] and![^b][^a][^c].\n\n[^a]: x\n[^b]: y\n\n'
+          'more[^c][^d][^none]\n\n[^c]: z\n\n[^d]: w\n\nend[^d][^a][^a]';
+      final whole = GrowingDocument()..update(text);
+      expect(
+        RegExp('class="footnote-ref"').allMatches(_grownHtml(whole)),
+        hasLength(10),
+      );
+      for (final size in [1, 7, 40]) {
+        final grown = GrowingDocument();
+        for (var at = size; ; at += size) {
+          if (at > text.length) at = text.length;
+          grown.update(text.substring(0, at));
+          final read = GrowingDocument()..update(text.substring(0, at));
+          expect(
+            _grownHtml(grown),
+            _grownHtml(read),
+            reason: 'pieces of $size, at $at',
+          );
+          if (at == text.length) break;
+        }
+      }
+    });
+
     test('every sample in one text', () {
       final grown = GrowingDocument();
       for (var at = 13; ; at += 13) {
@@ -264,6 +290,9 @@ void main() {
         '[^n] ',
         '[^m] ',
         '[^N] ',
+        '[^n]',
+        '[^m]',
+        '!',
         '[^n]: note\n',
         '[^m]: more [x] [^n]\n',
         '[^o]: unused\n',

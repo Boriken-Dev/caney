@@ -194,6 +194,21 @@ void main() {
       expect(shown(tester), ['one1 two2', '1.', 'first', '2.', 'second']);
     });
 
+    for (final (name, text, drawn) in [
+      ('two in a row are two', 'one[^a][^b]', 'one12'),
+      ('three in a row are three', 'one[^a][^b][^c]', 'one123'),
+      ('four, one of them again', 'one[^a][^b][^a][^c]', 'one1213'),
+      ('two after an exclamation mark', 'one![^a][^b]', 'one!12'),
+      ('one before a mark of nothing', 'one[^a][^z]', 'one1[^z]'),
+      ('one after a mark of nothing', 'one[^z][^a][^b]', 'one[^z]12'),
+      ('two in emphasis', '*[^a][^b]* **x[^c][^a]**', '12 x31'),
+    ]) {
+      testWidgets('footnote marks: $name', (tester) async {
+        await _show(tester, '$text\n\n[^a]: first\n[^b]: second\n[^c]: third');
+        expect(shown(tester).first, drawn);
+      });
+    }
+
     testWidgets('a rule is a line across', (tester) async {
       await _show(tester, 'a\n\n---\n\nb', width: 500);
       expect(tester.getSize(find.byType(Divider)).width, 500);

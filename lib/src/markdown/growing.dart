@@ -548,6 +548,7 @@ class _Document extends md.Document {
   _Document._(this.linkReferences, this.footnoteReferences, this._part)
     : super(
         blockSyntaxes: [_part],
+        inlineSyntaxes: [_MarkSyntax()],
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
       );
@@ -589,6 +590,32 @@ class _Document extends md.Document {
       }
     }
   }
+}
+
+/// A footnote's mark with another right after it, read by itself: the parser takes the two for a link and its label, and
+/// draws the first as text.
+class _MarkSyntax extends md.InlineSyntax {
+  _MarkSyntax() : super(r'!?\[\^[^\]\[`<\\]*\](?=\[\^)');
+
+  @override
+  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
+    final at = startMatchPos ?? parser.pos;
+    final match = pattern.matchAsPrefix(parser.source, at);
+    if (match == null) return false;
+    final read = parser.document.parseInline(match[0]!);
+    // Nothing defines it: it is read with what follows it.
+    if (!read.any((node) => node is md.Element && node.tag == 'sup')) {
+      return false;
+    }
+    parser.writeText();
+    read.forEach(parser.addNode);
+    parser.consume(match[0]!.length);
+    return true;
+  }
+
+  // [tryMatch] does it all.
+  @override
+  bool onMatch(md.InlineParser parser, Match match) => false;
 }
 
 /// The link references: those of [base], and [own]. What is taken from them is counted against [mostExpanded].
