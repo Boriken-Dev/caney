@@ -516,6 +516,41 @@ void main() {
       expect(pages(), ['/', '/1']);
     });
 
+    testWidgets("a late pop of the app's that takes the foot, its dialog gone "
+        'with its page, leaves the foot there', (tester) async {
+      await start(tester);
+      await push(tester, '/1');
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).last,
+      );
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.text('/1')),
+          useRootNavigator: false,
+          builder: (_) => const AlertDialog(title: Text('Asks')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await person(tester, history.personBack);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(pages(), ['/']);
+      expect(find.text('/'), findsOneWidget);
+    });
+
+    testWidgets('a pop at the foot leaves the foot there', (tester) async {
+      await start(tester);
+      tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('/'), findsOneWidget);
+      // And it is the foot still: a page goes over it and back.
+      await push(tester, '/1');
+      await back(tester);
+      expect(pages(), ['/']);
+      expect(find.text('/'), findsOneWidget);
+      expect(history.route, '/');
+    });
+
     testWidgets('a Back takes off no page that is not drawn', (tester) async {
       await start(tester, over: History('/a'), signIn: true);
       expect(pages(), ['/', '/a']);

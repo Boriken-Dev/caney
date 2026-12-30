@@ -108,11 +108,16 @@ class PageStack<T> extends ChangeNotifier {
   }
 
   /// Takes off the page of [key] and those over it, as a back in the app: for
-  /// `Navigator.onDidRemovePage`. The foot stays.
+  /// `Navigator.onDidRemovePage`. The foot stays: a `Navigator` that popped it
+  /// is given it again, under a new key.
   void removed(LocalKey key) {
     final at = _pages.indexWhere((entry) => entry.key == key);
-    if (at <= 0) return;
-    _set(_pages.sublist(0, at));
+    if (at < 0) return;
+    if (at == 0) {
+      _pages.first._key = UniqueKey();
+    } else {
+      _set(_pages.sublist(0, at));
+    }
     notifyListeners();
   }
 
