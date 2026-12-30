@@ -1,6 +1,7 @@
-// Pictures of another server in a browser: what `AppPicture` can read, what its `<img>` element shows where it cannot, and
-// whether that element, and Flutter's own fallback, show in a window `AppWindows` opens. The page is `app/` (build it
-// first) opened with `?picture`; a second local server sends solid-colour PNGs, one with leave to read it and the rest without.
+// Pictures of another server in a browser: what `AppPicture` can read, what its `<img>` element shows where it cannot,
+// whether that element, and Flutter's own fallback, show in a window `AppWindows` opens, and what the server got: a fetch
+// hung up on, a made GIF, no referrer. The page is `app/` (build it first) opened with `?picture`; a second local server
+// sends the pictures, some with leave to read them, and keeps what it was asked.
 //
 //   cd app && flutter build web --release --no-web-resources-cdn
 //   CANEY_BROWSER=path/to/chrome CANEY_PAGE=app/build/web node picture.mjs
@@ -8,7 +9,7 @@
 // `CANEY_DRIVER=bidi` drives Firefox over WebDriver BiDi (`bidi.mjs`). What a place shows is the colour of a screenshot
 // at its middle; the clicks are the browser's own pointer input.
 //
-// Measured: 13 of 13 in Chrome 159, Edge 159 and Firefox 162.0, headless on Windows 11 (Arm64). Not measured: Safari.
+// What was measured: `MEASURED_PICTURES.md`.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -41,6 +42,33 @@ function png(width, height, rgb) {
 const COLOUR = [220, 0, 200];
 const picture = png(320, 160, COLOUR);
 const huge = png(9000, 4, COLOUR);
+// A 1x1 GIF whose 400x400 frame, one a browser can decode, comes after more blocks than a header is walked for.
+const u16 = (value) => [value & 0xff, value >> 8];
+// LZW of [pixels] zeros that never outgrows its 3 bits: a clear code before each two.
+function zeros(pixels) {
+  const bytes = [];
+  let held = 0;
+  let bits = 0;
+  const put = (code) => {
+    held |= code << bits;
+    for (bits += 3; bits >= 8; bits -= 8, held >>= 8) bytes.push(held & 0xff);
+  };
+  for (let at = 0; at < pixels; at += 2) [4, 0, 0].forEach(put);
+  put(5);
+  if (bits) bytes.push(held);
+  const blocks = [];
+  for (let at = 0; at < bytes.length; at += 255) blocks.push(Math.min(255, bytes.length - at), ...bytes.slice(at, at + 255));
+  return [...blocks, 0];
+}
+const hiding = Buffer.from([
+  ...Buffer.from("GIF89a"), ...u16(1), ...u16(1), 0x80, 0, 0, ...COLOUR, 0, 0, 0,
+  ...Array(70000).fill([0x21, 0xfe, 0]).flat(),
+  0x2c, 0, 0, 0, 0, ...u16(400), ...u16(400), 0, 2, ...zeros(400 * 400), 0x3b,
+]);
+
+// What the other server got, and when a request it never finished was hung up on.
+const seen = [];
+const hungUp = {};
 
 const server = http.createServer((request, response) => {
   const name = decodeURIComponent(new URL(request.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
@@ -55,11 +83,24 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 const other = http.createServer((request, response) => {
-  const name = new URL(request.url, "http://x").pathname;
+  const url = new URL(request.url, "http://x");
+  const name = url.pathname;
+  seen.push({ name, search: url.search, referer: request.headers.referer ?? null });
   const headers = { "content-type": "image/png", "cache-control": "no-store" };
-  if (name === "/leave.png") headers["access-control-allow-origin"] = "*";
+  if (["/leave.png", "/slow.png", "/timed.png", "/hiding.gif"].includes(name)) headers["access-control-allow-origin"] = "*";
+  if (name === "/slow.png" || name === "/timed.png") {
+    // A byte now and then, of far more than will ever come.
+    response.writeHead(200, { ...headers, "content-length": "100000" });
+    const trickle = setInterval(() => response.write(Buffer.from([0])), 200);
+    response.on("close", () => {
+      clearInterval(trickle);
+      hungUp[name] = Date.now();
+    });
+    return;
+  }
+  if (name === "/hiding.gif") headers["content-type"] = "image/gif";
   response.writeHead(200, headers);
-  response.end(name === "/huge.png" ? huge : picture);
+  response.end(name === "/huge.png" ? huge : name === "/hiding.gif" ? hiding : picture);
 });
 await new Promise((resolve) => other.listen(0, "127.0.0.1", resolve));
 const otherOrigin = `http://127.0.0.1:${other.address().port}`;
@@ -172,6 +213,38 @@ try {
   await check("the page still shows its element after the window closed", async () => {
     await sleep(500);
     await shows(opener, "page element");
+  });
+
+  const got = (name) => seen.some((request) => request.name === name);
+  const failureOf = async (place) => (await state()).failures[place];
+  await check("a fetch is hung up on as its picture goes away", async () => {
+    await opener.front();
+    await opener.run("probePicture.add('slow')");
+    await waitFor("the request", () => got("/slow.png"));
+    await sleep(1500);
+    expect(!hungUp["/slow.png"], "hung up while the picture was there");
+    await opener.run("probePicture.remove()");
+    await waitFor("the hang-up", () => hungUp["/slow.png"], 5000);
+  });
+  await check("a fetch past its time is hung up on, and fails", async () => {
+    await opener.run("probePicture.add('timed')");
+    await waitFor("the request", () => got("/timed.png"));
+    await waitFor("the failure", async () => (await failureOf("page timed")) === "PictureFailure(loadFailed)", 10_000);
+    await waitFor("the hang-up", () => hungUp["/timed.png"], 5000);
+    await opener.run("probePicture.remove()");
+  });
+  await check("a GIF that hides its size is refused unread", async () => {
+    await opener.run("probePicture.add('gif')");
+    let last;
+    await waitFor("the failure", async () => (last = await failureOf("page gif"))).catch(() => {});
+    expect(last === "PictureFailure(unreadable)", `it ended as ${last}`);
+    await opener.run("probePicture.remove()");
+  });
+  await check("no request for a picture of AppPicture says the page's address", async () => {
+    const ours = seen.filter((request) => request.search !== "?flutter");
+    expect(ours.some((request) => request.search === "?element"), "none for the element");
+    const told = ours.filter((request) => request.referer !== null);
+    expect(told.length === 0, `${told.length} of ${ours.length} did: ${JSON.stringify(told.slice(0, 3))}`);
   });
 
   const passed = outcomes.filter(Boolean).length;

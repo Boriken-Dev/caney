@@ -96,6 +96,8 @@ class _WebPictureElementState extends State<_WebPictureElement> {
     _ready = false;
     img
       ..alt = ''
+      // Another server is not told the page's address.
+      ..referrerPolicy = 'no-referrer'
       ..draggable = false
       ..setAttribute('aria-hidden', 'true')
       ..setAttribute('decoding', 'async')

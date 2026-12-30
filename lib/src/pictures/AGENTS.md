@@ -119,8 +119,11 @@ class PictureFailure {
 - A picture is fetched by the page and decoded by the engine, so **another server's picture needs that server's leave** (CORS). Without it
   `PictureWebMode.decodeOnly` fails with `corsBlocked`, which a server that cannot be reached gives too.
 - `elementFallback` shows it then in an `<img>` element, where there are no headers and no `fetch`. The browser fetches it a second time. Its
-  size is checked once the browser has it; its frames and bytes are not.
+  size is checked once the browser has it; its frames and bytes are not, and it is none of the fetches counted above.
+- The element's request names no page (`referrerpolicy="no-referrer"`). **It carries the cookies the browser has for that server**: for one
+  of the page's own site as any request of the page's would, for another site those set `SameSite=None; Secure`, unless the browser blocks
+  third-party cookies. caney's own request carries cookies only to the page's own origin.
 - The element shows in the page and in a window `AppWindows` opens, takes no tap from what is around it, and so does the element of Flutter's
-  own `WebHtmlElementStrategy.fallback` show in both (`tool/browser_test/picture.mjs`; Safari not measured).
+  own `WebHtmlElementStrategy.fallback` show in both (`tool/browser_test/MEASURED_PICTURES.md`; Safari not measured).
 - A content security policy must name other servers in `connect-src` (to read a picture) and in `img-src` (for the element): caney's own names
   neither (`tool/web/AGENTS.md`).

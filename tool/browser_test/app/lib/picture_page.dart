@@ -1,6 +1,7 @@
 // The page `tool/browser_test/picture.mjs` drives (the test app opened with `?picture&other=<origin>`): pictures of another
 // server, with and without leave to read them, in the page and in a window `AppWindows` opens. `AppPicture` and Flutter's
-// own `<img>` fallback stand side by side, and what each did is read back through `window.probePicture`.
+// own `<img>` fallback stand side by side, and what each did is read back through `window.probePicture`. It can also put
+// in the page, and take away, a picture that never finishes and a GIF that hides its size.
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -14,6 +15,7 @@ final _other = Uri.base.queryParameters['other'] ?? '';
 final _failures = <String, String>{};
 final _taps = <String, int>{};
 final _keys = <String, GlobalKey>{};
+final _added = ValueNotifier<String?>(null);
 BuildContext? _inApp;
 AppWindowHandle? _window;
 
@@ -24,6 +26,12 @@ Widget picturePage() {
   globalContext['probePicture'] = JSObject()
     ..['state'] = (() => _state().toJS).toJS
     ..['open'] = (() => _open().toJS).toJS
+    ..['add'] = ((JSString name) {
+      _added.value = name.toDart;
+    }).toJS
+    ..['remove'] = (() {
+      _added.value = null;
+    }).toJS
     ..['close'] = (() {
       _window?.close();
       _window = null;
@@ -33,7 +41,19 @@ Widget picturePage() {
     home: Builder(
       builder: (context) {
         _inApp = context;
-        return const ColoredBox(color: Colors.white, child: _Pictures('page'));
+        return ColoredBox(
+          color: Colors.white,
+          child: Column(
+            children: [
+              const _Pictures('page'),
+              ValueListenableBuilder(
+                valueListenable: _added,
+                builder: (_, name, _) =>
+                    name == null ? const SizedBox() : _one(name),
+              ),
+            ],
+          ),
+        );
       },
     ),
   );
@@ -72,6 +92,25 @@ String _open() {
   );
   return _window == null ? 'refused' : 'window';
 }
+
+/// `slow` never finishes, `timed` is given three seconds for it, `gif` says it is 1x1 and holds a larger frame.
+Widget _one(String name) => SizedBox(
+  width: 80,
+  height: 40,
+  child: AppPicture.address(
+    name == 'gif' ? '$_other/hiding.gif' : '$_other/$name.png',
+    key: ValueKey(name),
+    limits: switch (name) {
+      'timed' => const PictureLimits(maxFetchTime: Duration(seconds: 3)),
+      'gif' => const PictureLimits(maxWidth: 100, maxHeight: 100),
+      _ => const PictureLimits(),
+    },
+    failed: (_, failure) {
+      _failures['page $name'] = '$failure';
+      return const SizedBox.expand();
+    },
+  ),
+);
 
 class _Pictures extends StatelessWidget {
   const _Pictures(this.where);

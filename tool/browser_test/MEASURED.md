@@ -132,9 +132,7 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## Pictures of another server
 
-- Measured with `tool/browser_test/picture.mjs` (13 cases, the page and a window) in Chrome 159, Edge 159 and Firefox 162.0, headless on Windows 11 (Arm64): a second server's PNG with `Access-Control-Allow-Origin` is drawn by the engine; without it
-  `AppPicture` fails with `corsBlocked`. Its `<img>` element (`elementFallback`) and Flutter's own `WebHtmlElementStrategy.fallback` show it in both places, a tap on caney's element reaches Flutter, and
-  the page's element stays after the window is closed. Not measured: Safari, a phone's browser.
+- In a file of its own: `MEASURED_PICTURES.md`.
 
 ## The clipboard of every kind
 
