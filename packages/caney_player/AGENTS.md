@@ -193,7 +193,8 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
     (`liveEdge.behind`, else what the manifest asks), 5 s after its picture at the latest; the patience counts anew after that. dash.js reads the
     manifest again meanwhile once the element was told to play; where it was not (opened paused, or the browser refused), the player asks for
     it twice a second.
-  - A `pause` in the wait ends it, or one before the way knows it has to wait, where there is a picture: the way is there, paused, and `play` begins at once. A `seek` does not end it.
+  - A `pause` ends the wait, pressed in it or before the way knows that it has to wait: where there is a picture the way is there, paused,
+    and `play` begins at once. A `seek` does not end it.
   - The element is told `play()` and paused again as the wait begins, and at a `play` in it, without sound or a report: a browser that gives
     sound to a press alone, element by element (WebKit), then starts it with sound where it would have without a wait.
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
