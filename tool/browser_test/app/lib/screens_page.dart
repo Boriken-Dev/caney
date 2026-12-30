@@ -187,6 +187,7 @@ final _screen = ValueNotifier<Uri>(Uri(path: '/'));
 
 AddressStep _channels(Uri from, Uri to) {
   if (from.path == to.path) return AddressStep.replace;
+  if (to.path == '/') return AddressStep.back;
   return to.path.startsWith('/channel/') ? AddressStep.pass : AddressStep.enter;
 }
 

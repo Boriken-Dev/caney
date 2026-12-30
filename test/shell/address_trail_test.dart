@@ -35,6 +35,8 @@ void main() {
       History? over,
       bool slow = false,
       bool leaves = false,
+      // What a channel's Back waits for before it goes to the list.
+      Duration? asks,
       void Function(BuildContext context)? shows,
     }) async {
       history = over ?? History();
@@ -44,8 +46,10 @@ void main() {
       address = ScreenAddress(
         information: addressRouteInformationProvider(history),
         follows: true,
-        // Channels passed leave one entry.
-        step: (from, to) => to.path.startsWith('/channel/')
+        // The list is gone back to; channels passed leave one entry.
+        step: (from, to) => to.path == '/'
+            ? AddressStep.back
+            : to.path.startsWith('/channel/')
             ? AddressStep.pass
             : from.path == to.path
             ? AddressStep.replace
@@ -66,7 +70,12 @@ void main() {
               canPop:
                   !leaves || !(screen.value?.startsWith('/channel/') ?? false),
               onPopInvokedWithResult: (popped, _) {
-                if (!popped) screen.value = '/';
+                if (popped) return;
+                if (asks == null) {
+                  screen.value = '/';
+                } else {
+                  Future<void>.delayed(asks, () => screen.value = '/');
+                }
               },
               child: Scaffold(body: Text('at ${screen.value}')),
             ),
@@ -175,6 +184,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Asks'), findsNothing);
       expect(find.text('at /'), findsOneWidget);
+    });
+
+    testWidgets('a channel opened by its address, whose Back asks first, is '
+        'left for good', (tester) async {
+      await start(
+        tester,
+        over: outside(route: '/channel/1'),
+        leaves: true,
+        asks: const Duration(milliseconds: 100),
+      );
+      expect(await back(tester), isTrue);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(screen.value, '/');
+      // The list takes the channel's entry: the browser's next Back leaves.
+      expect(history.routes, ['/elsewhere', '>/']);
+    });
+
+    testWidgets('a dialog with an address, opened by it, is closed for good', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        over: outside(route: '/settings'),
+        shows: (home) {
+          if (screen.value != '/settings') return;
+          unawaited(
+            showDialog<void>(
+              context: home,
+              builder: (_) => const AlertDialog(title: Text('Settings')),
+            ).then((_) => screen.value = '/'),
+          );
+        },
+      );
+      expect(find.text('Settings'), findsOneWidget);
+      expect(await back(tester), isTrue);
+      expect(find.text('Settings'), findsNothing);
+      expect(screen.value, '/');
+      expect(history.routes, ['/elsewhere', '>/']);
     });
 
     testWidgets('the home is never popped', (tester) async {

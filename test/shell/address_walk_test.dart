@@ -204,7 +204,9 @@ final class _Screens extends _App {
     address = ScreenAddress(
       information: addressRouteInformationProvider(history),
       follows: true,
-      step: (from, to) => from.path == to.path
+      step: (from, to) => to.path == '/'
+          ? AddressStep.back
+          : from.path == to.path
           ? AddressStep.replace
           : to.path.startsWith('/channel/')
           ? AddressStep.pass

@@ -23,6 +23,10 @@ enum AddressStep {
   /// An entry of its own that the next [pass] takes the place of, unless it
   /// was shown for [ScreenAddress.passing].
   pass,
+
+  /// The nearest entry under that shows the address is gone back to; with
+  /// none, the entry shown takes it. For a list its screens go back to.
+  back,
 }
 
 /// How long the browser is given to answer a step.
@@ -155,10 +159,6 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
 
   /// What is shown is to be an entry again.
   bool _reenter = false;
-
-  /// The entry shown as a Back of the app's was pressed, until what it changed
-  /// is followed.
-  String? _backFrom;
 
   /// The routes open over the home as an address was come to, and what was
   /// shown then, until what is shown is known again.
@@ -513,12 +513,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     if (!target.pushed && _same(to, _at)) {
       _settling = false;
     } else {
-      // What a Back leads to never gets an entry over the one left.
-      final back = !target.page && _backFrom == _id;
-      _backFrom = null;
       final kind = target.pushed || _reenter
           ? AddressStep.enter
-          : _settling || back
+          : _settling
           ? AddressStep.replace
           : target.step ?? _kind(to);
       final push =
@@ -538,7 +535,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         }
         _id = _newId();
       }
-      if (back || kind != AddressStep.replace) {
+      if (kind != AddressStep.replace) {
         _byPass = kind == AddressStep.pass;
         _stopPassing();
         if (_byPass) _fresh = Timer(_passingFor, () => _fresh = null);
@@ -683,15 +680,8 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   }
 
   @override
-  Future<bool> popRoute() async {
-    _backFrom = _id;
-    final taken = await super.popRoute() || (await _popUnder?.call() ?? false);
-    // What it changed at once has been followed by then, or waits to be.
-    scheduleMicrotask(() {
-      if (!_writing && _expected == null) _backFrom = null;
-    });
-    return taken;
-  }
+  Future<bool> popRoute() async =>
+      await super.popRoute() || (await _popUnder?.call() ?? false);
 
   @override
   void dispose() {
