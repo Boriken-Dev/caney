@@ -24,6 +24,9 @@ Future<bool?> showCaneyFormDialog(
 CaneyForm({
   required FormModel model,
   FormSave? onSave,
+  ValueChanged<Map<String, String>>? onRefused,
+  bool busy = false,                // the app is at work with the form
+  String? title,                    // the dialog's, where it changes
   String? saveLabel,                // the word on Save: "Add", "Open"
   Widget? above,                    // the app's own controls, above the fields
   Widget? below,                    // and between the fields and Save
@@ -34,6 +37,7 @@ CaneyForm({
   Map<String, Map<Object, String>> unavailableChoices = const {},   // by path, then the choice's value
   Map<String, String> problems = const {},                          // the app's own, beside a refused save's
   bool unsetChoice = false,
+  FormProseBuilder? prose,          // helps, notes and reasons, drawn by the app
   String? placeholder,
   List<String> folders = const [],
   bool localPathPickers = true,
@@ -41,6 +45,8 @@ CaneyForm({
   ProposePath? proposePath,
   Listenable? proposeAgain,
 });
+
+CaneyFormWaiting({String? title, required Widget child});  // a dialog with no form yet
 
 typedef FormSave = FutureOr<Map<String, String>?> Function(FormModel model);
 typedef ProposePath = String? Function(String path, Map<String, Object?> draft);
@@ -154,8 +160,14 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   them: from a check of its own, or known as the form opens. The latest
   judgement is shown: a Save takes them away, and a map of other content takes
   away the refusals of a Save. Each goes as the person changes what it is
-  about. The focus does not go to them, and Save runs all the same.
-- Helps, notes and reasons draw what stands between backticks as code.
+  about. The focus does not go to them, and Save runs all the same. A map is
+  compared by what is in it, so one built anew at each build says nothing new:
+  to show the same one again, give an empty map in one build and it in a later
+  one, or answer it from `onSave`.
+- Helps, notes and reasons draw what stands between backticks as code. `prose`
+  draws them all in the app's way instead (problems stay as they are):
+  `prose: (context, text, style) => ...`, with `FormProse(text, style: style)`
+  for what it leaves as it was.
 - `proposePath` answers the path the app proposes for the field at `path`, from
   the draft as it is. Null for none. It is called after a frame and at Save,
   not while building. One that throws goes to `FlutterError.reportError` and
@@ -202,6 +214,44 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   interprets the reference. A scalar secret string has no way to describe a
   separate provider and reference with the literal masked. That would
   need a schema and renderer contract in guatiao.
+
+## Busy, refused, and not yet read
+
+- `busy: true` holds the form as a save that runs does, with or without
+  `onSave`: fields shown disabled, `above` and `below` held, Save greyed (its
+  word stays), `CaneyForm.save` does nothing, and no proposed or chosen path is
+  written. What the app writes into the draft itself goes in. Close, Back and
+  Escape ask what they would otherwise. Once it is false again the focus goes
+  back to what had it in the form. A person may leave a busy form: look at
+  `mounted` before writing into the draft as the work ends.
+- `onRefused` is told once for each refused Save, with the messages shown, by
+  path: from the form's check, an entry not added, or `onSave` (one that throws
+  is `form.saveRefused` under the empty path). Not `problems`, nor a refusal
+  that comes after the form has gone.
+  `onRefused: (_) => notices.show('Some fields need another look')`
+- A dialog's title is the one it was opened with, or `title` of the form in it,
+  as it is at each build. Before there is a draft, `builder` answers
+  `CaneyFormWaiting`: the same dialog with the title and Close, and nothing to
+  lose. (Anything else it answers has no dialog drawn around it.)
+
+```dart
+showCaneyFormDialog(
+  context,
+  title: 'Edit connection',
+  builder: (_) => const EditConnection(),
+);
+
+// EditConnection's build, a State that reads the draft and disposes it.
+if (failed) {
+  return CaneyFormWaiting(
+    child: TextButton(onPressed: load, child: const Text('Try again')),
+  );
+}
+if (draft == null) {
+  return const CaneyFormWaiting(child: CircularProgressIndicator());
+}
+return CaneyForm(model: draft!, title: 'Edit $name', onSave: save);
+```
 
 ## The app's own part above the fields
 

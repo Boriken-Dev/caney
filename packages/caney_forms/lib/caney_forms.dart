@@ -14,6 +14,8 @@ export 'package:guatiao_flutter/guatiao_flutter.dart'
         FormPartPending,
         FormPartReady,
         FormPartUnknown,
+        FormProse,
+        FormProseBuilder,
         FormRefusal,
         FormWords,
         PartFor,
@@ -21,5 +23,10 @@ export 'package:guatiao_flutter/guatiao_flutter.dart'
         SectionText;
 
 export 'src/form.dart'
-    show CaneyFieldBuilder, CaneyForm, FormSave, showCaneyFormDialog;
+    show
+        CaneyFieldBuilder,
+        CaneyForm,
+        CaneyFormWaiting,
+        FormSave,
+        showCaneyFormDialog;
 export 'src/proposals.dart' show ProposePath;

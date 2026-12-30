@@ -35,6 +35,9 @@ class CaneyForm extends StatefulWidget {
     super.key,
     required this.model,
     this.onSave,
+    this.onRefused,
+    this.busy = false,
+    this.title,
     this.saveLabel,
     this.above,
     this.below,
@@ -45,6 +48,7 @@ class CaneyForm extends StatefulWidget {
     this.unavailableChoices = const {},
     this.problems = const {},
     this.unsetChoice = false,
+    this.prose,
     this.placeholder,
     this.folders = const [],
     this.localPathPickers = true,
@@ -64,6 +68,19 @@ class CaneyForm extends StatefulWidget {
   /// Show Save and guard route dismissal. Omit for an app that keeps edits
   /// as they are made.
   final FormSave? onSave;
+
+  /// Told once for each refused Save, with the messages it shows by path,
+  /// whether the form's check, an entry not added or [onSave] refused. Not
+  /// for [problems], nor for a refusal that comes after the form has gone.
+  final ValueChanged<Map<String, String>>? onRefused;
+
+  /// The app is at work with the form: it is held and drawn as while a save
+  /// runs, and leaving it asks what it would ask otherwise.
+  final bool busy;
+
+  /// The title of the dialog the form stands in, for one that changes; null
+  /// for the one it was opened with. A page draws none.
+  final String? title;
 
   /// The word on the Save button.
   final String? saveLabel;
@@ -99,6 +116,9 @@ class CaneyForm extends StatefulWidget {
   /// Draws an optional boolean as on, off or not set.
   final bool unsetChoice;
 
+  /// Draws helps, notes and reasons in the app's way; null for [FormProse].
+  final FormProseBuilder? prose;
+
   /// A stored value that stands for a held secret, if the server uses one.
   final String? placeholder;
 
@@ -119,7 +139,7 @@ class CaneyForm extends StatefulWidget {
 
   /// Does what a press on Save does, in the form above [context]: for Enter in
   /// a box of the app's own, in [above], [below] or a field it draws. Nothing
-  /// while a save runs, or in a form without [onSave].
+  /// while a save runs or [busy] is true, or in a form without [onSave].
   static void save(BuildContext context) {
     final form = context.findAncestorStateOfType<_CaneyFormState>();
     assert(form != null, 'CaneyForm.save needs a context below the form');
@@ -169,6 +189,42 @@ Future<bool?> showCaneyFormDialog(
   return saved;
 }
 
+/// What stands in [showCaneyFormDialog] before there is a form, progress or
+/// why it could not be read, say: [child] under the title, with Close and
+/// nothing to lose. In a page it is [child] alone.
+class CaneyFormWaiting extends StatelessWidget {
+  const CaneyFormWaiting({super.key, this.title, required this.child});
+
+  /// The dialog's title now; null for the one it was opened with.
+  final String? title;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dialog = context.getInheritedWidgetOfExactType<_InDialog>();
+    if (dialog == null) return FirstFocus(child: child);
+    return ShellDialog(
+      title: title ?? dialog.title,
+      leading: dialog.leading,
+      body: Material(
+        type: MaterialType.transparency,
+        child: Center(heightFactor: 1, child: child),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            if (ModalRoute.of(context)?.isCurrent ?? false) {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Text(formWords(context)('form.close')),
+        ),
+      ],
+    );
+  }
+}
+
 /// The form a dialog shows now.
 class _Shown {
   _CaneyFormState? form;
@@ -209,7 +265,6 @@ class _CaneyFormState extends State<CaneyForm>
   AppWords? _spoken;
   bool _worded = false;
   bool _wordsQueued = false;
-  @override
   bool _saving = false;
   bool _asking = false;
   bool _letGo = false;
@@ -217,6 +272,8 @@ class _CaneyFormState extends State<CaneyForm>
   bool _starting = false;
   // A dialog that saved is on its way out, with nothing left to lose.
   bool _done = false;
+  // What had the focus in the form as the app took it to work with.
+  FocusNode? _beforeBusy;
   _InDialog? _dialog;
   // The question about a save that runs, while it stands.
   ModalRoute<Object?>? _question;
@@ -241,6 +298,9 @@ class _CaneyFormState extends State<CaneyForm>
     return toLose.where((form) => form._saving).firstOrNull ??
         toLose.firstOrNull;
   }
+
+  @override
+  bool get _held => _saving || widget.busy;
 
   Iterable<_CaneyFormState> get _inWindow =>
       _built.where((form) => form._view == _view);
@@ -323,7 +383,26 @@ class _CaneyFormState extends State<CaneyForm>
     }
     // Before the build, which tells which fields have choices.
     if (widget.proposePath != null) Proposals.of(widget.model);
+    // Before the build too, which takes the focus off a form that is held.
+    if (oldWidget.busy != widget.busy) _busyChanged();
     _stateChanged();
+  }
+
+  // A save that runs sees to the focus itself.
+  void _busyChanged() {
+    if (!widget.busy) {
+      final had = _beforeBusy;
+      _beforeBusy = null;
+      _queueLook();
+      if (!_saving) unawaited(_giveBack(had));
+      return;
+    }
+    final focused = FocusManager.instance.primaryFocus;
+    if (_saving || focused is FocusScopeNode) return;
+    final at = focused?.context;
+    if (at?.findAncestorStateOfType<_CaneyFormState>() == this) {
+      _beforeBusy = focused;
+    }
   }
 
   @override
@@ -399,14 +478,14 @@ class _CaneyFormState extends State<CaneyForm>
     final proposals = widget.proposePath == null
         ? Proposals.maybe(model)
         : Proposals.of(model);
-    // While a save runs nothing is written, and what was offered stays.
+    // While the form is held nothing is written, and what was offered stays.
     final found = proposals?.look(
-      _saving ? null : widget.proposePath,
+      _held ? null : widget.proposePath,
       drawn,
       choosing: widget.choicesFor != null,
       unavailable: widget.unavailable.keys,
     );
-    final offered = _saving ? _offered : found ?? const <String, String>{};
+    final offered = _held ? _offered : found ?? const <String, String>{};
     final pickers = _pickers(model);
     final toType = {
       for (final PathField(:slot) in _pathFields.map((field) => field.widget))
@@ -489,7 +568,7 @@ class _CaneyFormState extends State<CaneyForm>
   }
 
   Future<void> _save() async {
-    if (_saving || _asking || _starting || widget.onSave == null) return;
+    if (_held || _asking || _starting || widget.onSave == null) return;
     final model = widget.model;
     // What has the focus is left first, so that what the app does as a box is
     // left, its own or one it draws, is done before the draft is read.
@@ -513,6 +592,7 @@ class _CaneyFormState extends State<CaneyForm>
       };
       final paths = [...shown.keys, ...pending.keys];
       setState(() => _problems = shown);
+      widget.onRefused?.call({...shown, ...pending});
       await _show(paths, boxes: pending.keys);
       return;
     }
@@ -579,7 +659,10 @@ class _CaneyFormState extends State<CaneyForm>
     if (refused) _look();
     setState(() => _problems = problems);
     _changed();
-    if (refused) return _show(problems.keys);
+    if (refused) {
+      widget.onRefused?.call(Map.of(problems));
+      return _show(problems.keys);
+    }
     if (_dialog == null) {
       _saySaved();
       return _giveBack(had);
@@ -632,7 +715,13 @@ class _CaneyFormState extends State<CaneyForm>
   Future<void> _giveBack(FocusNode? had) async {
     if (had == null) return;
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (!mounted) return;
+    // The app works with the form: given back once it is done.
+    if (widget.busy) {
+      _beforeBusy ??= had;
+      return;
+    }
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final now = FocusManager.instance.primaryFocus?.context;
     if (now?.findAncestorStateOfType<EditableTextState>() != null) return;
     if ((had.context?.mounted ?? false) && had.canRequestFocus) {
@@ -674,7 +763,7 @@ class _CaneyFormState extends State<CaneyForm>
       child: IntakeFormView(
         key: ObjectKey(model),
         model: model,
-        enabled: !_saving,
+        enabled: !_held,
         choicesFor: widget.choicesFor,
         copySecret: copyFieldSecret,
         problems: _problems,
@@ -682,6 +771,7 @@ class _CaneyFormState extends State<CaneyForm>
         unavailable: widget.unavailable,
         unavailableChoices: widget.unavailableChoices,
         unsetChoice: widget.unsetChoice,
+        prose: widget.prose,
         focusController: _focus,
         // Not from a group's own dialog, which would stay over what is saved.
         onSubmitted: _dialog == null
@@ -696,12 +786,12 @@ class _CaneyFormState extends State<CaneyForm>
             _field(context, slot, standard, pickers),
       ),
     );
-    // While a save runs nothing of the form takes a press or a key, so
-    // nothing is written that the save did not read.
+    // While a save runs, or the app works with the form, nothing of it takes a
+    // press or a key, so nothing is written that was not read.
     final body = ExcludeFocus(
-      excluding: _saving,
+      excluding: _held,
       child: AbsorbPointer(
-        absorbing: _saving,
+        absorbing: _held,
         child: Material(
           type: MaterialType.transparency,
           child: Column(
@@ -722,7 +812,7 @@ class _CaneyFormState extends State<CaneyForm>
       ),
     );
     final save = FilledButton(
-      onPressed: _saving ? null : _save,
+      onPressed: _held ? null : _save,
       child: Text(
         widget.saveLabel ?? words(_saving ? 'form.saving' : 'form.save'),
       ),
@@ -730,7 +820,7 @@ class _CaneyFormState extends State<CaneyForm>
     Widget content;
     if (_dialog case final dialog?) {
       content = ShellDialog(
-        title: dialog.title,
+        title: widget.title ?? dialog.title,
         leading: dialog.leading,
         body: body,
         actions: [

@@ -295,6 +295,162 @@ void main() {
     expect(model.holds('password'), isTrue);
   });
 
+  testWidgets('a busy form is held, asks as before and gives focus back', (
+    tester,
+  ) async {
+    final model = draftOf(oneField);
+    final busy = ValueNotifier(false);
+    addTearDown(busy.dispose);
+    var saves = 0;
+    await _open(
+      tester,
+      (_) => ValueListenableBuilder(
+        valueListenable: busy,
+        builder: (context, busy, _) => CaneyForm(
+          model: model,
+          busy: busy,
+          onSave: (_) {
+            saves++;
+            return const {};
+          },
+        ),
+      ),
+    );
+    await tester.enterText(field('name'), 'web');
+    busy.value = true;
+    await tester.pumpAndSettle();
+    expect(_typing(tester, field('name')), isFalse);
+    expect(tester.widget<TextField>(field('name')).enabled, isFalse);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    CaneyForm.save(tester.element(field('name')));
+    await tester.pumpAndSettle();
+    expect(saves, 0);
+    await _press(tester, 'Close');
+    expect(asking, isTrue);
+    await answer(tester, 'Keep editing');
+    busy.value = false;
+    await tester.pumpAndSettle();
+    expect(_typing(tester, field('name')), isTrue);
+  });
+
+  testWidgets('a refused save is told once, whoever refused', (tester) async {
+    final model = draftOf(const {
+      'type': 'object',
+      'required': ['name'],
+      'properties': {
+        'name': {'type': 'string'},
+        'ports': {
+          'type': 'array',
+          'items': {'type': 'integer'},
+        },
+      },
+    });
+    final told = <Map<String, String>>[];
+    await _open(
+      tester,
+      (_) => CaneyForm(
+        model: model,
+        problems: const {'name': 'Known as it opens'},
+        onRefused: told.add,
+        onSave: (_) => const {'name': 'Name taken'},
+      ),
+    );
+    expect(told, isEmpty);
+    await tester.enterText(find.byKey(const Key('form-add-ports')), 'oops');
+    await _press(tester, 'Save');
+    expect(told, [
+      {'name': 'This is needed.', 'ports': 'A whole number, please.'},
+    ]);
+    await tester.enterText(find.byKey(const Key('form-add-ports')), '');
+    await tester.enterText(field('name'), 'web');
+    await _press(tester, 'Save');
+    expect(told.skip(1), [
+      {'name': 'Name taken'},
+    ]);
+  });
+
+  testWidgets('the app draws helps, notes and reasons', (tester) async {
+    final model = draftOf(const {
+      'type': 'object',
+      'properties': {
+        'name': {'type': 'string', 'description': 'A help'},
+        'on': {'type': 'boolean'},
+      },
+    });
+    await _open(
+      tester,
+      (_) => CaneyForm(
+        model: model,
+        notes: const {'name': 'A note'},
+        unavailable: const {'on': 'A reason'},
+        prose: (context, text, style) => Text('> $text', style: style),
+      ),
+    );
+    for (final said in ['> A help', '> A note', '> A reason']) {
+      expect(find.text(said), findsOneWidget);
+    }
+  });
+
+  testWidgets('a dialog waits for its form, whose title may change', (
+    tester,
+  ) async {
+    final draft = ValueNotifier<FormModel?>(null);
+    addTearDown(draft.dispose);
+    final title = ValueNotifier('Edit web');
+    addTearDown(title.dispose);
+    Widget dialog(BuildContext context) => ListenableBuilder(
+      listenable: Listenable.merge([draft, title]),
+      builder: (context, _) => switch (draft.value) {
+        null => const CaneyFormWaiting(child: CircularProgressIndicator()),
+        final model => CaneyForm(
+          model: model,
+          title: title.value,
+          onSave: (_) => const {},
+        ),
+      },
+    );
+    final results = <bool?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(
+              showCaneyFormDialog(
+                context,
+                title: 'Edit',
+                builder: dialog,
+              ).then(results.add),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    Future<void> open() async {
+      await tester.tap(find.text('Open'));
+      // The progress never settles.
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await open();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Save'), findsNothing);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(results, [null]);
+    await open();
+    draft.value = draftOf(oneField);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit web'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    title.value = 'Edit mail';
+    await tester.pumpAndSettle();
+    expect(find.text('Edit mail'), findsOneWidget);
+  });
+
   testWidgets('a save that runs holds the app part; a refusal frees it', (
     tester,
   ) async {

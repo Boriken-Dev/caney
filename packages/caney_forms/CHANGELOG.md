@@ -17,3 +17,8 @@
   the app's own, shown until a save judges. `saveLabel` words the Save button.
 - `CaneyForm.save`: a box of the app's own asks for the save, on Enter say.
 - `onSave` answers null when nothing was saved and nothing is refused.
+- `busy`: the form is held, as while a save runs, while the app works with it.
+- `onRefused`: told once for each refused Save, with the messages shown.
+- `prose`: helps, notes and reasons drawn by the app.
+- `title` on the form for a dialog's title that changes, and `CaneyFormWaiting`
+  for a dialog before its form.

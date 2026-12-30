@@ -3,7 +3,8 @@ part of 'form.dart';
 /// The form's own buttons for its path fields, and what they and guatiao's
 /// boxes ask the choosers.
 mixin _PathButtons on State<CaneyForm> {
-  bool get _saving;
+  // Nothing may be written into the draft.
+  bool get _held;
   // What the app proposes, by path.
   Map<String, String> get _offered;
   // The path fields a system chooser gave nothing for, with what each held.
@@ -71,7 +72,7 @@ mixin _PathButtons on State<CaneyForm> {
   }
 
   /// What [ask] answers for [path], one chooser at a time; null for an answer
-  /// that comes too late: after a save began, with other text in the field, or
+  /// that comes too late: with the form held, with other text in the field, or
   /// with the draft gone.
   Future<String?> _chosen(String path, Future<String?> Function() ask) async {
     if (_picking) return null;
@@ -82,7 +83,7 @@ mixin _PathButtons on State<CaneyForm> {
       final chosen = await ask();
       final late =
           !mounted ||
-          _saving ||
+          _held ||
           !identical(model, widget.model) ||
           model.text(path) != before;
       return late ? null : chosen;
