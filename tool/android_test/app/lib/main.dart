@@ -5,6 +5,7 @@ import 'package:caney/caney.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'address.dart';
 import 'frame.dart';
 import 'look.dart';
 import 'parts.dart';
@@ -16,6 +17,7 @@ import 'tasks.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (startedAtChannel()) return WindowsHost.run(const AddressApp());
   final FutureOr<OpenStore> stores = openStores();
   final open = stores is Future<OpenStore> ? await stores : stores;
   logKeys();
