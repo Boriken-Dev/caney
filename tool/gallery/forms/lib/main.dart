@@ -47,8 +47,8 @@ class _FormsGalleryState extends State<FormsGallery> {
       model.read('name') == 'reserved' ? {'name': 'This name is in use.'} : {};
 
   /// The output file follows the connection's name until another is written.
-  String? _propose(String path, Object? draft) {
-    final name = (draft! as Map)['name'];
+  String? _propose(String path, Map<String, Object?> draft) {
+    final name = draft['name'];
     return path == 'output' ? '${name ?? 'connection'}.conf' : null;
   }
 

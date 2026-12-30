@@ -160,6 +160,44 @@ void main() {
     });
   }
 
+  testWidgets('a window with two changed forms asks once', (tester) async {
+    final a = draftOf(oneField), b = draftOf(otherFields);
+    await pushPage(tester, (_) => twoForms(a, b));
+    await tester.enterText(field('name'), 'x');
+    await tester.enterText(field('first'), 'y');
+    AppExitResponse? said;
+    unawaited(tester.binding.handleRequestAppExit().then((a) => said = a));
+    await tester.pumpAndSettle();
+    await answer(tester, 'Discard');
+    expect((said, asking), (AppExitResponse.exit, false));
+  });
+
+  testWidgets('closing the window while a save runs asks', (tester) async {
+    final model = draftOf(oneField);
+    final slow = Completer<Map<String, String>>();
+    await openDialog(tester, model, onSave: (_) => slow.future);
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    AppExitResponse? said;
+    Future<void> close() async {
+      said = null;
+      unawaited(tester.binding.handleRequestAppExit().then((a) => said = a));
+      await tester.pumpAndSettle();
+      expect(said, isNull);
+      expect(find.text('Still saving'), findsOneWidget);
+    }
+
+    await close();
+    await answer(tester, 'Keep waiting');
+    expect(said, AppExitResponse.cancel);
+    // The save answers as the question stands: nothing is left to ask.
+    await close();
+    slow.complete(const {});
+    await tester.pumpAndSettle();
+    expect(find.text('Still saving'), findsNothing);
+    expect(said, AppExitResponse.exit);
+  });
+
   testWidgets('a window with nothing changed closes', (tester) async {
     final model = draftOf(oneField);
     await openDialog(tester, model, onSave: (_) => const {});

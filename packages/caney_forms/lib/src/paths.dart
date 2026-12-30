@@ -6,22 +6,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'words.dart';
 
-/// The path the app proposes for the field at [path], from the draft as it is
-/// now; null for none.
-typedef ProposePath = String? Function(String path, Object? draft);
-
-/// What each path field of a draft was given: what it holds while it follows
-/// the app's proposal, or null once it is the person's. Kept with the model,
-/// so a form built again knows.
-final followed = Expando<Map<String, String?>>();
+/// Whether a field drawn as [widget] with [schema] is a one-line path.
+bool takesPath(String? widget, FieldSchema schema) =>
+    const {'file', 'new_file', 'folder'}.contains(widget) &&
+    schema.isText &&
+    schema.choices == null &&
+    schema.suggestions == null;
 
 /// A one-line path field, which the form may add to.
 bool isPathField(FormFieldSlot slot, ChoicesFor? choicesFor) =>
-    const {'file', 'new_file', 'folder'}.contains(slot.widget) &&
+    takesPath(slot.widget, slot.schema) &&
     !slot.sensitive &&
-    slot.schema.isText &&
-    slot.schema.choices == null &&
-    slot.schema.suggestions == null &&
     choicesFor?.call(slot) == null;
 
 /// The name a save dialog can suggest for [path], or null.
@@ -108,6 +103,13 @@ class PathPickers {
     return null;
   }
 
+  /// Whether the form's own button for a [widget] field has the person choose
+  /// one of [folders], rather than putting [proposal] there.
+  bool asks(String? widget, String? proposal) =>
+      folders.isNotEmpty &&
+      (widget == 'folder' ||
+          widget == 'new_file' && fileName(proposal) != null);
+
   /// What the form's own button does where no system chooser gives a path: a
   /// folder of the app's [folders], for a new file with [proposal]'s name in
   /// it, else the proposal itself.
@@ -116,17 +118,14 @@ class PathPickers {
     String? widget,
     String? proposal,
   ) async {
-    if (widget == 'folder' && folders.isNotEmpty) {
+    if (!asks(widget, proposal)) return proposal;
+    if (widget == 'folder') {
       return _listed(context, {?proposal, ...folders}.toList());
     }
-    final name = fileName(proposal);
-    if (widget == 'new_file' && folders.isNotEmpty && name != null) {
-      final folder = folders.length == 1
-          ? folders.single
-          : await _listed(context, folders);
-      return folder == null ? null : _inFolder(folder, name);
-    }
-    return proposal;
+    final folder = folders.length == 1
+        ? folders.single
+        : await _listed(context, folders);
+    return folder == null ? null : _inFolder(folder, fileName(proposal)!);
   }
 
   Future<String?> _listed(BuildContext context, List<String> paths) {

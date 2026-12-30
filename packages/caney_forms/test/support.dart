@@ -29,10 +29,11 @@ final manyFields = {
 
 FormModel draftOf(
   Map<String, Object?> schema, {
+  Map<String, Object?>? form,
   Map<String, Object?>? value,
   List<String> held = const [],
 }) {
-  final model = FormModel(schema: schema, value: value, held: held);
+  final model = FormModel(schema: schema, form: form, value: value, held: held);
   addTearDown(model.dispose);
   return model;
 }

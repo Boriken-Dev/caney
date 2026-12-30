@@ -21,9 +21,9 @@ const _vault = {
 };
 
 /// `/v/<name>.vault`, `passwords` until there is a name.
-String? _byName(String path, Object? draft) {
+String? _byName(String path, Map<String, Object?> draft) {
   if (path != 'file') return null;
-  final name = (draft! as Map)['name'] as String?;
+  final name = draft['name'] as String?;
   return '/v/${name == null || name.isEmpty ? 'passwords' : name}.vault';
 }
 
@@ -368,6 +368,229 @@ void main() {
     expect(saved, '/v/passwords.vault');
   });
 
+  testWidgets('a path the person cleared stays cleared', (tester) async {
+    for (final value in [
+      {'file': '/old'},
+      null,
+    ]) {
+      final model = draftOf(_vault, value: value);
+      await _show(
+        tester,
+        CaneyForm(model: model, proposePath: _byName, onSave: (_) => const {}),
+      );
+      // A new one is saved first: what was saved follows no more.
+      if (value == null) {
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+      }
+      await tester.enterText(field('file'), '');
+      await tester.pumpAndSettle();
+      await _unfocus(tester);
+      expect(model.text('file') ?? '', '');
+      await back(tester);
+      await answer(tester, 'Discard');
+    }
+  });
+
+  testWidgets('a save brings a path out of sight up to date', (tester) async {
+    const schema = {
+      'type': 'object',
+      'properties': {
+        'name': {'type': 'string', 'title': 'Name'},
+        'store': {
+          'type': 'object',
+          'title': 'Store',
+          'required': ['file'],
+          'properties': {
+            'file': {'type': 'string', 'format': 'new-file-path'},
+          },
+        },
+      },
+    };
+    final model = draftOf(
+      schema,
+      form: const {
+        'fields': {
+          'store': {'widget': 'dialog'},
+        },
+      },
+    );
+    Object? saved;
+    await _show(
+      tester,
+      CaneyForm(
+        model: model,
+        proposePath: (path, draft) =>
+            '/v/${draft['name'] ?? 'passwords'}.vault',
+        onSave: (draft) {
+          saved = draft.read('store.file');
+          return const {};
+        },
+      ),
+    );
+    // Never drawn, and the group it is in was not there to be written into.
+    expect(model.holds('store'), isFalse);
+    model.setValue('store', <String, Object?>{});
+    await tester.pumpAndSettle();
+    expect(model.read('store.file'), '/v/passwords.vault');
+    // Renamed, and saved before a frame.
+    model.setValue('name', 'home');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(saved, '/v/home.vault');
+  });
+
+  testWidgets('a chosen path that equals the proposal stops following', (
+    tester,
+  ) async {
+    final before = FileSelectorPlatform.instance;
+    FileSelectorPlatform.instance = _Chooser()..made = '/v/passwords.vault';
+    addTearDown(() => FileSelectorPlatform.instance = before);
+    final model = draftOf(_vault);
+    await _show(tester, CaneyForm(model: model, proposePath: _byName));
+    await tester.tap(_button('file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A new file'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('name'), 'home');
+    await tester.pumpAndSettle();
+    await _unfocus(tester);
+    expect(model.read('file'), '/v/passwords.vault');
+  });
+
+  testWidgets('a proposal taken again stays a change of the person', (
+    tester,
+  ) async {
+    _noChoosers();
+    final outside = ValueNotifier('a');
+    addTearDown(outside.dispose);
+    final model = draftOf(_vault, value: {'file': '/old'});
+    await _show(
+      tester,
+      CaneyForm(
+        model: model,
+        proposePath: (path, draft) => '/v/${outside.value}',
+        proposeAgain: outside,
+        onSave: (_) => const {},
+      ),
+    );
+    await tester.tap(_button('file'));
+    await tester.pumpAndSettle();
+    outside.value = 'b';
+    await tester.pumpAndSettle();
+    expect(model.read('file'), '/v/b');
+    expect(model.isChanged, isTrue);
+  });
+
+  testWidgets('the proposal is asked with no secret, held ones too', (
+    tester,
+  ) async {
+    const schema = {
+      'type': 'object',
+      'required': ['file'],
+      'properties': {
+        'name': {'type': 'string'},
+        'password': {'type': 'string', 'x-sensitive': true},
+        'pin': {'type': 'string'},
+        'token': {'type': 'string'},
+        'keys': {
+          'type': 'array',
+          'items': {'type': 'string', 'x-sensitive': true},
+        },
+        'servers': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'host': {'type': 'string'},
+              'secret': {'type': 'string', 'x-sensitive': true},
+            },
+          },
+        },
+        'file': {'type': 'string', 'format': 'file-path'},
+      },
+    };
+    final model = draftOf(
+      schema,
+      form: const {
+        'fields': {
+          'pin': {'widget': 'password'},
+          'file': {'widget': 'file'},
+        },
+      },
+      value: {
+        'name': 'n',
+        'password': 'p1',
+        'pin': '1234',
+        'keys': ['k1'],
+        'servers': [
+          {'host': 'h', 'secret': 's1'},
+        ],
+      },
+      held: ['token'],
+    );
+    final asked = <Map<String, Object?>>[];
+    // No placeholder given, and none is needed.
+    await _show(
+      tester,
+      CaneyForm(
+        model: model,
+        proposePath: (path, draft) {
+          asked.add(draft);
+          return '/v/a';
+        },
+      ),
+    );
+    model.setValue('token', 'typed');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(asked.last, {
+      'name': 'n',
+      'file': '/v/a',
+      'servers': [
+        {'host': 'h'},
+      ],
+    });
+  });
+
+  testWidgets('an entry added where one was removed gets a proposal', (
+    tester,
+  ) async {
+    const schema = {
+      'type': 'object',
+      'properties': {
+        'stores': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'required': ['file'],
+            'properties': {
+              'file': {'type': 'string', 'format': 'file-path'},
+            },
+          },
+        },
+      },
+    };
+    final model = draftOf(
+      schema,
+      value: {
+        'stores': [
+          {'file': '/old'},
+        ],
+      },
+    );
+    await _show(
+      tester,
+      CaneyForm(model: model, proposePath: (path, draft) => '/v/new'),
+    );
+    expect(model.read('stores[0].file'), '/old');
+    model.removeFromList('stores', 0);
+    await tester.pumpAndSettle();
+    model.addToList('stores', <String, Object?>{});
+    await tester.pumpAndSettle();
+    expect(model.read('stores[0].file'), '/v/new');
+  });
+
   testWidgets('a refused chooser brings no mended refusal back', (
     tester,
   ) async {
@@ -415,6 +638,7 @@ class _Told extends Listenable {
 
 class _Chooser extends FileSelectorPlatform {
   String? suggested;
+  String made = '/made';
   bool refuses = false;
 
   @override
@@ -430,7 +654,7 @@ class _Chooser extends FileSelectorPlatform {
     SaveDialogOptions options = const SaveDialogOptions(),
   }) async {
     suggested = options.suggestedName;
-    return const FileSaveLocation('/made');
+    return FileSaveLocation(made);
   }
 
   @override

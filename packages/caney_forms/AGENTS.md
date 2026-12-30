@@ -27,7 +27,7 @@ Future<bool?> showCaneyFormDialog(
 });
 
 typedef FormSave = FutureOr<Map<String, String>> Function(FormModel model);
-typedef ProposePath = String? Function(String path, Object? draft);
+typedef ProposePath = String? Function(String path, Map<String, Object?> draft);
 ```
 
 `CaneyForm` takes the same named arguments, without `title`.
@@ -41,20 +41,26 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   dispose the draft then. Save first commits unfinished add boxes and checks
   the form. With stored secret placeholders, pass the placeholder to the host
   and also when reading the model in your save function. In a dialog, Enter in
-  a one-line field saves; in a page it does not.
+  a one-line field saves; in a page, or in a group's own dialog
+  (`widget: dialog`), it does not. While a save is not answered, nothing of
+  the form takes a press or a key.
 - A save reads the draft and returns an empty map on success or paths to
   messages on refusal. Use paths in guatiao's syntax, and the empty path for a
   message about the whole form. If a reason names a field in prose,
   `model.fieldNamedIn(reason)` can identify the path. Refusals are shown
   whatever happened to the draft meanwhile; what `onSave` itself changes in
-  the draft counts as saved.
+  the draft counts as saved. Read the draft before the first `await`: a
+  person who leaves during a save hands it back to the caller. A refusal that
+  comes after the form has gone is a notice of the `ShellNotices` that was in
+  scope, else a report to `FlutterError.reportError` without its words.
 - The form goes to the first field it can show, in the map's order. A message
   about the whole form, or one for a path with no control (on the nearest
   field above it, else at the top), is said by guatiao's view; where no field
   takes the focus, the form scrolls to its top. A message goes once the person
   changes what it was about, so the whole form's goes at any change.
 - Whatever `onSave` throws, an `Error` too, ends the saving, shows
-  `form.saveRefused` and goes to `FlutterError.reportError`.
+  `form.saveRefused` and goes to `FlutterError.reportError` as thrown: keep
+  what was typed, and secrets, out of its message.
 - After a save a dialog closes. A page says `form.saved` once: as a notice of
   the `ShellNotices` in scope, else to a screen reader alone.
 - A draft that differs from what it began with, or has an add box with text
@@ -63,11 +69,13 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   (`CloseGuard`, in any window). A dialog also asks on Close, outside press
   and sheet dismissal. The question takes the focus, and guatiao's add box adds
   its entry as the focus leaves it, so Keep editing shows the entry added.
-  While a save is not answered, the editor and the window stay. The app owns
-  any navigation that replaces the editor without asking its route to pop.
-- One answer serves every form of a page, and any other `PopScope` of the
-  route is still asked. On the app's first route Back is the system's and is
-  not held.
+  The app owns any navigation that replaces the editor without asking its
+  route to pop.
+- While a save is not answered, the same ways out ask whether to leave all the
+  same (`form.stillSavingTitle`). The question goes once the save answers.
+- One answer serves every form of a page, and of a window that closes; any
+  other `PopScope` of the route is still asked. On the app's first route Back
+  is the system's and is not held.
 - The model says what changed, so a form built again still asks, and a
   changed form in a lazy list is kept alive. A change taken back is none, nor
   is what the app redraws (`partsChanged`). After a save the form calls
@@ -85,7 +93,8 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   the window's file chooser, `folder-path` its folder chooser, and
   `new-file-path` asks by `pickExistingOrNewFile`, in the words of the
   `ShellWordsScope`. A refusal says so at the field. Cancellation stays quiet.
-  A path chosen after the field's own text changed is dropped.
+  A path chosen after the field's own text changed, or after a save began, is
+  dropped.
 - Android, iOS and the browser have no system chooser that gives a path to
   keep (a file's is a copy in the app's cache, and access to a folder is not
   kept); `localPathPickers: false` says the same of paths on another computer.
@@ -96,23 +105,32 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   system. A `new-file-path` with a proposal, where there is no system chooser,
   takes the proposal's name in one of them, asked for where there are several.
 - `proposePath` answers the path the app proposes for the field at `path`, from
-  the draft as it is (`model.value()`, with `placeholder`); null for none. It
-  is called after a frame, not while building.
-  - A field that is required and empty begins with it. That is no change.
-  - Until anything else changes that field, it follows: it is asked again
-    after each change of the draft, and written only when the answer differs,
-    never while the field has the focus. After a save nothing follows.
-  - A field that had a path, or is not required, is not written. Where there is
-    no system chooser its button puts the proposal there, and it follows from
-    then. A save dialog suggests the proposal's name.
-  - A field folded away begins with it when it is first drawn.
+  the draft as it is, without its secrets: what the schema or the form marks
+  as one, and every held path, so it needs no placeholder. Null for none. It
+  is called after a frame and at Save, not while building.
+  - Which fields may follow is decided when a field is first seen: by the
+    draft the form opens with, or as a list entry, a map entry or a variant's
+    arm comes. A required field that is empty then may; it begins with the
+    proposal, which is no change. One that holds something, or is not
+    required, is not written.
+  - It follows until something else writes it: the person, by typing or a
+    chooser or a list, even to the same path; or the app. It is asked again
+    after each change of the draft, drawn or not, and written only when the
+    answer differs, never while the field has the focus. Save brings every
+    following field up to date before it reads the draft. After a save
+    nothing follows.
+  - Where there is no system chooser the field's button puts the proposal
+    there, and it follows from then, as a change of the person's. A save
+    dialog suggests the proposal's name.
+  - A field of a group that is not there yet is written once it is drawn or
+    the group is there.
   - `proposeAgain` tells that something outside the draft changed, such as the
     app's own name field.
 - Copy and cut from guatiao's secret controls use caney's `copySecret`,
   the same rule as `SecretField`. A system that refuses a private copy
   keeps the text in the field and says so through `ShellNotices` when one
-  is in scope, else in a shell dialog. The platform caveats of guatiao's
-  copy hook and caney's secret clipboard apply.
+  is in scope, else to a screen reader alone. The platform caveats of
+  guatiao's copy hook and caney's secret clipboard apply.
 - A record can choose between a literal secret and a reference using
   guatiao's tagged `oneOf` with `x-variant-tag`. Mark the literal arm's
   member `x-sensitive` and describe the reference in its own arm. For

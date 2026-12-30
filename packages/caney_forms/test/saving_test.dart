@@ -214,10 +214,18 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.tap(find.text('Save'), warnIfMissed: false);
     await tester.pump();
-    await tester.binding.handlePopRoute();
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pump(const Duration(seconds: 1));
-    expect((calls, asking), (1, false));
+    // Leaving is asked about, and never as changes to drop.
+    for (final leave in [
+      () => tester.binding.handlePopRoute(),
+      () => tester.tapAt(const Offset(5, 5)),
+    ]) {
+      await leave();
+      await tester.pumpAndSettle();
+      expect((calls, asking), (1, false));
+      expect(find.text('Still saving'), findsOneWidget);
+      await answer(tester, 'Keep waiting');
+      expect(find.text('Edit record'), findsOneWidget);
+    }
     slow.complete(const {});
     await tester.pumpAndSettle();
     expect(find.text('Edit record'), findsNothing);
@@ -259,6 +267,106 @@ void main() {
       await tester.pumpAndSettle();
       final now = FocusManager.instance.primaryFocus;
       expect(now is FocusScopeNode || now == null, isFalse);
+    });
+  }
+
+  testWidgets('Enter in a group\'s own dialog saves nothing', (tester) async {
+    final model = draftOf(
+      const {
+        'type': 'object',
+        'properties': {
+          'more': {
+            'type': 'object',
+            'title': 'More',
+            'properties': {
+              'ca': {'type': 'string'},
+            },
+          },
+        },
+      },
+      form: const {
+        'fields': {
+          'more': {'widget': 'dialog'},
+        },
+      },
+    );
+    var saves = 0;
+    final slow = Completer<Map<String, String>>();
+    await openDialog(
+      tester,
+      model,
+      onSave: (_) {
+        saves++;
+        return slow.future;
+      },
+    );
+    final open = find.byKey(const Key('form-open-more'));
+    final close = find.byKey(const Key('form-close-more'));
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.enterText(field('more.ca'), 'one');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(saves, 0);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    // Nor is the group opened while a save runs, to be typed in.
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.tap(open, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect((saves, close.evaluate().length), (1, 0));
+    slow.complete(const {});
+    await tester.pumpAndSettle();
+    expect(find.text('Edit record'), findsNothing);
+  });
+
+  testWidgets('a save that answers takes its question away', (tester) async {
+    final model = draftOf(oneField);
+    final slow = Completer<Map<String, String>>();
+    await openDialog(tester, model, onSave: (_) => slow.future);
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Still saving'), findsOneWidget);
+    slow.complete(const {});
+    await tester.pumpAndSettle();
+    expect(find.text('Still saving'), findsNothing);
+    expect(find.text('Edit record'), findsNothing);
+  });
+
+  for (final noticed in [true, false]) {
+    testWidgets('a refusal after the form has gone, noticed: $noticed', (
+      tester,
+    ) async {
+      final notices = ShellNotices();
+      addTearDown(notices.dispose);
+      final model = draftOf(oneField);
+      final slow = Completer<Map<String, String>>();
+      await pushPage(
+        tester,
+        language: 'es',
+        notices: noticed ? notices : null,
+        (_) => pageForm(model, (_) => slow.future),
+      );
+      await tester.tap(find.text('Guardar'));
+      await tester.pump();
+      await back(tester);
+      expect(find.text('Todavía se está guardando'), findsOneWidget);
+      await answer(tester, 'Salir');
+      expect(find.text('Go'), findsOneWidget);
+      slow.complete(const {'': 'Rejected secret'});
+      await tester.pumpAndSettle();
+      if (noticed) {
+        expect(notices.current?.text, 'Rejected secret');
+        expect(notices.current?.kind, NoticeKind.error);
+        expect(tester.takeException(), isNull);
+      } else {
+        final reported = tester.takeException();
+        expect(reported, isA<StateError>());
+        expect('$reported', isNot(contains('secret')));
+      }
     });
   }
 
