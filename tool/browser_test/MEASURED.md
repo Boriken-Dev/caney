@@ -12,20 +12,23 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
 
 ## Addresses that follow the screen
 
-- `screens.mjs` (the test app with `window.caneyScreens` set; 35 cases) in Chrome 159.0.8154, Edge 159.0.4402 and Firefox 162.0.2, headless on Windows 11 (Arm64), release build, served under
-  `/some/prefix/`: all 35 pass in Firefox, and 34 in Chrome and Edge, whose driver has no command that duplicates a tab. `PageStack` in a page of views and in a page of one view, nine cases each: a push and the app's back, the browser's back and forward, two backs of the browser at once, two of the
-  app at once, a reload in the middle and then back, an address written another way than the app writes it, ten quick pushes, a page with an address in a dialog, a typed address and the app's back to what it was typed over. In a page of views alone: Back held down
+- `screens.mjs` (the test app with `window.caneyScreens` set; 49 cases) in Chrome 159.0.8154, Edge 159.0.4402 and Firefox 162.0.2, headless on Windows 11 (Arm64), release build, served under
+  `/some/prefix/`: all 49 pass in Firefox, and 48 in Chrome and Edge, whose driver has no command that duplicates a tab. `PageStack` in a page of views and in a page of one view, fourteen cases each: a push and the app's back, the browser's back and forward, two backs of the browser at once, two of the
+  app at once, a reload in the middle and then back, an address written another way than the app writes it, ten quick pushes, a page with an address in a dialog, a typed address and the app's back to what it was typed over, an entry replaced in place by `location.replace` and by a link to the address shown, a script's `pushState`, an entry whose state a script cleared, the browser's back from a page that refuses to be left. In a page of views alone: Back held down
   (`history.back()` eight times, 33 ms apart), a new foot, a filter that changes the address, `history.state`, the keys `GoBack` and `BrowserBack`, the path strategy with a reload, a reload
-  and then the browser's back twice, pages in a circle, a tab closed and restored, a tab duplicated. `ScreenAddress`: channels passed and watched, ten passed quickly, a dialog with an address, the Back of a watched
-  channel with a `PopScope`, and an entry under that says nothing of the app's with another document before it.
+  and then the browser's back twice, pages in a circle, 56 pushes with no press by a person and back to the start, the app's back and `history.back()` in one turn, a tab closed and restored, a tab duplicated. `ScreenAddress`: channels passed and watched, ten passed quickly, a dialog with an address, two channels and a Back that goes home, the Back of a watched
+  channel with a `PopScope` (the app's and the browser's), and an entry under that says nothing of the app's with another document before it.
 - A tab is restored by the driver: Chrome and Edge are closed and started again on their profile with `--restore-last-session`, Firefox is asked to undo the closing (`SessionStore.undoCloseTab`). Firefox also duplicates one (`gBrowser.duplicateTab`).
-- A browser's history does not say what an entry lies over: the app knows an entry was added over the one shown by `history.length` having grown. In a page of one view the engine writes after the call, so the length is
+- In a tab Chrome restored from the session before, `navigation.traverseTo` rejects (`InvalidStateError`, "Invalid key") the key of an entry `navigation.entries()` lists; `history.go` goes there, and is what
+  caney does then. Firefox takes the key.
+- Where the app takes a step of the browser's back at once (a page that refuses), Firefox's `browsingContext.traverseHistory` may time out waiting for the entry: the cases read the page instead.
+- Without the Navigation API a history does not say what an entry lies over: the app knows an entry was added over the one shown by `history.length` having grown. In a page of one view the engine writes after the call, so the length is
   read once it has answered `selectMultiEntryHistory`, which it takes in its turn.
 - Flutter's own provider gives no `state` at the start: with it alone, after a reload in a page of one view, a back in the app replaces the entry and does not go back. `pageRouteInformationProvider` gives the entry's state at the start.
 - An address is written before the frame that gives the app's `Navigator` the new page: a pop made in between, by a script, pops the page that was on top before.
 - The remote's keys are events the script makes, which the page cancels (`defaultPrevented`). Not measured: a television's browser, whether it sends those keys and whether cancelling them stops its own Back; a
   person's clicks on the browser's buttons (the driver's `Page.navigateToHistoryEntry` and `browsingContext.traverseHistory` stand for them); Safari; a phone's browser and its back gesture.
-- `address.mjs` again with these changes: 13 of 13 in all three.
+- `address.mjs` with these changes: 13 of 13 in all three.
 
 ## Shortcuts in a release build
 

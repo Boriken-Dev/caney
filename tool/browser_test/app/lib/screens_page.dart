@@ -11,7 +11,8 @@ import 'package:caney/caney.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// `{"mode": "stack" or "screen", "path": bool}`, or null when the page is not this one.
+/// `{"mode": "stack" or "screen", "path": bool, "leaves": bool}`, or null when the page is not this one. With `leaves` a
+/// channel of the screen's app has a `PopScope` that goes home.
 final Map<String, Object?>? screensMode =
     switch (globalContext['caneyScreens']) {
       final JSString mode => jsonDecode(mode.toDart) as Map<String, Object?>,
@@ -62,6 +63,9 @@ Map<String, Object?>? _rect(GlobalKey? key) {
 
 final _pages = GlobalKey<NavigatorState>();
 
+/// How often the page `/keep`, which refuses to be left, was asked to.
+var _refused = 0;
+
 /// The way out of each page, by its key: its back button, or a dialog's close.
 final _ways = <LocalKey, GlobalKey>{};
 
@@ -80,6 +84,7 @@ Widget _stackApp() {
   _shows = () => {
     'pages': [for (final each in _stack.pages) each.page],
     'way': _rect(_ways[_stack.top.key]),
+    'refused': _refused,
   };
   _does = (command, address) {
     switch (command) {
@@ -122,16 +127,22 @@ class _StackAppState extends State<_StackApp> {
           else
             MaterialPage<void>(
               key: each.key,
-              child: Scaffold(
-                appBar: AppBar(
-                  leading: index == 0
-                      ? null
-                      : BackButton(
-                          key: _ways.putIfAbsent(each.key, GlobalKey.new),
-                        ),
-                  title: Text(each.page),
+              child: PopScope(
+                canPop: each.page != '/keep',
+                onPopInvokedWithResult: (popped, _) {
+                  if (!popped) _refused++;
+                },
+                child: Scaffold(
+                  appBar: AppBar(
+                    leading: index == 0
+                        ? null
+                        : BackButton(
+                            key: _ways.putIfAbsent(each.key, GlobalKey.new),
+                          ),
+                    title: Text(each.page),
+                  ),
+                  body: Text(each.page),
                 ),
-                body: Text(each.page),
               ),
             ),
       ],
@@ -219,7 +230,9 @@ class _ScreenAppState extends State<_ScreenApp> {
           valueListenable: _screen,
           // A channel's own Back goes home.
           builder: (context, screen, _) => PopScope(
-            canPop: !screen.path.startsWith('/channel/'),
+            canPop:
+                screensMode!['leaves'] != true ||
+                !screen.path.startsWith('/channel/'),
             onPopInvokedWithResult: (popped, _) {
               if (!popped) _screen.value = Uri(path: '/');
             },

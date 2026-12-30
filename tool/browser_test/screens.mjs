@@ -1,7 +1,8 @@
 // `ScreenAddress` and `PageStack` against a browser's own history: a push, the app's back, the browser's back and forward, two backs
 // at once, Back held down, a reload in the middle, a typed address, an address written another way, ten quick changes, a dialog with
 // an address, what is held, a remote's Back keys, a circle of pages, another page's entry under, a restored and a duplicated tab,
-// and channels passed. The page is `app/` (build it first), served
+// channels passed, an entry replaced in place or cleared by a script, a script's own entry, more pushes than a history keeps, the
+// app's back and the browser's at once, and a page that refuses to be left. The page is `app/` (build it first), served
 // under `/some/prefix/`; the server sets `window.caneyScreens` in `flutter_bootstrap.js` to say which app the page is. Each case has
 // a tab of its own, so that its history is its own.
 //
@@ -25,7 +26,7 @@ const prefix = "/some/prefix/";
 const root = path.resolve(pageDir);
 
 // Which app the page is, and whether it is one view (Flutter's own provider) or views (caney's).
-let variant = { mode: "stack", path: false, oneView: false };
+let variant = { mode: "stack", path: false, oneView: false, leaves: false };
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://x").pathname;
   if (!url.startsWith(prefix)) {
@@ -53,7 +54,7 @@ const server = http.createServer((request, response) => {
     const text = body.toString("utf8");
     if (!/caneyStart\(\);/.test(text)) throw new Error("the bootstrap changed: the run cannot replace its caneyStart() call");
     const start = variant.oneView ? 'caneyStart({ viewsReason: () => "app" });' : "caneyStart();";
-    const said = JSON.stringify(JSON.stringify({ mode: variant.mode, path: variant.path }));
+    const said = JSON.stringify(JSON.stringify({ mode: variant.mode, path: variant.path, leaves: variant.leaves }));
     body = Buffer.from(text.replace("caneyStart();", `window.caneyScreens = ${said};\n${start}`));
   }
   response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream", "cache-control": "no-store" });
@@ -69,7 +70,7 @@ let exitCode = 1;
 const watchdog = setTimeout(() => {
   console.log("FAILED: the run took too long");
   process.exit(1);
-}, 900_000);
+}, 1_500_000);
 
 const outcomes = [];
 async function check(name, run) {
@@ -137,7 +138,7 @@ async function ready() {
 
 // A new tab at [at], an address under the prefix, so that the history is the case's own.
 async function open(at, mode) {
-  variant = { mode: "stack", path: false, oneView: false, ...mode };
+  variant = { mode: "stack", path: false, oneView: false, leaves: false, ...mode };
   const before = page;
   page = await chrome.newPage();
   if (before) await chrome.closePage(before.id);
@@ -176,6 +177,12 @@ async function clickWayOut() {
 async function walk(delta, shows, address) {
   await page.history(delta);
   await settles(shows, address, 150);
+}
+// The browser's back where the app takes the step back at once: Firefox's driver may then never see the entry it waits for.
+async function backRefused() {
+  await page.history(-1).catch((error) => {
+    if (!/History was not updated/.test(error.message)) throw error;
+  });
 }
 // A remote's key, as the browser would give it; whether the page took it, which cancels the browser's own. The engine cancels a
 // microtask after the framework's answer, which for an event a script made comes after the dispatch.
@@ -270,14 +277,15 @@ try {
       await push("/item/3");
       await walk(-1, "/ /item/1 /item/2", "/item/2");
       const full = await length();
+      // The foot is two entries under: the app's back goes there in one step.
       await reload();
       await settles("/ /item/2", "/item/2");
       await clickWayOut();
       await settles("/", "/");
       expect((await length()) === full, `history.length ${await length()}, was ${full}`);
-      await walk(-1, "/ /item/1", "/item/1");
-      await walk(1, "/", "/");
-      await walk(1, "/ /item/3", "/item/3");
+      await walk(1, "/ /item/1", "/item/1");
+      await walk(1, "/ /item/1 /item/2", "/item/2");
+      await walk(1, "/ /item/1 /item/2 /item/3", "/item/3");
     });
 
     await check(`[${how}] an address written another way than the app writes it`, async () => {
@@ -378,7 +386,7 @@ try {
     await open("", {});
     await push("/item/1");
     const state = JSON.stringify(await page.run("history.state"));
-    expect(state.includes("below"), `history.state ${state}`);
+    expect(state.includes("under"), `history.state ${state}`);
     expect(!state.includes("held-in-memory"), `history.state ${state}`);
   });
 
@@ -436,11 +444,125 @@ try {
     expect((await length()) === full, `history.length ${await length()}, was ${full}`);
   });
 
+  // What a history does that the app is not the cause of, in both kinds of page.
+  for (const oneView of [false, true]) {
+    const how = oneView ? "one view" : "views";
+    const mode = { oneView };
+
+    // The page of the address that stayed is kept under the next one.
+    for (const [name, script, shows, address, after] of [
+      ["by location.replace with another address", "location.replace('#/item/9')", "/ /item/9", "/item/9", "/ /item/2"],
+      ["by a link to the address shown", "location.assign(location.href)", "/ /item/1", "/item/1", "/ /item/1 /item/2"],
+    ]) {
+      await check(`[${how}] an entry replaced in place ${name} takes no other entry's place`, async () => {
+        await open("", mode);
+        await push("/item/1");
+        await push("/item/2");
+        await walk(-1, "/ /item/1", "/item/1");
+        await page.run(script);
+        await settles(shows, address, 1000);
+        await walk(1, after, "/item/2");
+        await walk(-1, shows, address);
+      });
+    }
+
+    await check(`[${how}] a script's own entry is gone past by the app's back`, async () => {
+      await open("", mode);
+      await push("/item/1");
+      await page.run("history.pushState({ other: 1 }, '', '#/script')");
+      await push("/item/2");
+      await does("popAll");
+      await settles("/", "/", 1500);
+    });
+
+    await check(`[${how}] an entry whose state a script cleared keeps its page under the next`, async () => {
+      await open("", mode);
+      await push("/item/1");
+      await page.run("history.replaceState(null, '')");
+      await push("/item/2");
+      await walk(-1, "/ /item/1", "/item/1");
+      await walk(1, "/ /item/1 /item/2", "/item/2");
+    });
+
+    await check(`[${how}] the browser's back asks a page that refuses to be left, and is taken back`, async () => {
+      await open("", mode);
+      await push("/keep");
+      const full = await length();
+      await backRefused();
+      await settles("/ /keep", "/keep", 1000);
+      expect((await probe()).refused === 1, `the page was asked ${(await probe()).refused} times`);
+      expect((await length()) === full, `history.length ${await length()}, was ${full}`);
+    });
+  }
+
+  // The app, after another document: `another.html` under its first entry.
+  const afterAnother = async () => {
+    await open("", {});
+    await page.navigate(`${base}another.html`);
+    await page.navigate(`${base}#/`);
+    await ready();
+    await settles("/", "/");
+  };
+  const stillTheApp = async () => {
+    await sleep(1500);
+    expect(await page.run("typeof window.probeScreens === 'function'"), `the app went back out of itself, to ${await page.run("location.href")}`);
+  };
+
+  await check("more pushes than a history keeps, with no press by a person, and back to the start stays in the app", async () => {
+    await afterAnother();
+    for (let n = 1; n <= 56; n++) {
+      await does(`push /item/${n}`);
+      await sleep(60);
+    }
+    await settles(stackOf(56), "/item/56", 1000);
+    await does("popAll");
+    await stillTheApp();
+    await settles("/", "/", 1500);
+  });
+
+  await check("the app's back and the browser's at once, one page above the foot, are one step", async () => {
+    await afterAnother();
+    await push("/item/1");
+    await sleep(500);
+    await page.run("window.screensDo('popAll'); history.back()");
+    await stillTheApp();
+    await settles("/", "/", 1500);
+  });
+
   // The screen over ScreenAddress, its channels passed (watched after 3 seconds).
   const screen = { mode: "screen" };
+  const leaves = { mode: "screen", leaves: true };
+
+  await check("two channels and a Back that goes home: the first press reaches it, the next is the browser's", async () => {
+    await open("", leaves);
+    await does("go /channel/1");
+    await settles("/channel/1", "/channel/1");
+    await sleep(3200);
+    await does("go /channel/2");
+    await settles("/channel/2", "/channel/2");
+    const full = await length();
+    expect(await key("BrowserBack"), "the key was not taken over a channel");
+    await settles("/", "/", 1000);
+    expect((await length()) === full, `history.length ${await length()}, was ${full}: an entry was added`);
+    expect(!(await key("BrowserBack")), "the key was taken at home");
+    await settles("/", "/", 1000);
+    // Home's entry was gone back to: what was there is still ahead.
+    await walk(1, "/channel/1", "/channel/1");
+  });
+
+  await check("the browser's back from a channel that refuses goes where its own Back goes", async () => {
+    await open("", leaves);
+    await does("go /channel/1");
+    await settles("/channel/1", "/channel/1");
+    await sleep(3200);
+    await does("go /channel/2");
+    await settles("/channel/2", "/channel/2");
+    await backRefused();
+    await settles("/", "/", 1500);
+  });
 
   await check("the Back of a watched channel with a PopScope is one step, to what is under it", async () => {
-    await open("", screen);
+    await open("", leaves);
     await does("go /channel/1");
     await settles("/channel/1", "/channel/1");
     await sleep(3200);
@@ -585,7 +707,7 @@ try {
     await settles("/ /item/2", "/item/2");
     await clickWayOut();
     await settles("/", "/", 1500);
-    await walk(-1, "/ /item/1", "/item/1");
+    await walk(1, "/ /item/1", "/item/1");
   });
 
   await check("a duplicated tab keeps its history", async () => {
@@ -608,7 +730,7 @@ try {
     await clickWayOut();
     await settles("/", "/", 1500);
     expect((await length()) === full, `history.length ${await length()}, was ${full}`);
-    await walk(-1, "/ /item/1", "/item/1");
+    await walk(1, "/ /item/1", "/item/1");
   });
 
   const count = (status) => outcomes.filter((each) => each.status === status).length;
