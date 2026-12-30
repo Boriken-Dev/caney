@@ -16,6 +16,7 @@ import 'shell/arrow_walk_test.dart' as arrow_walk;
 import 'shell/automatic_steering_test.dart' as automatic_steering;
 import 'shell/breakpoints_test.dart' as breakpoints;
 import 'shell/carried_test.dart' as carried;
+import 'shell/choice_strip_test.dart' as choice_strip;
 import 'shell/command_palette_test.dart' as command_palette;
 import 'shell/confirm_test.dart' as confirm;
 import 'shell/copy_test.dart' as copy;
@@ -98,6 +99,7 @@ void main() {
   group('automatic_steering', automatic_steering.main);
   group('breakpoints', breakpoints.main);
   group('carried', carried.main);
+  group('choice_strip', choice_strip.main);
   group('command_palette', command_palette.main);
   group('confirm', confirm.main);
   group('copy', copy.main);
