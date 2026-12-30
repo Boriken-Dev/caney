@@ -370,6 +370,31 @@ void main() {
     });
   }
 
+  testWidgets('a refusal as the form leaves is noticed', (tester) async {
+    final notices = ShellNotices();
+    addTearDown(notices.dispose);
+    final model = draftOf(oneField);
+    final slow = Completer<Map<String, String>>();
+    await pushPage(
+      tester,
+      notices: notices,
+      (_) => pageForm(model, (_) => slow.future),
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await back(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Leave'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    // Still there, on its way out.
+    expect(find.byType(CaneyForm), findsOneWidget);
+    slow.complete(const {'': 'Rejected'});
+    await tester.pumpAndSettle();
+    expect(find.byType(CaneyForm), findsNothing);
+    expect(notices.current?.text, 'Rejected');
+  });
+
   testWidgets('a new password stays out of the semantics tree', (tester) async {
     final semantics = tester.ensureSemantics();
     final model = draftOf(const {

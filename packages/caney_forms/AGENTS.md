@@ -73,9 +73,11 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   route to pop.
 - While a save is not answered, the same ways out ask whether to leave all the
   same (`form.stillSavingTitle`). The question goes once the save answers.
-- One answer serves every form of a page, and of a window that closes; any
-  other `PopScope` of the route is still asked. On the app's first route Back
-  is the system's and is not held.
+- One question serves every form of a page, and of a window that closes: about
+  a save not answered where one runs, else about the changes. Where that save
+  answers as the question stands and another form has changes, the person stays.
+  Any other `PopScope` of the route is still asked. On the app's first route
+  Back is the system's and is not held.
 - The model says what changed, so a form built again still asks, and a
   changed form in a lazy list is kept alive. A change taken back is none, nor
   is what the app redraws (`partsChanged`). After a save the form calls
@@ -105,9 +107,16 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   system. A `new-file-path` with a proposal, where there is no system chooser,
   takes the proposal's name in one of them, asked for where there are several.
 - `proposePath` answers the path the app proposes for the field at `path`, from
-  the draft as it is, without its secrets: what the schema or the form marks
-  as one, and every held path, so it needs no placeholder. Null for none. It
-  is called after a frame and at Save, not while building.
+  the draft as it is. Null for none. It is called after a frame and at Save,
+  not while building. One that throws goes to `FlutterError.reportError` and
+  proposes nothing.
+  - The draft it gets has no secret: not what the schema or the form marks as
+    one, nor a held path, so it needs no placeholder. A value the form cannot
+    see into is left out whole: a `$ref`, an object with neither `properties`
+    nor a typed `additionalProperties`, a variant of an unknown arm, a list of
+    lists or of variants, a value with no declared type, and every key the
+    schema does not declare. A part that will replace a field declared plainly
+    (a value, or a list or map of values) cannot be told from it until ready.
   - Which fields may follow is decided when a field is first seen: by the
     draft the form opens with, or as a list entry, a map entry or a variant's
     arm comes. A required field that is empty then may; it begins with the
@@ -119,11 +128,16 @@ The schema as a whole is a record, with `properties`. A map, a variant without
     answer differs, never while the field has the focus. Save brings every
     following field up to date before it reads the draft. After a save
     nothing follows.
-  - Where there is no system chooser the field's button puts the proposal
-    there, and it follows from then, as a change of the person's. A save
-    dialog suggests the proposal's name.
+  - Where the field's button puts the proposal as it is, it follows from then,
+    as a change of the person's. What the person gets through `folders`, a
+    single one too, is their choice and does not follow. A save dialog suggests
+    the proposal's name.
   - A field of a group that is not there yet is written once it is drawn or
     the group is there.
+  - With `choicesFor`, a field is written only once it has been drawn, as only
+    then is it known to take no choice.
+  - In a list or map entry the draft did not open with, the proposal is part
+    of the new entry, and counts as a change with it.
   - `proposeAgain` tells that something outside the draft changed, such as the
     app's own name field.
 - Copy and cut from guatiao's secret controls use caney's `copySecret`,

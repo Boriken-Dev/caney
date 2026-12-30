@@ -591,6 +591,238 @@ void main() {
     expect(model.read('stores[0].file'), '/v/new');
   });
 
+  testWidgets('a proposal in an entry the person adds is a change', (
+    tester,
+  ) async {
+    const entry = {
+      'type': 'object',
+      'required': ['file'],
+      'properties': {
+        'file': {'type': 'string', 'format': 'file-path'},
+      },
+    };
+    const list = {
+      'type': 'object',
+      'properties': {
+        'stores': {'type': 'array', 'items': entry},
+      },
+    };
+    const map = {
+      'type': 'object',
+      'properties': {
+        'stores': {'type': 'object', 'additionalProperties': entry},
+      },
+    };
+    Future<FormModel> open(
+      Map<String, Object?> schema, [
+      Map<String, Object?>? value,
+    ]) async {
+      final model = draftOf(schema, value: value);
+      await _show(
+        tester,
+        CaneyForm(
+          model: model,
+          proposePath: (path, draft) => '/v/a',
+          onSave: (_) => const {},
+        ),
+      );
+      return model;
+    }
+
+    // One that was there with the draft begins with the proposal.
+    final there = await open(list, {
+      'stores': [<String, Object?>{}],
+    });
+    expect(there.read('stores[0].file'), '/v/a');
+    expect(there.isChanged, isFalse);
+    await back(tester);
+
+    for (final (schema, add, path) in [
+      (
+        list,
+        (FormModel model) => model.addToList('stores', <String, Object?>{}),
+        'stores[0].file',
+      ),
+      (
+        map,
+        (FormModel model) => model.addToMap('stores', 'a', <String, Object?>{}),
+        'stores[a].file',
+      ),
+    ]) {
+      final model = await open(schema);
+      add(model);
+      await tester.pumpAndSettle();
+      expect(model.read(path), '/v/a');
+      expect(model.isChanged, isTrue);
+      await back(tester);
+      expect(asking, isTrue);
+      await answer(tester, 'Discard');
+    }
+  });
+
+  testWidgets('a proposal that throws does not hold up a save', (tester) async {
+    var broken = false, saves = 0;
+    final model = draftOf(const {
+      'type': 'object',
+      'properties': {
+        'file': {'type': 'string', 'format': 'file-path'},
+      },
+    });
+    await _show(
+      tester,
+      CaneyForm(
+        model: model,
+        proposePath: (path, draft) => broken ? throw StateError('no') : null,
+        onSave: (_) {
+          saves++;
+          broken = false;
+          return const {};
+        },
+      ),
+    );
+    broken = true;
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(saves, 1);
+    expect(tester.takeException(), isA<StateError>());
+  });
+
+  testWidgets('a field never drawn waits, where the app gives choices', (
+    tester,
+  ) async {
+    const schema = {
+      'type': 'object',
+      'properties': {
+        'store': {
+          'type': 'object',
+          'required': ['file'],
+          'properties': {
+            'other': {'type': 'string'},
+            'file': {'type': 'string', 'format': 'file-path'},
+          },
+        },
+      },
+    };
+    for (final (choices, written) in [
+      (null, true),
+      (
+        (FormFieldSlot slot) =>
+            slot.path == 'store.file' ? const FieldChoices(['/x']) : null,
+        false,
+      ),
+    ]) {
+      final model = draftOf(
+        schema,
+        form: const {
+          'fields': {
+            'store': {'widget': 'dialog'},
+          },
+        },
+        value: {
+          'store': {'other': 'o'},
+        },
+      );
+      await _show(
+        tester,
+        CaneyForm(
+          model: model,
+          proposePath: (path, draft) => '/v/a',
+          choicesFor: choices,
+        ),
+      );
+      expect(model.holds('store.file'), written);
+      await back(tester);
+    }
+  });
+
+  testWidgets('the proposal sees only what the schema tells apart', (
+    tester,
+  ) async {
+    const account = {
+      'type': 'object',
+      'x-variant-tag': 'type',
+      'oneOf': [
+        {
+          'properties': {
+            'type': {'const': 'local'},
+            'user': {'type': 'string'},
+            'password': {'type': 'string', 'x-sensitive': true},
+          },
+        },
+      ],
+    };
+    const schema = {
+      'type': 'object',
+      r'$defs': {
+        'secret': {'type': 'string', 'x-sensitive': true},
+      },
+      'properties': {
+        'who': {'type': 'string'},
+        'referenced': {r'$ref': r'#/$defs/secret'},
+        'known': account,
+        'unknown': account,
+        'open': {'type': 'object'},
+        'any': <String, Object?>{},
+        'env': {
+          'type': 'object',
+          'additionalProperties': {'type': 'string'},
+        },
+        'servers': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'host': {'type': 'string'},
+              'token': {'type': 'string'},
+            },
+          },
+        },
+        'file': {'type': 'string', 'format': 'file-path'},
+      },
+    };
+    final model = draftOf(
+      schema,
+      value: {
+        'who': 'w',
+        'referenced': 'p0',
+        'known': {'type': 'local', 'user': 'u', 'password': 'p1'},
+        'unknown': {'type': 'gone', 'password': 'p2'},
+        'open': {'password': 'p3'},
+        'any': 'p4',
+        'env': {'A': '1'},
+        'servers': [
+          {'host': 'one'},
+          {'host': 'two'},
+        ],
+      },
+      held: ['servers[1].token'],
+    );
+    final asked = <Map<String, Object?>>[];
+    await _show(
+      tester,
+      CaneyForm(
+        model: model,
+        proposePath: (path, draft) {
+          asked.add(draft);
+          return null;
+        },
+      ),
+    );
+    // The held entry moves, and a person types over what is held.
+    model.removeFromList('servers', 0);
+    model.setValue('servers[0].token', 'typed');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(asked.last, {
+      'who': 'w',
+      'known': {'type': 'local', 'user': 'u'},
+      'env': {'A': '1'},
+      'servers': [
+        {'host': 'two'},
+      ],
+    });
+  });
+
   testWidgets('a refused chooser brings no mended refusal back', (
     tester,
   ) async {

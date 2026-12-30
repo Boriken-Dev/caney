@@ -198,6 +198,48 @@ void main() {
     expect(said, AppExitResponse.exit);
   });
 
+  for (final window in [true, false]) {
+    testWidgets('one question beside a save that runs, window: $window', (
+      tester,
+    ) async {
+      final a = draftOf(oneField), b = draftOf(otherFields);
+      final slow = Completer<Map<String, String>>();
+      await pushPage(
+        tester,
+        (_) => ListView(
+          children: [
+            CaneyForm(model: a, onSave: (_) => const {}),
+            CaneyForm(model: b, onSave: (_) => slow.future),
+          ],
+        ),
+      );
+      await tester.enterText(field('name'), 'x');
+      await tester.tap(find.text('Save').last);
+      await tester.pump();
+      AppExitResponse? said;
+      if (window) {
+        unawaited(tester.binding.handleRequestAppExit().then((a) => said = a));
+        await tester.pumpAndSettle();
+      } else {
+        await back(tester);
+      }
+      expect(find.text('Still saving'), findsOneWidget);
+      expect(asking, isFalse);
+      if (window) {
+        // Its answer takes the question; the other change holds the window.
+        slow.complete(const {});
+        await tester.pumpAndSettle();
+        expect(find.text('Still saving'), findsNothing);
+        expect(said, AppExitResponse.cancel);
+      } else {
+        await answer(tester, 'Leave');
+        expect(asking, isFalse);
+        expect(find.text('Go'), findsOneWidget);
+        slow.complete(const {});
+      }
+    });
+  }
+
   testWidgets('a window with nothing changed closes', (tester) async {
     final model = draftOf(oneField);
     await openDialog(tester, model, onSave: (_) => const {});
