@@ -97,6 +97,14 @@ void main() {
     expect(find.byType(RawImage), findsOneWidget);
   });
 
+  testWidgets('a header that hides its size is refused all the same', (
+    tester,
+  ) async {
+    const allowed = PictureLimits(allowUnreadSizes: true);
+    final why = await show(tester, hidingGif(70000, 1), allowed);
+    expect(why?.kind, PictureFailureKind.unreadable);
+  });
+
   testWidgets('an AVIF that claims too much is refused before the engine', (
     tester,
   ) async {

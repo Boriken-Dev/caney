@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,6 +27,22 @@ class _Assets extends CachingAssetBundle {
   @override
   Future<ByteData> load(String key) async => ByteData.sublistView(bytes);
 }
+
+/// An app's provider whose key comes, or fails, when [key] says.
+class _Keyed extends ImageProvider<Object> {
+  _Keyed(this.key);
+
+  final Future<Object> Function() key;
+
+  @override
+  Future<Object> obtainKey(ImageConfiguration configuration) => key();
+
+  @override
+  ImageStreamCompleter loadImage(Object key, ImageDecoderCallback decode) =>
+      throw UnimplementedError();
+}
+
+const _words = 'no key for https://example.com/a.png?ticket=secret';
 
 void main() {
   setUp(forgetPictureFetches);
@@ -98,11 +115,6 @@ void main() {
     expect(why?.kind, PictureFailureKind.unreadable);
   });
 
-  testWidgets('so are those of a resized one', (tester) async {
-    final why = await show(tester, ResizeImage(MemoryImage(_ico), width: 8));
-    expect(why?.kind, PictureFailureKind.unreadable);
-  });
-
   testWidgets('a resized one is no larger than it asks', (tester) async {
     final png = (await tester.runAsync(() => makePng(800, 400)))!;
     expect(
@@ -110,6 +122,31 @@ void main() {
       isNull,
     );
     expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 20);
+  });
+
+  testWidgets('a key that fails is a load that fails', (tester) async {
+    for (final key in <Future<Object> Function()>[
+      () => Future.error(StateError(_words)),
+      () => throw StateError(_words),
+    ]) {
+      final why = await show(tester, _Keyed(key));
+      expect(why?.kind, PictureFailureKind.loadFailed);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('and nothing of it reaches the app once its picture is gone', (
+    tester,
+  ) async {
+    final key = Completer<Object>();
+    await tester.pumpWidget(
+      corner(AppPicture.provider(_Keyed(() => key.future))),
+    );
+    await tester.pump();
+    await tester.pumpWidget(corner(const SizedBox()));
+    key.completeError(StateError(_words));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('an address of a NetworkImage is fetched here', (tester) async {

@@ -8,14 +8,15 @@ import 'checks.dart';
 import 'limits.dart';
 
 /// Fetches [uri] in a browser, reading no more than [limits] allow and flagging cross-origin read refusals by
-/// [PictureFailure.corsBlocked]. It is aborted when [unwanted] completes, or when nothing comes for [quiet]. The page's
-/// address is not sent with it. Never logs [uri] or [headers].
+/// [PictureFailure.corsBlocked]. It is aborted when [unwanted] completes, or when nothing comes for [quiet]; [heard] is
+/// told as anything does. The page's address is not sent with it. Never logs [uri] or [headers].
 Future<Uint8List> platformFetchPictureBytes(
   Uri uri,
   Map<String, String> headers,
   PictureLimits limits, {
   Future<void>? unwanted,
   Duration quiet = const Duration(seconds: 30),
+  void Function()? heard,
 }) async {
   final abort = web.AbortController();
   var stopped = false;
@@ -27,12 +28,17 @@ Future<Uint8List> platformFetchPictureBytes(
 
   unawaited(unwanted?.then((_) => stop()));
   Timer? silence;
-  void heard() {
+  void wait() {
     silence?.cancel();
     silence = Timer(quiet, stop);
   }
 
-  heard();
+  void came() {
+    wait();
+    heard?.call();
+  }
+
+  wait();
   try {
     final sent = web.Headers();
     headers.forEach((name, value) => sent.append(name, value));
@@ -47,7 +53,7 @@ Future<Uint8List> platformFetchPictureBytes(
         )
         .toDart;
     answered = true;
-    heard();
+    came();
     if (!response.ok) {
       throw PictureFailureException(
         PictureFailure(
@@ -67,7 +73,7 @@ Future<Uint8List> platformFetchPictureBytes(
       while (true) {
         final part = await reader.read().toDart;
         if (part.done) break;
-        heard();
+        came();
         read.add((part.value! as JSUint8Array).toDart);
         final over = limits.checkBytes(read.length);
         if (over != null) throw PictureFailureException(over);

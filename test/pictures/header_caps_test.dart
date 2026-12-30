@@ -47,7 +47,7 @@ void main() {
     test('with no size, or cut before it, there is no header', () {
       final none = madeHeif('avif', sizes: const []);
       expect(inspectPictureHeader(none), isNull);
-      expect(hasKnownPictureSignature(none), isTrue);
+      expect(pictureFormatOf(none), PictureFormat.heif);
       final whole = madeHeif('avif', sizes: [(8, 8)]);
       expect(inspectPictureHeader(whole.sublist(0, whole.length - 6)), isNull);
     });
@@ -55,7 +55,7 @@ void main() {
     test('a video of the same boxes is no picture', () {
       final video = madeHeif('isom', sizes: [(8, 8)], alsoBrand: 'mp42');
       expect(inspectPictureHeader(video), isNull);
-      expect(hasKnownPictureSignature(video), isFalse);
+      expect(pictureFormatOf(video), isNull);
     });
 
     test('boxes inside boxes without end are no harm', () {

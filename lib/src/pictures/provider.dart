@@ -52,7 +52,6 @@ Future<ui.Codec> decodeSafeBytes({
   required int? targetHeight,
   required BoxFit fit,
   required ImageDecoderCallback decode,
-  ui.TargetImageSizeCallback? inner,
   void Function(Size full)? measured,
 }) async {
   final over = limits.checkBytes(bytes.length);
@@ -71,7 +70,8 @@ Future<ui.Codec> decodeSafeBytes({
     );
     if (over != null) throw PictureFailureException(over);
   } else if (!limits.allowUnreadSizes ||
-      (hasKnownPictureSignature(bytes) && !isHeifPicture(bytes))) {
+      // A format that is read and could not be is refused all the same, but for an AVIF or HEIF with no size.
+      ![null, PictureFormat.heif].contains(pictureFormatOf(bytes))) {
     // A browser decodes before it says a size: what cannot be read here is not handed to it.
     throw unreadable;
   }
@@ -83,11 +83,14 @@ Future<ui.Codec> decodeSafeBytes({
     targetHeight: targetHeight,
     fit: fit,
     decode: decode,
-    inner: inner,
     measured: measured,
-    // A JPEG is decoded at the size asked of it, except in a browser.
-    scaled: !kIsWeb && header?.format == PictureFormat.jpeg,
+    // A JPEG of one pass takes only what it is shrunk to, except in a browser.
+    scaled: !kIsWeb && (header?.onePass ?? false),
     declared: header == null ? null : header.width * header.height,
+    opensDecoded:
+        kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.android &&
+            pictureFormatOf(bytes) == PictureFormat.heif,
   );
 }
 
@@ -103,6 +106,7 @@ Future<ui.Codec> _decodeGuarded({
   void Function(Size full)? measured,
   bool scaled = false,
   int? declared,
+  bool opensDecoded = kIsWeb,
 }) async {
   final over = limits.checkBytes(buffer.length);
   if (over != null) {
@@ -135,8 +139,8 @@ Future<ui.Codec> _decodeGuarded({
   );
   final ui.Codec codec;
   try {
-    // A browser decodes as it opens.
-    codec = kIsWeb
+    // Where opening decodes (a browser; Android, an AVIF or HEIF), that waits its turn too.
+    codec = opensDecoded
         ? await inDecodeTurn(declared ?? pixels, open)
         : await open();
   } on PictureFailureException {
@@ -160,16 +164,22 @@ Future<ui.Codec> _decodeGuarded({
   return TurnCodec(codec, pixels);
 }
 
+/// Of two sizes asked of a [width] by [height] picture, the one of fewer pixels.
 ui.TargetImageSize _smaller(
   ui.TargetImageSize a,
   ui.TargetImageSize b,
   int width,
   int height,
-) =>
-    (a.width ?? width) * (a.height ?? height) <=
-        (b.width ?? width) * (b.height ?? height)
-    ? a
-    : b;
+) {
+  // A side not said follows the other.
+  double pixels(ui.TargetImageSize size) => switch ((size.width, size.height)) {
+    (final w?, final h?) => w * h.toDouble(),
+    (final w?, null) => w * (w * height / width),
+    (null, final h?) => h * (h * width / height),
+    _ => width * height.toDouble(),
+  };
+  return pixels(a) <= pixels(b) ? a : b;
+}
 
 /// The bytes of a `data:image/*` address, refused by their length before they are decoded from the text.
 Uint8List decodeDataPictureAddress(String address, PictureLimits limits) {
@@ -331,7 +341,6 @@ final class SafeAddressPictureProvider extends ImageProvider<Object> {
       bytes = decodeDataPictureAddress(address.data!, ask.limits);
     } else {
       bytes = await want!.fetch.bytes(key);
-      keepBytesBehind(completer(), bytes);
     }
     return decodeSafeBytes(
       bytes: bytes,
@@ -367,70 +376,24 @@ final class SafeAddressPictureProvider extends ImageProvider<Object> {
       'SafeAddressPictureProvider(${redactPictureAddress(address.uri)})';
 }
 
-/// The size a [ResizeImage] asks for, as part of a key.
-typedef _Resize = (int? width, int? height, ResizeImagePolicy policy, bool up);
-
-/// [provider] without the [ResizeImage]s around it, and the outermost's size.
-(ImageProvider, _Resize?) _unwrapped(ImageProvider provider) {
-  _Resize? asked;
-  var inner = provider;
-  while (inner is ResizeImage) {
-    asked ??= (inner.width, inner.height, inner.policy, inner.allowUpscaling);
-    inner = inner.imageProvider;
-  }
-  return (inner, asked);
-}
-
-/// Whether the bytes of what [provider] is made of can be read here, and so their header.
-bool readsPictureBytes(ImageProvider provider) {
-  final inner = _unwrapped(provider).$1;
-  return inner is MemoryImage ||
-      inner is NetworkImage ||
-      inner is FileImage ||
-      inner is AssetBundleImageProvider;
-}
+/// Whether the bytes of [provider] can be read here, and so their header.
+bool readsPictureBytes(ImageProvider provider) =>
+    provider is MemoryImage ||
+    provider is NetworkImage ||
+    provider is FileImage ||
+    provider is AssetBundleImageProvider;
 
 /// The want for a `NetworkImage`'s address, which this part fetches itself; null for any other.
 PictureWant? networkPictureWant(ImageProvider provider, PictureLimits limits) {
-  final inner = _unwrapped(provider).$1;
-  if (inner is! NetworkImage) return null;
-  final uri = Uri.tryParse(inner.url);
+  if (provider is! NetworkImage) return null;
+  final uri = Uri.tryParse(provider.url);
   if (uri == null) return null;
   return PictureWant(
     kIsWeb ? Uri.base.resolveUri(uri) : uri,
-    headers: inner.headers ?? const {},
+    headers: provider.headers ?? const {},
     fetch: null,
     limits: limits,
   );
-}
-
-/// What a [ResizeImage] would ask the engine for.
-ui.TargetImageSize _resized(_Resize asked, int width, int height) {
-  var (w, h, policy, up) = asked;
-  double? scale(int? most, int side) => most == null ? null : most / side;
-  switch (policy) {
-    case ResizeImagePolicy.exact:
-      if (!up && w != null && w > width) w = width;
-      if (!up && h != null && h > height) h = height;
-      final byWidth = scale(w, width);
-      final byHeight = scale(h, height);
-      w ??= byHeight == null ? width : math.max(1, (width * byHeight).round());
-      h ??= byWidth == null ? height : math.max(1, (height * byWidth).round());
-      return ui.TargetImageSize(width: w, height: h);
-    case ResizeImagePolicy.fit || ResizeImagePolicy.cover:
-      var by =
-          _either(
-            scale(w, width),
-            scale(h, height),
-            policy == ResizeImagePolicy.cover ? math.max : math.min,
-          ) ??
-          1;
-      if (!up) by = math.min(by, 1);
-      return ui.TargetImageSize(
-        width: math.max(1, (width * by).round()),
-        height: math.max(1, (height * by).round()),
-      );
-  }
 }
 
 /// Any [ImageProvider], its decode held to the limits and the box. The bytes of memory, a file, an asset and a
@@ -448,21 +411,33 @@ final class SafeWrappedPictureProvider extends ImageProvider<Object> {
 
   @override
   Future<Object> obtainKey(ImageConfiguration configuration) {
-    final (inner, resize) = _unwrapped(provider);
-    final read = readsPictureBytes(provider);
     // The key of a synchronous provider stays synchronous, so a decoded picture is drawn at once.
     Object? now;
-    final later = (read ? inner : provider)
-        .obtainKey(configuration)
-        .then<Object>((of) => now = _WrappedKey(of, ask, read ? resize : null));
+    // A provider's words may hold its address or its headers: a key that fails is a load that fails, told by this part.
+    Object failed() => now = _WrappedKey(_NoKey(), ask);
+    final Future<Object> later;
+    try {
+      later = provider
+          .obtainKey(configuration)
+          .then<Object>(
+            (of) => now = _WrappedKey(of, ask),
+            onError: (Object _) => failed(),
+          );
+    } on Object {
+      return SynchronousFuture<Object>(failed());
+    }
     final key = now;
     return key == null ? later : SynchronousFuture<Object>(key);
   }
 
+  static const _failed = PictureFailureException(
+    PictureFailure(kind: PictureFailureKind.loadFailed),
+  );
+
   @override
   ImageStreamCompleter loadImage(Object key, ImageDecoderCallback decode) {
-    final (inner, resize) = _unwrapped(provider);
     final of = (key as _WrappedKey).inner;
+    if (of is _NoKey) return _completer(key, Future.error(_failed));
     late final ImageStreamCompleter completer;
     if (!readsPictureBytes(provider)) {
       completer = provider.loadImage(
@@ -481,27 +456,20 @@ final class SafeWrappedPictureProvider extends ImageProvider<Object> {
       _evictOnError(completer, key);
       return completer;
     }
-    Future<ui.Codec> load() async {
-      final bytes = await _read(inner, of);
-      if (inner is NetworkImage) keepBytesBehind(completer, bytes);
-      return decodeSafeBytes(
-        bytes: bytes,
-        limits: ask.limits,
-        targetWidth: ask.width,
-        targetHeight: ask.height,
-        fit: ask.fit,
-        decode: decode,
-        inner: resize == null
-            ? null
-            : (width, height) => _resized(resize, width, height),
-        measured: (full) => _fullSize[completer] = full,
-      );
-    }
+    Future<ui.Codec> load() async => decodeSafeBytes(
+      bytes: await _read(of),
+      limits: ask.limits,
+      targetWidth: ask.width,
+      targetHeight: ask.height,
+      fit: ask.fit,
+      decode: decode,
+      measured: (full) => _fullSize[completer] = full,
+    );
 
     return completer = _completer(
       key,
       load(),
-      scale: switch (inner) {
+      scale: switch (provider) {
         MemoryImage(:final scale) => scale,
         FileImage(:final scale) => scale,
         NetworkImage(:final scale) => scale,
@@ -510,27 +478,25 @@ final class SafeWrappedPictureProvider extends ImageProvider<Object> {
     );
   }
 
-  Future<Uint8List> _read(ImageProvider inner, Object key) async {
-    const failed = PictureFailureException(
-      PictureFailure(kind: PictureFailureKind.loadFailed),
-    );
-    if (inner is MemoryImage) return inner.bytes;
+  Future<Uint8List> _read(Object key) async {
+    final of = provider;
+    if (of is MemoryImage) return of.bytes;
     // A `NetworkImage` whose address is none has no want.
-    if (inner is NetworkImage) {
-      return want == null ? throw failed : want!.fetch.bytes(key);
+    if (of is NetworkImage) {
+      return want == null ? throw _failed : want!.fetch.bytes(key);
     }
     try {
-      if (inner is FileImage) {
-        final over = ask.limits.checkBytes(await inner.file.length());
+      if (of is FileImage) {
+        final over = ask.limits.checkBytes(await of.file.length());
         if (over != null) throw PictureFailureException(over);
-        return await inner.file.readAsBytes();
+        return await of.file.readAsBytes();
       }
       final asset = key as AssetBundleImageKey;
       return Uint8List.sublistView(await asset.bundle.load(asset.name));
     } on PictureFailureException {
       rethrow;
     } on Object {
-      throw failed;
+      throw _failed;
     }
   }
 
@@ -550,22 +516,21 @@ final class SafeWrappedPictureProvider extends ImageProvider<Object> {
 
 @immutable
 final class _WrappedKey {
-  const _WrappedKey(this.inner, this.ask, this.resize);
+  const _WrappedKey(this.inner, this.ask);
 
   final Object inner;
   final PictureAsk ask;
-  final _Resize? resize;
 
   @override
   bool operator ==(Object other) =>
-      other is _WrappedKey &&
-      other.inner == inner &&
-      other.ask == ask &&
-      other.resize == resize;
+      other is _WrappedKey && other.inner == inner && other.ask == ask;
 
   @override
-  int get hashCode => Object.hash(inner, ask, resize);
+  int get hashCode => Object.hash(inner, ask);
 }
+
+/// The key of a provider that gave none: each its own.
+final class _NoKey {}
 
 /// The size of the whole picture a completer decodes, once the engine has said it.
 final _fullSize = Expando<Size>();

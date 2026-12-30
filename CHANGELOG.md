@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `package:caney/pictures.dart` (also in `caney.dart`): `AppPicture`, a picture from an address, bytes or any `ImageProvider`. It is refused when its
   header or the engine says it is over `PictureLimits` (with a reason to show, in English and Spanish), decoded no larger than the box it is
   drawn in, fetched only when near the screen, and sized by its box, so nothing moves as it loads. A fetch ends when no picture wants it, and
-  few run at once; what a picture's header cannot say its size for is refused unless the app allows it.
+  few run at once; what a picture's header cannot say its size for is refused unless the app allows it. **ICO is such a format, refused by
+  default**: a favicon needs `PictureLimits(allowUnreadSizes: true)`.
 - `ShellWords` has `pictureTooLarge`, `pictureTooLargeFrames`, `pictureTooManyBytes`, `pictureRefused`, `pictureFailed` and `pictureUnreadable`.
   **An app that `implements` `ShellWords` has to add them** (one that `extends` it changes nothing).
 - `FirstFocus` (`package:caney/shell.dart`): where arrows steer, a control has the focus as it appears, and as what had the

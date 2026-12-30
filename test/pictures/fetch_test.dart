@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:caney/src/pictures/fetch_io.dart';
+import 'package:caney/src/pictures/fetches.dart';
 import 'package:caney/src/pictures/limits.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -242,5 +243,42 @@ void main() {
     );
     expect(why.statusCode, 404);
     expect('$why', isNot(contains('secret')));
+  });
+
+  test('a server that goes on sending keeps its place among the 12', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    HttpOverrides.global = null;
+    pictureSilentLimit = const Duration(milliseconds: 500);
+    addTearDown(() => pictureSilentLimit = const Duration(seconds: 4));
+    addTearDown(forgetPictureFetches);
+    var others = 0;
+    final other = await _serve((_) => others++);
+    PictureWant want(Uri address) {
+      final want = PictureWant(
+        address,
+        headers: const {},
+        fetch: null,
+        limits: const PictureLimits(),
+      );
+      want.fetch.bytes(address).ignore();
+      return want;
+    }
+
+    final sending = <PictureWant>[];
+    for (var server = 0; server < 2; server++) {
+      final (address, _) = await _slow(_trickle);
+      for (var i = 0; i < 6; i++) {
+        sending.add(want(address.replace(path: '/$i')));
+      }
+    }
+    final last = want(_at(other, '/last'));
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    expect(others, 0);
+    for (final one in sending) {
+      one.release();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(others, 1);
+    last.release();
   });
 }

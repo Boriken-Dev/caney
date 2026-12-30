@@ -113,6 +113,19 @@ void main() {
     expect(server.asked.length - 1, 12);
   });
 
+  testWidgets('a silent server does not hold up the others', (tester) async {
+    List<Widget> of(String host, int count) => [
+      for (var i = 0; i < count; i++) picture('$host$i', host: '$host.example'),
+    ];
+    await tester.pumpWidget(all([...of('a', 7), ...of('b', 6), ...of('c', 1)]));
+    await tester.pump(const Duration(seconds: 3));
+    expect(server.asked, hasLength(12));
+    await tester.pump(const Duration(seconds: 2));
+    // Another server's picture is asked for; a seventh of one server is not.
+    expect(server.asked, hasLength(13));
+    expect(server.asked.last, '/c0');
+  });
+
   testWidgets('what is on screen goes before what is near it', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 600);
@@ -150,18 +163,24 @@ void main() {
     expect(server.asked, isNot(contains('/waits')));
   });
 
-  testWidgets('a fetch of the app\'s that goes on holds its place a while', (
-    tester,
-  ) async {
-    const limits = PictureLimits(maxFetchTime: Duration(seconds: 10));
-    await tester.pumpWidget(
-      all([for (var i = 0; i < 6; i++) picture('old$i', limits: limits)]),
-    );
+  testWidgets('a page that goes starts nothing that waited', (tester) async {
+    await tester.pumpWidget(all([for (var i = 0; i < 9; i++) picture('p$i')]));
     await tester.pump();
-    await tester.pumpWidget(all([picture('new', limits: limits)]));
+    await tester.pumpWidget(all([]));
     await tester.pump();
     expect(server.asked, hasLength(6));
-    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('a place is free as soon as nobody wants its picture', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      all([for (var i = 0; i < 6; i++) picture('old$i')]),
+    );
+    await tester.pump();
+    // The app's fetch goes on, whatever it is told.
+    await tester.pumpWidget(all([picture('new')]));
+    await tester.pump();
     expect(server.asked.last, '/new');
   });
 
@@ -179,24 +198,6 @@ void main() {
     server.answer('/a', png);
     await settle(tester);
     expect(find.byType(RawImage), findsOneWidget);
-  });
-
-  testWidgets('a picture from the image cache that grows is not fetched', (
-    tester,
-  ) async {
-    await tester.pumpWidget(all([picture('a', key: const ValueKey(1))]));
-    await tester.pump();
-    server.answer('/a', png);
-    await settle(tester);
-    await tester.pumpWidget(all([]));
-    await tester.pumpWidget(all([picture('a', key: const ValueKey(2))]));
-    await settle(tester);
-    await tester.pumpWidget(
-      all([picture('a', key: const ValueKey(2), side: 300)]),
-    );
-    await settle(tester);
-    expect(drawn(tester).width, greaterThan(300));
-    expect(server.asked, ['/a']);
   });
 
   testWidgets('the bytes a widget kept are gone with it', (tester) async {

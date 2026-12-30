@@ -1,7 +1,8 @@
 # What was measured of pictures in browsers
 
 `tool/browser_test/picture.mjs` (17 checks) in Chrome 159.0.8154.113, Edge 159.0.4402.78 and Firefox 162.0.2, headless on Windows 11 (Arm64), against two
-local servers: the page's own, and another that records what it got. The app is `tool/browser_test/app` with `?picture`. All 17 pass in all three.
+local servers: the page's own, and another that records what it got. The app is `tool/browser_test/app` with `?picture`. All 17 pass in all three. The latest run, after changes to
+fetching and decoding, was in Chrome alone: all 17 pass.
 
 ## Another server's picture, in the page and in a window
 

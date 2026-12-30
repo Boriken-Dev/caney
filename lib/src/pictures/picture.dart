@@ -215,10 +215,6 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
   /// What the stream in hand was asked for, and whether its frame is all the picture there is.
   PictureAsk? _asked;
   bool _whole = false;
-  Object? _cacheKey;
-
-  /// Decodes of this widget's that a larger one will take the place of.
-  final _smallerDecodes = <(Object, PictureAsk)>[];
 
   /// This widget's share of the request for its address.
   PictureWant? _want;
@@ -344,7 +340,6 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     _drop();
     _asked = null;
     _whole = false;
-    _smallerDecodes.clear();
     _failure = null;
     _element = false;
     _elementShown = false;
@@ -485,20 +480,8 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     if (provider == null) return;
     _asked = ask;
     _whole = false;
-    final configuration = createLocalImageConfiguration(context);
-    final stream = provider.resolve(configuration);
-    Object? cacheKey;
-    provider.obtainKey(configuration).then((key) => cacheKey = key);
-    // A picture found in the image cache may still have its bytes beside it.
-    if (stream.completer case final completer?) {
-      final bytes = bytesBehind(completer);
-      if (bytes != null) _want?.fetch.offer(bytes);
-    }
+    final stream = provider.resolve(createLocalImageConfiguration(context));
     if (stream.key == _stream?.key) return;
-    if (_cacheKey case final older? when asked != null) {
-      _smallerDecodes.add((older, asked));
-    }
-    _cacheKey = cacheKey;
     _stopStream();
     _stream = stream;
     _frames = 0;
@@ -542,7 +525,6 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
         : ask != null &&
               info.image.width < ask.width! &&
               info.image.height < ask.height!;
-    if (ask != null) _letSmallerGo(ask);
     _image?.dispose();
     setState(() {
       _image = info;
@@ -558,18 +540,6 @@ class _AppPictureState extends State<AppPicture> implements PictureWatched {
     } else if (_frames == 2) {
       _watch();
     }
-  }
-
-  /// Takes the decodes no larger than [ask] out of the image cache; one that is drawn elsewhere stays there.
-  void _letSmallerGo(PictureAsk ask) {
-    for (final (key, older) in _smallerDecodes) {
-      if (key != _cacheKey &&
-          older.width! <= ask.width! &&
-          older.height! <= ask.height!) {
-        PaintingBinding.instance.imageCache.evict(key, includeLive: false);
-      }
-    }
-    _smallerDecodes.clear();
   }
 
   void _handleError(Object error, StackTrace? stackTrace) {

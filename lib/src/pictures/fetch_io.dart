@@ -15,7 +15,7 @@ const _failed = PictureFailureException(
 );
 
 /// Gets [uri], reading no more than [limits] allow and putting nothing of [uri] or [headers] into an error. It hangs up
-/// when [unwanted] completes, or when the server is silent for [quiet].
+/// when [unwanted] completes, or when the server is silent for [quiet]. [heard] is told as anything comes from it.
 ///
 /// Redirects are followed here: [headers] stop at the first one that leaves [uri]'s scheme, host and port, which
 /// `HttpClient` would do for the sign-in headers it knows and not for the app's own.
@@ -25,6 +25,7 @@ Future<Uint8List> platformFetchPictureBytes(
   PictureLimits limits, {
   Future<void>? unwanted,
   Duration quiet = const Duration(seconds: 30),
+  void Function()? heard,
 }) async {
   HttpClientRequest? request;
   StreamSubscription<List<int>>? body;
@@ -55,6 +56,7 @@ Future<Uint8List> platformFetchPictureBytes(
       request.followRedirects = false;
       if (trusted) headers.forEach(request.headers.set);
       final response = await wait(request.close()).timeout(quiet);
+      heard?.call();
       final status = response.statusCode;
       final to = response.headers.value(HttpHeaders.locationHeader);
       if (to != null && const [301, 302, 303, 307, 308].contains(status)) {
@@ -86,6 +88,7 @@ Future<Uint8List> platformFetchPictureBytes(
           .listen(
             (chunk) {
               if (whole.isCompleted) return;
+              heard?.call();
               read.add(chunk);
               final over = limits.checkBytes(read.length);
               if (over != null) {

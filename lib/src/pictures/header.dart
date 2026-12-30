@@ -14,6 +14,7 @@ final class PictureHeader {
     required this.width,
     required this.height,
     this.frames = 1,
+    this.onePass = false,
   }) : assert(width > 0),
        assert(height > 0),
        assert(frames > 0);
@@ -25,16 +26,21 @@ final class PictureHeader {
   /// Number of frames declared or found in the container (1 for a still image).
   final int frames;
 
+  /// A JPEG of one sequential scan, which an engine reads and shrinks a few lines at a time. Every other picture is
+  /// held whole as it is decoded.
+  final bool onePass;
+
   @override
   bool operator ==(Object other) =>
       other is PictureHeader &&
       other.format == format &&
       other.width == width &&
       other.height == height &&
-      other.frames == frames;
+      other.frames == frames &&
+      other.onePass == onePass;
 
   @override
-  int get hashCode => Object.hash(format, width, height, frames);
+  int get hashCode => Object.hash(format, width, height, frames, onePass);
 
   @override
   String toString() =>
@@ -47,35 +53,30 @@ final class PictureHeader {
 /// Supports PNG (with APNG `acTL`/`fcTL` frames), JPEG, GIF (with image descriptors), WebP (`VP8 `, `VP8L`, `VP8X` and
 /// `ANMF` frames), BMP, and AVIF and HEIF (the largest `ispe` or track). Returns null when [bytes] is not one of those
 /// formats, is truncated before the size, has more parts than are walked, or declares invalid dimensions.
-PictureHeader? inspectPictureHeader(Uint8List bytes) {
+PictureHeader? inspectPictureHeader(Uint8List bytes) =>
+    switch (pictureFormatOf(bytes)) {
+      PictureFormat.png => _inspectPng(bytes),
+      PictureFormat.jpeg => _inspectJpeg(bytes),
+      PictureFormat.gif => _inspectGif(bytes),
+      PictureFormat.webp => _inspectWebp(bytes),
+      PictureFormat.bmp => _inspectBmp(bytes),
+      PictureFormat.heif => _inspectHeif(bytes),
+      null => null,
+    };
+
+/// The format [bytes] begin as, whether or not their header can be read; null for any other.
+PictureFormat? pictureFormatOf(Uint8List bytes) {
   if (bytes.length < 2) return null;
-  if (_starts(bytes, _pngSig)) return _inspectPng(bytes);
-  if (bytes[0] == 0xff && bytes[1] == 0xd8) return _inspectJpeg(bytes);
+  if (_starts(bytes, _pngSig)) return PictureFormat.png;
+  if (bytes[0] == 0xff && bytes[1] == 0xd8) return PictureFormat.jpeg;
   if (_starts(bytes, _gif87) || _starts(bytes, _gif89)) {
-    return _inspectGif(bytes);
+    return PictureFormat.gif;
   }
-  if (bytes.length >= 12 && _starts(bytes, _riff) && _starts(bytes, _webp, 8)) {
-    return _inspectWebp(bytes);
+  if (_starts(bytes, _riff) && _starts(bytes, _webp, 8)) {
+    return PictureFormat.webp;
   }
-  if (bytes[0] == 0x42 && bytes[1] == 0x4d) return _inspectBmp(bytes);
-  if (_isHeif(bytes)) return _inspectHeif(bytes);
-  return null;
-}
-
-/// Whether [bytes] is an AVIF or a HEIF, by its brand.
-bool isHeifPicture(Uint8List bytes) => _isHeif(bytes);
-
-/// Whether [bytes] begins with the signature of a format [inspectPictureHeader] handles.
-bool hasKnownPictureSignature(Uint8List bytes) {
-  if (bytes.length < 2) return false;
-  if (_starts(bytes, _pngSig)) return true;
-  if (bytes[0] == 0xff && bytes[1] == 0xd8) return true;
-  if (_starts(bytes, _gif87) || _starts(bytes, _gif89)) return true;
-  if (bytes.length >= 12 && _starts(bytes, _riff) && _starts(bytes, _webp, 8)) {
-    return true;
-  }
-  if (bytes[0] == 0x42 && bytes[1] == 0x4d) return true;
-  return _isHeif(bytes);
+  if (bytes[0] == 0x42 && bytes[1] == 0x4d) return PictureFormat.bmp;
+  return _isHeif(bytes) ? PictureFormat.heif : null;
 }
 
 const _pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -163,44 +164,59 @@ PictureHeader? _inspectPng(Uint8List b) {
 }
 
 PictureHeader? _inspectJpeg(Uint8List b) {
+  var width = 0;
+  var height = 0;
+  // The components of a sequential frame; 0 before it, and for a progressive or lossless one.
+  var components = 0;
+  var onePass = false;
   var at = 2;
-  for (var i = 0; i < _maxBlocks && at + 2 <= b.length; i++) {
+  var walked = 0;
+  for (; walked < _maxBlocks && at + 2 <= b.length; walked++) {
     // Bytes that are no marker, and `FF 00`, are passed over as decoders pass over them.
     if (b[at] != 0xff) {
       at = b.indexOf(0xff, at);
-      if (at < 0) return null;
+      if (at < 0) break;
     }
     while (at < b.length && b[at] == 0xff) {
       at++;
     }
-    if (at >= b.length) return null;
+    if (at >= b.length) break;
     final marker = b[at++];
     if (marker == 0x00) continue;
-    if (marker == 0xd9 || marker == 0xda) return null;
+    if (marker == 0xd9) break;
+    if (marker == 0xda) {
+      // A first scan without every component is followed by more, and all are held while they are read.
+      onePass =
+          components != 0 && at + 3 <= b.length && b[at + 2] == components;
+      break;
+    }
     if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
-    if (at + 2 > b.length) return null;
+    if (at + 2 > b.length) break;
     final len = _be16(b, at);
-    if (len < 2) return null;
+    if (len < 2) break;
     final isSof =
         marker >= 0xc0 &&
         marker <= 0xcf &&
         marker != 0xc4 &&
         marker != 0xc8 &&
         marker != 0xcc;
-    if (isSof) {
+    if (isSof && width == 0) {
       if (len < 7 || at + 7 > b.length) return null;
-      final height = _be16(b, at + 3);
-      final width = _be16(b, at + 5);
+      height = _be16(b, at + 3);
+      width = _be16(b, at + 5);
       if (width <= 0 || height <= 0) return null;
-      return PictureHeader(
-        format: PictureFormat.jpeg,
-        width: width,
-        height: height,
-      );
+      final sequential = marker == 0xc0 || marker == 0xc1 || marker == 0xc9;
+      if (sequential && len >= 8 && at + 8 <= b.length) components = b[at + 7];
     }
     at += len;
   }
-  return null;
+  if (width == 0) return null;
+  return PictureHeader(
+    format: PictureFormat.jpeg,
+    width: width,
+    height: height,
+    onePass: onePass,
+  );
 }
 
 PictureHeader? _inspectGif(Uint8List b) {

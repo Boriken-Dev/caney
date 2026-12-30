@@ -39,11 +39,12 @@ class PictureFailure {
 - The box in screen pixels, rounded up to a step (32, 48, 64, 96, ... 8192: each power of two and one and a half of it), is what is decoded
   for. Its own shape is kept and it is never scaled up. `cover` and `fill` decode enough for both sides; `none` decodes all of it.
 - A box that grows past its step decodes again, the old frame staying until the new one is there. It shrinks its decode only at half. An address
-  is not fetched again for it: the widget keeps the bytes while it is there. So does one that found the picture in the image cache, while the
-  bytes are among the last 32 MiB fetched; past that it fetches once.
-- When a larger decode is there, the widget's smaller ones leave the image cache.
-- **32 million pixels are decoded at once**, the rest wait their turn; a picture of more decodes alone. A JPEG off the web counts at the
-  size it is decoded to, the others whole.
+  is not fetched again for it: the widget keeps the bytes while it is there. One that found the picture in the image cache has none, and
+  fetches once. The smaller decodes stay in the image cache until it lets them go.
+- **32 million pixels are decoded at once**, the rest wait their turn; a picture of more decodes alone. Off the web a JPEG of one
+  sequential scan counts at the size it is decoded to; a progressive one and every other picture count whole.
+- Where opening a picture decodes it (a browser; Android, an AVIF or HEIF), the opening waits its turn. Another provider's AVIF or HEIF
+  on Android is not known to be one, and is opened outside the turns.
 - A screen of less than one pixel a point (a browser zoomed out) is taken as one.
 - A picture the person zooms into is decoded for its box: give the box its largest size, or `fit: BoxFit.none`.
 - Decoded pictures are in Flutter's `ImageCache`. Two widgets that ask the same share one: the same bytes list, or the same address, headers,
@@ -58,10 +59,13 @@ class PictureFailure {
 - An AVIF or HEIF is read by its largest `ispe` or track.
 - A header that cannot be read is `unreadable`: one that is cut, or has more parts (65,536) than are walked.
 - So is any other format (ICO among them), and an AVIF or HEIF that says no size, unless `allowUnreadSizes`.
-- **A provider's bytes** get the header check where this part can read them: `MemoryImage`, `FileImage`, an asset's and `NetworkImage`,
-  each also inside a `ResizeImage`. **A `NetworkImage`'s address is fetched by this part**, with its headers and the limits and rules of
-  "Fetching"; its `webHtmlElementStrategy` is not read (give `AppPicture.address` with `webMode`).
-- **Any other provider is not checked by header**: only by what the engine says, which in a browser is after its first frame is decoded.
+- **A provider's bytes** get the header check where this part can read them: `MemoryImage`, `FileImage`, an asset's and `NetworkImage`.
+  **A `NetworkImage`'s address is fetched by this part**, with its headers and the limits and rules of "Fetching"; its
+  `webHtmlElementStrategy` is not read (give `AppPicture.address` with `webMode`).
+- **Any other provider is not checked by header**, a `ResizeImage` among them: only by what the engine says, which in a browser is after
+  its first frame is decoded. Give `AppPicture` the provider inside a `ResizeImage`: it sizes the decode itself.
+- A provider whose key fails is `loadFailed`, and nothing it said reaches the app's errors. Flutter's own `ResizeImage` does not hand on
+  the failure of the key inside it: that one is uncaught.
 - **The second check comes after a decode** in a browser, and for AVIF and HEIF on Android. There the header is the only check before one:
   `allowUnreadSizes` gives that up, and so does a file whose `ispe` says less than what it holds.
 - `maxBytes` is checked as the bytes arrive, on a `data:` address by its length, and on the app's own bytes too.
@@ -93,8 +97,10 @@ class PictureFailure {
 - **A request ends as soon as no widget wants it**: one gone, or showing another source.
 - It fails when the server is silent for 30 seconds, and when it has taken `maxFetchTime` in all. Off the web and on it.
 - **6 at once for one server and 12 in all.** The rest wait: those on the screen go first, then those near it. One nobody wants is dropped.
-- The app's `fetch` has the same limits and is told by `unwanted`. One that goes on anyway keeps its place among the 6 until it answers or
-  its time is up. Its bytes are counted when it is done, not as they arrive.
+- A request that has had nothing from its server for 4 seconds is none of the 12 until something comes: silent servers do not hold up the
+  others, and then more than 12 are open. It stays one of its server's 6.
+- The app's `fetch` has the same limits and is told by `unwanted`; it is heard only when it answers. One nobody wants gives up its place at
+  once, so a `fetch` that goes on anyway is not counted. Its bytes are counted when it is done, not as they arrive.
 
 ## States
 

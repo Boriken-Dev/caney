@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -19,6 +18,10 @@ typedef PictureFetcher = Future<Uint8List> Function(
 const _perOrigin = 6;
 const _inAll = 12;
 
+/// How long a request may send nothing and still be one of the [_inAll]; a test lengthens or shortens it.
+@visibleForTesting
+Duration pictureSilentLimit = const Duration(seconds: 4);
+
 /// The longest a server may be silent; a test shortens it.
 @visibleForTesting
 Duration pictureQuietLimit = const Duration(seconds: 30);
@@ -26,16 +29,14 @@ Duration pictureQuietLimit = const Duration(seconds: 30);
 final _shared = <_Request, PictureFetch>{};
 final _queued = <PictureFetch>[];
 final _running = <PictureFetch>{};
-Timer? _reclaim;
 
 /// Forgets every request, between tests.
 @visibleForTesting
 void forgetPictureFetches() {
   for (final fetch in _running) {
     fetch._limit?.cancel();
+    fetch._silence?.cancel();
   }
-  _reclaim?.cancel();
-  _reclaim = null;
   _shared.clear();
   _queued.clear();
   _running.clear();
@@ -114,7 +115,10 @@ final class PictureFetch {
   Completer<Uint8List>? _answer;
   Completer<void>? _unwanted;
   Timer? _limit;
-  late DateTime _deadline;
+  Timer? _silence;
+
+  /// Silent so long that it is none of the [_inAll]; it is still one of its server's.
+  bool _silent = false;
 
   /// Asked for and not yet answered.
   bool get isPending => _answer != null && !_answer!.isCompleted;
@@ -141,21 +145,15 @@ final class PictureFetch {
     return asked.future;
   }
 
-  /// Takes [bytes] already here, where nothing was asked for.
-  void offer(Uint8List bytes) {
-    _answer ??= Completer<Uint8List>()..complete(bytes);
-  }
-
   void _start() {
     _running.add(this);
     final unwanted = _unwanted = Completer<void>();
-    final time = _request.limits.maxFetchTime;
-    _deadline = clock.now().add(time);
-    _limit = Timer(time, () {
+    _limit = Timer(_request.limits.maxFetchTime, () {
       unwanted.complete();
       _fail(_failed);
       _free();
     });
+    _heard();
     final own = _request.fetch;
     Future<Uint8List>.sync(
       () => own == null
@@ -165,6 +163,7 @@ final class PictureFetch {
               _request.limits,
               unwanted: unwanted.future,
               quiet: pictureQuietLimit,
+              heard: _heard,
             )
           : own(
               _request.uri,
@@ -184,6 +183,17 @@ final class PictureFetch {
         _free();
       },
     );
+  }
+
+  /// Something came from the server, or the request began.
+  void _heard() {
+    if (!_running.contains(this)) return;
+    _silent = false;
+    _silence?.cancel();
+    _silence = Timer(pictureSilentLimit, () {
+      _silent = true;
+      _pump();
+    });
   }
 
   static const _failed = PictureFailureException(
@@ -206,28 +216,31 @@ final class PictureFetch {
   void _abandon() {
     forget();
     if (!isPending) return;
-    if (!_queued.remove(this)) {
-      // Its place is held until the request has ended, so an app's fetch that goes on is still counted.
+    // Its place is free at once, though an app's fetch may go on.
+    if (!_queued.remove(this) && _running.remove(this)) {
       _limit?.cancel();
-      if (!(_unwanted?.isCompleted ?? true)) _unwanted!.complete();
+      _silence?.cancel();
+      _unwanted!.complete();
     }
     for (final key in _keys) {
       PaintingBinding.instance.imageCache.evict(key);
     }
     _keys.clear();
-    _pump();
+    // Not from here: the other pictures of a page that goes are let go with this one, and none of theirs is to start.
+    scheduleMicrotask(_pump);
   }
 
   void _free() {
     if (!_running.remove(this)) return;
     _limit?.cancel();
+    _silence?.cancel();
     _pump();
   }
 }
 
 /// Starts what waits and has room: what is on the screen first, then what is near it.
 void _pump() {
-  while (_running.length < _inAll) {
+  while (_running.where((r) => !r._silent).length < _inAll) {
     PictureFetch? next;
     var best = -1;
     for (final fetch in _queued) {
@@ -243,72 +256,5 @@ void _pump() {
     if (next == null) break;
     _queued.remove(next);
     next._start();
-  }
-  _reclaimLater();
-}
-
-/// Takes back, when its time is up, the place of a request nobody wants that has not ended. Only while one waits.
-void _reclaimLater() {
-  _reclaim?.cancel();
-  _reclaim = null;
-  if (_queued.isEmpty) return;
-  DateTime? soonest;
-  for (final fetch in _running) {
-    if (fetch._wants.isNotEmpty) continue;
-    if (soonest == null || fetch._deadline.isBefore(soonest)) {
-      soonest = fetch._deadline;
-    }
-  }
-  if (soonest == null) return;
-  _reclaim = Timer(soonest.difference(clock.now()), () {
-    final now = clock.now();
-    _running.removeWhere((f) => f._wants.isEmpty && !f._deadline.isAfter(now));
-    _pump();
-  });
-}
-
-/// The bytes of the latest pictures fetched, kept beside the image cache's entry so that one found there can grow
-/// without asking again. Bounded here, as the image cache does not count them.
-const _keptBudget = 32 * 1024 * 1024;
-
-final class _Behind {
-  _Behind(this.bytes);
-
-  Uint8List? bytes;
-}
-
-final _behind = Expando<_Behind>();
-final _kept = <_Behind>{};
-var _keptLength = 0;
-_Pressure? _pressure;
-
-void keepBytesBehind(ImageStreamCompleter completer, Uint8List bytes) {
-  if (bytes.length > _keptBudget) return;
-  if (_pressure == null) {
-    WidgetsBinding.instance.addObserver(_pressure = _Pressure());
-  }
-  final entry = _behind[completer] = _Behind(bytes);
-  _kept.add(entry);
-  _keptLength += bytes.length;
-  while (_keptLength > _keptBudget) {
-    _letGo(_kept.first);
-  }
-}
-
-Uint8List? bytesBehind(ImageStreamCompleter completer) =>
-    _behind[completer]?.bytes;
-
-void _letGo(_Behind entry) {
-  _kept.remove(entry);
-  _keptLength -= entry.bytes?.length ?? 0;
-  entry.bytes = null;
-}
-
-class _Pressure with WidgetsBindingObserver {
-  @override
-  void didHaveMemoryPressure() {
-    while (_kept.isNotEmpty) {
-      _letGo(_kept.first);
-    }
   }
 }
