@@ -7,8 +7,8 @@ import '../code/syntax.dart';
 /// The line [at] of a difference, or where [hidden] is more than 0 that many unchanged ones from [at], folded.
 typedef DiffRow = ({int at, int hidden});
 
-/// The most code units of a line that are drawn.
-const diffLongest = 4000;
+/// The most code units of a line that are drawn in a page, and inline, where one line must not fill the place.
+const diffLongest = 4000, diffLongestInline = 500;
 
 bool _changed(DiffLine line) =>
     line.kind == DiffKind.added || line.kind == DiffKind.removed;
@@ -60,10 +60,10 @@ List<int> diffChangeRows(List<DiffLine> lines, List<DiffRow> rows) => [
 ];
 
 /// What of [text] is drawn, what hides in it shown, and how many code units of it are not.
-({String shown, int cut}) diffShown(String text) {
+({String shown, int cut}) diffShown(String text, [int most = diffLongest]) {
   var end = text.length;
-  if (end > diffLongest) {
-    end = diffLongest;
+  if (end > most) {
+    end = most;
     // Not between the two halves of a character.
     if (text.codeUnitAt(end - 1) & 0xfc00 == 0xd800) end--;
   }

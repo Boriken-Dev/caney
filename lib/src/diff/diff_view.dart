@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:caney_core/diff.dart';
 import 'package:caney_core/text.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +26,7 @@ import 'diff_rows.dart';
 /// language.
 ///
 /// This one scrolls itself and builds what is in view, so it needs a bounded height; [DiffView.inline] is for a place that
-/// scrolls already.
+/// scrolls already. Another [diff] object is another difference: it opens at its top, with its runs folded.
 class DiffView extends StatefulWidget {
   const DiffView({
     super.key,
@@ -35,11 +36,11 @@ class DiffView extends StatefulWidget {
     this.wrap = true,
     this.contextLines = 3,
     this.style,
-  }) : maxRows = null,
+  }) : maxHeight = null,
        assert(contextLines == null || contextLines >= 0);
 
-  /// As high as its lines, for a chat or a card: past [maxRows] rows a button shows the rest, at most 1,000 more at a
-  /// press.
+  /// As high as its lines, for a chat or a card: past [maxHeight] the rest is cut off under a button that doubles the
+  /// height at each press.
   const DiffView.inline({
     super.key,
     required this.diff,
@@ -48,9 +49,9 @@ class DiffView extends StatefulWidget {
     this.wrap = true,
     this.contextLines = 3,
     this.style,
-    int this.maxRows = 20,
+    double this.maxHeight = 400,
   }) : assert(contextLines == null || contextLines >= 0),
-       assert(maxRows > 0);
+       assert(maxHeight > 0);
 
   final TextDiff diff;
 
@@ -69,14 +70,19 @@ class DiffView extends StatefulWidget {
   /// Over the monospace style of the code.
   final TextStyle? style;
 
-  final int? maxRows;
+  /// The height of the lines of [DiffView.inline] before its button is pressed.
+  final double? maxHeight;
 
   @override
   State<DiffView> createState() => _DiffViewState();
 }
 
-/// The rows that a press adds in a place that does not scroll them out of the tree.
-const _more = 1000;
+/// Told by a hit test which row is under a point.
+class _RowAt {
+  const _RowAt(this.row);
+
+  final int row;
+}
 
 class _DiffViewState extends State<DiffView> {
   final _node = FocusNode(debugLabel: 'differences');
@@ -92,14 +98,25 @@ class _DiffViewState extends State<DiffView> {
   late DiffCode _code;
   late int _digits;
 
-  /// The change that was gone to last.
+  /// The change that was gone to last, and where that left the list; while [_going] it is still on the way there.
   int? _at;
+  double? _there;
+  bool _going = false;
+
+  /// The folded rows' buttons, by the first line each hides.
+  final _folds = <int, FocusNode>{};
+
+  /// The fold the arrows stopped at last, and the way they were going.
+  int? _stop;
+  bool _stopDown = true;
 
   /// The row the list is laid out from.
   int _anchor = 0;
 
-  /// The rows asked for beyond [DiffView.maxRows].
-  int _extra = 0;
+  /// Inline: how many times [DiffView.maxHeight] is shown, how many rows begin within that, and whether any is cut off.
+  int _times = 1;
+  int? _fit;
+  bool _cut = false;
 
   final _words = <int, List<(int, int)>>{};
   DiffColors? _colors;
@@ -121,6 +138,16 @@ class _DiffViewState extends State<DiffView> {
         old.contextLines != widget.contextLines) {
       _opened.clear();
       _at = null;
+      _there = null;
+      _stop = null;
+      _anchor = 0;
+      _times = 1;
+      _fit = null;
+      _cut = false;
+      // Without telling anybody: this is in the middle of a build, and the new rows are laid out from here.
+      for (final controller in [_vertical, _sideways]) {
+        if (controller.hasClients) controller.position.correctPixels(0);
+      }
       _read();
     }
   }
@@ -151,6 +178,9 @@ class _DiffViewState extends State<DiffView> {
   @override
   void dispose() {
     _node.dispose();
+    for (final node in _folds.values) {
+      node.dispose();
+    }
     _vertical.dispose();
     _sideways.dispose();
     super.dispose();
@@ -158,11 +188,16 @@ class _DiffViewState extends State<DiffView> {
 
   void _open(int row) {
     final (:at, :hidden) = _rows[row];
+    final held = _folds[at]?.hasFocus ?? false;
     setState(() {
       _opened.add(at);
       if (row < _anchor) _anchor += hidden - 1;
+      _stop = null;
+      _fit = null;
       _fold();
     });
+    // The button is gone: the lines have the focus it had.
+    if (held && widget.maxHeight == null) _node.requestFocus();
   }
 
   // Getting about.
@@ -175,16 +210,26 @@ class _DiffViewState extends State<DiffView> {
       ..ensureVisualUpdate();
   }
 
-  /// Lays the list out from [anchor], [lead] pixels below its top.
-  void _jump(int anchor, double lead) {
+  /// Lays the list out from [anchor], [lead] pixels below its top. [toChange] where that is where a change is.
+  void _jump(int anchor, double lead, {bool toChange = false}) {
     if (!_vertical.hasClients) return;
     // In range whatever is laid out, so that nothing springs back.
     _vertical.jumpTo(0);
-    setState(() => _anchor = anchor);
+    _stop = null;
+    setState(() {
+      _anchor = anchor;
+      _there = null;
+      _going = toChange;
+    });
     _after(() {
       final position = _vertical.position;
       _vertical.jumpTo(math.max(position.minScrollExtent, -lead));
-      _after(_atFoot);
+      _after(() {
+        _atFoot();
+        if (!toChange) return;
+        _going = false;
+        _there = _vertical.offset;
+      });
     });
   }
 
@@ -205,12 +250,98 @@ class _DiffViewState extends State<DiffView> {
     if (change < 0 || change >= _changes.length) return false;
     _at = change;
     // Two lines of what is before it stay in sight.
-    _jump(_changes[change], _lineHeight * 2);
+    _jump(_changes[change], _lineHeight * 2, toChange: true);
     return true;
   }
 
-  bool _next() => _goTo(_at == null ? 0 : _at! + 1);
-  bool _previous() => _goTo(_at == null ? _changes.length - 1 : _at! - 1);
+  /// Whether the list is somewhere else than where the last change gone to left it.
+  bool get _moved =>
+      !_going &&
+      _vertical.hasClients &&
+      (_there == null || (_vertical.offset - _there!).abs() > 1);
+
+  /// The row at the top of what is in view.
+  int _topRow() {
+    final list = _list.currentContext?.findRenderObject();
+    if (list is! RenderBox) return 0;
+    final x = 1.0 + (_sideways.hasClients ? _sideways.offset : 0);
+    for (var y = 1.0; y < list.size.height; y += _lineHeight) {
+      final result = BoxHitTestResult();
+      list.hitTest(result, position: Offset(x, y));
+      for (final entry in result.path) {
+        if (entry.target case RenderMetaData(metaData: _RowAt(:final row))) {
+          return row;
+        }
+      }
+    }
+    return 0;
+  }
+
+  bool _next() {
+    if (_at case final at? when !_moved) return _goTo(at + 1);
+    final top = _topRow();
+    var change = _changes.indexWhere((row) => row >= top);
+    // Past the one gone to last while that is still at the top.
+    if (change >= 0 && change == _at && _changes[change] - top <= 2) change++;
+    return _goTo(change);
+  }
+
+  bool _previous() {
+    if (_at case final at? when !_moved) return _goTo(at - 1);
+    final top = _topRow();
+    // From the top of an unread difference, round to the last.
+    if (_at == null && top == 0) return _goTo(_changes.length - 1);
+    return _goTo(_changes.lastIndexWhere((row) => row < top));
+  }
+
+  /// The folded rows whose button is wholly in view, from the top.
+  List<int> _foldsInView() {
+    final list = _list.currentContext?.findRenderObject();
+    if (list is! RenderBox) return const [];
+    bool seen(FocusNode? node) {
+      final context = node?.context;
+      if (context == null || !context.mounted) return false;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.attached) return false;
+      final top = box.localToGlobal(Offset.zero, ancestor: list).dy;
+      return top >= -.5 && top + box.size.height <= list.size.height + .5;
+    }
+
+    return [
+      for (var row = 0; row < _rows.length; row++)
+        if (_rows[row].hidden > 0 && seen(_folds[_rows[row].at])) row,
+    ];
+  }
+
+  int? _foldFocused() {
+    for (var row = 0; row < _rows.length; row++) {
+      if (_rows[row].hidden > 0 &&
+          (_folds[_rows[row].at]?.hasPrimaryFocus ?? false)) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /// Up or Down of a remote, at the lines or at the fold [from]: on to the next fold in view, as to a button, else the
+  /// lines go by. False where there is neither.
+  bool _step(bool down, int? from) {
+    final mark = from ?? (_stopDown == down ? _stop : null);
+    final seen = _foldsInView().where(
+      (row) => mark == null || (down ? row > mark : row < mark),
+    );
+    _stopDown = down;
+    if (seen.isNotEmpty) {
+      final next = down ? seen.first : seen.last;
+      _folds[_rows[next].at]!.requestFocus();
+      _stop = next;
+      return true;
+    }
+    _stop = mark;
+    if (!_scroll(_vertical, (down ? 3 : -3) * _lineHeight)) return false;
+    if (from != null) _node.requestFocus();
+    return true;
+  }
 
   bool _scroll(ScrollController controller, double by) {
     if (!controller.hasClients) return false;
@@ -228,18 +359,11 @@ class _DiffViewState extends State<DiffView> {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
     final key = event.logicalKey;
-    if (keys.isControlPressed || keys.isMetaPressed) {
+    if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
       return KeyEventResult.ignored;
     }
     KeyEventResult did(bool done) =>
         done ? KeyEventResult.handled : KeyEventResult.ignored;
-    if (keys.isAltPressed) {
-      if (keys.isShiftPressed) return KeyEventResult.ignored;
-      return did(
-        key == LogicalKeyboardKey.arrowDown && _next() ||
-            key == LogicalKeyboardKey.arrowUp && _previous(),
-      );
-    }
     final shift = keys.isShiftPressed;
     if (key == LogicalKeyboardKey.f7 ||
         !shift &&
@@ -249,11 +373,19 @@ class _DiffViewState extends State<DiffView> {
       (key == LogicalKeyboardKey.keyP || shift) ? _previous() : _next();
       return KeyEventResult.handled;
     }
-    // The rest is the list's own, and not a button's in it.
-    if (shift || !node.hasPrimaryFocus || !_vertical.hasClients) {
-      return KeyEventResult.ignored;
+    if (shift || !_vertical.hasClients) return KeyEventResult.ignored;
+    final up = key == LogicalKeyboardKey.arrowUp;
+    if (byArrows(context) && (up || key == LogicalKeyboardKey.arrowDown)) {
+      final fold = node.hasPrimaryFocus ? null : _foldFocused();
+      if (node.hasPrimaryFocus || fold != null) return did(_step(!up, fold));
     }
-    if (isOk(key) || key == LogicalKeyboardKey.space) {
+    // The rest is the list's own, and not a button's in it.
+    if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
+    // A remote's OK; a keyboard's Enter only where the arrows are a remote's.
+    if (isOk(key) &&
+        (byArrows(context) ||
+            key == LogicalKeyboardKey.select ||
+            key == LogicalKeyboardKey.gameButtonA)) {
       if (_changes.isEmpty) return KeyEventResult.ignored;
       if (!_next()) _goTo(0);
       return KeyEventResult.handled;
@@ -273,10 +405,11 @@ class _DiffViewState extends State<DiffView> {
         _jump(0, 0);
       case LogicalKeyboardKey.end:
         _jump(_rows.length, _vertical.position.viewportDimension);
-      case LogicalKeyboardKey.arrowLeft:
-        return did(widget.wrap ? _previous() : _scroll(_sideways, -line * 4));
-      case LogicalKeyboardKey.arrowRight:
-        return did(widget.wrap ? _next() : _scroll(_sideways, line * 4));
+      // Where lines wrap, left and right are for what is beside the view.
+      case LogicalKeyboardKey.arrowLeft when !widget.wrap:
+        return did(_scroll(_sideways, -line * 4));
+      case LogicalKeyboardKey.arrowRight when !widget.wrap:
+        return did(_scroll(_sideways, line * 4));
       default:
         return KeyEventResult.ignored;
     }
@@ -314,6 +447,8 @@ class _DiffViewState extends State<DiffView> {
     one.dispose();
   }
 
+  int get _most => widget.maxHeight == null ? diffLongest : diffLongestInline;
+
   double get _numberWidth => _digits * _charWidth + 1;
   double get _gutterWidth => 4 + _numberWidth * 2 + 8 + 6 + _charWidth * 2 + 4;
 
@@ -323,12 +458,11 @@ class _DiffViewState extends State<DiffView> {
         when held.style == _style && held.scaler == _scaler) {
       return held.width;
     }
-    // A character past ASCII may be twice as wide.
-    int weight(String text) {
+    // A character past ASCII may be twice as wide. What is drawn is weighed: a hidden one is eight characters.
+    int weight(String shown) {
       var found = 0;
-      final end = math.min(text.length, diffLongest);
-      for (var i = 0; i < end; i++) {
-        final unit = text.codeUnitAt(i);
+      for (var i = 0; i < shown.length; i++) {
+        final unit = shown.codeUnitAt(i);
         found += unit == 9
             ? 4
             : unit < 128
@@ -340,12 +474,13 @@ class _DiffViewState extends State<DiffView> {
 
     final longest = <(int, String)>[];
     for (final line in _lines) {
-      final found = weight(line.text);
+      final shown = diffShown(line.text, _most).shown;
+      final found = weight(shown);
       if (longest.length < 20) {
-        longest.add((found, line.text));
+        longest.add((found, shown));
         longest.sort((a, b) => a.$1.compareTo(b.$1));
       } else if (found > longest.first.$1) {
-        longest[0] = (found, line.text);
+        longest[0] = (found, shown);
         longest.sort((a, b) => a.$1.compareTo(b.$1));
       }
     }
@@ -353,7 +488,7 @@ class _DiffViewState extends State<DiffView> {
     for (final (_, text) in longest) {
       final painter = TextPainter(
         text: TextSpan(
-          children: _spans(diffShown(text).shown, const [], const [], null),
+          children: _spans(text, const [], const [], null),
           style: _style,
         ),
         textDirection: TextDirection.ltr,
@@ -437,8 +572,8 @@ class _DiffViewState extends State<DiffView> {
     final removed = line.kind == DiffKind.removed ? at : other;
     final added = line.kind == DiffKind.removed ? other : at;
     final parts = changedParts(
-      diffShown(_lines[removed].text).shown,
-      diffShown(_lines[added].text).shown,
+      diffShown(_lines[removed].text, _most).shown,
+      diffShown(_lines[added].text, _most).shown,
     );
     _words[removed] = parts.before;
     _words[added] = parts.after;
@@ -461,6 +596,7 @@ class _DiffViewState extends State<DiffView> {
       else if (line.ending == DiffEnding.none)
         words.diffNoNewline,
       if (cut > 0) words.diffMore(cut),
+      if (line.uncounted) words.diffUncounted,
     ];
   }
 
@@ -533,7 +669,7 @@ class _DiffViewState extends State<DiffView> {
       DiffKind.removed => (colors.removed, colors.removedMark),
       _ => (colors.look.surface, null),
     };
-    final (:shown, :cut) = diffShown(line.text);
+    final (:shown, :cut) = diffShown(line.text, _most);
     final notes = _notes(at, cut, words);
     final spans = line.kind == DiffKind.other
         ? [
@@ -633,8 +769,13 @@ class _DiffViewState extends State<DiffView> {
     String name(String text) =>
         showHidden(text).replaceAll(RegExp(r'[\n\r\t]'), ' ');
     final (old, now) = (line.oldName, line.newName);
+    // Two names say that the file moved only where the diff says so.
     final said = old != null && now != null && old != now
-        ? words.diffRenamed(name(old), name(now))
+        ? switch (line.move) {
+            DiffMove.renamed => words.diffRenamed,
+            DiffMove.copied => words.diffCopied,
+            null => words.diffNames,
+          }(name(old), name(now))
         : name(line.text);
     final state = old == null && now != null
         ? words.diffNewFile
@@ -705,6 +846,10 @@ class _DiffViewState extends State<DiffView> {
         child: FocusRing(
           radius: radius,
           child: TextButton(
+            focusNode: _folds.putIfAbsent(
+              at,
+              () => FocusNode(debugLabel: 'folded lines'),
+            ),
             onPressed: () => _open(row),
             style: TextButton.styleFrom(
               foregroundColor: colors.muted(ground),
@@ -736,9 +881,15 @@ class _DiffViewState extends State<DiffView> {
             ),
             _ => _line(context, at, words),
           };
-    return row == _rows.length - 1 && widget.maxRows == null
-        ? KeyedSubtree(key: _foot, child: child)
-        : child;
+    if (widget.maxHeight != null) return child;
+    final marked = MetaData(
+      metaData: _RowAt(row),
+      behavior: HitTestBehavior.translucent,
+      child: child,
+    );
+    return row == _rows.length - 1
+        ? KeyedSubtree(key: _foot, child: marked)
+        : marked;
   }
 
   /// [child] as wide as the longest line, scrolling sideways, where lines do not wrap.
@@ -819,17 +970,22 @@ class _DiffViewState extends State<DiffView> {
     );
   }
 
+  /// Told as the lines are laid out, so it takes hold after the frame.
+  void _bound(int fit, bool cut) {
+    if (fit == _fit && cut == _cut) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _fit = fit;
+        _cut = cut;
+      });
+    });
+  }
+
   Widget _inline(BuildContext context, ShellWords words) {
-    final limit = widget.maxRows! + _extra;
-    final shown = math.min(limit, _rows.length);
-    final left = _rows.length - shown;
-    Widget button(String label, VoidCallback onPressed) =>
-        SelectionContainer.disabled(
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(onPressed: onPressed, child: Text(label)),
-          ),
-        );
+    final height = widget.maxHeight! * _times;
+    // No row is lower than a line, so these fill the height and the others need not be built.
+    final built = math.min(_rows.length, (height / _lineHeight).ceil() + 1);
     return Semantics(
       container: true,
       label: widget.label ?? words.diffLabel,
@@ -840,29 +996,38 @@ class _DiffViewState extends State<DiffView> {
         children: [
           SelectedLines(
             child: _wide(
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var row = 0; row < shown; row++)
-                    _row(context, row, words),
-                ],
+              _Bounded(
+                height: height,
+                onFit: _bound,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var row = 0; row < built; row++)
+                      // A button that is cut off is none to go to.
+                      ExcludeFocus(
+                        excluding: _fit != null && row >= _fit!,
+                        child: _row(context, row, words),
+                      ),
+                  ],
+                ),
               ),
               bounded: false,
             ),
           ),
-          if (left > _more)
-            button(
-              words.diffShowMore(_more),
-              () => setState(() => _extra += _more),
-            )
-          else if (left > 0)
-            button(
-              words.diffShowAll(_rows.length),
-              () => setState(() => _extra += left),
-            )
-          else if (_extra > 0)
-            button(words.diffShowLess, () => setState(() => _extra = 0)),
+          if (_cut || built < _rows.length)
+            SelectionContainer.disabled(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () => setState(() {
+                    _times *= 2;
+                    _fit = null;
+                  }),
+                  child: Text(words.diffShowMore),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -901,20 +1066,31 @@ class _DiffViewState extends State<DiffView> {
                 ],
               ),
             ),
-            if (page && _changes.isNotEmpty) ...[
-              ToolButton(
-                icon: Icons.keyboard_arrow_up,
-                tooltip: words.diffPrevious,
-                onPressed: at == null || at > 0 ? _previous : null,
+            if (page && _changes.isNotEmpty)
+              // Scrolled away from the change gone to, there is a way on again from either end of them.
+              ListenableBuilder(
+                listenable: _vertical,
+                builder: (context, _) {
+                  final free = at == null || _moved;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ToolButton(
+                        icon: Icons.keyboard_arrow_up,
+                        tooltip: words.diffPrevious,
+                        onPressed: free || at > 0 ? _previous : null,
+                      ),
+                      ToolButton(
+                        icon: Icons.keyboard_arrow_down,
+                        tooltip: words.diffNext,
+                        onPressed: free || at < _changes.length - 1
+                            ? _next
+                            : null,
+                      ),
+                    ],
+                  );
+                },
               ),
-              ToolButton(
-                icon: Icons.keyboard_arrow_down,
-                tooltip: words.diffNext,
-                onPressed: at == null || at < _changes.length - 1
-                    ? _next
-                    : null,
-              ),
-            ],
           ],
         ),
       ),
@@ -926,7 +1102,7 @@ class _DiffViewState extends State<DiffView> {
     _measure(context);
     final words = ShellWords.of(context);
     final colors = _colors!;
-    final page = widget.maxRows == null;
+    final page = widget.maxHeight == null;
     final message = switch (widget.diff.limit) {
       DiffLimit.tooLarge => words.diffTooLarge,
       DiffLimit.rough => words.diffRough,
@@ -958,4 +1134,98 @@ class _DiffViewState extends State<DiffView> {
       ),
     );
   }
+}
+
+/// [child], a column of rows, no higher than [height], the rest cut off. [onFit] is told how many rows begin within
+/// that, and whether any part is cut. Unlike a viewport it can be asked how large it would be, as a dialog asks.
+class _Bounded extends SingleChildRenderObjectWidget {
+  const _Bounded({
+    required this.height,
+    required this.onFit,
+    required super.child,
+  });
+
+  final double height;
+  final void Function(int rows, bool cut) onFit;
+
+  @override
+  _RenderBounded createRenderObject(BuildContext context) =>
+      _RenderBounded(height, onFit);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBounded renderObject) {
+    renderObject
+      ..height = height
+      ..onFit = onFit;
+  }
+}
+
+class _RenderBounded extends RenderProxyBox {
+  _RenderBounded(this._height, this.onFit);
+
+  double _height;
+  void Function(int rows, bool cut) onFit;
+  bool _cut = false;
+
+  set height(double value) {
+    if (value == _height) return;
+    _height = value;
+    markNeedsLayout();
+  }
+
+  Size _bounded(BoxConstraints constraints, Size child) =>
+      constraints.constrain(Size(child.width, math.min(child.height, _height)));
+
+  BoxConstraints _open(BoxConstraints constraints) =>
+      constraints.copyWith(minHeight: 0, maxHeight: double.infinity);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      math.min(super.computeMinIntrinsicHeight(width), _height);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      math.min(super.computeMaxIntrinsicHeight(width), _height);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _bounded(constraints, child!.getDryLayout(_open(constraints)));
+
+  @override
+  void performLayout() {
+    final column = child! as RenderFlex;
+    column.layout(_open(constraints), parentUsesSize: true);
+    size = _bounded(constraints, column.size);
+    _cut = column.size.height > size.height + .5;
+    var rows = 0;
+    for (
+      var row = column.firstChild;
+      row != null &&
+          (row.parentData! as FlexParentData).offset.dy < size.height;
+      row = column.childAfter(row)
+    ) {
+      rows++;
+    }
+    onFit(rows, _cut);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_cut) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: layer as ClipRectLayer?,
+    );
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      _cut ? Offset.zero & size : null;
 }

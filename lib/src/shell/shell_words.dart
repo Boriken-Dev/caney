@@ -323,9 +323,8 @@ class ShellWords {
   String diffMore(int count) => count == 1
       ? '1 more character not shown'
       : '$count more characters not shown';
-  String diffShowAll(int count) => 'Show all $count lines';
-  String diffShowMore(int count) => 'Show $count more lines';
-  String get diffShowLess => 'Show less';
+  String get diffUncounted => "the part's header counts wrong: read no further";
+  String get diffShowMore => 'Show more';
   String get diffNext => 'Next change';
   String get diffPrevious => 'Previous change';
   String diffChange(int at, int count) => 'Change $at of $count';
@@ -333,6 +332,8 @@ class ShellWords {
   String get diffNewFile => 'new file';
   String get diffDeletedFile => 'deleted';
   String diffRenamed(String from, String to) => '$from renamed to $to';
+  String diffCopied(String from, String to) => '$from copied to $to';
+  String diffNames(String from, String to) => '$from \u2192 $to';
 
   /// What a screen reader says of opening a menu that has no button.
   String get openMenu => 'Open the menu';

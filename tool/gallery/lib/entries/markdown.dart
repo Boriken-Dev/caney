@@ -109,10 +109,12 @@ Widget sliver(BuildContext context) => CustomScrollView(
 
 //> differences
 // From package:caney/diff.dart. It scrolls itself, so it needs a bounded height.
-Widget differences(BuildContext context) => DiffView(
-  diff: compareTexts(_shelves(12, 'oak'), _shelves(14, 'pine')),
-  path: 'shelves.dart',
-);
+// Compare where the texts change, not in a build: another object is another
+// difference, which opens at its top again.
+final _compared = compareTexts(_shelves(12, 'oak'), _shelves(14, 'pine'));
+
+Widget differences(BuildContext context) =>
+    DiffView(diff: _compared, path: 'shelves.dart');
 
 String _shelves(int count, String wood) =>
     '''
@@ -130,11 +132,12 @@ double total({double each = 18.5}) {
 //<
 
 //> differences_in_chat
-// A unified diff, as `git diff` prints it, as high as its lines: past 8 rows a
-// button shows the rest.
-Widget differencesInChat(BuildContext context) => SingleChildScrollView(
-  child: DiffView.inline(diff: readDiff(_patch), maxRows: 8),
-);
+// A unified diff, as `git diff` prints it, as high as its lines: past the
+// height given a button shows more.
+final _read = readDiff(_patch);
+
+Widget differencesInChat(BuildContext context) =>
+    SingleChildScrollView(child: DiffView.inline(diff: _read, maxHeight: 200));
 
 const _patch = r'''
 diff --git a/lib/order.dart b/lib/order.dart

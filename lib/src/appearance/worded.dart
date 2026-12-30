@@ -431,11 +431,9 @@ final class _Shell extends ShellWords {
   @override
   String diffMore(int count) => _count('diffMore', count);
   @override
-  String diffShowAll(int count) => _count('diffShowAll', count);
+  String get diffUncounted => _word('diffUncounted');
   @override
-  String diffShowMore(int count) => _count('diffShowMore', count);
-  @override
-  String get diffShowLess => _word('diffShowLess');
+  String get diffShowMore => _word('diffShowMore');
   @override
   String get diffNext => _word('diffNext');
   @override
@@ -452,6 +450,12 @@ final class _Shell extends ShellWords {
   @override
   String diffRenamed(String from, String to) =>
       _word('diffRenamed', {'from': from, 'to': to});
+  @override
+  String diffCopied(String from, String to) =>
+      _word('diffCopied', {'from': from, 'to': to});
+  @override
+  String diffNames(String from, String to) =>
+      _word('diffNames', {'from': from, 'to': to});
   @override
   String get openMenu => _word('openMenu');
   @override

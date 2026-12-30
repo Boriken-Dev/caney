@@ -9,6 +9,7 @@ import 'package:caney/diff.dart';
 import 'package:caney/shell.dart';
 import 'package:caney/src/diff/diff_colors.dart';
 import 'package:caney/src/look/contrast.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,6 +64,18 @@ List<TextSpan> spans(WidgetTester tester, String text) {
     return true;
   });
   return all;
+}
+
+/// Whether the button that reads [label] has the focus.
+bool focused(WidgetTester tester, String label) =>
+    Focus.of(tester.element(find.text(label))).hasPrimaryFocus;
+
+/// For texts longer than what is compared on the way past.
+const long = DiffLimits(lines: 20000);
+
+Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
 }
 
 String numbered(int count, {int? changed}) => [
@@ -208,7 +221,12 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      host(DiffView(diff: compareTexts('', numbered(10000)), path: 'a.dart')),
+      host(
+        DiffView(
+          diff: compareTexts('', numbered(10000), limits: long),
+          path: 'a.dart',
+        ),
+      ),
     );
     expect(code(tester).length, lessThan(80));
     await tester.tap(find.text('line 3'));
@@ -231,7 +249,12 @@ void main() {
         .replaceFirst('line 4000\n', 'four\n')
         .replaceFirst('line 8999\n', 'nine\n');
     await tester.pumpWidget(
-      host(DiffView(diff: compareTexts(before, after), contextLines: null)),
+      host(
+        DiffView(
+          diff: compareTexts(before, after, limits: long),
+          contextLines: null,
+        ),
+      ),
     );
     expect(find.text('3 changes'), findsOneWidget);
     Future<void> press(String tooltip) async {
@@ -277,24 +300,195 @@ void main() {
     );
     await tester.pumpAndSettle();
     // The list is what the remote begins at.
-    Future<void> press(LogicalKeyboardKey key) async {
-      await tester.sendKeyEvent(key);
-      await tester.pumpAndSettle();
-    }
-
-    await press(LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.arrowDown);
     expect(code(tester), isNot(contains('line 1')));
-    await press(LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.select);
     expect(find.text('one').hitTestable(), findsOneWidget);
-    await press(LogicalKeyboardKey.arrowRight);
-    expect(find.text('two').hitTestable(), findsOneWidget);
-    await press(LogicalKeyboardKey.arrowLeft);
-    expect(find.text('one').hitTestable(), findsOneWidget);
-    await press(LogicalKeyboardKey.select);
+    await key(tester, LogicalKeyboardKey.select);
     expect(find.text('two').hitTestable(), findsOneWidget);
     // Past the last it begins again.
-    await press(LogicalKeyboardKey.select);
+    await key(tester, LogicalKeyboardKey.select);
     expect(find.text('one').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('left and right leave a view whose lines wrap', (tester) async {
+    await tester.pumpWidget(
+      host(
+        Row(
+          children: [
+            TextButton(onPressed: () {}, child: const Text('a.dart')),
+            Expanded(
+              child: DiffView(
+                diff: compareTexts(numbered(50), numbered(50, changed: 20)),
+              ),
+            ),
+          ],
+        ),
+        steering: Steering.arrows,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('changed 20'));
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focused(tester, 'a.dart'), isTrue);
+    expect(find.text('1 change'), findsOneWidget);
+  });
+
+  testWidgets('a remote stops at a fold in view, and opens it', (tester) async {
+    await tester.pumpWidget(
+      host(
+        DiffView(diff: compareTexts(numbered(60), numbered(60, changed: 30))),
+        steering: Steering.arrows,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(tester, '26 lines the same'), isTrue);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(tester, '27 lines the same'), isTrue);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(tester, '26 lines the same'), isTrue);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.text('26 lines the same'), findsNothing);
+    // And the lines have the focus again.
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(code(tester), isNot(contains('line 1')));
+  });
+
+  testWidgets('Enter, Space and Alt with an arrow go to no change', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        DiffView(diff: compareTexts(numbered(50), numbered(50, changed: 20))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('changed 20'));
+    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, LogicalKeyboardKey.space);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    expect(find.text('1 change'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.f7);
+    expect(find.text('Change 1 of 1'), findsOneWidget);
+  });
+
+  testWidgets('the next change is the one after what is in view', (
+    tester,
+  ) async {
+    final before = numbered(9000);
+    final after = before
+        .replaceFirst('line 10\n', 'ten\n')
+        .replaceFirst('line 4000\n', 'four\n')
+        .replaceFirst('line 8000\n', 'eight\n');
+    await tester.pumpWidget(
+      host(
+        DiffView(
+          diff: compareTexts(before, after, limits: long),
+          contextLines: null,
+        ),
+      ),
+    );
+    await tester.tap(find.text('line 3'));
+    await key(tester, LogicalKeyboardKey.keyN);
+    expect(find.text('ten').hitTestable(), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.end);
+    await key(tester, LogicalKeyboardKey.keyP);
+    expect(find.text('eight').hitTestable(), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.home);
+    await key(tester, LogicalKeyboardKey.keyN);
+    expect(find.text('ten').hitTestable(), findsOneWidget);
+    // Scrolled by hand past the first.
+    for (var i = 0; i < 3; i++) {
+      await key(tester, LogicalKeyboardKey.pageDown);
+    }
+    await key(tester, LogicalKeyboardKey.keyN);
+    expect(find.text('four').hitTestable(), findsOneWidget);
+    expect(find.text('Change 2 of 3'), findsOneWidget);
+  });
+
+  testWidgets('another difference opens at its top', (tester) async {
+    await tester.pumpWidget(
+      host(DiffView(diff: compareTexts('', numbered(900)))),
+    );
+    await tester.tap(find.text('line 3'));
+    await key(tester, LogicalKeyboardKey.end);
+    await tester.pumpWidget(
+      host(DiffView(diff: compareTexts('', numbered(500)))),
+    );
+    await tester.pumpAndSettle();
+    expect(code(tester), contains('line 1'));
+    expect(code(tester), isNot(contains('line 500')));
+  });
+
+  testWidgets('two names are a rename or a copy only where the diff says so', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        DiffView(
+          diff: readDiff(
+            '--- a.txt.orig\n+++ a.txt\n@@ -1 +1 @@\n-a\n+b\n'
+            'diff --git a/x b/y\ncopy from x\ncopy to y\n',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('x copied to y'), findsOneWidget);
+    expect(find.text('a.txt.orig \u2192 a.txt'), findsOneWidget);
+    expect(find.textContaining('renamed'), findsNothing);
+  });
+
+  testWidgets('a line that its header does not count says so', (tester) async {
+    await tester.pumpWidget(
+      host(DiffView(diff: readDiff('@@ -1 +1 @@\n-a\n+b\n+c\n'))),
+    );
+    expect(
+      find.text("the part's header counts wrong: read no further"),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('lines that do not wrap have room for what they are drawn as', (
+    tester,
+  ) async {
+    final hidden = '\u200E' * 200;
+    final long = [for (var i = 0; i < 25; i++) '$i ${'x' * 500}\n'].join();
+    await tester.pumpWidget(
+      host(
+        DiffView(diff: compareTexts('', '$long$hidden\n'), wrap: false),
+        height: 900,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final drawn = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.text('<U+200E>' * 200),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(
+      drawn.size.width,
+      greaterThanOrEqualTo(drawn.getMaxIntrinsicWidth(double.infinity) - .5),
+    );
+  });
+
+  testWidgets('in a chat a long line does not fill the place', (tester) async {
+    await tester.pumpWidget(
+      host(
+        SingleChildScrollView(
+          child: DiffView.inline(diff: compareTexts('', 'word ' * 2000)),
+        ),
+        width: 400,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(DiffView)).height, lessThan(520));
+    expect(find.text('9500 more characters not shown'), findsOneWidget);
   });
 
   testWidgets('a selection copies the lines without numbers and signs', (
@@ -315,36 +509,70 @@ void main() {
     expect(copies.last, 'b\nc c');
   });
 
-  testWidgets(
-    'in a chat: as high as its lines, bound, with all of it to show',
-    (tester) async {
-      await tester.pumpWidget(
-        host(
-          SingleChildScrollView(
-            child: DiffView.inline(
-              diff: compareTexts('', numbered(2500)),
-              maxRows: 10,
-            ),
+  testWidgets('in a chat: as high as its lines, up to a height', (
+    tester,
+  ) async {
+    Widget chat(TextDiff diff) => host(
+      SingleChildScrollView(child: DiffView.inline(diff: diff, maxHeight: 200)),
+    );
+    double high() => tester.getSize(find.byType(DiffView)).height;
+    await tester.pumpWidget(chat(compareTexts('', numbered(3))));
+    await tester.pumpAndSettle();
+    expect(high(), lessThan(150));
+    expect(find.text('Show more'), findsNothing);
+
+    await tester.pumpWidget(chat(compareTexts('', numbered(30))));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomScrollView), findsNothing);
+    expect(high(), inInclusiveRange(200, 300));
+    expect(code(tester).length, lessThan(20));
+    Future<void> more() async {
+      await tester.ensureVisible(find.text('Show more'));
+      await tester.tap(find.text('Show more'));
+      await tester.pumpAndSettle();
+    }
+
+    await more();
+    expect(high(), inInclusiveRange(400, 500));
+    await more();
+    expect(code(tester).length, 30);
+    expect(find.text('Show more'), findsNothing);
+    // Another difference begins at the height asked for.
+    await tester.pumpWidget(chat(compareTexts('', numbered(2500))));
+    await tester.pumpAndSettle();
+    expect(high(), lessThan(300));
+    expect(code(tester).length, lessThan(20));
+  });
+
+  testWidgets('in a chat a button that is cut off cannot be gone to', (
+    tester,
+  ) async {
+    final before = 'a\n${numbered(30)}';
+    await tester.pumpWidget(
+      host(
+        SingleChildScrollView(
+          child: DiffView.inline(
+            diff: compareTexts(before, 'b ${'word ' * 90}\n${numbered(30)}'),
+            maxHeight: 100,
           ),
         ),
-      );
-      expect(code(tester).length, 10);
-      expect(find.byType(CustomScrollView), findsNothing);
-      Future<void> press(String label) async {
-        await tester.ensureVisible(find.text(label));
-        await tester.tap(find.text(label));
-        await tester.pumpAndSettle();
-      }
-
-      await press('Show 1000 more lines');
-      expect(code(tester).length, 1010);
-      await press('Show 1000 more lines');
-      await press('Show all 2500 lines');
-      expect(code(tester).length, 2500);
-      await press('Show less');
-      expect(code(tester).length, 10);
-    },
-  );
+        width: 300,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fold = find.text('27 lines the same', skipOffstage: false);
+    expect(Focus.of(tester.element(fold)).canRequestFocus, isFalse);
+    // A dialog asks how large it would be.
+    await tester.pumpWidget(
+      host(
+        IntrinsicWidth(
+          child: DiffView.inline(diff: compareTexts('a\n', 'b\n')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('long lines wrap, or scroll sideways with the sign in sight', (
     tester,
