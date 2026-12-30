@@ -150,6 +150,9 @@ While a text grows:
   each 100 characters, so about 2 s for a single list or paragraph of 200,000. Where reading and drawing what was added took more than 50 ms, it waits three times as
   long as that instead if that is longer, and no more than 5 s for this. The last text is always read.
 
+Without `scrolls`, each frame also composites all of the text, so a new piece costs more the longer the text is, in a browser most of all. A code block or a
+table is a layer of its own in that, three while it is wider than its place. Give a long text that grows `scrolls` or the sliver.
+
 ## Looks and words
 
 ```dart

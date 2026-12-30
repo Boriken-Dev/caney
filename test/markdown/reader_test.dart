@@ -1,5 +1,5 @@
 // What the reader draws of each kind of block, what is copied from it and what a screen reader is told of it.
-import 'dart:ui' show CheckedState;
+import 'dart:ui' show CheckedState, PointerDeviceKind;
 
 import 'package:caney/caney.dart';
 import 'package:caney/markdown.dart';
@@ -41,6 +41,12 @@ List<SemanticsData> _nodes(WidgetTester tester) {
 
 SemanticsData _node(WidgetTester tester, String label) =>
     _nodes(tester).singleWhere((data) => data.label == label);
+
+/// The scroll bars of the reader's own blocks: a desktop's page has one too.
+Finder _bars() => find.descendant(
+  of: find.byType(MarkdownView),
+  matching: find.byType(Scrollbar),
+);
 
 void main() {
   group('blocks:', () {
@@ -176,6 +182,74 @@ void main() {
     testWidgets('a narrow table is as wide as its words', (tester) async {
       await _show(tester, '| a | b |\n|--|--|\n| 1 | 2 |', width: 600);
       expect(tester.getSize(find.byType(Table)).width, lessThan(200));
+    });
+
+    // Each bar makes layers, which every frame of a growing text pays for.
+    testWidgets('only a block wider than its place has a scroll bar', (
+      tester,
+    ) async {
+      const table = '\n\n|a|\n|-|\n|b|';
+      await _show(tester, '```\nshort\n```$table', width: 320);
+      await tester.pumpAndSettle();
+      expect(_bars(), findsNothing);
+      await _show(tester, '```\n${'long ' * 40}\n```$table', width: 320);
+      await tester.pumpAndSettle();
+      expect(_bars(), findsOneWidget);
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('the bar of a block that grew wide is dragged by the mouse', (
+      tester,
+    ) async {
+      await _show(tester, '```\nshort\n', width: 320);
+      await tester.pumpAndSettle();
+      await _show(tester, '```\nshort\n${'long ' * 40}', width: 320);
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(MarkdownView),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      final thumb = tester.getRect(_bars()).bottomLeft + const Offset(20, -3);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(thumb);
+      await tester.pumpAndSettle();
+      await mouse.down(thumb);
+      await mouse.moveBy(const Offset(60, 0));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(0));
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('what is selected in a block stays as its place narrows', (
+      tester,
+    ) async {
+      final copies = Copies(tester);
+      Widget view(double width) => page(
+        const SelectionArea(
+          child: MarkdownView('```\nshort line and quite some more of it\n```'),
+        ),
+        width: width,
+      );
+      await tester.pumpWidget(view(700));
+      await tester.pumpAndSettle();
+      final words = placeOfWords(tester, 'short');
+      final held = await tester.startGesture(
+        Offset(words.left + 1, words.center.dy),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await held.moveTo(Offset(words.right - 1, words.center.dy));
+      await tester.pump();
+      await held.up();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(view(200));
+      await tester.pumpAndSettle();
+      await copyKeys(tester);
+      expect(copies.last, 'short');
     });
 
     testWidgets('a table of thousands of cells is written as lines', (

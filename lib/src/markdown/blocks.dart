@@ -537,6 +537,9 @@ class _SidewaysState extends State<_Sideways> {
   final _node = FocusNode(debugLabel: 'markdown sideways');
   bool _wider = false, _focused = false;
 
+  // Keeps the view, where it is scrolled to and what is in it, where its bar comes around it or goes.
+  final _view = GlobalKey(debugLabel: 'markdown sideways view');
+
   @override
   void dispose() {
     _controller.dispose();
@@ -575,30 +578,34 @@ class _SidewaysState extends State<_Sideways> {
   }
 
   @override
-  Widget build(BuildContext context) => FocusRing(
-    radius: widget.radius,
-    shown: _focused,
-    child: Focus(
-      focusNode: _node,
-      canRequestFocus: _wider,
-      skipTraversal: !_wider,
-      onKeyEvent: _key,
-      onFocusChange: (_) {
-        if (mounted) setState(() => _focused = _node.hasPrimaryFocus);
-      },
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: _measured,
-        child: Scrollbar(
-          controller: _controller,
-          child: SingleChildScrollView(
-            controller: _controller,
-            scrollDirection: Axis.horizontal,
-            child: widget.child,
-          ),
+  Widget build(BuildContext context) {
+    final Widget view = SingleChildScrollView(
+      key: _view,
+      controller: _controller,
+      scrollDirection: Axis.horizontal,
+      child: widget.child,
+    );
+    return FocusRing(
+      radius: widget.radius,
+      shown: _focused,
+      child: Focus(
+        focusNode: _node,
+        canRequestFocus: _wider,
+        skipTraversal: !_wider,
+        onKeyEvent: _key,
+        onFocusChange: (_) {
+          if (mounted) setState(() => _focused = _node.hasPrimaryFocus);
+        },
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _measured,
+          // A bar makes two layers, which every frame pays for: there is one only where there is something to scroll.
+          child: _wider
+              ? Scrollbar(controller: _controller, child: view)
+              : view,
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// As wide as there is room for, where the room has a width.
