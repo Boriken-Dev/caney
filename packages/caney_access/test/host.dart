@@ -137,6 +137,9 @@ final class CookieHost {
 
   bool startAgainFails = false;
 
+  /// What the first question is answered, whatever the cookie says.
+  Object? offerReply;
+
   /// What `start_again` is answered, with nothing ended.
   Object? startAgainReply;
 
@@ -148,6 +151,7 @@ final class CookieHost {
     unawaited(givenUp?.then((_) => given[request.call] = true));
     switch (request.call) {
       case SignInCall.offer:
+        if (offerReply case final reply?) return reply;
         return cookie == null ? more(['password']) : done(cookie);
       case SignInCall.startAgain:
         if (startAgainFails) throw StateError('no network');

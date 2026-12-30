@@ -194,6 +194,18 @@ void main() {
     expect(host.calls, ['password', 'offer', 'start_again']);
   });
 
+  // A host too busy to answer has not said that nobody is signed in.
+  test('a refused first question leaves a kept sign-in alone', () async {
+    final host = CookieHost();
+    final run = _over(host);
+    expect(await _signIn(host, run.backend, 'alice'), isA<SignInDone>());
+    host.offerReply = refused('unavailable');
+    await expectLater(run.backend.offer(), throwsA(isA<SignInDenied>()));
+    await run.backend.startAgain();
+    expect(host.calls, ['password', 'offer']);
+    expect(host.cookie, 'alice');
+  });
+
   test('a request of the app\'s own holds no end back', () async {
     final host = CookieHost();
     final run = _over(host);

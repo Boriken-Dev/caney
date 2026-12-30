@@ -337,9 +337,6 @@ class AccessSignIn extends SignInBackend {
         _owed = _unsure = false;
       }
       if (data case {'kind': 'more'}) _held = false;
-      if (data case {'kind': 'refused'} when sent.call == SignInCall.offer) {
-        _held = false;
-      }
       // The marker stays on the data: the step looks for it, and onDone gets what is in it.
       return data is AccessAppDone ? {'kind': 'done', 'data': data} : data;
     } finally {
