@@ -17,7 +17,7 @@ dependencies:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_flutter
-      ref: 79c9a64b01e60d3d44edd3fdc5939d329a4fec40
+      ref: e5e4b13735dc1cfd42bfa9be69f09ef310e99d0b
   material_ui: ^1.11.1
 
 # guatiao_flutter names the released bindings. Use one revision for all three.
@@ -26,12 +26,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: 79c9a64b01e60d3d44edd3fdc5939d329a4fec40
+      ref: e5e4b13735dc1cfd42bfa9be69f09ef310e99d0b
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: 79c9a64b01e60d3d44edd3fdc5939d329a4fec40
+      ref: e5e4b13735dc1cfd42bfa9be69f09ef310e99d0b
 
 dev_dependencies:
   file_selector_platform_interface: ^2.7.0
