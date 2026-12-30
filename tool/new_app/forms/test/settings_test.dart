@@ -77,6 +77,25 @@ void main() {
     expect(Settings(store).keys, settings.keys);
   });
 
+  test(
+    'a key changed while a save is slow and the save are both kept',
+    () async {
+      final store = _Store()..held = Completer<void>();
+      final settings = Settings(store);
+      addTearDown(settings.dispose);
+      final draft = settings.draft()..setValue('names', true);
+      addTearDown(draft.dispose);
+      final save = settings.saveForm(draft);
+      final change = settings.change(() => settings.keys = {'find': 'Mod+J'});
+      store.held!.complete();
+      await (save, change).wait;
+      final again = Settings(store);
+      addTearDown(again.dispose);
+      expect(again.names, isTrue);
+      expect(again.keys, {'find': 'Mod+J'});
+    },
+  );
+
   testWidgets('the form refuses invalid text and keeps a valid save', (
     tester,
   ) async {

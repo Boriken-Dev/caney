@@ -34,6 +34,9 @@ class Settings extends ChangeNotifier {
   /// What was read or written last.
   String? _text;
 
+  /// The write now on its way.
+  Future<void> _writing = Future.value();
+
   /// The look, the mode and the language.
   AppearanceChoice appearance = const AppearanceChoice();
 
@@ -57,10 +60,20 @@ class Settings extends ChangeNotifier {
     final general = {
       for (final name in draft.schema.memberKeys) name: values[name],
     };
-    await _write(general);
-    _general = general;
+    await _next(() async {
+      await _write(general);
+      _general = general;
+    });
     notifyListeners();
     return const {};
+  }
+
+  /// One write at a time, each made of what is newest when its turn comes, so
+  /// that a slow one puts no old values over new ones.
+  Future<void> _next(Future<void> Function() write) {
+    final done = _writing.then((_) => write());
+    _writing = done.catchError((Object _) {});
+    return done;
   }
 
   void _read(String? text) {
@@ -96,7 +109,7 @@ class Settings extends ChangeNotifier {
     set();
     notifyListeners();
     try {
-      await _write(_general);
+      await _next(() => _write(_general));
     } on Object catch (error) {
       debugPrint('The settings could not be kept: ${error.runtimeType}');
     }
