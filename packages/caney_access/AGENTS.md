@@ -16,7 +16,7 @@ routes, what each body holds and which reply is which are that package's `AGENTS
 ```dart
 typedef AccessSend = Future<Object?> Function(SignInRequest request, Future<void> givenUp);
 
-class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
+class AccessSignIn extends SignInBackend {
   AccessSignIn({
     required Uri address,       // the server's, as the app knows it; http or https
     required AccessSend send,   // the app's requests: answers the decoded reply, throws when there is none
@@ -24,15 +24,16 @@ class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
     Set<SignInMethodKind>? kinds,   // what the app can do; all when null
     String? passwordLabel,          // on every offer: SignInOffer.passwordLabel and passwordTab
     String? passwordTab,
+    Duration timeLimit = const Duration(seconds: 30),   // how long a request of the flow is waited for
   });
   SignInClient get client;      // for a step of the app's own
-  AccessSignIn forFlow();       // the flow asks for it: the same sign-in, with calls of its own
 }
 ```
 
-Use it as the `backend` of a `SignInFlow`. One object is one host's sign-in: keep it in a `State`, not made in `build`. A new
-backend begins the flow again, and one made in `build` with an `onDone` that rebuilds that widget loops without end. Flows over one
-object share the waiting sign-in's token; each gives up only its own calls. `README.md` has an example with `package:http`.
+Use it as the `backend` of a `SignInFlow`. **One backend serves one sign-in at a time**: the flow that began last has it, and the one
+before says its sign-in has ended. An app that wants two at once makes two backends, each with its own token; in a browser the
+cookie is still one. Keep it in a `State`, not made in `build`: a new backend begins the flow again, and one made in `build` with an
+`onDone` that rebuilds that widget loops without end. `README.md` has an example with `package:http`.
 
 | the host's reply | what the flow gets |
 | --- | --- |
@@ -45,11 +46,11 @@ object share the waiting sign-in's token; each gives up only its own calls. `REA
 - **A `done` is the end of the sign-in.** While `onDone` runs nothing is offered or tried: every call waits, then answers that
   there is nothing to do (`offer()` null, a step `SignInDenied('ended')`), and no two `onDone`s run at once, so two people never
   cross. An `onDone` that never ends leaves the screen busy: **give it a time limit**.
-- **`onDone` that throws** signs nobody in, and its error goes no further (it may hold the data): catch and report inside it. A step throws a
-  `StateError`, which the flow says as `strings.failed`; `offer()` throws `SignInDenied('failed')`. The client has dropped its token by
-  then, so the next try of that step is told the sign-in has ended.
+- **`onDone` that throws** signs nobody in, and its error goes no further (it may hold the data): catch and report inside it. A step
+  throws a `StateError`, which the flow says as `strings.failed`, and the host is owed a `start_again` (below), so that nobody stays
+  signed in there. `offer()` throws `SignInDenied('failed')` and ends nothing: the session was there before, and Try again asks anew.
 - **No reply keeps the token**, and so does one that cannot be read: the same step can be tried again. That holds for whatever `send`
-  throws, an `Error` too. Give `send` a time limit.
+  throws, an `Error` too.
 - **Passkeys**: `passkeyChallenge()`, then the authenticator the flow has (`SignInFlow.passkeys`, or the platform's) with the host's options,
   then `passkey(response, handle:)`. A refusal at the first is the answer and asks nobody.
   - The request's `origin` is `PasskeyRequest.originOf(address)`, never anything of a reply. An `address` that is not the one a passkey
@@ -62,9 +63,8 @@ object share the waiting sign-in's token; each gives up only its own calls. `REA
     `strings.failed`.
 - **A password with no account** (a later step after a passkey or a certificate, or a page loaded in the middle of one) is sent with no
   `name`: the host knows whose sign-in waits.
-- **`client`**'s calls are coqui_access's own: they answer a `SignInReply`, `onDone` is not called for them, they are never given up
-  and they wait for nothing. `client.startAgain()` drops the token and tells the host, and leaves this backend's calls running: use
-  `AccessSignIn.startAgain()`.
+- **`client`**'s calls are coqui_access's own: they answer a `SignInReply`, `onDone` is not called for them, and they are not timed,
+  given up or waited for. `client.startAgain()` leaves this backend's calls running: use `AccessSignIn.startAgain()`.
 - `address` is an `http` or `https` address with a host, else an `ArgumentError` without it; a host in other letters is taken in its
   ASCII form.
 - **Logs**: in a debug build one `debugPrint` line names a call and the kind of its fault (`AccessSignIn: code: no reply
@@ -73,29 +73,34 @@ object share the waiting sign-in's token; each gives up only its own calls. `REA
 
 ## Calls given up
 
-A flow gives its calls up when the step's time is up, for another backend, when it is gone and on "start again" (`abandon()`,
-`startAgain()`). Then:
+A flow gives its calls up when the step's time is up, for another backend, when it is gone, on "start again" and when a newer flow
+takes the backend (`abandon()`, `startAgain()`); a request is also given up after `timeLimit`, and then reads as no reply. Then:
 
 - **Nothing late is used**: a reply still out reaches neither `onDone` nor the client's token, a challenge is not shown to the device
   and a signed passkey is not sent.
 - **`givenUp` completes**, and `send` should abort the request (`http.AbortableRequest(abortTrigger: givenUp)`, in `README.md`). In
-  a browser this matters: a request left to run sets the host's cookie when it is answered, perhaps over the next person's.
-- **The host is told `start_again`** where a call that can sign in was out (not the first question or a passkey's challenge, which
-  sign nobody in): once that request has ended, and before anything else is asked, so no reply can follow it. It is not sent when
-  another reply has meanwhile signed somebody in or left a sign-in waiting. One that fails is not sent again (`startAgain()` throws;
-  otherwise a debug line). With a `send` that ignores `givenUp`, the next question waits until the old request has ended.
+  a browser this matters: a request left to run sets the host's cookie when it is answered, perhaps over the next person's. One
+  answered after `timeLimit` does so even where the next person has signed in: the host is told `start_again`, but nothing else
+  keeps that cookie out of the browser, or takes it back if `start_again` is lost and nothing more is asked.
+- **The host is owed a `start_again`** when a call that can sign in was given up (not the first question or a passkey's challenge,
+  which sign nobody in), when such a call's `done` comes after all, when a step's `done` is not kept, and on `startAgain()`. It goes
+  once no request of the flow is out, so no reply can follow it. A `done` that a newer call gets meanwhile takes the debt away.
+- **Until it gets through nothing else is asked, and no `done` is believed.** Each call first sends it again: the first screen says the
+  server cannot be reached, with Try again, and a step says the same and stays. No call waits for ever: each request has `timeLimit`.
+  With a `send` that ignores `givenUp`, the next question waits until the old request has ended or its limit has passed.
+- **`startAgain()` leaves a kept sign-in's session alone**: after `onDone` has kept one, no `start_again` is sent until the host has
+  asked for a sign-in again.
 
-**A request the host has answered is not undone by aborting it.** The host has to:
-
-- on `start_again`, end the waiting sign-in **and the session of that browser**, clearing both cookies: a `done` whose cookie already
-  arrived is otherwise still signed in, and the next `offer()` says `done`;
-- for a session it hands to the app instead (a token in `done`'s data), end what was never used: a `done` that was dropped leaves one
-  behind;
-- expire a waiting sign-in by itself: `start_again` may never arrive.
+What a host does at `start_again` is coqui-access's
+[`docs/sign-in.md`, "Starting again"](https://github.com/Boriken-Dev/coqui-access/blob/main/docs/sign-in.md#starting-again): it ends
+the waiting sign-in and the session the request brings; where a signed-in person is asked again it keeps the session; a session
+handed over in `done`'s data has nothing there to end. **A request the host has answered is not undone by aborting it**, and
+`start_again` may never arrive, so a waiting sign-in expires by itself.
 
 **Sign out before showing the flow again**, and only show it once the host confirmed the sign-out: the first `offer()` is answered
 `done` while the cookie stands.
 
 ## Tests
 
-`flutter test` in this folder: over a stand-in host, call by call and as a whole `SignInFlow`, and over coqui-access's shared replies.
+`flutter test` in this folder: over a stand-in host, call by call and as a whole `SignInFlow`, and over coqui-access's shared replies. `test/walk_test.dart` walks the sign-in at random;
+`--dart-define=WALKS=20000` walks longer. In an app's widget test a `send` that never answers leaves a timer of `timeLimit` pending.

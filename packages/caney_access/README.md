@@ -38,7 +38,6 @@ An example alone, with [`package:http`](https://pub.dev/packages/http) 1.5 or la
 depend on it. The path of each call is the host's.
 
 ```dart
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:caney_access/caney_access.dart';
@@ -53,26 +52,20 @@ AccessSignIn signInTo(
   address: server,
   onDone: keep,
   send: (request, givenUp) async {
-    // Nothing else ends a request that is never answered.
-    final late_ = Completer<void>();
-    final limit = Timer(const Duration(seconds: 20), late_.complete);
-    try {
-      // Aborted when nobody waits for it: in a browser its answer would still set the host's cookie.
-      final post =
-          http.AbortableRequest(
-              'POST',
-              server.resolve('sign-in/${request.call}'),
-              abortTrigger: Future.any([givenUp, late_.future]),
-            )
-            ..headers['content-type'] = 'application/json'
-            ..body = jsonEncode(request.body);
-      final reply = await http.Response.fromStream(await requests.send(post));
-      // A refusal is a reply too, whatever its status: the body says which it is.
-      // What throws here reads as a server not reached, a reply of another shape as one that cannot be read.
-      return jsonDecode(utf8.decode(reply.bodyBytes));
-    } finally {
-      limit.cancel();
-    }
+    // Aborted when nobody waits for it, or after AccessSignIn's time limit: in a browser its answer would still set the
+    // host's cookie.
+    final post =
+        http.AbortableRequest(
+            'POST',
+            server.resolve('sign-in/${request.call}'),
+            abortTrigger: givenUp,
+          )
+          ..headers['content-type'] = 'application/json'
+          ..body = jsonEncode(request.body);
+    final reply = await http.Response.fromStream(await requests.send(post));
+    // A refusal is a reply too, whatever its status: the body says which it is.
+    // What throws here reads as a server not reached, a reply of another shape as one that cannot be read.
+    return jsonDecode(utf8.decode(reply.bodyBytes));
   },
 );
 ```

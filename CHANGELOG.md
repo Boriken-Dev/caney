@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `SignInBackend.abandon`: `SignInFlow` calls it when it stops waiting for a call that is out (the step's time is up, another backend, the flow is gone),
   so that a backend does not keep a session for an answer nobody waits for. The first offer is asked once the build that made the flow is done.
   **An app that `implements` `SignInBackend` has to add `abandon()`** (one that `extends` it changes nothing).
-- `SignInBackendPerFlow`: a backend that keeps something for each flow gives each `SignInFlow` one of its own, so one flow's `abandon()` leaves another's calls.
+- A `SignInBackend` serves one `SignInFlow`, the newest: a flow that begins with it ends the one before, which says the sign-in has ended and offers
+  "Start again".
 - The reason `unreadable`, "The server's answer could not be read.", in English and Spanish.
 - `PasskeyRequest.originOf`: the `origin` of a server's address, an international host in its ASCII form. A stated `origin` in other letters is signed
   in that form too, where it was refused, and an error about an origin no longer holds it.

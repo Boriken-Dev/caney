@@ -188,9 +188,6 @@ abstract class SignInBackend {        // what fails throws; only `offer` must be
   Future<void> startAgain();
   void abandon();                    // the flow stopped waiting for a call that is out; does nothing unless overridden
 }
-abstract interface class SignInBackendPerFlow {   // optional: for a backend that keeps something for each flow
-  SignInBackend forFlow();           // what one flow calls, and no other: every call of it, abandon() too
-}
 sealed class SignInAnswer;           // SignInDone(), SignInMore(SignInOffer), SignInDenied(String reason, {bool ended = false}),
                                      // SignInHeld(int seconds, {String? reason, bool ended = false}); `.ended` is true for the reason `ended` too
 
@@ -244,11 +241,12 @@ class SignInFlow extends StatefulWidget {
   text, and logs nothing but a reason it has no words for and a fault of the program, both in a debug build; the screen under it keeps what is
   typed in its fields until the step ends.
 - With a call out, each of those also calls `abandon()` (for a new backend, on the old one; before `offer()` or `startAgain()`), so a backend that
-  acts on an answer, as one that keeps a session does, can leave a late one alone. With no call out nothing is called. The first `offer()` is asked
-  once the build that made the flow is done, so that a flow replacing another of the same backend at once asks after the old
-  one's `abandon()`.
-- **Two flows over one backend** (a route transition keeps both for a moment): `abandon()` is not told which flow it is for. A
-  backend that acts on it implements `SignInBackendPerFlow`; one that does not serves one flow at a time, transitions included.
+  acts on an answer, as one that keeps a session does, can leave a late one alone. With no call out nothing is called.
+- **One backend serves one flow, the newest.** A flow that begins with a backend (or is handed it) ends the one that had it: that one's
+  calls are given up, and it says `strings.ended` with a "Start again" button, which makes it the newest and calls `startAgain()`, then
+  `offer()`. A flow that has signed somebody in is left as it is. A flow that goes gives up nothing of a newer one's, so a route
+  transition that keeps two for a moment needs nothing. The first `offer()` is asked once the build that made the flow is done.
+  An app that wants two sign-ins at once makes two backends, each with a token of its own; a browser's cookie is still one.
 - **A sign-in that is being kept**: a backend that stores a session when a sign-in is done answers no `offer()` or step until that
   has ended. The flow cannot stop the step's time when the answer is one it has not had yet, so a flow whose time is up then shows
   that it is busy, and goes on as the `offer()` answers. A storing that never ends stays busy: give it a time limit.
