@@ -198,25 +198,28 @@ void main() {
     expect(stack.pages[1], same(search));
   });
 
-  testWidgets('an entry that holds no pages under it, and one holding what read '
-      'cannot read, have what under gives', (tester) async {
-    Object state(List<Object?>? pages) => {
-      'id': 'one',
-      'under': <Object?>[],
-      'pages': ?pages,
-    };
-    for (final held in [
-      null,
-      [
-        ['/no/such', null],
-      ],
-      ['not a pair'],
-    ]) {
-      await start(tester, over: TestPageAddress('/item/1', state(held)));
-      expect(pages(), ['/', '/item/1'], reason: '$held');
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
+  testWidgets(
+    'an entry that holds no pages under it, and one holding what read '
+    'cannot read, have what under gives',
+    (tester) async {
+      Object state(List<Object?>? pages) => {
+        'id': 'one',
+        'under': <Object?>[],
+        'pages': ?pages,
+      };
+      for (final held in [
+        null,
+        [
+          ['/no/such', null],
+        ],
+        ['not a pair'],
+      ]) {
+        await start(tester, over: TestPageAddress('/item/1', state(held)));
+        expect(pages(), ['/', '/item/1'], reason: '$held');
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   testWidgets('an address come to that is in the stack takes off what is over '
       'it; another is pushed', (tester) async {
@@ -285,48 +288,51 @@ void main() {
     expect(history.routes, ['>/', '/films']);
   });
 
-  testWidgets('with footInPlace another foot is in the same Page: nothing moves, '
-      'what draws it keeps its State, and Back still finds it', (tester) async {
-    await start(tester, footInPlace: true);
-    final key = stack.top.key;
-    final state = tester.state(find.byType(Scaffold));
-    var closed = false;
-    unawaited(stack.top.closed.then((_) => closed = true));
-    stack.showFoot('/films');
-    await tester.pump();
-    expect(find.text('/films'), findsOneWidget);
-    expect(find.byType(Scaffold), findsOneWidget);
-    expect(stack.top.key, key);
-    expect(tester.state(find.byType(Scaffold)), same(state));
-    await tester.pumpAndSettle();
-    expect(closed, isTrue);
+  testWidgets(
+    'with footInPlace another foot is in the same Page: nothing moves, '
+    'what draws it keeps its State, and Back still finds it',
+    (tester) async {
+      await start(tester, footInPlace: true);
+      final key = stack.top.key;
+      final state = tester.state(find.byType(Scaffold));
+      var closed = false;
+      unawaited(stack.top.closed.then((_) => closed = true));
+      stack.showFoot('/films');
+      await tester.pump();
+      expect(find.text('/films'), findsOneWidget);
+      expect(find.byType(Scaffold), findsOneWidget);
+      expect(stack.top.key, key);
+      expect(tester.state(find.byType(Scaffold)), same(state));
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
 
-    // Come to by the browser, not by the app.
-    history.personBack();
-    await tester.pumpAndSettle();
-    expect(pages(), ['/']);
-    expect(stack.top.key, key);
-    expect(tester.state(find.byType(Scaffold)), same(state));
+      // Come to by the browser, not by the app.
+      history.personBack();
+      await tester.pumpAndSettle();
+      expect(pages(), ['/']);
+      expect(stack.top.key, key);
+      expect(tester.state(find.byType(Scaffold)), same(state));
 
-    // From a page over it, the foot under takes the other one's place.
-    await push(tester, '/item/1');
-    stack.showFoot('/films');
-    await tester.pumpAndSettle();
-    expect(stack.top.key, key);
-    expect(tester.state(find.byType(Scaffold)), same(state));
+      // From a page over it, the foot under takes the other one's place.
+      await push(tester, '/item/1');
+      stack.showFoot('/films');
+      await tester.pumpAndSettle();
+      expect(stack.top.key, key);
+      expect(tester.state(find.byType(Scaffold)), same(state));
 
-    unawaited(
-      showDialog<void>(
-        context: tester.element(find.byType(Scaffold)),
-        useRootNavigator: false,
-        builder: (_) => const AlertDialog(title: Text('Asks')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Asks'), findsNothing);
-  });
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.byType(Scaffold)),
+          useRootNavigator: false,
+          builder: (_) => const AlertDialog(title: Text('Asks')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Asks'), findsNothing);
+    },
+  );
 
   testWidgets('without footInPlace another foot is another Page', (
     tester,

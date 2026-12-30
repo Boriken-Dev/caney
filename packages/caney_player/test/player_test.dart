@@ -118,10 +118,7 @@ void main() {
       report(async, (r) => r.position(ms(1000)));
       async.elapse(ms(100));
       expect(player.positionNow, ms(1000), reason: 'not begun');
-      shows(
-        async,
-        EngineFacts(phase: StreamPhase.playing, length: ms(1500)),
-      );
+      shows(async, EngineFacts(phase: StreamPhase.playing, length: ms(1500)));
       expect(player.positionNow, ms(1000));
       async.elapse(ms(100));
       expect(player.positionNow, ms(1100));

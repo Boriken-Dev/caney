@@ -559,13 +559,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _coming = true;
     if (_isText(uri)) {
       _guard(
-        () => _come(
-          uri,
-          id: id,
-          under: under,
-          beneath: beneath,
-          added: added,
-        ),
+        () => _come(uri, id: id, under: under, beneath: beneath, added: added),
       );
     }
     // After what showing it left for after the frame.

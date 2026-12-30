@@ -63,8 +63,14 @@ void main() {
       expect(said(SpanUnit.hours, 1), '30 h');
       expect(said(SpanUnit.minutes), '1803 min 4 s');
       expect(said(SpanUnit.seconds), '108184 s');
-      expect(_en.span(const Duration(hours: 30), largest: SpanUnit.hours), '30 h');
-      expect(_en.span(const Duration(seconds: 5), largest: SpanUnit.hours), '5 s');
+      expect(
+        _en.span(const Duration(hours: 30), largest: SpanUnit.hours),
+        '30 h',
+      );
+      expect(
+        _en.span(const Duration(seconds: 5), largest: SpanUnit.hours),
+        '5 s',
+      );
       expect(_en.span(Duration.zero, largest: SpanUnit.hours), '0 s');
       expect(_en.span(Duration.zero, largest: SpanUnit.seconds), '0 s');
     });

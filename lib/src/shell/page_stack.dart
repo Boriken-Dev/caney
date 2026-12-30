@@ -262,10 +262,7 @@ class PageStack<T> extends ChangeNotifier {
     if ((beneath?.isEmpty ?? true) && _pages.any((entry) => _isAt(entry, at))) {
       return;
     }
-    _set([
-      ..._heldBy(beneath) ?? _givenUnder(page),
-      StackPage._(this, page),
-    ]);
+    _set([..._heldBy(beneath) ?? _givenUnder(page), StackPage._(this, page)]);
   }
 
   /// The pages an entry says are under its own; null where it says nothing, or
