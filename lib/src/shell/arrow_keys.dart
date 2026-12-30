@@ -49,6 +49,9 @@ class ArrowKeys extends StatefulWidget {
 class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   /// What has the focus and leaves the arrows alone: a field that is not typed into, a plot nobody took hold of.
   FocusNode? _resting;
+
+  /// What rested as the focus last left it.
+  FocusNode? _left;
   double _keyboard = 0;
 
   /// The last key was one that is held.
@@ -282,7 +285,10 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   void _moved() {
     final now = FocusManager.instance.primaryFocus;
-    if (now != _resting) _resting = null;
+    if (now != _resting) {
+      _left = _resting;
+      _resting = null;
+    }
     if (widget.arrows && now != null && !now.skipTraversal) {
       if (now is! FocusScopeNode) _last = WeakReference(now);
     }
@@ -319,6 +325,10 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
 
   /// Whether the arrows go on past [node], which has the focus.
   bool restsAt(FocusNode node) => widget.arrows && node == _resting;
+
+  /// Whether [node] rests, or did as the focus was last taken from it.
+  bool rested(FocusNode node) =>
+      widget.arrows && (node == _resting || node == _left);
 
   /// Lets the arrows go on past [node], which has the focus, until OK.
   void letGo(FocusNode node) {

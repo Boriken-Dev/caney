@@ -100,27 +100,23 @@ void main() {
     await tester.enterText(find.byType(TextField), 'dialog text');
     expect(field.hasPrimaryFocus, isTrue);
     final selection = text.selection;
-    var focusChanges = 0;
-    field.addListener(() => focusChanges++);
 
     lateControls.value = true;
     await tester.pumpAndSettle();
     expect(field.hasPrimaryFocus, isTrue);
     expect(under.hasFocus, isFalse);
-    expect(focusChanges, 0);
     expect(text.selection, selection);
     await tester.tap(find.text('done'));
     await tester.pumpAndSettle();
-    under.requestFocus();
-    await tester.pump();
     expect(under.hasPrimaryFocus, isTrue);
   });
 
-  testWidgets('a menu above a dialog keeps its keyboard action', (
-    tester,
-  ) async {
+  testWidgets('a menu above a dialog keeps its keyboard action, and the dialog '
+      'has the focus again after it', (tester) async {
     final showField = ValueNotifier(false);
+    final pageField = FocusNode();
     addTearDown(showField.dispose);
+    addTearDown(pageField.dispose);
     late BuildContext page;
     await tester.pumpWidget(
       host(
@@ -129,7 +125,9 @@ void main() {
             valueListenable: showField,
             builder: (context, show, _) {
               page = context;
-              return show ? const TextField(autofocus: true) : const SizedBox();
+              return show
+                  ? TextField(autofocus: true, focusNode: pageField)
+                  : const SizedBox();
             },
           ),
         ),
@@ -156,11 +154,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    showField.value = true;
-    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(chosen, 'recent');
+    expect(find.byType(ShellDialog), findsOneWidget);
+
+    // Under a route the dialog is not the one to keep the focus: it has it back when that route goes.
+    await tester.tap(find.byTooltip('Filter options'));
+    await tester.pumpAndSettle();
+    showField.value = true;
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent'), findsNothing);
+    expect(pageField.hasFocus, isFalse);
     expect(find.byType(ShellDialog), findsOneWidget);
   });
 
@@ -282,8 +289,6 @@ void main() {
 
     await tester.tap(find.text('close first'));
     await tester.pumpAndSettle();
-    pageField.requestFocus();
-    await tester.pump();
     expect(pageField.hasPrimaryFocus, isTrue);
   });
 
@@ -895,9 +900,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    ShellFrame.of(
-      tester.element(find.byType(Counter).first),
-    ).openWindow(PanelSlot.right);
+    ShellFrame.of(tester.element(find.byType(Counter).first))
+        .openWindow(PanelSlot.right);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ask'));
     await tester.pumpAndSettle();

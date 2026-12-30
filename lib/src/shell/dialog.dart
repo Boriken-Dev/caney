@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -7,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'arrow_keys.dart';
+import 'edges.dart';
 import 'first_focus.dart';
 import 'held_keys.dart';
 import 'menu_back.dart';
@@ -43,6 +46,9 @@ enum ShellDismissal {
 /// [label] is what a screen reader calls it; a [ShellDialog] says its title.
 ///
 /// The words of the dialog can be selected and copied, but not its actions; [selectableText] false for none.
+///
+/// While it is the top route it keeps the focus: what takes it on a page below gives it back at once, and has
+/// it when the dialog closes.
 ///
 /// A key that is down as the dialog opens or closes does not repeat until it is let go, so that one held key
 /// opens one dialog. A button that removes or opens something goes in a `HeldBack`.
@@ -95,74 +101,83 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
   final CapturedThemes themes;
   final bool still;
 
-  final _coveredScopes = <FocusScopeNode>{};
-  static final _covers = Expando<int>();
+  /// The scope of what the dialog holds, while it is built.
+  FocusScopeNode? _scope;
 
-  void _coverPages() {
-    if (!isCurrent) return;
-    final owner = navigator!;
-    for (final scope in owner.focusNode.children.whereType<FocusScopeNode>()) {
-      final at = scope.context;
-      if (at == null || !at.mounted || _coveredScopes.contains(scope)) {
-        continue;
-      }
-      final page = ModalRoute.of(at);
-      if (page == null ||
-          page.navigator != owner ||
-          page == this ||
-          !page.isActive) {
-        continue;
-      }
-      final count = _covers[scope];
-      if (count == null && !scope.descendantsAreFocusable) continue;
-      _coveredScopes.add(scope);
-      _covers[scope] = (count ?? 0) + 1;
-      // Flutter skips covered routes in traversal, but still applies their pending autofocus.
-      scope.descendantsAreFocusable = false;
-    }
-  }
+  /// What the focus was last taken back from, until it has answered to losing it.
+  FocusNode? _tookFrom;
 
-  void _uncoverPages() {
-    for (final scope in _coveredScopes) {
-      final count = _covers[scope]!;
-      _covers[scope] = count == 1 ? null : count - 1;
-      if (count == 1 && scope.parent != null) {
-        scope.descendantsAreFocusable = true;
-      }
-    }
-    _coveredScopes.clear();
-  }
+  /// The field the focus is coming back to, and the selection it had.
+  (FocusNode, TextSelection)? _selection;
 
   @override
-  void didChangePrevious(Route<dynamic>? previousRoute) {
-    super.didChangePrevious(previousRoute);
-    _coverPages();
-  }
-
-  @override
-  void didPopNext(Route<dynamic> nextRoute) {
-    super.didPopNext(nextRoute);
-    _coverPages();
-  }
-
-  @override
-  bool didPop(T? result) {
-    final popped = super.didPop(result);
-    if (popped) _uncoverPages();
-    return popped;
-  }
-
-  @override
-  void didComplete(T? result) {
-    _uncoverPages();
-    spendHeldKeys();
-    super.didComplete(result);
+  void install() {
+    super.install();
+    FocusManager.instance.addListener(_focusMoved);
   }
 
   @override
   void dispose() {
-    _uncoverPages();
+    FocusManager.instance.removeListener(_focusMoved);
     super.dispose();
+  }
+
+  // A page below still takes the focus by an `autofocus` built late, a route put there or a `requestFocus`. It is
+  // taken back at once, and that page's scope goes on remembering what had it, for when the dialog closes.
+  void _focusMoved() {
+    final scope = _scope;
+    final now = FocusManager.instance.primaryFocus;
+    if (scope == null || now == null) return;
+    if (now == scope || now.ancestors.contains(scope)) {
+      if (_selection case (final node, final selection) when node == now) {
+        fieldOf(now)?.widget.controller.selection = selection;
+      }
+      _selection = null;
+      return;
+    }
+    // One that asks again as it loses the focus is left with it: neither side would ever give way.
+    if (!isCurrent || now == _tookFrom || !_isBelow(now)) return;
+    _tookFrom = now;
+    _takeBack(scope);
+    // Twice over, to run after whatever that answer to losing it has queued.
+    scheduleMicrotask(() => scheduleMicrotask(() => _tookFrom = null));
+  }
+
+  /// Whether [node] is on another route of this navigator, or on a page of a navigator within one.
+  bool _isBelow(FocusNode node) {
+    final at = node.context;
+    final owner = navigator;
+    if (at == null || !at.mounted || owner == null) return false;
+    // What is in a view anchored in a page is not on that page.
+    View? view(BuildContext context) =>
+        context.findAncestorWidgetOfExactType<View>();
+    if (view(at)?.view != view(owner.context)?.view) return false;
+    var route = ModalRoute.of(at);
+    while (route != null && route.navigator != owner) {
+      final around = route.navigator?.context;
+      route = around == null ? null : ModalRoute.of(around);
+    }
+    return route != null && route != this;
+  }
+
+  void _takeBack(FocusScopeNode scope) {
+    final to = lastIn(scope);
+    // A field selects all of its text as the focus comes to it, on a desktop and in a browser.
+    final had = fieldOf(to)?.textEditingValue.selection;
+    if (had != null && had.isValid) _selection = (to!, had);
+    final keys = ArrowKeys.of(scope.context!);
+    // Where arrows steer, what rested goes on resting: a field asks for no keyboard.
+    if (to != null && to.canRequestFocus && (keys?.rested(to) ?? false)) {
+      keys!.rest(to);
+    } else {
+      scope.requestFocus();
+    }
+  }
+
+  @override
+  void didComplete(T? result) {
+    spendHeldKeys();
+    super.didComplete(result);
   }
 
   @override
@@ -195,31 +210,29 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
   );
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> _, _) {
-    _coverPages();
-    return PopScope<Object?>(
-      canPop: false,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && !menuTakesBack(context)) dismiss(ShellDismissal.back);
-      },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              dismiss(ShellDismissal.escape),
+  Widget buildPage(BuildContext context, Animation<double> _, _) =>
+      PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && !menuTakesBack(context)) dismiss(ShellDismissal.back);
         },
-        // Escape comes from the focus, which is in here from the start.
-        child: FocusScope(
-          autofocus: true,
-          child: themes.wrap(
-            _Place(
-              route: this,
-              content: Builder(builder: builder),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                dismiss(ShellDismissal.escape),
+          },
+          // Escape comes from the focus, which is in here from the start.
+          child: FocusScope(
+            autofocus: true,
+            child: themes.wrap(
+              _Place(
+                route: this,
+                content: Builder(builder: builder),
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
 
   @override
   Widget buildTransitions(_, _, _, Widget child) => child;
@@ -249,7 +262,14 @@ class _PlaceState extends State<_Place> with SingleTickerProviderStateMixin {
   );
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.route._scope = FocusScope.of(context, createDependency: false);
+  }
+
+  @override
   void dispose() {
+    widget.route._scope = null;
     _shown.dispose();
     _pulled.dispose();
     super.dispose();
