@@ -1,6 +1,6 @@
 # A DASH manifest for a channel just tuned
 
-What a server does so that `caney_player` shows a channel's first fragment still and begins once it has its delay in hand,
+What a server does so that `caney_player` shows a channel's first fragment still and begins once enough is in hand,
 instead of holding the manifest back until there is more. What the player does: `AGENTS.md`, "A live item's start".
 The behaviour of dash.js below is that of 5.3.0.
 
@@ -21,6 +21,8 @@ The behaviour of dash.js below is that of 5.3.0.
   in chunks. With chunks `@duration` stands then, and `r="-1"` stands after the second segment.
 - With a `SegmentTimeline` dash.js reads the manifest once a second at most, and half-second segments want a delay of 2 s not
   to stand now and then.
+- In chunks, `availabilityTimeOffset` is a segment's length less a chunk's, and `availabilityTimeComplete` is `false`: the
+  player reads a chunk's length there, to know how much it must have before it begins.
 - Without `availabilityTimeOffset` a segment is asked for only once it is whole, so the picture waits for the first.
 
 ## When it answers

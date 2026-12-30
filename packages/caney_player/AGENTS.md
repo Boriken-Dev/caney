@@ -201,10 +201,15 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
     what there is; the patience counts anew after that. Sound alone, as the element finds it or `hasPicture: false` says, does not wait; nor does `file`.
   - `hls`: a list that names one piece when first read is begun once a later one is in the element, opened paused too; one that names more, or a
     way with `liveEdge.behind`, at once.
-  - `dash`: a live manifest that has less than its delay to show when it opens, as of a channel just tuned, is begun once that delay is in hand
-    (`liveEdge.behind`, else what the manifest asks), 5 s after its picture at the latest; the patience counts anew after that. dash.js reads the
-    manifest again meanwhile once the element was told to play; where it was not (opened paused, or the browser refused), the player asks for
-    it twice a second.
+  - `dash`, segments sent whole: a live manifest that has less than its delay to show when it opens, as of a channel just tuned, is begun once
+    that delay is in hand (`liveEdge.behind`, else what the manifest asks). dash.js reads the manifest again meanwhile once the element was told
+    to play; where it was not (opened paused, or the browser refused), the player asks for it twice a second.
+  - `dash`, segments in pieces (`availabilityTimeComplete="false"`): it begins once the picture is as far behind now as one piece's length, the
+    latest a piece has come and 0.2 s, or its delay where that is less; one that has run a while is there already and begins at once. A piece's
+    length is its segment's less `availabilityTimeOffset`. With a `liveEdge` whose `catchUp` is 1 it waits for the delay: nothing would bring
+    it there later.
+  - Both wait 5 s after the picture at the latest; the patience counts anew after that.
+  - At a start, then, `behind` is the most that is waited for, not where it begins: the rest comes by playing slower.
   - A `pause` ends the wait, pressed in it or before the way knows that it has to wait: where there is a picture the way is there, paused,
     and `play` begins at once. A `seek` does not end it.
   - The element is told `play()` and paused again as the wait begins, and at a `play` in it, without sound or a report: a browser that gives
