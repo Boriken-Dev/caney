@@ -66,8 +66,8 @@ FirstFocus({required Widget child})   // package:caney/shell.dart
 ```
 
 caney opens a page with the focus on nothing, where OK does nothing and nothing shows where the person is. Where arrows steer, `FirstFocus` gives a control in `child` the focus: as it appears, and as
-what had the focus in it is taken down, hidden or disabled, to what takes its place. With a pointer or a keyboard it does nothing. With `Steering.automatic` nothing is moved until the steering has
-turned to arrows.
+what had the focus in it is taken down, disabled or put out of sight (`Offstage`, `Visibility`, `ExcludeFocus`), to what takes its place. With a pointer or a keyboard it does nothing. With
+`Steering.automatic` nothing is moved until the steering has turned to arrows.
 
 ```dart
 // The question takes the terminal's place, and OK answers it.
@@ -78,11 +78,13 @@ FirstFocus(child: question == null ? TerminalScreenView(screen, autofocus: true)
 - **A text field rests**, one with `autofocus` too: no keyboard comes until OK, so a form needs no other code for a television. **To have a field typed into at once** (a search page), leave
   `FirstFocus` off it, or give the field the focus yourself (`focusNode.requestFocus()` after the first frame, in place of `autofocus`): what the app asks for in that frame stands. A terminal with
   `autofocus` is held from the start, as anywhere.
-- **Nothing is taken from anybody**: not from a control or a `Focus` with keys of its own beside it, another window, a dialog or a menu over it, or a `PictureList`; a `PictureFrame` in it begins
-  where the frame says. A `Focus` around it is no such thing: keys reach it from a control below all the same.
-- **What had the focus in it goes**: Flutter puts the focus back on what had it before, somewhere else on the page perhaps; `FirstFocus` takes it from there until a key has been pressed. What comes
-  later (a spinner, then buttons) gets it when it comes. While the focus is elsewhere, nothing moves. Under a dialog it waits for the dialog to close. One `FirstFocus` within another decides for
-  what is in it.
+- **Nothing is taken from anybody**: not from a control or a `Focus` with keys of its own beside it, a control of another window, a dialog or a menu over it, or a `PictureList`; a
+  `PictureFrame` in it begins where the frame says. A `Focus` around it is no such thing: keys reach it from a control below all the same.
+- **What had the focus in it goes**: Flutter puts the focus back on what had it before, somewhere else on the page perhaps; `FirstFocus` takes it from there for what takes the place, also what comes
+  later (a spinner, then buttons). That ends as soon as anything happens there: a key, a press, text typed, or any other change of focus, the app's own too. While the focus is elsewhere, nothing
+  moves. Under a dialog it waits for the dialog to close.
+- **One `FirstFocus` within another** decides for what is in it; with nothing there to give the focus to, the one around it does.
+- **A kept section or panel** that is hidden forgets what had the focus in it: shown again, it takes the focus only where nobody has it.
 - **Put it around the place whose content changes**, not around each content: one that is new knows nothing of what had the focus before it, and takes it only from nobody.
 - **What is drawn over something that stays** (an end over a terminal) takes nothing from it: keep what is covered out of the focus (`ExcludeFocus`), with `FirstFocus` around both.
 - `ShellDialog` and `EmptyState` have one of their own, so a dialog opens marked and a place with nothing to show has its first action under OK. A dialog that removes something gives the button that
@@ -231,4 +233,5 @@ The system draws a frame of its own around the whole Flutter view at the first k
 - An `AppLink` opens by Enter, and not by a remote's `select` or a pad's A.
 - A field the app gave the focus to is typed into, so left and right stay in it until its keyboard is closed.
 - With two `ShellFrame`s side by side, Right never goes from the first to the second.
+- A control with `autofocus` that appears on a page under a dialog takes the focus out of the dialog, where the page had it on nothing: that is Flutter's own, with or without `FirstFocus`.
 - Only a scroll view is taken to hide what is in it: what another widget clips or covers counts as seen, and a scroll view with `clipBehavior: Clip.none` as one that clips.

@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `FirstFocus` (`package:caney/shell.dart`): where arrows steer, a control has the focus as it appears, and as what had the
-  focus in it is taken down, hidden or disabled; a text field rests, its `autofocus` too, and nothing is taken from anybody
-  else. `ShellDialog` and `EmptyState` have one of their own: with a remote a dialog opens marked, with no keyboard over it,
+  focus in it is taken down, disabled or put out of sight; a text field rests, its `autofocus` too, and nothing is taken
+  from anybody else. `ShellDialog` and `EmptyState` have one of their own: with a remote a dialog opens marked, with no keyboard over it,
   and an empty place has its first action under OK. A field to be typed into at once there is given the focus by the app's
   `requestFocus`, not `autofocus`.
 - `pickNewFile` (`package:caney/window_files.dart`): asks where a file is to be made and answers its path, writing nothing.
