@@ -97,6 +97,10 @@ class _Walk {
   /// How many requests had been made when the app refused one that can sign in: an end is to follow.
   int? refusedAt;
 
+  /// The app refused a request long after it was given up, which its page forbids: what is told then may end a later
+  /// session.
+  bool refusedLate = false;
+
   /// The last end of a sign-in that was answered did not get through.
   bool unended = false;
 
@@ -225,7 +229,7 @@ class _Walk {
       case SignInCall.startAgain:
         pendings.remove(pending);
         if (cookie && sessions.remove(sent.session) != null) {
-          if (held?['id'] == sent.session) {
+          if (held?['id'] == sent.session && !refusedLate) {
             flag('start_again ended the session the app holds');
           }
         }
@@ -417,6 +421,7 @@ class _Walk {
             () {
               ended(sent, through: false);
               arrive(sent);
+              if (sent.givenUp && sent.aged) refusedLate = true;
               if (!{
                 SignInCall.offer,
                 SignInCall.startAgain,
@@ -599,9 +604,19 @@ class _Walk {
         flag('$rule with start_again');
       }
     }
-    if (cookie && held != null && stray == null) {
-      final named = sessions[jarSession];
-      if (named != null && named != held!['who']) {
+    final named = sessions[jarSession];
+    if (cookie &&
+        stray == null &&
+        held != null &&
+        named != null &&
+        named != held!['who']) {
+      // What a step with no reply may have left is ended before the next first question, and not sooner.
+      async.elapse(const Duration(seconds: 31));
+      final before = requests.length;
+      backend.offer().ignore();
+      async.elapse(const Duration(seconds: 31));
+      if (requests.skip(before).firstOrNull?.request.call !=
+          SignInCall.startAgain) {
         flag('the browser names another than the app holds');
       }
     }
