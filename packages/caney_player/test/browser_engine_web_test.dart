@@ -52,12 +52,14 @@ final manifest = way('/dash/manifest.mpd', packaging: Packaging.dash);
 Future<void> until(
   bool Function() done, {
   Duration within = const Duration(seconds: 20),
-  String? what,
+  Object? what,
 }) async {
   final end = DateTime.now().add(within);
   while (!done()) {
     if (DateTime.now().isAfter(end)) {
-      fail('still not after $within: ${what ?? ''}');
+      // A function is asked when the time is up.
+      final said = what is String Function() ? what() : what;
+      fail('still not after $within: ${said ?? ''}');
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
@@ -548,7 +550,7 @@ void main() {
     await opens(manifest, subtitles: const TrackChoice.language('en'));
     await until(
       () => player.subtitles.value.isNotEmpty,
-      what: 'lines: ${player.state.value.tracks}',
+      what: () => 'lines: ${player.state.value.tracks}',
     );
     expect(player.subtitles.value, ['Hello wide', 'world']);
     // One track's lines at a time, whichever dash.js had before.
@@ -562,7 +564,7 @@ void main() {
       await player.choose(track);
       await until(
         () => listEquals(player.subtitles.value, lines),
-        what: '$language: ${player.subtitles.value}',
+        what: () => '$language: ${player.subtitles.value}',
       );
       await Future<void>.delayed(const Duration(seconds: 1));
       expect(player.subtitles.value, lines);
@@ -570,7 +572,7 @@ void main() {
     await player.withoutSubtitles();
     await until(
       () => player.subtitles.value.isEmpty,
-      what: 'without: ${player.subtitles.value}',
+      what: () => 'without: ${player.subtitles.value}',
     );
   }, skip: skip);
 
@@ -660,31 +662,35 @@ void main() {
     }
   }, skip: skip);
 
-  test('where the browser gives no sound without a press it plays without, and hear gives it back', () async {
-    // The browser's own refusal, whatever its settings here: sound is refused until the element is muted.
-    final element = video();
-    final prototype =
-        (globalContext['HTMLMediaElement'] as JSObject)['prototype']
-            as JSObject;
-    final real = prototype['play'] as JSFunction;
-    final promise = globalContext['Promise'] as JSObject;
-    (element as JSObject)['play'] = (() {
-      if (element.muted) return real.callAsFunction(element) as JSPromise;
-      return promise.callMethod<JSPromise>(
-        'reject'.toJS,
-        web.DOMException('refused', 'NotAllowedError'),
-      );
-    }).toJS;
-    await opens(list);
-    expect(player.state.value.silenced, isTrue);
-    expect(element.muted, isTrue);
-    await until(() => player.position.value > const Duration(seconds: 1));
-    (element as JSObject).delete('play'.toJS);
-    await player.hear();
-    expect(player.state.value.silenced, isFalse);
-    expect(element.muted, isFalse);
-    expect(await loudness(element), greaterThan(0.05));
-  }, skip: skip);
+  test(
+    'where the browser gives no sound without a press it plays without, and hear gives it back',
+    () async {
+      // The browser's own refusal, whatever its settings here: sound is refused until the element is muted.
+      final element = video();
+      final prototype =
+          (globalContext['HTMLMediaElement'] as JSObject)['prototype']
+              as JSObject;
+      final real = prototype['play'] as JSFunction;
+      final promise = globalContext['Promise'] as JSObject;
+      (element as JSObject)['play'] = (() {
+        if (element.muted) return real.callAsFunction(element) as JSPromise;
+        return promise.callMethod<JSPromise>(
+          'reject'.toJS,
+          web.DOMException('refused', 'NotAllowedError'),
+        );
+      }).toJS;
+      await opens(list);
+      expect(player.state.value.silenced, isTrue);
+      expect(element.muted, isTrue);
+      await until(() => player.position.value > const Duration(seconds: 1));
+      (element as JSObject).delete('play'.toJS);
+      await player.hear();
+      expect(player.state.value.silenced, isFalse);
+      expect(element.muted, isFalse);
+      expect(await loudness(element), greaterThan(0.05));
+    },
+    skip: skip,
+  );
 
   PlayerWay beside(String path, {Packaging packaging = Packaging.file}) => way(
     path,
@@ -694,22 +700,26 @@ void main() {
     ],
   );
 
-  test('a file after a manifest has its own subtitles, and none of the manifest\'s', () async {
-    await opens(manifest, subtitles: const TrackChoice.language('es'));
-    await until(() => player.subtitles.value.isNotEmpty);
-    await opens(
-      beside('/film.mp4'),
-      subtitles: const TrackChoice.language('es'),
-    );
-    await until(
-      () => player.subtitles.value.isNotEmpty,
-      what: '${player.state.value.tracks}',
-    );
-    expect(player.subtitles.value, ['Al lado']);
-    expect(player.state.value.tracks.map((t) => (t.id, t.chosen)), [
-      ('file:0', true),
-    ]);
-  }, skip: skip);
+  test(
+    'a file after a manifest has its own subtitles, and none of the manifest\'s',
+    () async {
+      await opens(manifest, subtitles: const TrackChoice.language('es'));
+      await until(() => player.subtitles.value.isNotEmpty);
+      await opens(
+        beside('/film.mp4'),
+        subtitles: const TrackChoice.language('es'),
+      );
+      await until(
+        () => player.subtitles.value.isNotEmpty,
+        what: () => '${player.state.value.tracks}',
+      );
+      expect(player.subtitles.value, ['Al lado']);
+      expect(player.state.value.tracks.map((t) => (t.id, t.chosen)), [
+        ('file:0', true),
+      ]);
+    },
+    skip: skip,
+  );
 
   test(
     'a file of subtitles that is not there does not end a manifest',
@@ -1027,7 +1037,7 @@ void main() {
         );
         await until(
           () => player.subtitles.value.isNotEmpty,
-          what: 'the file beside $path',
+          what: () => 'the file beside $path',
         );
         // Not the scripts: the engine takes those from the app's own files.
         final seen = (await requests()).where(
@@ -1094,7 +1104,7 @@ void main() {
       await until(
         () => player.seekable.value!.from > at + const Duration(seconds: 2),
         within: const Duration(seconds: 40),
-        what: 'the list past $at: ${player.seekable.value}',
+        what: () => 'the list past $at: ${player.seekable.value}',
       );
       await player.play();
       await pass(1500);
@@ -1292,7 +1302,7 @@ void main() {
       await until(
         () => player.state.value.phase == PlayerPhase.failed,
         within: const Duration(seconds: 45),
-        what: '${player.state.value.phase} at ${player.position.value}',
+        what: () => '${player.state.value.phase} at ${player.position.value}',
       );
       final failure = player.state.value.failures.single;
       expect((failure.problem, failure.status), (PlayerProblem.refused, 404));
@@ -1418,15 +1428,22 @@ void main() {
     expect(video().paused, isTrue);
   }, skip: skip);
 
-  test('a list that never names a second piece gives way to the next', () async {
-    await web.window.fetch('$media/live/reset'.toJS).toDart;
-    final only = way('/young/list.m3u8', patience: const Duration(seconds: 3));
-    expect(await player.open([only, film]), film, reason: failures());
-    final failure = player.state.value.failures.single;
-    expect(failure.way, only);
-    expect(failure.problem, PlayerProblem.unreachable);
-    expect(player.state.value.phase, PlayerPhase.playing);
-  }, skip: skip);
+  test(
+    'a list that never names a second piece gives way to the next',
+    () async {
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      final only = way(
+        '/young/list.m3u8',
+        patience: const Duration(seconds: 3),
+      );
+      expect(await player.open([only, film]), film, reason: failures());
+      final failure = player.state.value.failures.single;
+      expect(failure.way, only);
+      expect(failure.problem, PlayerProblem.unreachable);
+      expect(player.state.value.phase, PlayerPhase.playing);
+    },
+    skip: skip,
+  );
 
   test('a pause while a list waits for its second piece is taken', () async {
     final (opening,) = await onePiece(times: 1);
@@ -1676,52 +1693,56 @@ void main() {
     );
   }
 
-  test('dash.js is told a second further each time a live item stands, up to four times', () async {
-    final library = await loadScript(
-      PlayerScript.dash,
-      address: engine.scriptAddress,
-    );
-    final real = library['MediaPlayer']! as JSFunction;
-    addTearDown(() => library['MediaPlayer'] = real);
-    late JSObject dash;
-    final kept = (() {
-      final factory = real.callAsFunction()! as JSObject;
-      final create = factory['create']! as JSFunction;
-      factory['create'] =
-          (() => dash = create.callAsFunction(factory)! as JSObject).toJS;
-      return factory;
-    }).toJS;
-    kept['events'] = (real as JSObject)['events'];
-    library['MediaPlayer'] = kept;
-    double behind() {
-      var at = dash.callMethod<JSObject>('getSettings'.toJS);
-      at = at['streaming']! as JSObject;
-      at = at['delay']! as JSObject;
-      return (at['liveDelay']! as JSNumber).toDartDouble;
-    }
+  test(
+    'dash.js is told a second further each time a live item stands, up to four times',
+    () async {
+      final library = await loadScript(
+        PlayerScript.dash,
+        address: engine.scriptAddress,
+      );
+      final real = library['MediaPlayer']! as JSFunction;
+      addTearDown(() => library['MediaPlayer'] = real);
+      late JSObject dash;
+      final kept = (() {
+        final factory = real.callAsFunction()! as JSObject;
+        final create = factory['create']! as JSFunction;
+        factory['create'] =
+            (() => dash = create.callAsFunction(factory)! as JSObject).toJS;
+        return factory;
+      }).toJS;
+      kept['events'] = (real as JSObject)['events'];
+      library['MediaPlayer'] = kept;
+      double behind() {
+        var at = dash.callMethod<JSObject>('getSettings'.toJS);
+        at = at['streaming']! as JSObject;
+        at = at['delay']! as JSObject;
+        return (at['liveDelay']! as JSNumber).toDartDouble;
+      }
 
-    await web.window.fetch('$media/live/reset'.toJS).toDart;
-    await opens(
-      way(
-        '/dlive/manifest.mpd',
-        packaging: Packaging.dash,
-        liveEdge: const LiveEdge(behind: Duration(seconds: 2)),
-      ),
-    );
-    await until(() => video().currentTime > 0 && !video().seeking);
-    expect(behind(), 2);
-    void say(String type) => video().dispatchEvent(web.Event(type));
-    final said = <double>[];
-    // With no await between, nothing the element says of itself comes in.
-    for (var i = 0; i < 8; i++) {
-      say('playing');
-      say('waiting');
-      // One stand, however often the element says so.
-      say('waiting');
-      said.add(behind());
-    }
-    expect(said, [3, 4, 5, 6, 7, 8, 8, 8]);
-  }, skip: skip);
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      await opens(
+        way(
+          '/dlive/manifest.mpd',
+          packaging: Packaging.dash,
+          liveEdge: const LiveEdge(behind: Duration(seconds: 2)),
+        ),
+      );
+      await until(() => video().currentTime > 0 && !video().seeking);
+      expect(behind(), 2);
+      void say(String type) => video().dispatchEvent(web.Event(type));
+      final said = <double>[];
+      // With no await between, nothing the element says of itself comes in.
+      for (var i = 0; i < 8; i++) {
+        say('playing');
+        say('waiting');
+        // One stand, however often the element says so.
+        say('waiting');
+        said.add(behind());
+      }
+      expect(said, [3, 4, 5, 6, 7, 8, 8, 8]);
+    },
+    skip: skip,
+  );
 
   for (final (name, what) in [
     ('manifest', 'a live manifest'),
@@ -1741,14 +1762,14 @@ void main() {
           if (edge == null) {
             await until(
               () => player.state.value.phase == PlayerPhase.failed,
-              what: 'given up: ${player.state.value.phase}',
+              what: () => 'given up: ${player.state.value.phase}',
             );
           } else {
             await pass(8000);
             final at = player.position.value;
             await until(
               () => player.position.value > at + const Duration(seconds: 2),
-              what: 'playing on after the link came back: ${failures()}',
+              what: () => 'playing on after the link came back: ${failures()}',
             );
             expect(player.state.value.failures, isEmpty);
           }
@@ -1814,7 +1835,7 @@ void main() {
           await engine.resume!(
             const PictureRestart(at: Duration.zero, playing: true),
           );
-          await until(() => video().readyState >= 3, what: failures());
+          await until(() => video().readyState >= 3, what: failures);
         } else {
           if (how == 'closed') await player.close();
           await opens(film);
@@ -1981,7 +2002,7 @@ void main() {
       await opens(way('/stalls/long/manifest.mpd', packaging: Packaging.dash));
       await until(
         () => player.stoodStill.value > const Duration(seconds: 2),
-        what: 'standing at ${player.position.value}',
+        what: () => 'standing at ${player.position.value}',
       );
       await web.window.fetch('$media/stalls/go'.toJS).toDart;
       await until(() => video().currentTime > 12, what: 'on after the stand');
@@ -1997,7 +2018,7 @@ void main() {
               video().videoWidth == sizes[size].width &&
               video().currentTime > place + 0.5 &&
               !video().seeking,
-          what:
+          what: () =>
               '${sizes[size].width} at $place s: ${video().videoWidth} at ${video().currentTime} ${failures()}',
         );
       }
@@ -2039,24 +2060,31 @@ void main() {
               widths.contains(video().videoWidth) &&
               video().currentTime > place + 0.5 &&
               !video().seeking,
-          what:
+          what: () =>
               'at $place s: ${video().videoWidth} at ${video().currentTime} ${failures()}',
         );
       }
       expect(player.state.value.failures, isEmpty);
 
-      final inits = <String, int>{};
+      // A seek cuts off an init segment on its way, which is then asked for again. One that a piece of its stream was
+      // asked after has come, and is never asked for again.
+      final inits = <String>{}, come = <String>{};
       for (final it in await requests()) {
         final path = '${it['path']}';
         if (path.contains('init-stream')) {
-          inits[path] = (inits[path] ?? 0) + 1;
+          expect(come, isNot(contains(path)));
+          inits.add(path);
+        } else if (path.contains('chunk-stream')) {
+          final of = path
+              .replaceFirst('chunk-stream', 'init-stream')
+              .replaceFirst(RegExp(r'-\d+\.m4s$'), '.m4s');
+          if (inits.contains(of)) come.add(of);
         }
       }
-      expect(inits.values, everyElement(1), reason: '$inits');
       // Picture and sound of each.
       for (final folder in ['/long/', '/dash/']) {
         expect(
-          inits.keys.where((path) => path.startsWith(folder)),
+          come.where((path) => path.startsWith(folder)),
           hasLength(greaterThanOrEqualTo(2)),
           reason: '$inits',
         );
@@ -2066,22 +2094,26 @@ void main() {
     timeout: long,
   );
 
-  test('a manifest in parts is fetched with no fetch that would leave the cookies behind', () async {
-    final asked = <String>{};
-    final was = globalContext['fetch']! as JSFunction;
-    globalContext['fetch'] = ((JSAny input, [JSAny? init]) {
-      if (input.isA<web.Request>()) {
-        final request = input as web.Request;
-        if (request.url.endsWith('.m4s')) asked.add(request.credentials);
-      }
-      return was.callAsFunction(globalContext, input, init);
-    }).toJS;
-    addTearDown(() => globalContext['fetch'] = was);
-    await web.window.fetch('$media/live/reset'.toJS).toDart;
-    await opens(way('/dlive/low.mpd', packaging: Packaging.dash));
-    await until(() => asked.isNotEmpty);
-    expect(asked, isNot(contains('omit')));
-  }, skip: skip);
+  test(
+    'a manifest in parts is fetched with no fetch that would leave the cookies behind',
+    () async {
+      final asked = <String>{};
+      final was = globalContext['fetch']! as JSFunction;
+      globalContext['fetch'] = ((JSAny input, [JSAny? init]) {
+        if (input.isA<web.Request>()) {
+          final request = input as web.Request;
+          if (request.url.endsWith('.m4s')) asked.add(request.credentials);
+        }
+        return was.callAsFunction(globalContext, input, init);
+      }).toJS;
+      addTearDown(() => globalContext['fetch'] = was);
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      await opens(way('/dlive/low.mpd', packaging: Packaging.dash));
+      await until(() => asked.isNotEmpty);
+      expect(asked, isNot(contains('omit')));
+    },
+    skip: skip,
+  );
 
   group('what fails', () {
     Future<PlayerFailure> failed(PlayerWay bad) async {
@@ -2164,28 +2196,32 @@ void main() {
   group('headers', () {
     const bearer = {'Authorization': 'Bearer test-ticket'};
 
-    test('go to the origin of the list alone: media lists and pieces elsewhere get none', () async {
-      for (final path in ['/away/master.m3u8', '/away/pieces/list.m3u8']) {
-        await requests();
-        await opens(way(path, headers: bearer));
-        await until(() => player.position.value > const Duration(seconds: 1));
-        final seen = await requests();
-        expect(
-          seen
-              .where((r) => r['server'] == 'ours')
-              .map((r) => r['authorization']),
-          everyElement('Bearer test-ticket'),
-        );
-        final away = seen.where((r) => r['server'] == 'elsewhere');
-        expect(away, isNotEmpty);
-        expect(
-          away.map((r) => r['authorization']),
-          everyElement(isNull),
-          reason: path,
-        );
-        await player.close();
-      }
-    }, skip: skip);
+    test(
+      'go to the origin of the list alone: media lists and pieces elsewhere get none',
+      () async {
+        for (final path in ['/away/master.m3u8', '/away/pieces/list.m3u8']) {
+          await requests();
+          await opens(way(path, headers: bearer));
+          await until(() => player.position.value > const Duration(seconds: 1));
+          final seen = await requests();
+          expect(
+            seen
+                .where((r) => r['server'] == 'ours')
+                .map((r) => r['authorization']),
+            everyElement('Bearer test-ticket'),
+          );
+          final away = seen.where((r) => r['server'] == 'elsewhere');
+          expect(away, isNotEmpty);
+          expect(
+            away.map((r) => r['authorization']),
+            everyElement(isNull),
+            reason: path,
+          );
+          await player.close();
+        }
+      },
+      skip: skip,
+    );
 
     test('a redirect elsewhere gets none', () async {
       await requests();
@@ -2374,11 +2410,15 @@ void main() {
       skip: skip,
     );
 
-    test('a subtitle file moved elsewhere is not followed with a header that would go along', () async {
-      expect(await asked('$media/moved/beside.srt', both, read: false), [
-        ('ours', 'Bearer test-ticket', 'abcdefgh'),
-      ]);
-    }, skip: skip);
+    test(
+      'a subtitle file moved elsewhere is not followed with a header that would go along',
+      () async {
+        expect(await asked('$media/moved/beside.srt', both, read: false), [
+          ('ours', 'Bearer test-ticket', 'abcdefgh'),
+        ]);
+      },
+      skip: skip,
+    );
 
     test(
       'an element sends none, so a file with them is not asked for',
@@ -2414,7 +2454,7 @@ void main() {
                 player.position.value > const Duration(seconds: 3) &&
                 player.linkTo(Uri.parse(media)) != null,
             within: const Duration(seconds: 30),
-            what: 'measured link for $label',
+            what: () => 'measured link for $label',
           );
           final measured = player.linkTo(Uri.parse(media))!;
           final lagMs = measured.lag?.inMilliseconds;
@@ -2470,7 +2510,7 @@ void main() {
                 freshPlayer.position.value > const Duration(seconds: 2) &&
                 freshPlayer.linkTo(Uri.parse(elsewhere)) != null,
             within: const Duration(seconds: 25),
-            what: 'measured link on elsewhere for $path',
+            what: () => 'measured link on elsewhere for $path',
           );
           expect(freshPlayer.linkTo(Uri.parse(media)), isNull, reason: path);
           final link = freshPlayer.linkTo(Uri.parse(elsewhere))!;
