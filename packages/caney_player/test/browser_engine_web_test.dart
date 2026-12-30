@@ -1683,6 +1683,104 @@ void main() {
     expect(waited.elapsed, lessThan(const Duration(seconds: 1)));
   }, skip: skip);
 
+  /// The channel that comes in pieces of half a second, each as late as [late] says: tuned as it is opened, or [ago]
+  /// seconds before; its first segment has [first] pieces. Its manifest keeps a whole window by the clock.
+  Future<PlayerWay> parted(
+    String late, {
+    int first = 2,
+    int ago = 0,
+    double catchUp = 1.1,
+  }) async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    return way(
+      '/parted/$late/$first/live.mpd?ago=$ago',
+      packaging: Packaging.dash,
+      liveEdge: LiveEdge(
+        behind: const Duration(milliseconds: 1500),
+        catchUp: catchUp,
+      ),
+    );
+  }
+
+  /// The times in [span] from now that no new frame came for 200 ms or more, in milliseconds each.
+  Future<List<int>> stands([Duration span = const Duration(seconds: 4)]) async {
+    final element = video();
+    final at = <double>[web.window.performance.now()];
+    var counting = true;
+    late final JSFunction each;
+    void ask() => (element as JSObject).callMethod(
+      'requestVideoFrameCallback'.toJS,
+      each,
+    );
+    each = ((JSNumber now, JSObject _) {
+      if (!counting) return;
+      at.add(now.toDartDouble);
+      ask();
+    }).toJS;
+    ask();
+    await Future<void>.delayed(span);
+    counting = false;
+    at.add(web.window.performance.now());
+    return [
+      for (var i = 1; i < at.length; i++)
+        if (at[i] - at[i - 1] >= 200) (at[i] - at[i - 1]).round(),
+    ];
+  }
+
+  /// How far behind now the picture is: a live item's window ends at now.
+  double behind() =>
+      player.seekable.value!.to.inMilliseconds / 1000 - video().currentTime;
+
+  for (final (late, first) in const [('near', 2), ('near', 1), ('far', 2)]) {
+    test(
+      'a $late channel in pieces, its first segment of $first, does not stand for their lateness',
+      () async {
+        final waited = Stopwatch();
+        final listener = ((web.Event _) => waited.start()).toJS;
+        video().addEventListener('loadeddata', listener);
+        addTearDown(() => video().removeEventListener('loadeddata', listener));
+        await opens(await parted(late, first: first));
+        final took = waited.elapsed;
+        final from = behind();
+        final stood = await stands();
+        final seen =
+            'begun $from s behind, ${took.inMilliseconds} ms after its picture';
+        expect(stood, isEmpty, reason: seen);
+        // Never more than the delay asked for, and no long wait.
+        expect(from, lessThan(1.65), reason: seen);
+        expect(
+          took,
+          lessThan(const Duration(milliseconds: 1500)),
+          reason: seen,
+        );
+        expect(player.state.value.failures, isEmpty);
+      },
+      skip: skip,
+    );
+  }
+
+  test('a channel in pieces that has run a while begins at once', () async {
+    final waited = Stopwatch();
+    final listener = ((web.Event _) => waited.start()).toJS;
+    video().addEventListener('loadeddata', listener);
+    addTearDown(() => video().removeEventListener('loadeddata', listener));
+    await opens(await parted('near', ago: 10));
+    expect(waited.elapsed, lessThan(const Duration(milliseconds: 500)));
+    expect(behind(), greaterThan(1.3));
+    expect(await stands(), isEmpty);
+  }, skip: skip);
+
+  test(
+    'a channel in pieces that is never slowed begins at its delay',
+    () async {
+      await opens(await parted('near', catchUp: 1));
+      expect(behind(), greaterThan(1.35));
+      expect(behind(), lessThan(1.65));
+      expect(await stands(), isEmpty);
+    },
+    skip: skip,
+  );
+
   /// A stream that sends its first [lead] seconds and no more until [goOn].
   PlayerWay heldStream(double lead, {Duration? patience}) => way(
     '/stream/live?held&lead=$lead',

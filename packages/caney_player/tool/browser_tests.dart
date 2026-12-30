@@ -27,6 +27,26 @@ var _young = 1;
 /// When the manifest of the channel just tuned begins.
 DateTime? _tunedFrom;
 
+/// When the channel that comes in pieces was tuned.
+DateTime? _partedFrom;
+
+/// How late, in seconds, each half second of that channel comes after it ends, over and over. As measured of real
+/// channels: one near, its pieces 0.0 to 0.2 s late and now and then 0.5, and one far, 0.2 to 0.8 s.
+const _lateness = {
+  'near': [
+    0.36, 0.16, 0.16, 0.13, 0.10, 0.58, 0.12, 0.07, //
+    0.07, 0.17, 0.05, 0.19, 0.14, 0.12, 0.12, 0.12,
+  ],
+  'far': [
+    0.62, 0.34, 0.47, 0.22, 0.52, 0.22, 0.17, 0.71, //
+    0.37, 0.69, 0.41, 0.39, 0.80, 0.39, 0.56, 0.24,
+  ],
+};
+
+/// Where that channel's media times begin, in seconds: its manifest's time began hours before it was tuned.
+const _partedBase = 14400;
+const _partedSegments = 20;
+
 /// Until it completes, a held stream sends no more than its first bytes.
 var _streamGo = Completer<void>();
 
@@ -211,7 +231,7 @@ Future<void> _make(String ffmpeg, Directory media) async {
 
   for (final folder in [
     'hls/low', 'hls/high', 'hls/en', 'hls/es', 'hls/subs', 'live', 'dash', //
-    'long', 'dlive', 'enc', 'parts',
+    'long', 'dlive', 'enc', 'parts', 'parted',
   ]) {
     await Directory('${media.path}/$folder').create(recursive: true);
   }
@@ -358,6 +378,33 @@ Future<void> _make(String ffmpeg, Directory media) async {
     '0',
     '-adaptation_sets', 'id=0,streams=v id=1,streams=a', 'manifest.mpd',
   ], 'dlive');
+  // Segments in fragments of half a second, each to be sent as it is made.
+  const seconds = _partedSegments * _segmentSeconds;
+  await run([
+    ...picture('160x90', seconds),
+    ...tone(440, seconds),
+    ...h264,
+    '-g',
+    '15',
+    '-keyint_min',
+    '15',
+    '-b:v',
+    '100k',
+    ...aac, //
+    '-f',
+    'dash',
+    '-seg_duration',
+    '$_segmentSeconds',
+    '-frag_duration',
+    '${_partMilliseconds / 1000}',
+    '-frag_type',
+    'duration',
+    '-use_template',
+    '1',
+    '-use_timeline',
+    '0',
+    '-adaptation_sets', 'id=0,streams=v id=1,streams=a', 'manifest.mpd',
+  ], 'parted');
   // A list whose pieces need a key, named where the test's server puts it.
   await File('${media.path}/enc/enc.key')
       .writeAsBytes(List.generate(16, (i) => i * 7 + 1));
@@ -522,6 +569,121 @@ String _tuned(
     );
   }
   return mpd;
+}
+
+/// The manifest of a channel tuned now that comes in pieces, written early: it lists segments that are still to be
+/// made. Its time began hours ago, so that by the clock it keeps a whole window, of which all but the newest is not
+/// there. Its first segment has [first] pieces, and it is played 1.5 s behind.
+String _partedManifest(int first) {
+  final now = DateTime.now().toUtc();
+  final skipped = _partsInPiece - first;
+  final began = _partedFrom!.subtract(
+    Duration(milliseconds: _partedBase * 1000 + skipped * _partMilliseconds),
+  );
+  final made = now.difference(_partedFrom!).inSeconds ~/ _segmentSeconds;
+  final listed = min(_partedSegments, made + 4);
+  const whole = _segmentSeconds * 1000;
+  final timeline = [
+    '<S t="${_partedBase * 1000 + skipped * _partMilliseconds}" d="${first * _partMilliseconds}"/>',
+    for (var i = 1; i < listed; i++)
+      '<S t="${_partedBase * 1000 + i * whole}" d="$whole"/>',
+  ].join();
+  String set(int id, String type, String codecs, [String size = '']) =>
+      '<AdaptationSet id="$id" contentType="$type" mimeType="$type/mp4" segmentAlignment="true" startWithSAP="1">'
+      '<Representation id="$id" bandwidth="100000" codecs="$codecs"$size>'
+      '<SegmentTemplate timescale="1000" media="chunk-stream\$RepresentationID\$-\$Number\$.m4s" '
+      'initialization="init-stream\$RepresentationID\$.m4s" availabilityTimeOffset="1.500" '
+      'availabilityTimeComplete="false" startNumber="1"><SegmentTimeline>$timeline</SegmentTimeline>'
+      '</SegmentTemplate></Representation></AdaptationSet>';
+  return '<?xml version="1.0" encoding="UTF-8"?>'
+      '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-live:2011" type="dynamic" '
+      'availabilityStartTime="${began.toIso8601String()}" publishTime="${now.toIso8601String()}" '
+      'minimumUpdatePeriod="PT2S" minBufferTime="PT1S" timeShiftBufferDepth="PT6S" '
+      'suggestedPresentationDelay="PT1.500S">'
+      '<ServiceDescription id="0"><Latency target="1500"/></ServiceDescription>'
+      '<Period id="p0" start="PT0S">'
+      '${set(0, 'video', 'avc1.42c01e', ' width="160" height="90"')}'
+      '${set(1, 'audio', 'mp4a.40.2')}</Period>'
+      '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:direct:2014" value="${now.toIso8601String()}"/></MPD>';
+}
+
+/// Where the first box named [name] begins in [bytes], inside [from] to [to]; null: not there.
+int? _box(Uint8List bytes, String name, [int from = 0, int? to]) {
+  final data = ByteData.sublistView(bytes);
+  for (var at = from; at + 8 <= (to ?? bytes.length);) {
+    final size = data.getUint32(at);
+    final kind = String.fromCharCodes(bytes, at + 4, at + 8);
+    if (kind == name) return at;
+    if (const {'moov', 'trak', 'mdia', 'moof', 'traf'}.contains(kind)) {
+      final inside = _box(bytes, name, at + 8, at + size);
+      if (inside != null) return inside;
+    }
+    at += size;
+  }
+  return null;
+}
+
+/// The fragments of a segment, each a `moof` and its `mdat`, their decode times moved [ticks] on.
+List<Uint8List> _fragments(Uint8List segment, int ticks) {
+  final data = ByteData.sublistView(segment);
+  final fragments = <Uint8List>[];
+  int? moof;
+  for (var at = 0; at + 8 <= segment.length;) {
+    final size = data.getUint32(at);
+    final kind = String.fromCharCodes(segment, at + 4, at + 8);
+    if (kind == 'moof') moof = at;
+    if (kind == 'mdat' && moof != null) {
+      final fragment = Uint8List.fromList(
+        Uint8List.sublistView(segment, moof, at + size),
+      );
+      final time = _box(fragment, 'tfdt')!;
+      final held = ByteData.sublistView(fragment);
+      // Version 1: the time has 64 bits.
+      held.setUint64(time + 12, held.getUint64(time + 12) + ticks);
+      fragments.add(fragment);
+      moof = null;
+    }
+    at += size;
+  }
+  return fragments;
+}
+
+/// One segment of the channel that comes in pieces: each piece is sent when it is made, and as late as [late] says.
+Future<void> _partedSegment(
+  HttpResponse response,
+  Directory media, {
+  required int stream,
+  required int number,
+  required int first,
+  required List<double> late,
+}) async {
+  final init = await File('${media.path}/parted/init-stream$stream.m4s')
+      .readAsBytes();
+  final header = _box(init, 'mdhd')!;
+  final scale = ByteData.sublistView(init)
+      .getUint32(header + (init[header + 8] == 1 ? 28 : 20));
+  final file = File(
+    '${media.path}/parted/chunk-stream$stream-${'$number'.padLeft(5, '0')}.m4s',
+  );
+  final fragments = _fragments(await file.readAsBytes(), _partedBase * scale);
+  final skipped = _partsInPiece - first;
+  response.headers.set('Content-Type', 'video/iso.segment');
+  response.bufferOutput = false;
+  for (var i = number == 1 ? skipped : 0; i < fragments.length; i++) {
+    final piece = (number - 1) * _partsInPiece + i - skipped;
+    final due = _partedFrom!.add(
+      Duration(
+        milliseconds:
+            (piece + 1) * _partMilliseconds +
+            (late[piece % late.length] * 1000).round(),
+      ),
+    );
+    final wait = due.difference(DateTime.now());
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
+    response.add(fragments[i]);
+    await response.flush();
+  }
+  return response.close();
 }
 
 /// A live source: [bytes] in one response that does not end, its first [lead] seconds at once and the rest no faster than
@@ -776,6 +938,7 @@ Future<void> _answer(
     _manifestFrom = null;
     _young = 1;
     _tunedFrom = null;
+    _partedFrom = null;
     _streamGo = Completer<void>();
     _partsFrom = null;
     _heldFor = Duration.zero;
@@ -984,6 +1147,41 @@ Future<void> _answer(
       );
     }
     return say(200, mpd, body);
+  }
+  // `/parted/<near or far>/<pieces of the first segment>/...`: the channel that comes in pieces. `?ago=` on its
+  // manifest: it was tuned that many seconds before it was first asked for.
+  final parted = RegExp(r'^/parted/(near|far)/([1-4])/(.*)$').firstMatch(path);
+  if (parted != null) {
+    final late = _lateness[parted[1]]!;
+    final first = int.parse(parted[2]!);
+    final rest = parted[3]!;
+    if (rest == 'live.mpd') {
+      _partedFrom ??= DateTime.now().toUtc().subtract(
+        Duration(seconds: int.parse(request.uri.queryParameters['ago'] ?? '0')),
+      );
+      // Answered once the first piece is there.
+      final wait = _partedFrom!
+          .add(
+            Duration(
+              milliseconds: _partMilliseconds + (late[0] * 1000).round(),
+            ),
+          )
+          .difference(DateTime.now());
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
+      return say(200, mpd, _partedManifest(first));
+    }
+    final segment = RegExp(r'^chunk-stream(\d)-(\d+)\.m4s$').firstMatch(rest);
+    if (segment != null) {
+      return _partedSegment(
+        response,
+        media,
+        stream: int.parse(segment[1]!),
+        number: int.parse(segment[2]!),
+        first: first,
+        late: late,
+      );
+    }
+    path = '/parted/$rest';
   }
   if (path.startsWith('/tuned/')) {
     path = path.substring('/tuned'.length);

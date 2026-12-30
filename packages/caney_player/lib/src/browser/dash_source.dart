@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:web/web.dart' as web;
 
+import '../live_start.dart';
 import '../values.dart';
 import 'engine_web.dart';
 import 'scripts.dart';
@@ -85,8 +86,17 @@ final class DashSource extends Source {
   bool _brief = false;
   String? _version;
 
-  /// The length of the last piece that came, in seconds.
+  /// The length of the last segment that came whole, in seconds.
+  double? _segmentLength;
+
+  /// Whether the manifest's segments are had in pieces, each sent as it is made, and how long the longest piece is, in
+  /// seconds; null where the manifest does not say.
+  bool _inPieces = false;
   double? _piece;
+
+  /// While a live item in pieces waits to begin: what it goes by, and what looks often enough to say when a piece came.
+  LiveStart? _start;
+  Timer? _watch;
 
   /// The ticks a channel just tuned has been held.
   int _ticksHeld = 0;
@@ -192,12 +202,16 @@ final class DashSource extends Source {
       }
       _applySound();
       if (session.heldSize case final size?) hold(size);
-      if (_justTuned(player)) {
+      // A window by the clock does not tell how much of it is there: in pieces, the element is asked.
+      if (_inPieces && player.isDynamic() && session.startAt == null) {
+        _waitForPieces();
+      } else if (_justTuned(player)) {
         session.waitFor(_mayBegin, atMost: _longest, keepsBack: true);
       }
       unawaited(session.begin());
       session.report();
     });
+    on('MANIFEST_LOADED', _readPieces);
     on('TEXT_TRACKS_ADDED', (_) => _applySubtitles());
     on('FRAGMENT_LOADING_STARTED', _asking);
     on('QUALITY_CHANGE_RENDERED', (_) => session.report());
@@ -208,7 +222,7 @@ final class DashSource extends Source {
         final request = data['request'] as JSObject?;
         if ((request?['type'] as JSString?)?.toDart == 'MediaSegment') {
           _missed.remove((request?['mediaType'] as JSString?)?.toDart);
-          _piece = _doubleOf(request?['duration']) ?? _piece;
+          _segmentLength = _doubleOf(request?['duration']) ?? _segmentLength;
           _reportPiece(data, responseUrls);
         }
         _measured = true;
@@ -254,17 +268,96 @@ final class DashSource extends Source {
     final player = _player;
     if (player == null) return false;
     if (!player.isDynamic()) return true;
-    // Chromium shows nothing of a start other than 0 that was set before the data came, until it is moved there again.
-    if (video.readyState == 1 && !video.seeking && session.ahead > 0) {
-      video.currentTime = video.currentTime;
-    }
-    final piece = _piece;
+    _showStart();
+    final segment = _segmentLength;
     final end = player.getDvrWindow().end;
-    if (piece == null || end == null) return false;
+    if (segment == null || end == null) return false;
     final delay = player.getTargetLiveDelay();
     return end - video.currentTime >= delay - 0.05 &&
         session.ahead > 0 &&
-        session.ahead >= delay - piece - 0.1;
+        session.ahead >= delay - segment - 0.1;
+  }
+
+  /// Chromium shows nothing of a start other than 0 that was set before the data came, until it is moved there again.
+  void _showStart() {
+    if (video.readyState == 1 && !video.seeking && session.ahead > 0) {
+      video.currentTime = video.currentTime;
+    }
+  }
+
+  void _waitForPieces() {
+    _start = LiveStart();
+    session.waitFor(_piecesMayBegin, atMost: _longest, keepsBack: true);
+    _watch?.cancel();
+    _watch = Timer.periodic(const Duration(milliseconds: 50), (watch) {
+      if (!session.waits) return watch.cancel();
+      session.check();
+    });
+  }
+
+  /// Whether what is in the element outlasts the next piece, late as they have come. One that has run a while is the
+  /// whole delay behind now as it has its first data, and begins with that.
+  bool _piecesMayBegin() {
+    final player = _player, start = _start;
+    if (player == null || start == null) return false;
+    if (!player.isDynamic()) return true;
+    _showStart();
+    final read = video.buffered;
+    if (read.length == 0) return false;
+    final now = web.window.performance.now() / 1000;
+    start.saw(now, read.end(read.length - 1));
+    final end = player.getDvrWindow().end;
+    final edge = way.liveEdge;
+    return start.mayBegin(
+      now: now,
+      position: video.currentTime,
+      inHand: session.ahead,
+      delay: player.getTargetLiveDelay(),
+      behind: end == null ? null : end - video.currentTime,
+      // Where nothing slows the play, it stays as near now as it began: it is begun at its delay.
+      piece: edge == null || edge.catchUp > 1 ? _piece : null,
+    );
+  }
+
+  /// A piece is as long as its segment less the time before the segment's end from which that may be asked for.
+  void _readPieces(JSObject loaded) {
+    var inPieces = false;
+    double? longest;
+    for (final period in _each((loaded['data'] as JSObject?)?['Period'])) {
+      for (final set in _each(period['AdaptationSet'])) {
+        for (final at in [set, ..._each(set['Representation'])]) {
+          final template = at['SegmentTemplate'] as JSObject?;
+          if (template == null ||
+              '${template['availabilityTimeComplete']?.dartify()}' != 'false') {
+            continue;
+          }
+          inPieces = true;
+          final scale = _doubleOf(template['timescale']) ?? 1;
+          final offset = _doubleOf(template['availabilityTimeOffset']);
+          if (offset == null) continue;
+          final timeline = template['SegmentTimeline'] as JSObject?;
+          for (final length in [
+            _doubleOf(template['duration']),
+            for (final each in _each(timeline?['S'])) _doubleOf(each['d']),
+          ].nonNulls) {
+            final piece = length / scale - offset;
+            if (piece > 0 && piece.isFinite) {
+              longest = math.max(longest ?? piece, piece);
+            }
+          }
+        }
+      }
+    }
+    _inPieces = inPieces;
+    _piece = longest;
+  }
+
+  /// A manifest's element, or elements, as dash.js has them.
+  static List<JSObject> _each(JSAny? value) {
+    if (value == null) return const [];
+    return value.isA<JSArray>()
+        ? (value as JSArray<JSObject>).toDart
+        : [value as JSObject];
   }
 
   /// Reports a finished media segment from `FRAGMENT_LOADING_COMPLETED` to the player's link measure.
@@ -578,6 +671,7 @@ final class DashSource extends Source {
   void destroy() {
     _destroyed = true;
     _ready = false;
+    _watch?.cancel();
     final player = _player;
     if (player == null) return;
     _player = null;

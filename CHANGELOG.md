@@ -610,6 +610,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `caney_player`: in a browser, a live DASH item in pieces that has only just begun (its manifest keeping a window of which
+  little is there) no longer begins with a few tenths of a second in hand and stands at the first late piece. It waits until it
+  is a piece, the lateness seen and 0.2 s behind now, never past its delay; `LiveEdge.behind` is the most a start waits for.
 - Selecting all of a `MarkdownView` or a `SelectableTextArea` on Android ended a debug build's frame with "visitChildElements() called during build".
 - `caney create` uses the Flutter whose Dart runs it before the one `FLUTTER_ROOT` names, which may be an older one.
 - `QuickWindow` hands the keyboard back and hides before notifying `isOpen` listeners, so Escape does not wait behind listener work on Windows.
