@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   their State, and Back still finds the page.
 - `ShellLook.toolIconSize`: the size of the icons in the shell's tools (`ToolButton`, `CopyButton`, `SearchField`), and what
   `ToolButton.iconSizeOf` answers; `toolIconSize` in a look's JSON sizes. A `ToolButton` grows where the icon does not fit.
+- `confirmAction` (`package:caney/shell.dart`): the dialog of `confirmRemoval` for a step that takes nothing away, such as signing
+  out: its action is not in the colour of danger, and the button with the keys says Cancel.
 - `onNetworkFile` of `MarkdownView` and `SliverMarkdown`: a pressed link to a file of another computer (`\\server\share\...`, `file://server/share/...`)
   is given to the app, which shows it and asks. Without it the address is shown, as before.
 - `opensLinks: false` of `MarkdownView` and `SliverMarkdown`: an address of the text is shown and copied, and never opened, by any press;

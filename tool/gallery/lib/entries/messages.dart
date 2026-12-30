@@ -56,7 +56,7 @@ const messageEntries = [
   ),
   GalleryEntry(
     'confirm',
-    'Ask before removing',
+    'Ask before removing, or another step',
     widgets: {},
     builder: removal,
     size: Size(560, 120),
@@ -278,17 +278,33 @@ Widget address(BuildContext context) => Center(
 Widget removal(BuildContext context) => Held(
   () => 'The run is here.',
   builder: (context, text, set) => Center(
-    child: TextButton(
-      onPressed: () async {
-        final yes = await confirmRemoval(
-          context,
-          title: 'Delete the run?',
-          body: 'Its 14 frames go with it. A copy in the archive stays.',
-          action: 'Delete the run',
-        );
-        set(yes ? 'It is gone.' : 'It was kept.');
-      },
-      child: Text('$text Delete…'),
+    child: Wrap(
+      spacing: 8,
+      children: [
+        TextButton(
+          onPressed: () async {
+            final yes = await confirmRemoval(
+              context,
+              title: 'Delete the run?',
+              body: 'Its 14 frames go with it. A copy in the archive stays.',
+              action: 'Delete the run',
+            );
+            set(yes ? 'It is gone.' : 'It was kept.');
+          },
+          child: Text('$text Delete…'),
+        ),
+        TextButton(
+          onPressed: () async {
+            final yes = await confirmAction(
+              context,
+              title: 'Sign out?',
+              action: 'Sign out',
+            );
+            set(yes ? 'Signed out.' : 'Still signed in.');
+          },
+          child: const Text('Sign out…'),
+        ),
+      ],
     ),
   ),
 );

@@ -95,6 +95,42 @@ void main() {
     expect(answers, [true]);
   });
 
+  testWidgets('a question that removes nothing is the same dialog with no '
+      'colour of danger, and Cancel', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => answers.add(
+                await confirmAction(
+                  context,
+                  title: 'Sign out?',
+                  action: 'Sign out',
+                ),
+              ),
+              child: const Text('Go'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await ask(tester);
+    final action = find.widgetWithText(FilledButton, 'Sign out');
+    final style = tester.widget<FilledButton>(action).style!;
+    expect(style.backgroundColor, isNull);
+    expect(style.foregroundColor, isNull);
+    // The keys are on Cancel.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(answers, [false]);
+    await ask(tester);
+    expect(find.text('Cancel'), findsOneWidget);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(answers, [false, true]);
+  });
+
   testWidgets('what it says may be a widget, and the word to keep the app\'s', (
     tester,
   ) async {

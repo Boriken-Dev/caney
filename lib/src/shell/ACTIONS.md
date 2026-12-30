@@ -1,4 +1,4 @@
-# What a person does: copy, open, remove, choose a file, search
+# What a person does: copy, open, remove or confirm, choose a file, search
 
 `package:caney/shell.dart` (also in `caney.dart`). Words are `ShellWords`' (`copy`, `copied`, `notCopied`, `copyRefused`,
 `closeDialog`, `openAddressAsk`, `open`, `cancel`, `address…`, `keepIt`, `fileThere…`, `search`, `clearSearch`).
@@ -70,15 +70,18 @@ onTap: () => openAddressText(context, written, mail: true)               // a li
 - Left while the system is opening it, the answer is still the system's.
 - It needs a `Navigator` above `context`.
 
-## Ask before removing
+## Ask before removing, or before another step
 
 ```dart
 Future<bool> confirmRemoval(BuildContext context, {required String title, required String action, String? body,
     Widget? content, String? keep});   // true: the person pressed `action`
+Future<bool> confirmAction(BuildContext context, {required String title, required String action, String? body,
+    Widget? content, String? cancel});   // the same for a step that takes nothing away
 ```
 
 ```dart
 if (!await confirmRemoval(context, title: 'Delete the run?', body: 'Its 14 frames go with it.', action: 'Delete the run')) return;
+if (!await confirmAction(context, title: 'Sign out?', action: 'Sign out')) return;
 ```
 
 - **The keys are on keeping** (`keep`, else `ShellWords.keepIt`): Enter and OK keep, as do Escape, Back and a press beside it.
@@ -87,6 +90,8 @@ if (!await confirmRemoval(context, title: 'Delete the run?', body: 'Its 14 frame
 - The removing button is a `HeldBack` (below): it takes no press in the dialog's first half second.
 - A `showShellDialog`: a sheet at the bottom of a narrow window, its words selectable, in the window of `context`. It needs a
   `Navigator` above it.
+- **`confirmAction`** is that dialog with the action as any filled button of the theme, not in the colour of danger, and `cancel`, else
+  `ShellWords.cancel`, as the button with the keys. For a step a person may not have meant, as signing out.
 
 ## A file that is there, or is to be made
 
@@ -133,7 +138,7 @@ HeldBack({required Widget child, Duration time = const Duration(milliseconds: 50
 actions: [TextButton(autofocus: true, ..., child: Text('Not yet')), HeldBack(child: FilledButton(onPressed: send, child: Text('Send')))]
 ```
 
-- For the button of a dialog that removes, opens or sends; `confirmRemoval` and `openAddress` have it. The button that keeps
+- For the button of a dialog that removes, opens or sends; `confirmRemoval`, `confirmAction` and `openAddress` have it. The button that keeps
   is not held back.
 - For `time` from when it is first built, `child` takes no pointer, no key that presses (Enter, Space, a remote's OK, a pad's
   A) and no action of a screen reader, and looks as always: a press then does nothing. So the second press of a double click

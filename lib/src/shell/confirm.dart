@@ -19,11 +19,49 @@ Future<bool> confirmRemoval(
   String? body,
   Widget? content,
   String? keep,
+}) => _confirm(
+  context,
+  title: title,
+  action: action,
+  body: body,
+  content: content,
+  other: (words) => keep ?? words.keepIt,
+  removes: true,
+);
+
+/// [confirmRemoval] for a step that takes nothing away, as signing out: [action] is not in the colour of danger, and
+/// the other button, which has the keys, is [cancel] or [ShellWords.cancel].
+Future<bool> confirmAction(
+  BuildContext context, {
+  required String title,
+  required String action,
+  String? body,
+  Widget? content,
+  String? cancel,
+}) => _confirm(
+  context,
+  title: title,
+  action: action,
+  body: body,
+  content: content,
+  other: (words) => cancel ?? words.cancel,
+  removes: false,
+);
+
+Future<bool> _confirm(
+  BuildContext context, {
+  required String title,
+  required String action,
+  required String? body,
+  required Widget? content,
+  required String Function(ShellWords words) other,
+  required bool removes,
 }) async {
-  final removed = await showShellDialog<bool>(
+  final done = await showShellDialog<bool>(
     context,
     builder: (context) {
       final look = LookTokens.of(context);
+      final ring = ringSide(context, filled: true);
       return ShellDialog(
         title: title,
         body: content ?? (body == null ? const SizedBox.shrink() : Text(body)),
@@ -37,14 +75,16 @@ Future<bool> confirmRemoval(
               ),
             ),
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(keep ?? ShellWords.of(context).keepIt),
+            child: Text(other(ShellWords.of(context))),
           ),
           HeldBack(
             child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: look.danger,
-                foregroundColor: look.bg,
-              ).copyWith(side: ringSide(context, filled: true)),
+              style: removes
+                  ? FilledButton.styleFrom(
+                      backgroundColor: look.danger,
+                      foregroundColor: look.bg,
+                    ).copyWith(side: ring)
+                  : ButtonStyle(side: ring),
               onPressed: () => Navigator.of(context).pop(true),
               child: Text(action),
             ),
@@ -53,5 +93,5 @@ Future<bool> confirmRemoval(
       );
     },
   );
-  return removed ?? false;
+  return done ?? false;
 }
