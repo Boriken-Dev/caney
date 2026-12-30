@@ -150,7 +150,7 @@ final class ElementSource extends Source {
   void tick() {
     if (_chose || video.readyState < 1) return;
     _chose = true;
-    for (final kind in TrackKind.values) {
+    for (final kind in [TrackKind.sound, TrackKind.subtitles]) {
       final wanted = kind == TrackKind.sound
           ? session.sound
           : session.subtitles;

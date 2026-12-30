@@ -221,6 +221,7 @@ final class PlayerState {
     this.silenced = false,
     this.muted = false,
     this.can = const {},
+    this.choosing = const {},
     this.tracks = const [],
     this.sizes = const [],
     this.size,
@@ -247,6 +248,9 @@ final class PlayerState {
 
   /// What has an effect now: a control for anything else is hidden or disabled.
   final Set<PlayerAction> can;
+
+  /// Kinds with a choice waiting for the device's state.
+  final Set<TrackKind> choosing;
   final List<PlayerTrack> tracks;
 
   /// Of this way; empty where the engine does not say.
@@ -276,6 +280,7 @@ final class PlayerState {
       other.silenced == silenced &&
       other.muted == muted &&
       setEquals(other.can, can) &&
+      setEquals(other.choosing, choosing) &&
       listEquals(other.tracks, tracks) &&
       listEquals(other.sizes, sizes) &&
       other.size == size &&
@@ -294,6 +299,7 @@ final class PlayerState {
     silenced,
     muted,
     Object.hashAllUnordered(can),
+    Object.hashAllUnordered(choosing),
     Object.hashAll(tracks),
     Object.hashAll(sizes),
     size,
@@ -328,7 +334,7 @@ final class PlayerStretch {
 }
 
 /// What a [PlayerTrack] carries.
-enum TrackKind { sound, subtitles }
+enum TrackKind { sound, subtitles, picture }
 
 /// One sound or subtitle track.
 @immutable

@@ -18,6 +18,8 @@ The engines are the package's own: none of their types is in this interface, and
 An app names `caney` and `caney_player` by the same git url and `ref`, the second with `path: packages/caney_player`; with two refs pub finds two
 caneys. It shows the picture with `PictureSurface(host: player.host)`.
 
+Playback controls for a device elsewhere, and their test double, are in [ELSEWHERE.md](ELSEWHERE.md).
+
 ## `package:caney_player/caney_player.dart`
 
 ```dart
@@ -123,6 +125,7 @@ final class PlayerState {                          // == by all
   final bool isLive;
   final double speed, volume;
   final bool muted;                                // the person's choice
+  final Set<TrackKind> choosing;                   // choices waiting for the device's state
   final Set<PlayerAction> can;                     // which commands have an effect now
   final bool silenced;                             // plays without its sound until [AppPlayer.hear]
   final List<PlayerTrack> tracks;
@@ -142,7 +145,7 @@ final class PlayerTrack {
   final String? language, title;
   final bool chosen;
 }
-enum TrackKind { sound, subtitles }
+enum TrackKind { sound, subtitles, picture }
 final class PlayerSize { final String id; final int? width, height, bitsPerSecond; }   // in coded pixels, which need not be square
 /// Numbers have a point ("29.97"), codecs their names as in [PlayerWay.codecs], a size is "1920x1080", [decodedBy] the decoder's own name.
 enum PlayerDetail { pictureCodec, soundCodec, pictureSize, framesPerSecond, soundChannels, soundRate, decodedBy, droppedFrames, engine }

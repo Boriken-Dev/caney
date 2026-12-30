@@ -7,5 +7,8 @@ library;
 export 'package:caney_core/links.dart' show PlayerLink;
 
 export 'src/app_player.dart';
+export 'src/elsewhere_command.dart';
+export 'src/elsewhere_player.dart';
+export 'src/elsewhere_state.dart';
 export 'src/player_controls.dart';
 export 'src/values.dart';

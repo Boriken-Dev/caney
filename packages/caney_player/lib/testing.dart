@@ -1,14 +1,44 @@
 /// For an app's own tests: a player whose every value a test sets, and no engine.
 library;
 
+import 'dart:async';
+
 import 'package:caney/playback.dart';
 import 'package:caney_core/links.dart';
 import 'package:flutter/foundation.dart';
 
 import 'src/app_player.dart';
+import 'src/elsewhere_command.dart';
+import 'src/elsewhere_player.dart';
+import 'src/elsewhere_state.dart';
 import 'src/platform.dart';
 import 'src/stand_in_override.dart';
 import 'src/values.dart';
+
+/// Drives an [ElsewherePlayer] with a test's states and answers.
+final class ScriptedElsewhere {
+  ScriptedElsewhere() {
+    player = ElsewherePlayer(
+      states: _states.stream,
+      take: (command) {
+        asked.add(command);
+        return take(command);
+      },
+    );
+  }
+
+  final _states = StreamController<ElsewhereState>(sync: true);
+  late final ElsewherePlayer player;
+  final List<ElsewhereCommand> asked = [];
+  FutureOr<bool> Function(ElsewhereCommand) take = (_) => true;
+
+  void show(ElsewhereState state) => _states.add(state);
+
+  Future<void> dispose() async {
+    await player.dispose();
+    await _states.close();
+  }
+}
 
 /// A player whose every value a test sets, and that keeps what was asked of it. It plays nothing and loads no engine.
 final class StandInPlayer implements AppPlayer {

@@ -811,6 +811,7 @@ final class EnginePlayer implements AppPlayer {
   @override
   Future<void> choose(PlayerTrack track) async {
     _checkAlive();
+    if (track.kind == TrackKind.picture) return;
     final attempt = _attempt;
     if (attempt == null) return;
     final choice = track.place != null
