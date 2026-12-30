@@ -13,9 +13,11 @@ const _down = LogicalKeyboardKey.arrowDown;
 
 Widget _app(
   Widget home, {
+  Key? key,
   bool remote = false,
   Widget Function(Widget child)? around,
 }) => MaterialApp(
+  key: key,
   builder: (context, child) => ShellReachScope(
     reach: ShellReach(steering: remote ? Steering.arrows : Steering.pointer),
     child: around?.call(child!) ?? child!,
@@ -609,6 +611,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(gained, 2, reason: 'taken back once');
     expect(row.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('one that asks again a moment later, and two that hand the focus '
+      'to each other, are not fought over', (tester) async {
+    for (final two in [false, true]) {
+      final row = _node(tester, 'row');
+      final other = _node(tester, 'other');
+      late BuildContext page;
+      await tester.pumpWidget(
+        _app(
+          key: UniqueKey(),
+          Builder(
+            builder: (context) {
+              page = context;
+              return Column(
+                children: [
+                  for (final node in [row, other])
+                    TextButton(
+                      focusNode: node,
+                      onPressed: () {},
+                      child: const Text('Row'),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+      unawaited(_dialog(page));
+      await tester.pumpAndSettle();
+      var gained = 0;
+      void watch(FocusNode node, FocusNode next) {
+        var had = false;
+        node.addListener(() {
+          final lost = had && !node.hasFocus;
+          if (!had && node.hasFocus) gained++;
+          had = node.hasFocus;
+          // Ends the test where it would never end.
+          if (!lost || gained > 50) return;
+          if (two) {
+            next.requestFocus();
+          } else {
+            scheduleMicrotask(next.requestFocus);
+          }
+        });
+      }
+
+      watch(row, two ? other : row);
+      if (two) watch(other, row);
+      row.requestFocus();
+      await tester.pump();
+      expect(gained, lessThan(5), reason: 'two: $two');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('each later time the page takes the focus it is taken back', (

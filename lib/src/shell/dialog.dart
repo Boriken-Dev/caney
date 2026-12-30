@@ -104,8 +104,8 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
   /// The scope of what the dialog holds, while it is built.
   FocusScopeNode? _scope;
 
-  /// What the focus was last taken back from, until it has answered to losing it.
-  FocusNode? _tookFrom;
+  /// The focus was taken back since the last frame.
+  bool _tookBack = false;
 
   /// The field the focus is coming back to, and the selection it had.
   (FocusNode, TextSelection)? _selection;
@@ -135,12 +135,13 @@ class _ShellDialogRoute<T> extends PopupRoute<T> {
       _selection = null;
       return;
     }
-    // One that asks again as it loses the focus is left with it: neither side would ever give way.
-    if (!isCurrent || now == _tookFrom || !_isBelow(now)) return;
-    _tookFrom = now;
+    // Once a frame: what asks again as it loses the focus is left with it, as neither side would ever give way.
+    if (!isCurrent || _tookBack || !_isBelow(now)) return;
+    _tookBack = true;
     _takeBack(scope);
-    // Twice over, to run after whatever that answer to losing it has queued.
-    scheduleMicrotask(() => scheduleMicrotask(() => _tookFrom = null));
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _tookBack = false)
+      ..ensureVisualUpdate();
   }
 
   /// Whether [node] is on another route of this navigator, or on a page of a navigator within one.

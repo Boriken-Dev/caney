@@ -383,6 +383,14 @@ void main() {
         final data = tester.getSemantics(toggle).getSemanticsData();
         // The name is the label, which every system reads; a desktop takes a tooltip for help text.
         expect((data.label, data.tooltip), (label, ''));
+        // Once in the whole tree: a node around it may not say it again.
+        expect(
+          find.semantics.byPredicate((node) {
+            final said = node.getSemanticsData();
+            return said.label.contains(label) || said.tooltip.contains(label);
+          }).evaluate(),
+          hasLength(1),
+        );
         await tester.tap(toggle);
         await tester.pumpAndSettle();
       }

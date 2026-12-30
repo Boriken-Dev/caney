@@ -421,7 +421,7 @@ void main() {
       app(
         reach: const ShellReach(steering: Steering.arrows),
         SizedBox(
-          width: 220,
+          width: 800,
           child: FirstFocus(
             child: ChoiceStrip(
               label: 'Season',
