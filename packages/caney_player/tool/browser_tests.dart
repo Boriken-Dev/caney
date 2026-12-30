@@ -549,14 +549,13 @@ String _tuned(
 }
 
 /// A live source: [bytes] in one response that does not end, its first [lead] seconds at once and the rest no faster than
-/// it plays, [step] seconds at a time, as one that sends each fragment when it has made it. With [held] the rest waits for
-/// `/stream/go`.
+/// it plays. With [held] the rest waits for `/stream/go`; with [ends] the answer ends after the first seconds.
 Future<void> _liveStream(
   HttpResponse response,
   Uint8List bytes, {
   required double lead,
   required bool held,
-  required double step,
+  required bool ends,
   String type = 'video/webm',
 }) async {
   response.headers.set('Content-Type', type);
@@ -565,13 +564,13 @@ Future<void> _liveStream(
   var sent = min(bytes.length, max(512, (rate * lead).round()));
   response.add(Uint8List.sublistView(bytes, 0, sent));
   await response.flush();
+  if (ends) return response.close();
   if (held) await _streamGo.future;
   final from = DateTime.now();
   final first = sent;
   while (sent < bytes.length) {
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    final passed = DateTime.now().difference(from).inMicroseconds / 1e6;
-    final made = (passed / step).floor() * step;
+    final made = DateTime.now().difference(from).inMicroseconds / 1e6;
     final due = min(bytes.length, first + (rate * made).round());
     if (due == sent) continue;
     response.add(Uint8List.sublistView(bytes, sent, due));
@@ -781,7 +780,7 @@ Future<void> _answer(
     await Future<void>.delayed(Duration(milliseconds: shapeLagMs));
     return say(200, list, _cold());
   }
-  // `lead`: the seconds sent at once. `step`: the seconds sent together after them. `held`: no more until `/stream/go`.
+  // `lead`: the seconds sent at once. `held`: no more until `/stream/go`. `ends`: no more at all.
   // `/stream/radio` is the same of sound alone.
   if (path == '/stream/live' || path == '/stream/radio') {
     final asked = request.uri.queryParameters;
@@ -793,7 +792,7 @@ Future<void> _answer(
           .readAsBytes(),
       lead: double.parse(asked['lead'] ?? '0.2'),
       held: asked.containsKey('held'),
-      step: double.parse(asked['step'] ?? '0.1'),
+      ends: asked.containsKey('ends'),
       type: radio ? 'audio/mpeg' : 'video/webm',
     );
   }

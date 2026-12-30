@@ -1637,6 +1637,14 @@ void main() {
     expect(player.state.value.failures, isEmpty);
   }, skip: skip);
 
+  test('a stream that has ended with less than 2 s does not wait', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final waited = Stopwatch()..start();
+    await opens(way('/stream/live?lead=1.2&ends', packaging: Packaging.stream));
+    expect(waited.elapsed, lessThan(const Duration(seconds: 2)));
+    await until(() => player.state.value.phase == PlayerPhase.ended);
+  }, skip: skip);
+
   test('a live stream that sends ahead begins with its picture', () async {
     await web.window.fetch('$media/live/reset'.toJS).toDart;
     final waited = Stopwatch();

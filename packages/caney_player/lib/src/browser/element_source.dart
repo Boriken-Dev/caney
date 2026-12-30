@@ -30,7 +30,7 @@ final class ElementSource extends Source {
     // saved it little or no standing, and could cost seconds.
     if (way.packaging == Packaging.stream && session.request.hasPicture) {
       session.waitFor(
-        () => _soundAlone || session.ahead >= _inHand,
+        () => _soundAlone || _allIn || session.ahead >= _inHand,
         atMost: _longest,
       );
     }
@@ -40,6 +40,11 @@ final class ElementSource extends Source {
 
   /// Whether the element has found no picture in what it reads.
   bool get _soundAlone => video.readyState >= 1 && video.videoWidth == 0;
+
+  /// Whether the stream has ended and the element has all of it: there is nothing more to wait for.
+  bool get _allIn =>
+      video.duration.isFinite &&
+      session.ahead >= video.duration - video.currentTime - 0.1;
 
   void _place() {
     final start = session.startAt;
