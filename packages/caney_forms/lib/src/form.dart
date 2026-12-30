@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:caney/appearance.dart';
-import 'package:caney/secret.dart' as secrets;
 import 'package:caney/shell.dart';
 import 'package:caney/windows.dart';
 import 'package:flutter/foundation.dart';
@@ -11,7 +10,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'paths.dart';
 import 'proposals.dart';
+import 'secret_room.dart';
 import 'words.dart';
+
+part 'path_buttons.dart';
 
 /// Saves a checked draft. Answer an empty map when saved; field paths to
 /// messages for refusals, the empty path for one about the whole form; null
@@ -162,7 +164,7 @@ class _InDialog extends InheritedWidget {
 }
 
 class _CaneyFormState extends State<CaneyForm>
-    with AutomaticKeepAliveClientMixin
+    with AutomaticKeepAliveClientMixin, _PathButtons
     implements PopEntry<Object?> {
   static final _built = <_CaneyFormState>{};
 
@@ -170,9 +172,8 @@ class _CaneyFormState extends State<CaneyForm>
   // Around the fields, to know whether the focus is in one.
   final _fields = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _pathFields = <PathFieldState>{};
-  // The path fields a system chooser gave nothing for, with what each held.
-  final _noPath = <String, String?>{};
   // By path: what the app proposes, and what has to be typed.
+  @override
   Map<String, String> _offered = const {};
   Set<String> _toType = const {};
   bool _lookQueued = false;
@@ -181,10 +182,10 @@ class _CaneyFormState extends State<CaneyForm>
   AppWords? _spoken;
   bool _worded = false;
   bool _wordsQueued = false;
+  @override
   bool _saving = false;
   bool _asking = false;
   bool _letGo = false;
-  bool _picking = false;
   // Save was pressed, and the field with the focus is being left.
   bool _starting = false;
   // A dialog that saved is on its way out, with nothing left to lose.
@@ -355,16 +356,6 @@ class _CaneyFormState extends State<CaneyForm>
       })
       ..ensureVisualUpdate();
   }
-
-  PathPickers _pickers(FormModel model) => PathPickers(
-    folders: widget.folders,
-    local: widget.localPathPickers,
-    refused: (path) {
-      if (!mounted || !identical(model, widget.model)) return;
-      setState(() => _noPath[path] = model.text(path));
-      _announce(formWords(context)('form.pickRefused'));
-    },
-  );
 
   /// Has the proposals brought up to date, and finds the fields that have to
   /// be typed. At a save the focus keeps no field from being written.
@@ -607,91 +598,6 @@ class _CaneyFormState extends State<CaneyForm>
     }
   }
 
-  void _announce(String said) => unawaited(
-    SemanticsService.sendAnnouncement(
-      View.of(context),
-      said,
-      Directionality.of(context),
-    ),
-  );
-
-  /// The form's own button for a path field, where no system chooser gives a
-  /// path; null where the field has to be typed.
-  Widget? _button(FormFieldSlot slot, PathPickers pickers) {
-    final path = slot.path;
-    final proposal = _offered[path];
-    final kind = slot.pathKind;
-    final folders = kind == PathKind.folder && widget.folders.isNotEmpty;
-    if (!folders && proposal == null) return null;
-    final words = formWords(context);
-    return IconButton(
-      key: Key('form-pick-$path'),
-      tooltip: words(
-        folders
-            ? 'form.chooseFolder'
-            : kind == PathKind.newFile && widget.folders.isNotEmpty
-            ? 'form.chooseNewFile'
-            : 'form.useProposed',
-      ),
-      onPressed: slot.enabled ? () => _take(slot, pickers, proposal) : null,
-      icon: Icon(folders ? Icons.folder_open : Icons.auto_fix_high),
-    );
-  }
-
-  /// What [ask] answers for [path], one chooser at a time; null for an answer
-  /// that comes too late: after a save began, with other text in the field, or
-  /// with the draft gone.
-  Future<String?> _chosen(String path, Future<String?> Function() ask) async {
-    if (_picking) return null;
-    _picking = true;
-    final model = widget.model;
-    final before = model.text(path);
-    try {
-      final chosen = await ask();
-      final late =
-          !mounted ||
-          _saving ||
-          !identical(model, widget.model) ||
-          model.text(path) != before;
-      return late ? null : chosen;
-    } finally {
-      _picking = false;
-    }
-  }
-
-  Future<void> _take(
-    FormFieldSlot slot,
-    PathPickers pickers,
-    String? proposal,
-  ) async {
-    final model = widget.model;
-    final path = slot.path;
-    final asks = pickers.asks(slot.pathKind, proposal);
-    final chosen = await _chosen(
-      path,
-      () => pickers.offered(context, slot.pathKind, proposal),
-    );
-    if (chosen == null) return;
-    final proposals = Proposals.maybe(model);
-    asks ? proposals?.chosen(path) : proposals?.taken(path, chosen);
-    model.setValue(path, chosen);
-  }
-
-  Future<bool> _copySecret(BuildContext field, String text) async {
-    final answer = await secrets.copySecret(field, () async => text);
-    final copied = answer is secrets.SecretCopied;
-    if (field.mounted) {
-      final said = copied ? null : formWords(field)('form.copyRefused');
-      final notices = ShellNotices.maybeOf(field);
-      if (notices == null) {
-        field.findAncestorStateOfType<_SecretRoomState>()?.say(said);
-      } else if (said != null) {
-        notices.show(said, kind: NoticeKind.error);
-      }
-    }
-    return copied;
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -722,7 +628,7 @@ class _CaneyFormState extends State<CaneyForm>
           model: model,
           enabled: !_saving,
           choicesFor: widget.choicesFor,
-          copySecret: _copySecret,
+          copySecret: copyFieldSecret,
           problems: _problems,
           notes: notes,
           unavailable: widget.unavailable,
@@ -736,23 +642,7 @@ class _CaneyFormState extends State<CaneyForm>
                     unawaited(_save());
                   }
                 },
-          onPickPath: pickers.system
-              ? (path, field, kind) async {
-                  final chosen = await _chosen(
-                    path,
-                    () => pickers.pick(
-                      context,
-                      path,
-                      kind,
-                      name:
-                          fileName(_offered[path]) ??
-                          fileName(model.text(path)),
-                    ),
-                  );
-                  if (chosen != null) Proposals.maybe(model)?.chosen(path);
-                  return chosen;
-                }
-              : null,
+          onPickPath: _pickPath(model, pickers),
           fieldBuilder: (context, slot, standard) =>
               _field(context, slot, standard, pickers),
         ),
@@ -834,7 +724,7 @@ class _CaneyFormState extends State<CaneyForm>
     var own = standard;
     final path = isPathField(slot, widget.choicesFor);
     if (slot.sensitive) {
-      own = _SecretRoom(child: standard);
+      own = SecretRoom(child: standard);
     } else if (path) {
       own = Row(
         children: [
@@ -855,39 +745,6 @@ class _CaneyFormState extends State<CaneyForm>
           )
         : drawn;
   }
-}
-
-/// A field with a secret, with room under it to say that a copy was refused.
-class _SecretRoom extends StatefulWidget {
-  const _SecretRoom({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_SecretRoom> createState() => _SecretRoomState();
-}
-
-class _SecretRoomState extends State<_SecretRoom> {
-  String? _said;
-
-  void say(String? said) => setState(() => _said = said);
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      widget.child,
-      if (_said case final said?)
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            said,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-    ],
-  );
 }
 
 /// Whether one form lets its route be popped, worked out when asked.
