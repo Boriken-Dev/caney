@@ -125,6 +125,36 @@ void main() {
     expect(run.kept, isEmpty);
   });
 
+  // Its cookie came with the head of a reply whose body was lost, or was no reply of the host's.
+  for (final (name, reply) in [
+    ('no reply', () => throw StateError('reset')),
+    ('a reply that cannot be read', () => {'kind': 'other'}),
+  ]) {
+    test('a step with $name signs nobody else in as its person', () async {
+      final host = CookieHost();
+      final kept = <Object?>[];
+      final backend = AccessSignIn(
+        address: address,
+        send: (request, givenUp) async {
+          if (request.call != SignInCall.password) {
+            return host.send(request, givenUp);
+          }
+          host.requests.add(request);
+          host.cookie = request.body['name']! as String;
+          return reply();
+        },
+        onDone: kept.add,
+      );
+      expect(await backend.password('alice', 'x'), isA<SignInDenied>());
+      // She may try the same step again.
+      expect(await backend.password('alice', 'x'), isA<SignInDenied>());
+      expect(host.calls, ['password', 'password']);
+      expect((await backend.offer())?.methods, ['password']);
+      expect(host.calls, ['password', 'password', 'start_again', 'offer']);
+      expect(kept, isEmpty);
+    });
+  }
+
   test('startAgain ends no sign-in that was kept', () async {
     final host = CookieHost();
     final run = _over(host);

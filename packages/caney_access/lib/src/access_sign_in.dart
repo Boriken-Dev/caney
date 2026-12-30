@@ -18,6 +18,9 @@ const _signsNobodyIn = {
   SignInCall.startAgain,
 };
 
+/// How long a certificate is waited for at least: a browser asks the person which one, and for its PIN, while the request is out.
+const _certificateLimit = Duration(minutes: 5);
+
 /// The key, in the zone of a request, of the [AccessSignIn] whose call it is.
 final _ours = Object();
 
@@ -53,12 +56,14 @@ typedef AccessSend = Future<Object?> Function(
 ///
 /// Every reply becomes caney's own answer: `done` once [onDone] has kept what came with it, `more` the next offer, `refused` a
 /// [SignInDenied], or a [SignInHeld] where the host says how long to wait. A request with no reply is `unreachable`, a reply
-/// that cannot be read `unreadable`: in both the waiting sign-in's token is kept and the same step can be tried again.
+/// that cannot be read `unreadable`: in both the waiting sign-in's token is kept and the same step can be tried again. One that
+/// took too long is ended at the host too, and the next step begins again from the first.
 ///
 /// A `done` is the end of the sign-in: while [onDone] runs nothing is offered or tried.
 ///
 /// The host is owed a `start_again` when a call that can sign in is given up or takes too long, when what one signed in is not
-/// kept, and when the person starts again. Nothing else is asked until one got through.
+/// kept, when a first question follows a step without a reply, and when the person starts again. Nothing else is asked until
+/// one got through.
 ///
 /// One object is one host's sign-in, one at a time: keep it for as long as a flow shows, since a new one begins the flow
 /// again.
@@ -70,7 +75,8 @@ class AccessSignIn extends SignInBackend {
   /// [onDone] gets what the host sent with `done` (null when nothing), and is awaited before the flow hears of it. What it
   /// throws is not passed on: a step then throws a [StateError] and [offer] a [SignInDenied] `failed`, and nobody is signed in.
   ///
-  /// [timeLimit] is how long a request of the flow is waited for: then it is given up, as no reply.
+  /// [timeLimit] is how long a request of the flow is waited for: then it is given up, as no reply. A certificate's is waited
+  /// for five minutes at least, since a person picks it meanwhile.
   AccessSignIn({
     required Uri address,
     required this._send,
@@ -104,6 +110,9 @@ class AccessSignIn extends SignInBackend {
   /// The browser may hold a session nobody waits for: the host is to be told `start_again`.
   bool _owed = false;
 
+  /// A step had no reply, or one that cannot be read: the browser may hold its session all the same.
+  bool _unsure = false;
+
   /// The telling under way.
   Future<void>? _paying;
 
@@ -115,6 +124,7 @@ class AccessSignIn extends SignInBackend {
 
   @override
   Future<SignInOffer?> offer() async {
+    if (_unsure) _owe();
     final turn = _turn;
     SignInReply reply;
     try {
@@ -222,6 +232,7 @@ class AccessSignIn extends SignInBackend {
   }
 
   void _owe() {
+    _unsure = false;
     _held = false;
     _owed = true;
     // What stops it is told where it is sent, and the end stays owed.
@@ -275,20 +286,26 @@ class AccessSignIn extends SignInBackend {
         _owe();
       }
     }).ignore();
+    final limit =
+        sent.call == SignInCall.certificate && _timeLimit < _certificateLimit
+        ? _certificateLimit
+        : _timeLimit;
     // The end of a sign-in is not given up with the calls: it is owed until it gets through.
     if (sent.call != SignInCall.startAgain) _out.add(request);
     try {
       final data = await reply.timeout(
-        _timeLimit,
+        limit,
         onTimeout: () {
           request.giveUp();
           if (request.signs) _owe();
-          throw TimeoutException(null, _timeLimit);
+          throw TimeoutException(null, limit);
         },
       );
       if (request.givenUp.isCompleted) throw const _Late();
       // Its session takes the place of any the browser held.
-      if (data case {'kind': 'done'} when request.signs) _owed = false;
+      if (data case {'kind': 'done'} when request.signs) {
+        _owed = _unsure = false;
+      }
       if (data case {'kind': 'more'}) _held = false;
       if (data case {'kind': 'refused'} when sent.call == SignInCall.offer) {
         _held = false;
@@ -325,7 +342,9 @@ class AccessSignIn extends SignInBackend {
       reply = await _ask(call);
     } on Object catch (error) {
       // No reply, or one that cannot be read: neither is a refusal, and the client keeps its token.
-      return turn != _turn ? _gone : _noAnswer(name, error);
+      if (turn != _turn) return _gone;
+      _unsure = _paying == null;
+      return _noAnswer(name, error);
     }
     return turn != _turn ? _gone : _answer(reply);
   }

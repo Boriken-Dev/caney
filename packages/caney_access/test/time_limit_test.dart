@@ -76,6 +76,32 @@ void main() {
     expect(host.calls, isNot(contains('offer')));
   });
 
+  // A browser asks which certificate, and for its PIN, while the request is out.
+  testWidgets('a certificate is waited for as long as a person takes', (
+    tester,
+  ) async {
+    final host = Host()
+      ..on[SignInCall.certificate] = () {
+        return Future.delayed(const Duration(minutes: 4), done);
+      };
+    final kept = Kept(host);
+    final step = kept.backend.certificate();
+    await tester.pump(const Duration(minutes: 4));
+    expect(await step, isA<SignInDone>());
+    expect(host.calls, ['certificate']);
+
+    host
+      ..on[SignInCall.certificate] = () {
+        return Completer<Object?>().future;
+      }
+      ..on[SignInCall.startAgain] = () {
+        return null;
+      };
+    final never = kept.backend.certificate();
+    await tester.pump(const Duration(minutes: 5));
+    expect(await never, _denied('unreachable'));
+  });
+
   test('a done that comes after the limit is ended as it comes', () async {
     final late_ = Completer<Object?>();
     final host = Host()

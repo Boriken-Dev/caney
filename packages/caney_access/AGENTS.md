@@ -24,7 +24,7 @@ class AccessSignIn extends SignInBackend {
     Set<SignInMethodKind>? kinds,   // what the app can do; all when null
     String? passwordLabel,          // on every offer: SignInOffer.passwordLabel and passwordTab
     String? passwordTab,
-    Duration timeLimit = const Duration(seconds: 30),   // how long a request of the flow is waited for
+    Duration timeLimit = const Duration(seconds: 30),   // how long a request of the flow is waited for; a certificate's five minutes at least
   });
   SignInClient get client;      // for a step of the app's own
 }
@@ -50,7 +50,7 @@ cookie is still one. Keep it in a `State`, not made in `build`: a new backend be
   throws a `StateError`, which the flow says as `strings.failed`, and the host is owed a `start_again` (below), so that nobody stays
   signed in there. `offer()` throws `SignInDenied('failed')` and ends nothing: the session was there before, and Try again asks anew.
 - **No reply keeps the token**, and so does one that cannot be read: the same step can be tried again. That holds for whatever `send`
-  throws, an `Error` too.
+  throws, an `Error` too. **After `timeLimit` it does not**: the host is told `start_again`, and the next step begins again from the first.
 - **Passkeys**: `passkeyChallenge()`, then the authenticator the flow has (`SignInFlow.passkeys`, or the platform's) with the host's options,
   then `passkey(response, handle:)`. A refusal at the first is the answer and asks nobody.
   - The request's `origin` is `PasskeyRequest.originOf(address)`, never anything of a reply. An `address` that is not the one a passkey
@@ -78,12 +78,14 @@ takes the backend (`abandon()`, `startAgain()`); a request is also given up afte
 
 - **Nothing late is used**: a reply still out reaches neither `onDone` nor the client's token, a challenge is not shown to the device
   and a signed passkey is not sent.
-- **`givenUp` completes**, and `send` should abort the request (`http.AbortableRequest(abortTrigger: givenUp)`, in `README.md`). In
-  a browser this matters: a request left to run sets the host's cookie when it is answered, perhaps over the next person's. One
-  answered after `timeLimit` does so even where the next person has signed in: the host is told `start_again`, but nothing else
-  keeps that cookie out of the browser, or takes it back if `start_again` is lost and nothing more is asked.
+- **`givenUp` completes**, and `send` must abort the request (`http.AbortableRequest(abortTrigger: givenUp)`, in `README.md`). In
+  a browser, one left to run sets the host's cookie when it is answered, also after the next person has signed in. The app's requests then
+  go out as the other person until `start_again` gets through, which ends the newer sign-in with it: an app that kept one and is
+  refused later is signed out. Where only the head of such a reply arrives, nothing says so, and the next first question can sign the next
+  person in as the one who gave up.
 - **The host is owed a `start_again`** when a call that can sign in was given up (not the first question or a passkey's challenge,
-  which sign nobody in), when such a call's `done` comes after all, when a step's `done` is not kept, and on `startAgain()`. It goes
+  which sign nobody in), when such a call's `done` comes after all, when a step's `done` is not kept, before a first question that follows a step with no reply or
+  an unreadable one (the browser may hold its session all the same), and on `startAgain()`. It goes
   once no request of the flow is out, so no reply can follow it. A `done` that a newer call gets meanwhile takes the debt away.
 - **Until it gets through nothing else is asked, and no `done` is believed.** Each call first sends it again: the first screen says the
   server cannot be reached, with Try again, and a step says the same and stays. No call waits for ever: each request has `timeLimit`.
