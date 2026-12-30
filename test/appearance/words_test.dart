@@ -218,6 +218,7 @@ List<String?> _signIn(SignInStrings s) => [
     'certificate_expired',
     'certificate_not_enrolled',
     'disabled',
+    'unreadable',
     'something else',
   ])
     for (final method in [null, ...SignInMethodKind.values])
@@ -245,6 +246,16 @@ String _stem(String key) =>
 void main() {
   group("caney's words", () {
     final english = AppWords('en'), spanish = AppWords('es');
+
+    test('say that an answer could not be read', () {
+      const said = 'The server\'s answer could not be read.';
+      expect(const SignInStrings().refusal('unreadable', null), said);
+      expect(english.signInStrings.refusal('unreadable', null), said);
+      expect(
+        spanish.signInStrings.refusal('unreadable', SignInMethodKind.passkey),
+        'No se pudo leer la respuesta del servidor.',
+      );
+    });
 
     test('are in English what the classes say', () {
       expect(_shell(english.shell), _shell(const ShellWords()));

@@ -83,6 +83,7 @@ extension CaneyWords on AppWords {
         'not_offered' ||
         'too_many_attempts' ||
         'unavailable' ||
+        'unreadable' ||
         'no_certificate' ||
         'certificate_expired' ||
         'certificate_not_enrolled' ||

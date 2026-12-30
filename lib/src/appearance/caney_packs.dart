@@ -286,6 +286,7 @@ const _english = <String, String>{
   'signin.not_offered': 'This way of signing in is not offered here.',
   'signin.too_many_attempts': 'Too many attempts.',
   'signin.unavailable': 'Sign in is not available right now. Try again.',
+  'signin.unreadable': "The server's answer could not be read.",
   'signin.no_certificate': 'No certificate was presented.',
   'signin.certificate_expired': 'The certificate has expired.',
   'signin.certificate_not_enrolled':
@@ -579,6 +580,7 @@ const _spanish = <String, String>{
   'signin.not_offered': 'Aquí no se ofrece esa forma de entrar.',
   'signin.too_many_attempts': 'Demasiados intentos.',
   'signin.unavailable': 'Ahora mismo no se puede entrar. Prueba otra vez.',
+  'signin.unreadable': 'No se pudo leer la respuesta del servidor.',
   'signin.no_certificate': 'No se presentó ningún certificado.',
   'signin.certificate_expired': 'El certificado venció.',
   'signin.certificate_not_enrolled':

@@ -394,7 +394,7 @@ class SignInStrings {
   /// What the tab of a [SignInMethodKind.account] says when the app gives no label.
   final String accountMethod;
 
-  /// The words for a refusal reason (`failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`,
+  /// The words for a refusal reason (`failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `unreadable`,
   /// `no_certificate`, `certificate_expired`, `certificate_not_enrolled`, `disabled`) of the method just tried; null for a
   /// reason it does not know, which [unknownReason] then says.
   final String? Function(String reason, SignInMethodKind? method) refusal;
@@ -482,6 +482,7 @@ class SignInStrings {
     'not_offered' => 'This way of signing in is not offered here.',
     'too_many_attempts' => 'Too many attempts.',
     'unavailable' => 'Sign in is not available right now. Try again.',
+    'unreadable' => 'The server\'s answer could not be read.',
     'no_certificate' => 'No certificate was presented.',
     'certificate_expired' => 'The certificate has expired.',
     'certificate_not_enrolled' =>
