@@ -48,7 +48,11 @@ class CaneyForm extends StatefulWidget {
     this.choicesFor,
     this.proposePath,
     this.proposeAgain,
-  });
+  }) : assert(
+         above == null || onSave == null || aboveChanged != null,
+         'above needs aboveChanged where there is a Save, or what it holds '
+         'is left without a question',
+       );
 
   /// The caller owns this draft and disposes it after the view leaves. One put
   /// in another's place may be disposed after the frame that draws it.
@@ -104,7 +108,8 @@ class CaneyForm extends StatefulWidget {
 
 /// Shows the [CaneyForm] that [builder] answers in a shell dialog, with [title],
 /// [leading] before it, and Close and Save. Completes with true after a save
-/// and null on dismissal.
+/// and null on dismissal. [builder] may run again at any time, as when a
+/// question opens over the dialog: the draft is made outside it.
 Future<bool?> showCaneyFormDialog(
   BuildContext context, {
   required String title,
@@ -158,9 +163,9 @@ class _InDialog extends InheritedWidget {
   final String title;
   final Widget? leading;
 
+  // Read once, by the form that stands in it.
   @override
-  bool updateShouldNotify(_InDialog old) =>
-      title != old.title || leading != old.leading;
+  bool updateShouldNotify(_InDialog old) => false;
 }
 
 class _CaneyFormState extends State<CaneyForm>
@@ -169,8 +174,6 @@ class _CaneyFormState extends State<CaneyForm>
   static final _built = <_CaneyFormState>{};
 
   final _focus = FormFocusController();
-  // Around the fields, to know whether the focus is in one.
-  final _fields = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _pathFields = <PathFieldState>{};
   // By path: what the app proposes, and what has to be typed.
   @override
@@ -306,7 +309,6 @@ class _CaneyFormState extends State<CaneyForm>
     _route?.unregisterPopEntry(this);
     if (_dialog?.shown.form == this) _dialog!.shown.form = null;
     _canPop.dispose();
-    _fields.dispose();
     super.dispose();
   }
 
@@ -463,11 +465,13 @@ class _CaneyFormState extends State<CaneyForm>
   Future<void> _save() async {
     if (_saving || _asking || _starting || widget.onSave == null) return;
     final model = widget.model;
-    // What the app does as the focus leaves a field of its drawing is done
-    // before the draft is read.
-    if (widget.fieldBuilder != null && _fields.hasFocus) {
+    // What has the focus is left first, so that what the app does as a box is
+    // left, its own or one it draws, is done before the draft is read.
+    final focused = FocusManager.instance.primaryFocus;
+    final had = focused is FocusScopeNode ? null : focused;
+    if (had != null) {
       _starting = true;
-      FocusManager.instance.primaryFocus?.unfocus();
+      had.unfocus();
       await null;
       _starting = false;
       if (!mounted || !identical(model, widget.model)) return;
@@ -527,7 +531,8 @@ class _CaneyFormState extends State<CaneyForm>
     // Nothing saved and nothing refused: the form is free again, as it was.
     if (answer == null) {
       setState(() => _saving = false);
-      return _changed();
+      _changed();
+      return _giveBack(had);
     }
     // Another draft may be drawn by now: what was answered is about the one
     // saved, and is neither settled nor put at its fields.
@@ -549,7 +554,10 @@ class _CaneyFormState extends State<CaneyForm>
     setState(() => _problems = problems);
     _changed();
     if (refused) return _show(problems.keys);
-    if (_dialog == null) return _saySaved();
+    if (_dialog == null) {
+      _saySaved();
+      return _giveBack(had);
+    }
     // The app may have put a page over the dialog while saving.
     if (route!.isCurrent) {
       Navigator.of(context).pop(true);
@@ -580,12 +588,29 @@ class _CaneyFormState extends State<CaneyForm>
     Iterable<String> boxes = const [],
   }) async {
     final shown = _problems;
+    // A frame first: what takes the focus for a remote as the form comes free
+    // would take it back from a field gone to before.
+    await WidgetsBinding.instance.endOfFrame;
     for (final path in [if (paths.contains('')) '', ...paths]) {
+      if (!mounted || !identical(_problems, shown)) return;
       final there = boxes.contains(path)
           ? _focus.focusField(path)
           : _focus.focusProblem(path);
       if (await there) return;
-      if (!mounted || !identical(_problems, shown)) return;
+    }
+  }
+
+  /// Gives the focus back to what had it at Save, a frame after the form is
+  /// free, when a remote's has been given elsewhere. A box somebody types in
+  /// by then keeps it.
+  Future<void> _giveBack(FocusNode? had) async {
+    if (had == null) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final now = FocusManager.instance.primaryFocus?.context;
+    if (now?.findAncestorStateOfType<EditableTextState>() != null) return;
+    if ((had.context?.mounted ?? false) && had.canRequestFocus) {
+      had.requestFocus();
     }
   }
 
@@ -613,39 +638,35 @@ class _CaneyFormState extends State<CaneyForm>
     for (final MapEntry(:key, :value) in _noPath.entries) {
       if (model.text(key) == value) note(key, words('form.pickRefused'));
     }
-    final view = Focus(
-      focusNode: _fields,
-      includeSemantics: false,
-      // Not seen until the model has the person's words, a frame after it.
-      child: Visibility(
-        visible: _worded,
-        maintainState: true,
-        maintainAnimation: true,
-        maintainSize: true,
-        maintainFocusability: true,
-        child: IntakeFormView(
-          key: ObjectKey(model),
-          model: model,
-          enabled: !_saving,
-          choicesFor: widget.choicesFor,
-          copySecret: copyFieldSecret,
-          problems: _problems,
-          notes: notes,
-          unavailable: widget.unavailable,
-          unsetChoice: widget.unsetChoice,
-          focusController: _focus,
-          // Not from a group's own dialog, which would stay over what is saved.
-          onSubmitted: _dialog == null
-              ? null
-              : (_) {
-                  if (ModalRoute.of(context)?.isCurrent ?? false) {
-                    unawaited(_save());
-                  }
-                },
-          onPickPath: _pickPath(model, pickers),
-          fieldBuilder: (context, slot, standard) =>
-              _field(context, slot, standard, pickers),
-        ),
+    // Not seen until the model has the person's words, a frame after it.
+    final view = Visibility(
+      visible: _worded,
+      maintainState: true,
+      maintainAnimation: true,
+      maintainSize: true,
+      maintainFocusability: true,
+      child: IntakeFormView(
+        key: ObjectKey(model),
+        model: model,
+        enabled: !_saving,
+        choicesFor: widget.choicesFor,
+        copySecret: copyFieldSecret,
+        problems: _problems,
+        notes: notes,
+        unavailable: widget.unavailable,
+        unsetChoice: widget.unsetChoice,
+        focusController: _focus,
+        // Not from a group's own dialog, which would stay over what is saved.
+        onSubmitted: _dialog == null
+            ? null
+            : (_) {
+                if (ModalRoute.of(context)?.isCurrent ?? false) {
+                  unawaited(_save());
+                }
+              },
+        onPickPath: _pickPath(model, pickers),
+        fieldBuilder: (context, slot, standard) =>
+            _field(context, slot, standard, pickers),
       ),
     );
     // While a save runs nothing of the form takes a press or a key, so

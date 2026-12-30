@@ -62,6 +62,9 @@ The schema as a whole is a record, with `properties`. A map, a variant without
 `properties` or a list goes in one of its fields: `FormModel` throws an
 `ArgumentError` for it otherwise.
 
+- `builder` may run again at any time, as when a question opens over the
+  dialog: make the draft outside it, in the app's own `State` say, never in
+  it, or what was typed is gone.
 - Start a dialog with a fresh draft. Its result is true after a save or null
   when closed. Without `onSave` it has Close alone. The result comes when the route has left, so the caller can
   dispose the draft then. Save first commits unfinished add boxes and checks
@@ -91,6 +94,10 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   what was typed, and secrets, out of its message.
 - After a save a dialog closes. A page says `form.saved` once: as a notice of
   the `ShellNotices` in scope, else to a screen reader alone.
+- Save takes the focus off what has it before it reads anything, so `onSave`
+  is called once that box is left, not within the press itself. Where the
+  form stays with nothing refused (null, or a page that saved) the focus goes
+  back.
 - A draft that differs from what it began with, or has an add box with text
   that would be added, asks before it is left, by caney's `confirmRemoval`: on
   Back and Escape, and on closing its window
@@ -193,21 +200,16 @@ class NewSecret extends StatefulWidget { ... }
 class _NewSecretState extends State<NewSecret> {
   final name = TextEditingController();
   var kind = 'password';
-  late var draft = FormModel(schema: schemas[kind]!);
-
-  void choose(String next) {
-    final old = draft;
-    setState(() {
-      kind = next;
-      draft = FormModel(schema: schemas[next]!);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-  }
+  // One draft a kind, so that what was typed is there on the way back.
+  final drafts = <String, FormModel>{};
+  FormModel get draft => drafts[kind] ??= FormModel(schema: schemas[kind]!);
 
   @override
   void dispose() {
     name.dispose();
-    draft.dispose();
+    for (final draft in drafts.values) {
+      draft.dispose();
+    }
     super.dispose();
   }
 
@@ -224,10 +226,13 @@ class _NewSecretState extends State<NewSecret> {
           SegmentOption(value: 'ssh', label: 'SSH key'),
         ],
         selected: kind,
-        onChanged: choose,
+        onChanged: (next) => setState(() => kind = next),
       ),
     ]),
-    aboveChanged: () => name.text.isNotEmpty || kind != 'password',
+    aboveChanged: () =>
+        name.text.isNotEmpty ||
+        kind != 'password' ||
+        drafts.values.any((d) => d.isChanged || d.pendingEntries.isNotEmpty),
     onSave: (draft) => keep(name.text, kind, draft),
   );
 }
@@ -247,14 +252,20 @@ switches and ticks all stand in `above`, `aboveChanged` counts them and
   not answered it takes no press and no key, like the fields: the save has read
   it. What `onSave` opens over the form, a question say, is not held.
 - `aboveChanged` answers whether what `above` holds differs from what it began
-  with: true counts as changes to lose. After a save a page stays, so the app
-  has it answer false again.
+  with: true counts as changes to lose, and `above` with `onSave` has to have
+  it (asserted). A dialog that edits compares with what it began with, not
+  with empty. The form asks its own draft alone, so drafts not shown are
+  counted here. After a save a page stays, so the app has it answer false
+  again.
+- A name the app's own box holds and `onSave` will not take: show that at the
+  box, give it the focus and answer null. Under the empty path the message
+  would stay until the draft changes, and the form goes to its own fields.
 - For other fields, give the form another `model` where it stands: the dialog
   stays, and `above` keeps its state and focus. Nothing is carried over: not
   values, add boxes, refusals or the focus in a field. The app writes into the
-  new draft what it wants (and settles what should not count), and disposes the
-  old one after the frame that draws the new. What follows a proposal is
-  decided anew, and Save reads the draft drawn now.
+  new draft what it wants (and settles what should not count). One it is done
+  with is disposed after the frame that draws the new. What follows a
+  proposal is decided anew, and Save reads the draft drawn now.
 - A draft put in place while a save runs leaves the save running. Its answer is
   about the old one, and settles neither: an empty map closes a dialog or says
   saved, refusals are shown together as about the whole form.
@@ -270,11 +281,14 @@ switches and ticks all stand in `above`, `aboveChanged` counts them and
   `slot.enabled`. The form still goes to it when refused (to its first control,
   a box before a button), writes proposals into it (never while the focus is in
   it) and holds it during a save. Enter in a box of the app's does not save.
+- A box with a controller of its own follows the model. Else it shows the old
+  text after a proposal, and something else than it shows is saved.
 - For a secret `slot.value` and `slot.text` are null: read
-  `slot.model.text(slot.path)`.
-- Save, pressed with the focus in a field, takes the focus off first where
-  there is a `fieldBuilder`: what the drawing does as the focus leaves it is
-  done before the draft is checked.
+  `slot.model.text(slot.path)`. That is null too for one the host holds, so
+  the box looks empty: `slot.isHeld` says something is there,
+  `slot.model.clearSecret(slot.path)` drops it and `keepSecret` puts it back.
+- What the drawing does at once as the focus leaves it is done before Save
+  checks the draft. What it awaits first is not.
 
 Use the same caney git URL and commit for both packages. For the full
 dependency example and guatiao's loading requirements, see the README.

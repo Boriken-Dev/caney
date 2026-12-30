@@ -47,21 +47,18 @@ class _NewSecret extends StatefulWidget {
 class _NewSecretState extends State<_NewSecret> {
   final name = TextEditingController();
   var kind = 'password';
-  late var draft = FormModel(schema: _schemas[kind]!);
+  // One draft a kind, so that what was typed is there on the way back.
+  final drafts = <String, FormModel>{};
+  FormModel get draft => drafts[kind] ??= FormModel(schema: _schemas[kind]!);
 
-  void choose(String next) {
-    final old = draft;
-    setState(() {
-      kind = next;
-      draft = FormModel(schema: _schemas[next]!);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-  }
+  void choose(String next) => setState(() => kind = next);
 
   @override
   void dispose() {
     name.dispose();
-    draft.dispose();
+    for (final draft in drafts.values) {
+      draft.dispose();
+    }
     super.dispose();
   }
 
@@ -87,7 +84,12 @@ class _NewSecretState extends State<_NewSecret> {
         ),
       ],
     ),
-    aboveChanged: () => name.text.isNotEmpty || kind != 'password',
+    aboveChanged: () =>
+        name.text.isNotEmpty ||
+        kind != 'password' ||
+        drafts.values.any(
+          (draft) => draft.isChanged || draft.pendingEntries.isNotEmpty,
+        ),
     proposePath: (path, _) => '/keys/${name.text}',
     proposeAgain: name,
     onSave: (draft) => widget.save(context, name.text, kind, draft),
@@ -140,6 +142,17 @@ bool _typing(WidgetTester tester, Finder finder) => tester
     .focusNode
     .hasFocus;
 
+bool _holdsFocus(WidgetTester tester, Finder finder) {
+  final at = FocusManager.instance.primaryFocus!.context!;
+  final target = tester.element(finder);
+  var found = identical(at, target);
+  at.visitAncestorElements((element) {
+    found = found || identical(element, target);
+    return !found;
+  });
+  return found;
+}
+
 Future<void> _press(WidgetTester tester, String text) async {
   await tester.tap(find.text(text));
   await tester.pumpAndSettle();
@@ -184,6 +197,54 @@ void main() {
     expect(saved, ('web', 'ssh', '/keys/web'));
     expect(results, [true]);
   });
+
+  testWidgets('what was typed is there on the way back to a kind', (
+    tester,
+  ) async {
+    await _open(tester, (_) => _NewSecret((_, _, _, _) => const {}));
+    await _press(tester, 'SSH key');
+    await tester.enterText(field('file'), '/k');
+    await _press(tester, 'Password');
+    // Nothing shown differs, and there is still something to lose.
+    await _press(tester, 'Close');
+    expect(asking, isTrue);
+    await answer(tester, 'Keep editing');
+    await tester.enterText(field('password'), 'hunter2');
+    await _press(tester, 'SSH key');
+    expect(_state(tester).draft.read('file'), '/k');
+    await _press(tester, 'Password');
+    expect(_state(tester).draft.read('password'), 'hunter2');
+  });
+
+  for (final (name, said, there) in [
+    (
+      'refused',
+      const {'second': 'No'},
+      find.byKey(const Key('form-field-second')),
+    ),
+    ('nothing saved', null, find.widgetWithText(FilledButton, 'Save')),
+  ]) {
+    testWidgets('with a remote, a page after a slow save, $name', (
+      tester,
+    ) async {
+      final slow = Completer<Map<String, String>?>();
+      final model = draftOf(otherFields);
+      await pushPage(
+        tester,
+        (_) => ListView(
+          children: [CaneyForm(model: model, onSave: (_) => slow.future)],
+        ),
+        tv: true,
+      );
+      Focus.of(tester.element(find.text('Save'))).requestFocus();
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump(const Duration(seconds: 1));
+      slow.complete(said);
+      await tester.pumpAndSettle();
+      expect(_holdsFocus(tester, there), isTrue);
+    });
+  }
 
   testWidgets('a save that runs holds the app part; a refusal frees it', (
     tester,
