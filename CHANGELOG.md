@@ -134,7 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `package:caney_core/links.dart` (plain Dart, no Flutter): `LinkMeasure`, `PlayerLink`, `PieceLength` (`PieceOf`, `NoLengthKeepsUp`,
   `LagUnknown`) and `pieceLength` to measure a server link's speed (bytes over the union of overlapping transfer stretches, excluding
   stretches under 20 ms) and median lag (skipping `serverWaited` pieces), and to choose the shortest whole-fragment piece length that
-  keeps up with hysteresis around `inUse`.
+  keeps up with hysteresis around `inUse`. `linkFromLoads` reads a `PlayerLink` off the files a page loaded, for a start with nothing
+  measured yet.
 - `WindowPlaces(store, rememberOpen: true)` keeps which windows are open, and `lastOpen`, `openAgain` and `forgetLastOpen`, with
   `LastWindow`, open them again the next time, in their size and place. A window that was closed stays closed; those that went with the app,
   or a killed one, come back. Their kind, title and `args` are written to the store. `rememberOpen` may be set while the app runs, as a

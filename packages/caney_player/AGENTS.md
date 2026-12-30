@@ -220,7 +220,8 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   - The element is told `play()` and paused again as the wait begins, and at a `play` in it, without sound or a report: a browser that gives
     sound to a press alone, element by element (WebKit), then starts it with sound where it would have without a wait.
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
-  close; null off the web and until known, and `file` and `stream` add nothing to it. In a browser it reads finished media pieces from hls.js and
+  close; null off the web and until known, and `file` and `stream` add nothing to it. In a browser it reads finished
+  media pieces from hls.js and
   dash.js, the parts of an HLS list in parts among them (hls.js asks only for parts the list names, not for the one it says is
   coming): no DASH segment asked for before its end or within the second after it (a low-latency manifest), and no lists, manifests, init segments or subtitles.
   Pieces from the browser's cache are left out by
