@@ -1418,6 +1418,16 @@ void main() {
     expect(video().paused, isTrue);
   }, skip: skip);
 
+  test('a list that never names a second piece gives way to the next', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final only = way('/young/list.m3u8', patience: const Duration(seconds: 3));
+    expect(await player.open([only, film]), film, reason: failures());
+    final failure = player.state.value.failures.single;
+    expect(failure.way, only);
+    expect(failure.problem, PlayerProblem.unreachable);
+    expect(player.state.value.phase, PlayerPhase.playing);
+  }, skip: skip);
+
   test('a pause while a list waits for its second piece is taken', () async {
     final (opening,) = await onePiece(times: 1);
     await player.pause();
