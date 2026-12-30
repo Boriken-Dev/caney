@@ -256,11 +256,11 @@ void main() {
       show(10000);
       player.seek(ms(20000));
       time.elapse(ms(500));
-      show(20200);
-      expect(player.position.value, ms(20500));
+      show(19800);
+      expect(player.position.value, ms(20000));
       time.elapse(ms(250));
-      expect(player.position.value, greaterThan(ms(20500)));
-      expect(player.position.value, lessThan(ms(20750)));
+      expect(player.position.value, greaterThan(ms(20000)));
+      expect(player.position.value, lessThan(ms(20250)));
       script.dispose();
     });
   });
@@ -298,41 +298,376 @@ void main() {
     });
   });
 
+  test('the place for a move has all that is known, and stays when gone', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      final shownAt = DateTime.utc(2026, 1, 2, 3);
+      ElsewhereState live({DateTime? shown, Duration? behind}) =>
+          ElsewhereState(
+            phase: PlayerPhase.playing,
+            position: ms(8000),
+            liveRange: PlayerStretch(ms(0), ms(10000)),
+            shownAt: shown,
+            behind: behind,
+          );
+      expect(player.playhead, isNull);
+      script.show(
+        ElsewhereState(phase: PlayerPhase.paused, position: ms(1500)),
+      );
+      expect(player.playhead!.position, ms(1500));
+      expect(player.playhead!.isLive, isFalse);
+      script.show(live(shown: shownAt, behind: ms(2500)));
+      time.elapse(ms(1000));
+      expect(player.playhead!.shownAt, shownAt.add(ms(1000)));
+      expect(player.playhead!.behind, ms(2500));
+      script.show(live());
+      time.elapse(ms(500));
+      expect(player.playhead!.behind, ms(2000));
+      script.show(const ElsewhereState.away('Trying again'));
+      time.elapse(ms(3000));
+      expect(player.playhead!.position, ms(8500), reason: 'frozen while away');
+      script.show(const ElsewhereState.gone('Switched off'));
+      time.elapse(ms(3000));
+      expect(player.playhead!.position, ms(8500));
+      expect(player.playhead!.behind, ms(2000));
+      script.dispose();
+    });
+  });
+
+  test('the place stays until a new one comes, or another item', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      script.show(
+        ElsewhereState(
+          phase: PlayerPhase.playing,
+          item: 'film',
+          position: ms(3000000),
+          length: ms(6000000),
+        ),
+      );
+      time.elapse(ms(2000));
+      // Taken over, or a track loading: no place.
+      script.show(const ElsewhereState());
+      time.elapse(ms(5000));
+      expect(player.position.value, ms(3002000));
+      expect(player.playhead!.position, ms(3002000));
+      expect(player.seekable.value!.to, ms(6000000));
+      expect(player.item, 'film');
+      script.show(const ElsewhereState(item: 'photo'));
+      expect(player.playhead, isNull);
+      expect(player.position.value, Duration.zero);
+      expect(player.item, 'photo');
+      script.dispose();
+    });
+  });
+
+  test('a seek holds at its target until the device plays', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      final outcomes = <ElsewhereCommandOutcome>[];
+      player.commandResults.listen((result) => outcomes.add(result.outcome));
+      void show(PlayerPhase phase, int at) => script.show(
+        ElsewhereState(
+          phase: phase,
+          position: ms(at),
+          length: ms(6000000),
+          can: const {PlayerAction.seek, PlayerAction.play},
+        ),
+      );
+      show(PlayerPhase.playing, 10000);
+      player.seek(ms(100000));
+      expect(player.playhead!.position, ms(100000), reason: 'at once');
+      time.elapse(ms(1500));
+      expect(player.position.value, ms(100000));
+      show(PlayerPhase.waiting, 10000);
+      time.elapse(ms(5000));
+      expect(player.position.value, ms(100000), reason: 'at work on it');
+      show(PlayerPhase.playing, 100000);
+      time.flushMicrotasks();
+      expect(outcomes, [ElsewhereCommandOutcome.applied]);
+
+      // No word at all for 6 s: it does not fall back meanwhile.
+      player.seek(ms(200000));
+      time.elapse(ms(6000));
+      expect(player.position.value, ms(200000));
+      show(PlayerPhase.playing, 200000);
+      time.flushMicrotasks();
+      expect(outcomes.last, ElsewhereCommandOutcome.applied);
+
+      show(PlayerPhase.paused, 10000);
+      player.play();
+      time.elapse(ms(500));
+      show(PlayerPhase.waiting, 10000);
+      time.elapse(ms(3000));
+      expect(player.position.value, ms(10000), reason: 'it does not run ahead');
+      script.dispose();
+    });
+  });
+
+  test('a recording still being made keeps its beginning', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere(quiet: const Duration(hours: 1));
+      final player = script.player;
+      script.show(
+        ElsewhereState(
+          phase: PlayerPhase.paused,
+          position: ms(60000),
+          liveRange: PlayerStretch(Duration.zero, ms(1800000)),
+          windowMoves: false,
+        ),
+      );
+      time.elapse(const Duration(minutes: 10));
+      expect(player.seekable.value, PlayerStretch(ms(0), ms(2400000)));
+      expect(player.position.value, ms(60000));
+      expect(player.playhead!.behind, ms(2340000));
+      script.dispose();
+    });
+  });
+
+  test('with no state, or after a sleep, the place is not counted on', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere(quiet: const Duration(minutes: 1));
+      final player = script.player;
+      void show() => script.show(
+        ElsewhereState(
+          phase: PlayerPhase.playing,
+          position: ms(1000),
+          length: const Duration(hours: 2),
+        ),
+      );
+      show();
+      time.elapse(const Duration(minutes: 30));
+      expect(player.position.value, ms(61000));
+      show();
+      time.elapse(ms(2000));
+      time.elapseBlocking(const Duration(seconds: 40));
+      time.elapse(ms(250));
+      expect(player.position.value, ms(3000));
+      show();
+      time.elapse(ms(1000));
+      expect(player.position.value, ms(2000), reason: 'a state takes it up');
+      script.dispose();
+    });
+  });
+
+  test('an age below zero, an ended live range and a large correction', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      void show(PlayerPhase phase, int at, {int age = 0}) => script.show(
+        ElsewhereState(
+          phase: phase,
+          position: ms(at),
+          age: ms(age),
+          length: ms(60000),
+        ),
+      );
+      show(PlayerPhase.playing, 10000, age: -5000);
+      expect(player.position.value, ms(10000));
+      time.elapse(ms(5000));
+      show(PlayerPhase.playing, 13500);
+      expect(player.position.value, ms(13500), reason: 'over a second: a jump');
+      show(PlayerPhase.paused, 12700);
+      expect(player.position.value, ms(12700), reason: 'not eased when paused');
+      script.show(
+        ElsewhereState(
+          phase: PlayerPhase.ended,
+          position: ms(9000),
+          liveRange: PlayerStretch(ms(0), ms(10000)),
+        ),
+      );
+      time.elapse(ms(5000));
+      expect(player.seekable.value, PlayerStretch(ms(0), ms(10000)));
+      script.dispose();
+    });
+  });
+
+  test('a live place behind the newest is counted on', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      ElsewhereState state(PlayerPhase phase) => ElsewhereState(
+        phase: phase,
+        isLive: true,
+        position: ms(8000),
+        behind: ms(2000),
+      );
+      script.show(state(PlayerPhase.paused));
+      time.elapse(ms(3000));
+      expect(player.playhead!.behind, ms(5000), reason: 'paused: further');
+      script.show(state(PlayerPhase.playing));
+      time.elapse(ms(3000));
+      expect(player.playhead!.behind, ms(2000), reason: 'playing: the same');
+      script.dispose();
+    });
+  });
+
+  test('a speed still out already counts', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere()
+        ..take = (_) => Completer<bool>().future;
+      final player = script.player;
+      script.show(
+        ElsewhereState(
+          phase: PlayerPhase.playing,
+          position: ms(10000),
+          length: ms(60000),
+          can: const {PlayerAction.speed},
+        ),
+      );
+      player.setSpeed(2);
+      time.elapse(ms(2000));
+      expect(player.position.value, ms(14000));
+      script.dispose();
+    });
+  });
+
+  test('what is not the answer to a command', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      final outcomes = <ElsewhereCommandOutcome>[];
+      player.commandResults.listen((result) => outcomes.add(result.outcome));
+      void show(
+        PlayerPhase phase,
+        double volume, {
+        int age = 0,
+        bool can = true,
+      }) => script.show(
+        ElsewhereState(
+          phase: phase,
+          volume: volume,
+          age: ms(age),
+          can: {if (can) PlayerAction.volume, PlayerAction.mute},
+        ),
+      );
+      show(PlayerPhase.paused, 1);
+      time.elapse(ms(1000));
+      player.setVolume(.5);
+      time.elapse(ms(100));
+      // Made before the command went out, though it says what was asked.
+      show(PlayerPhase.paused, .5, age: 300);
+      time.flushMicrotasks();
+      expect(outcomes, isEmpty);
+      // A device at work is not held to have answered.
+      time.elapse(ms(2500));
+      show(PlayerPhase.waiting, 1);
+      time.flushMicrotasks();
+      expect(outcomes, isEmpty);
+      show(PlayerPhase.paused, .5);
+      time.flushMicrotasks();
+      expect(outcomes, [ElsewhereCommandOutcome.applied]);
+
+      // One still waiting its turn that the device can no longer do.
+      time.elapse(ms(1000));
+      player.setMuted(true);
+      player.setVolume(.2);
+      show(PlayerPhase.paused, .5, can: false);
+      time.elapse(ms(500));
+      expect(outcomes.last, ElsewhereCommandOutcome.unavailable);
+      expect(script.asked.whereType<ElsewhereVolume>(), hasLength(1));
+      script.dispose();
+    });
+  });
+
+  test('nothing stands still before anything played', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      script.show(const ElsewhereState(phase: PlayerPhase.opening));
+      script.show(const ElsewhereState(phase: PlayerPhase.waiting));
+      time.elapse(ms(3000));
+      expect(player.stoodStill.value, Duration.zero);
+      script.dispose();
+    });
+  });
+
+  test('a track has 15 s, and is not given up at 5', () {
+    fakeAsync((time) {
+      final script = ScriptedElsewhere();
+      final player = script.player;
+      final outcomes = <ElsewhereCommandOutcome>[];
+      player.commandResults.listen((result) => outcomes.add(result.outcome));
+      const a = PlayerTrack(id: 'a', kind: TrackKind.sound, chosen: true);
+      const b = PlayerTrack(id: 'b', kind: TrackKind.sound);
+      void show(PlayerPhase phase, List<PlayerTrack> tracks) => script.show(
+        ElsewhereState(
+          phase: phase,
+          tracks: tracks,
+          can: const {PlayerAction.track},
+        ),
+      );
+      show(PlayerPhase.playing, const [a, b]);
+      player.choose(b);
+      time.elapse(ms(1000));
+      show(PlayerPhase.opening, const [a, b]);
+      time.elapse(ms(6000));
+      expect(player.state.value.choosing, {TrackKind.sound});
+      show(PlayerPhase.playing, const [
+        PlayerTrack(id: 'a', kind: TrackKind.sound),
+        PlayerTrack(id: 'b', kind: TrackKind.sound, chosen: true),
+      ]);
+      time.flushMicrotasks();
+      expect(outcomes, [ElsewhereCommandOutcome.applied]);
+      script.dispose();
+    });
+  });
+
   test(
-    'the place to hand over goes by the picture time, else by the newest',
+    'a failure has the host\'s words, and an older state is passed over',
     () {
       fakeAsync((time) {
         final script = ScriptedElsewhere();
         final player = script.player;
-        final shownAt = DateTime.utc(2026, 1, 2, 3);
-        ElsewhereState live({DateTime? shown, Duration? behind}) =>
-            ElsewhereState(
-              phase: PlayerPhase.playing,
-              position: ms(8000),
-              liveRange: PlayerStretch(ms(0), ms(10000)),
-              shownAt: shown,
-              behind: behind,
-            );
-        expect(player.playhead, isNull);
         script.show(
-          ElsewhereState(phase: PlayerPhase.paused, position: ms(1500)),
+          const ElsewhereState(phase: PlayerPhase.failed, reason: 'No codec'),
         );
-        expect((player.playhead! as FromBeginning).position, ms(1500));
-        script.show(live(shown: shownAt, behind: ms(2500)));
-        time.elapse(ms(1000));
-        expect((player.playhead! as AtPictureTime).time, shownAt.add(ms(1000)));
-        script.show(live(behind: ms(2500)));
-        time.elapse(ms(1000));
-        expect((player.playhead! as BehindNewest).distance, ms(2500));
-        script.show(live());
-        expect((player.playhead! as BehindNewest).distance, ms(2000));
-        script.show(const ElsewhereState.gone('Switched off'));
-        time.elapse(ms(3000));
-        expect((player.playhead! as BehindNewest).distance, ms(2000));
+        expect(player.state.value.failures.single.detail, 'No codec');
+        expect(
+          player.state.value.failures.single.problem,
+          PlayerProblem.broken,
+        );
+        time.elapse(ms(5000));
+        script.show(const ElsewhereState(phase: PlayerPhase.paused));
+        expect(player.state.value.failures, isEmpty);
+        script.show(ElsewhereState(phase: PlayerPhase.playing, age: ms(2000)));
+        expect(player.state.value.phase, PlayerPhase.paused);
         script.dispose();
       });
     },
   );
+
+  test('toNewest takes the device\'s own live place', () {
+    fakeAsync((time) {
+      for (final behind in [200000, 8000]) {
+        final script = ScriptedElsewhere();
+        final player = script.player;
+        final outcomes = <ElsewhereCommandOutcome>[];
+        player.commandResults.listen((result) => outcomes.add(result.outcome));
+        void show(int behind) => script.show(
+          ElsewhereState(
+            phase: PlayerPhase.playing,
+            position: ms(1000000 - behind),
+            liveRange: PlayerStretch(ms(400000), ms(1000000)),
+            can: const {PlayerAction.toNewest},
+          ),
+        );
+        show(behind);
+        player.toNewest();
+        for (var i = 0; i < 3; i++) {
+          time.elapse(ms(1500));
+          show(8000);
+        }
+        time.flushMicrotasks();
+        expect(outcomes, [ElsewhereCommandOutcome.applied], reason: '$behind');
+        expect(player.playhead!.behind, ms(8000));
+        script.dispose();
+      }
+    });
+  });
 
   test('random states, commands, delays and losses keep what must hold', () {
     for (var seed = 0; seed < 8; seed++) {
@@ -414,7 +749,7 @@ void main() {
           }
           if (gone) expect(player.state.value.phase, PlayerPhase.ended);
         }
-        time.elapse(ms(8000));
+        time.elapse(ms(16000));
         expect(results, hasLength(issued), reason: '$seed');
         expect(player.state.value.choosing, isEmpty);
         for (var i = 1; i < sent.length; i++) {

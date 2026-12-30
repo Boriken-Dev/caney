@@ -6,11 +6,13 @@ enum ElsewherePresence { present, away, gone }
 final class ElsewhereState {
   const ElsewhereState({
     this.phase = PlayerPhase.idle,
+    this.item,
     this.position,
     this.age = Duration.zero,
     this.length,
     this.isLive = false,
     this.liveRange,
+    this.windowMoves = true,
     this.behind,
     this.shownAt,
     this.speed = 1,
@@ -22,8 +24,8 @@ final class ElsewhereState {
     this.held = false,
     this.can = const {},
     this.inHandsOf,
+    this.reason,
   }) : presence = ElsewherePresence.present,
-       reason = null,
        assert(speed > 0 && speed < double.infinity),
        assert(volume >= 0 && volume <= 1);
 
@@ -35,11 +37,13 @@ final class ElsewhereState {
 
   const ElsewhereState._absent(this.presence, this.reason)
     : phase = PlayerPhase.idle,
+      item = null,
       position = null,
       age = Duration.zero,
       length = null,
       isLive = false,
       liveRange = null,
+      windowMoves = true,
       behind = null,
       shownAt = null,
       speed = 1,
@@ -54,12 +58,18 @@ final class ElsewhereState {
 
   final PlayerPhase phase;
 
+  /// The app's own id of the item this is about, compared by `==`. Null: the state does not say.
+  final Object? item;
+
   /// From the item's own beginning. Null when the device gives no place.
   final Duration? position;
   final Duration age;
   final Duration? length;
   final bool isLive;
   final PlayerStretch? liveRange;
+
+  /// Whether the oldest of [liveRange] moves on with its newest: false for a recording still being made.
+  final bool windowMoves;
   final Duration? behind;
   final DateTime? shownAt;
   final double speed, volume;
@@ -73,25 +83,31 @@ final class ElsewhereState {
   /// The host's label for the person or device holding the session, if given.
   final String? inHandsOf;
   final ElsewherePresence presence;
+
+  /// The host's words: why it is away or gone, or why it failed.
   final String? reason;
 }
 
-/// An item's place to use when starting playback on another player.
-sealed class PlaybackPlace {
-  const PlaybackPlace();
-}
+/// Where an item is, by all that is known of it, for playing it somewhere else.
+final class PlaybackPlace {
+  const PlaybackPlace({
+    this.position,
+    this.isLive = false,
+    this.behind,
+    this.shownAt,
+  });
 
-final class FromBeginning extends PlaybackPlace {
-  const FromBeginning(this.position);
-  final Duration position;
-}
+  /// From the item's own beginning.
+  final Duration? position;
+  final bool isLive;
 
-final class AtPictureTime extends PlaybackPlace {
-  const AtPictureTime(this.time);
-  final DateTime time;
-}
+  /// How far behind the newest, of a live item: what another player can go by.
+  final Duration? behind;
 
-final class BehindNewest extends PlaybackPlace {
-  const BehindNewest(this.distance);
-  final Duration distance;
+  /// The time of day of the picture.
+  final DateTime? shownAt;
+
+  @override
+  String toString() =>
+      'PlaybackPlace(position: $position, isLive: $isLive, behind: $behind, shownAt: $shownAt)';
 }

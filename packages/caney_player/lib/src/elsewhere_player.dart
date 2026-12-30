@@ -10,10 +10,19 @@ import 'values.dart';
 
 const _step = Duration(milliseconds: 250);
 const _deadline = Duration(seconds: 5);
+
+/// For a track, which a device may load anew, and for a command it is still at work on.
+const _longDeadline = Duration(seconds: 15);
 const _small = Duration(seconds: 1);
 
 /// A state made this long after the device took a command is its word on it.
 const _settled = Duration(seconds: 2);
+
+/// A state made this much before the last one is out of date.
+const _older = Duration(milliseconds: 500);
+
+/// A gap this long between two looks is the computer's sleep, or a page set aside.
+const _asleep = Duration(seconds: 10);
 
 Duration _nonnegative(Duration value) =>
     value < Duration.zero ? Duration.zero : value;
@@ -27,17 +36,18 @@ Duration _inside(Duration at, PlayerStretch? range) {
   return at > range.to ? range.to : at;
 }
 
+/// The place shown while a command waits for the device.
 final class _Motion {
-  const _Motion(this.position, this.since, this.phase, this.speed);
+  const _Motion(this.position, this.since, this.runs, this.speed);
 
   final Duration? position;
   final Duration since;
-  final PlayerPhase phase;
+  final bool runs;
   final double speed;
 
   Duration? at(Duration now) {
     final start = position;
-    if (start == null || phase != PlayerPhase.playing) return start;
+    if (start == null || !runs) return start;
     return start + _scaled(now - since, speed);
   }
 }
@@ -47,13 +57,16 @@ final class _Pending {
   final ElsewhereCommand command;
   final PlayerTrack? oldTrack;
   final done = Completer<void>();
-  late final Timer deadline;
+  late Timer deadline;
 
   /// When it went out, and when the app's callback said the device took it.
   Duration? sentAt, takenAt;
 
-  /// A state from after it went out has come.
-  bool answered = false;
+  /// How far behind the newest it was as the command was asked.
+  Duration? behind;
+
+  /// A state from after it went out has come, and the latest one says the device is at work.
+  bool answered = false, working = false;
 
   /// The device's latest word is what was asked.
   bool seen = false;
@@ -77,9 +90,11 @@ final class _Reading<T> extends ChangeNotifier implements ValueListenable<T> {
 
 /// Playback controls for a device managed by the app.
 final class ElsewherePlayer implements PlayerControls {
+  /// With no state for [quiet] the last one stands and is not counted on.
   ElsewherePlayer({
     required Stream<ElsewhereState> states,
     required FutureOr<bool> Function(ElsewhereCommand) take,
+    this.quiet = const Duration(minutes: 5),
   }) : _take = take {
     _subscription = states.listen(
       _receive,
@@ -88,6 +103,7 @@ final class ElsewherePlayer implements PlayerControls {
     );
   }
 
+  final Duration quiet;
   final FutureOr<bool> Function(ElsewhereCommand) _take;
   late final StreamSubscription<ElsewhereState> _subscription;
   final _clock = clock.stopwatch()..start();
@@ -106,10 +122,21 @@ final class ElsewherePlayer implements PlayerControls {
   Duration _nextSend = Duration.zero;
   bool _disposed = false;
 
+  /// The latest state of any kind, and the latest the device itself was in.
   ElsewhereState _observed = const ElsewhereState();
   ElsewhereState _last = const ElsewhereState();
   Duration _arrived = Duration.zero;
-  Duration? _frozenAt;
+  Duration? _madeAt;
+  Object? _item;
+
+  /// The latest state that had a place: it stays until another comes. Counting on from it stopped at
+  /// [_stopped], where it has.
+  ElsewhereState? _placed;
+  Duration _placedAt = Duration.zero;
+  Duration? _stopped;
+
+  DateTime _lookedAt = clock.now();
+  Duration _looked = Duration.zero;
   Duration? _waitingSince;
   bool _played = false;
 
@@ -120,6 +147,9 @@ final class ElsewherePlayer implements PlayerControls {
 
   /// What the app's states said last: presence, reason, whose hands.
   ValueListenable<ElsewhereState> get reported => _reported;
+
+  /// The item of the last state that named one.
+  Object? get item => _item;
 
   /// One for every command asked for.
   Stream<ElsewhereCommandResult> get commandResults => _results.stream;
@@ -138,31 +168,45 @@ final class ElsewherePlayer implements PlayerControls {
   ValueListenable<List<String>> get subtitles => _subtitles;
 
   bool get _present => _observed.presence == ElsewherePresence.present;
-  bool get _live => _last.isLive || _last.liveRange != null;
-  Duration _ageAt(Duration now) =>
-      _nonnegative(_last.age) + (_frozenAt ?? now) - _arrived;
+
+  bool get _live {
+    final placed = _placed ?? _last;
+    return placed.isLive || placed.liveRange != null;
+  }
+
+  /// How long [_placed] is counted on at [now].
+  Duration _ageAt(Duration now) {
+    var until = _stopped ?? now;
+    if (until > _arrived + quiet) until = _arrived + quiet;
+    return _nonnegative(_placed!.age) + _nonnegative(until - _placedAt);
+  }
 
   PlayerStretch? _rangeAt(Duration now) {
-    if (_last.position == null) return null;
+    final placed = _placed;
+    if (placed == null) return null;
     if (!_live) {
-      final length = _last.length;
+      final length = placed.length;
       return length == null
           ? null
           : PlayerStretch(Duration.zero, _nonnegative(length));
     }
-    final range = _last.liveRange;
+    final range = placed.liveRange;
     if (range == null || range.from > range.to) return null;
-    final age = _last.phase == PlayerPhase.ended ? Duration.zero : _ageAt(now);
-    return PlayerStretch(range.from + age, range.to + age);
+    final age = placed.phase == PlayerPhase.ended ? Duration.zero : _ageAt(now);
+    return PlayerStretch(
+      placed.windowMoves ? range.from + age : range.from,
+      range.to + age,
+    );
   }
 
+  /// The place by the device's word alone.
   Duration? _actualAt(Duration now) {
-    final at = _last.position;
-    if (at == null) return null;
-    final advance = _last.phase == PlayerPhase.playing
-        ? _scaled(_ageAt(now), _last.speed)
+    final placed = _placed;
+    if (placed == null) return null;
+    final advance = placed.phase == PlayerPhase.playing
+        ? _scaled(_ageAt(now), placed.speed)
         : Duration.zero;
-    return _inside(at + advance, _rangeAt(now));
+    return _inside(placed.position! + advance, _rangeAt(now));
   }
 
   Duration? _visibleAt(Duration now) {
@@ -173,118 +217,205 @@ final class ElsewherePlayer implements PlayerControls {
     }
     final actual = _actualAt(now);
     if (actual == null) return null;
-    final eased = _scaled((_frozenAt ?? now) - _biasedAt, _last.speed / 4);
+    final eased = _scaled(
+      _nonnegative((_stopped ?? now) - _biasedAt),
+      _placed!.speed / 4,
+    );
     final magnitude = _nonnegative(_bias.abs() - eased);
     final correction = _bias.isNegative ? -magnitude : magnitude;
     return _inside(actual + correction, _rangeAt(now));
   }
 
-  /// The place for a hand-over, by what the device last said; kept when it is away or gone. Null: it has none.
-  PlaybackPlace? get playhead {
-    final now = _clock.elapsed;
-    final at = _actualAt(now);
-    if (!_live) return at == null ? null : FromBeginning(at);
-    final advanced = at == null ? Duration.zero : at - _last.position!;
-    final shown = _last.shownAt;
-    if (shown != null) return AtPictureTime(shown.add(advanced));
-    final behind = _behindAt(now);
-    return behind == null ? null : BehindNewest(behind);
-  }
-
-  Duration? _behindAt(Duration now) {
-    final at = _actualAt(now);
-    final behind = _last.behind;
+  Duration? _behindAt(Duration now, Duration? at) {
+    final placed = _placed;
+    if (placed == null || at == null) return null;
+    final behind = placed.behind;
     if (behind != null) {
-      final advanced = at == null ? Duration.zero : at - _last.position!;
-      return _nonnegative(behind + _ageAt(now) - advanced);
+      return _nonnegative(behind + _ageAt(now) - (at - placed.position!));
     }
     final range = _rangeAt(now);
-    return range == null || at == null ? null : range.to - at;
+    return range == null ? null : _nonnegative(range.to - at);
+  }
+
+  /// Where the item is, for a move: by what the device last said, or where a seek still out sends it.
+  /// Kept when it is away or gone. Null: it has no place.
+  PlaybackPlace? get playhead {
+    final placed = _placed;
+    if (placed == null) return null;
+    final now = _clock.elapsed;
+    final asked = switch (_request(_seekLane)) {
+      ElsewhereSeek(:final to) => to,
+      ElsewhereNewest() => _rangeAt(now)?.to,
+      _ => null,
+    };
+    final at = asked ?? _actualAt(now)!;
+    if (!_live) return PlaybackPlace(position: at);
+    return PlaybackPlace(
+      position: at,
+      isLive: true,
+      behind: _behindAt(now, at),
+      shownAt: placed.shownAt?.add(at - placed.position!),
+    );
   }
 
   void _unavailable() {
     if (_present) _receive(const ElsewhereState.away(null));
   }
 
+  void _drop() {
+    for (final entry in _pending.entries.toList()) {
+      _finish(entry.key, entry.value, ElsewhereCommandOutcome.unavailable);
+    }
+    _motion = null;
+    _waitingSince = null;
+  }
+
   void _receive(ElsewhereState report) {
     if (_disposed || _observed.presence == ElsewherePresence.gone) return;
     final now = _clock.elapsed;
-    final before = _visibleAt(now);
-    final wasPresent = _present;
-    _observed = report;
-    if (!_present) {
-      _frozenAt ??= now;
-      _waitingSince = null;
-      _motion = null;
-      for (final item in _pending.entries.toList()) {
-        _finish(item.key, item.value, ElsewhereCommandOutcome.unavailable);
-      }
-    } else {
-      _frozenAt = null;
-      _last = report;
-      _arrived = now;
-      _bias = Duration.zero;
-      if (report.phase == PlayerPhase.playing ||
-          report.phase == PlayerPhase.paused) {
-        _played = true;
-      } else if (report.phase != PlayerPhase.waiting) {
-        _played = false;
-      }
-      _waitingSince = _played && report.phase == PlayerPhase.waiting
-          ? _waitingSince ?? now
-          : null;
-      var from = before;
-      for (final item in _pending.entries.toList()) {
-        final outcome = _word(item.value, report, now);
-        if (outcome == null) continue;
-        _finish(item.key, item.value, outcome);
-        if (item.key == _seekLane &&
-            outcome != ElsewhereCommandOutcome.applied) {
-          from = _actualAt(now);
-        }
-      }
-      _rebaseMotion(now, from);
-      _ease(now, wasPresent ? from : null);
+    if (report.presence != ElsewherePresence.present) {
+      _observed = report;
+      _stopped ??= now;
+      _madeAt = null;
+      _drop();
+      _publish(now);
+      return;
     }
+    final madeAt = now - _nonnegative(report.age);
+    final latest = _madeAt;
+    if (latest != null && madeAt < latest - _older) return;
+    _madeAt = latest == null || madeAt > latest ? madeAt : latest;
+
+    final another =
+        report.item != null && _item != null && report.item != _item;
+    _item = report.item ?? _item;
+    if (another) {
+      _drop();
+      _placed = null;
+      _played = false;
+    }
+    var from = _present && !another ? _visibleAt(now) : null;
+    final held = from ?? _actualAt(now);
+    _observed = report;
+    _last = report;
+    _arrived = now;
+    _lookedAt = clock.now();
+    _looked = now;
+    _bias = Duration.zero;
+    if (report.position != null) {
+      _placed = report;
+      _placedAt = now;
+      _stopped = null;
+    } else {
+      // The last place stays, and nothing is counted on from it.
+      _stopped ??= now;
+    }
+
+    if (report.phase == PlayerPhase.playing ||
+        report.phase == PlayerPhase.paused) {
+      _played = true;
+    } else if (report.phase != PlayerPhase.waiting) {
+      _played = false;
+    }
+    _waitingSince = _played && report.phase == PlayerPhase.waiting
+        ? _waitingSince ?? now
+        : null;
+
+    for (final entry in _pending.entries.toList()) {
+      final outcome = _word(entry.value, madeAt, now);
+      if (outcome == null) continue;
+      _finish(entry.key, entry.value, outcome);
+      if (entry.key == _seekLane &&
+          outcome != ElsewhereCommandOutcome.applied) {
+        from = _actualAt(now);
+      }
+    }
+    _rebaseMotion(now, from ?? held);
+    _ease(now, from);
     _publish(now);
     _scheduleSend();
   }
 
-  /// What a new state settles about [pending]; null: it waits on.
+  /// What a state made at [madeAt] settles about [pending]; null: it waits on.
   ElsewhereCommandOutcome? _word(
     _Pending pending,
-    ElsewhereState report,
+    Duration madeAt,
     Duration now,
   ) {
     final sentAt = pending.sentAt;
     if (sentAt == null) {
-      pending.seen = pending.seen && _matches(pending.command, now);
+      pending.seen = pending.seen && _matches(pending, madeAt, now);
       return _canSend(pending.command, now)
           ? null
           : ElsewhereCommandOutcome.unavailable;
     }
-    final madeAt = now - _nonnegative(report.age);
-    if (madeAt >= sentAt) pending.answered = true;
-    pending.seen = _matches(pending.command, now);
+    // Made before the command went out, it says nothing of it.
+    if (madeAt < sentAt) return null;
+    pending.answered = true;
+    pending.working =
+        _last.phase == PlayerPhase.waiting ||
+        _last.phase == PlayerPhase.opening;
+    pending.seen = _matches(pending, madeAt, now);
     final takenAt = pending.takenAt;
     if (takenAt == null) return null;
     if (pending.seen) return ElsewhereCommandOutcome.applied;
     // A track may take the device a while to load: it waits for its word or the deadline.
-    final busy =
-        pending.command is ElsewhereTrack ||
-        report.phase == PlayerPhase.waiting ||
-        report.phase == PlayerPhase.opening;
-    return !busy && madeAt - takenAt >= _settled
-        ? ElsewhereCommandOutcome.corrected
-        : null;
+    if (pending.command is ElsewhereTrack ||
+        pending.working ||
+        madeAt - takenAt < _settled) {
+      return null;
+    }
+    // A device's own newest is the newest it has, however far behind.
+    return pending.command is ElsewhereNewest
+        ? ElsewhereCommandOutcome.applied
+        : ElsewhereCommandOutcome.corrected;
   }
+
+  bool _matches(_Pending pending, Duration madeAt, Duration now) =>
+      switch (pending.command) {
+        ElsewherePlay() => _last.phase == PlayerPhase.playing,
+        ElsewherePause() => _last.phase == PlayerPhase.paused,
+        ElsewhereSpeed(:final speed) => (speed - _last.speed).abs() < .001,
+        ElsewhereVolume(:final volume) => (volume - _last.volume).abs() < .005,
+        ElsewhereMute(:final muted) => _last.muted == muted,
+        ElsewhereTrack(:final kind, :final id) =>
+          _last.tracks
+                  .where((track) => track.kind == kind && track.chosen)
+                  .firstOrNull
+                  ?.id ==
+              id,
+        ElsewhereHold(:final size) =>
+          size == null ? !_last.held : _last.held && _last.size?.id == size.id,
+        // At the target, or as far on from it as it can have played since.
+        ElsewhereSeek(:final to) => switch (_last.position) {
+          final at? =>
+            at > to - _small &&
+                at <
+                    to +
+                        _small +
+                        (_last.phase == PlayerPhase.playing
+                            ? _scaled(
+                                madeAt - (pending.sentAt ?? madeAt),
+                                _last.speed,
+                              )
+                            : Duration.zero),
+          null => false,
+        },
+        ElsewhereNewest() => switch (_behindAt(now, _actualAt(now))) {
+          final behind? =>
+            behind < _small ||
+                (pending.behind != null && behind < pending.behind! - _small),
+          null => false,
+        },
+      };
 
   /// Lets a place under a second from the device's word run slower or faster until it is right, in place of a jump.
   void _ease(Duration now, Duration? from) {
     _bias = Duration.zero;
     final actual = _actualAt(now);
     if (_motion != null ||
-        _last.phase != PlayerPhase.playing ||
+        _stopped != null ||
+        _placed?.phase != PlayerPhase.playing ||
         from == null ||
         actual == null) {
       return;
@@ -318,12 +449,17 @@ final class ElsewherePlayer implements PlayerControls {
     _ => _last.speed,
   };
 
+  /// While a seek, a play or a pause is out the place holds: the device has not said that it moves.
   void _rebaseMotion(Duration now, Duration? at) {
-    _motion =
-        _pending.containsKey(_phaseLane) ||
-            _pending.containsKey(_seekLane) ||
-            _pending.containsKey(PlayerAction.speed)
-        ? _Motion(at ?? _actualAt(now), now, _phase, _speed)
+    final holds =
+        _pending.containsKey(_phaseLane) || _pending.containsKey(_seekLane);
+    _motion = holds || _pending.containsKey(PlayerAction.speed)
+        ? _Motion(
+            at ?? _actualAt(now),
+            now,
+            !holds && _stopped == null && _last.phase == PlayerPhase.playing,
+            _speed,
+          )
         : null;
   }
 
@@ -343,31 +479,10 @@ final class ElsewherePlayer implements PlayerControls {
             (track) => track.kind == command.kind && track.id == command.id,
           ));
 
-  bool _matches(ElsewhereCommand command, Duration now) => switch (command) {
-    ElsewherePlay() => _last.phase == PlayerPhase.playing,
-    ElsewherePause() => _last.phase == PlayerPhase.paused,
-    ElsewhereSpeed(:final speed) => (speed - _last.speed).abs() < .001,
-    ElsewhereVolume(:final volume) => (volume - _last.volume).abs() < .005,
-    ElsewhereMute(:final muted) => _last.muted == muted,
-    ElsewhereTrack(:final kind, :final id) =>
-      _last.tracks
-              .where((track) => track.kind == kind && track.chosen)
-              .firstOrNull
-              ?.id ==
-          id,
-    ElsewhereHold(:final size) =>
-      size == null ? !_last.held : _last.held && _last.size?.id == size.id,
-    ElsewhereSeek(:final to) => switch (_actualAt(now)) {
-      final at? => (at - (_motion?.at(now) ?? to)).abs() < _small,
-      null => false,
-    },
-    ElsewhereNewest() => (_behindAt(now) ?? Duration.zero) < _small,
-  };
-
   List<PlayerTrack> _shownTracks() {
     final choices = <TrackKind, PlayerTrack?>{
-      for (final item in _pending.entries)
-        if (item.key case final TrackKind kind) kind: item.value.oldTrack,
+      for (final entry in _pending.entries)
+        if (entry.key case final TrackKind kind) kind: entry.value.oldTrack,
     };
     return [
       for (final track in _last.tracks)
@@ -385,7 +500,7 @@ final class ElsewherePlayer implements PlayerControls {
           ),
       for (final track in choices.values.nonNulls)
         if (!_last.tracks.any(
-          (item) => item.kind == track.kind && item.id == track.id,
+          (other) => other.kind == track.kind && other.id == track.id,
         ))
           track,
     ];
@@ -408,20 +523,18 @@ final class ElsewherePlayer implements PlayerControls {
               .firstOrNull
         : null;
     final old = _pending[lane];
-    // A device that already says what is asked may have nothing to report.
-    final already = old == null && lane != _seekLane && _matches(command, now);
     if (old != null) _finish(lane, old, ElsewhereCommandOutcome.superseded);
-    final pending = _pending[lane] = _Pending(command, oldTrack)
-      ..seen = already;
-    pending.deadline = Timer(
-      _deadline,
-      () => _settle(
-        lane,
-        pending,
-        pending.takenAt != null && pending.answered
-            ? ElsewhereCommandOutcome.corrected
-            : ElsewhereCommandOutcome.timedOut,
-      ),
+    final pending = _Pending(command, oldTrack)
+      ..behind = _behindAt(now, _actualAt(now));
+    // A device that already says what is asked may have nothing to report.
+    pending.seen =
+        old == null && lane != _seekLane && _matches(pending, now, now);
+    _pending[lane] = pending;
+    _wait(
+      lane,
+      pending,
+      command is ElsewhereTrack ? _longDeadline : _deadline,
+      mayBeLonger: command is! ElsewhereTrack,
     );
     final place = switch (command) {
       ElsewhereSeek(:final to) => to,
@@ -432,6 +545,29 @@ final class ElsewherePlayer implements PlayerControls {
     _publish(now);
     _scheduleSend();
     return pending.done.future;
+  }
+
+  void _wait(
+    Object lane,
+    _Pending pending,
+    Duration time, {
+    required bool mayBeLonger,
+  }) {
+    pending.deadline = Timer(time, () {
+      // A device at work on it, or one that has said nothing since a seek, may still do it.
+      if (mayBeLonger &&
+          pending.takenAt != null &&
+          (pending.working || (lane == _seekLane && !pending.answered))) {
+        _wait(lane, pending, _longDeadline - time, mayBeLonger: false);
+        return;
+      }
+      _settle(lane, pending, switch (pending) {
+        _Pending(takenAt: null) ||
+        _Pending(answered: false) => ElsewhereCommandOutcome.timedOut,
+        _Pending(command: ElsewhereNewest()) => ElsewhereCommandOutcome.applied,
+        _ => ElsewhereCommandOutcome.corrected,
+      });
+    });
   }
 
   void _finish(Object lane, _Pending pending, ElsewhereCommandOutcome outcome) {
@@ -457,7 +593,7 @@ final class ElsewherePlayer implements PlayerControls {
   void _scheduleSend() {
     if (_disposed || !_present || _send != null) return;
     final waiting = _pending.entries
-        .where((item) => item.value.sentAt == null)
+        .where((entry) => entry.value.sentAt == null)
         .firstOrNull;
     if (waiting == null) return;
     final left = _nextSend - _clock.elapsed;
@@ -491,17 +627,26 @@ final class ElsewherePlayer implements PlayerControls {
     }
   }
 
+  void _tick() {
+    final now = _clock.elapsed;
+    final wall = clock.now();
+    // After a sleep nothing says the device went on: counted to the last look, until a state comes.
+    if (wall.difference(_lookedAt) >= _asleep) _stopped ??= _looked;
+    _lookedAt = wall;
+    _looked = now;
+    _publish(now);
+  }
+
   void _publish(Duration now) {
-    final phase = _observed.presence == ElsewherePresence.gone
-        ? PlayerPhase.ended
-        : _phase;
-    final reason = _observed.reason;
+    final gone = _observed.presence == ElsewherePresence.gone;
+    final phase = gone ? PlayerPhase.ended : _phase;
+    final reason = gone ? _observed.reason : _last.reason;
     final waiting = _waitingSince;
     final place = _visibleAt(now);
     final range = _rangeAt(now);
     final next = PlayerState(
       phase: phase,
-      length: _live || _last.position == null ? null : _last.length,
+      length: _live ? null : _placed?.length,
       isLive: _live,
       speed: _speed,
       volume: switch (_request(PlayerAction.volume)) {
@@ -524,21 +669,27 @@ final class ElsewherePlayer implements PlayerControls {
         ElsewhereHold(:final size) => size != null,
         _ => _last.held,
       },
-      failures: phase == PlayerPhase.ended && reason != null
-          ? [PlayerFailure(problem: PlayerProblem.unreachable, detail: reason)]
+      failures: gone || _last.phase == PlayerPhase.failed
+          ? [
+              PlayerFailure(
+                problem: gone
+                    ? PlayerProblem.unreachable
+                    : PlayerProblem.broken,
+                detail: reason ?? '',
+              ),
+            ]
           : const [],
     );
 
     final tick =
-        _present &&
-        ((place != null && phase == PlayerPhase.playing) ||
-            (_live && range != null && _last.phase != PlayerPhase.ended) ||
-            waiting != null);
-    if (tick) {
-      _ticker ??= Timer.periodic(_step, (_) => _publish(_clock.elapsed));
-    } else {
+        _present && ((_placed != null && _stopped == null) || waiting != null);
+    if (!tick) {
       _ticker?.cancel();
       _ticker = null;
+    } else if (_ticker == null) {
+      _lookedAt = clock.now();
+      _looked = now;
+      _ticker = Timer.periodic(_step, (_) => _tick());
     }
 
     final changed = [
@@ -599,9 +750,7 @@ final class ElsewherePlayer implements PlayerControls {
     _disposed = true;
     _ticker?.cancel();
     _send?.cancel();
-    for (final item in _pending.entries.toList()) {
-      _finish(item.key, item.value, ElsewhereCommandOutcome.unavailable);
-    }
+    _drop();
     final cancel = _subscription.cancel();
     unawaited(_results.close());
     await cancel;

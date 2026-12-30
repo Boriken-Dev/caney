@@ -18,7 +18,7 @@ The engines are the package's own: none of their types is in this interface, and
 An app names `caney` and `caney_player` by the same git url and `ref`, the second with `path: packages/caney_player`; with two refs pub finds two
 caneys. It shows the picture with `PictureSurface(host: player.host)`.
 
-Playing on a device elsewhere (`ElsewherePlayer`, `HandOver`, their test double) is in [ELSEWHERE.md](ELSEWHERE.md).
+Playing on a device elsewhere (`ElsewherePlayer`, `PlayMove`, their test double) is in [ELSEWHERE.md](ELSEWHERE.md).
 
 ## `package:caney_player/caney_player.dart`
 

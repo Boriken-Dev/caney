@@ -10,6 +10,6 @@ export 'src/app_player.dart';
 export 'src/elsewhere_command.dart';
 export 'src/elsewhere_player.dart';
 export 'src/elsewhere_state.dart';
-export 'src/hand_over.dart';
+export 'src/play_move.dart';
 export 'src/player_controls.dart';
 export 'src/values.dart';

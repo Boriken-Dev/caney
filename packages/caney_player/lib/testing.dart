@@ -17,9 +17,10 @@ import 'src/values.dart';
 
 /// Drives an [ElsewherePlayer] with a test's states and answers.
 final class ScriptedElsewhere {
-  ScriptedElsewhere() {
+  ScriptedElsewhere({Duration quiet = const Duration(minutes: 5)}) {
     player = ElsewherePlayer(
       states: _states.stream,
+      quiet: quiet,
       take: (command) {
         asked.add(command);
         return take(command);
