@@ -47,6 +47,10 @@ abstract interface class AppPlayer implements PlayerControls {
   /// the latest as the way begins, where an engine cannot tell earlier. False from [open] on, as a way gives way to the next,
   /// after [close] and for sound alone; it stays true once the way plays. False again while a way that has not begun loads again.
   ValueListenable<bool> get pictureThere;
+  /// The system's own full screen of the picture, where it is the only one: see "Full screen on an iPhone". Null: not offered;
+  /// false: offered; true: it shows. The request is for the press itself, and does nothing where it is not offered.
+  ValueListenable<bool?> get pictureFullscreen;
+  void requestPictureFullscreen(bool on);
 
   /// Plays the first of [ways] that plays, in place of what is open. Completes with it once it plays, seen or heard ([paused]: once it stands
   /// at [start]); with null when none is left, or when another [open], a [close] or a [dispose] took its place. It throws for no way
@@ -175,7 +179,7 @@ enum PlayerProblem {
 
 ```dart
 /// A player whose every value a test sets, and that keeps what was asked of it. It plays nothing and loads no engine.
-final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); Duration positionNow; void pictured(bool there); void linkOf(Uri address, PlayerLink? link); ... }
+final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); Duration positionNow; void pictured(bool there); void fullscreened(bool? on); void linkOf(Uri address, PlayerLink? link); ... }
 /// What [AppPlayer.plays], [AppPlayer.use] and [AppPlayer.new] answer until the returned function is called, which gives all three
 /// back to the platform: `addTearDown(standIn(player: ...))`. It imports no test library, so what it sets lasts until that call.
 void Function() standIn({Plays Function(Packaging, String?)? plays, PackagingUse Function(Packaging)? use, AppPlayer Function()? player});
@@ -196,6 +200,28 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **A place with nothing at it.** A way opened in a gap of its pieces, at the very end, or where a live item no longer keeps it shows at a
   place near that it has. A manifest passes over a missing piece then, as it does once it shows; a third in a row, of the picture or of the
   sound, ends the way.
+- **Full screen on an iPhone.** A page there has no full screen of its own, so `WindowFullscreen.of` answers null; the system's player
+  has one for the picture, `pictureFullscreen`. It is offered only there, once there is a picture. One button serves both:
+
+  ```dart
+  final window = WindowFullscreen.of(context);      // package:caney/windows.dart
+  ListenableBuilder(
+    listenable: Listenable.merge([window, player.pictureFullscreen]),
+    builder: (context, _) {
+      final on = window?.value ?? player.pictureFullscreen.value;
+      if (on == null) return const SizedBox.shrink();                 // neither can
+      return IconButton(
+        tooltip: on ? 'Leave full screen' : 'Full screen',            // the app's words
+        icon: Icon(on ? Icons.fullscreen_exit : Icons.fullscreen),
+        onPressed: () => window != null ? window.request(!on) : player.requestPictureFullscreen(!on),
+      );
+    },
+  );
+  ```
+
+  It shows the element alone, with the system's controls: nothing the app draws is in it, **subtitles from `subtitles` among them**.
+  The person leaves by the system's button, which the value tells. It stays from way to way and from item to item, and is left at
+  `close`, at `dispose` and when no way is left. Tried against a stand-in element in Chrome only, **not on an iPhone or in Safari**.
 - **The place this moment.** `positionNow` is for what an app draws in time with the item, subtitles of its own or the word being said: read it each frame
   (a `Ticker`), nothing tells of it and it costs nothing unread. A browser's element is asked; an engine with no reading of its own, and a device
   elsewhere, count on from the last place with the speed while it plays. While nothing plays, stands or loads again it is `position`, or where a command out sends a device.
@@ -276,4 +302,4 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 ## What it leaves to the app
 
 Pages, buttons and words; the order of the ways, and the size to ask a server for; signing in; trying an item again; the app's life in the
-background (pause it there, but not while `PlayElsewhere.moving`: the pause goes to the device); now playing, media keys, keeping the screen on and full screen, which are caney's playback part, fed from `state`.
+background (pause it there, but not while `PlayElsewhere.moving`: the pause goes to the device); now playing, media keys, keeping the screen on, which are caney's playback part, fed from `state`; and the button for full screen.

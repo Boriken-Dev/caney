@@ -680,6 +680,42 @@ void main() {
     });
   });
 
+  group("the system's own full screen", () {
+    test('is asked in the call itself, and stays from way to way', () {
+      run((async) {
+        open(async, [way('a'), way('b')]);
+        shows(async);
+        expect(player.pictureFullscreen.value, isNull);
+        engine.pictureFullscreen.value = false;
+        expect(player.pictureFullscreen.value, isFalse);
+        player.requestPictureFullscreen(true);
+        expect(engine.asked, ['fullscreen true']);
+        engine.pictureFullscreen.value = true;
+        report(async, (r) => r.failed(PlayerProblem.broken));
+        open(async, [way('c'), way('d')]);
+        expect(engine.asked, ['fullscreen true']);
+        player.close();
+        expect(engine.asked, ['fullscreen true', 'fullscreen false']);
+      });
+    });
+
+    test('is left when no way is left, and at dispose', () {
+      run((async) {
+        open(async, [way('a')]);
+        shows(async);
+        engine.pictureFullscreen.value = true;
+        report(async, (r) => r.failed(PlayerProblem.broken));
+        expect(engine.asked, ['fullscreen false']);
+        engine.asked.clear();
+        open(async, []);
+        expect(engine.asked, ['fullscreen false']);
+        engine.asked.clear();
+        player.dispose();
+        expect(engine.asked, ['fullscreen false']);
+      });
+    });
+  });
+
   group('a listener that opens or closes', () {
     /// Calls [act] the first time [of] tells what [when] wants.
     void once<T>(

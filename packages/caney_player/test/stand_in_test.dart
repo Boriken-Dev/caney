@@ -117,6 +117,16 @@ void main() {
     expect(player.asked, ['open film begin at 3000000']);
   });
 
+  test("a stand-in says of the system's full screen what a test sets", () {
+    final player = StandInPlayer();
+    addTearDown(player.dispose);
+    expect(player.pictureFullscreen.value, isNull);
+    player.fullscreened(false);
+    expect(player.pictureFullscreen.value, isFalse);
+    player.requestPictureFullscreen(true);
+    expect(player.asked, ['requestPictureFullscreen true']);
+  });
+
   test('a stand-in answers linkTo for the origin given to linkOf', () {
     final player = StandInPlayer();
     addTearDown(player.dispose);

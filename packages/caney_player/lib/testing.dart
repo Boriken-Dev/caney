@@ -62,6 +62,7 @@ final class StandInPlayer implements AppPlayer {
   final _stoodStill = ValueNotifier(Duration.zero);
   final _subtitles = ValueNotifier<List<String>>(const []);
   final _pictureThere = ValueNotifier(false);
+  final _pictureFullscreen = ValueNotifier<bool?>(null);
 
   /// What the reading of this moment answers; [at] sets it too.
   @override
@@ -85,6 +86,9 @@ final class StandInPlayer implements AppPlayer {
   void says(List<String> lines) => _subtitles.value = lines;
   void pictured(bool there) => _pictureThere.value = there;
 
+  /// Sets what [pictureFullscreen] says.
+  void fullscreened(bool? on) => _pictureFullscreen.value = on;
+
   /// Sets what [linkTo] answers for [address]'s origin; null clears it.
   void linkOf(Uri address, PlayerLink? link) {
     final origin = originKey(address);
@@ -98,6 +102,11 @@ final class StandInPlayer implements AppPlayer {
 
   @override
   ValueListenable<bool> get pictureThere => _pictureThere;
+  @override
+  ValueListenable<bool?> get pictureFullscreen => _pictureFullscreen;
+  @override
+  void requestPictureFullscreen(bool on) =>
+      asked.add('requestPictureFullscreen $on');
   @override
   ValueListenable<PlayerState> get state => _state;
   @override

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Size;
 
 import 'package:caney/playback.dart';
+import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
 
 import '../engine.dart';
@@ -28,7 +29,22 @@ final class BrowserEngine implements PlayerEngine {
       ..playsInline = true
       // A cast button of the browser's would be laid over the picture.
       ..setAttribute('disableremoteplayback', '');
+    for (final type in _fullscreenTells) {
+      video.addEventListener(type, _fullscreenTold);
+    }
   }
+
+  /// When the element may have come to have a full screen of its own, or shows it or no longer.
+  static const _fullscreenTells = [
+    'loadedmetadata',
+    'resize',
+    'emptied',
+    'webkitbeginfullscreen',
+    'webkitendfullscreen',
+  ];
+  late final JSFunction _fullscreenTold = ((web.Event _) {
+    pictureFullscreen.value = _fullscreenNow();
+  }).toJS;
 
   final Duration aheadToRise;
 
@@ -67,6 +83,35 @@ final class BrowserEngine implements PlayerEngine {
 
   @override
   Duration? get positionNow => _session?.positionNow;
+
+  @override
+  final ValueNotifier<bool?> pictureFullscreen = ValueNotifier(null);
+
+  /// WebKit's full screen of the element alone, offered where the element's page has none: an iPhone's.
+  bool? _fullscreenNow() {
+    final element = video as JSObject;
+    bool says(JSObject of, String name) =>
+        (of[name] as JSBoolean?)?.toDart ?? false;
+    if (says(element, 'webkitDisplayingFullscreen')) return true;
+    final page = video.ownerDocument! as JSObject;
+    return !says(page, 'fullscreenEnabled') &&
+            video.videoWidth > 0 &&
+            says(element, 'webkitSupportsFullscreen')
+        ? false
+        : null;
+  }
+
+  @override
+  void requestPictureFullscreen(bool on) {
+    if (pictureFullscreen.value != !on) return;
+    try {
+      (video as JSObject).callMethod<JSAny?>(
+        (on ? 'webkitEnterFullscreen' : 'webkitExitFullscreen').toJS,
+      );
+    } on Object {
+      // Refused: the value stays.
+    }
+  }
 
   @override
   void open(EngineRequest request, EngineReports reports) {
@@ -139,7 +184,12 @@ final class BrowserEngine implements PlayerEngine {
   }
 
   @override
-  void dispose() => close();
+  void dispose() {
+    close();
+    for (final type in _fullscreenTells) {
+      video.removeEventListener(type, _fullscreenTold);
+    }
+  }
 }
 
 /// The words of a TTML cue of dash.js, which has a tree and no text: a line for each paragraph and break.

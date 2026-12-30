@@ -1,6 +1,7 @@
 import 'dart:ui' show Size;
 
 import 'package:caney/playback.dart';
+import 'package:flutter/foundation.dart';
 
 import 'values.dart';
 
@@ -137,6 +138,12 @@ abstract interface class PlayerEngine {
   /// Where the open way is this moment, as the engine reads it; null where it has no reading, and the player counts on
   /// from the last [EngineReports.position].
   Duration? get positionNow;
+
+  /// The system's own full screen of the picture: null where it is not offered now, else whether it shows.
+  ValueListenable<bool?> get pictureFullscreen;
+
+  /// Asks for it, or to leave it; called inside the person's press.
+  void requestPictureFullscreen(bool on);
 
   void open(EngineRequest request, EngineReports reports);
   void play();

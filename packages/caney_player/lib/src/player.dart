@@ -161,6 +161,8 @@ final class EnginePlayer implements AppPlayer {
   @override
   ValueListenable<bool> get pictureThere => _pictureThere;
   @override
+  ValueListenable<bool?> get pictureFullscreen => engine.pictureFullscreen;
+  @override
   ValueListenable<PlayerState> get state => _state;
   @override
   ValueListenable<Duration> get position => _position;
@@ -268,6 +270,7 @@ final class EnginePlayer implements AppPlayer {
     _beginAt = beginAtBitsPerSecond;
     if (ways.isEmpty) {
       _complete(null);
+      _leaveFullscreen();
       _show(
         PlayerState(
           phase: PlayerPhase.failed,
@@ -516,7 +519,15 @@ final class EnginePlayer implements AppPlayer {
     ]);
   }
 
+  /// A full screen with no way left to show in it is left, so that what the app says of that is seen.
+  void _leaveFullscreen() {
+    if (engine.pictureFullscreen.value ?? false) {
+      engine.requestPictureFullscreen(false);
+    }
+  }
+
   void _over() {
+    _leaveFullscreen();
     _stop();
     _stoodStill.value = Duration.zero;
     _show(
@@ -932,6 +943,12 @@ final class EnginePlayer implements AppPlayer {
   }
 
   @override
+  void requestPictureFullscreen(bool on) {
+    _checkAlive();
+    engine.requestPictureFullscreen(on);
+  }
+
+  @override
   Future<void> hear() {
     _checkAlive();
     // Before anything is awaited: a browser gives the sound to the press alone.
@@ -952,6 +969,7 @@ final class EnginePlayer implements AppPlayer {
     _ways = const [];
     _failures = const [];
     _length = null;
+    _leaveFullscreen();
     _let();
     if (opening == _opening) {
       _show(
@@ -965,6 +983,7 @@ final class EnginePlayer implements AppPlayer {
     if (_disposed) return;
     _disposed = true;
     _opening++;
+    _leaveFullscreen();
     _stop();
     host.dispose();
     engine.dispose();

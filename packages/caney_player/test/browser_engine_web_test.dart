@@ -2913,6 +2913,76 @@ void main() {
     );
   });
 
+  // A stand-in for an iPhone's element and page: this browser has a full screen of its own.
+  group("the system's own full screen", () {
+    var full = false;
+    var asked = 0;
+
+    void gives(JSObject of, String name, JSFunction get) {
+      final how = JSObject();
+      how['configurable'] = true.toJS;
+      how['get'] = get;
+      (globalContext['Object']! as JSObject).callMethod(
+        'defineProperty'.toJS,
+        of,
+        name.toJS,
+        how,
+      );
+    }
+
+    void tells(String type, bool on) {
+      full = on;
+      video().dispatchEvent(web.Event(type));
+    }
+
+    void standsIn({required bool pageHasIts}) {
+      full = false;
+      asked = 0;
+      final page = web.document as JSObject;
+      gives(page, 'fullscreenEnabled', (() => pageHasIts.toJS).toJS);
+      addTearDown(() => page.delete('fullscreenEnabled'.toJS));
+      final element = video() as JSObject;
+      gives(element, 'webkitSupportsFullscreen', (() => true.toJS).toJS);
+      gives(element, 'webkitDisplayingFullscreen', (() => full.toJS).toJS);
+      element['webkitEnterFullscreen'] = (() {
+        asked++;
+        tells('webkitbeginfullscreen', true);
+      }).toJS;
+      element['webkitExitFullscreen'] = (() {
+        asked++;
+        tells('webkitendfullscreen', false);
+      }).toJS;
+    }
+
+    test('is offered with a picture where the page has none, and told by the '
+        'element', () async {
+      standsIn(pageHasIts: false);
+      expect(player.pictureFullscreen.value, isNull);
+      await opens(film);
+      expect(player.pictureFullscreen.value, isFalse);
+      player.requestPictureFullscreen(true);
+      expect(asked, 1);
+      expect(player.pictureFullscreen.value, isTrue);
+      // Closed by the system's own button.
+      tells('webkitendfullscreen', false);
+      expect(player.pictureFullscreen.value, isFalse);
+      player.requestPictureFullscreen(true);
+      await opens(list);
+      expect(player.pictureFullscreen.value, isTrue);
+      await player.close();
+      expect(asked, 3);
+      await until(() => player.pictureFullscreen.value == null);
+    }, skip: skip);
+
+    test('is not offered where the page has a full screen', () async {
+      standsIn(pageHasIts: true);
+      await opens(film);
+      expect(player.pictureFullscreen.value, isNull);
+      player.requestPictureFullscreen(true);
+      expect(asked, 0);
+    }, skip: skip);
+  });
+
   group('a size to begin with', () {
     /// The address of the first piece of the picture asked for, of those [picture] picks. Each on a player of its own:
     /// what one has measured of the link wins over the size.

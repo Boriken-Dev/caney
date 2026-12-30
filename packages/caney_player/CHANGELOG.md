@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   on, that one stops only once the device says it plays: both are heard for a moment, and a device that fails changes
   nothing. Otherwise the source stops first. `MoveEndpoint.player` and `MoveEndpoint.elsewhere` are its two sides, ready
   made. `canCancel` says whether `cancel` would still take.
+- `AppPlayer.pictureFullscreen` and `requestPictureFullscreen`: the system's own full screen of the picture where a page has
+  none of its own, as on an iPhone. Subtitles that the app draws are not seen in it. `StandInPlayer.fullscreened` sets it.
+  Implementations of `AppPlayer` add both.
 - `open(beginAtBitsPerSecond:)`: the size a list or a manifest begins with where nothing is known of the link. What this
   player has measured of the way's origin now goes to the library where the app gives no `linkBitsPerSecond`.
   Implementations of `AppPlayer` add the parameter.

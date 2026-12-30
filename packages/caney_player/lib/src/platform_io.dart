@@ -69,6 +69,12 @@ final class NoEngine implements PlayerEngine {
   Duration? get positionNow => null;
 
   @override
+  final ValueListenable<bool?> pictureFullscreen = ValueNotifier(null);
+
+  @override
+  void requestPictureFullscreen(bool on) {}
+
+  @override
   void open(EngineRequest request, EngineReports reports) =>
       reports.failed(PlayerProblem.unsupported);
 

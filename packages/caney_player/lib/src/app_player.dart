@@ -68,6 +68,16 @@ abstract interface class AppPlayer implements PlayerControls {
   /// another window.
   ValueListenable<bool> get pictureThere;
 
+  /// The system's own player showing the picture on the whole screen, offered only where a page has no full screen of its
+  /// own, so that `WindowFullscreen.of` answers null: an iPhone's browser. Null: not offered, as everywhere else and until
+  /// there is a picture it can take. False: offered. True: it shows. It draws the picture alone: subtitles that an app
+  /// draws from [subtitles] are not seen in it. It is left at [close] and [dispose], and when no way is left.
+  ValueListenable<bool?> get pictureFullscreen;
+
+  /// Asks for [pictureFullscreen], or to leave it; nothing where it is not offered. Call it in the press itself. The
+  /// system may refuse: the value then stays.
+  void requestPictureFullscreen(bool on);
+
   /// Plays the first of [ways] that plays, in place of what is open. Completes with it once it shows or is heard ([paused]: once
   /// it stands at [start]); with null when none is left, or when another [open], a [close] or a [dispose] took its place. It
   /// throws for no way that fails: [PlayerState.failures] says why. [start] null: a live item's newest, any other's beginning.

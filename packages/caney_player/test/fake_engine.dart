@@ -28,6 +28,12 @@ final class FakeEngine implements PlayerEngine {
   @override
   Duration? positionNow;
 
+  @override
+  final ValueNotifier<bool?> pictureFullscreen = ValueNotifier(null);
+
+  @override
+  void requestPictureFullscreen(bool on) => asked.add('fullscreen $on');
+
   /// Ways `open` throws for, by name.
   final Set<String> throwing = {};
   Object? openError;
