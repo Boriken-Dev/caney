@@ -581,16 +581,17 @@ class _CaneyFormState extends State<CaneyForm>
 
   Future<bool> _copySecret(BuildContext field, String text) async {
     final answer = await secrets.copySecret(field, () async => text);
-    if (answer is secrets.SecretCopied) return true;
+    final copied = answer is secrets.SecretCopied;
     if (field.mounted) {
-      final said = formWords(field)('form.copyRefused');
-      if (ShellNotices.maybeOf(field) case final notices?) {
+      final said = copied ? null : formWords(field)('form.copyRefused');
+      final notices = ShellNotices.maybeOf(field);
+      if (notices == null) {
+        field.findAncestorStateOfType<_SecretRoomState>()?.say(said);
+      } else if (said != null) {
         notices.show(said, kind: NoticeKind.error);
-      } else {
-        _announce(said);
       }
     }
-    return false;
+    return copied;
   }
 
   @override
@@ -640,6 +641,7 @@ class _CaneyFormState extends State<CaneyForm>
               }
             : null,
         fieldBuilder: (context, slot, standard) {
+          if (slot.sensitive) return _SecretRoom(child: standard);
           if (!isPathField(slot, widget.choicesFor)) {
             if (takesPath(slot.widget, slot.schema)) {
               Proposals.of(model).offersChoices(slot.path);
@@ -709,6 +711,39 @@ class _CaneyFormState extends State<CaneyForm>
       ),
     );
   }
+}
+
+/// A field with a secret, with room under it to say that a copy was refused.
+class _SecretRoom extends StatefulWidget {
+  const _SecretRoom({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SecretRoom> createState() => _SecretRoomState();
+}
+
+class _SecretRoomState extends State<_SecretRoom> {
+  String? _said;
+
+  void say(String? said) => setState(() => _said = said);
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      widget.child,
+      if (_said case final said?)
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            said,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+    ],
+  );
 }
 
 /// Takes away the question it stands in once the save it is about answers.

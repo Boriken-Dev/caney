@@ -440,6 +440,33 @@ void main() {
     expect(model.holds('folder'), isFalse);
   });
 
+  testWidgets('a refused copy without notices is said under the field', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final model = FormModel(schema: schema);
+    addTearDown(model.dispose);
+    await openDialog(tester, model, onSave: (_) => const {});
+    await tester.ensureVisible(field('password'));
+    await tester.enterText(field('password'), 'sample secret');
+    await tester.tap(find.byTooltip('Show').first);
+    await tester.pumpAndSettle();
+    await tester.tap(field('password'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    final said = find.text('The secret could not be copied.');
+    expect(said, findsOneWidget);
+    expect(
+      tester.getTopLeft(said).dy,
+      greaterThan(tester.getTopLeft(field('password')).dy),
+    );
+    expect(model.read('password'), 'sample secret');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('a refused secret copy reports through notices and keeps text', (
     tester,
   ) async {

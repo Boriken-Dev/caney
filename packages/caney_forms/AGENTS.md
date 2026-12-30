@@ -129,8 +129,8 @@ The schema as a whole is a record, with `properties`. A map, a variant without
 - Copy and cut from guatiao's secret controls use caney's `copySecret`,
   the same rule as `SecretField`. A system that refuses a private copy
   keeps the text in the field and says so through `ShellNotices` when one
-  is in scope, else to a screen reader alone. The platform caveats of
-  guatiao's copy hook and caney's secret clipboard apply.
+  is in scope, else under the field, until a copy from it is taken. The
+  platform caveats of guatiao's copy hook and caney's secret clipboard apply.
 - A record can choose between a literal secret and a reference using
   guatiao's tagged `oneOf` with `x-variant-tag`. Mark the literal arm's
   member `x-sensitive` and describe the reference in its own arm. For
