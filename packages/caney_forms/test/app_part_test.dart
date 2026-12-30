@@ -276,6 +276,25 @@ void main() {
     expect(_state(tester).name.text, 'web');
   });
 
+  testWidgets('a held secret has no text and is held, as a typed one is', (
+    tester,
+  ) async {
+    final model = draftOf(
+      const {
+        'type': 'object',
+        'properties': {
+          'password': {'type': 'string', 'x-sensitive': true},
+        },
+      },
+      held: ['password'],
+    );
+    expect(model.text('password'), isNull);
+    expect(model.holds('password'), isTrue);
+    model.setText('password', 'hunter2');
+    expect(model.text('password'), 'hunter2');
+    expect(model.holds('password'), isTrue);
+  });
+
   testWidgets('a save that runs holds the app part; a refusal frees it', (
     tester,
   ) async {

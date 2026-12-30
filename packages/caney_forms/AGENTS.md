@@ -310,10 +310,12 @@ its own, or `fieldBuilder`'s, not that of the widget that builds the
   `CaneyForm.save`.
 - A box with a controller of its own follows the model. Else it shows the old
   text after a proposal, and something else than it shows is saved.
-- For a secret `slot.value` and `slot.text` are null: read
-  `slot.model.text(slot.path)`. That is null too for one the host holds, so
-  the box looks empty: `slot.isHeld` says something is there,
-  `slot.model.clearSecret(slot.path)` drops it and `keepSecret` puts it back.
+- For a secret `slot.value` and `slot.text` are null. Read
+  `slot.model.text(slot.path)` first; null with `slot.isHeld` true means a
+  secret the host holds, so the box looks empty (`isHeld` alone is true for
+  any value the field holds, a typed one too).
+  `slot.model.clearSecret(slot.path)` drops the host's and `keepSecret` puts
+  it back.
 - What the drawing does at once as the focus leaves it is done before Save
   checks the draft. What it awaits first is not.
 
