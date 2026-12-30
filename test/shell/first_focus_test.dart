@@ -1116,6 +1116,31 @@ void main() {
       _isAt(tester, 'kept');
     });
 
+    testWidgets('one shut out of the focus while it had it has it again where '
+        'nobody does', (tester) async {
+      final out = ValueNotifier(false);
+      addTearDown(out.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder(
+            valueListenable: out,
+            builder: (context, value, _) => ExcludeFocus(
+              excluding: value,
+              child: FirstFocus(child: _button('in')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      _isAt(tester, 'in');
+      out.value = true;
+      await tester.pumpAndSettle();
+      _isAt(tester, null);
+      out.value = false;
+      await tester.pumpAndSettle();
+      _isAt(tester, 'in');
+    });
+
     testWidgets('what comes after an empty moment, one over another', (
       tester,
     ) async {
