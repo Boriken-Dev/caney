@@ -239,3 +239,19 @@ same in both. Keys by `input keyevent`, the held one by `hold`.
 
 With the steering of a pointer the same steps work and nothing is marked: Android takes keys that come from no device for an on-screen keyboard's.
 Not tried: a real remote, predictive Back.
+
+## An app opened by a link
+
+A Shield TV (Android 11), a release build for television, Flutter 3.52.0-1.0.pre-447. `app/lib/address.dart`, a list and its channels over
+`ScreenAddress`; keys by `input keyevent`, the held one by `hold`.
+
+| | What happened |
+| --- | --- |
+| `link:caneycheck://app/channel/3` with the app closed | it opens on channel 3; `show` gets the whole link, scheme and host too |
+| Back, and Back again | the list, then the app is left |
+| a dialog over the channel, Back | the dialog closes, the channel stays |
+| `link:caneycheck://app/channel/5` while it runs | channel 5; Back goes to the list, not to the channel before |
+| Back held for a second | one step |
+
+The manifest has to declare the link: without that Flutter ignores the address (`am start --es route` too, from another program), and the app
+opens at its first screen. Not tried: a real remote, predictive Back, `https` links Android has verified.
