@@ -18,6 +18,7 @@ const _caneys = [
   'appearance.',
   'shell.',
   'signin.',
+  'elsewhere.',
   'plot.',
   'look.',
   'language.',

@@ -99,8 +99,8 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
 - **A look's words are words from outside**: a pack as `words`, else `text`, as `WordPack.parse` reads it. They are drawn
   in place of the app's while the look is in force, so **whoever writes the JSON writes on the app's screen**.
   - Left out, and told to `onUnknown` (`words.strings.en.appearance.system`): an empty text, which would leave a button
-    with no words, and what caney says itself (`appearance.`, `shell.`, `signin.`, `plot.`, `language.`, and `look.` of
-    another id than this one). `look.<id>.name` and the word the `description` names are bounded as those are.
+    with no words, and what caney says itself (`appearance.`, `shell.`, `signin.`, `elsewhere.`, `plot.`, `language.`, and
+    `look.` of another id than this one). `look.<id>.name` and the word the `description` names are bounded as those are.
   - **The app's own keys go through**, as a look may word an app: a JSON can reword any of them, a warning among them.
     An app that must not have that removes `words` and `text` from the object before it reads it.
   - `trustWords: true`, for a source the app trusts as itself, takes the pack as it is.
@@ -292,6 +292,7 @@ extension CaneyWords on AppWords { ShellWords get shell; PlotWords get plots; Si
   language, then in English; the key. Key by key, so a language with text for some keys reads the others further down.
 - **caney's own** are in English and Spanish, under `shell.<member>`, `plot.<member>` and `signin.<member>` for each member of the
   three classes (`shell.more`, `plot.missing`, `signin.submit`), a count with `.one` and `.other`; `appearance.*`,
+  `elsewhere.*` (what caney_player says of playing on another device),
   `look.<id>.name` and `language.name`. A pack replaces any of them by writing the key. `caney_packs.dart` lists them.
 - A look's name is the word `look.<id>.name`, else its `label`; its line is the word its `description` names.
 - **Sign in** takes its words as an argument: `strings: context.words.signInStrings`.
