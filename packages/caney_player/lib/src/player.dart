@@ -739,7 +739,7 @@ final class EnginePlayer implements AppPlayer {
   /// The state with what the player itself changed.
   void _again() {
     final attempt = _attempt;
-    if (attempt != null && attempt.began) {
+    if (attempt != null) {
       _publish(attempt);
       return;
     }

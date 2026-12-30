@@ -681,6 +681,32 @@ void main() {
     });
   });
 
+  test('volume and speed set before a way begins keep what was told', () {
+    run((async) {
+      open(async, [way('a')]);
+      report(
+        async,
+        (r) => r.facts(
+          const EngineFacts(
+            isLive: true,
+            tracks: [
+              PlayerTrack(id: 'a0', kind: TrackKind.sound, chosen: true),
+            ],
+            sizes: [PlayerSize(id: '0', height: 180)],
+          ),
+        ),
+      );
+      player.setVolume(0.25);
+      player.setSpeed(1.5);
+      final state = player.state.value;
+      expect(state.phase, PlayerPhase.opening);
+      expect((state.volume, state.speed), (0.25, 1.5));
+      expect(state.isLive, isTrue);
+      expect(state.tracks, hasLength(1));
+      expect(state.sizes, hasLength(1));
+    });
+  });
+
   test('a way the engine throws for is broken, and the next is tried', () {
     run((async) {
       engine.throwing.add('a');
