@@ -67,6 +67,12 @@ The list comes with the button. **The player here is opened through `openHere` o
 what is here, and how a film that plays on a device is not opened here as well. After "Stop there" the player here is empty:
 `openHere` opens the item again, as a press on the film does, or the app shows a Play of its own over the empty picture.
 
+**Another player than `AppPlayer`**, one over the system's own say: `PlayElsewhere.over`. Its `MoveEndpoint` says where the item
+stands (`place`), loads it paused there (`load`), goes on (`goOn`), ends it (`stop`), and with `silenced` whether it lost its
+sound; see `ELSEWHERE.md`. `phase` is what it does now, told as it changes: `idle` or `failed` once it has nothing, `opening` while
+it has no picture yet. A move loads by the endpoint and `openHere` opens by `open`; both note what is here, so the app still opens
+it through `openHere` only.
+
 ## Devices and the search
 
 ```dart
@@ -105,6 +111,12 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
     bool feedsBoth = true,                     // PlayMove.there's
     Duration patience = const Duration(seconds: 30),   // to connect, to load, to go on
   });
+  PlayElsewhere.over({                         // a player of the app's own, that is no AppPlayer
+    required MoveEndpoint<T> here,             // what a move does with it
+    required ValueListenable<PlayerPhase> phase,
+    required FutureOr<void> Function(T item, {Duration? start, required bool paused}) open,   // for openHere alone
+    ...                                        // search, connect, onOpen and the rest as above
+  });
   PlayingOn<T>? get current;                   // what is on a device
   bool get moving;                             // a move or a stop is under way
   bool get stopping;                           // it is a stop
@@ -112,7 +124,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
   PlayDevice? get movingTo;   T? get movingItem;   String? get movingTitle;   // what is on its way, and where
   bool get takingLong;                         // that move has taken 10 s
   bool isElsewhere(T item);                    // its picture's place says where it is, not the player here
-  Future<PlayerWay?> openHere(T item, {Duration? start, bool paused = false});   // the one way the app opens the player here
+  Future<void> openHere(T item, {Duration? start, bool paused = false});   // the one way the app opens the player here
   Future<void> playOn(PlayDevice device, T item, {String? title, Duration? start});
   Future<bool> takeUp(PlayDevice device, T item, {String? title});   // hold what the host still has there
   Future<void> playHere();                     // call it in the press itself

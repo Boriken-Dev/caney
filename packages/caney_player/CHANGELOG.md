@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   list of devices it opens, `ElsewherePlace` where the picture was, `ElsewhereBar` for `ShellFrame.dock`, `PlayElsewhere`,
   which runs the moves and opens the player here (`openHere`), takes up after a restart what a device still has (`takeUp`) and
   lets it go at signing out (`leave`),
-  and `moveMessage`. See `ELSEWHERE_WIDGETS.md`. The package now depends on `material_ui`.
+  and `moveMessage`. `PlayElsewhere.over` takes a player of the app's own that is no `AppPlayer`. See `ELSEWHERE_WIDGETS.md`. The package now depends on `material_ui`.
 - `MoveEndpoint.player` takes `has`, whether the player has an item now: a move then closes no other.
 - `PlayerControls.positionNow`: where it is this moment, for what is drawn in time with it each frame. A browser's element is asked;
   elsewhere it is counted on from the last position with the speed while it plays. Implementations of `PlayerControls` add it.

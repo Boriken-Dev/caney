@@ -176,6 +176,86 @@ Future<void> move(WidgetTester tester, Rig rig) async {
 final button = find.byType(ElsewhereButton<String>);
 
 void main() {
+  test('a player that is no AppPlayer goes there and back', () async {
+    final did = <String>[];
+    final phase = ValueNotifier(PlayerPhase.idle);
+    final search = ValueNotifier(const DeviceSearch());
+    final results = <MoveResult>[];
+    late ScriptedElsewhere tv;
+    final elsewhere = PlayElsewhere<String>.over(
+      search: search,
+      here: MoveEndpoint(
+        place: () => const PlaybackPlace(position: Duration(seconds: 5)),
+        load: (item, place) {
+          did.add('load $item ${place?.position?.inSeconds}');
+          phase.value = PlayerPhase.paused;
+          return const MoveLoad.paused();
+        },
+        goOn: (item, {required paused}) {
+          did.add('on $item');
+          phase.value = PlayerPhase.playing;
+          return null;
+        },
+        stop: (item) {
+          did.add('stop $item');
+          phase.value = PlayerPhase.idle;
+          return null;
+        },
+      ),
+      phase: phase,
+      open: (item, {start, required paused}) {
+        did.add('open $item');
+        phase.value = PlayerPhase.playing;
+      },
+      onOpen: (_) {},
+      connect: (device) => DeviceLink(
+        player: (tv = ScriptedElsewhere()).player,
+        load: (item, place) {
+          did.add('there $item ${place?.position?.inSeconds}');
+          return const ElsewhereLoad.taken();
+        },
+        stop: (_) => null,
+      ),
+      onMoved: (result, device) => results.add(result),
+    );
+    addTearDown(search.dispose);
+    addTearDown(phase.dispose);
+    addTearDown(elsewhere.dispose);
+    void say(PlayerPhase phase) => tv.show(
+      ElsewhereState(
+        phase: phase,
+        item: 'film',
+        position: const Duration(seconds: 9),
+        can: can,
+      ),
+    );
+
+    await elsewhere.openHere('film');
+    await elsewhere.openHere('film');
+    expect(did, ['open film']);
+
+    final there = elsewhere.playOn(living, 'film');
+    await pumpEventQueue();
+    say(PlayerPhase.paused);
+    await pumpEventQueue();
+    expect(elsewhere.isElsewhere('film'), isFalse);
+    say(PlayerPhase.playing);
+    await there;
+    expect(did, ['open film', 'there film 5', 'stop film']);
+    expect(elsewhere.isElsewhere('film'), isTrue);
+
+    await elsewhere.playHere();
+    expect(did.skip(3), ['load film 9', 'on film']);
+    expect(elsewhere.current, isNull);
+    expect(results.map((result) => result.outcome), [
+      MoveOutcome.moved,
+      MoveOutcome.moved,
+    ]);
+    // It is known to be here, though a move brought it.
+    await elsewhere.openHere('film');
+    expect(did, hasLength(5));
+  });
+
   testWidgets('the button goes only where no device can be found at all', (
     tester,
   ) async {
@@ -1098,11 +1178,11 @@ void main() {
     rig.playingHere();
     await tester.pump();
     rig.here.asked.clear();
-    expect(await rig.elsewhere.openHere('film'), isNull);
+    await rig.elsewhere.openHere('film');
     expect(rig.here.asked, isEmpty);
     await move(tester, rig);
     rig.here.asked.clear();
-    expect(await rig.elsewhere.openHere('film'), isNull);
+    await rig.elsewhere.openHere('film');
     expect(rig.here.asked, isEmpty);
     // Stopped there, the player here is empty: it is opened again.
     await rig.elsewhere.stopThere();
