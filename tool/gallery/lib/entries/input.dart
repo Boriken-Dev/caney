@@ -34,6 +34,13 @@ const inputEntries = [
     size: Size(480, 200),
   ),
   GalleryEntry(
+    'choice_strip',
+    'Choices that scroll sideways',
+    widgets: {'ChoiceStrip'},
+    builder: choiceStrip,
+    size: Size(460, 130),
+  ),
+  GalleryEntry(
     'settings',
     'Settings',
     widgets: {'SettingsGroup', 'SettingsRow', 'SettingsSwitch'},
@@ -245,6 +252,28 @@ Widget segments(BuildContext context) => Held(
           ),
         ),
     ],
+  ),
+);
+//<
+
+//> choice_strip
+Widget choiceStrip(BuildContext context) => Held(
+  () => 'Forest',
+  builder: (context, chosen, choose) => ChoiceStrip(
+    label: 'Trail',
+    options: [
+      for (final trail in [
+        'Forest',
+        'Meadow',
+        'River',
+        'Summit',
+        'Lakeside',
+        'Waterfall',
+      ])
+        SegmentOption(value: trail, label: trail),
+    ],
+    selected: chosen,
+    onChanged: choose,
   ),
 );
 //<

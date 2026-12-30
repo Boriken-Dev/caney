@@ -98,6 +98,12 @@ class ShellWords {
   /// What a screen reader calls the dark ground around a dialog and the handle of its sheet.
   String get closeDialog => 'Close';
 
+  /// The position of a choice in a strip, as a screen reader says it.
+  String choicePosition(int position, int total) => '$position of $total';
+
+  String get choiceScrollBack => 'Scroll back';
+  String get choiceScrollForward => 'Scroll forward';
+
   /// The button of a command to copy, what it says once it did, and what to do where it could not.
   // Where the person changes the shortcuts.
   String get shortcutPress => 'Press the keys';

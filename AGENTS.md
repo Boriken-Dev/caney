@@ -35,6 +35,7 @@ for a program without Flutter.
 | `shell.dart` | with `Steering.arrows`, a remote: arrows and OK, the known limits, and a television example with `ShortcutTable.handler` and `NoticeView.plain` | `lib/src/shell/ARROWS.md` |
 | `shell.dart` | `FirstFocus`, `FirstFocus.here`: the control a remote begins at, on what appears and on what takes another's place; in `ShellDialog` and `EmptyState` already | `lib/src/shell/ARROWS.md`, "The first focus" |
 | `shell.dart` | `TabStrip`, `ToolButton`, `ToolMenu`, `MenuArea`, `SplitPane`, `SidePane`, `ListDetail`, `showShellDialog`, `SegmentedChoice`, `ItemTable`, `SettingsGroup`, `EmptyState`, `DeferredPart`, `DeferredView`, `EscapeLeaves`, `CommandPalette`, `EdgeBar`, `ShellNotices`, `NoticeView` | `lib/src/shell/PIECES.md` |
+| `shell.dart` | `ChoiceStrip`: a line of choices that scrolls sideways | `lib/src/shell/CHOICES.md` |
 | `shell.dart` | `SearchField`, `confirmRemoval`, `openAddress`, `openAddressText`, `showAddressText`, `CopyButton`, `CopyableText`, `copyAndSay`, `HeldBack`: a search field; ask before removing; show another's address before opening it; copy and say so, and keep the text selected where refused | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `pickExistingOrNewFile`: a path the app will open or make; the person says first whether the file is there | `lib/src/shell/ACTIONS.md` |
 | `shell.dart` | `ShortcutTable`, `ShortcutSpec`, `ShortcutSettings`, `BoundShortcuts`, `chord`: the app's keys in one table | `lib/src/shell/SHORTCUTS.md` |

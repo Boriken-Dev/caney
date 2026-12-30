@@ -7,6 +7,7 @@ export 'src/files/window_file.dart'
     show NewFileAnswer, NewFileCancelled, NewFileRefused, PickedNewFile;
 export 'src/shell/anywhere_key.dart' show AnywhereKey, AnywhereKeyState;
 export 'src/shell/breakpoints.dart';
+export 'src/shell/choice_strip.dart';
 export 'src/shell/command_palette.dart';
 export 'src/shell/confirm.dart';
 export 'src/shell/copy.dart';

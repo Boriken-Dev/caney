@@ -111,6 +111,9 @@ const _english = <String, String>{
   'shell.addressShownOnly':
       'Addresses in this text are only shown, never opened.',
   'shell.copyRefused': 'It could not be copied. Select it (press and hold on a touch screen) and copy it yourself.',
+  'shell.choicePosition': '{position} of {total}',
+  'shell.choiceScrollBack': 'Scroll back',
+  'shell.choiceScrollForward': 'Scroll forward',
   'shell.secretShow': 'Show {name}',
   'shell.secretHide': 'Hide {name}',
   'shell.secretCopy': 'Copy {name}',
@@ -407,6 +410,9 @@ const _spanish = <String, String>{
   'shell.addressShownOnly':
       'Las direcciones de este texto solo se muestran, nunca se abren.',
   'shell.copyRefused': 'No se pudo copiar. Selecciónalo (mantén pulsado en una pantalla táctil) y cópialo tú.',
+  'shell.choicePosition': '{position} de {total}',
+  'shell.choiceScrollBack': 'Desplazar hacia atrás',
+  'shell.choiceScrollForward': 'Desplazar hacia delante',
   'shell.secretShow': 'Mostrar {name}',
   'shell.secretHide': 'Ocultar {name}',
   'shell.secretCopy': 'Copiar {name}',

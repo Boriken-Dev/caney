@@ -161,6 +161,13 @@ final class _Shell extends ShellWords {
   @override
   String get closeDialog => _word('closeDialog');
   @override
+  String choicePosition(int position, int total) =>
+      _word('choicePosition', {'position': position, 'total': total});
+  @override
+  String get choiceScrollBack => _word('choiceScrollBack');
+  @override
+  String get choiceScrollForward => _word('choiceScrollForward');
+  @override
   String get shortcutPress => _word('shortcutPress');
   @override
   String shortcutChange(String what, String keys) =>
