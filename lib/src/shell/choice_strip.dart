@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,9 +10,12 @@ import '../../look.dart';
 import 'arrow_scroll.dart';
 import 'enters_chosen.dart';
 import 'focus_mark.dart';
+import 'focus_ring.dart';
 import 'reach.dart';
 import 'segmented_choice.dart';
+import 'shell_look.dart';
 import 'shell_words.dart';
+import 'tool_button.dart' show compactnessOf;
 
 /// A line of choices that scrolls sideways when it runs out of room.
 class ChoiceStrip<T> extends StatefulWidget {
@@ -29,7 +33,7 @@ class ChoiceStrip<T> extends StatefulWidget {
   /// The choices in reading order, with distinct values.
   final List<SegmentOption<T>> options;
 
-  /// The choice to mark. Null or an absent value marks none.
+  /// The choice to mark: the option of this value, null too. No such option marks none.
   final T? selected;
 
   /// Called for an enabled choice other than [selected]. Null disables the choices.
@@ -41,7 +45,10 @@ class ChoiceStrip<T> extends StatefulWidget {
 
 class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
   final _scroll = ScrollController();
-  final _choices = <T, GlobalKey>{};
+
+  /// What an option shows, by which its button's focus is found, and the box around that button with its ring.
+  final _choices = <T, GlobalKey>{}, _boxes = <T, GlobalKey>{};
+  final _order = _OneStop();
   bool _arrows = false, _before = false, _after = false;
 
   @override
@@ -55,8 +62,18 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
     super.didUpdateWidget(oldWidget);
     final values = widget.options.map((option) => option.value).toSet();
     _choices.removeWhere((value, _) => !values.contains(value));
-    if (oldWidget.selected != widget.selected) _revealSelected();
+    _boxes.removeWhere((value, _) => !values.contains(value));
+    if (oldWidget.selected != widget.selected ||
+        !listEquals(_shown(oldWidget), _shown(widget))) {
+      _revealSelected();
+    }
   }
+
+  /// What decides where each option lies.
+  static List<Object?> _shown<T>(ChoiceStrip<T> strip) => [
+    for (final option in strip.options)
+      (option.value, option.label, option.icon),
+  ];
 
   @override
   void dispose() {
@@ -66,17 +83,20 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
 
   void _revealSelected() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final selected = widget.selected;
-      if (!mounted || selected == null || !_scroll.hasClients) return;
-      final box = _choices[selected]?.currentContext?.findRenderObject();
-      if (box == null) return;
-      for (final policy in const [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        unawaited(_scroll.position.ensureVisible(box, alignmentPolicy: policy));
-      }
+      if (mounted) _show(widget.selected);
     });
+  }
+
+  /// Brings the option of [value] into the line, with room for its ring.
+  void _show(T? value) {
+    final box = _boxes[value]?.currentContext?.findRenderObject();
+    if (box == null || !_scroll.hasClients) return;
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      unawaited(_scroll.position.ensureVisible(box, alignmentPolicy: policy));
+    }
   }
 
   void _measure(ScrollMetrics metrics, double width) {
@@ -173,6 +193,10 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
     return KeyEventResult.ignored;
   }
 
+  /// 48 high for a finger and a remote, else as a `SegmentedChoice`.
+  bool _large(BuildContext context) =>
+      byArrows(context) || compactnessOf(context) < .5;
+
   Widget _arrow(
     BuildContext context, {
     required bool forward,
@@ -190,8 +214,8 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
           style: IconButton.styleFrom(
             foregroundColor: look.text,
             padding: EdgeInsets.zero,
-            minimumSize: const Size(0, 48),
-            visualDensity: VisualDensity.standard,
+            minimumSize: Size(0, _large(context) ? 48 : 40),
+            visualDensity: _large(context) ? VisualDensity.standard : null,
           ),
           onPressed: (forward ? _after : _before) ? () => _step(forward) : null,
           icon: Icon(forward != rtl ? Icons.chevron_right : Icons.chevron_left),
@@ -202,33 +226,38 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
 
   Widget _option(BuildContext context, int index) {
     final option = widget.options[index];
-    final chosen = widget.selected != null && option.value == widget.selected;
+    final chosen = option.value == widget.selected;
     final change = widget.onChanged;
-    final look = LookTokens.of(context);
-    final ring = ShellReach.of(context).ring;
+    final look = LookTokens.of(context), shell = ShellLook.of(context);
+    final ring = ShellReach.of(context).ring, large = _large(context);
+    final apart = ringSide(context, filled: true);
     final node = Semantics(
       selected: chosen,
-      value: ShellWords.of(
-        context,
-      ).choicePosition(index + 1, widget.options.length),
+      inMutuallyExclusiveGroup: true,
+      value: ShellWords.of(context)
+          .choicePosition(index + 1, widget.options.length),
       child: TextButton(
         style:
             TextButton.styleFrom(
-              foregroundColor: chosen ? look.onAccent : look.text,
-              backgroundColor: chosen ? look.accent : look.raised,
-              disabledForegroundColor: chosen ? look.onAccent : look.muted,
-              disabledBackgroundColor: chosen ? look.accent : look.surface,
-              minimumSize: const Size(48, 48),
-              visualDensity: VisualDensity.standard,
+              foregroundColor: chosen ? shell.onSelected : look.text,
+              // As a `SegmentedChoice`: only the chosen one is filled, so that its wash is told apart.
+              backgroundColor: chosen ? shell.selected : Colors.transparent,
+              disabledForegroundColor: look.text.withValues(alpha: .38),
+              disabledBackgroundColor: chosen
+                  ? shell.selected
+                  : Colors.transparent,
+              minimumSize: Size(48, large ? 48 : 40),
+              visualDensity: large ? VisualDensity.standard : null,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(look.controlRadius),
               ),
             ).copyWith(
               side: WidgetStateProperty.resolveWith(
-                (states) => chosen
-                    ? focusSide(states, look.onAccent, ring)
-                    : focusSide(states, look.focus, ring) ??
-                          BorderSide(color: look.border),
+                (states) =>
+                    (chosen
+                        ? apart.resolve(states)
+                        : focusSide(states, look.focus, ring)) ??
+                    BorderSide(color: look.border),
               ),
             ),
         onPressed: !option.enabled || change == null
@@ -257,11 +286,19 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
+      onFocusChange: (has) {
+        if (has) _show(option.value);
+      },
       onKeyEvent: (_, event) => _move(index, event),
-      child: MergeSemantics(
-        child: option.tooltip == null
-            ? node
-            : Tooltip(message: option.tooltip!, child: node),
+      child: Padding(
+        key: _boxes.putIfAbsent(option.value, GlobalKey.new),
+        // A ring that stands apart is as far out as twice its width; each has the room, so that nothing moves.
+        padding: EdgeInsets.all(2 * ring),
+        child: MergeSemantics(
+          child: option.tooltip == null
+              ? node
+              : Tooltip(message: option.tooltip!, child: node),
+        ),
       ),
     );
   }
@@ -282,6 +319,7 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
           builder: (context, bounds) {
             final width = bounds.maxWidth;
             final edge = math.min(48.0, width / 4);
+            final gap = math.max(0.0, 8 - 4 * ShellReach.of(context).ring);
             final line = NotificationListener<ScrollMetricsNotification>(
               onNotification: (notice) {
                 if (notice.depth == 0) _measure(notice.metrics, width);
@@ -308,7 +346,7 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
                       child: EntersChosen(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
-                          spacing: 8,
+                          spacing: gap,
                           children: [
                             for (var i = 0; i < widget.options.length; i++)
                               _option(context, i),
@@ -323,18 +361,40 @@ class _ChoiceStripState<T> extends State<ChoiceStrip<T>> {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_arrows) _arrow(context, forward: false, width: edge),
+                // A screen reader reaches every option without them.
+                if (_arrows)
+                  ExcludeSemantics(
+                    child: _arrow(context, forward: false, width: edge),
+                  ),
                 Flexible(
                   key: const ValueKey('choices'),
                   flex: width.isFinite ? 1 : 0,
-                  child: line,
+                  child: FocusTraversalGroup(policy: _order, child: line),
                 ),
-                if (_arrows) _arrow(context, forward: true, width: edge),
+                if (_arrows)
+                  ExcludeSemantics(
+                    child: _arrow(context, forward: true, width: edge),
+                  ),
               ],
             );
           },
         ),
       ),
     );
+  }
+}
+
+/// One stop for Tab in a line of choices: the one with the focus, else the chosen one, else the first. Arrows do not
+/// ask the order of Tab.
+class _OneStop extends ReadingOrderTraversalPolicy {
+  @override
+  Iterable<FocusNode> sortDescendants(
+    Iterable<FocusNode> descendants,
+    FocusNode currentNode,
+  ) {
+    if (descendants.contains(currentNode)) return [currentNode];
+    final sorted = super.sortDescendants(descendants, currentNode);
+    final chosen = sorted.where(isChosenControl).firstOrNull;
+    return [?chosen ?? sorted.firstOrNull];
   }
 }

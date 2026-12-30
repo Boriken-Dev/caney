@@ -1,13 +1,31 @@
 import 'dart:ui' show Tristate;
 
+import 'package:caney/look.dart';
 import 'package:caney/shell.dart';
 import 'package:caney/testing.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_support.dart';
+
+/// An app with [body] on its one page, the reach said above the Navigator as an app says it.
+Widget app(
+  Widget body, {
+  ShellReach reach = const ShellReach(),
+  TextDirection direction = TextDirection.ltr,
+}) => MaterialApp(
+  theme: ThemeData(colorSchemeSeed: Colors.indigo),
+  builder: (context, child) => Directionality(
+    textDirection: direction,
+    child: ShellReachScope(reach: reach, child: child!),
+  ),
+  home: Material(
+    child: Align(alignment: Alignment.topCenter, child: body),
+  ),
+);
 
 void main() {
   const options = [
@@ -281,26 +299,22 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      host(
-        Scaffold(
-          body: ShellReachScope(
-            reach: const ShellReach(steering: Steering.arrows),
-            child: Column(
-              children: [
-                TextButton(onPressed: () {}, child: const Text('Above')),
-                SizedBox(
-                  width: 220,
-                  child: ChoiceStrip(
-                    label: 'Season',
-                    options: options,
-                    selected: 1,
-                    onChanged: (_) {},
-                  ),
-                ),
-                TextButton(onPressed: () {}, child: const Text('Below')),
-              ],
+      app(
+        reach: const ShellReach(steering: Steering.arrows),
+        Column(
+          children: [
+            TextButton(onPressed: () {}, child: const Text('Above')),
+            SizedBox(
+              width: 220,
+              child: ChoiceStrip(
+                label: 'Season',
+                options: options,
+                selected: 1,
+                onChanged: (_) {},
+              ),
             ),
-          ),
+            TextButton(onPressed: () {}, child: const Text('Below')),
+          ],
         ),
       ),
     );
@@ -312,5 +326,321 @@ void main() {
     expect(walk.missed, isEmpty);
     expect(walk.traps, isEmpty);
     expect(walk.lost, isEmpty);
+    expect(walk.reached, hasLength(6), reason: 'every enabled choice');
   });
+
+  /// The words of the button that has the focus.
+  String? at() {
+    String? words;
+    void look(Element element) {
+      if (element.widget case Text(:final data)) words ??= data;
+      element.visitChildren(look);
+    }
+
+    final node = FocusManager.instance.primaryFocus;
+    if (node is! FocusScopeNode) {
+      (node?.context as Element?)?.visitChildren(look);
+    }
+    return words;
+  }
+
+  Future<void> tab(WidgetTester tester, {bool back = false}) async {
+    if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await tester.pumpAndSettle();
+  }
+
+  List<SegmentOption<int>> seasons(int count) => [
+    for (var i = 1; i <= count; i++)
+      SegmentOption(value: i, label: 'Season $i'),
+  ];
+
+  Widget between(int? selected, List<SegmentOption<int>> items) => app(
+    Column(
+      children: [
+        TextButton(
+          autofocus: true,
+          onPressed: () {},
+          child: const Text('Above'),
+        ),
+        SizedBox(
+          width: 220,
+          child: ChoiceStrip(
+            label: 'Season',
+            options: items,
+            selected: selected,
+            onChanged: (_) {},
+          ),
+        ),
+        TextButton(onPressed: () {}, child: const Text('Below')),
+      ],
+    ),
+  );
+
+  testWidgets('is one stop for Tab, at the chosen option, with arrows within', (
+    tester,
+  ) async {
+    await tester.pumpWidget(between(20, seasons(40)));
+    await tester.pumpAndSettle();
+    await tab(tester);
+    expect(at(), 'Season 20');
+    expect(find.text('Season 20').hitTestable(), findsOneWidget);
+    await tab(tester);
+    expect(at(), 'Below');
+    await tab(tester, back: true);
+    expect(at(), 'Season 20');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(at(), 'Season 21');
+    await tab(tester);
+    expect(at(), 'Below', reason: 'one stop wherever the arrows are');
+    await tab(tester, back: true);
+    expect(at(), 'Season 20');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    await tab(tester, back: true);
+    expect(at(), 'Above');
+  });
+
+  testWidgets('with none chosen Tab stops at the first enabled option', (
+    tester,
+  ) async {
+    await tester.pumpWidget(between(null, options.sublist(1)));
+    await tester.pumpAndSettle();
+    await tab(tester);
+    expect(at(), 'Season three');
+    await tab(tester);
+    expect(at(), 'Below');
+  });
+
+  testWidgets('a FirstFocus around it begins at the chosen option', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        reach: const ShellReach(steering: Steering.arrows),
+        SizedBox(
+          width: 220,
+          child: FirstFocus(
+            child: ChoiceStrip(
+              label: 'Season',
+              options: seasons(20),
+              selected: 10,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(at(), 'Season 10');
+  });
+
+  testWidgets('keeps the chosen option in view as the options change', (
+    tester,
+  ) async {
+    await tester.pumpWidget(between(3, seasons(5)));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      between(3, [
+        for (var i = 20; i < 30; i++)
+          SegmentOption(value: i, label: 'Season $i'),
+        ...seasons(5),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Season 3').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('an option of value null can be chosen', (tester) async {
+    final handle = tester.ensureSemantics();
+    final chosen = <int?>[];
+    Widget all(int? selected) => app(
+      ChoiceStrip<int?>(
+        label: 'Season',
+        options: const [
+          SegmentOption(value: null, label: 'All'),
+          SegmentOption(value: 1, label: 'One'),
+        ],
+        selected: selected,
+        onChanged: chosen.add,
+      ),
+    );
+    await tester.pumpWidget(all(null));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('All')),
+      isSemantics(isSelected: true),
+    );
+    await tester.tap(find.text('All'));
+    expect(chosen, isEmpty);
+    await tester.pumpWidget(all(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All'));
+    expect(chosen, [null]);
+    handle.dispose();
+  });
+
+  testWidgets('says that one of them is chosen, and nothing of its chevrons', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(between(1, seasons(20)));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Season 1')),
+      isSemantics(isSelected: true, isInMutuallyExclusiveGroup: true),
+    );
+    expect(find.byTooltip('Scroll forward'), findsOneWidget);
+    expect(find.semantics.byLabel('Scroll forward'), findsNothing);
+    expect(
+      find.semantics.byPredicate((node) => node.tooltip == 'Scroll forward'),
+      findsNothing,
+    );
+    handle.dispose();
+  });
+
+  /// The button of the option [label], as it is painted.
+  Material painted(WidgetTester tester, String label) =>
+      tester.widget<Material>(
+        find
+            .descendant(
+              of: find.widgetWithText(TextButton, label),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+
+  BorderSide side(WidgetTester tester, String label) =>
+      (painted(tester, label).shape! as RoundedRectangleBorder).side;
+
+  Color? ink(WidgetTester tester, String label) =>
+      DefaultTextStyle.of(tester.element(find.text(label))).style.color;
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'the ring of the chosen option stands apart from it, whole, and '
+      'moves nothing, ${direction.name}',
+      (tester) async {
+        await tester.pumpWidget(
+          app(
+            direction: direction,
+            reach: const ShellReach(steering: Steering.arrows, ring: 4),
+            SizedBox(
+              width: 320,
+              child: ChoiceStrip(
+                label: 'Season',
+                options: seasons(12),
+                selected: 9,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final button = find.widgetWithText(TextButton, 'Season 9');
+        final look = LookTokens.of(tester.element(button));
+        final before = tester.getRect(button);
+        expect(side(tester, 'Season 9').strokeAlign, isNot(3));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(at(), 'Season 9');
+        final ring = side(tester, 'Season 9');
+        expect(ring.width, 4);
+        expect(ring.strokeAlign, 3, reason: 'a gap, then the ring');
+        expect(ring.color, look.focus == look.accent ? look.text : look.focus);
+        expect(tester.getRect(button), before);
+        // The line of choices cuts what is outside it.
+        final view = tester.getRect(find.byType(SingleChildScrollView));
+        for (final (key, label) in [
+          (null, 'Season 9'),
+          (LogicalKeyboardKey.end, 'Season 12'),
+          (LogicalKeyboardKey.home, 'Season 1'),
+        ]) {
+          if (key != null) await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+          final around = tester
+              .getRect(find.widgetWithText(TextButton, label))
+              .inflate(8);
+          expect(view.expandToInclude(around), view, reason: label);
+        }
+      },
+    );
+  }
+
+  testWidgets('the chosen option has the colours of a SegmentedChoice, and '
+      'what is off looks off', (tester) async {
+    Widget both(ValueChanged<int>? choose) => app(
+      Column(
+        children: [
+          ChoiceStrip(
+            label: 'Season',
+            options: seasons(3),
+            selected: 1,
+            onChanged: choose,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(both((_) {}));
+    await tester.pumpAndSettle();
+    final look = ShellLook.of(tester.element(find.text('Season 1')));
+    expect(painted(tester, 'Season 1').color, look.selected);
+    expect(ink(tester, 'Season 1'), look.onSelected);
+    expect(painted(tester, 'Season 2').color!.a, 0);
+    final on = (ink(tester, 'Season 1'), ink(tester, 'Season 2'));
+    await tester.pumpWidget(both(null));
+    await tester.pumpAndSettle();
+    expect(ink(tester, 'Season 1'), isNot(on.$1));
+    expect(ink(tester, 'Season 2'), isNot(on.$2));
+    expect(ink(tester, 'Season 1')!.a, lessThan(.5));
+  });
+
+  testWidgets(
+    'is 48 high for a finger and a remote, else as a SegmentedChoice',
+    (tester) async {
+      for (final steering in [Steering.pointer, Steering.arrows]) {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          app(
+            reach: ShellReach(steering: steering),
+            Column(
+              children: [
+                ChoiceStrip(
+                  label: 'Season',
+                  options: seasons(2),
+                  selected: 1,
+                  onChanged: (_) {},
+                ),
+                SegmentedChoice(
+                  label: 'Format',
+                  options: const [SegmentOption(value: 1, label: 'List')],
+                  selected: 1,
+                  onChanged: (_) {},
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        double height(String label) =>
+            tester.getSize(find.widgetWithText(TextButton, label)).height;
+        final small =
+            defaultTargetPlatform == TargetPlatform.windows &&
+            steering == Steering.pointer;
+        expect(
+          height('Season 1'),
+          small ? height('List') : 48,
+          reason: steering.name,
+        );
+        if (small) expect(height('Season 1'), lessThan(48));
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
 }
