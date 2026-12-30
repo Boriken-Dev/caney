@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _failed = 'The sign-out did not go through. You may still be signed in.';
+const _failed =
+    'The sign-out could not be confirmed. You may still be signed in.';
 
 /// A sign-out the test ends: one entry for each time it was asked.
 class _Host {
@@ -30,8 +31,10 @@ Widget _app(
   Duration? timeLimit,
   Widget Function(BuildContext, Widget)? frame,
   Steering? steering,
+  Object? session,
 }) {
   final flow = SignOutFlow(
+    session: session,
     signOut: signOut,
     brand: const SignInBrand(name: 'Acme'),
     onSignedOut: onSignedOut ?? () {},
@@ -212,6 +215,187 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Try again pressed twice before a frame asks once', (
+    tester,
+  ) async {
+    final host = _Host();
+    await tester.pumpWidget(_app(host.signOut));
+    host.asked.single.completeError(Exception('x'));
+    await tester.pump();
+    await tester.tap(_retry);
+    await tester.tap(_retry);
+    await tester.pump();
+    expect(host.asked, hasLength(2));
+    host.asked.last.complete();
+    await tester.pump();
+    // A call that was lost track of would end the screen's time limit later.
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('Signed out.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('another session in the same place is signed out too', (
+    tester,
+  ) async {
+    final host = _Host();
+    await tester.pumpWidget(_app(host.signOut, session: ('a', 1)));
+    host.asked.single.complete();
+    await tester.pump();
+    await tester.pumpWidget(_app(host.signOut, session: ('a', 1)));
+    expect(host.asked, hasLength(1));
+    await tester.pumpWidget(_app(host.signOut, session: ('b', 1)));
+    await tester.pump();
+    expect(host.asked, hasLength(2));
+    expect(find.text('Signing out'), findsOneWidget);
+    host.asked.last.completeError(Exception('x'));
+    await tester.pump();
+    expect(find.text(_failed), findsOneWidget);
+    await tester.pumpWidget(_app(host.signOut, session: ('c', 1)));
+    await tester.pump();
+    expect(host.asked, hasLength(3));
+    expect(find.text('Signing out'), findsOneWidget);
+  });
+
+  testWidgets('a call tells only the onSignedOut it was begun with', (
+    tester,
+  ) async {
+    final host = _Host();
+    final told = <String>[];
+    Widget screen(String session, String name) =>
+        _app(host.signOut, session: session, onSignedOut: () => told.add(name));
+    await tester.pumpWidget(screen('a', 'a'));
+    await tester.pumpWidget(screen('b', 'b'));
+    await tester.pump();
+    expect(host.givenUp, [true, false]);
+    host.asked.first.complete();
+    await tester.pump();
+    expect(told, isEmpty);
+    await tester.pumpWidget(screen('b', 'b, built again'));
+    host.asked.last.complete();
+    await tester.pump();
+    expect(told, ['b']);
+    // Given up as its time ends nothing more.
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('Signed out.'), findsOneWidget);
+  });
+
+  testWidgets('pushed as a route, Back waits until it is done', (tester) async {
+    final host = _Host();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SignOutFlow(
+                  signOut: host.signOut,
+                  brand: const SignInBrand(name: 'Acme'),
+                  onSignedOut: () {},
+                ),
+              ),
+            ),
+            child: const Text('Leave'),
+          ),
+        ),
+      ),
+    );
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await tester.tap(find.text('Leave'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await back();
+    expect(find.byType(SignOutFlow), findsOneWidget);
+    expect(host.givenUp, [false]);
+    host.asked.single.completeError(Exception('x'));
+    await tester.pump();
+    await back();
+    expect(find.byType(SignOutFlow), findsOneWidget);
+    await tester.tap(_retry);
+    await tester.pump();
+    host.asked.last.complete();
+    await tester.pump();
+    await back();
+    expect(find.byType(SignOutFlow), findsNothing);
+  });
+
+  testWidgets('as the first route, Back leaves the app as ever', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(_app(_Host().signOut));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(calls, contains('SystemNavigator.pop'));
+  });
+
+  testWidgets('a control the person moved to keeps the focus as it fails', (
+    tester,
+  ) async {
+    final host = _Host();
+    var left = 0;
+    await tester.pumpWidget(
+      _app(
+        host.signOut,
+        steering: Steering.arrows,
+        frame: (context, panel) => Column(
+          children: [
+            Material(
+              child: TextButton(
+                onPressed: () => left++,
+                child: const Text('Another server'),
+              ),
+            ),
+            Expanded(child: panel),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    host.asked.single.completeError(Exception('x'));
+    await tester.pump();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(left, 1);
+    expect(host.asked, hasLength(1));
+  });
+
+  testWidgets('a wait that signOut throws gives its reason too', (
+    tester,
+  ) async {
+    String words(String reason, SignInMethodKind? method) =>
+        'The server is $reason.';
+    await tester.pumpWidget(
+      _app(
+        (_) async => throw const SignInHeld(30, reason: 'busy'),
+        reasonText: words,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('$_failed The server is busy.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      _app((_) async => throw const SignInHeld(30), reasonText: words),
+    );
+    await tester.pump();
+    expect(find.text(_failed), findsOneWidget);
+  });
+
   testWidgets('built again, it does not ask again', (tester) async {
     final first = _Host();
     final second = _Host();
@@ -261,7 +445,9 @@ void main() {
     host.asked.single.completeError(Exception('x'));
     await tester.pump();
     expect(
-      find.text('No se cerró la sesión. Puede que sigas dentro.'),
+      find.text(
+        'No se pudo confirmar el cierre de sesión. Puede que la sesión siga abierta.',
+      ),
       findsOneWidget,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Probar otra vez'));

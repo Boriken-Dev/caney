@@ -241,8 +241,8 @@ List<Widget> signInHeader(
 
 /// A panel with one message in a live region (so a screen reader announces it) and, when given, a button under it.
 ///
-/// [busy] shows a progress indicator beside the message. The button holds the focus when the panel appears, so the keyboard
-/// reaches it at once.
+/// [busy] shows a progress indicator beside the message. The button takes the focus as it appears, unless another control has
+/// it, so the keyboard reaches it at once.
 class SignInMessagePanel extends StatelessWidget {
   const SignInMessagePanel({
     required this.brand,

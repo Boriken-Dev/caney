@@ -254,8 +254,8 @@ class SignInFlow extends StatefulWidget {
 - **Signing out**: the first `offer()` may be answered `done` by what the browser or the app still holds. Show the flow only once
   a sign-out was confirmed by the server, with `SignOutFlow` (below) until then. A sign-out that failed (no network, a 5xx,
   refused) and a flow shown anyway signs the same person straight back in, without a word.
-- Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears. Goldens:
-  `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
+- Every message panel is a live region (as the screen's notices are) and its retry button takes the focus when it appears, where no other control
+  has it. Goldens: `flutter test test/sign_in_flow_golden_test.dart --update-goldens`.
 
 ## Sign-out flow
 
@@ -265,23 +265,31 @@ class SignInFlow extends StatefulWidget {
 ```dart
 class SignOutFlow extends StatefulWidget {
   const SignOutFlow({required Future<void> Function(Future<void> givenUp) signOut, required SignInBrand brand,
-      required VoidCallback onSignedOut, SignInStrings strings, SignInBackground? background,
+      required VoidCallback onSignedOut, Object? session, SignInStrings strings, SignInBackground? background,
       String Function(String reason, SignInMethodKind? method)? reasonText, Duration timeLimit = const Duration(seconds: 30),
       Widget Function(BuildContext, Widget panel)? frame});
 }
 ```
 
 - `signOut` is the app's request. It **returns** once the server holds the session no more, also where it says there was none (a 401),
-  and **throws** when the session may still stand: no network, a 5xx, refused.
-- It is called once the build that made the screen is done, and again only by the person's "Try again": never by itself. A rebuild does not call it; the
-  next try calls the newest `signOut` given.
+  and **throws** when the session may still stand: no network, a 5xx, refused. It is the app's own sign-out request, not
+  `SignInBackend.startAgain()`, which may leave a kept session standing.
+- It is called once the build that made the screen is done, and again only by the person's "Try again": never by itself. A
+  rebuild does not call it; the next try calls the newest `signOut` given.
+- Give `session` (any value, compared by `==`: an account, a session's id) where one place shows the sign-out of one session and
+  then of another: a change gives the old call up and asks anew. Without it the screen that is done stays done, and the second
+  session is never asked. A call tells only the `onSignedOut` the screen had as it was made.
 - `givenUp` completes when the screen stops waiting, after `timeLimit` or as it is taken off the screen: end the request then. What
   the call does after that is not read, a return included, so a request that ends quietly when cancelled signs nobody out.
 - `onSignedOut` is called once. Forget the token and whatever else is kept of the session there, not before. It is not called
   for a screen that was taken off.
-- Where it failed it says `strings.signOutFailed`: the person may still be signed in. A `SignInDenied` that `signOut` throws adds the
-  words of `reasonText` after that (the method is null). Nothing else of an error is shown or logged.
+- Where it failed it says `strings.signOutFailed`: the sign-out could not be confirmed, as after the time limit the server may
+  well have ended the session. A `SignInDenied` or `SignInHeld` that `signOut` throws adds the words of `reasonText` for its
+  reason (the method is null). Nothing else of an error is shown or logged.
+- Show it in place of the app, not over it. Pushed as a route all the same, Back is held until it is done (a `PopScope`):
+  `Navigator.pop` leaves it, `maybePop` does not. As the first route Back leaves the app, as ever.
 - The screen keeps nothing. An app that can be closed or reloaded with a sign-out not gone through remembers that itself and shows
   this screen again, or the person is signed in as it opens.
-- The message is a live region and "Try again" takes the focus, for a keyboard and a remote. `frame` is for a way elsewhere (another
-  server): leaving by it leaves the session standing.
+- The message is a live region. "Try again" takes the focus as it appears, for a keyboard and a remote, unless another control has
+  it: one of `frame` that the person has moved to keeps it. `frame` is for a way elsewhere (another server): leaving by it leaves
+  the session standing.

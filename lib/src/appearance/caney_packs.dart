@@ -287,7 +287,7 @@ const _english = <String, String>{
   'signin.signingOut': 'Signing out',
   'signin.signedOut': 'Signed out.',
   'signin.signOutFailed':
-      'The sign-out did not go through. You may still be signed in.',
+      'The sign-out could not be confirmed. You may still be signed in.',
   'signin.refused.password': 'The account or password was not accepted.',
   'signin.refused.totp': 'That code was not accepted.',
   'signin.refused.recoveryCode': 'That recovery code was not accepted.',
@@ -593,7 +593,7 @@ const _spanish = <String, String>{
   'signin.signOutHeading': 'Cerrar sesión',
   'signin.signingOut': 'Saliendo',
   'signin.signedOut': 'Ya saliste.',
-  'signin.signOutFailed': 'No se cerró la sesión. Puede que sigas dentro.',
+  'signin.signOutFailed': 'No se pudo confirmar el cierre de sesión. Puede que la sesión siga abierta.',
   'signin.refused.password': 'No se aceptó la cuenta o la contraseña.',
   'signin.refused.totp': 'No se aceptó ese código.',
   'signin.refused.recoveryCode': 'No se aceptó ese código de recuperación.',

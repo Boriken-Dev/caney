@@ -11,14 +11,16 @@ enum _Mode { asking, failed, done }
 
 /// A sign-out that has to go through: the screen that stands while the host is told, and stays where it could not be.
 ///
-/// It calls [signOut] once the build that made it is done. While that runs it says so; where it threw, or took longer than [timeLimit], it says
-/// that the person may still be signed in and offers to try again. It never tries again by itself. An app shows it in place
-/// of its sign-in until [onSignedOut], so nobody is asked who they are while a session still stands.
+/// It calls [signOut] once the build that made it is done. While that runs it says so; where it threw, or took longer
+/// than [timeLimit], it says that the person may still be signed in and offers to try again. It never tries again by
+/// itself. It is shown in place of the app until [onSignedOut], so nobody is asked who they are while a session still
+/// stands. Pushed as a route, Back does not take it away before that.
 class SignOutFlow extends StatefulWidget {
   const SignOutFlow({
     required this.signOut,
     required this.brand,
     required this.onSignedOut,
+    this.session,
     this.strings = const SignInStrings(),
     this.background,
     this.reasonText,
@@ -33,13 +35,18 @@ class SignOutFlow extends StatefulWidget {
   final Future<void> Function(Future<void> givenUp) signOut;
   final SignInBrand brand;
 
-  /// Called once, when [signOut] returned. What the app keeps of the session is forgotten here, not before.
+  /// Called once, when [signOut] returned: the one the screen had as that call was made. What the app keeps of the session
+  /// is forgotten here, not before.
   final VoidCallback onSignedOut;
+
+  /// Names the session that is to end, compared by `==`: another one gives the call up and begins again. Given where one
+  /// place shows the sign-out of one session and then of another, which else would never be asked.
+  final Object? session;
   final SignInStrings strings;
   final SignInBackground? background;
 
-  /// Words for the reason of a [SignInDenied] that [signOut] threw, shown after [SignInStrings.signOutFailed]; the method
-  /// is always null. The same function as [SignInFlow]'s may be given.
+  /// Words for the reason of a [SignInDenied] or [SignInHeld] that [signOut] threw, shown after
+  /// [SignInStrings.signOutFailed]; the method is always null. The same function as [SignInFlow]'s may be given.
   final String Function(String reason, SignInMethodKind? method)? reasonText;
 
   /// How long one call of [signOut] is waited for.
@@ -55,19 +62,36 @@ class SignOutFlow extends StatefulWidget {
 class _SignOutFlowState extends State<SignOutFlow> {
   var _mode = _Mode.asking;
 
-  /// What a [SignInDenied] of the last call gave as its reason.
+  /// The reason of the refusal the last call threw.
   String? _reason;
 
   /// The call that is waited for: completing it gives that call up.
   Completer<void>? _waited;
   Timer? _limit;
 
+  /// Goes up as the sign-out of a session begins.
+  var _begun = 0;
+
   @override
   void initState() {
     super.initState();
-    // Once this build is done: what the call tells the app at once may draw above this screen.
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(SignOutFlow old) {
+    super.didUpdateWidget(old);
+    if (old.session == widget.session) return;
+    _stopWaiting()?.complete();
+    _mode = _Mode.asking;
+    _begin();
+  }
+
+  /// Asks once this build is done: what the call tells the app at once may draw above this screen.
+  void _begin() {
+    final begun = ++_begun;
     scheduleMicrotask(() {
-      if (mounted) unawaited(_ask());
+      if (mounted && begun == _begun) unawaited(_ask());
     });
   }
 
@@ -86,6 +110,7 @@ class _SignOutFlowState extends State<SignOutFlow> {
   }
 
   Future<void> _ask() async {
+    final signedOut = widget.onSignedOut;
     final call = _waited = Completer<void>();
     _limit = Timer(widget.timeLimit, () {
       _stopWaiting()?.complete();
@@ -96,6 +121,9 @@ class _SignOutFlowState extends State<SignOutFlow> {
     } on SignInDenied catch (refusal) {
       if (_waited == call) _failed(refusal.reason);
       return;
+    } on SignInHeld catch (wait) {
+      if (_waited == call) _failed(wait.reason);
+      return;
     } catch (_) {
       // Nothing of the error is shown or logged: it may hold what the app sent.
       if (_waited == call) _failed(null);
@@ -104,7 +132,7 @@ class _SignOutFlowState extends State<SignOutFlow> {
     if (_waited != call) return;
     _stopWaiting();
     setState(() => _mode = _Mode.done);
-    widget.onSignedOut();
+    signedOut();
   }
 
   void _failed(String? reason) {
@@ -116,6 +144,8 @@ class _SignOutFlowState extends State<SignOutFlow> {
   }
 
   void _again() {
+    // A second press can come before the frame that takes the button away.
+    if (_mode != _Mode.failed) return;
     setState(() => _mode = _Mode.asking);
     unawaited(_ask());
   }
@@ -149,6 +179,10 @@ class _SignOutFlowState extends State<SignOutFlow> {
       busy: _mode == _Mode.asking,
       retry: _mode == _Mode.failed ? _again : null,
     );
-    return widget.frame?.call(context, panel) ?? panel;
+    return PopScope(
+      // Back does not take a pushed screen off before it is done; the first route is left as ever.
+      canPop: _mode == _Mode.done || (ModalRoute.of(context)?.isFirst ?? true),
+      child: widget.frame?.call(context, panel) ?? panel,
+    );
   }
 }

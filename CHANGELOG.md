@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `pickFolder` and `pickNewFile` are refused wherever it is false. **`pickFolder` on Android is now `FolderRefused`**, where it
   answered a path the app might not be able to open.
 - `SignOutFlow` (`package:caney/sign_in.dart`): a sign-out that has to go through. It says so while it asks, gives the request up
-  after `timeLimit`, and where it failed says the person may still be signed in, with Try again. `SignInStrings` has `signOutHeading`,
+  after `timeLimit`, and where it failed says the person may still be signed in, with Try again. `session` names the session,
+  so that the next one in the same place is asked too, and Back does not take a pushed screen away. `SignInStrings` has `signOutHeading`,
   `signingOut`, `signedOut` and `signOutFailed`, in English and Spanish.
 - `packages/caney_access`, a package of its own: `AccessSignIn`, the `SignInBackend` of a host built on coqui-access.
 - `SignInFlow` names with `debugPrint`, in a debug build, a refusal's reason that it shows as `SignInStrings.unknownReason`.

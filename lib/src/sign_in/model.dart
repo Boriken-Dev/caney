@@ -319,7 +319,7 @@ class SignInStrings {
     this.signingOut = 'Signing out',
     this.signedOut = 'Signed out.',
     this.signOutFailed =
-        'The sign-out did not go through. You may still be signed in.',
+        'The sign-out could not be confirmed. You may still be signed in.',
     this.refusal = _refusal,
   });
 
@@ -399,7 +399,7 @@ class SignInStrings {
   /// What the tab of a [SignInMethodKind.account] says when the app gives no label.
   final String accountMethod;
 
-  /// [SignOutFlow]'s heading, what it says while it asks and once it went through, and where it did not.
+  /// [SignOutFlow]'s heading, what it says while it asks and once it went through, and where that is not known.
   final String signOutHeading;
   final String signingOut;
   final String signedOut;
