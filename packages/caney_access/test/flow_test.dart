@@ -262,6 +262,7 @@ void main() {
       final run = await _atCode(tester, endsInS: endsInS);
       final reply = Completer<Object?>();
       run.host.on[SignInCall.code] = () => reply.future;
+      run.host.on[SignInCall.startAgain] = () => null;
       await _enter(tester, _secret(SignInMethodKind.totp), '123456');
       await tester.tap(_submit());
       await tester.pump();
@@ -327,6 +328,9 @@ void main() {
     await _settle(tester);
     expect(replies, hasLength(2));
     replies.last.complete(done('session'));
+    await _settle(tester);
+    // What the flow that left had asked is answered too, and is nothing.
+    replies.first.complete(more(['password']));
     await _settle(tester);
     expect(run.kept.kept, ['session']);
     expect(run.events, ['signed in after 1 kept']);

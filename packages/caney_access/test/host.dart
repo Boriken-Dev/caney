@@ -116,3 +116,58 @@ final class Kept {
   /// What keeping does first; it may wait, or throw.
   FutureOr<void> Function()? before;
 }
+
+/// A host that keeps the session in a cookie, behind a browser's requests. A password is answered when the test says so.
+final class CookieHost {
+  CookieHost({this.aborts = false});
+
+  /// The app's send heeds [send]'s `givenUp`: the request ends at once and its cookie is never set.
+  final bool aborts;
+
+  /// Who the browser's session cookie says is signed in.
+  String? cookie;
+
+  final requests = <SignInRequest>[];
+
+  /// Completes the password of a name.
+  final answers = <String, Completer<void>>{};
+
+  /// The `givenUp` of each request, by its call: true once it has completed.
+  final given = <String, bool>{};
+
+  bool startAgainFails = false;
+
+  List<String> get calls => [for (final request in requests) request.call];
+
+  Future<Object?> send(SignInRequest request, [Future<void>? givenUp]) async {
+    requests.add(request);
+    given[request.call] = false;
+    unawaited(givenUp?.then((_) => given[request.call] = true));
+    switch (request.call) {
+      case SignInCall.offer:
+        return cookie == null ? more(['password']) : done(cookie);
+      case SignInCall.startAgain:
+        if (startAgainFails) throw StateError('no network');
+        cookie = null;
+        return null;
+      case SignInCall.password:
+        final name = request.body['name']! as String;
+        final answer = answers[name] = Completer<void>();
+        if (aborts) {
+          final aborted = await Future.any([
+            answer.future.then((_) => false),
+            givenUp!.then((_) => true),
+          ]);
+          if (aborted) throw StateError('aborted');
+        } else {
+          await answer.future;
+        }
+        cookie = name;
+        return done(name);
+      case SignInCall.code:
+        return more(['totp'], next: true, token: 'waiting');
+      default:
+        throw StateError('nothing answers ${request.call}');
+    }
+  }
+}

@@ -77,9 +77,9 @@ void main() {
     test(
       'that cannot be kept is an Error of a step, which reads as failed',
       () async {
-        final kept = Kept(
-          answering(SignInCall.proxy, () => done('secret-session')),
-        );
+        final host = answering(SignInCall.proxy, () => done('secret-session'))
+          ..on[SignInCall.startAgain] = () => null;
+        final kept = Kept(host);
         for (final Object thrown in [
           Exception('secret-session'),
           StateError('secret-session'),
@@ -95,6 +95,8 @@ void main() {
               ),
             ),
           );
+          await pumpEventQueue();
+          expect(host.calls.last, SignInCall.startAgain);
         }
       },
     );

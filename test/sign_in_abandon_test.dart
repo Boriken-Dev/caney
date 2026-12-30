@@ -8,21 +8,27 @@ import 'package:material_ui/material_ui.dart';
 import 'sign_in_flow_support.dart';
 import 'sign_in_support.dart';
 
-/// A backend with one of its own for each flow, whose first question is never answered.
-final class _PerFlow extends SignInBackend implements SignInBackendPerFlow {
-  final flows = <FakeBackend>[];
+const _ended = 'This sign in has ended. Start again.';
 
-  @override
-  SignInBackend forFlow() {
-    final flow = FakeBackend()
-      ..onOffer = () => Completer<SignInOffer?>().future;
-    flows.add(flow);
-    return flow;
-  }
+/// A flow over [backend] for each of [names], side by side.
+Widget _flows(SignInBackend backend, List<String> names) => MaterialApp(
+  home: Row(
+    children: [
+      for (final name in names)
+        Expanded(
+          key: ValueKey(name),
+          child: SignInFlow(
+            backend: backend,
+            brand: const SignInBrand(name: 'Acme'),
+            onSignedIn: () {},
+          ),
+        ),
+    ],
+  ),
+);
 
-  @override
-  Future<SignInOffer?> offer() => throw StateError('a flow calls its own');
-}
+Finder _in(String name, Finder what) =>
+    find.descendant(of: find.byKey(ValueKey(name)), matching: what);
 
 void main() {
   group('the backend is told of a call the flow gave up', () {
@@ -113,24 +119,6 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('through the backend of its own flow alone', (tester) async {
-      final backend = _PerFlow();
-      await pumpFlow(tester, flowApp(backend: backend));
-      await tester.pumpWidget(
-        KeyedSubtree(
-          key: const ValueKey('moved'),
-          child: flowApp(backend: backend),
-        ),
-      );
-      await tester.pump();
-      expect(backend.flows.map((flow) => flow.events), [
-        ['offer', 'abandon'],
-        ['offer'],
-      ]);
-      await tester.pumpWidget(const SizedBox());
-      expect(backend.flows.map((flow) => flow.abandons), [1, 1]);
-    });
-
     testWidgets('never with no call out', (tester) async {
       final backend = FakeBackend(
         first: const SignInOffer(
@@ -152,6 +140,66 @@ void main() {
       await tester.pump();
       await tester.pumpWidget(const SizedBox());
       expect(backend.abandons, 0);
+    });
+  });
+
+  group('the newest flow of a backend is its one', () {
+    Future<void> show(
+      WidgetTester tester,
+      SignInBackend backend,
+      List<String> names,
+    ) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_flows(backend, names));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('the one before says its sign-in has ended', (tester) async {
+      final backend = FakeBackend(first: passwordOffer);
+      await show(tester, backend, ['a']);
+      await show(tester, backend, ['a', 'b']);
+      expect(_in('a', find.text(_ended)), findsOneWidget);
+      expect(_in('a', find.text('Start again')), findsOneWidget);
+      expect(_in('b', find.text(_ended)), findsNothing);
+      expect(backend.events, ['offer', 'offer']);
+    });
+
+    testWidgets('it gives up its calls, and nothing of the newer as it goes', (
+      tester,
+    ) async {
+      final backend = FakeBackend()
+        ..onOffer = () => Completer<SignInOffer?>().future;
+      await show(tester, backend, ['a']);
+      await show(tester, backend, ['a', 'b']);
+      expect(backend.events, ['offer', 'abandon', 'offer']);
+      await show(tester, backend, ['b']);
+      expect(backend.events, ['offer', 'abandon', 'offer']);
+      await tester.pumpWidget(const SizedBox());
+      expect(backend.abandons, 2);
+    });
+
+    testWidgets('Start again makes the one before the newest', (tester) async {
+      final backend = FakeBackend(first: passwordOffer);
+      await show(tester, backend, ['a']);
+      await show(tester, backend, ['a', 'b']);
+      await tester.tap(_in('a', find.text('Start again')));
+      await tester.pump();
+      await tester.pump();
+      expect(backend.startAgains, 1);
+      expect(_in('a', find.text(_ended)), findsNothing);
+      expect(_in('b', find.text(_ended)), findsOneWidget);
+    });
+
+    testWidgets('a flow that has signed in is left as it is', (tester) async {
+      var answer = 0;
+      final backend = FakeBackend()
+        ..onOffer = () async => answer++ == 0 ? null : passwordOffer;
+      await show(tester, backend, ['a']);
+      await show(tester, backend, ['a', 'b']);
+      expect(_in('a', find.text(_ended)), findsNothing);
     });
   });
 }

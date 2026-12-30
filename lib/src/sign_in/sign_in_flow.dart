@@ -19,17 +19,8 @@ class _Superseded implements Exception {
   String toString() => 'The answer came too late.';
 }
 
-/// The backend one flow calls, and how many of its calls are still on their way.
-class _Calls {
-  _Calls(SignInBackend backend)
-    : backend = switch (backend) {
-        final SignInBackendPerFlow each => each.forFlow(),
-        _ => backend,
-      };
-
-  final SignInBackend backend;
-  int out = 0;
-}
+/// The flow each backend serves: the newest to begin with it.
+final _serving = Expando<_SignInFlowState>();
 
 enum _Mode {
   loading,
@@ -39,6 +30,7 @@ enum _Mode {
   notUsable,
   signedIn,
   screen,
+  ended,
 }
 
 /// The sign-in from the first question to the end, over a [SignInBackend]: the app's half of [SignInScreen].
@@ -46,6 +38,9 @@ enum _Mode {
 /// It loads the offer, shows loading, unreachable and nothing-to-use panels, maps the offer's method ids to tabs, follows a later
 /// step (and a page loaded in the middle of one), turns refusals into words, and ends with `TextInput.finishAutofillContext`
 /// and [onSignedIn]. It keeps no password, code or token, and logs none.
+///
+/// A backend serves one flow, the newest: one that begins ends the one before, which gives up its calls and says that its
+/// sign-in has ended.
 class SignInFlow extends StatefulWidget {
   const SignInFlow({
     required this.backend,
@@ -109,8 +104,11 @@ class _SignInFlowState extends State<SignInFlow> {
   /// refused step, the widget going. A continuation acts only if the epoch it began in is the present one.
   int _epoch = 0;
 
-  /// Another backend has another of these: a call of the old one still out is not the new one's.
-  late _Calls _calls = _Calls(widget.backend);
+  /// The calls of the present backend still on their way.
+  final _out = <Object>{};
+
+  /// This flow has signed somebody in: a newer one ends nothing of it.
+  bool _signed = false;
 
   /// The count of a hold that ended a sign-in, until a screen shows it, and what that screen begins with.
   ({Countdown countdown, String message})? _hold;
@@ -160,28 +158,60 @@ class _SignInFlowState extends State<SignInFlow> {
   @override
   void initState() {
     super.initState();
+    _open();
+  }
+
+  /// Takes the backend and asks it, once this build is done: a flow that this one replaces in it is gone by then, and one
+  /// that stays may be told to draw again.
+  void _open() {
     final epoch = ++_epoch;
-    // Once this build is done: a flow that this one replaces in it is gone by then, and has told a shared backend.
     scheduleMicrotask(() {
-      if (_current(epoch)) unawaited(_fetch(epoch));
+      if (!_current(epoch)) return;
+      _serve();
+      unawaited(_fetch(epoch));
     });
+  }
+
+  /// This flow is the backend's one from here on: the one before ends, its calls given up before this one makes any.
+  void _serve() {
+    final before = _serving[widget.backend];
+    _serving[widget.backend] = this;
+    if (before != this) before?._end();
+  }
+
+  void _end() {
+    if (!mounted || _signed) return;
+    _ends?.cancel();
+    _holds?.cancel();
+    _supersede();
+    setState(() => _mode = _Mode.ended);
+  }
+
+  void _leave(SignInBackend backend) {
+    _supersede(backend);
+    if (_serving[backend] == this) _serving[backend] = null;
   }
 
   @override
   void didUpdateWidget(SignInFlow old) {
     super.didUpdateWidget(old);
     if (!identical(old.backend, widget.backend)) {
-      _noCertificate = false;
+      _leave(old.backend);
+      _ends?.cancel();
+      _holds?.cancel();
       _hold = null;
-      _supersede();
-      _calls = _Calls(widget.backend);
-      _restart();
+      _noCertificate = false;
+      _signed = false;
+      _mode = _Mode.loading;
+      _transient = null;
+      _unsaid = false;
+      _open();
     }
   }
 
   @override
   void dispose() {
-    _supersede();
+    _leave(widget.backend);
     _ends?.cancel();
     _holds?.cancel();
     super.dispose();
@@ -190,19 +220,20 @@ class _SignInFlowState extends State<SignInFlow> {
   bool _current(int epoch) => mounted && epoch == _epoch;
 
   /// Answers still on their way change nothing from here on, and their backend is told of them.
-  int _supersede() {
-    if (_calls.out > 0) _calls.backend.abandon();
+  int _supersede([SignInBackend? backend]) {
+    if (_out.isNotEmpty) (backend ?? widget.backend).abandon();
+    _out.clear();
     return ++_epoch;
   }
 
   /// [call], counted as on its way until it answers or throws.
   Future<T> _send<T>(Future<T> Function(SignInBackend backend) call) async {
-    final calls = _calls;
-    calls.out++;
+    final mine = Object();
+    _out.add(mine);
     try {
-      return await call(calls.backend);
+      return await call(widget.backend);
     } finally {
-      calls.out--;
+      _out.remove(mine);
     }
   }
 
@@ -232,6 +263,7 @@ class _SignInFlowState extends State<SignInFlow> {
     }
     if (!_current(epoch)) return;
     if (offer == null) {
+      _signed = true;
       setState(() => _mode = _Mode.signedIn);
       widget.onSignedIn();
       return;
@@ -314,7 +346,7 @@ class _SignInFlowState extends State<SignInFlow> {
     }
     final known = <SignInMethodKind>{
       for (final id in offer.methods) ?SignInMethodKind.fromId(id),
-    }.where(_calls.backend.kinds.contains).toList();
+    }.where(widget.backend.kinds.contains).toList();
     if (known.isEmpty) {
       return (mode: _Mode.notUsable, methods: const [], why: null);
     }
@@ -443,6 +475,7 @@ class _SignInFlowState extends State<SignInFlow> {
       case SignInDone():
         // Signed in: the step's time is no longer running.
         _ends?.cancel();
+        _signed = true;
         return const SignedIn();
       case SignInMore(:final offer):
         return _more(offer, epoch);
@@ -500,7 +533,7 @@ class _SignInFlowState extends State<SignInFlow> {
     _holds?.cancel();
     _hold = null;
     final epoch = _supersede();
-    final backend = _calls.backend;
+    final backend = widget.backend;
     setState(() {
       _mode = _Mode.loading;
       _transient = null;
@@ -515,6 +548,12 @@ class _SignInFlowState extends State<SignInFlow> {
       }
       if (_current(epoch)) await _fetch(epoch);
     }());
+  }
+
+  /// "Start again" on a flow that a newer one ended: it is the newest from here on.
+  void _takeBack() {
+    _serve();
+    _startAgain();
   }
 
   void _retry() {
@@ -577,6 +616,7 @@ class _SignInFlowState extends State<SignInFlow> {
       String text, {
       bool busy = false,
       bool retry = false,
+      String? retryLabel,
       String? key,
       String? announced,
     }) => SignInMessagePanel(
@@ -586,7 +626,8 @@ class _SignInFlowState extends State<SignInFlow> {
       strings: strings,
       message: text,
       busy: busy,
-      retry: retry ? _retry : null,
+      retry: retry ? (_mode == _Mode.ended ? _takeBack : _retry) : null,
+      retryLabel: retryLabel,
       announced: announced,
     );
     final panel = switch (_mode) {
@@ -615,6 +656,12 @@ class _SignInFlowState extends State<SignInFlow> {
         key: 'not-usable',
       ),
       _Mode.signedIn => message(strings.signedIn, key: 'signed-in'),
+      _Mode.ended => message(
+        _text('ended', null),
+        retry: true,
+        retryLabel: strings.startAgain,
+        key: 'ended',
+      ),
       _Mode.screen => _screen(),
     };
     return widget.frame?.call(context, panel) ?? panel;

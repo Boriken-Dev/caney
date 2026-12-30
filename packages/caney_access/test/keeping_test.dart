@@ -1,4 +1,4 @@
-// An accepted `done` is the end of the sign-in: while `onDone` runs nothing is offered or tried, and two never cross.
+// An accepted `done` is the end of the sign-in: while `onDone` runs nothing is offered or tried, and the app is handed no second one.
 import 'dart:async';
 
 import 'package:caney/sign_in.dart';
@@ -20,6 +20,7 @@ _keepingAlice() async {
   host.requests.clear();
   host.on[SignInCall.password] = () => done('bob');
   host.on[SignInCall.offer] = () => more(['password']);
+  host.on[SignInCall.startAgain] = () => null;
   return (host: host, kept: kept, keeping: keeping, alice: alice);
 }
 
@@ -78,7 +79,7 @@ void main() {
       final offer = run.kept.backend.offer();
       run.keeping.completeError(StateError('no disk'));
       expect((await offer)?.methods, ['password']);
-      expect(run.host.calls, ['offer']);
+      expect(run.host.calls, ['start_again', 'offer']);
       expect(run.kept.kept, isEmpty);
     });
 
@@ -89,86 +90,9 @@ void main() {
       run.keeping.completeError(StateError('no disk'));
       expect(await run.alice, isA<StateError>());
       expect(await bob, isA<SignInDone>());
+      expect(run.host.calls, ['start_again', 'password']);
       expect(run.kept.kept, ['bob']);
     });
-  });
-
-  // Both are asked before either reply, as two flows over one backend ask them.
-  group('two people', () {
-    for (final aliceFirst in [true, false]) {
-      for (final firstKeeps in [true, false]) {
-        for (final secondKeeps in [true, false]) {
-          for (final firstEndsFirst in [true, false]) {
-            final first = aliceFirst ? 'alice' : 'bob';
-            final second = aliceFirst ? 'bob' : 'alice';
-            test(
-              '$first is answered first and ${firstKeeps ? 'is kept' : 'fails'}, $second ${secondKeeps ? 'would be kept' : 'would fail'}, '
-              'the ${firstEndsFirst ? 'first' : 'second'} onDone ending first',
-              () async {
-                final replies = <String, Completer<Object?>>{
-                  'alice': Completer(),
-                  'bob': Completer(),
-                };
-                final ends = {
-                  first: Completer<bool>(),
-                  second: Completer<bool>(),
-                };
-                final host = Host();
-                var asked = 0;
-                host.on[SignInCall.accessKey] = () =>
-                    replies[['alice', 'bob'][asked++]]!.future;
-                final kept = <Object?>[];
-                var running = 0;
-                final backend = AccessSignIn(
-                  address: address,
-                  send: host.send,
-                  onDone: (data) async {
-                    expect(++running, 1, reason: 'one onDone at a time');
-                    final keeps = await ends[data]!.future;
-                    running--;
-                    if (!keeps) throw StateError('no disk');
-                    kept.add(data);
-                  },
-                );
-                final answers = {
-                  'alice': _settled(backend.accessKey('a')),
-                  'bob': _settled(backend.accessKey('b')),
-                };
-                replies[first]!.complete(done(first));
-                await pumpEventQueue();
-                replies[second]!.complete(done(second));
-                await pumpEventQueue();
-                for (final (name, keeps) in [
-                  if (firstEndsFirst) ...[
-                    (first, firstKeeps),
-                    (second, secondKeeps),
-                  ] else ...[
-                    (second, secondKeeps),
-                    (first, firstKeeps),
-                  ],
-                ]) {
-                  ends[name]!.complete(keeps);
-                  await pumpEventQueue();
-                }
-                final one = await answers[first], other = await answers[second];
-                if (firstKeeps) {
-                  expect(kept, [first]);
-                  expect(one, isA<SignInDone>());
-                  expect(other, _says(_ended));
-                } else {
-                  expect(kept, [if (secondKeeps) second]);
-                  expect(one, isA<StateError>());
-                  expect(
-                    other,
-                    secondKeeps ? isA<SignInDone>() : isA<StateError>(),
-                  );
-                }
-              },
-            );
-          }
-        }
-      }
-    }
   });
 
   group('the flow, when the step\'s time runs out while onDone runs', () {
@@ -185,6 +109,7 @@ void main() {
       kept.before = () => keeping.future;
       host.on[SignInCall.offer] = () => more(['totp'], next: true, endsInS: 10);
       host.on[SignInCall.code] = () => done('alice');
+      host.on[SignInCall.startAgain] = () => null;
       final signedIn = <String>[];
       await tester.pumpWidget(
         MaterialApp(
@@ -232,7 +157,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(run.signedIn, isEmpty);
-      expect(run.host.calls, ['offer', 'code', 'offer']);
+      expect(run.host.calls, ['offer', 'code', 'start_again', 'offer']);
       expect(find.textContaining('ran out'), findsOneWidget);
     });
   });

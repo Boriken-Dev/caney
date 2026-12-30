@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:caney/sign_in.dart';
 import 'package:coqui_access/sign_in.dart';
@@ -19,13 +18,28 @@ const _signsNobodyIn = {
   SignInCall.startAgain,
 };
 
-/// The key, in the zone of a request, of the [AccessSignIn] that makes it.
-final _asker = Object();
+/// The key, in the zone of a request, of the [AccessSignIn] whose call it is.
+final _ours = Object();
 
-/// A reply that came after nobody waited for it. Thrown out of the sender, so the client reads nothing of it and its token
-/// stays as it is.
+/// A reply nobody waits for. Thrown out of the sender, so the client reads nothing of it and its token stays as it is.
 class _Late implements Exception {
   const _Late();
+}
+
+/// A request of a flow's call that is out.
+class _Request {
+  _Request({required this.signs});
+
+  /// The call can sign somebody in.
+  final bool signs;
+  final givenUp = Completer<void>();
+
+  /// Completes when nothing waits for the request any more: it ended, or took too long.
+  final over = Completer<void>();
+
+  void giveUp() {
+    if (!givenUp.isCompleted) givenUp.complete();
+  }
 }
 
 /// Sends one request to the host, as coqui_access's [SignInSend] does. [givenUp] completes when nobody waits for the reply
@@ -41,85 +55,85 @@ typedef AccessSend = Future<Object?> Function(
 /// [SignInDenied], or a [SignInHeld] where the host says how long to wait. A request with no reply is `unreachable`, a reply
 /// that cannot be read `unreadable`: in both the waiting sign-in's token is kept and the same step can be tried again.
 ///
-/// A `done` is the end of the sign-in: while [onDone] runs nothing is offered or tried, and no two of them run at once.
+/// A `done` is the end of the sign-in: while [onDone] runs nothing is offered or tried.
 ///
-/// Giving a call up (a flow does it when its time is up, it is gone or it starts again) completes its request's `givenUp`.
-/// Where a call that can sign in was still out, the host is then told `start_again`, once that request has ended, and until it
-/// is told nothing else is asked.
+/// The host is owed a `start_again` when a call that can sign in is given up or takes too long, when what one signed in is not
+/// kept, and when the person starts again. Nothing else is asked until one got through.
 ///
-/// One object is one host's sign-in: keep it for as long as a flow shows, since a new one begins the flow again. Each flow
-/// over it has calls of its own ([forFlow]); they share the waiting sign-in's token.
-class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
+/// One object is one host's sign-in, one at a time: keep it for as long as a flow shows, since a new one begins the flow
+/// again.
+class AccessSignIn extends SignInBackend {
   /// [address] is the server's, as the app knows it: an `http` or `https` address, of which a passkey is asked for the scheme,
   /// host and port ([PasskeyRequest.originOf], an [ArgumentError] for an address that states none). [send] sends one request
-  /// to the host and answers the decoded reply. Give it a time limit.
+  /// to the host and answers the decoded reply.
   ///
   /// [onDone] gets what the host sent with `done` (null when nothing), and is awaited before the flow hears of it. What it
   /// throws is not passed on: a step then throws a [StateError] and [offer] a [SignInDenied] `failed`, and nobody is signed in.
+  ///
+  /// [timeLimit] is how long a request of the flow is waited for: then it is given up, as no reply.
   AccessSignIn({
     required Uri address,
-    required AccessSend send,
-    required FutureOr<void> Function(Object? data) onDone,
-    Set<SignInMethodKind>? kinds,
-    String? passwordLabel,
-    String? passwordTab,
-  }) : this._(
-         _Host(
-           PasskeyRequest.originOf(address),
-           send,
-           onDone,
-           kinds,
-           passwordLabel,
-           passwordTab,
-         ),
-         forAll: true,
-       );
+    required this._send,
+    required this._onDone,
+    this._kinds,
+    this._passwordLabel,
+    this._passwordTab,
+    this._timeLimit = const Duration(seconds: 30),
+  }) : _origin = PasskeyRequest.originOf(address);
 
-  AccessSignIn._(this._host, {required this._forAll});
+  final String _origin;
+  final AccessSend _send;
+  final FutureOr<void> Function(Object? data) _onDone;
+  final Set<SignInMethodKind>? _kinds;
+  final String? _passwordLabel;
+  final String? _passwordTab;
+  final Duration _timeLimit;
 
-  final _Host _host;
+  /// The client every call goes through, for a step of the app's own. Its answers are coqui_access's and [onDone] is not
+  /// called for them; its requests are not timed, waited for or given up.
+  late final SignInClient client = SignInClient(send: _sendOne);
 
-  /// This is the object the app made: giving its calls up gives up those of every flow.
-  final bool _forAll;
+  /// Goes up when the calls that are out are given up.
+  int _turn = 0;
 
-  /// Goes up when the calls of this flow that are still out are given up.
-  int _turns = 0;
+  final _out = <_Request>{};
 
-  /// What a call was made at, to tell whether it has been given up.
-  (int, int) get _now => (_host.turns, _turns);
+  /// The `onDone` under way: true when it kept. Null when none runs.
+  Future<bool>? _keeping;
 
-  /// The client every call goes through, for a step of the app's own. Its answers are coqui_access's: [onDone] is not
-  /// called for them, and only the client's own rules say what a late one does.
-  SignInClient get client => _host.client;
+  /// The browser may hold a session nobody waits for: the host is to be told `start_again`.
+  bool _owed = false;
+
+  /// The telling under way.
+  Future<void>? _paying;
+
+  /// A sign-in was kept here, and the host has not said since that nobody is signed in: its session is not ended.
+  bool _held = false;
 
   @override
-  Set<SignInMethodKind> get kinds => _host.kinds ?? super.kinds;
-
-  @override
-  AccessSignIn forFlow() => AccessSignIn._(_host, forAll: false);
+  Set<SignInMethodKind> get kinds => _kinds ?? super.kinds;
 
   @override
   Future<SignInOffer?> offer() async {
-    final turn = _now;
-    if (_host.busy) {
-      if (await _host.settled()) return null;
-      if (turn != _now) throw _gone;
-    }
-    final SignInReply reply;
+    final turn = _turn;
+    SignInReply reply;
     try {
-      reply = await _ask((client) => client.offer());
+      // A `done` is not believed while an end is owed: it may be of the sign-in that is to be ended.
+      do {
+        if (await _wait()) return null;
+        if (turn != _turn) throw _gone;
+        reply = await _ask((client) => client.offer());
+      } while (reply is SignInReplyDone && (_owed || _paying != null));
     } on Object catch (error) {
-      if (turn != _now) throw _gone;
+      if (turn != _turn) throw _gone;
       final answer = _noAnswer(SignInCall.offer, error);
       if (identical(answer, _unreadable)) throw answer;
       rethrow;
     }
-    if (turn != _now) throw _gone;
+    if (turn != _turn) throw _gone;
     switch (reply) {
       case SignInReplyDone(:final data):
-        if (await _host.keep(data) == false) {
-          throw const SignInDenied('failed');
-        }
+        if (!await _keep(data)) throw const SignInDenied('failed');
         return null;
       case SignInReplyMore():
         return _offerOf(reply);
@@ -160,29 +174,26 @@ class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
   /// asks for a passkey of another site than [address], or [address] can have none), or a failure of the device.
   @override
   Future<SignInAnswer> passkey(PasskeyAuthenticator authenticator) async {
-    final turn = _now;
-    if (_host.busy) {
-      if (await _host.settled()) return _gone;
-      if (turn != _now) return _gone;
-    }
+    final turn = _turn;
     final SignInPasskeyReply first;
     try {
+      if (await _wait() || turn != _turn) return _gone;
       first = await _ask((client) => client.passkeyChallenge());
     } on Object catch (error) {
-      return turn != _now
+      return turn != _turn
           ? _gone
           : _noAnswer(SignInCall.passkeyChallenge, error);
     }
-    if (turn != _now) return _gone;
+    if (turn != _turn) return _gone;
     switch (first) {
       case SignInReply():
-        return _answer(first, turn);
+        return _answer(first);
       case SignInChallenge(:final options, :final handle):
         final request = _requestOf(options);
         if (request == null) return _unreadable;
         final assertion = await authenticator.get(request);
         // Not sent for a sign-in nobody waits for: the host would sign this person in.
-        if (turn != _now) return _gone;
+        if (turn != _turn) return _gone;
         return _step(
           SignInCall.passkey,
           (client) =>
@@ -191,71 +202,141 @@ class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
     }
   }
 
+  /// The session of a sign-in that was kept is left alone.
   @override
   Future<void> startAgain() async {
-    _giveUp();
-    // Somebody who is being signed in leaves nothing to start again.
-    if (_host.keeping != null && await _host.kept()) return;
-    await _host.end();
+    abandon();
+    final keeping = _keeping;
+    if (keeping != null && await keeping) return;
+    if (!_held) _owed = true;
+    if (_owed || _paying != null) await _pay();
   }
 
   @override
   void abandon() {
-    final signing = [
-      for (final sent in _giveUp())
-        if (!_signsNobodyIn.contains(sent.call)) sent.moved,
-    ];
-    // The end is tried once, and what stops it is told where it is sent.
-    if (signing.isNotEmpty) {
-      _host.end(since: signing.reduce(min)).ignore();
+    _turn++;
+    for (final request in _out) {
+      request.giveUp();
+    }
+    if (_out.any((request) => request.signs)) _owe();
+  }
+
+  void _owe() {
+    _held = false;
+    _owed = true;
+    // What stops it is told where it is sent, and the end stays owed.
+    _pay().ignore();
+  }
+
+  Future<void> _pay() => _paying ??= _end().whenComplete(() => _paying = null);
+
+  /// Tells the host `start_again` once no request is out, so that no reply can follow it. Throws what telling it threw.
+  Future<void> _end() async {
+    while (_owed) {
+      while (_out.isNotEmpty) {
+        await Future.wait([for (final request in _out) request.over.future]);
+      }
+      // A sign-in that came meanwhile has taken the place of the one to end.
+      if (!_owed) return;
+      _owed = false;
+      try {
+        await _ask((client) => client.startAgain());
+      } on Object catch (error) {
+        _owed = true;
+        _tell(SignInCall.startAgain, 'no reply (${error.runtimeType})');
+        rethrow;
+      }
     }
   }
 
-  /// The requests out that this gives up.
-  List<_Sent> _giveUp() {
-    if (_forAll) {
-      _host.turns++;
-    } else {
-      _turns++;
-    }
-    return _host.abort();
+  /// What a call waits for before it asks: true when somebody has been signed in meanwhile. Throws when an end that is owed
+  /// does not get through.
+  Future<bool> _wait() async {
+    final keeping = _keeping;
+    if (keeping != null && await keeping) return true;
+    if (_owed || _paying != null) await _pay();
+    return false;
   }
 
-  /// [call] made as this flow's, so that its reply is not read once it has been given up.
+  /// [call] made as the flow's: timed, given up with the others, and its reply read only while it is waited for.
   Future<T> _ask<T>(Future<T> Function(SignInClient client) call) =>
-      runZoned(() => call(client), zoneValues: {_asker: this});
+      runZoned(() => call(client), zoneValues: {_ours: this});
+
+  Future<Object?> _sendOne(SignInRequest sent) async {
+    if (Zone.current[_ours] != this) {
+      return _send(sent, Completer<void>().future);
+    }
+    final request = _Request(signs: !_signsNobodyIn.contains(sent.call));
+    final reply = Future.sync(() => _send(sent, request.givenUp.future));
+    reply.then((data) {
+      // It comes after all, and the browser may now hold the session of it.
+      if (data case {'kind': 'done'}
+          when request.signs && request.givenUp.isCompleted) {
+        _owe();
+      }
+    }).ignore();
+    // The end of a sign-in is not given up with the calls: it is owed until it gets through.
+    if (sent.call != SignInCall.startAgain) _out.add(request);
+    try {
+      final data = await reply.timeout(
+        _timeLimit,
+        onTimeout: () {
+          request.giveUp();
+          if (request.signs) _owe();
+          throw TimeoutException(null, _timeLimit);
+        },
+      );
+      if (request.givenUp.isCompleted) throw const _Late();
+      // Its session takes the place of any the browser held.
+      if (data case {'kind': 'done'} when request.signs) _owed = false;
+      if (data case {'kind': 'more'}) _held = false;
+      if (data case {'kind': 'refused'} when sent.call == SignInCall.offer) {
+        _held = false;
+      }
+      return data;
+    } finally {
+      _out.remove(request);
+      request.over.complete();
+    }
+  }
+
+  /// Hands [data] to `onDone`. False when that threw.
+  Future<bool> _keep(Object? data) => _keeping = () async {
+    try {
+      await Future.sync(() => _onDone(data));
+      return _held = true;
+    } on Object {
+      // Its error may hold the data, so it goes no further.
+      return false;
+    } finally {
+      _keeping = null;
+    }
+  }();
 
   Future<SignInAnswer> _step(
     String name,
     Future<SignInReply> Function(SignInClient client) call,
   ) async {
-    final turn = _now;
-    if (_host.busy) {
-      // Somebody else has signed in meanwhile: nothing is tried.
-      if (await _host.settled()) return _gone;
-      if (turn != _now) return _gone;
-    }
+    final turn = _turn;
     final SignInReply reply;
     try {
+      // Somebody who has been signed in meanwhile leaves nothing to try.
+      if (await _wait() || turn != _turn) return _gone;
       reply = await _ask(call);
     } on Object catch (error) {
       // No reply, or one that cannot be read: neither is a refusal, and the client keeps its token.
-      return turn != _now ? _gone : _noAnswer(name, error);
+      return turn != _turn ? _gone : _noAnswer(name, error);
     }
-    return _answer(reply, turn);
+    return turn != _turn ? _gone : _answer(reply);
   }
 
-  Future<SignInAnswer> _answer(SignInReply reply, (int, int) turn) async {
-    if (turn != _now) return _gone;
+  Future<SignInAnswer> _answer(SignInReply reply) async {
     switch (reply) {
       case SignInReplyDone(:final data):
-        return switch (await _host.keep(data)) {
-          true => const SignInDone(),
-          // Another was signed in meanwhile, and this one is not kept.
-          null => _gone,
-          // An Error is what the flow says "sign in failed" for; an exception would read as a server not reached.
-          false => throw StateError('onDone failed: the sign-in was not kept.'),
-        };
+        if (await _keep(data)) return const SignInDone();
+        _owe();
+        // An Error is what the flow says "sign in failed" for; an exception would read as a server not reached.
+        throw StateError('onDone failed: the sign-in was not kept.');
       case SignInReplyMore():
         return SignInMore(_offerOf(reply));
       case SignInReplyRefused():
@@ -285,7 +366,7 @@ class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
     }
     if (decoded is Map<String, Object?>) {
       try {
-        return PasskeyRequest.fromJson(decoded, origin: _host.origin);
+        return PasskeyRequest.fromJson(decoded, origin: _origin);
       } on FormatException catch (error) {
         // It names members, never values.
         fault = error.message;
@@ -293,6 +374,11 @@ class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
     }
     _tell(SignInCall.passkeyChallenge, 'the options cannot be read: $fault');
     return null;
+  }
+
+  /// Tells the developer the kind of a fault, and never a value of the request or the reply.
+  void _tell(String call, String fault) {
+    if (kDebugMode) debugPrint('AccessSignIn: $call: $fault');
   }
 
   SignInOffer _offerOf(SignInReplyMore more) => SignInOffer(
@@ -304,8 +390,8 @@ class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
     },
     setup: SignInSetup.values.asNameMap()[more.setup],
     certificate: more.certificate,
-    passwordLabel: _host.passwordLabel,
-    passwordTab: _host.passwordTab,
+    passwordLabel: _passwordLabel,
+    passwordTab: _passwordTab,
   );
 
   SignInAnswer _refusal(SignInReplyRefused reply) => switch (reply.againInS) {
@@ -316,204 +402,4 @@ class AccessSignIn extends SignInBackend implements SignInBackendPerFlow {
     ),
     null => SignInDenied(reply.reason, ended: reply.ended),
   };
-}
-
-/// Tells the developer the kind of a fault, and never a value of the request or the reply.
-void _tell(String call, String fault) {
-  if (kDebugMode) debugPrint('AccessSignIn: $call: $fault');
-}
-
-/// A request that is out.
-class _Sent {
-  _Sent(this.by, this.at, this.call, this.moved);
-
-  /// Null for a call the app made of the client itself, which is never given up.
-  final AccessSignIn? by;
-
-  /// What [by] was at when it asked.
-  final (int, int)? at;
-
-  final String call;
-
-  /// The host's [_Host.moved] as the request went out.
-  final int moved;
-
-  final givenUp = Completer<void>();
-  final over = Completer<void>();
-
-  bool get stale => by != null && by!._now != at;
-}
-
-/// A `start_again` on its way.
-class _Ending {
-  _Ending(this.since);
-
-  /// Not sent once somebody has moved on since then; null when the person asked, which is always sent.
-  int? since;
-
-  /// The `start_again` has gone out, or has been found needless.
-  bool decided = false;
-
-  /// Completes as the request does, and throws what it threw.
-  late final Future<void> request;
-
-  /// Completes when [request] has, however it did.
-  late final Future<void> over;
-}
-
-/// What the flows of one [AccessSignIn] share: the client, the app's callbacks, the requests out and the `done` being kept.
-class _Host {
-  _Host(
-    this.origin,
-    this._send,
-    this._onDone,
-    this.kinds,
-    this.passwordLabel,
-    this.passwordTab,
-  );
-
-  final String origin;
-  final AccessSend _send;
-  final FutureOr<void> Function(Object? data) _onDone;
-  final Set<SignInMethodKind>? kinds;
-  final String? passwordLabel;
-  final String? passwordTab;
-
-  late final SignInClient client = SignInClient(send: _sendOrDrop);
-
-  /// Goes up when the calls of every flow that are still out are given up.
-  int turns = 0;
-
-  /// The `onDone`s under way, which run one after another: true once one of them has kept. Null when none runs.
-  Future<bool>? keeping;
-
-  final _out = <_Sent>{};
-
-  /// Goes up when a reply somebody waits for signs in or leaves a sign-in waiting.
-  int moved = 0;
-
-  _Ending? _ending;
-
-  /// An `onDone` or a `start_again` is under way, which a new call waits for.
-  bool get busy => keeping != null || _ending != null;
-
-  Future<Object?> _sendOrDrop(SignInRequest request) async {
-    final by = Zone.current[_asker] as AccessSignIn?;
-    final sent = _Sent(by, by?._now, request.call, moved);
-    _out.add(sent);
-    try {
-      final reply = await _send(request, sent.givenUp.future);
-      if (sent.stale) throw const _Late();
-      if (reply case {'kind': 'done'} || {'kind': 'more', 'next': true}) {
-        moved++;
-      }
-      return reply;
-    } finally {
-      _out.remove(sent);
-      sent.over.complete();
-    }
-  }
-
-  /// Completes the `givenUp` of the requests whose calls have been given up, and answers those.
-  List<_Sent> abort() {
-    final gone = [
-      for (final sent in _out)
-        if (sent.stale && !sent.givenUp.isCompleted) sent,
-    ];
-    for (final sent in gone) {
-      sent.givenUp.complete();
-    }
-    return gone;
-  }
-
-  /// Sends `start_again` once no request is out, so that no reply can follow it. With [since], it is not sent once somebody
-  /// has moved on since then.
-  Future<void> end({int? since}) {
-    final waiting = _ending;
-    if (waiting != null && !waiting.decided) {
-      if (since == null) waiting.since = null;
-      return waiting.request;
-    }
-    final ending = _Ending(since);
-    ending.request = _end(ending, waiting?.over);
-    ending.over = ending.request.then(
-      (_) {},
-      onError: (Object error) =>
-          _tell(SignInCall.startAgain, 'no reply (${error.runtimeType})'),
-    );
-    _ending = ending;
-    unawaited(
-      ending.over.whenComplete(() {
-        if (identical(_ending, ending)) _ending = null;
-      }),
-    );
-    return ending.request;
-  }
-
-  Future<void> _end(_Ending ending, Future<void>? before) async {
-    if (before != null) await before;
-    while (_out.isNotEmpty) {
-      await Future.wait([for (final sent in _out) sent.over.future]);
-    }
-    final running = keeping;
-    final signedIn = running != null && await running;
-    ending.decided = true;
-    final since = ending.since;
-    if (signedIn || (since != null && moved != since)) return;
-    await client.startAgain();
-  }
-
-  /// Waits for what is [busy]. True when an `onDone` kept.
-  Future<bool> settled() async {
-    Future<bool>? keeps;
-    _Ending? ends;
-    while (true) {
-      // What has been waited for may not have been cleared yet, so it is not waited for again.
-      if (keeping case final running? when !identical(running, keeps)) {
-        keeps = running;
-        if (await running) return true;
-      } else if (_ending case final running? when !identical(running, ends)) {
-        ends = running;
-        await running.over;
-      } else {
-        return false;
-      }
-    }
-  }
-
-  /// Waits for the `onDone`s under way. True when one of them kept.
-  Future<bool> kept() async {
-    var running = keeping;
-    while (running != null) {
-      if (await running) return true;
-      // Another may have begun meanwhile.
-      running = identical(running, keeping) ? null : keeping;
-    }
-    return false;
-  }
-
-  /// Hands [data] to `onDone`, after the one that runs. True: kept. False: it threw. Null: another was kept meanwhile, and
-  /// this one is not.
-  Future<bool?> keep(Object? data) {
-    final mine = _keepAfter(keeping, data);
-    final all = mine.then((kept) => kept ?? true);
-    keeping = all;
-    unawaited(
-      all.whenComplete(() {
-        if (identical(keeping, all)) keeping = null;
-      }),
-    );
-    return mine;
-  }
-
-  Future<bool?> _keepAfter(Future<bool>? before, Object? data) async {
-    if (before != null && await before) return null;
-    try {
-      await _onDone(data);
-      return true;
-    } on Object {
-      // Its error may hold the data, so it goes no further.
-      return false;
-    }
-  }
 }

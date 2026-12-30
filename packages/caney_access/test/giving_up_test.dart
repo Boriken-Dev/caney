@@ -8,61 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'host.dart';
 
-/// A host that keeps the session in a cookie, behind a browser's requests. A password is answered when the test says so.
-final class CookieHost {
-  CookieHost({this.aborts = false});
-
-  /// The app's send heeds [send]'s `givenUp`: the request ends at once and its cookie is never set.
-  final bool aborts;
-
-  /// Who the browser's session cookie says is signed in.
-  String? cookie;
-
-  final requests = <SignInRequest>[];
-
-  /// Completes the password of a name.
-  final answers = <String, Completer<void>>{};
-
-  /// The `givenUp` of each request, by its call: true once it has completed.
-  final given = <String, bool>{};
-
-  bool startAgainFails = false;
-
-  List<String> get calls => [for (final request in requests) request.call];
-
-  Future<Object?> send(SignInRequest request, [Future<void>? givenUp]) async {
-    requests.add(request);
-    given[request.call] = false;
-    unawaited(givenUp?.then((_) => given[request.call] = true));
-    switch (request.call) {
-      case SignInCall.offer:
-        return cookie == null ? more(['password']) : done(cookie);
-      case SignInCall.startAgain:
-        if (startAgainFails) throw StateError('no network');
-        cookie = null;
-        return null;
-      case SignInCall.password:
-        final name = request.body['name']! as String;
-        final answer = answers[name] = Completer<void>();
-        if (aborts) {
-          final aborted = await Future.any([
-            answer.future.then((_) => false),
-            givenUp!.then((_) => true),
-          ]);
-          if (aborted) throw StateError('aborted');
-        } else {
-          await answer.future;
-        }
-        cookie = name;
-        return done(name);
-      case SignInCall.code:
-        return more(['totp'], next: true, token: 'waiting');
-      default:
-        throw StateError('nothing answers ${request.call}');
-    }
-  }
-}
-
 ({AccessSignIn backend, List<Object?> kept}) _over(CookieHost host) {
   final kept = <Object?>[];
   return (
@@ -131,28 +76,6 @@ void main() {
     });
   }
 
-  test(
-    'a flow\'s own abandon tells its requests and no other flow\'s',
-    () async {
-      final host = CookieHost();
-      final run = _over(host);
-      final one = run.backend.forFlow(), other = run.backend.forFlow();
-      var first = false;
-      unawaited(_settled(one.password('alice', 'hunter2')));
-      await pumpEventQueue();
-      unawaited(_settled(other.password('bob', 'swordfish')));
-      await pumpEventQueue();
-      first = host.given[SignInCall.password]!;
-      other.abandon();
-      await pumpEventQueue();
-      expect(first, isFalse);
-      expect(host.given[SignInCall.password], isTrue);
-      host.answers['alice']!.complete();
-      await pumpEventQueue();
-      expect(run.kept, ['alice']);
-    },
-  );
-
   test('a request of the app\'s own is never given up', () async {
     final host = CookieHost();
     final run = _over(host);
@@ -170,42 +93,11 @@ void main() {
     await run.backend.code('123456', recovery: false);
     run.backend.abandon();
     final offered = run.backend.offer();
+    await pumpEventQueue();
     run.backend.abandon();
     await _settled(offered);
     await pumpEventQueue();
     expect(host.calls, ['code', 'offer']);
-  });
-
-  test('a session kept since the request went out is not ended', () async {
-    final host = CookieHost();
-    final run = _over(host);
-    final one = run.backend.forFlow(), other = run.backend.forFlow();
-    unawaited(_settled(one.password('alice', 'hunter2')));
-    await pumpEventQueue();
-    final bob = _settled(other.password('bob', 'swordfish'));
-    await pumpEventQueue();
-    host.answers['bob']!.complete();
-    expect(await bob, isA<SignInDone>());
-    one.abandon();
-    host.answers['alice']!.complete();
-    await pumpEventQueue();
-    expect(host.calls, ['password', 'password']);
-    expect(run.kept, ['bob']);
-  });
-
-  test('an end that fails holds nobody up and is told', () async {
-    final told = <String>[];
-    final print = debugPrint;
-    debugPrint = (message, {wrapWidth}) => told.add(message!);
-    addTearDown(() => debugPrint = print);
-    final host = CookieHost(aborts: true)..startAgainFails = true;
-    final run = _over(host);
-    unawaited(_settled(run.backend.password('alice', 'hunter2')));
-    await pumpEventQueue();
-    run.backend.abandon();
-    expect((await run.backend.offer())?.methods, ['password']);
-    expect(host.calls, ['password', 'start_again', 'offer']);
-    expect(told, ['AccessSignIn: start_again: no reply (StateError)']);
   });
 
   test('startAgain throws what its own request threw', () async {
@@ -213,7 +105,13 @@ void main() {
     final run = _over(host);
     unawaited(_settled(run.backend.password('alice', 'hunter2')));
     await pumpEventQueue();
+    final told = <String>[];
+    final print = debugPrint;
+    debugPrint = (message, {wrapWidth}) => told.add(message!);
+    addTearDown(() => debugPrint = print);
     await expectLater(run.backend.startAgain(), throwsStateError);
+    expect(told, contains('AccessSignIn: start_again: no reply (StateError)'));
+    host.startAgainFails = false;
     expect((await run.backend.offer())?.methods, ['password']);
   });
 
@@ -257,5 +155,48 @@ void main() {
     expect(host.calls, ['offer', 'code', 'start_again', 'offer']);
     expect(signedIn, 0);
     expect(kept.kept, isEmpty);
+  });
+
+  group('a late reply changes no token', () {
+    final ways = <String, void Function(AccessSignIn)>{
+      'abandoned': (b) => b.abandon(),
+      'started again': (b) => unawaited(b.startAgain()),
+    };
+
+    for (final MapEntry(key: way, value: give) in ways.entries) {
+      for (final (late_, what) in [
+        (more(['totp'], next: true, token: 'late'), 'more'),
+        (done(), 'done'),
+        (refused('failed', ended: true), 'end'),
+      ]) {
+        test('a late $what, $way', () async {
+          final host = Host();
+          final kept = Kept(host);
+          host.on[SignInCall.password] = () =>
+              more(['totp'], next: true, token: 'waiting');
+          await kept.backend.password('alice', 'hunter2');
+          final answer = Completer<Object?>();
+          host.on[SignInCall.code] = () => answer.future;
+          host.on[SignInCall.startAgain] = () => null;
+          final given = kept.backend.code('123456', recovery: false);
+          await pumpEventQueue();
+          give(kept.backend);
+          host.on[SignInCall.password] = () =>
+              more(['totp'], next: true, token: 'newer');
+          final next = kept.backend.password('bob', 'swordfish');
+          await pumpEventQueue();
+          expect(host.calls, ['password', 'code']);
+          answer.complete(late_);
+          await given;
+          await next;
+          expect(host.calls, ['password', 'code', 'start_again', 'password']);
+          expect(host.requests[2].body, {'token': 'waiting'});
+          expect(host.last, {'name': 'bob', 'password': 'swordfish'});
+          host.on[SignInCall.recoveryCode] = () => refused('failed');
+          await kept.backend.code('abcd', recovery: true);
+          expect(host.last['token'], 'newer');
+        });
+      }
+    }
   });
 }

@@ -251,6 +251,7 @@ class SignInMessagePanel extends StatelessWidget {
     this.busy = false,
     this.announced,
     this.retry,
+    this.retryLabel,
     super.key,
   });
 
@@ -265,6 +266,9 @@ class SignInMessagePanel extends StatelessWidget {
 
   /// Pressed by the person to ask again; no button when null.
   final VoidCallback? retry;
+
+  /// The button's words; [SignInStrings.retry] when null.
+  final String? retryLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +321,7 @@ class SignInMessagePanel extends StatelessWidget {
               ),
               autofocus: true,
               onPressed: retry,
-              child: Text(strings.retry),
+              child: Text(retryLabel ?? strings.retry),
             ),
           ],
         ],

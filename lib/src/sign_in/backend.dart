@@ -105,16 +105,6 @@ final class SignInHeld extends SignInAnswer implements Exception {
   String toString() => 'SignInHeld($seconds, reason: $reason, ended: $ended)';
 }
 
-/// A backend with something of each flow's own, such as which of its calls are still wanted: a [SignInFlow] asks it for a
-/// backend of its own and makes every call of the flow to that one, [SignInBackend.abandon] included.
-///
-/// For a backend that acts on `abandon` and may serve two flows at once, as during a route transition, which keeps the flow
-/// that is left for a moment.
-abstract interface class SignInBackendPerFlow {
-  /// The backend one flow calls, and no other.
-  SignInBackend forFlow();
-}
-
 /// The product's own calls for [SignInFlow]. What fails throws. Only [offer] must be written: the others answer
 /// [SignInDenied] `not_offered` until a product writes them.
 abstract class SignInBackend {
@@ -163,6 +153,6 @@ abstract class SignInBackend {
   /// [SignInFlow] stopped waiting for a call that is still out: the step's time is up, or the flow has another backend or is
   /// gone. The flow ignores the answer; a backend that does something with one, such as keeping a session, does not for that call.
   ///
-  /// It is not told which flow: where two may use one backend at once, implement [SignInBackendPerFlow].
+  /// A backend serves one flow at a time, so every call still out is that flow's.
   void abandon() {}
 }
