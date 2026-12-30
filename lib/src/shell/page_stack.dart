@@ -160,7 +160,10 @@ class PageStack<T> extends ChangeNotifier {
       .._settled = _noneNew
       .._lost = _enterAgain
       .._popUnder = (() => _back(under()))
-      .._canPopUnder = () => _canBack(under());
+      .._canPopUnder = (() => _canBack(under()))
+      .._refusesUnder = () =>
+          _top(_drawn(under()).navigator)?.popDisposition ==
+          RoutePopDisposition.doNotPop;
     return screen.config;
   }
 

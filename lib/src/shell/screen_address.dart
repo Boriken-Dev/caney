@@ -192,6 +192,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   void Function()? _settled;
   Future<bool> Function()? _popUnder;
   bool Function()? _canPopUnder;
+  bool Function()? _refusesUnder;
 
   /// The browser came back to [entry] late: what is shown over it is entered
   /// again.
@@ -272,6 +273,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         pass: entry.pass,
       );
     }
+    if (entry != null && !answered && !answeredLate && _refused(entry.id)) {
+      return SynchronousFuture(null);
+    }
     final from = (id: _id, at: _at, key: _key);
     final known = _trail;
     // Whether the browser put this entry over the one shown, or a system
@@ -319,6 +323,24 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   bool _added(List<String>? keys, int length) => keys == null
       ? _length != null && length == _length! + 1
       : keys.length > 1 && keys[keys.length - 2] == _key && keys.last != _key;
+
+  /// The browser's own Back from a screen that lets itself not be left: the step
+  /// is taken back, and the screen is asked as by a Back of the app's.
+  bool _refused(String id) {
+    final index = _trail.lastIndexWhere((each) => each.id == id);
+    if (index < 0 || _guard(_refuses) != true) return false;
+    final here = (id: _id, at: _at, key: _key);
+    _wait(here);
+    stepHistory(_information, _trail.length - index, _key);
+    unawaited(popRoute());
+    return true;
+  }
+
+  bool _refuses() {
+    final top = _top(navigatorKey.currentState)?.popDisposition;
+    return top == RoutePopDisposition.doNotPop ||
+        top == RoutePopDisposition.bubble && (_refusesUnder?.call() ?? false);
+  }
 
   /// Shows an address come to: the entry of [id] where it is one of ours, come
   /// to forwards over [under], or [added] over the one shown.
