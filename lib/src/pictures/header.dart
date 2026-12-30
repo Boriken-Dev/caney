@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Raster formats whose headers [inspectPictureHeader] reads without decoding.
-enum PictureFormat { png, jpeg, gif, webp, bmp }
+enum PictureFormat { png, jpeg, gif, webp, bmp, heif }
 
 /// What a picture's header declares, read from its bytes before decoding.
 ///
@@ -50,8 +50,8 @@ final class PictureHeader {
 /// Reads the declared dimensions and frame count from [bytes] without decoding pixels.
 ///
 /// Supports PNG (with APNG `acTL`/`fcTL` frames), JPEG, GIF (with image descriptors), WebP (`VP8 `, `VP8L`, `VP8X` and
-/// `ANMF` frames) and BMP. Returns null when [bytes] is not one of those formats, is truncated before the size, or declares
-/// invalid dimensions.
+/// `ANMF` frames), BMP, and AVIF and HEIF (the largest `ispe` or track). Returns null when [bytes] is not one of those
+/// formats, is truncated before the size, has more parts than are walked, or declares invalid dimensions.
 PictureHeader? inspectPictureHeader(Uint8List bytes) {
   if (bytes.length < 2) return null;
   if (_starts(bytes, _pngSig)) return _inspectPng(bytes);
@@ -63,6 +63,7 @@ PictureHeader? inspectPictureHeader(Uint8List bytes) {
     return _inspectWebp(bytes);
   }
   if (bytes[0] == 0x42 && bytes[1] == 0x4d) return _inspectBmp(bytes);
+  if (_isHeif(bytes)) return _inspectHeif(bytes);
   return null;
 }
 
@@ -76,7 +77,7 @@ bool hasKnownPictureSignature(Uint8List bytes) {
     return true;
   }
   if (bytes[0] == 0x42 && bytes[1] == 0x4d) return true;
-  return false;
+  return _isHeif(bytes);
 }
 
 const _pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -94,7 +95,8 @@ const _vp8x = [0x56, 0x50, 0x38, 0x58];
 const _anmf = [0x41, 0x4e, 0x4d, 0x46];
 const _vp8Start = [0x9d, 0x01, 0x2a];
 
-// Upper bound on chunks or blocks walked so a crafted stream cannot stall the UI thread.
+// Upper bound on chunks or blocks walked so a crafted stream cannot stall the UI thread. A picture with more is not
+// read at all: what lies past the bound may be larger than what was seen.
 const _maxBlocks = 65536;
 
 bool _starts(Uint8List b, List<int> magic, [int at = 0]) {
@@ -130,7 +132,8 @@ PictureHeader? _inspectPng(Uint8List b) {
   var actlFrames = 0;
   var fctlCount = 0;
   var at = 8;
-  for (var i = 0; i < _maxBlocks && at + 12 <= b.length; i++) {
+  var walked = 0;
+  for (; walked < _maxBlocks && at + 12 <= b.length; walked++) {
     final len = _be32(b, at);
     if (len >= 0x80000000) break;
     final payload = at + 8;
@@ -149,6 +152,7 @@ PictureHeader? _inspectPng(Uint8List b) {
     }
     at = next;
   }
+  if (walked == _maxBlocks && at + 12 <= b.length) return null;
   final frames = fctlCount > actlFrames
       ? (fctlCount > 0 ? fctlCount : 1)
       : (actlFrames > 0 ? actlFrames : 1);
@@ -213,7 +217,8 @@ PictureHeader? _inspectGif(Uint8List b) {
     if ((packed & 0x80) != 0) {
       at += 3 * (1 << ((packed & 0x07) + 1));
     }
-    for (var i = 0; i < _maxBlocks && at < b.length; i++) {
+    var walked = 0;
+    for (; walked < _maxBlocks && at < b.length; walked++) {
       final block = b[at++];
       if (block == 0x3b) break;
       if (block == 0x00) continue;
@@ -240,6 +245,7 @@ PictureHeader? _inspectGif(Uint8List b) {
         break;
       }
     }
+    if (walked == _maxBlocks && at < b.length) return null;
   }
   if (maxW <= 0 || maxH <= 0) return null;
   final count = frames > 0 ? frames : 1;
@@ -287,7 +293,8 @@ PictureHeader? _inspectWebp(Uint8List b) {
     var maxH = _le24(b, 27) + 1;
     var frames = 0;
     var at = 20 + vp8xSize + (vp8xSize & 1);
-    for (var i = 0; i < _maxBlocks && at + 8 <= b.length; i++) {
+    var walked = 0;
+    for (; walked < _maxBlocks && at + 8 <= b.length; walked++) {
       final size = _le32(b, at + 4);
       final payload = at + 8;
       if (_starts(b, _anmf, at) && size >= 16 && payload + 16 <= b.length) {
@@ -319,6 +326,7 @@ PictureHeader? _inspectWebp(Uint8List b) {
       if (next <= at || next > b.length) break;
       at = next;
     }
+    if (walked == _maxBlocks && at + 8 <= b.length) return null;
     final count = frames > 0 ? frames : 1;
     return PictureHeader(
       format: PictureFormat.webp,
@@ -348,4 +356,97 @@ PictureHeader? _inspectBmp(Uint8List b) {
   }
   if (width <= 0 || height <= 0) return null;
   return PictureHeader(format: PictureFormat.bmp, width: width, height: height);
+}
+
+const _ftyp = [0x66, 0x74, 0x79, 0x70];
+
+const _heifBrands = {
+  'avif', 'avis', 'heic', 'heix', 'heim', 'heis', //
+  'hevc', 'hevx', 'hevm', 'hevs', 'mif1', 'msf1', 'miaf',
+};
+
+// Real files nest six deep.
+const _maxDepth = 8;
+
+/// Whether [b] opens as an ISO base media file of a still or a sequence, by its major or a compatible brand.
+bool _isHeif(Uint8List b) {
+  if (b.length < 12 || !_starts(b, _ftyp, 4)) return false;
+  var end = _be32(b, 0);
+  if (end < 12 || end > b.length) end = b.length;
+  for (var at = 8; at + 4 <= end && at < 264; at += 4) {
+    // The minor version stands between the major brand and the others.
+    if (at != 12 && _heifBrands.contains(String.fromCharCodes(b, at, at + 4))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The largest size any `ispe`, track or sample entry of [b] says, and the most samples of a track.
+PictureHeader? _inspectHeif(Uint8List b) {
+  var width = 0;
+  var height = 0;
+  var frames = 1;
+  var walked = 0;
+
+  void atLeast(int w, int h) {
+    if (w > width) width = w;
+    if (h > height) height = h;
+  }
+
+  // False where the boxes cannot all be read.
+  bool walk(int from, int to, int depth) {
+    if (depth > _maxDepth) return false;
+    var at = from;
+    while (at + 8 <= to) {
+      if (++walked > _maxBlocks) return false;
+      var size = _be32(b, at);
+      var head = 8;
+      if (size == 1) {
+        if (at + 16 > to || _be32(b, at + 8) != 0) return false;
+        size = _be32(b, at + 12);
+        head = 16;
+      } else if (size == 0) {
+        size = to - at;
+      }
+      if (size < head) return false;
+      final cut = size > to - at;
+      final end = cut ? to : at + size;
+      final type = String.fromCharCodes(b, at + 4, at + 8);
+      final body = at + head;
+      switch (type) {
+        case 'moov' || 'trak' || 'mdia' || 'minf' || 'stbl' || 'iprp' || 'ipco':
+          if (!walk(body, end, depth + 1)) return false;
+        case 'meta':
+          if (body + 4 > end || !walk(body + 4, end, depth + 1)) return false;
+        case 'stsd':
+          if (body + 8 > end || !walk(body + 8, end, depth + 1)) return false;
+        case 'av01' || 'hvc1' || 'hev1':
+          if (at + 36 > end) return false;
+          atLeast(_be16(b, at + 32), _be16(b, at + 34));
+        case 'ispe':
+          if (body + 12 > end) return false;
+          atLeast(_be32(b, body + 4), _be32(b, body + 8));
+        case 'tkhd':
+          // Its last two fields, in 16.16.
+          if (cut || end - 8 < body) return false;
+          atLeast(_be32(b, end - 8) >> 16, _be32(b, end - 4) >> 16);
+        case 'stsz' || 'stz2':
+          if (body + 12 > end) return false;
+          final samples = _be32(b, body + 8);
+          if (samples > frames) frames = samples;
+      }
+      at = end;
+    }
+    return true;
+  }
+
+  if (!walk(0, b.length, 0) || width <= 0 || height <= 0) return null;
+  return PictureHeader(
+    format: PictureFormat.heif,
+    width: width,
+    height: height,
+    frames: frames,
+    animated: frames > 1,
+  );
 }
