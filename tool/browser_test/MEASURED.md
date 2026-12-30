@@ -19,6 +19,8 @@ Each script here says how to run it. What a part does is in its own `AGENTS.md`;
   and then the browser's back twice, pages in a circle, 56 pushes with no press by a person and back to the start, the app's back and `history.back()` in one turn, a tab closed and restored, a tab duplicated. `ScreenAddress`: channels passed and watched, ten passed quickly, a dialog with an address, two channels and a Back that goes home, the Back of a watched
   channel with a `PopScope` (the app's and the browser's), and an entry under that says nothing of the app's with another document before it.
 - A tab is restored by the driver: Chrome and Edge are closed and started again on their profile with `--restore-last-session`, Firefox is asked to undo the closing (`SessionStore.undoCloseTab`). Firefox also duplicates one (`gBrowser.duplicateTab`).
+- The same cases once with `window.navigation` hidden in Chrome, as a browser without the Navigation API: 46 pass. The app's back and `history.back()` in one turn go two entries, out of the app. The restored tab's
+  case does not measure it: the restored page had the API again, its entries written without.
 - In a tab Chrome restored from the session before, `navigation.traverseTo` rejects (`InvalidStateError`, "Invalid key") the key of an entry `navigation.entries()` lists; `history.go` goes there, and is what
   caney does then. Firefox takes the key.
 - Where the app takes a step of the browser's back at once (a page that refuses), Firefox's `browsingContext.traverseHistory` may time out waiting for the entry: the cases read the page instead.
