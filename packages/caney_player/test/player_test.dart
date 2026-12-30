@@ -109,6 +109,59 @@ void main() {
     });
   });
 
+  test('a picture is told before the way begins, apart from playing', () {
+    run((async) {
+      final done = open(async, [way('a')]);
+      expect(player.pictureThere.value, isFalse);
+      report(async, (r) => r.pictured());
+      expect(player.pictureThere.value, isTrue);
+      expect(player.state.value.phase, PlayerPhase.opening);
+      expect(player.stoodStill.value, Duration.zero);
+      expect(done, isEmpty);
+      shows(async);
+      expect(player.pictureThere.value, isTrue);
+      report(
+        async,
+        (r) => r.facts(const EngineFacts(phase: StreamPhase.ended)),
+      );
+      expect(player.pictureThere.value, isTrue);
+    });
+  });
+
+  test('a picture is of one way of one open alone', () {
+    run((async) {
+      open(async, [way('a'), way('b')]);
+      final first = engine.reports!;
+      report(async, (r) => r.pictured());
+      report(async, (r) => r.failed(PlayerProblem.broken));
+      expect(engine.opening, 'b');
+      expect(player.pictureThere.value, isFalse);
+      // The way that gave way has nothing more to say.
+      first.pictured();
+      expect(player.pictureThere.value, isFalse);
+      shows(async);
+      report(async, (r) => r.pictured());
+      final second = engine.reports!;
+      unawaited(player.open([way('c')]));
+      expect(player.pictureThere.value, isFalse);
+      async.flushMicrotasks();
+      second.pictured();
+      expect(player.pictureThere.value, isFalse);
+      report(async, (r) => r.pictured());
+      unawaited(player.close());
+      expect(player.pictureThere.value, isFalse);
+    });
+  });
+
+  test('a way opened without a picture has none', () {
+    run((async) {
+      open(async, [way('a')], hasPicture: false);
+      report(async, (r) => r.pictured());
+      shows(async);
+      expect(player.pictureThere.value, isFalse);
+    });
+  });
+
   test('a way that fails before it showed gives its start to the next', () {
     run((async) {
       final a = way('a'), b = way('b');

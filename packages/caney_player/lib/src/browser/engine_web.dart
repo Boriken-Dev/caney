@@ -186,6 +186,7 @@ final class BrowserSession {
 
   bool shown = false;
   bool ended = false;
+  bool _pictured = false;
   bool silenced = false;
   bool _waiting = false;
   bool _played = false;
@@ -333,12 +334,17 @@ final class BrowserSession {
       listen(video, type, (_) {
         if (type != 'loadedmetadata') _waiting = false;
         if (type == 'seeked' && !video.seeking) _sought = false;
+        _picture();
+        // Who was told of the picture may have opened another way.
+        if (ended) return;
         check();
         _ready(playing: false);
         report();
       });
     }
     listen(video, 'progress', (_) => check());
+    // A picture whose size comes after its first data.
+    listen(video, 'resize', (_) => _picture());
     for (final type in const [
       'pause',
       'ended',
@@ -401,6 +407,13 @@ final class BrowserSession {
 
   bool _notAllowed(Object error) => '$error'.contains('NotAllowedError');
 
+  /// Says once that the element has a frame of the way's picture.
+  void _picture() {
+    if (_pictured || video.videoWidth == 0 || video.readyState < 2) return;
+    _pictured = true;
+    reports.pictured();
+  }
+
   /// Says once that the way shows: playing, or held where it was asked to stand.
   void _ready({required bool playing}) {
     if (shown) return;
@@ -428,6 +441,8 @@ final class BrowserSession {
         return;
       }
     }
+    _picture();
+    if (ended || shown) return;
     shown = true;
     _stopWaiting();
     reports.position(_now);

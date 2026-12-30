@@ -40,6 +40,10 @@ abstract interface class AppPlayer {
   /// Its picture, for every [PictureSurface]; the player makes and disposes it. A browser's element that begins anew in another window goes on
   /// with the same way at the same place, playing or paused as it was, a live item at its newest.
   PictureHost get host;
+  /// The picture of the way being tried is there, begun or not: for an app that covers it while [state] is opening. True at
+  /// the latest as the way begins, where an engine cannot tell earlier. False from [open] on, as a way gives way to the next,
+  /// after [close] and for sound alone; it stays true once the way plays.
+  ValueListenable<bool> get pictureThere;
   ValueListenable<PlayerState> get state;          // changes when something happens, never as time passes
   ValueListenable<Duration> get position;          // about four times a second while it plays
   ValueListenable<PlayerStretch?> get buffered;    // the unbroken stretch read around [position]; null: the engine does not say
@@ -154,7 +158,7 @@ enum PlayerProblem {
 
 ```dart
 /// A player whose every value a test sets, and that keeps what was asked of it. It plays nothing and loads no engine.
-final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); void linkOf(Uri address, PlayerLink? link); ... }
+final class StandInPlayer implements AppPlayer { final List<String> asked; void show(PlayerState state); void at(Duration position); void pictured(bool there); void linkOf(Uri address, PlayerLink? link); ... }
 /// What [AppPlayer.plays], [AppPlayer.use] and [AppPlayer.new] answer until the returned function is called, which gives all three
 /// back to the platform: `addTearDown(standIn(player: ...))`. It imports no test library, so what it sets lasts until that call.
 void Function() standIn({Plays Function(Packaging, String?)? plays, PackagingUse Function(Packaging)? use, AppPlayer Function()? player});
@@ -180,7 +184,7 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   the most `liveEdge` allows is under two whole pieces, nor for a list that names no part to come (`EXT-X-PRELOAD-HINT`).
   The next way opened on that player at the same origin (of the address the app gave) begins so, on the same terms, until ten minutes after one last stood.
 - **A live item's start** in a browser may wait with its first picture showing: the state stays `opening`, `open` has not completed and `stoodStill`
-  counts nothing. An app that covers the picture while a way opens covers that one too.
+  counts nothing. An app that covers the picture while a way opens uncovers it on `pictureThere`.
   - `stream`: it begins once about two seconds are in the element, or three seconds after its picture with what there is; the patience counts anew
     after that. `file` does not wait.
   - `hls`: a list that names one piece when first read is begun once a later one is in the element, opened paused too; one that names more, or a

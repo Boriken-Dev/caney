@@ -86,14 +86,18 @@ void main() {
     player.state.addListener(() => heard.add(player.state.value.phase));
     player.position.addListener(() => heard.add(player.position.value));
     player.subtitles.addListener(() => heard.add(player.subtitles.value));
+    player.pictureThere.addListener(() => heard.add(player.pictureThere.value));
+    expect(player.pictureThere.value, isFalse);
     player
       ..show(PlayerState(phase: PlayerPhase.playing, way: _way))
       ..at(const Duration(seconds: 3))
-      ..says(['hola']);
+      ..says(['hola'])
+      ..pictured(true);
     expect(heard, [
       PlayerPhase.playing,
       const Duration(seconds: 3),
       ['hola'],
+      true,
     ]);
   });
 

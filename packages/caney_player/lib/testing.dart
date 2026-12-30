@@ -26,6 +26,7 @@ final class StandInPlayer implements AppPlayer {
   final _seekable = ValueNotifier<PlayerStretch?>(null);
   final _stoodStill = ValueNotifier(Duration.zero);
   final _subtitles = ValueNotifier<List<String>>(const []);
+  final _pictureThere = ValueNotifier(false);
 
   /// What [open] completes with: the first of the ways when this is null.
   PlayerWay? opens;
@@ -43,6 +44,7 @@ final class StandInPlayer implements AppPlayer {
   void reaches(PlayerStretch? stretch) => _seekable.value = stretch;
   void stands(Duration still) => _stoodStill.value = still;
   void says(List<String> lines) => _subtitles.value = lines;
+  void pictured(bool there) => _pictureThere.value = there;
 
   /// Sets what [linkTo] answers for [address]'s origin; null clears it.
   void linkOf(Uri address, PlayerLink? link) {
@@ -55,6 +57,8 @@ final class StandInPlayer implements AppPlayer {
     }
   }
 
+  @override
+  ValueListenable<bool> get pictureThere => _pictureThere;
   @override
   ValueListenable<PlayerState> get state => _state;
   @override

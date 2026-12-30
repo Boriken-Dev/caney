@@ -35,6 +35,19 @@ await player.open([
 PictureSurface(host: player.host);        // from package:caney/playback.dart, in any window
 ```
 
+A live item may show its picture a moment before it begins. An app that covers the picture while a way opens uncovers it on
+`pictureThere`, which every engine says at the latest as the way begins; for sound alone it stays false.
+
+```dart
+Stack(children: [
+  PictureSurface(host: player.host),
+  ValueListenableBuilder(
+    valueListenable: player.pictureThere,
+    builder: (context, there, _) => there ? const SizedBox.shrink() : const MyCover(),
+  ),
+]);
+```
+
 In a browser the first list or manifest waits for its library to be fetched. An app that knows one is coming has it fetched before:
 `AppPlayer.prepare([Packaging.hls])`. Elsewhere that does nothing.
 

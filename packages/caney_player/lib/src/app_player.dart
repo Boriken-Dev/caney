@@ -60,6 +60,12 @@ abstract interface class AppPlayer {
   /// Its picture, for every [PictureSurface]; the player makes and disposes it.
   PictureHost get host;
 
+  /// Whether the picture of the way being tried is there, for an app that covers it while [state] is opening: a way may
+  /// wait with it before it begins. True at the latest as the way begins, where an engine cannot tell earlier, so it
+  /// serves on every engine. False from [open] on, as a way gives way to the next, after [close], and for sound alone.
+  /// It stays true once the way plays.
+  ValueListenable<bool> get pictureThere;
+
   /// Changes when something happens, never as time passes.
   ValueListenable<PlayerState> get state;
 

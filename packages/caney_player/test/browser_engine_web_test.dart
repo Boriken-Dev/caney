@@ -133,6 +133,8 @@ class Reported implements EngineReports {
   @override
   void facts(EngineFacts facts) => last = facts;
   @override
+  void pictured() {}
+  @override
   void holding(Duration atMost) {}
   @override
   void tookWholePieces() {}
@@ -1702,6 +1704,35 @@ void main() {
     await goOn();
     await opening;
     expect(video().muted, isFalse);
+  }, skip: skip);
+
+  test('a picture is there while its way waits to begin', () async {
+    final (opening,) = await opensHeld(0.8);
+    await until(() => player.pictureThere.value);
+    expect(player.state.value.phase, PlayerPhase.opening);
+    await goOn();
+    await opening;
+    expect(player.pictureThere.value, isTrue);
+  }, skip: skip);
+
+  test('a way that gives way takes its picture with it', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final told = <bool>[];
+    player.pictureThere.addListener(() => told.add(player.pictureThere.value));
+    final only = way('/young/list.m3u8', patience: const Duration(seconds: 3));
+    expect(await player.open([only, film]), film, reason: failures());
+    expect(told, [true, false, true]);
+  }, skip: skip);
+
+  test('sound alone has no picture, in an element used before', () async {
+    await opens(film);
+    expect(player.pictureThere.value, isTrue);
+    final sound = player.open([way('/hls/en/list.m3u8')]);
+    expect(player.pictureThere.value, isFalse);
+    player.pictureThere.addListener(() => fail('told of a picture'));
+    expect(await sound, isNotNull, reason: failures());
+    await until(() => video().currentTime > 0.5);
+    expect(player.pictureThere.value, isFalse);
   }, skip: skip);
 
   test('a seek while a stream waits does not end the wait', () async {

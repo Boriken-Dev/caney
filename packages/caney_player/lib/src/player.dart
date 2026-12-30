@@ -70,6 +70,11 @@ final class _Attempt implements EngineReports {
   }
 
   @override
+  void pictured() {
+    if (live && player._hasPicture) player._pictureThere.value = true;
+  }
+
+  @override
   void holding(Duration atMost) {
     if (live && !began) player._allow(this, atMost);
   }
@@ -145,7 +150,10 @@ final class EnginePlayer implements AppPlayer {
   final _seekable = ValueNotifier<PlayerStretch?>(null);
   final _stoodStill = ValueNotifier(Duration.zero);
   final _subtitles = ValueNotifier<List<String>>(const []);
+  final _pictureThere = ValueNotifier(false);
 
+  @override
+  ValueListenable<bool> get pictureThere => _pictureThere;
   @override
   ValueListenable<PlayerState> get state => _state;
   @override
@@ -238,6 +246,7 @@ final class EnginePlayer implements AppPlayer {
   /// Ends what is open and clears its values. Listeners are told last, and may open or close while they are.
   void _let() {
     _stop();
+    _pictureThere.value = false;
     _position.value = Duration.zero;
     _clearPicture();
   }
@@ -265,6 +274,7 @@ final class EnginePlayer implements AppPlayer {
   }
 
   void _clearPicture() {
+    _pictureThere.value = false;
     _buffered.value = null;
     _seekable.value = null;
     _stoodStill.value = Duration.zero;
@@ -833,5 +843,6 @@ final class EnginePlayer implements AppPlayer {
     _seekable.dispose();
     _stoodStill.dispose();
     _subtitles.dispose();
+    _pictureThere.dispose();
   }
 }
