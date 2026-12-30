@@ -73,6 +73,7 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
 - A revealed key or password and a code are copied and cut as secrets, private and cleared after 30 seconds, and not at all on a phone: a `SecretField`
   (`lib/src/files/SECRETS.md`, "A field"). When the screen clears a secret (a refusal, another method, another step, starting again), it resets the reveal.
   Ctrl+Z does not bring back the cleared secret.
+- The button that shows or hides a secret uses the same words for its tooltip and its single screen reader announcement.
 - The submit button is off while a field the current method needs is empty (the account where asked, the password or code); it follows
   the controllers, so typing and a password manager's fill both enable it. Nothing says "enter it": the empty case cannot be pressed.
 - **In a browser, a password manager fills both fields only on a Flutter with flutter/flutter#190126**: the one `tool/flutter.lock` names has it, flutter/flutter itself not yet.

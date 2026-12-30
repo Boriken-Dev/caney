@@ -876,7 +876,6 @@ class _SignInScreenState extends State<SignInScreen> {
                     _reveal
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,
-                    semanticLabel: _reveal ? hideWords : showWords,
                   ),
                   onPressed: _busy
                       ? null

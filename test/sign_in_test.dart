@@ -364,7 +364,15 @@ void main() {
         methods: const [passwordMethod],
         callbacks: SignInCallbacks(password: (_, _) => const SignedIn()),
       );
-      expect(find.bySemanticsLabel('Show password'), findsOneWidget);
+      final toggle = find.byKey(const ValueKey('sign-in-show-password'));
+      for (final label in ['Show password', 'Hide password']) {
+        final data = tester.getSemantics(toggle).getSemanticsData();
+        expect([data.label, data.tooltip].where((part) => part.isNotEmpty), [
+          label,
+        ]);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+      }
       handle.dispose();
     });
 

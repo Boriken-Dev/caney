@@ -591,6 +591,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Selecting all of a `MarkdownView` or a `SelectableTextArea` on Android ended a debug build's frame with "visitChildElements() called during build".
 - `caney create` uses the Flutter whose Dart runs it before the one `FLUTTER_ROOT` names, which may be an older one.
+- The sign-in button that shows or hides a secret is announced once per focus.
+
 - An app's widget test opens its windows on macOS too: under `flutter test` a `WindowsHost.wrap` there opened none, a `QuickWindow` among them.
 - A widget's words among a paragraph's words are copied with no space added beside those that are there.
 - What a `showShellDialog` or a `PictureList` holds no longer finds the screen's edges in its `MediaQuery` that the dialog or the list keeps clear of: a `SwitchListTile` or a `ListView` stood in by
