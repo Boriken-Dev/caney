@@ -6,6 +6,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'markdown/code_test.dart' as code;
+import 'markdown/copy_test.dart' as copy;
 import 'markdown/growing_test.dart' as growing;
 import 'markdown/hostile_test.dart' as hostile;
 import 'markdown/links_test.dart' as links;
@@ -13,6 +14,7 @@ import 'markdown/reader_test.dart' as reader;
 
 void main() {
   group('code', code.main);
+  group('copy', copy.main);
   group('growing', growing.main);
   group('hostile', hostile.main);
   group('links', links.main);
