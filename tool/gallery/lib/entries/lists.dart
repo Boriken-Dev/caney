@@ -23,6 +23,21 @@ const listEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'list_page',
+    'A list page, on a phone too',
+    widgets: {
+      'PageAction',
+      'HintButton',
+      'ChoiceStrip',
+      'TableFilterBar',
+      'ItemTable',
+      'BadgeRow',
+    },
+    builder: listPage,
+    size: Size(900, 420),
+    padded: false,
+  ),
+  GalleryEntry(
     'tree',
     'Tree',
     widgets: {'ItemTree', 'SidePane'},
@@ -212,6 +227,271 @@ Widget tableFilters(BuildContext context) => Held(
     );
   },
 );
+//<
+
+//> list_page
+Widget listPage(BuildContext context) => Held(
+  () => (
+    filters: const TableFilters.empty(),
+    chosen: <String>{},
+    also: <String>{},
+    sort: (column: 'name', ascending: true),
+  ),
+  builder: (context, state, set) {
+    final (:filters, :chosen, :also, :sort) = state;
+    void change({
+      TableFilters? nextFilters,
+      Set<String>? nextChosen,
+      Set<String>? nextAlso,
+      ({String column, bool ascending})? nextSort,
+    }) => set((
+      filters: nextFilters ?? filters,
+      chosen: nextChosen ?? chosen,
+      also: nextAlso ?? also,
+      sort: nextSort ?? sort,
+    ));
+    void say(String text) => ShellNotices.maybeOf(context)?.show(text);
+    void sortBy(String column) => change(
+      nextSort: (
+        column: column,
+        ascending: column != sort.column || !sort.ascending,
+      ),
+    );
+    final result = filters.apply(
+      [
+        for (final machine in machines)
+          if (machine.kind == null || also.contains(machine.kind)) machine,
+      ],
+      searchText: (machine) => '${machine.name} ${machine.tags.join(' ')}',
+      facets: const [
+        TableFacet('system', label: 'System', multiple: true),
+        TableFacet('state', label: 'State', multiple: true),
+      ],
+      valuesOf: (machine, facet) => [
+        facet == 'system'
+            ? machine.system
+            : machine.wrong == null
+            ? 'Ready'
+            : 'Needs care',
+      ],
+    );
+    final rows = [...result.rows]
+      ..sort(
+        (a, b) => sort.column == 'memory'
+            ? a.memory.compareTo(b.memory)
+            : a.name.compareTo(b.name),
+      );
+    final columns = <ItemColumn<Machine>>[
+      ItemColumn(
+        id: 'name',
+        label: 'Name',
+        sortable: true,
+        cell: (_, machine) => Text(machine.name),
+      ),
+      ItemColumn(
+        id: 'system',
+        label: 'System',
+        cell: (_, machine) => Text(machine.system),
+      ),
+      ItemColumn(
+        id: 'memory',
+        label: 'Memory',
+        width: 100,
+        sortable: true,
+        atEnd: true,
+        cell: (_, machine) => Text('${machine.memory} GB'),
+      ),
+      ItemColumn(
+        id: 'tags',
+        label: 'Tags',
+        flex: 2,
+        cell: (context, machine) =>
+            BadgeRow(children: [for (final tag in machine.tags) Tag(tag)]),
+      ),
+    ];
+    return PageAction(
+      label: 'New machine',
+      icon: Icons.add,
+      onPressed: () => say('New machine'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 0),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    'Machines',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                const HintButton(
+                  about: 'Machines',
+                  text:
+                      'The computers that run your jobs. One that is off is '
+                      'woken when a job needs it.',
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: ChoiceStrip<String>.several(
+              label: 'Show also',
+              options: const [
+                SegmentOption(value: 'virtual', label: 'Virtual'),
+                SegmentOption(value: 'retired', label: 'Retired'),
+              ],
+              chosen: also,
+              onChanged: (next) => change(nextAlso: next),
+            ),
+          ),
+          TableFilterBar<Machine>(
+            filters: filters,
+            onChanged: (next) => change(nextFilters: next),
+            facets: result.facets,
+            shown: rows.length,
+            total: result.total,
+            columns: columns,
+            sort: sort,
+            onSort: sortBy,
+            tools: [
+              ToolButton(
+                icon: Icons.refresh,
+                tooltip: 'Refresh',
+                onPressed: () => say('Refreshed'),
+              ),
+            ],
+            selection: TableSelection(
+              rows: rows,
+              rowId: (machine) => machine.name,
+              selected: chosen,
+              onClear: () => change(nextChosen: {}),
+              actions: [
+                TableAction(
+                  'Restart',
+                  onPressed: (rows) =>
+                      say(rows.map((machine) => machine.name).join(', ')),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ItemTable<Machine>(
+              rows: rows,
+              rowId: (machine) => machine.name,
+              selected: chosen,
+              onSelected: (next) => change(nextChosen: next),
+              sort: sort,
+              onSort: sortBy,
+              columns: columns,
+              brief: (machine) => ItemBrief(
+                name: machine.name,
+                wrong: machine.wrong,
+                rest: [machine.system, '${machine.memory} GB'],
+              ),
+              footer: (context, machine) => TextButton(
+                onPressed: () => say(machine.name),
+                child: const Text('Open'),
+              ),
+              empty: tableFilterEmpty(
+                filters: filters,
+                total: result.total,
+                onChanged: (next) => change(nextFilters: next),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  },
+);
+
+/// A short word on a row.
+class Tag extends StatelessWidget {
+  const Tag(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = LookTokens.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: look.raised,
+        border: Border.all(color: look.border),
+        borderRadius: BorderRadius.circular(look.controlRadius),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+      ),
+    );
+  }
+}
+
+typedef Machine = ({
+  String name,
+  String system,
+  int memory,
+  String? wrong,
+  String? kind,
+  List<String> tags,
+});
+
+const machines = <Machine>[
+  (
+    name: 'Atlas',
+    system: 'Linux',
+    memory: 64,
+    wrong: null,
+    kind: null,
+    tags: ['builds', 'tests', 'nightly', 'gpu', 'backups', 'mirror', 'cache'],
+  ),
+  (
+    name: 'Borealis',
+    system: 'Windows',
+    memory: 32,
+    wrong: 'Disk almost full',
+    kind: null,
+    tags: ['desk', 'signing'],
+  ),
+  (
+    name: 'Cygnus',
+    system: 'macOS',
+    memory: 16,
+    wrong: null,
+    kind: null,
+    tags: ['releases'],
+  ),
+  (
+    name: 'Draco',
+    system: 'Linux',
+    memory: 128,
+    wrong: 'Off since Monday',
+    kind: null,
+    tags: ['storage', 'backups'],
+  ),
+  (
+    name: 'Eridanus',
+    system: 'Linux',
+    memory: 8,
+    wrong: null,
+    kind: 'virtual',
+    tags: ['sandbox'],
+  ),
+  (
+    name: 'Fornax',
+    system: 'Windows',
+    memory: 16,
+    wrong: null,
+    kind: 'retired',
+    tags: [],
+  ),
+];
 //<
 
 //> tree
