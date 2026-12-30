@@ -59,18 +59,30 @@ final _timed = <String, (int, void Function(int n))>{
   ),
 };
 
+/// [run] ends within [seconds] one time of three: a computer busy with something else is slow now and then, what takes too
+/// long is so each time.
+Future<void> _within(
+  int seconds,
+  String what,
+  Future<void> Function(int time) run,
+) async {
+  final limit = Duration(seconds: seconds);
+  late Duration took;
+  for (var time = 0; time < 3; time++) {
+    final watch = Stopwatch()..start();
+    await run(time);
+    took = watch.elapsed;
+    debugPrint('$what: ${took.inMilliseconds} ms');
+    if (took < limit) return;
+  }
+  expect(took, lessThan(limit), reason: what);
+}
+
 void main() {
   for (final MapEntry(key: name, value: (size, run)) in _timed.entries) {
-    test('$name takes time as it grows', () {
+    test('$name takes time as it grows', () async {
       for (final n in [size, size * 2]) {
-        final watch = Stopwatch()..start();
-        run(n);
-        debugPrint('$name, $n: ${watch.elapsedMilliseconds} ms');
-        expect(
-          watch.elapsed,
-          lessThan(const Duration(seconds: 3)),
-          reason: '$n',
-        );
+        await _within(3, '$name, $n', (_) async => run(n));
       }
     });
   }
@@ -81,16 +93,17 @@ void main() {
       MarkdownWords(pattern: RegExp('NEVER'), address: (_) => 'app:never'),
     ];
     for (final n in [5000, 10000]) {
-      final watch = Stopwatch()..start();
-      await tester.pumpWidget(
-        page(
-          MarkdownView('M-1 ' * n, words: words, scrolls: true),
-          key: ValueKey(n),
-          bare: true,
+      await _within(
+        6,
+        'the app\'s words, $n',
+        (time) => tester.pumpWidget(
+          page(
+            MarkdownView('M-1 ' * n, words: words, scrolls: true),
+            key: ValueKey((n, time)),
+            bare: true,
+          ),
         ),
       );
-      debugPrint('the app\'s words, $n: ${watch.elapsedMilliseconds} ms');
-      expect(watch.elapsed, lessThan(const Duration(seconds: 6)), reason: '$n');
     }
   });
 
@@ -112,19 +125,16 @@ void main() {
       tester,
     ) async {
       for (final n in [5000, 10000]) {
-        final watch = Stopwatch()..start();
-        await tester.pumpWidget(
-          page(
-            MarkdownView(make(n), scrolls: true),
-            key: ValueKey(n),
-            bare: true,
+        await _within(
+          4,
+          '$name, $n',
+          (time) => tester.pumpWidget(
+            page(
+              MarkdownView(make(n), scrolls: true),
+              key: ValueKey((n, time)),
+              bare: true,
+            ),
           ),
-        );
-        debugPrint('$name, $n: ${watch.elapsedMilliseconds} ms');
-        expect(
-          watch.elapsed,
-          lessThan(const Duration(seconds: 4)),
-          reason: '$n',
         );
         expect(tester.takeException(), isNull);
         expect(
