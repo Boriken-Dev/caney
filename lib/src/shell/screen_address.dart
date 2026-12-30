@@ -156,6 +156,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   /// is followed.
   String? _backFrom;
 
+  /// The routes open over the home as an address was come to, and what was
+  /// shown then, until what is shown is known again.
+  ({Set<Route<Object?>> open, Uri was})? _left;
+  final _routes = _Routes();
+
   bool _scheduled = false;
   bool _disposed = false;
 
@@ -320,18 +325,32 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   void _take(Uri uri, {String? id, List<_Under>? under, bool added = false}) {
     _settling = true;
     // What is open over a screen that is left goes with it.
-    final over = _over();
-    final was = over == null ? null : _guard(_shown);
+    final open = {
+      for (final route in _routes.open)
+        if (!route.isFirst) route,
+    };
+    if (open.isNotEmpty && _left == null) {
+      if (_guard(_shown) case final was?) _left = (open: open, was: was);
+    }
     if (_isText(uri)) {
       _guard(() => _come(uri, id: id, under: under, added: added));
     }
     _later();
-    if (was == null) return;
+    _closeLeft();
+  }
+
+  /// Closes what was open over a screen that is left, once what is shown is
+  /// known.
+  void _closeLeft() {
+    final left = _left;
+    if (left == null) return;
     final now = _guard(_shown);
-    if (now != null && _samePath(_written(was), _written(now))) return;
+    if (now == null) return;
+    _left = null;
+    if (_samePath(_written(left.was), _written(now))) return;
     // After the frame, so that an app that closes its own has done it.
     WidgetsBinding.instance
-      ..addPostFrameCallback((_) => unawaited(_close(over)))
+      ..addPostFrameCallback((_) => unawaited(_close(left.open)))
       ..ensureVisualUpdate();
   }
 
@@ -341,9 +360,10 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     return top == null || top.isFirst ? null : top;
   }
 
-  /// Closes [route] and what is under it over the home, as far as each lets itself.
-  Future<void> _close(Route<Object?>? route) async {
-    while (!_disposed && route != null && route == _over()) {
+  /// Closes those of [open] that are on top, as far as each lets itself.
+  Future<void> _close(Set<Route<Object?>> open) async {
+    var route = _over();
+    while (!_disposed && route != null && open.contains(route)) {
       await navigatorKey.currentState?.maybePop();
       if (route.isActive) return;
       route = _over();
@@ -414,6 +434,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   void _follow() {
     _scheduled = false;
     if (_disposed) return;
+    _closeLeft();
     if (_opening || _expected != null) return;
     if (_writing) {
       _skipped = true;
@@ -577,8 +598,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         },
         child: Navigator(
           key: navigatorKey,
-          pages: [MaterialPage<void>(child: Builder(builder: _home))],
+          pages: [_HomePage(Builder(builder: _home))],
           onDidRemovePage: (_) {},
+          observers: [_routes],
         ),
       ),
     ),
@@ -662,6 +684,56 @@ List<_Under> _onto(List<_Under> trail, _Under entry) => [
   ...trail.skip(max(0, trail.length + 1 - _most)),
   entry,
 ];
+
+/// The home, which no pop takes away: an app that closes its dialog after it
+/// has been closed for it pops nothing.
+class _HomePage extends Page<void> {
+  const _HomePage(this.child);
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) => _HomeRoute(this);
+}
+
+class _HomeRoute extends PageRoute<void>
+    with MaterialRouteTransitionMixin<void> {
+  _HomeRoute(_HomePage page) : super(settings: page);
+
+  @override
+  Widget buildContent(BuildContext context) => (settings as _HomePage).child;
+
+  @override
+  bool get maintainState => true;
+
+  // A drawer's or a sheet's own entry is still popped.
+  @override
+  // ignore: must_call_super
+  bool didPop(void result) => willHandlePopInternally && super.didPop(result);
+}
+
+/// The routes a navigator has.
+class _Routes extends NavigatorObserver {
+  final open = <Route<Object?>>{};
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
+      open.add(route);
+
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      open.remove(route);
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      open.remove(route);
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
+    open.remove(oldRoute);
+    if (newRoute != null) open.add(newRoute);
+  }
+}
 
 /// What the app's own code throws is reported once and goes no further.
 T? _guard<T>(T Function() call) {
