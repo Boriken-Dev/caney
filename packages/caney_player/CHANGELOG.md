@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `PlayMove`: moves an item to a device and back. The destination loads it paused. Going there from a player that can go
   on, that one stops only once the device says it plays: both are heard for a moment, and a device that fails changes
   nothing. Otherwise the source stops first. `MoveEndpoint.player` and `MoveEndpoint.elsewhere` are its two sides, ready
-  made.
+  made. `canCancel` says whether `cancel` would still take.
 - `AppPlayer`: the ways to get an item, tried in order, with what failed and why; position, buffered and seekable stretches, how long a picture has stood still (also one whose place moves on with nothing to show), subtitle lines as plain text, tracks, sizes and the details of what plays.
 - The browser's engines: its own element for a `file` or a `stream`, hls.js 1.7.5 for HLS and dash.js 5.3.0 for DASH, both carried in the package and fetched from the app's own files when first needed. A live list in parts that stands is read in whole pieces from then on, and the next one opened at its origin on the same player begins so, until ten minutes after one last stood. dash.js asks for each init segment once.
 - A live item in a browser begins once it has something in hand, its first picture showing meanwhile and its state `opening`: a `stream` about two seconds, an HLS list of one piece a later one, a DASH channel just tuned its delay, or, sent in pieces, enough to outlast the next one. A browser that gives sound to a press alone keeps it through that wait.

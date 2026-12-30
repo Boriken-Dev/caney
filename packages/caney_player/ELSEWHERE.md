@@ -128,6 +128,7 @@ final class PlayMove<T> {                        // T: the app's own id of an it
   Future<MoveResult> back(T item, {required bool feedsBoth});
   ValueListenable<MoveStage?> get stage;         // loading, stopping, starting, restoring; null: nothing under way
   bool cancel();                                 // false once it is too late: see "The order"
+  bool get canCancel;                            // whether cancel would take: read it again as stage changes
   void dispose();                                // as you dispose the player here
 }
 

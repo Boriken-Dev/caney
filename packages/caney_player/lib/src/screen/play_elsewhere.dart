@@ -134,8 +134,6 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   MoveStage? _own;
   Completer<void>? _cancelled;
   PlayDevice? _to;
-  // The item was on another device as this move began.
-  bool _switching = false;
   Timer? _slow;
   bool _takingLong = false;
   bool _disposed = false;
@@ -154,13 +152,12 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
   /// The move to [movingTo] has taken ten seconds: a device that slept is slow to start.
   bool get takingLong => _takingLong;
 
-  /// Whether [item]'s picture is on a device and not here. One on its way there is still here until it has moved.
+  /// Whether the place of [item]'s picture says where it is: it is on a device, or a move is under way and there is
+  /// no picture of it here. While the player here has one, it stays.
   bool isElsewhere(T item) {
     final on = current;
     if (on == null || on.item != item) return false;
     if (!moving) return true;
-    if (_to != null) return _switching;
-    // Coming back, or being stopped there: the device's place stays until there is a picture here.
     return switch (here.state.value.phase) {
       PlayerPhase.idle || PlayerPhase.opening || PlayerPhase.failed => true,
       PlayerPhase.playing ||
@@ -170,18 +167,13 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     };
   }
 
-  /// Whether [cancel] may still take effect.
-  bool get canCancel => switch (stage) {
-    MoveStage.loading => true,
-    MoveStage.stopping || MoveStage.starting => _move != null,
-    MoveStage.restoring || null => false,
-  };
+  /// Whether [cancel] would take now.
+  bool get canCancel => _move?.canCancel ?? !(_cancelled?.isCompleted ?? true);
 
   /// Takes [item] to [device]: from the player here, or from the device that has it. Nothing while a move is under way.
   Future<void> playOn(PlayDevice device, T item, {String? title}) async {
     final from = _side;
     if (!_begin(MoveStage.loading, to: device)) return;
-    _switching = from != null && from.on.item == item;
     _slow = Timer(_slowAfter, () {
       _takingLong = true;
       _changed();
@@ -219,7 +211,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     }
     _cancelled = null;
 
-    final switching = _switching;
+    final switching = from != null && from.on.item == item;
     final idle = switch (here.state.value.phase) {
       PlayerPhase.idle || PlayerPhase.failed => true,
       _ => false,
@@ -232,7 +224,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     _side = to;
     final move = _watch(
       PlayMove<T>(
-        here: switching ? from!.endpoint : (idle ? _nothing() : _local),
+        here: switching ? from.endpoint : (idle ? _nothing() : _local),
         there: to.endpoint,
         patience: patience,
       ),
@@ -392,7 +384,6 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {
     _cancelled = null;
     _own = null;
     _to = null;
-    _switching = false;
     _slow?.cancel();
     _takingLong = false;
     if (_disposed) {

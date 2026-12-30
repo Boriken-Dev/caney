@@ -89,11 +89,11 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
   MoveStage? get stage;   bool get moving;   bool get canCancel;
   PlayDevice? get movingTo;                    // where a move under way takes the item
   bool get takingLong;                         // that move has taken 10 s
-  bool isElsewhere(T item);                    // its picture is on a device; on its way there it is still here
+  bool isElsewhere(T item);                    // its picture's place says where it is, not the player here
   Future<void> playOn(PlayDevice device, T item, {String? title});
   Future<void> playHere();                     // call it in the press itself
   Future<void> stopThere();
-  bool cancel();                               // false where it is too late
+  bool cancel();                               // false where it is too late, as PlayMove.cancel's
   void dispose();                              // before the player here
 }
 final class DeviceLink<T> {
@@ -132,10 +132,13 @@ class ElsewhereBar<T extends Object> extends StatelessWidget {
   The one in use is first, with "Play here" and "Stop there", and "Play this there" on a page of another item. A device that goes away
   keeps its row, faint, while the list is open. A device somebody else is using asks before it is replaced. While a move is under way
   the top row says where to, with "Cancel". `showPlayDevices` opens it from a menu of the app's own: call it in the press.
-- **The picture's place.** While the item moves to a device the picture here stays; what stands in its place comes once it has moved:
-  `picture`, what the device does, "Play here" and "Stop there". After 10 s of a move the bar, the button and the list add that the
-  device may take a while to wake. No time is promised. `picture` is the item's poster, an `AppPicture`. In a `PictureFrame` give
-  `away` as `ground` with a null `picture`, so that a remote reaches its buttons.
+- **The picture's place** says where the item is once it is on a device: `picture`, what the device does, "Play here" and "Stop
+  there". While it moves, a picture the player here has stays: going there with `feedsBoth` it plays until the device does. Where
+  there is none (a host that cannot send to both, or nothing was open), the place says "Starting on NAME". `picture` is the item's
+  poster, an `AppPicture`. In a `PictureFrame` give `away` as `ground` with a null `picture`, so that a remote reaches its buttons.
+- **A slow device.** After 10 s of a move to it the button, the bar and the list add that it may take a while to wake. No time is
+  promised.
+- **Cancel** is offered only while the move still takes it (`PlayMove.canCancel`): going there until the device plays.
 - **The bar** takes no room while nothing is on a device: title, device, play or pause and stop, or "Cancel the move" during one. A
   press on it calls `onOpen`. Put it in `ShellFrame.dock`, which lies above a phone's bottom bar.
 - Play, pause and what else is offered go by the device's `PlayerState.can`. None of the pieces has a volume control.

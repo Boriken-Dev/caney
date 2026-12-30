@@ -534,11 +534,13 @@ final class PlayMove<T> {
   /// The person thought better of it. False where nothing is under way, or it is too late: the destination plays,
   /// or the source is stopped and the destination was told to go on.
   bool cancel() {
-    final cancel = _cancel;
-    if (cancel == null || _committed || cancel.isCompleted) return false;
-    cancel.complete();
+    if (!canCancel) return false;
+    _cancel!.complete();
     return true;
   }
+
+  /// Whether [cancel] would take now: what a screen offers it by. Read it again as [stage] changes.
+  bool get canCancel => !_committed && !(_cancel?.isCompleted ?? true);
 
   /// The player here is going: call it as you dispose that. Nothing of `here` is called afterwards. A move to
   /// elsewhere goes through; a move back is given up, and the device goes on.

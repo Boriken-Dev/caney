@@ -39,10 +39,11 @@ PlayerWay way(String item) => PlayerWay(
 );
 
 class Rig {
-  Rig() {
+  Rig({this.feedsBoth = true}) {
     addTearDown(dispose);
   }
 
+  final bool feedsBoth;
   final here = StandInPlayer();
   final search = ValueNotifier(const DeviceSearch());
   final devices = <ScriptedElsewhere>[];
@@ -76,6 +77,7 @@ class Rig {
       );
     },
     listShown: shown.add,
+    feedsBoth: feedsBoth,
     onMoved: (result, device) => results.add(result),
   );
 
@@ -156,8 +158,9 @@ Future<void> move(WidgetTester tester, Rig rig) async {
   await tester.pump();
   rig.say(PlayerPhase.paused);
   await tester.pump();
-  rig.here.show(const PlayerState());
   rig.say(PlayerPhase.playing);
+  await tester.pump();
+  rig.here.show(const PlayerState());
   await turn(tester);
 }
 
@@ -229,12 +232,15 @@ void main() {
     expect(find.text('Starting on Living room…'), findsOneWidget);
     rig.say(PlayerPhase.paused);
     await tester.pump();
+    // Loaded and told to play: the player here plays on until the device does.
+    expect(rig.elsewhere.stage, MoveStage.starting);
+    expect(rig.tv.asked.single, isA<ElsewherePlay>());
+    expect(rig.here.asked, isNot(contains('close')));
+    expect(find.text('the picture here'), findsOneWidget);
+    rig.say(PlayerPhase.playing);
+    await tester.pump();
     expect(rig.here.asked, contains('close'));
     rig.here.show(const PlayerState());
-    await tester.pump();
-    expect(find.text('the picture here'), findsOneWidget);
-    expect(rig.tv.asked.single, isA<ElsewherePlay>());
-    rig.say(PlayerPhase.playing);
     await turn(tester);
     expect(rig.results.single.outcome, MoveOutcome.moved);
     expect(rig.elsewhere.moving, isFalse);
@@ -283,19 +289,93 @@ void main() {
   ) async {
     final rig = Rig();
     await tester.pumpWidget(app(page(rig)));
-    // Nothing is open here: the picture's place keeps what the app has there.
+    // Nothing is open here: the picture's place says where the item is going, and is not left blank.
     unawaited(rig.elsewhere.playOn(living, 'film', title: 'The long film'));
     await tester.pump(const Duration(seconds: 1));
     const slow = 'Living room may take a while to wake.';
     expect(find.textContaining(slow), findsNothing);
-    expect(find.text('the picture here'), findsOneWidget);
+    expect(find.text('the picture here'), findsNothing);
+    expect(find.text('poster'), findsOneWidget);
     await tester.pump(const Duration(seconds: 9));
-    expect(find.textContaining(slow), findsOneWidget);
+    expect(find.textContaining(slow), findsWidgets);
     expect(rig.elsewhere.moving, isTrue);
     await tester.tap(find.byTooltip('Cancel the move'));
     await turn(tester);
     expect(rig.elsewhere.moving, isFalse);
     expect(rig.elsewhere.current, isNull);
+  });
+
+  testWidgets('Cancel is offered until the device plays, and here plays on', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    unawaited(rig.elsewhere.playOn(living, 'film'));
+    await tester.pump();
+    rig.say(PlayerPhase.paused);
+    await tester.pump();
+    expect(rig.elsewhere.stage, MoveStage.starting);
+    expect(rig.elsewhere.canCancel, isTrue);
+    await tester.tap(find.byTooltip('Cancel the move'));
+    await turn(tester);
+    expect(rig.results.single.outcome, MoveOutcome.cancelled);
+    expect(rig.results.single.sourceGoesOn, isTrue);
+    expect(rig.here.asked, isNot(contains('close')));
+    expect(rig.elsewhere.current, isNull);
+  });
+
+  testWidgets('Cancel is not offered once the move cannot take it', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    await move(tester, rig);
+    unawaited(rig.elsewhere.playHere());
+    await tester.pump();
+    // The device is stopped and here was told to play: there is no going back without a gap.
+    expect(rig.stops, ['living film']);
+    expect(rig.elsewhere.stage, MoveStage.starting);
+    expect(rig.elsewhere.canCancel, isFalse);
+    expect(rig.elsewhere.cancel(), isFalse);
+    final cancel = find.ancestor(
+      of: find.byTooltip('Cancel the move'),
+      matching: find.byType(ToolButton),
+    );
+    expect(tester.widget<ToolButton>(cancel).onPressed, isNull);
+    rig.here.show(const PlayerState(phase: PlayerPhase.playing, can: can));
+    await turn(tester);
+    expect(rig.elsewhere.moving, isFalse);
+  });
+
+  testWidgets('where here stops first, its place says where the item goes', (
+    tester,
+  ) async {
+    final rig = Rig(feedsBoth: false);
+    await tester.pumpWidget(app(page(rig)));
+    rig.playingHere();
+    unawaited(rig.elsewhere.playOn(living, 'film'));
+    await tester.pump();
+    expect(rig.here.asked, contains('close'));
+    rig.here.show(const PlayerState());
+    await tester.pump();
+    expect(find.text('the picture here'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ElsewherePlace<String>),
+        matching: find.text('Starting on Living room…'),
+      ),
+      findsOneWidget,
+    );
+    // Given up: what was stopped for the move is opened again.
+    expect(rig.elsewhere.cancel(), isTrue);
+    await tester.pump();
+    rig.here.show(const PlayerState(phase: PlayerPhase.playing, can: can));
+    await turn(tester);
+    expect(rig.elsewhere.moving, isFalse);
+    expect(rig.here.asked, contains(startsWith('open film')));
+    expect(find.text('the picture here'), findsOneWidget);
   });
 
   testWidgets('a row that comes moves no row, and one that goes stays', (
