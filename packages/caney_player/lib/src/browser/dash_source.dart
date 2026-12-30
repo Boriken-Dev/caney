@@ -444,7 +444,9 @@ final class DashSource extends Source {
   void _further(double wished, double most) {
     var at = wished;
     var moved = false;
-    session.listen(video, 'playing', (_) => moved = true);
+    session.listen(video, 'playing', (_) {
+      if (!video.paused) moved = true;
+    });
     session.listen(video, 'waiting', (_) {
       if (_destroyed || !moved || video.seeking || at >= most) return;
       moved = false;

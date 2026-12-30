@@ -189,6 +189,8 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
     (`liveEdge.behind`, else what the manifest asks), 5 s after its picture at the latest; the patience counts anew after that. The manifest is
     read again twice a second meanwhile. See "A server that answers at the first fragment".
   - A `pause` in the wait ends it, where there is a picture: the way is there, paused, and `play` begins at once. A `seek` does not end it.
+  - The element is told `play()` and paused again as the wait begins, and at a `play` in it, without sound or a report: a browser that gives
+    sound to a press alone, element by element (WebKit), then starts it with sound where it would have without a wait.
 - **What the link carries (`linkTo`).** One `LinkMeasure` per origin, kept in memory across all ways the player opens and kept as ways
   close; null off the web, for `file` and `stream`, and until known. In a browser it reads finished media pieces from hls.js and
   dash.js, the parts of an HLS list in parts among them (hls.js asks only for parts the list names, not for the one it says is

@@ -218,6 +218,15 @@ final class BrowserSession {
     _enough = enough;
     _atMost = atMost;
     _keepsBack = keepsBack;
+    _allow();
+  }
+
+  /// Calls `play()` while the press that opened or asked may still be being handled, and pauses at once: a browser that
+  /// gives sound to a press alone, as WebKit does element by element, then lets the element start when the wait is over.
+  void _allow() {
+    if (wantPaused) return;
+    unawaited(video.play().toDart.then<void>((_) {}, onError: (Object _) {}));
+    video.pause();
   }
 
   /// Whether a way still waits to begin.
@@ -305,6 +314,8 @@ final class BrowserSession {
       ..defaultPlaybackRate = _taken(request.speed)
       ..playbackRate = _taken(request.speed);
     listen(video, 'playing', (_) {
+      // One of [_allow]'s, paused at once.
+      if (_enough != null && video.paused) return;
       _waiting = false;
       _ready(playing: true);
       report();
@@ -605,6 +616,8 @@ final class BrowserSession {
       _sought = true;
       video.currentTime = kept.from.inMicroseconds / 1e6 + 0.5;
     }
+    // One that waits is not begun here, but this may be its press.
+    if (_enough != null) _allow();
     unawaited(begin());
   }
 

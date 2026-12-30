@@ -1403,7 +1403,8 @@ void main() {
   List<double> heldAtStart() {
     final held = <double>[];
     final listener = ((web.Event _) {
-      if (held.isEmpty) held.add(inHand());
+      // Not the `playing` of a `play` that was paused at once.
+      if (held.isEmpty && !video().paused) held.add(inHand());
     }).toJS;
     // Ahead of the player's own: its `open` completes between one listener and the next.
     video().addEventListener('playing', listener, true.toJS);
@@ -1523,12 +1524,10 @@ void main() {
   test(
     'a channel just tuned reads its manifest again while it waits',
     () async {
-      // A delay that one piece does not fill, in a manifest that names no piece still to be made.
-      final opening = opens(await tuned('timeline.mpd?delay=6'));
-      await until(() => video().readyState >= 2, what: 'a picture');
-      final held = heldAtStart();
-      await opening;
-      expect(held.single, greaterThan(3.9));
+      // A delay that one piece does not fill, in a manifest that names no piece still to be made. Opened paused: an
+      // element that was told to play has dash.js read it again by itself.
+      await opens(await tuned('timeline.mpd?delay=6'), paused: true);
+      expect(inHand(), greaterThan(3.9));
     },
     skip: skip,
   );
@@ -1667,6 +1666,42 @@ void main() {
     await goOn();
     await opening;
     expect(held.single, greaterThanOrEqualTo(1.9));
+  }, skip: skip);
+
+  /// How often the element is told to play from now on.
+  int Function() toldToPlay() {
+    var times = 0;
+    final element = video() as JSObject;
+    final real = element['play']! as JSFunction;
+    element['play'] = ((JSObject self) {
+      times++;
+      return real.callAsFunction(self);
+    }).toJSCaptureThis;
+    addTearDown(() => element.delete('play'.toJS));
+    return () => times;
+  }
+
+  test('a stream that waits is told to play in the press, held', () async {
+    await web.window.fetch('$media/live/reset'.toJS).toDart;
+    final told = toldToPlay();
+    var there = false;
+    final opening = opens(heldStream(0.8)).then((_) => there = true);
+    await until(() => video().readyState >= 2, what: 'a picture');
+    // Once, as the element was given its address: where `play` was called before there was a wait.
+    expect(told(), 1);
+    // A press while it waits; with data in hand the element says it plays, though paused at once.
+    await player.play();
+    expect(told(), 2);
+    await pass(300);
+    expect(video().paused, isTrue);
+    expect(video().currentTime, 0);
+    expect(there, isFalse);
+    expect(player.state.value.phase, PlayerPhase.opening);
+    expect(player.stoodStill.value, Duration.zero);
+    expect(await loudness(video()), 0);
+    await goOn();
+    await opening;
+    expect(video().muted, isFalse);
   }, skip: skip);
 
   test('a seek while a stream waits does not end the wait', () async {
