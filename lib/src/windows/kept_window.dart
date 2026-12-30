@@ -56,6 +56,9 @@ final class KeptWindow {
   // whether it was opened again as a maximised one.
   bool _stands, _againMaximized;
 
+  // It has been maximised since it opened: plain again, it was made so.
+  bool _wasMaximized = false;
+
   // The app moved it: wherever it is now is where it was put.
   bool _sent = false, _seen = false;
 
@@ -111,7 +114,7 @@ final class KeptWindow {
     if (_ended || _window.isGone || !_owed) return;
     final system = _system;
     final view = _window.view;
-    if (system == null || !system.showsPlain) return _window.maximize();
+    if (system == null || !system.showsPlain) return _maximizeNow();
     _maximizing = Timer.periodic(const Duration(milliseconds: 16), (timer) {
       final shown = !_window.isGone && system.shown(view);
       // A window whose first frame has not come after 10 seconds stays plain.
@@ -128,8 +131,16 @@ final class KeptWindow {
       }
       // Read before it is maximised: the place it goes back to.
       _readShown();
-      _window.maximize();
+      _maximizeNow();
     });
+  }
+
+  // Looked at here: nobody may listen yet, and a person may make it plain before it is quiet.
+  void _maximizeNow() {
+    _window.maximize();
+    if (_window.isGone || !_window.isMaximized) return;
+    _owed = false;
+    _wasMaximized = true;
   }
 
   void _begin() {
@@ -245,6 +256,7 @@ final class KeptWindow {
     _firstCorner ??= corner;
     if (_window.isMaximized) {
       _owed = false;
+      _wasMaximized = true;
       // Maximised as it was opened again: nobody changed it.
       if (_againMaximized) return;
       _stands = false;
@@ -255,8 +267,9 @@ final class KeptWindow {
       ));
       return;
     }
-    // One opened again maximised that is not now was made plain.
-    if (_againMaximized && !_owed) _againMaximized = _stands = false;
+    if (_wasMaximized || _againMaximized && !_owed) {
+      _wasMaximized = _againMaximized = _stands = _owed = false;
+    }
     final size = _window.size;
     final sameSize = _sameSize(size);
     // No frame is told of a window that is not on the screen, as X11's hidden one: that is no move.

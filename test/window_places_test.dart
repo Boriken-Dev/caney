@@ -636,6 +636,34 @@ void main() {
       await tester.pump();
     });
 
+    // Once with the system telling it later, which is not read before it is quiet.
+    for (final hidden in [false, true]) {
+      testWidgets('maximised as it opens and made plain by the person is plain '
+          'the next time${hidden ? ', at once too' : ''}', (tester) async {
+        store.kept = maximisedRun;
+        final (keeper, window, kept, note) = remembered(
+          hidden: hidden,
+          fills: _left.area,
+        );
+        if (hidden) window.waits.single();
+        expect(window.isMaximized, isTrue);
+        if (!hidden) await tester.pump(placesQuiet);
+        window.change(
+          to: const Rect.fromLTWH(100, 80, 500, 430),
+          maximized: false,
+        );
+        await tester.pump(placesQuiet);
+        await keeper.settle();
+        expect(open()['maximized'], isNull);
+        expect(store.of('run')!['maximized'], isNull);
+        expect(store.of('run')!['size'], [500, 400]);
+        expect(store.of('run')!['at'], [100, 80]);
+        kept.end();
+        note.forget();
+        await tester.pump();
+      });
+    }
+
     testWidgets('that was never shown to be maximised is not written so', (
       tester,
     ) async {
