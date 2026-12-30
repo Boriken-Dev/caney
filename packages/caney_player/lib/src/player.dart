@@ -19,6 +19,9 @@ const _tick = Duration(milliseconds: 250);
 /// A gap this long between two looks is the machine's sleep: a hidden page's timers come once a second.
 const _asleep = Duration(seconds: 2);
 
+/// What the player keeps whether or not a way is open, so has an effect at any time.
+const _kept = {PlayerAction.speed, PlayerAction.volume, PlayerAction.mute};
+
 /// How long after a list in parts last stood the lists of its server are read in whole pieces from the start: long
 /// enough for an app that goes down the sizes of an item, short enough that a link slow for a minute does not keep a
 /// whole evening further behind.
@@ -96,7 +99,10 @@ final class _Attempt implements EngineReports {
 
   @override
   void seekable(PlayerStretch? stretch) {
-    if (live) player._seekable.value = stretch;
+    if (!live) return;
+    final before = player._seekable.value;
+    player._seekable.value = stretch;
+    if ((before == null) != (stretch == null)) player._publish(this);
   }
 
   @override
@@ -144,7 +150,7 @@ final class EnginePlayer implements AppPlayer {
   @override
   final PictureHost host;
 
-  final _state = ValueNotifier(const PlayerState());
+  final _state = ValueNotifier(const PlayerState(can: _kept));
   final _position = ValueNotifier(Duration.zero);
   final _buffered = ValueNotifier<PlayerStretch?>(null);
   final _seekable = ValueNotifier<PlayerStretch?>(null);
@@ -186,6 +192,7 @@ final class EnginePlayer implements AppPlayer {
   /// What has been measured of the link to each origin, kept in memory across ways.
   final _links = <String, LinkMeasure>{};
   double _speed = 1, _volume = 1;
+  bool _muted = false;
 
   /// The subtitle file chosen, by its place in the way's [PlayerWay.subtitles].
   int? _file;
@@ -224,7 +231,13 @@ final class EnginePlayer implements AppPlayer {
     if (ways.isEmpty) {
       _complete(null);
       _show(
-        PlayerState(phase: PlayerPhase.failed, speed: _speed, volume: _volume),
+        PlayerState(
+          phase: PlayerPhase.failed,
+          speed: _speed,
+          volume: _volume,
+          muted: _muted,
+          can: _kept,
+        ),
       );
     } else {
       _show(_stateOf(ways.first, PlayerPhase.opening));
@@ -362,6 +375,7 @@ final class EnginePlayer implements AppPlayer {
           linkBitsPerSecond: _link,
           speed: _speed,
           volume: _volume,
+          muted: _muted,
         ),
         attempt,
       );
@@ -425,6 +439,8 @@ final class EnginePlayer implements AppPlayer {
     way: way,
     speed: _speed,
     volume: _volume,
+    muted: _muted,
+    can: const {..._kept, PlayerAction.play, PlayerAction.pause},
     failures: _failures,
   );
 
@@ -456,6 +472,8 @@ final class EnginePlayer implements AppPlayer {
         way: _state.value.way,
         speed: _speed,
         volume: _volume,
+        muted: _muted,
+        can: _kept,
         failures: _failures,
       ),
     );
@@ -517,6 +535,7 @@ final class EnginePlayer implements AppPlayer {
     if (!attempt.live) return;
     final facts = attempt.known ?? const EngineFacts();
     final way = _ways[attempt.index];
+    final tracks = _tracks(way, facts);
     _show(
       PlayerState(
         phase: !attempt.began
@@ -532,8 +551,26 @@ final class EnginePlayer implements AppPlayer {
         isLive: facts.isLive,
         speed: _speed,
         volume: _volume,
+        muted: _muted,
         silenced: facts.silenced,
-        tracks: _tracks(way, facts),
+        can: Set.unmodifiable({
+          PlayerAction.speed,
+          PlayerAction.volume,
+          PlayerAction.mute,
+          if (facts.phase != StreamPhase.playing || !attempt.began)
+            PlayerAction.play,
+          if (facts.phase != StreamPhase.paused || !attempt.began)
+            PlayerAction.pause,
+          if (_seekable.value != null) PlayerAction.seek,
+          if (_seekable.value != null && facts.isLive) PlayerAction.toNewest,
+          if (tracks.any((track) => !track.chosen)) PlayerAction.track,
+          if (tracks.any(
+            (track) => track.kind == TrackKind.subtitles && track.chosen,
+          ))
+            PlayerAction.withoutSubtitles,
+          if (facts.sizes.isNotEmpty) PlayerAction.hold,
+        }),
+        tracks: tracks,
         sizes: facts.sizes,
         size: facts.size,
         held: facts.held,
@@ -717,6 +754,13 @@ final class EnginePlayer implements AppPlayer {
   }
 
   @override
+  Future<void> toNewest() async {
+    _checkAlive();
+    final range = _seekable.value;
+    if (_state.value.isLive && range != null) await seek(range.to);
+  }
+
+  @override
   Future<void> setSpeed(double speed) async {
     _checkAlive();
     if (speed <= 0) {
@@ -735,6 +779,14 @@ final class EnginePlayer implements AppPlayer {
     _again();
   }
 
+  @override
+  Future<void> setMuted(bool muted) async {
+    _checkAlive();
+    _muted = muted;
+    if (_attempt != null) engine.setMuted(muted);
+    _again();
+  }
+
   /// The state with what the player itself changed.
   void _again() {
     final attempt = _attempt;
@@ -749,6 +801,8 @@ final class EnginePlayer implements AppPlayer {
         way: now.way,
         speed: _speed,
         volume: _volume,
+        muted: _muted,
+        can: now.can,
         failures: now.failures,
       ),
     );
@@ -825,7 +879,10 @@ final class EnginePlayer implements AppPlayer {
     _ways = const [];
     _failures = const [];
     _let();
-    if (opening == _opening) _show(PlayerState(speed: _speed, volume: _volume));
+    if (opening == _opening)
+      _show(
+        PlayerState(speed: _speed, volume: _volume, muted: _muted, can: _kept),
+      );
   }
 
   @override

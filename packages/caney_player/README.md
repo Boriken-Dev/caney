@@ -4,7 +4,8 @@ One video and sound player over several engines, whose picture shows in any wind
 The app gives the ways to get an item, in the order it wants them tried; the player takes the first this device plays, says which, and goes
 on to the next when one fails. It has no page, no button and no text for a person.
 
-`AGENTS.md` has the whole interface.
+Use `PlayerControls` for bars, menus and media keys. Read `PlayerState.can` to see which commands are available. `AppPlayer`
+adds the picture and opens ways on this device. `AGENTS.md` has the whole interface.
 
 **What plays today:** a web build. A `file` or a `stream` by the browser's own element, HLS by hls.js, DASH by dash.js. Everywhere else
 every way is `unsupported`; the other engines are not written yet.

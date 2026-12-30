@@ -20,6 +20,7 @@ final class EngineRequest {
     this.linkBitsPerSecond,
     this.speed = 1,
     this.volume = 1,
+    this.muted = false,
   });
 
   final PlayerWay way;
@@ -42,6 +43,7 @@ final class EngineRequest {
   final TrackChoice? subtitles;
   final int? linkBitsPerSecond;
   final double speed, volume;
+  final bool muted;
 }
 
 /// How the open way is going.
@@ -130,6 +132,7 @@ abstract interface class PlayerEngine {
   void seek(Duration to);
   void setSpeed(double speed);
   void setVolume(double volume);
+  void setMuted(bool muted);
 
   /// A track of this engine's, by its id.
   void choose(PlayerTrack track);

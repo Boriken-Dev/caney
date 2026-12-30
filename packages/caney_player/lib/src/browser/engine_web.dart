@@ -87,6 +87,9 @@ final class BrowserEngine implements PlayerEngine {
   void setVolume(double volume) => video.volume = volume;
 
   @override
+  void setMuted(bool muted) => _session?.setMuted(muted);
+
+  @override
   void choose(PlayerTrack track) => _session?.choose(track);
   @override
   void withoutSubtitles() => _session?.withoutSubtitles();
@@ -188,6 +191,13 @@ final class BrowserSession {
   bool ended = false;
   bool _pictured = false;
   bool silenced = false;
+  late bool _muted = request.muted;
+
+  void setMuted(bool muted) {
+    _muted = muted;
+    video.muted = muted || silenced;
+  }
+
   bool _waiting = false;
   bool _played = false;
   bool _openingSeek = false;
@@ -313,7 +323,7 @@ final class BrowserSession {
       left.add(present[i]);
     }
     video
-      ..muted = false
+      ..muted = _muted
       ..volume = request.volume
       ..defaultPlaybackRate = _taken(request.speed)
       ..playbackRate = _taken(request.speed);
@@ -695,7 +705,7 @@ final class BrowserSession {
 
   /// Inside the person's press: nothing is awaited before the element is told.
   void hear() {
-    video.muted = false;
+    video.muted = _muted;
     silenced = false;
     if (video.paused && !wantPaused) unawaited(begin());
     report();

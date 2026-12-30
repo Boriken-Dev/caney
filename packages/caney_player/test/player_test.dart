@@ -1645,4 +1645,43 @@ void main() {
       });
     });
   });
+  test('controls keep mute through ways and seek to the live end', () {
+    run((async) {
+      final PlayerControls controls = player;
+      const kept = {PlayerAction.speed, PlayerAction.volume, PlayerAction.mute};
+      expect(controls.state.value.can, kept);
+      controls.setVolume(0.4);
+      controls.setMuted(true);
+      expect(controls.state.value.can, kept);
+      open(async, [way('first'), way('second')]);
+      expect(
+        controls.state.value.can,
+        containsAll([...kept, PlayerAction.play, PlayerAction.pause]),
+      );
+      expect(engine.request.muted, isTrue);
+      expect(engine.request.volume, 0.4);
+      engine.reports!.facts(const EngineFacts(isLive: true));
+      expect(controls.state.value.can, isNot(contains(PlayerAction.toNewest)));
+      engine.reports!.seekable(
+        const PlayerStretch(Duration(seconds: 4), Duration(seconds: 12)),
+      );
+      expect(
+        controls.state.value.can,
+        containsAll([PlayerAction.seek, PlayerAction.toNewest]),
+      );
+      controls.toNewest();
+      expect(engine.asked.last, 'seek 12');
+      engine.reports!.failed(PlayerProblem.broken);
+      async.flushMicrotasks();
+      expect(engine.request.muted, isTrue);
+      expect(controls.state.value.muted, isTrue);
+      expect(controls.state.value.silenced, isFalse);
+      player.close();
+      expect(controls.state.value.muted, isTrue);
+      expect(controls.state.value.can, kept);
+      controls.setMuted(false);
+      expect(controls.state.value.volume, 0.4);
+      expect(controls.state.value.muted, isFalse);
+    });
+  });
 }

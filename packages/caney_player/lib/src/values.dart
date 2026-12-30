@@ -194,6 +194,20 @@ final class TrackChoice {
 /// What the player is doing.
 enum PlayerPhase { idle, opening, playing, paused, waiting, ended, failed }
 
+/// A command currently supported by the player.
+enum PlayerAction {
+  play,
+  pause,
+  seek,
+  toNewest,
+  speed,
+  volume,
+  mute,
+  track,
+  withoutSubtitles,
+  hold,
+}
+
 /// Everything of the player that changes when something happens. Equal by all.
 @immutable
 final class PlayerState {
@@ -205,6 +219,8 @@ final class PlayerState {
     this.speed = 1,
     this.volume = 1,
     this.silenced = false,
+    this.muted = false,
+    this.can = const {},
     this.tracks = const [],
     this.sizes = const [],
     this.size,
@@ -225,6 +241,10 @@ final class PlayerState {
 
   /// Plays without its sound until `AppPlayer.hear`.
   final bool silenced;
+
+  /// The person's mute choice, independent of [volume] and [silenced].
+  final bool muted;
+  final Set<PlayerAction> can;
   final List<PlayerTrack> tracks;
 
   /// Of this way; empty where the engine does not say.
@@ -252,6 +272,8 @@ final class PlayerState {
       other.speed == speed &&
       other.volume == volume &&
       other.silenced == silenced &&
+      other.muted == muted &&
+      setEquals(other.can, can) &&
       listEquals(other.tracks, tracks) &&
       listEquals(other.sizes, sizes) &&
       other.size == size &&
@@ -268,6 +290,8 @@ final class PlayerState {
     speed,
     volume,
     silenced,
+    muted,
+    Object.hashAllUnordered(can),
     Object.hashAll(tracks),
     Object.hashAll(sizes),
     size,
@@ -279,7 +303,7 @@ final class PlayerState {
   @override
   String toString() =>
       'PlayerState(${phase.name}, way: $way, length: $length, isLive: $isLive, speed: $speed, volume: $volume, '
-      'silenced: $silenced, tracks: $tracks, sizes: $sizes, size: $size, held: $held, '
+      'silenced: $silenced, muted: $muted, can: $can, tracks: $tracks, sizes: $sizes, size: $size, held: $held, '
       'bitsPerSecond: $bitsPerSecond, failures: $failures)';
 }
 
@@ -407,20 +431,20 @@ enum PlayerProblem {
 @immutable
 final class PlayerFailure {
   const PlayerFailure({
-    required this.way,
+    this.way,
     required this.problem,
     this.status,
     this.detail = '',
     this.next,
   });
 
-  final PlayerWay way;
+  final PlayerWay? way;
   final PlayerProblem problem;
 
   /// HTTP's, where the engine tells it.
   final int? status;
 
-  /// The engine's words, with every address and header taken out.
+  /// The engine's words, with addresses and headers removed, or the host's reason.
   final String detail;
 
   /// What is tried now; null: none is left.

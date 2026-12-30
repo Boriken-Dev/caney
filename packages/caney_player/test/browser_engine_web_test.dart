@@ -182,6 +182,11 @@ void Function() sourceOpensLate(Duration late) {
 
 const long = Timeout(Duration(minutes: 2));
 
+final class _Unheard implements EngineReports {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 void main() {
   const skip = media == ''
       ? 'NO MEDIA SERVER: run by dart tool/browser_tests.dart -- flutter test ... (it needs ffmpeg)'
@@ -689,6 +694,30 @@ void main() {
     expect(element.muted, isFalse);
     expect(await loudness(element), greaterThan(0.05));
   }, skip: skip);
+
+  // Needs no media: the element is told before anything of the way has come.
+  test('the element has the mute the person chose, and hear keeps it', () {
+    final request = EngineRequest(
+      way: PlayerWay(
+        name: 'nothing',
+        address: Uri.parse('http://127.0.0.1:9/film.mp4'),
+        packaging: Packaging.file,
+      ),
+      start: null,
+      muted: true,
+    );
+    for (var way = 0; way < 2; way++) {
+      engine.open(request, _Unheard());
+      expect(video().muted, isTrue);
+      engine.hear();
+      expect(video().muted, isTrue);
+      engine.setMuted(false);
+      expect(video().muted, isFalse);
+      engine.setMuted(true);
+      expect(video().muted, isTrue);
+      engine.close();
+    }
+  });
 
   PlayerWay beside(String path, {Packaging packaging = Packaging.file}) => way(
     path,

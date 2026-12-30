@@ -3,12 +3,13 @@ import 'package:caney_core/links.dart';
 import 'package:flutter/foundation.dart';
 
 import 'platform.dart';
+import 'player_controls.dart';
 import 'player.dart';
 import 'stand_in_override.dart';
 import 'values.dart';
 
 /// One video or sound player over this platform's engine.
-abstract interface class AppPlayer {
+abstract interface class AppPlayer implements PlayerControls {
   /// This platform's. A way that shows nothing for [patience] has failed, where the way says no other. The player goes up a size
   /// only with [aheadToRise] in hand: a server may make a piece only once it is asked for, so a slow first byte is not taken
   /// for a slow link.
@@ -67,25 +68,6 @@ abstract interface class AppPlayer {
   /// another window.
   ValueListenable<bool> get pictureThere;
 
-  /// Changes when something happens, never as time passes.
-  ValueListenable<PlayerState> get state;
-
-  /// About four times a second while it plays.
-  ValueListenable<Duration> get position;
-
-  /// The unbroken stretch read around [position]; null: the engine does not say.
-  ValueListenable<PlayerStretch?> get buffered;
-
-  /// Where [seek] can go; it moves on with a live item. Null: nowhere.
-  ValueListenable<PlayerStretch?> get seekable;
-
-  /// How long a picture once shown has not moved, and was not paused; zero when it moves.
-  /// Counting starts again when a look was missed.
-  ValueListenable<Duration> get stoodStill;
-
-  /// The lines of the chosen subtitles now, plain text, for the app to draw.
-  ValueListenable<List<String>> get subtitles;
-
   /// Plays the first of [ways] that plays, in place of what is open. Completes with it once it shows or is heard ([paused]: once
   /// it stands at [start]); with null when none is left, or when another [open], a [close] or a [dispose] took its place. It
   /// throws for no way that fails: [PlayerState.failures] says why. [start] null: a live item's newest, any other's beginning.
@@ -100,23 +82,6 @@ abstract interface class AppPlayer {
     TrackChoice? subtitles,
     int? linkBitsPerSecond,
   });
-
-  Future<void> play();
-  Future<void> pause();
-
-  /// Held within [seekable]. An opening way starts at the last seek it accepted.
-  Future<void> seek(Duration to);
-  Future<void> setSpeed(double speed);
-
-  /// 0 to 1.
-  Future<void> setVolume(double volume);
-
-  /// Sound or subtitles inside what is open; another address is another [open].
-  Future<void> choose(PlayerTrack track);
-  Future<void> withoutSubtitles();
-
-  /// One size of this way; null: automatic again.
-  Future<void> hold(PlayerSize? size);
 
   /// Gives the sound back where a browser plays without it ([PlayerState.silenced]). Call it in the press itself.
   Future<void> hear();

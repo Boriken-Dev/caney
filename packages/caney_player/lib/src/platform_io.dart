@@ -85,6 +85,8 @@ final class NoEngine implements PlayerEngine {
   @override
   void setVolume(double volume) {}
   @override
+  void setMuted(bool muted) {}
+  @override
   void choose(PlayerTrack track) {}
   @override
   void withoutSubtitles() {}

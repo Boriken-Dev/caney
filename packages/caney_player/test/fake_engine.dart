@@ -99,6 +99,8 @@ final class FakeEngine implements PlayerEngine {
   @override
   void setVolume(double volume) => asked.add('volume $volume');
   @override
+  void setMuted(bool muted) => asked.add('muted $muted');
+  @override
   void choose(PlayerTrack track) => asked.add('choose ${track.id}');
   @override
   void withoutSubtitles() {

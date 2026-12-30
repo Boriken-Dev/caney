@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Bars, menus and media keys can take `PlayerControls`. `AppPlayer` implements it and keeps picture and engine operations.
+  Implementations and test doubles add `toNewest` and `setMuted`. Use `PlayerState.can` to show available commands and
+  `PlayerState.muted` for the person's mute choice. Check `PlayerFailure.way` for null before reading a way's fields.
+
 ### Fixed
 
 - In a browser, a DASH way closed or loaded again while it waited for data no longer throws "Cannot set properties of null (setting 'playbackRate')" when the element next has enough.

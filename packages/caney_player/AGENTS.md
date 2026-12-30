@@ -21,7 +21,7 @@ caneys. It shows the picture with `PictureSurface(host: player.host)`.
 ## `package:caney_player/caney_player.dart`
 
 ```dart
-abstract interface class AppPlayer {
+abstract interface class AppPlayer implements PlayerControls {
   /// This platform's. A way that shows nothing for [patience] has failed, where the way says no other (see "A live item's start"). The player goes up a size only with [aheadToRise] in hand: a server
   /// may make a piece only once it is asked for, so a slow first byte is not taken for a slow link.
   /// dash.js asks for more only when about 16 s are left in hand: with [aheadToRise] of 16 s or more a manifest may never go up a size.
@@ -44,12 +44,6 @@ abstract interface class AppPlayer {
   /// the latest as the way begins, where an engine cannot tell earlier. False from [open] on, as a way gives way to the next,
   /// after [close] and for sound alone; it stays true once the way plays. False again while a way that has not begun loads again.
   ValueListenable<bool> get pictureThere;
-  ValueListenable<PlayerState> get state;          // changes when something happens, never as time passes
-  ValueListenable<Duration> get position;          // about four times a second while it plays
-  ValueListenable<PlayerStretch?> get buffered;    // the unbroken stretch read around [position]; null: the engine does not say
-  ValueListenable<PlayerStretch?> get seekable;    // where [seek] can go; it moves on with a live item. Null: nowhere
-  ValueListenable<Duration> get stoodStill;        // how long a picture once shown has stood, and was not paused; zero when it moves
-  ValueListenable<List<String>> get subtitles;     // the lines of the chosen ones now, plain text, for the app to draw. See "Subtitles"
 
   /// Plays the first of [ways] that plays, in place of what is open. Completes with it once it plays, seen or heard ([paused]: once it stands
   /// at [start]); with null when none is left, or when another [open], a [close] or a [dispose] took its place. It throws for no way
@@ -58,14 +52,6 @@ abstract interface class AppPlayer {
   Future<PlayerWay?> open(List<PlayerWay> ways, {Duration? start, bool paused = false, bool hasPicture = true,
       TrackChoice? sound, TrackChoice? subtitles,
       int? linkBitsPerSecond});                    // to begin with, where the app knows it
-  Future<void> play();
-  Future<void> pause();
-  Future<void> seek(Duration to);                  // held within [seekable]; an opening way starts at the last seek it accepted
-  Future<void> setSpeed(double speed);             // above 0; an engine holds it to what it takes (a browser: 0.0625 to 16)
-  Future<void> setVolume(double volume);           // 0 to 1
-  Future<void> choose(PlayerTrack track);          // sound or subtitles inside what is open; another address is another [open]
-  Future<void> withoutSubtitles();
-  Future<void> hold(PlayerSize? size);             // one size of this way; null: automatic again
   /// Gives the sound back where a browser plays without it ([PlayerState.silenced]). Call it in the press itself.
   Future<void> hear();
   Future<Map<PlayerDetail, String>> details();     // of what plays now, only what the engine knows, in no language: see below
@@ -73,6 +59,27 @@ abstract interface class AppPlayer {
   Future<void> close();                            // lets the stream go, and keeps the player
   Future<void> dispose();                          // twice does nothing
 }
+
+abstract interface class PlayerControls {
+  ValueListenable<PlayerState> get state;          // changes when something happens
+  ValueListenable<Duration> get position;          // about four times a second while it plays
+  ValueListenable<PlayerStretch?> get buffered;    // the unbroken stretch read around position
+  ValueListenable<PlayerStretch?> get seekable;    // where seek can go, moving with live
+  ValueListenable<Duration> get stoodStill;
+  ValueListenable<List<String>> get subtitles;     // plain text
+  Future<void> play();
+  Future<void> pause();
+  Future<void> seek(Duration to);                  // held within seekable
+  Future<void> toNewest();                         // live, to the end of seekable
+  Future<void> setSpeed(double speed);
+  Future<void> setVolume(double volume);           // 0 to 1
+  Future<void> setMuted(bool muted);               // kept across ways and items, as volume is
+  Future<void> choose(PlayerTrack track);
+  Future<void> withoutSubtitles();
+  Future<void> hold(PlayerSize? size);             // null: automatic again
+}
+
+enum PlayerAction { play, pause, seek, toNewest, speed, volume, mute, track, withoutSubtitles, hold }
 
 enum Packaging { file, hls, dash, stream }         // stream: one response that never ends
 enum Plays { yes, no, unknown }
@@ -115,6 +122,8 @@ final class PlayerState {                          // == by all
   final Duration? length;                          // null: live, or not known yet ([isLive] tells)
   final bool isLive;
   final double speed, volume;
+  final bool muted;                                // the person's choice
+  final Set<PlayerAction> can;                     // which commands have an effect now
   final bool silenced;                             // plays without its sound until [AppPlayer.hear]
   final List<PlayerTrack> tracks;
   final List<PlayerSize> sizes;                    // of this way; empty where the engine does not say
@@ -139,7 +148,7 @@ final class PlayerSize { final String id; final int? width, height, bitsPerSecon
 enum PlayerDetail { pictureCodec, soundCodec, pictureSize, framesPerSecond, soundChannels, soundRate, decodedBy, droppedFrames, engine }
 
 final class PlayerFailure {
-  final PlayerWay way;
+  final PlayerWay? way;                            // null when there is no way here
   final PlayerProblem problem;
   final int? status;                               // HTTP's, where the engine tells it: 401, 404 and 503 want different things of an app
   final String detail;                             // the engine's words, with every header and every word that holds an address taken out

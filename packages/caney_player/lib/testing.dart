@@ -109,6 +109,10 @@ final class StandInPlayer implements AppPlayer {
   @override
   Future<void> seek(Duration to) => _asked('seek $to');
   @override
+  Future<void> toNewest() => _asked('toNewest');
+  @override
+  Future<void> setMuted(bool muted) => _asked('setMuted $muted');
+  @override
   Future<void> setSpeed(double speed) => _asked('setSpeed $speed');
   @override
   Future<void> setVolume(double volume) => _asked('setVolume $volume');
