@@ -256,3 +256,17 @@ A Shield TV (Android 11), a release build for television, Flutter 3.52.0-1.0.pre
 An address given as `am start --es route /channel/3` opened the app at its first screen. By Flutter's source (`IntentUtils`), a release build
 takes an address from another program only as a `VIEW` of a link the manifest declares; a debug or profile build takes any.
 Not tried: a real remote, predictive Back, `https` links Android has verified.
+
+## Where a remote begins
+
+A Shield TV (Android 11), a release build for television, Flutter 3.52.0-1.0.pre-447. `app/lib/first.dart`; keys by `input keyevent`.
+
+| | What happened |
+| --- | --- |
+| `cmd:first:late`, rows that come after a second, a field above them | the field is marked as the rows come, no keyboard; Down goes to the first row |
+| OK on a row, whose rows are replaced | the new page's first control is marked, no keyboard |
+| OK on the field | the keyboard comes; Back takes it away and leaves the page |
+| `cmd:first:empty`, an `EmptyState` with a button | the button is marked |
+| `cmd:dialog`, a field first | the field is marked, no keyboard; OK brings it |
+
+Not tried: a real remote.
