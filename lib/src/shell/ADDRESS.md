@@ -143,7 +143,7 @@ class PageStack<T> extends ChangeNotifier {
     required T foot,                       // the page at the start
     required Uri Function(T page) address, // a page's address; what a person may not share has no place in it
     required T? Function(Uri address) read,   // the page an address names; null: the stack stays, and its address is written back
-    List<T> Function(T page)? under,       // under a page opened by its address alone, the first first; [] says it is a foot itself.
+    List<T> Function(T page)? under,       // under a page whose history entry does not say what is, the first first; [] says it is a foot itself.
                                            // null: [foot] under every page of another path than the foot's
     bool footInPlace = false,              // another foot has the key of the one before: no animation, the same State
   });
@@ -228,7 +228,9 @@ final config = stack.config(
 - **An address come to.** The page its entry showed is found again, one changed by `replace` meanwhile too, and those over it are taken off. Forward opens a page over those that lie under its
   entry. A typed address whose page is in the stack takes off those over it; another is put on top where the browser is known to have added the entry, else it takes the place of what `under` does not give. A foot
   takes the place of the stack.
-- **After a reload or an address opened** the stack is what `under` gives and the page itself.
+- **The stack comes back as it was.** Each history entry holds the addresses of the pages under its own. After a reload, or as an entry whose page has left is come to, those are under it again, so the app's Back
+  and the browser's lead to the same place; one still in the stack stays as it is now. Where the entry does not say (a link from elsewhere, an address typed, an entry the app did not write), or `read` cannot read one of
+  them, what `under` gives is under the page. What was `held` is not kept.
 - **`held`** never reaches the history. Set it outside a build: it tells the listeners. `forget()` (a sign-out, another account) drops it all, and what `ScreenAddress.forget` drops, and each page is built again by its new key; `closed` does not complete.
   `dispose` is every page leaving: each `closed` completes and each `held` is dropped.
 - **A system's Back** goes to the `Navigator` under `home` that holds the page shown: its dialogs and the page's `PopScope` or `BackHandler` have their say. An app with no such `Navigator` draws the page under its key

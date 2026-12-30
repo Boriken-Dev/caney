@@ -446,8 +446,8 @@ void main() {
     });
 
     testWidgets(
-      'after a reload at the third page one Back reaches the foot and '
-      'the next leaves',
+      'after a reload at the third page two Backs reach the foot and the next '
+      'leaves',
       (tester) async {
         await start(tester);
         await push(tester, '/a');
@@ -455,6 +455,8 @@ void main() {
         final kept = history;
         await tester.pumpWidget(const SizedBox());
         await start(tester, over: kept);
+        expect(await back(tester), isTrue);
+        expect(history.routes, ['/', '>/a', '/b']);
         expect(await back(tester), isTrue);
         expect(history.routes, ['>/', '/a', '/b']);
         expect(await back(tester), isFalse);

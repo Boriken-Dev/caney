@@ -276,14 +276,15 @@ try {
       expect((await length()) === start, `history.length ${await length()}`);
       await walk(1, "/ /item/1", "/item/1");
 
-      // Under it in the history is a page the stack does not have after a reload: the entry is replaced.
+      // The entry says which pages are under its own: the app's back takes them off one by one.
       await push("/item/2");
       await push("/item/3");
       await walk(-1, "/ /item/1 /item/2", "/item/2");
       const full = await length();
-      // The foot is two entries under: the app's back goes there in one step.
       await reload();
-      await settles("/ /item/2", "/item/2");
+      await settles(stackOf(2), "/item/2");
+      await clickWayOut();
+      await settles(stackOf(1), "/item/1");
       await clickWayOut();
       await settles("/", "/");
       expect((await length()) === full, `history.length ${await length()}, was ${full}`);
@@ -417,24 +418,25 @@ try {
     await settles("/ /item/1", "/item/1");
     await push("/item/2");
     await reload();
-    await settles("/ /item/2", "/item/2");
+    await settles(stackOf(2), "/item/2");
     await clickWayOut();
-    await settles("/", "/");
-    await walk(-1, "/ /item/1", "/item/1");
+    await settles(stackOf(1), "/item/1");
+    await walk(1, stackOf(2), "/item/2");
   });
 
-  await check("after a reload the browser's back takes the place of what is above, and the app's back never walks forward", async () => {
+  await check("after a reload the browser's back and the app's take the pages off one by one, and the app's never walks forward", async () => {
     await open("", {});
     for (const n of [1, 2, 3]) await push(`/item/${n}`);
     await reload();
-    await settles("/ /item/3", "/item/3");
+    await settles(stackOf(3), "/item/3");
     const full = await length();
-    await walk(-1, "/ /item/2", "/item/2");
-    await walk(-1, "/ /item/1", "/item/1");
+    await walk(-1, stackOf(2), "/item/2");
+    await clickWayOut();
+    await settles(stackOf(1), "/item/1", 1000);
     await clickWayOut();
     await settles("/", "/", 1000);
     expect((await length()) === full, `history.length ${await length()}, was ${full}`);
-    await walk(1, "/ /item/1", "/item/1");
+    await walk(1, stackOf(1), "/item/1");
   });
 
   await check("pages in a circle: forward opens the copy it was", async () => {

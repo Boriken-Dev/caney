@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   compare by default), and the result says what was not done.
 - The words of playing on another device (`elsewhere.*`) in English and Spanish, for `caney_player`'s button, list, picture's place
   and bar. A look read from outside may not reword them.
+- A `PageStack` keeps in each history entry the addresses of the pages under its own: after a reload, and as an entry is come to, the stack
+  is as it was, so the app's Back and the browser's lead to the same place. `under` answers only where an entry does not say.
 - `PageStack(footInPlace: true)`: another foot is shown in the same `Page` as the one before, so sections of a shell do not animate and keep
   their State, and Back still finds the page.
 - `onNetworkFile` of `MarkdownView` and `SliverMarkdown`: a pressed link to a file of another computer (`\\server\share\...`, `file://server/share/...`)

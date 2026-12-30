@@ -146,6 +146,78 @@ void main() {
     expect(history.asked, 1);
   });
 
+  /// The app loaded again on the history it had.
+  Future<void> reload(
+    WidgetTester tester, {
+    List<String> Function(String page)? under = _under,
+  }) async {
+    final kept = history;
+    await tester.pumpWidget(const SizedBox());
+    await start(tester, over: kept, under: under);
+  }
+
+  testWidgets('after a reload the stack is as it was, so the back in the app '
+      "and the browser's lead to the same place", (tester) async {
+    await start(tester);
+    stack.showFoot('/films');
+    await tester.pumpAndSettle();
+    await push(tester, '/item/1');
+    await reload(tester);
+    expect(pages(), ['/films', '/item/1']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/films']);
+    expect(history.routes, ['/', '>/films', '/item/1']);
+  });
+
+  testWidgets('a page under, changed, is as it is now after a reload', (
+    tester,
+  ) async {
+    await start(tester);
+    await push(tester, '/search');
+    await push(tester, '/item/1');
+    stack.replace('/search?q=no', of: stack.pages[1]);
+    await tester.pumpAndSettle();
+    await reload(tester);
+    expect(pages(), ['/', '/search?q=no', '/item/1']);
+  });
+
+  testWidgets('a page under, changed after its entry was left, is kept by a '
+      'forward', (tester) async {
+    await start(tester);
+    await push(tester, '/search');
+    await push(tester, '/item/1');
+    history.personBack();
+    await tester.pumpAndSettle();
+    final search = stack.top;
+    stack.replace('/search?q=no');
+    await tester.pumpAndSettle();
+    history.personForward();
+    await tester.pumpAndSettle();
+    expect(pages(), ['/', '/search?q=no', '/item/1']);
+    expect(stack.pages[1], same(search));
+  });
+
+  testWidgets('an entry that holds no pages under it, and one holding what read '
+      'cannot read, have what under gives', (tester) async {
+    Object state(List<Object?>? pages) => {
+      'id': 'one',
+      'under': <Object?>[],
+      'pages': ?pages,
+    };
+    for (final held in [
+      null,
+      [
+        ['/no/such', null],
+      ],
+      ['not a pair'],
+    ]) {
+      await start(tester, over: TestPageAddress('/item/1', state(held)));
+      expect(pages(), ['/', '/item/1'], reason: '$held');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('an address come to that is in the stack takes off what is over '
       'it; another is pushed', (tester) async {
     await start(tester, over: TestPageAddress()..navigation = true);
@@ -478,20 +550,18 @@ void main() {
     expect(history.routes, ['>/item/1']);
   });
 
-  testWidgets('after a reload, a page back in the history takes the place of '
-      'what is over it, and the app never walks forward', (tester) async {
+  testWidgets('after a reload the back in the app and in the browser take the '
+      'pages off one by one, and the app never walks forward', (tester) async {
     await start(tester, under: null);
     await push(tester, '/a');
     await push(tester, '/b');
     await push(tester, '/c');
-    final kept = history;
-    await tester.pumpWidget(const SizedBox());
-    await start(tester, over: kept, under: null);
-    expect(pages(), ['/', '/c']);
+    await reload(tester, under: null);
+    expect(pages(), ['/', '/a', '/b', '/c']);
     history.personBack();
     await tester.pumpAndSettle();
-    expect(pages(), ['/', '/b']);
-    history.personBack();
+    expect(pages(), ['/', '/a', '/b']);
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(pages(), ['/', '/a']);
     await tester.pageBack();
@@ -500,7 +570,7 @@ void main() {
     expect(history.routes, ['>/', '/a', '/b', '/c']);
     history.personForward(2);
     await tester.pumpAndSettle();
-    expect(pages(), ['/', '/b']);
+    expect(pages(), ['/', '/a', '/b']);
   });
 
   testWidgets('going round in a circle, forward opens the copy it was', (

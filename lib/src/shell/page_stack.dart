@@ -48,8 +48,10 @@ class StackPage<T> {
 /// `onDidRemovePage` calls [removed], and dispose this with the app.
 class PageStack<T> extends ChangeNotifier {
   /// [foot] is the page at the start. [address] is a page's address and [read]
-  /// the page an address names, null for none. [under] is the pages under one
-  /// that was opened by its address alone, the first first: an empty list says
+  /// the page an address names, null for none. A history entry holds the
+  /// addresses of the pages under its own, so the stack comes back as it was.
+  /// [under] is the pages under one whose entry does not say, or says one [read]
+  /// cannot read (a link from elsewhere), the first first: an empty list says
   /// that it is a foot itself. Without [under] it is [foot] for every page of
   /// another path than the foot's. With [footInPlace] a foot that takes the
   /// place of another has its [StackPage.key]: no animation between them, and
@@ -213,11 +215,23 @@ class PageStack<T> extends ChangeNotifier {
       at: address(page.page),
       page: true,
       id: page._entry,
+      beneath: _beneathOf(page),
       // A new foot is entered, or gone back to where it lies under.
       step: first == 0 ? AddressStep.enter : AddressStep.replace,
       pushed: pushed,
       wrote: (entry) => _wrote(page, entry),
     );
+  }
+
+  /// What an entry that shows [page] says of the pages under it.
+  List<_Beneath> _beneathOf(StackPage<T> page) {
+    final under = _pages.sublist(0, _pages.indexOf(page));
+    // No more than a history holds: the foot and the newest.
+    if (under.length > _most) under.removeRange(1, under.length - _most + 1);
+    return [
+      for (final each in under)
+        (at: _written(address(each.page)), id: each._entry),
+    ];
   }
 
   /// The history's [entry] shows [page].
@@ -240,23 +254,49 @@ class PageStack<T> extends ChangeNotifier {
   void _tell() => notifyListeners();
 
   /// The address the app was opened at, taken without telling: the router is
-  /// being built. The pages under it are those [_under] gives.
-  void _open(Uri uri) {
+  /// being built.
+  void _open(Uri uri, List<_Beneath>? beneath) {
     final page = read(uri);
     if (page == null) return;
     final at = _written(address(page));
-    if (_pages.any((entry) => _isAt(entry, at))) return;
+    if ((beneath?.isEmpty ?? true) && _pages.any((entry) => _isAt(entry, at))) {
+      return;
+    }
     _set([
-      for (final each in _pagesUnder(page)) StackPage._(this, each),
+      ..._heldBy(beneath) ?? _givenUnder(page),
       StackPage._(this, page),
     ]);
   }
 
+  /// The pages an entry says are under its own; null where it says nothing, or
+  /// one that [read] cannot tell.
+  List<StackPage<T>>? _heldBy(List<_Beneath>? beneath) {
+    if (beneath == null) return null;
+    final pages = <StackPage<T>>[];
+    for (final (:at, :id) in beneath) {
+      final page = _isText(at) ? _guard(() => read(at)) : null;
+      if (page == null) return null;
+      pages.add(StackPage._(this, page).._entry = id);
+    }
+    return pages;
+  }
+
+  List<StackPage<T>> _givenUnder(T page) => [
+    for (final each in _pagesUnder(page)) StackPage._(this, each),
+  ];
+
   /// An address come to, in the history's entry of [id] if it is one of ours,
   /// forwards over the entries [under], or [added] over the one shown. The page
-  /// of that entry, or of that address, has what is over it taken off; another
-  /// is put on. One gone back to takes the place of what is not under it.
-  void _come(Uri uri, {String? id, List<_Under>? under, required bool added}) {
+  /// of that entry, or of that address, has what is over it taken off. Another
+  /// has under it the pages its entry says are [beneath]; where it says none, it
+  /// is put on, and one gone back to takes the place of what is not under it.
+  void _come(
+    Uri uri, {
+    String? id,
+    List<_Under>? under,
+    List<_Beneath>? beneath,
+    required bool added,
+  }) {
     _noneNew();
     final page = read(uri);
     if (page == null) return;
@@ -268,36 +308,40 @@ class PageStack<T> extends ChangeNotifier {
     if (index < 0 && under == null) {
       index = _pages.lastIndexWhere((each) => _isAt(each, at));
     }
-    final below = index < 0 ? _pagesUnder(page) : <T>[];
-    // The highest page that the entry come to lies over.
-    final over = under == null
-        ? -1
-        : _pages.lastIndexWhere(
-            (each) => under.any(
-              (entry) => entry.id == each._entry || _isAt(each, entry.at),
-            ),
-          );
     if (index >= 0) {
       _set(_pages.sublist(0, index + 1));
-    } else if (below.isEmpty) {
-      _set([StackPage._(this, page)]);
-    } else if (added || over >= 0) {
-      _set([
-        ...added ? _pages : _pages.take(over + 1),
-        StackPage._(this, page),
-      ]);
     } else {
-      // Gone back to: what is not under it goes.
-      var kept = 0;
-      while (kept < below.length &&
-          kept < _pages.length &&
-          _isAt(_pages[kept], _written(address(below[kept])))) {
-        kept++;
+      final held = _heldBy(beneath);
+      final below = held ?? _givenUnder(page);
+      // The highest page that the entry come to lies over.
+      final over = held != null || under == null
+          ? -1
+          : _pages.lastIndexWhere(
+              (each) => under.any(
+                (entry) => entry.id == each._entry || _isAt(each, entry.at),
+              ),
+            );
+      if (below.isNotEmpty && held == null && (added || over >= 0)) {
+        _set([
+          ...added ? _pages : _pages.take(over + 1),
+          StackPage._(this, page),
+        ]);
+      } else {
+        // What is not under it goes. A page its entry showed stays, changed too.
+        var kept = 0;
+        while (kept < below.length &&
+            kept < _pages.length &&
+            (_isAt(_pages[kept], _written(address(below[kept].page))) ||
+                below[kept]._entry != null &&
+                    below[kept]._entry == _pages[kept]._entry)) {
+          kept++;
+        }
+        _set([
+          ..._pages.take(kept),
+          ...below.skip(kept),
+          StackPage._(this, page),
+        ]);
       }
-      _set([
-        ..._pages.take(kept),
-        for (final each in [...below.skip(kept), page]) StackPage._(this, each),
-      ]);
     }
     notifyListeners();
   }

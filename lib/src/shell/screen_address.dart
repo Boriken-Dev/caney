@@ -40,18 +40,30 @@ const _most = 50;
 /// in the Navigation API where the browser has one.
 typedef _Under = ({String id, Uri at, String? key});
 
+/// A page under the one an entry of a [PageStack] shows: its address, and the id
+/// of the entry that showed it.
+typedef _Beneath = ({Uri at, String? id});
+
 /// What an entry's state holds: its id, the entries under it, the nearest last,
-/// whether [AddressStep.pass] made it, and whether the history had been full.
-typedef _Entry = ({String id, List<_Under> under, bool pass, bool full});
+/// whether [AddressStep.pass] made it, whether the history had been full, and
+/// the pages under its own, the foot first, null where not said.
+typedef _Entry = ({
+  String id,
+  List<_Under> under,
+  bool pass,
+  bool full,
+  List<_Beneath>? beneath,
+});
 
 /// What the history is to say next: an address; of a [PageStack] ([page]) the
-/// id of the entry that showed its page, what a change to it does, whether it is
-/// a page just pushed, and what is to be told as the entry says it: the answer
-/// is whether there is more to write.
+/// id of the entry that showed its page, the pages under that, what a change to
+/// it does, whether it is a page just pushed, and what is to be told as the entry
+/// says it: the answer is whether there is more to write.
 typedef _Target = ({
   Uri at,
   bool page,
   String? id,
+  List<_Beneath>? beneath,
   AddressStep? step,
   bool pushed,
   bool Function(String entry) wrote,
@@ -138,6 +150,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   List<_Under> _trail = const [];
   String? _key;
 
+  /// The pages the entry shown says are under its own.
+  List<_Beneath>? _beneath;
+
   /// The history's length, null while what was written has not reached it.
   /// Nothing more is written meanwhile: [_skipped] says that something waits.
   int? _length;
@@ -204,6 +219,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
             at: at,
             page: false,
             id: null,
+            beneath: null,
             step: null,
             pushed: false,
             wrote: _nothingMore,
@@ -213,10 +229,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     Uri address, {
     String? id,
     List<_Under>? under,
+    List<_Beneath>? beneath,
     required bool added,
   })
-  _come = (address, {id, under, required added}) => _show(address);
-  void Function(Uri address)? _openNow;
+  _come = (address, {id, under, beneath, required added}) => _show(address);
+  void Function(Uri address, List<_Beneath>? beneath)? _openNow;
   void Function()? _opened;
 
   /// Where no address is written.
@@ -247,10 +264,13 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       _id = entry.id;
       _trail = entry.under;
       _byPass = entry.pass;
+      _beneath = entry.beneath;
     }
     // A browser keeps one entry for a page until it is told more.
     if (_follows) _report(replace: true);
-    if (_openNow case final open? when _isText(uri)) _guard(() => open(uri));
+    if (_openNow case final open? when _isText(uri)) {
+      _guard(() => open(uri, _beneath));
+    }
     // Not while the first frame is being built: what is shown may change what
     // is above the router.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -297,6 +317,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
         ],
         pass: entry.pass,
         full: entry.full,
+        beneath: entry.beneath,
       );
     }
     if (!answered) _owed = null;
@@ -315,6 +336,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _key = keys?.lastOrNull;
     _length = length;
     _byPass = entry?.pass ?? false;
+    _beneath = entry?.beneath;
     if (entry == null) {
       // Nothing of ours: what lies under it is known only where it was just
       // put over the one shown.
@@ -343,7 +365,12 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       _later();
       _goOn();
     } else {
-      _take(uri, id: entry.id, under: forward ? entry.under : null);
+      _take(
+        uri,
+        id: entry.id,
+        under: forward ? entry.under : null,
+        beneath: entry.beneath,
+      );
     }
     return SynchronousFuture(null);
   }
@@ -510,8 +537,15 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
   }
 
   /// Shows an address come to: the entry of [id] where it is one of ours, come
-  /// to forwards over [under], or [added] over the one shown.
-  void _take(Uri uri, {String? id, List<_Under>? under, bool added = false}) {
+  /// to forwards over [under] with the pages [beneath] its own, or [added] over
+  /// the one shown.
+  void _take(
+    Uri uri, {
+    String? id,
+    List<_Under>? under,
+    List<_Beneath>? beneath,
+    bool added = false,
+  }) {
     _settling = true;
     _returnsTo = null;
     // What is open over a screen that is left goes with it.
@@ -524,7 +558,15 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     }
     _coming = true;
     if (_isText(uri)) {
-      _guard(() => _come(uri, id: id, under: under, added: added));
+      _guard(
+        () => _come(
+          uri,
+          id: id,
+          under: under,
+          beneath: beneath,
+          added: added,
+        ),
+      );
     }
     // After what showing it left for after the frame.
     _awaitShown();
@@ -584,12 +626,22 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
           if (each case [final String id, final String at, final String? key])
             (id: id, at: Uri.tryParse(at) ?? Uri(path: '/'), key: key),
       ];
+      List<_Beneath>? beneath;
+      if (state['pages'] case final List<Object?> pages) {
+        final read = <_Beneath>[
+          for (final each in pages)
+            if (each case [final String at, final String? id])
+              if (Uri.tryParse(at) case final uri?) (at: uri, id: id),
+        ];
+        if (read.length == pages.length) beneath = read;
+      }
       return (
         id: id,
         // Short of one, the steps to the others cannot be counted.
         under: entries.length == under.length ? entries : const [],
         pass: state['pass'] == true,
         full: state['full'] == true,
+        beneath: beneath,
       );
     }
     return null;
@@ -608,6 +660,10 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
           ],
           if (_byPass) 'pass': true,
           if (_full) 'full': true,
+          if (_beneath case final beneath?)
+            'pages': [
+              for (final page in beneath) ['${page.at}', page.id],
+            ],
         },
       ),
       type: replace
@@ -683,6 +739,11 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     }
     if (!target.pushed && _same(to, _at)) {
       _settling = false;
+      // The pages under it can change with no change to its address.
+      if (ours && !listEquals(target.beneath, _beneath)) {
+        _beneath = target.beneath;
+        _report(replace: true);
+      }
     } else {
       final returns = _returnsTo;
       _returnsTo = null;
@@ -714,6 +775,7 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
       }
       _settling = false;
       _at = to;
+      _beneath = target.beneath;
       _shownAt(to);
       _report(replace: !push);
     }
@@ -774,8 +836,9 @@ class ScreenAddress extends RouterDelegate<RouteInformation>
     _answer = Timer(_answerWait, () {
       // It never answered: what lies under is not known, and the entry the
       // browser is at takes what is shown.
-      final here = _entryIn(historyState(_information))?.id;
-      _id = here ?? _newId();
+      final here = _entryIn(historyState(_information));
+      _id = here?.id ?? _newId();
+      _beneath = here?.beneath;
       _at = _written(_information.value.uri);
       _expected = null;
       _trail = const [];
