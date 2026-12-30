@@ -176,10 +176,10 @@ void main() {
     });
   });
 
-  test('the shell imports only Flutter, material_ui and caney\'s look and windows, '
+  test('the shell imports only Flutter, material_ui, caney_core and caney\'s look and windows, '
       'and for a picture\'s frame the look\'s other side and what catches a pointer', () {
     final allowed = RegExp(
-      r"^import '(dart:[a-z_]+|package:(flutter|material_ui|cupertino_ui|caney)/[^']*|[^:']+)'",
+      r"^import '(dart:[a-z_]+|package:(flutter|material_ui|cupertino_ui|caney|caney_core)/[^']*|[^:']+)'",
     );
     for (final file in Directory('lib/src/shell').listSync(recursive: true)) {
       if (file is! File || !file.path.endsWith('.dart')) continue;

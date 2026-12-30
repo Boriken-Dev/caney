@@ -18,7 +18,7 @@ import 'shell/confirm_test.dart' as confirm;
 import 'shell/copy_test.dart' as copy;
 import 'shell/counting_text_test.dart' as counting_text;
 import 'shell/dead_ends_test.dart' as dead_ends;
-import 'shell/deferred_test.dart' as deferred_part;
+import 'shell/deferred_part_test.dart' as deferred_part;
 import 'shell/dialog_test.dart' as dialog;
 import 'shell/edge_bar_test.dart' as edge_bar;
 import 'shell/edges_by_arrows_test.dart' as edges_by_arrows;
@@ -94,7 +94,7 @@ void main() {
   group('copy', copy.main);
   group('counting_text', counting_text.main);
   group('dead_ends', dead_ends.main);
-  group('deferred', deferred_part.main);
+  group('deferred_part', deferred_part.main);
   group('dialog', dialog.main);
   group('edge_bar', edge_bar.main);
   group('edges_by_arrows', edges_by_arrows.main);
