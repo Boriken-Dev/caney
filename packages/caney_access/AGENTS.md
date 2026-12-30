@@ -40,9 +40,9 @@ cookie is still one. Keep it in a `State`, not made in `build`: a new backend be
 | --- | --- |
 | `done`, at any call | `onDone(data)`, awaited; then `SignInDone()`, and from `offer()` null |
 | `more` | the offer: methods as sent (the flow leaves out those it does not know), `next`, `ends_in_s` as `endsIn`, `setup` (`allowed`, `administrator`, any other word none), `certificate` |
-| `refused` | `SignInDenied(reason, ended:)`; with `again_in_s`, whatever the reason, `SignInHeld(seconds, reason:, ended:)`. `offer()` throws it |
+| `refused` | `SignInDenied(reason, ended:)`; with `again_in_s`, whatever the reason, `SignInHeld(seconds, reason:, ended:)`. `offer()` throws it. To `start_again`: as no reply |
 | none | `SignInDenied('unreachable')`; `offer()` and `startAgain()` throw what `send` threw |
-| not in shape | `SignInDenied('unreadable')`, which `offer()` throws; `startAgain()` reads no reply |
+| not in shape | `SignInDenied('unreadable')`, which `offer()` throws; `startAgain()` reads no reply but a `refused` |
 
 - **A `done` is the end of the sign-in.** While `onDone` runs nothing is offered or tried: every call waits, then answers that
   there is nothing to do (`offer()` null, a step `SignInDenied('ended')`), and no two `onDone`s run at once, so two people never
@@ -109,7 +109,9 @@ takes the backend (`abandon()`, `startAgain()`); a request is also given up afte
   kept, before a first question that follows a step with no reply, an unreadable one or a refusal of the app's own (the browser may
   hold its session all the same), and on `startAgain()`. It goes once no request of the flow is out, so no reply can follow it. A
   `done` of the host's that a newer call gets meanwhile takes the debt away.
-- **Until it gets through nothing else is asked, and no `done` is believed.** Each call first sends it again: the first screen says the
+- **Until it gets through nothing else is asked, and no `done` is believed.** A `refused` reply to it has not got through. `send`
+  must throw for any other answer that ended nothing (a 403 with a body of its own): whatever else it answers is taken as done.
+  Each call first sends it again: the first screen says the
   server cannot be reached, with Try again, and a step says the same and stays. No call waits for ever: each request has `timeLimit`.
   With a `send` that ignores `givenUp`, the next question waits until the old request has ended or its limit has passed.
 - **`startAgain()` leaves a kept sign-in's session alone**: after `onDone` has kept one, no `start_again` is sent until the host has

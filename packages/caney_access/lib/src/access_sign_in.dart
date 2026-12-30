@@ -29,6 +29,11 @@ class _Late implements Exception {
   const _Late();
 }
 
+/// The host refused `start_again`: it has not ended anything, which reads as no reply.
+class _NotEnded implements Exception {
+  const _NotEnded();
+}
+
 /// A request of a flow's call that is out.
 class _Request {
   _Request({required this.signs});
@@ -76,7 +81,7 @@ final class AccessAppDone {
 ///
 /// The host is owed a `start_again` when a call that can sign in is given up or takes too long, when what one signed in is not
 /// kept, when a first question follows a step with no reply of the host's to read, and when the person starts again. Nothing
-/// else is asked until one got through.
+/// else is asked until one got through: one the host answers `refused` did not.
 ///
 /// One object is one host's sign-in, one at a time: keep it for as long as a flow shows, since a new one begins the flow
 /// again.
@@ -323,6 +328,10 @@ class AccessSignIn extends SignInBackend {
         },
       );
       if (request.givenUp.isCompleted) throw const _Late();
+      if (data case {'kind': 'refused'}
+          when sent.call == SignInCall.startAgain) {
+        throw const _NotEnded();
+      }
       // A host's session takes the place of any the browser held.
       if (data case {'kind': 'done'} when request.signs) {
         _owed = _unsure = false;

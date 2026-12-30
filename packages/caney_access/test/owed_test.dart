@@ -125,6 +125,31 @@ void main() {
     expect(run.kept, isEmpty);
   });
 
+  test('an end the host refuses is owed until one gets through', () async {
+    final host = CookieHost()..startAgainReply = refused('unavailable');
+    final run = _over(host);
+    unawaited(_settled(run.backend.password('alice', 'x')));
+    await pumpEventQueue();
+    run.backend.abandon();
+    host.answers['alice']!.complete();
+    await pumpEventQueue();
+    // Her cookie is there, and the host has not ended it: nobody is signed in by it.
+    expect(host.cookie, 'alice');
+    final notReached = throwsA(isNot(isA<SignInDenied>()));
+    await expectLater(run.backend.offer(), notReached);
+    expect(
+      await run.backend.password('bob', 'x'),
+      isA<SignInDenied>().having((a) => a.reason, 'reason', 'unreachable'),
+    );
+    await expectLater(run.backend.startAgain(), notReached);
+    expect(host.calls, isNot(contains('offer')));
+    expect(run.kept, isEmpty);
+    host.startAgainReply = null;
+    expect((await run.backend.offer())?.methods, ['password']);
+    expect(host.cookie, isNull);
+    expect(run.kept, isEmpty);
+  });
+
   // Its cookie came with the head of a reply whose body was lost, or was no reply of the host's.
   for (final (name, reply) in [
     ('no reply', () => throw StateError('reset')),

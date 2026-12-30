@@ -137,6 +137,9 @@ final class CookieHost {
 
   bool startAgainFails = false;
 
+  /// What `start_again` is answered, with nothing ended.
+  Object? startAgainReply;
+
   List<String> get calls => [for (final request in requests) request.call];
 
   Future<Object?> send(SignInRequest request, [Future<void>? givenUp]) async {
@@ -148,6 +151,7 @@ final class CookieHost {
         return cookie == null ? more(['password']) : done(cookie);
       case SignInCall.startAgain:
         if (startAgainFails) throw StateError('no network');
+        if (startAgainReply case final reply?) return reply;
         cookie = null;
         return null;
       case SignInCall.password:
