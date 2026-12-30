@@ -256,6 +256,7 @@ A Shield TV (Android 11), a release build for television, Flutter 3.52.0-1.0.pre
 An address given as `am start --es route /channel/3` opened the app at its first screen. By Flutter's source (`IntentUtils`), a release build
 takes an address from another program only as a `VIEW` of a link the manifest declares; a debug or profile build takes any.
 Not tried: a real remote, predictive Back, `https` links Android has verified.
+The list's channel had a `PopScope` then; with its `BackHandler` this was not run again.
 
 ## Where a remote begins
 
