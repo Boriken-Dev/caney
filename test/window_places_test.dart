@@ -51,7 +51,7 @@ final class _Later implements LayoutStore {
   String? kept;
 
   @override
-  Future<String?> read() => answer.future;
+  Future<String?> read() async => kept ?? await answer.future;
 
   @override
   Future<void> write(String text) async => kept = text;

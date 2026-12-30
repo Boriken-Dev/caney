@@ -156,8 +156,7 @@ void main() => WindowsHost.run(
 
 - A place is written half a second after the last change, and at the end what is not written yet, which the app waits for. **`exitApplication(AppExitType.required)`, and on Windows a person's closing of the stock
   runner's window with another open, wait for nothing**: a change of the last half second is lost there. `quitApp` and a main window made in Dart keep it.
-- Once the host or the `AppWindows` that had them is disposed, what is not written is written, once more if that fails, and nothing after: a `WindowPlaces`
-  made later over the same store is not written over.
+- After the host or `AppWindows` is disposed, what is not written is written, once more if that fails, and nothing after, nor over what another wrote since.
 - Another `places` given to a mounted `WindowsHost.wrap` takes over at once. The ones before write nothing more, not even what waited to be written. The new
   ones keep what is opened from then on, and the windows open by then, which stay where and as they are; their kind changes only as they are changed. One
   maximised then that the old ones did not write as open goes back, in the new ones, to its maximised size. With no `places` nothing is kept from then on.

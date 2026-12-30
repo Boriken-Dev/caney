@@ -128,6 +128,9 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   final LayoutStore _store;
   final bool _rememberOpen;
+
+  // The text the store gave, or took, last.
+  String? _stored;
   final void Function(Object error, StackTrace stack)? onError;
   final PlaceSystem? _given;
   final Size? Function() _largest;
@@ -168,6 +171,7 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   // What was kept while the text was still being read is newer.
   void _take(String? text) {
+    _stored = text;
     final json = _object(text);
     final newer = {..._kept};
     _kept
@@ -197,16 +201,14 @@ final class PlaceKeeper with WidgetsBindingObserver {
     if (_dirty || _writing != null) _watch();
   }
 
-  /// An owner went, and its windows with it. After the last, those open are offered again, what is not written is written, once
-  /// more if that fails, and nothing after: a newer keeper may write the same store.
+  /// An owner went, and its windows with it. After the last, what is not written is written, once more if that fails, and
+  /// nothing after, nor anything over what another has written to the store since.
   void leave() {
     if (--_owners > 0) return;
     for (final note in [..._list]) {
       if (note._forgetting != null) note.forget();
     }
     _offerAll();
-    _noting?.cancel();
-    _noting = null;
     if (!_dirty && _writing == null) return _stop();
     _watch();
     unawaited(
@@ -466,6 +468,8 @@ final class PlaceKeeper with WidgetsBindingObserver {
 
   /// Keeps every window as it is now, and completes when that is written or the store failed.
   Future<void> settle() async {
+    // An owner that went is waited for once: a write that never ends holds up no later end.
+    if (_owners <= 0) _unwatch();
     for (final window in _open) {
       window._look();
     }
@@ -491,14 +495,16 @@ final class PlaceKeeper with WidgetsBindingObserver {
       // Nothing is written over a text that could not be read.
       await load();
       if (!_read || _done) break;
-      _dirty = false;
       try {
-        await _store.write(
-          _encode(_kept, [
-            if (_rememberOpen)
-              for (final note in _list) note._json,
-          ]),
-        );
+        // With no owner left another may have the store by now, and what it wrote is not written over.
+        if (_owners <= 0 && await _store.read() != _stored) break;
+        _dirty = false;
+        final text = _encode(_kept, [
+          if (_rememberOpen)
+            for (final note in _list) note._json,
+        ]);
+        await _store.write(text);
+        _stored = text;
       } on Object catch (error, stack) {
         // Not written: the next change, or the app's end, tries again.
         _dirty = true;

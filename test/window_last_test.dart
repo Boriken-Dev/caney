@@ -63,6 +63,9 @@ final class _Store implements SyncLayoutStore {
   /// How many of the next writes fail.
   int failures = 0;
 
+  /// The next write is taken at once, and told of as this ends.
+  Completer<void>? held;
+
   /// What is written of the windows open, by title.
   List<String> get titles => [for (final it in open) it['title']! as String];
 
@@ -84,6 +87,10 @@ final class _Store implements SyncLayoutStore {
   Future<void> write(String text) async {
     if (fails || failures-- > 0) throw const FileSystemException('full');
     kept = text;
+    if (held case final it?) {
+      held = null;
+      await it.future;
+    }
   }
 }
 
@@ -819,6 +826,71 @@ void main() {
       await host(tester, first, (it) => app = it);
       await tester.pump(placesQuiet);
       expect(first.lastOpen, isEmpty);
+    });
+
+    for (final how in [
+      'whose write failed',
+      'with a title waiting',
+      'whose last write had not begun',
+    ]) {
+      testWidgets('of an owner that went are not written over a newer one\'s, '
+          '$how', (tester) async {
+        appLife.placesKept.clear();
+        start();
+        await draw(tester);
+        final run = windows.open(request('run', 'Old'))!;
+        await tester.pump(placesQuiet);
+        final held = store.held = Completer<void>();
+        final begun = how != 'whose last write had not begun';
+        if (begun) {
+          run.setTitle('Old, renamed');
+          await tester.pump(placesQuiet);
+          if (how == 'with a title waiting') run.setTitle('Old, again');
+          windows.dispose();
+          windows = FlutterWindows();
+        } else {
+          store.held = null;
+          run.setTitle('Old, renamed');
+        }
+        // As newer places on the same store write it.
+        store.kept = '{"open":[{"kind":"log","title":"New"}]}';
+        if (!begun) {
+          windows.dispose();
+          windows = FlutterWindows();
+        }
+        how == 'whose write failed'
+            ? held.completeError(const FileSystemException('full'))
+            : held.complete();
+        await tester.pump(placesQuiet);
+        expect(store.titles, ['New']);
+        expect(appLife.placesKept, isEmpty);
+      });
+    }
+
+    testWidgets('of an owner whose last write never ends hold the app\'s end '
+        'up once', (tester) async {
+      appLife.placesKept.clear();
+      start();
+      await draw(tester);
+      final run = windows.open(request('run', 'Run 1'))!;
+      await tester.pump(placesQuiet);
+      store.held = Completer<void>();
+      run.setTitle('Run 1, done');
+      windows.dispose();
+      windows = FlutterWindows();
+      expect(appLife.placesKept, hasLength(1));
+      // The end waits for it, and gives up.
+      for (final settle in [...appLife.placesKept]) {
+        unawaited(settle());
+      }
+      await tester.pump(const Duration(seconds: 3));
+      expect(appLife.placesKept, isEmpty);
+      var ended = false;
+      unawaited(
+        tester.binding.handleRequestAppExit().then((_) => ended = true),
+      );
+      await tester.pump();
+      expect(ended, isTrue);
     });
 
     testWidgets('one opened and closed while the store is read is not offered '
