@@ -642,4 +642,87 @@ void main() {
       );
     });
   });
+
+  group('linkFromLoads', () {
+    LoadTiming load(int asked, int first, int last, int bytes) => (
+      asked: _at(asked),
+      firstByte: _at(first),
+      lastByte: _at(last),
+      bytes: bytes,
+    );
+    PlayerLink? of(List<LoadTiming> loads) => linkFromLoads(loads);
+
+    test(
+      'files side by side share the link, and what came later is no part of it',
+      () {
+        // The page of an application over a line of 270 ms, as a browser timed it.
+        final link = of([
+          load(328, 603, 606, 1119),
+          load(1216, 1557, 6531, 2971204),
+          load(1216, 1488, 1759, 27891),
+          load(1482, 1803, 4072, 1269361),
+          load(4750, 5026, 6190, 279918),
+          load(7662, 8137, 8943, 148565),
+          load(10484, 11406, 12548, 640031),
+        ])!;
+        expect(link.lag, const Duration(milliseconds: 272));
+        expect(link.bitsPerSecond, closeTo(4548374 * 8 / 5.043, 1));
+        expect(link.measured, _at(6531));
+      },
+    );
+
+    test('a near server is as fast as it was', () {
+      final link = of([
+        load(6, 10, 11, 1119),
+        load(232, 315, 413, 2971204),
+        load(260, 305, 495, 1269361),
+      ])!;
+      expect(link.lag, const Duration(milliseconds: 4));
+      expect(link.bitsPerSecond, closeTo(4240565 * 8 / 0.190, 1));
+    });
+
+    test('too little to tell a link from a server gives nothing', () {
+      expect(of([]), isNull);
+      expect(of([load(0, 4, 1200, 999999)]), isNull);
+      expect(of([load(0, 4, 1200, 1000000)]), isNotNull);
+      // Files one after the other are not put together.
+      expect(
+        of([load(0, 4, 600, 600000), load(600, 700, 1300, 600000)]),
+        isNull,
+      );
+      // A second visit: all of it asked about, none of it sent again.
+      expect(
+        of([
+          for (var i = 0; i < 20; i++)
+            load(i * 10, i * 10 + 4, i * 10 + 5, 300),
+        ]),
+        isNull,
+      );
+    });
+
+    test('a fast link far away is not taken for a slow one', () {
+      // 4 MB take a young connection eight round trips whatever the link carries.
+      expect(of([load(0, 280, 2600, 4000000)]), isNull);
+      expect(
+        of([load(0, 280, 5000, 4000000)])!.bitsPerSecond,
+        closeTo(4e6 * 8 / 4.72, 1),
+      );
+      // Near by the same time is the link's own.
+      expect(of([load(0, 10, 2330, 4000000)]), isNotNull);
+    });
+
+    test('what no browser times, and a cache, count for nothing', () {
+      final good = load(0, 10, 1000, 2000000);
+      expect(
+        of([
+          good,
+          load(50, 20, 900, 5000000),
+          load(0, 900, 800, 5000000),
+          load(0, 0, 1, 0),
+        ]),
+        of([good]),
+      );
+      expect(of([load(0, 1, 10, 3000000)]), isNull);
+    });
+  });
 }

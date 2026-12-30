@@ -223,6 +223,9 @@ final class LinkMeasure {
   PlayerLink? get link;
 }
 
+typedef LoadTiming = ({DateTime asked, DateTime firstByte, DateTime lastByte, int bytes});   // bytes over the link; 0 from a cache
+PlayerLink? linkFromLoads(Iterable<LoadTiming> loads);
+
 sealed class PieceLength;                     // PieceOf(Duration length), NoLengthKeepsUp(), LagUnknown()
 PieceLength pieceLength({required PlayerLink link, required double bitrate, required Duration fragment,
     required Duration least, required Duration most, double share = 0.8, Duration? inUse});
@@ -239,6 +242,11 @@ PieceLength pieceLength({required PlayerLink link, required double bitrate, requ
   until there is one: a new lag alone does not make an old speed look new. No clock is read and nothing expires by age.
 - **Ordering and bad inputs:** pieces may arrive late and out of order (windows keep the newest by `lastByte`). Non-positive bytes
   or backwards timestamps are ignored without throwing.
+- **`linkFromLoads`** reads a link off the files a page loaded from one server, for a start with nothing better. Its speed is the bytes
+  of the stretch without a gap in which the most came, over that stretch: files side by side share the link and are counted once.
+  Null under 1 MB, as the server's own pace then counts as much, and where the stretch was shorter than twice the round trips a
+  young connection needs to come up to speed (it doubles from 14,600 bytes): so a fast link far away gives null and not a slow one,
+  and the link carries at most about twice what is said. `lag` is the shortest wait for a first byte, the server's own work in it.
 - **`pieceLength`:** shortest `L` in whole `fragment`s with `lag + L * bitrate / speed <= share * L`, not under `least` and not
   over `most`. Returns `NoLengthKeepsUp` when `bitrate / speed >= share` or no whole-fragment length up to `most` keeps up, checked
   before `LagUnknown`. Returns `LagUnknown` when `link.lag` is null and speed alone keeps up. Keeps `inUse` unless the new length
