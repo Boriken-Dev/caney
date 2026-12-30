@@ -16,6 +16,59 @@ void main() {
     children: [CaneyForm(model: model, onSave: onSave)],
   );
 
+  testWidgets('Save stays below a long form, and a remote passes no field', (
+    tester,
+  ) async {
+    const many = 24;
+    final model = draftOf({
+      'type': 'object',
+      'properties': {
+        for (var n = 0; n < many; n++) 'on$n': {'type': 'boolean'},
+      },
+    });
+    var saves = 0;
+    await pushPage(
+      tester,
+      tv: true,
+      (_) => CaneyForm(
+        model: model,
+        fills: true,
+        padding: const EdgeInsets.all(16),
+        onSave: (_) {
+          saves++;
+          return const {};
+        },
+      ),
+    );
+    final save = find.widgetWithText(FilledButton, 'Save');
+    final foot = tester.getRect(save);
+    expect(foot.bottom, lessThan(600));
+    final fields = find.byType(Switch, skipOffstage: false);
+    expect(fields, findsNWidgets(many));
+    expect(tester.getRect(fields.last).top, greaterThan(600));
+
+    // The switches the focus came to, and -1 for Save.
+    final walked = <int>[];
+    while (walked.length < 2 * many && walked.lastOrNull != -1) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final at = FocusManager.instance.primaryFocus!.rect;
+      walked.add(
+        at.overlaps(foot)
+            ? -1
+            : [
+                for (var n = 0; n < many; n++)
+                  if (at.overlaps(tester.getRect(fields.at(n)))) n,
+              ].single,
+      );
+    }
+    expect(walked, [for (var n = 0; n < many; n++) n, -1]);
+    expect(tester.getRect(save), foot);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(saves, 1);
+  });
+
   testWidgets('an Error in onSave ends the saving and is reported', (
     tester,
   ) async {

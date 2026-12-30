@@ -61,10 +61,18 @@ class HostedWords extends FormWords {
     }
     // Caney's own English says less than the schema's refusal; any other words
     // for this, the app's or a translation, win over it.
+    final english = _pack.strings['en']!;
     final general = _say('form.invalid');
-    return general == _pack.strings['en']!['form.invalid']
-        ? schemaWords.invalid(field, refusal)
-        : general;
+    final translated = general != english['form.invalid'];
+    if (refusal.keyword == 'pattern' &&
+        (!translated || _say('form.pattern') != english['form.pattern'])) {
+      // The pattern itself is for a program to read.
+      final example = field.suggestions?.firstOrNull;
+      return example == null
+          ? _say('form.pattern')
+          : _say('form.patternExample', {'example': example});
+    }
+    return translated ? general : schemaWords.invalid(field, refusal);
   }
 
   @override
@@ -294,6 +302,9 @@ const _pack = WordPack(
       'form.minLength.other': 'Enter at least {limit} characters.',
       'form.maxLength.one': 'Enter at most {limit} character.',
       'form.maxLength.other': 'Enter at most {limit} characters.',
+      'form.pattern': 'This is not in the expected format.',
+      'form.patternExample':
+          'This is not in the expected format. Example: {example}',
       'form.minimum': 'Enter {limit} or more.',
       'form.maximum': 'Enter {limit} or less.',
       'form.exclusiveMinimum': 'Enter a number greater than {limit}.',
@@ -378,6 +389,8 @@ const _pack = WordPack(
       'form.minLength.other': 'Escribe al menos {limit} caracteres.',
       'form.maxLength.one': 'Escribe como máximo {limit} carácter.',
       'form.maxLength.other': 'Escribe como máximo {limit} caracteres.',
+      'form.pattern': 'No tiene el formato esperado.',
+      'form.patternExample': 'No tiene el formato esperado. Ejemplo: {example}',
       'form.minimum': 'Escribe {limit} o más.',
       'form.maximum': 'Escribe {limit} o menos.',
       'form.exclusiveMinimum': 'Escribe un número mayor que {limit}.',

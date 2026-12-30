@@ -28,8 +28,9 @@ typedef CaneyFieldBuilder = Widget? Function(
   Widget standard,
 );
 
-/// A form in the app's theme and language. Place it in a scrollable, on the
-/// route that should handle Back and Escape, or in [showCaneyFormDialog].
+/// A form in the app's theme and language. Place it on the route that should
+/// handle Back and Escape, in a scrollable or with [fills], or in
+/// [showCaneyFormDialog].
 class CaneyForm extends StatefulWidget {
   const CaneyForm({
     super.key,
@@ -39,6 +40,8 @@ class CaneyForm extends StatefulWidget {
     this.busy = false,
     this.title,
     this.saveLabel,
+    this.fills = false,
+    this.padding = EdgeInsets.zero,
     this.above,
     this.below,
     this.ownChanged,
@@ -84,6 +87,13 @@ class CaneyForm extends StatefulWidget {
 
   /// The word on the Save button.
   final String? saveLabel;
+
+  /// On a page: the form fills its room and scrolls its fields itself, and Save
+  /// stays in sight below them. A dialog does so whatever this says.
+  final bool fills;
+
+  /// Around what scrolls where the form [fills], and beside Save.
+  final EdgeInsetsGeometry padding;
 
   /// The app's own controls, above the fields.
   final Widget? above;
@@ -828,6 +838,39 @@ class _CaneyFormState extends State<CaneyForm>
           if (widget.onSave != null) save,
         ],
       );
+    } else if (widget.fills) {
+      final look = LookTokens.of(context);
+      final sides = widget.padding.resolve(Directionality.of(context));
+      content = FirstFocus(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(padding: sides, child: body),
+            ),
+            if (widget.onSave != null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: look.border)),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    sides.left,
+                    look.gap,
+                    sides.right,
+                    look.gap,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    heightFactor: 1,
+                    child: save,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (widget.onSave != null) content = EscapeLeaves(child: content);
     } else {
       content = FirstFocus(
         child: Column(

@@ -96,6 +96,27 @@ void main() {
     expect(find.text('No more than 5.'), findsOneWidget);
   });
 
+  testWidgets('a refused pattern is not shown, an example is', (tester) async {
+    final model = draftOf(const {
+      'type': 'object',
+      'properties': {
+        'code': {'type': 'string', 'pattern': r'^\d+$'},
+        'path': {
+          'type': 'string',
+          'pattern': '^/',
+          'examples': ['/dev/dvb'],
+        },
+      },
+    });
+    const refusal = FormRefusal(keyword: 'pattern', limit: '^', message: '^');
+    await _show(tester, AppWords('es'), model);
+    await tester.pumpAndSettle();
+    String said(String path) =>
+        model.words.invalid(model.field(path)!, refusal);
+    expect(said('code'), 'No tiene el formato esperado.');
+    expect(said('path'), 'No tiene el formato esperado. Ejemplo: /dev/dvb');
+  });
+
   testWidgets('a third language has its own form.invalid', (tester) async {
     final model = draftOf(const {
       'type': 'object',
@@ -122,11 +143,12 @@ void main() {
       'Valeur refusée.',
     );
     // A language nobody wrote the line in hears the schema's refusal.
+    const other = FormRefusal(keyword: 'multipleOf', message: 'Its own words');
     await _show(tester, AppWords('de'), model);
     await tester.pumpAndSettle();
     expect(
-      model.words.invalid(model.field('name')!, refusal),
-      const FormWords().invalid(model.field('name')!, refusal),
+      model.words.invalid(model.field('name')!, other),
+      const FormWords().invalid(model.field('name')!, other),
     );
   });
 }

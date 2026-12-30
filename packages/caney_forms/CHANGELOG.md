@@ -16,6 +16,10 @@
   `unavailableChoices` and `unsetChoice` reach guatiao's view. `problems` are
   the app's own, shown until a save judges. `saveLabel` words the Save button.
 - `CaneyForm.save`: a box of the app's own asks for the save, on Enter say.
+- `fills` and `padding`: a form that fills its page and scrolls its fields
+  itself, with Save in sight below them.
+- A text that a `pattern` refuses is said not to be in the expected format, with
+  the first of the schema's `examples`, in place of the pattern itself.
 - `onSave` answers null when nothing was saved and nothing is refused.
 - `busy`: the form is held, as while a save runs, while the app works with it.
 - `onRefused`: told once for each refused Save, with the messages shown.

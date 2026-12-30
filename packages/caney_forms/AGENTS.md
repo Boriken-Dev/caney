@@ -7,7 +7,11 @@ a caney app. The model owns the schema, the draft, the rules and the secrets.
 CaneyForm(model: draft, onSave: save)
 ```
 
-Put the widget in a scrollable. Give `onSave` to show Save and guard Back
+Put the widget in a scrollable, or give it `fills: true` in a page of its own
+(a `Scaffold`'s body, an `Expanded`): it then scrolls its fields itself, with
+`padding` around them, and Save stays in sight below. What the app has above
+and below the fields goes in `above` and `below`, and scrolls with them.
+Give `onSave` to show Save and guard Back
 and Escape on an editor route pushed over another page. Omit it for an app
 that keeps edits as they happen.
 The app owns the draft and disposes it after editing.
@@ -28,6 +32,8 @@ CaneyForm({
   bool busy = false,                // the app is at work with the form
   String? title,                    // the dialog's, where it changes
   String? saveLabel,                // the word on Save: "Add", "Open"
+  bool fills = false,               // a page: it scrolls itself, and Save stays below the fields
+  EdgeInsetsGeometry padding = EdgeInsets.zero,   // where it fills: around the fields and beside Save
   Widget? above,                    // the app's own controls, above the fields
   Widget? below,                    // and between the fields and Save
   bool Function()? ownChanged,
