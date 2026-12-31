@@ -42,6 +42,38 @@ ItemTable<Host>(
 - A screen reader hears the row by `rowName`, else by the brief's name, and the arrow as a button that is expanded or not (`ShellWords.briefArrow`).
 - `briefPadding`, else `ShellLook.briefPadding`, is around what the row holds: 12 at the start, 6 above and below. Its start is also the sides of what unfolds.
 
+## A brief card
+
+```dart
+class BriefCard extends StatefulWidget {
+  const BriefCard({required String id, required ItemBrief brief, required Widget child, Widget? footer, VoidCallback? onOpen,
+      Widget? wide, bool startsOpen = false, double briefBelow = 600});
+}
+```
+
+```dart
+ListView(children: [
+  for (final job in jobs)
+    BriefCard(
+      id: job.id,
+      startsOpen: job.id == asked,   // by a link
+      brief: ItemBrief(name: job.name, wrong: job.fault, tone: ItemTone.danger),
+      onOpen: () => open(job),
+      wide: JobCard(job),
+      child: JobDetails(job),
+    ),
+])
+```
+
+A table's brief row, for a list of cards of the app's own: the same lines and arrow, and the same press, keys, remote and screen reader as above.
+
+- Narrower than `briefBelow`, by its own room, it is brief and `child` unfolds under it, then `footer`, a line of buttons as under a table's row.
+- With room it is `wide`, the app's whole card. With no `wide` it is `child` and `footer` in a card of the look, so `child` then has to name what it is.
+- A press calls `onOpen`, else unfolds. Enter, OK and Space press it; the arrows to the line's end and start unfold and fold, and a remote's arrow down goes on into what
+  unfolded.
+- Whether it is unfolded is kept in the page's `PageStorage` by `id`, so it outlasts a rebuild and a lazy list that drops it. `id` is its own among the cards of a page.
+- `startsOpen` unfolds it when first shown and again when it turns true; folded by the person it stays folded meanwhile. To scroll to it is the app's.
+
 ## One row of tools
 
 `TableFilterBar` is the row. Below `foldBelow` (600) it is the count of rows, then search, filters, sort and the page's own

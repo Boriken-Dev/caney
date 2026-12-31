@@ -38,6 +38,14 @@ const listEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'brief_cards',
+    'Brief cards',
+    widgets: {'BriefCard'},
+    builder: briefCards,
+    size: Size(900, 420),
+    padded: false,
+  ),
+  GalleryEntry(
     'tree',
     'Tree',
     widgets: {'ItemTree', 'SidePane'},
@@ -409,6 +417,107 @@ Widget listPage(BuildContext context) => Held(
     );
   },
 );
+
+//> brief_cards
+Widget briefCards(BuildContext context) {
+  final look = LookTokens.of(context);
+  final label = Theme.of(context).textTheme.bodySmall
+      ?.copyWith(color: look.muted);
+  Widget pair(String name, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      children: [
+        Expanded(child: Text(name, style: label)),
+        Expanded(flex: 2, child: Text(value)),
+      ],
+    ),
+  );
+  Color colour(String? wrong, ItemTone tone) => wrong == null
+      ? look.success
+      : switch (tone) {
+          ItemTone.warning => look.warning,
+          ItemTone.danger => look.danger,
+          ItemTone.muted => look.muted,
+        };
+  Widget open(String name) => TextButton(
+    onPressed: () => ShellNotices.maybeOf(context)?.show(name),
+    child: const Text('Open'),
+  );
+  const jobs = [
+    (
+      name: 'Nightly build of every branch that moved since yesterday',
+      wrong: 'Failed: the disk is full',
+      tone: ItemTone.danger,
+      icon: Icons.error_outline,
+      machine: 'Borealis',
+      ran: '2 h',
+    ),
+    (
+      name: 'Release signing',
+      wrong: 'Waits for your approval',
+      tone: ItemTone.warning,
+      icon: Icons.pending_outlined,
+      machine: 'Cygnus',
+      ran: '5 min',
+    ),
+    (
+      name: 'Mirror refresh',
+      wrong: 'Stopped on purpose',
+      tone: ItemTone.muted,
+      icon: Icons.pause_circle_outline,
+      machine: 'Draco',
+      ran: '3 d',
+    ),
+    (
+      name: 'Backups',
+      wrong: null,
+      tone: ItemTone.warning,
+      icon: Icons.check_circle_outline,
+      machine: 'Atlas',
+      ran: '1 h',
+    ),
+  ];
+  return ListView(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    children: [
+      for (final job in jobs)
+        BriefCard(
+          id: job.name,
+          // A link to one job asks for it unfolded.
+          startsOpen: job.name == 'Release signing',
+          brief: ItemBrief(
+            name: job.name,
+            nameLines: 2,
+            sign: Icon(job.icon, size: 18, color: colour(job.wrong, job.tone)),
+            wrong: job.wrong,
+            tone: job.tone,
+            rest: [job.machine],
+            end: job.ran,
+          ),
+          footer: open(job.name),
+          // The app's own card, where there is room.
+          wide: Card.outlined(
+            color: look.raised,
+            child: ListTile(
+              leading: Icon(job.icon, color: colour(job.wrong, job.tone)),
+              title: Text(job.name),
+              subtitle: Text(
+                [?job.wrong, job.machine, '${job.ran} ago'].join(' · '),
+              ),
+              trailing: open(job.name),
+            ),
+          ),
+          child: Column(
+            children: [
+              pair('Machine', job.machine),
+              pair('Last run', '${job.ran} ago'),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+//<
 
 /// A short word on a row.
 class Tag extends StatelessWidget {

@@ -20,6 +20,7 @@ import 'shell/automatic_steering_test.dart' as automatic_steering;
 import 'shell/back_handler_test.dart' as back_handler;
 import 'shell/badge_row_test.dart' as badge_row;
 import 'shell/breakpoints_test.dart' as breakpoints;
+import 'shell/brief_card_test.dart' as brief_card;
 import 'shell/carried_test.dart' as carried;
 import 'shell/choice_strip_several_test.dart' as choice_strip_several;
 import 'shell/choice_strip_test.dart' as choice_strip;
@@ -116,6 +117,7 @@ void main() {
   group('back_handler', back_handler.main);
   group('badge_row', badge_row.main);
   group('breakpoints', breakpoints.main);
+  group('brief_card', brief_card.main);
   group('carried', carried.main);
   group('choice_strip_several', choice_strip_several.main);
   group('choice_strip', choice_strip.main);

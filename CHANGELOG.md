@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Brief rows of an `ItemTable` on a narrow window (`brief`, `ItemBrief`): a row's name, what is wrong or wanted and one line of the
   rest, which an arrow, the keys and a remote unfold in place, with a `footer`. `briefPadding` and `ShellLook.briefPadding`
   set the room around it. Apps that implement `ShellWords` need `briefArrow`.
+- `BriefCard`: the same brief head on a card of an app's own list, unfolding a child, and the app's whole card where there is room.
 - `ItemBrief.nameLines`, and `ItemBrief.tone` (`ItemTone`): what is wrong in the warning's colour, the danger's or the muted one.
 - `TableFilters` and `TableFilterBar` in `shell.dart`: address-ready search and facet choices, with local or host counts,
   removable filters. Folded, on a phone, the bar is one row: the count, then icons for the search, the filters, the sort

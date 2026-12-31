@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../text_marks.dart';
+import 'brief_head.dart';
 import 'focus_mark.dart';
 import 'focus_ring.dart';
 import 'id_rows.dart';
@@ -211,12 +212,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     final row = widget.rows[at];
     if (_brief) {
       // As in a tree: the arrow to the row's end unfolds, the one to its start folds.
-      final rtl = Directionality.of(context) == TextDirection.rtl;
-      final end = switch (event.logicalKey) {
-        LogicalKeyboardKey.arrowRight => !rtl,
-        LogicalKeyboardKey.arrowLeft => rtl,
-        _ => null,
-      };
+      final end = briefKey(context, event.logicalKey);
       final id = widget.rowId(row);
       if (end != null) {
         if (end == _unfolded.contains(id) || (end && !_unfolds(row))) {
@@ -834,147 +830,51 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     ItemBrief brief,
     BorderRadius radius,
   ) {
-    final look = LookTokens.of(context);
-    final words = ShellWords.of(context);
-    final theme = Theme.of(context).textTheme;
-    final muted = theme.bodySmall?.copyWith(color: look.muted);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final padding =
-        (widget.briefPadding ??
-                ShellLook.of(context).briefPadding ??
-                const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 6))
-            .resolve(Directionality.of(context));
-    final start = rtl ? padding.right : padding.left;
+    final padding = briefPaddingOf(context, widget.briefPadding);
     final open = _unfolded.contains(id);
     final unfolds = _unfolds(row);
-    final rest = [
-      for (final part in brief.rest)
-        if (part != null && part.trim().isNotEmpty) part,
-    ].join(' · ');
-    final name = Text(
-      brief.name,
-      maxLines: brief.nameLines,
-      overflow: TextOverflow.ellipsis,
-      style: theme.titleSmall,
-    );
-    final lines = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            if (brief.sign case final sign?) ...[
-              sign,
-              const SizedBox(width: 6),
-            ],
-            // The row says it already.
-            Expanded(child: ExcludeSemantics(child: name)),
-            if (brief.end case final end?) ...[
-              const SizedBox(width: 8),
-              Text(end, style: muted),
-            ],
-          ],
-        ),
-        if (brief.wrong case final wrong?)
-          Text(
-            wrong,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.bodySmall?.copyWith(
-              color: switch (brief.tone) {
-                ItemTone.warning => look.warning,
-                ItemTone.danger => look.danger,
-                ItemTone.muted => look.muted,
-              },
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        if (rest.isNotEmpty)
-          Text(
-            rest,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: muted,
-          ),
-      ],
-    );
-    final head = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: _leastRow),
-      child: Padding(
-        // The checkbox has its own room at the start, and the arrow at the end.
-        padding: EdgeInsets.fromLTRB(
-          _selects && !rtl ? 0 : padding.left,
-          padding.top,
-          _selects && rtl ? 0 : padding.right,
-          padding.bottom,
-        ),
-        child: Row(
-          children: [
-            if (_selects)
-              SizedBox(width: _box, child: _check(context, row, id, selected)),
-            Expanded(child: lines),
-            if (unfolds)
-              MergeSemantics(
-                child: Semantics(
-                  expanded: open,
-                  child: ToolButton(
-                    icon: open ? Icons.expand_less : Icons.expand_more,
-                    tooltip: words.briefArrow(brief.name, open: open),
-                    onPressed: () => _unfold(id),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
     final pressable = InkWell(
       onTap: () => _pressed(row),
       borderRadius: radius,
       canRequestFocus: false,
       excludeFromSemantics: true,
-      child: head,
+      child: BriefHead(
+        brief: brief,
+        padding: padding,
+        minHeight: _leastRow,
+        open: open,
+        onUnfold: unfolds ? () => _unfold(id) : null,
+        lead: _selects
+            ? SizedBox(width: _box, child: _check(context, row, id, selected))
+            : null,
+      ),
     );
     if (!open || !unfolds) return pressable;
     final card = widget.card?.call(context, row);
-    final footer = widget.footer?.call(context, row);
     final actions = [
       for (final column in widget.columns)
         if (column.actions) ?column.cell(context, row),
     ];
-    final done = actions.isEmpty
-        ? null
-        : Wrap(spacing: 8, runSpacing: 4, children: actions);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         pressable,
-        Padding(
-          padding: EdgeInsets.fromLTRB(start, 0, start, padding.bottom),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ?card,
-              if (card == null)
-                // The first column is the name, said above.
-                for (final column
-                    in widget.columns.where((each) => !each.actions).skip(1))
-                  if (column.cell(context, row) case final cell?)
-                    _labelled(context, column, cell),
-              if (footer != null || done != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: footer == null
-                      ? Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: done,
-                        )
-                      : LineEnd(main: footer, end: done),
-                ),
-            ],
-          ),
+        BriefBody(
+          padding: padding,
+          content: [
+            ?card,
+            if (card == null)
+              // The first column is the name, said above.
+              for (final column
+                  in widget.columns.where((each) => !each.actions).skip(1))
+                if (column.cell(context, row) case final cell?)
+                  _labelled(context, column, cell),
+          ],
+          footer: widget.footer?.call(context, row),
+          end: actions.isEmpty
+              ? null
+              : Wrap(spacing: 8, runSpacing: 4, children: actions),
         ),
       ],
     );
