@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'item_table.dart' show ItemSort;
+
 /// [text] in lower case and without the marks of its Latin letters, so that "camion" finds "Camión" and "pina" finds
 /// "piña". What the searches of caney compare.
 String foldForSearch(String text) {
@@ -74,6 +76,66 @@ final class TableFilters {
       });
 
   const TableFilters.empty() : query = '', chosen = const {};
+
+  /// The filters [address] says: `q` is the search, and each of [facets] is a name of its own in the query, once for
+  /// each value chosen. None where its query is no text.
+  factory TableFilters.fromAddress(
+    Uri address, {
+    Iterable<String> facets = const [],
+  }) {
+    final query = _queryOf(address);
+    return TableFilters(
+      query: query['q']?.last ?? '',
+      chosen: {
+        for (final id in facets) id: {...?query[id]},
+      },
+    );
+  }
+
+  /// The sort [address] says: `sort=age`, or `sort=-age` for the other way; null where it says none.
+  static ItemSort? sortFrom(Uri address) {
+    final text = _queryOf(address)['sort']?.last ?? '';
+    final column = text.startsWith('-') ? text.substring(1) : text;
+    return column.isEmpty ? null : (column: column, ascending: column == text);
+  }
+
+  /// [address] saying these filters and [sort]: `q`, `sort` and the names of [facets] are written anew, or left out
+  /// where nothing holds. The rest of the address stays, and a choice of no facet in [facets] is not written.
+  Uri inAddress(
+    Uri address, {
+    Iterable<String> facets = const [],
+    ItemSort? sort,
+  }) {
+    assert(
+      !facets.contains('q') && !facets.contains('sort'),
+      'A facet may not be named q or sort.',
+    );
+    final own = {'q', 'sort', ...facets};
+    final text = query.trim();
+    final written = {
+      for (final MapEntry(:key, :value) in _queryOf(address).entries)
+        if (!own.contains(key)) key: value,
+      if (text.isNotEmpty) 'q': [text],
+      for (final id in facets)
+        if (chosen[id] case final values?) id: values.toList()..sort(),
+      if (sort != null)
+        'sort': [sort.ascending ? sort.column : '-${sort.column}'],
+    };
+    if (written.isNotEmpty) return address.replace(queryParameters: written);
+    if (!address.hasQuery) return address;
+    // `replace` has no way to take a query away.
+    return Uri.parse('$address'.replaceFirst(RegExp(r'\?[^#]*'), ''));
+  }
+
+  static Map<String, List<String>> _queryOf(Uri address) {
+    try {
+      return address.queryParametersAll;
+    } on ArgumentError {
+      return const {};
+    } on FormatException {
+      return const {};
+    }
+  }
 
   final String query;
   final Map<String, Set<String>> chosen;

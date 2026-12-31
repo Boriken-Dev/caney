@@ -101,6 +101,7 @@ import 'shell/tab_strip_test.dart' as tab_strip;
 import 'shell/table_filter_bar_fit_test.dart' as table_filter_bar_fit;
 import 'shell/table_filter_bar_phone_test.dart' as table_filter_bar_phone;
 import 'shell/table_filter_bar_test.dart' as table_filter_bar;
+import 'shell/table_filters_address_test.dart' as table_filters_address;
 import 'shell/table_filters_test.dart' as table_filters;
 import 'shell/tool_menu_test.dart' as tool_menu;
 import 'shell/two_views_test.dart' as two_views;
@@ -201,6 +202,7 @@ void main() {
   group('table_filter_bar_fit', table_filter_bar_fit.main);
   group('table_filter_bar_phone', table_filter_bar_phone.main);
   group('table_filter_bar', table_filter_bar.main);
+  group('table_filters_address', table_filters_address.main);
   group('table_filters', table_filters.main);
   group('tool_menu', tool_menu.main);
   group('two_views', two_views.main);

@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `DiffView.inline(counts: false)`: the lines alone, for a card with room for few.
+- The filters over a table in a page's address: `TableFilters.inAddress` writes the search, each facet and the sort into the
+  query and keeps what else is there, `TableFilters.fromAddress` and `sortFrom` read them. `FILTERS.md` has the lines that
+  tie them to a `ScreenAddress`.
 - `CopiedList` and `CopiedBlock` (`shell.dart`): a chat, or another list built as it is seen, is copied whole by a drag and by
   Select all, with a blank line between messages and a line saying whose each is. `SliverMarkdown(copiedAt:)` for Markdown in
   such a list.

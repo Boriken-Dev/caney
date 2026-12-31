@@ -15,6 +15,9 @@ TableFilters withQuery(String text);
 TableFilters withValues(String facet, Set<String> values);
 String encode();
 static TableFilters? tryParse(String text);
+factory TableFilters.fromAddress(Uri address, {Iterable<String> facets = const []});   // facets: their IDs
+static ItemSort? sortFrom(Uri address);
+Uri inAddress(Uri address, {Iterable<String> facets = const [], ItemSort? sort});
 TableFilterResult<T> apply<T>(Iterable<T> rows, {String Function(T row)? searchText,
     List<TableFacet> facets = const [], Iterable<String> Function(T row, String facet)? valuesOf});
 
@@ -29,8 +32,64 @@ List<TableFacet> get facets;
 
 `TableFilters` is a value. `activeCount` counts one for non-blank search text and one for each chosen value.
 Construction copies the choices and drops empty sets. `withValues` replaces a facet's choices. Pass an empty set to remove them.
-`encode` makes JSON with the IDs in a stable order. Put it in one URI query parameter with `Uri(queryParameters: ...)`, or keep it anywhere else.
-`tryParse` returns null for unreadable text. The app decides when to write it, what else is in the address and what Back does.
+`encode` makes JSON with the IDs in a stable order, to keep anywhere. `tryParse` returns null for unreadable text. For a page's address, below.
+
+### In a page's address
+
+`inAddress` writes the filters and the sort into an address's query: `q` for the search, each facet's ID once for each value, `sort=age` or `sort=-age`.
+`fromAddress` and `sortFrom` read them. What else is in the query stays, so a facet may not be named `q` or `sort`. A query that is no text names nothing.
+
+With a [`ScreenAddress`](ADDRESS.md), a link and a reload then open the list filtered. Another query of the same path takes the entry's place, so Back
+leaves the page and undoes nothing typed. These lines write the search a moment after the last key, and a choice at once:
+
+```dart
+class Runs extends ChangeNotifier {
+  static const facets = ['state', 'owner'];
+  Uri at = Uri(path: '/runs');        // the list's address, as last written
+  TableFilters filters = const TableFilters.empty();
+  ItemSort? sort;
+  Timer? _later;
+
+  void open(Uri address) {            // ScreenAddress.show
+    _later?.cancel();
+    at = address;
+    filters = TableFilters.fromAddress(address, facets: facets);
+    sort = TableFilters.sortFrom(address);
+    notifyListeners();
+  }
+
+  void narrow(TableFilters next) {    // TableFilterBar.onChanged
+    final typing = next.query != filters.query && next.query.isNotEmpty;
+    filters = next;
+    notifyListeners();                // the rows at once, the address not yet
+    _later?.cancel();
+    _later = Timer(Duration(milliseconds: typing ? 400 : 0), _write);
+  }
+
+  void sortBy(String column) {        // onSort
+    sort = (column: column, ascending: sort?.column != column || !sort!.ascending);
+    _later?.cancel();
+    _write();
+  }
+
+  void _write() {
+    at = filters.inAddress(at, facets: facets, sort: sort);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    super.dispose();
+  }
+}
+
+final runs = Runs();
+final address = ScreenAddress(home: (context) => RunsPage(runs), changes: runs, shown: () => runs.at, show: runs.open);
+```
+
+In an app with more pages, `open` is called for the list's address alone and `shown` gives `at` while the list is on the screen. With a `PageStack`, `_write`
+is `replace` of the list's page. `ShellRoutes` keeps one value for a name, so it does not hold a facet with several.
 
 ### Rows here
 
