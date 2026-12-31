@@ -19,6 +19,7 @@ dart run caney:fonts --digests fonts.sha256 --yes              # fetches, and ho
 | --- | --- |
 | `--to FOLDER` | The web folder, default `web`. `build/web` puts them into a build already made |
 | `--only NAMES` | Scripts as the list names them (`arabic`, `jp`, `old-turkic`, `emoji`) or languages it prefers a font for (`ja`, `ko`, `zh`, `zh-HK`). Roboto goes with any of them: the engine asks for it wherever the app has none of its own. A name it does not know prints those it does |
+| `--no-roboto` | Leaves Roboto out, for an app that has one of its own: the engine asks for none where the app's `pubspec.yaml` has a font family named exactly `Roboto` |
 | `--from SOURCE` | Default `https://fonts.gstatic.com/s/`. Another host with the same paths (it starts with `http://` or `https://`), or else a folder that holds the files by those paths (`notosans/v36/<name>.ttf`): they are copied, and no host is asked |
 | `--flutter ROOT` | Default: the Flutter the app's `package:flutter` is from |
 | `--digests FILE` | The SHA-256 each file has to have (below) |

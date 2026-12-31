@@ -194,6 +194,19 @@ String get _robotoUrl => Uri.parse(base).resolve('$_roboto').toString();
     expect(File(fallback(_emoji)).existsSync(), isTrue);
   });
 
+  test('--no-roboto leaves Roboto out, with --only and without', () async {
+    for (final only in [
+      ['--only', 'arabic'],
+      <String>[],
+    ]) {
+      expect(await fonts(['--yes', '--no-roboto', ...only]), 0, reason: '$err');
+      expect(File(fallback(_arabic)).existsSync(), isTrue);
+      expect(File(fallback(_roboto)).existsSync(), isFalse);
+      expect(File(fallback('Roboto font.txt')).existsSync(), isFalse);
+    }
+    expect(File(fallback(_emoji)).existsSync(), isTrue);
+  });
+
   test('a name the list does not have is said, with those it has', () async {
     expect(await fonts(['--only', 'klingon']), 2);
     expect(

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `BriefCard.focusNode`, for an app that gives the focus back to the card.
+- `dart run caney:fonts --no-roboto`, for an app with a Roboto of its own.
 - `DiffView.inline(counts: false)`: the lines alone, for a card with room for few.
 - The filters over a table in a page's address: `TableFilters.inAddress` writes the search, each facet and the sort into the
   query and keeps what else is there, `TableFilters.fromAddress` and `sortFrom` read them. `FILTERS.md` has the lines that

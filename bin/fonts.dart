@@ -1,7 +1,7 @@
 // Puts the fonts the web engine falls back to into an app's `web/`, so its build has them and a page asks Google for none.
 // The list is that of the engine of the app's own Flutter. Files already there are left; nothing is written without --yes.
 //
-//   dart run caney:fonts [--to web] [--only <name>,...] [--from <address or folder>] [--flutter <root>]
+//   dart run caney:fonts [--to web] [--only <name>,...] [--no-roboto] [--from <address or folder>] [--flutter <root>]
 //                        [--digests <file> [--write-digests]] [--yes]
 import 'dart:convert';
 import 'dart:io';
@@ -18,6 +18,7 @@ Usage: dart run caney:fonts [options]
 
   --to FOLDER       the app's web folder (default: web); the files go to FOLDER/assets/fonts/fallback/
   --only NAMES      some scripts (arabic, jp, emoji) or languages (ja, zh-HK) of the list, and Roboto
+  --no-roboto       without Roboto, for an app with a font family of that very name in its pubspec.yaml
   --from SOURCE     an address, or a folder with the files by the same paths (default: $_host)
   --flutter ROOT    the Flutter whose engine says which files there are (default: the app's)
   --digests FILE    their SHA-256 as sha256sum writes it: a file that differs or is not listed is not placed
@@ -37,6 +38,7 @@ class _Request {
   String? digests;
   bool writeDigests = false;
   bool yes = false;
+  bool roboto = true;
   final only = <String>[];
 }
 
@@ -62,6 +64,8 @@ _Request _parse(List<String> arguments) {
         request.digests = value();
       case '--write-digests':
         request.writeDigests = true;
+      case '--no-roboto':
+        request.roboto = false;
       case '--yes':
         request.yes = true;
       default:
@@ -156,14 +160,20 @@ Map<String, List<String>> _languages(Directory flutter) {
   };
 }
 
-/// The files of [families] that [only] asks for. Roboto goes with any of them: the engine asks for it on every page whose app
+/// The files of [families] that [only] asks for. [roboto] goes with any of them: the engine asks for it on every page whose app
 /// has none of its own.
 List<String> _wanted(
   Map<String, String> families,
   Map<String, List<String>> languages,
-  List<String> only,
-) {
-  if (only.isEmpty) return families.keys.toList();
+  List<String> only, {
+  required bool roboto,
+}) {
+  if (only.isEmpty) {
+    return [
+      for (final MapEntry(key: path, value: family) in families.entries)
+        if (roboto || family != 'Roboto') path,
+    ];
+  }
   final names = <String, Set<String>>{};
   for (final family in families.values.toSet()) {
     for (final name in [
@@ -174,7 +184,7 @@ List<String> _wanted(
       (names[_key(name)] ??= {}).add(family);
     }
   }
-  final asked = {'Roboto'};
+  final asked = {if (roboto) 'Roboto'};
   for (final name in only) {
     final tag = name.replaceAll('_', '-').toLowerCase();
     final preferred = [
@@ -466,7 +476,12 @@ Future<int> runFonts(
     request = _parse(arguments);
     final flutter = await _flutterRoot(request.flutter);
     families = _families(flutter);
-    wanted = _wanted(families, _languages(flutter), request.only);
+    wanted = _wanted(
+      families,
+      _languages(flutter),
+      request.only,
+      roboto: request.roboto,
+    );
     into = '${request.to}/assets/fonts/fallback/';
     folder = Directory(inApp(into));
     there.addAll(wanted.where((path) => target(path).existsSync()));
