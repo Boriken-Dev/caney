@@ -101,10 +101,26 @@ final class InputLine {
   String? press(Stroke stroke);  // the text Enter confirmed, or null
   List<Line> lines();            // prompt, text, and the cursor cell
 }
+
+final class PickItem<T> {
+  const PickItem(T value, {required String label, String detail = '',
+      List<String> keywords = const [], String? group});
+}
+
+final class PickList<T> {
+  PickList(List<PickItem<T>> items, {String prompt = '', String nothing = '', T? at});
+  String get query;
+  PickItem<T>? get marked;
+  set items(List<PickItem<T>> items);
+  PickItem<T>? press(Stroke stroke);    // the one Enter picked, or null
+  List<Line> lines({required int columns, int rows = 10});
+}
 ```
 
 - **`Choice`**: digits and the arrows move the mark. Enter confirms it. One stroke does one of those, so a repeat never both moves and confirms. A whole number typed in one stroke counts (`12` marks the 12th). A paste does not. Up from nothing marks the last row. The marked row is `Style.cursor`. `selected` is null until something is marked. Enter then returns null.
 - **`InputLine`** copies `history`. Enter confirms when the text is not only space, appends it to the history and clears the draft. Alt+Enter and Shift+Enter break the line. Left and Right move a grapheme; Ctrl+Left, Alt+Left and Alt+B move a word, and Ctrl+Right, Alt+Right and Alt+F the other way. Home and Ctrl+A go to the start, End and Ctrl+E to the end. Backspace and Delete erase a grapheme. Ctrl+W erases the word before, Ctrl+U back to the start, Ctrl+K on to the end. Tab inserts a tab. Up and Down recall the history and put the draft back. Typed and pasted text is inserted. Anything else is ignored. The cursor cell is a space at the end or before a line break, otherwise the grapheme under it, in `Style.cursor`.
+- **`PickList`** is `Choice` for a list too long to number: what is typed or pasted narrows it, digits too, by the rules of `package:caney_core/search.dart` (`SearchWords.best`, then `inGroups`), which are the command palette's. The mark begins on `at`, and goes to the first row when the text changes. Up and Down go round; Page Up and Page Down move by the rows last drawn and stop at the ends. Enter picks the marked one. Tab, and Enter with a modifier, do nothing. Everything else is `InputLine`'s, for the text looked for. **Escape is the app's.** Setting `items` keeps the mark on its value (`==`) while that is still found.
+  `lines` is the text looked for, then at most `rows` rows (one at least), each clipped to `columns`: a heading in `Style.bold`, the marked row in `Style.cursor` behind `> `. The marked row is always shown. When not all fit, the last of the rows is `3-9 / 40`. `nothing` is the app's word for when none is found.
 
 ## The program
 
@@ -174,4 +190,4 @@ A screen reader, Windows Terminal, and macOS were not tried. The console modes w
 - `flutter analyze` at caney's root leaves this package out: run `dart pub get` and `dart analyze` here.
 - `test/no_flutter_test.dart` fails when the library or a dependency reaches Flutter or `dart:ui`.
 - Pass each finished line once. The renderer writes what it is given.
-- `Choice` and `InputLine` do not read a `KeyTable`. The app decides which runs first. A key that is a shortcut and a digit is whichever the app asks first.
+- `Choice`, `InputLine` and `PickList` do not read a `KeyTable`. The app decides which runs first. A key that is a shortcut and a digit is whichever the app asks first.

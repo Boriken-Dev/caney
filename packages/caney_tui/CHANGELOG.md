@@ -9,4 +9,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `PickList`: a long list narrowed by typing, with headings, on a few rows.
 - `TerminalProgram`, `Renderer`, `Stroke`, `KeyTable`, `Choice` and `InputLine`: a program in a terminal, in plain Dart.

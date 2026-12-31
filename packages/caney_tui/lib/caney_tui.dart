@@ -3,6 +3,7 @@ library;
 
 export 'src/key_table.dart' show KeySpec, KeyTable;
 export 'src/keys.dart' show Stroke, strokes;
+export 'src/pick_list.dart' show PickItem, PickList;
 export 'src/pieces.dart' show Choice, InputLine;
 export 'src/program.dart' show ProgramScreen, TerminalDrive, TerminalProgram;
 export 'src/renderer.dart'
