@@ -932,7 +932,7 @@ class _CaneyFormState extends State<CaneyForm>
         notes: notes,
         unavailable: widget.unavailable,
         unavailableChoices: widget.unavailableChoices,
-        unsetChoice: inner?.unsetChoice ?? widget.unsetChoice,
+        unsetChoice: inner?.unsetChoice ?? widget.unsetChoice ? (_) => true : null,
         prose: widget.prose,
         focusController: inner?.focus ?? page.focus,
         // Not from a group's own dialog, which would stay over what is saved,
