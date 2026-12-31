@@ -226,8 +226,8 @@ class ElsewhereBar<T extends Object> extends StatelessWidget {
   window. Where there is none, the place says "Starting on NAME". `picture` is the item's poster, an `AppPicture`. In a
   `PictureFrame` give `away` as `ground` with a null `picture`, so that a remote reaches its buttons; it begins at "Play here".
   Up and Down that come to the two buttons from outside come to "Play here", wherever they came from.
-- **A slow device.** After 10 s of a move to it the button, the bar and the list add that it may take a while to wake. No time is
-  promised.
+- **A slow device.** After 10 s of a move to it the button, the bar and the list add that it may take a while to wake, and once
+  the device reports the item as waiting or paused, that it is getting it ready. No time is promised.
 - **Cancel** is offered only while the move still takes it (`PlayMove.canCancel`): going there until the device plays.
 - **The bar** takes no room while there is nothing on a device or on its way: title, device, play or pause and stop, or "Cancel the
   move" during one. A press on it calls `onOpen`. Put it in `ShellFrame.dock`, which lies above a phone's bottom bar.

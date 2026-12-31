@@ -23,8 +23,24 @@ String movingSays(
   final args = {'device': oneLine(to.name)};
   return [
     words('elsewhere.starting', args),
-    if (slow && elsewhere.takingLong) words('elsewhere.slow', args),
+    if (slow && elsewhere.takingLong) words(slowKey(elsewhere), args),
   ].join(' ');
+}
+
+/// The words for a slow start: a device that says it has something is awake.
+String slowKey(PlayElsewhere<Object> elsewhere) {
+  final on = elsewhere.current;
+  final report = on?.player.reported.value;
+  final awake =
+      on?.device.id == elsewhere.movingTo?.id &&
+      report?.presence == ElsewherePresence.present &&
+      switch (report?.phase) {
+        PlayerPhase.waiting ||
+        PlayerPhase.paused ||
+        PlayerPhase.playing => true,
+        _ => false,
+      };
+  return awake ? 'elsewhere.slowAwake' : 'elsewhere.slow';
 }
 
 /// What the device does with the item, in one line.

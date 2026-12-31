@@ -407,6 +407,26 @@ void main() {
     expect(rig.elsewhere.current, isNull);
   });
 
+  testWidgets('a slow device that has the item is no longer said to wake', (
+    tester,
+  ) async {
+    final rig = Rig();
+    await tester.pumpWidget(app(page(rig)));
+    unawaited(rig.elsewhere.playOn(living, 'film'));
+    await tester.pump(const Duration(seconds: 11));
+    const waking = 'Living room may take a while to wake.';
+    const ready = 'Living room is getting it ready.';
+    expect(find.textContaining(waking), findsWidgets);
+    expect(find.textContaining(ready), findsNothing);
+    rig.say(PlayerPhase.waiting);
+    await tester.pump();
+    expect(rig.elsewhere.moving, isTrue);
+    expect(find.textContaining(waking), findsNothing);
+    expect(find.textContaining(ready), findsWidgets);
+    await tester.tap(find.byTooltip('Cancel the move'));
+    await turn(tester);
+  });
+
   testWidgets('Cancel is offered until the device plays, and here plays on', (
     tester,
   ) async {

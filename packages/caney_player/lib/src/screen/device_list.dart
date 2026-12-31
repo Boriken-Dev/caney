@@ -235,21 +235,26 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
               ],
             ),
           ),
-        // The slow notice has its room from the start: it moves no row as it comes or goes.
+        // The slow notice has its room from the start, in both its wordings: it moves no row as it comes, changes or goes.
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Visibility(
-            visible: elsewhere.takingLong,
-            maintainSize: true,
-            maintainAnimation: true,
-            maintainState: true,
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                words('elsewhere.slow', {'device': oneLine(first.name)}),
-                style: muted,
-              ),
-            ),
+          child: Stack(
+            children: [
+              for (final key in const ['elsewhere.slow', 'elsewhere.slowAwake'])
+                Visibility(
+                  visible: elsewhere.takingLong && key == slowKey(elsewhere),
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      words(key, {'device': oneLine(first.name)}),
+                      style: muted,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
         if (others.isNotEmpty) Divider(height: 1, color: look.border),
