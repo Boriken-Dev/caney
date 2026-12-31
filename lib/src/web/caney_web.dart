@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 import 'dart:ui' show loadFontFromList;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_web_plugins/flutter_web_plugins.dart' show Registrar;
 
 import '../page_face.dart';
@@ -22,7 +23,12 @@ abstract final class CaneyWeb {
     pageFaceComing = true;
     try {
       for (final file in (await face.toDart).toDart) {
-        await loadFontFromList(file.toDart, fontFamily: 'monospace');
+        try {
+          await loadFontFromList(file.toDart, fontFamily: 'monospace');
+        } on Object catch (error) {
+          // A file cut short, say: the page goes on without it, as where it did not load.
+          debugPrint('caney: a file of the monospace face is no font ($error)');
+        }
       }
     } finally {
       pageFaceComing = false;
