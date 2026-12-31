@@ -13,11 +13,14 @@ class SelectedLines extends StatefulWidget {
   final Widget child;
 
   @override
-  State<SelectedLines> createState() => _SelectedLinesState();
+  State<SelectedLines> createState() => SelectedLinesState();
 }
 
-class _SelectedLinesState extends State<SelectedLines> {
+class SelectedLinesState extends State<SelectedLines> {
   late final _delegate = _LinesDelegate(context);
+
+  /// Whether some of the text in the child is selected.
+  bool get selected => _delegate.value.status == SelectionStatus.uncollapsed;
 
   // Keeps the child's state where a selection comes around it.
   final _child = GlobalKey(debugLabel: 'selected lines');

@@ -113,8 +113,22 @@ Widget sliver(BuildContext context) => CustomScrollView(
 // difference, which opens at its top again.
 final _compared = compareTexts(_shelves(12, 'oak'), _shelves(14, 'pine'));
 
-Widget differences(BuildContext context) =>
-    DiffView(diff: _compared, path: 'shelves.dart');
+// With onLine a line can be pressed, and marks says which carry something of the
+// app's: here a press keeps a note on a line, or takes it back.
+final _noted = {
+  _compared.lines.firstWhere((line) => line.kind == DiffKind.added),
+};
+
+Widget differences(BuildContext context) => StatefulBuilder(
+  builder: (context, setState) => DiffView(
+    diff: _compared,
+    path: 'shelves.dart',
+    onLine: (line) => setState(() {
+      if (!_noted.remove(line)) _noted.add(line);
+    }),
+    marks: (line) => _noted.contains(line) ? '1 note' : null,
+  ),
+);
 
 String _shelves(int count, String wood) =>
     '''

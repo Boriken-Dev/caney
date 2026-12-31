@@ -1,5 +1,6 @@
 // A TextDiff drawn in one column: numbers, signs, changed words, code colours, folded runs, and the way from change to
-// change. As a page it scrolls and builds what is in view; inline it is as high as its lines, up to a bound.
+// change. As a page it scrolls and builds what is in view; inline it is as high as its lines, up to a bound. Where its
+// lines can be pressed, one focus node has the keys for all of them.
 import 'dart:math' as math;
 
 import 'package:caney_core/diff.dart';
@@ -19,6 +20,7 @@ import '../shell/tool_button.dart';
 import '../terminal/terminal_look.dart' show TerminalLook;
 import '../text_marks.dart';
 import 'diff_colors.dart';
+import 'diff_press.dart';
 import 'diff_rows.dart';
 
 /// A [TextDiff] drawn: line numbers, a `+` or `-` at each changed line, the changed words marked, code in colours where the
@@ -27,6 +29,9 @@ import 'diff_rows.dart';
 ///
 /// This one scrolls itself and builds what is in view, so it needs a bounded height; [DiffView.inline] is for a place that
 /// scrolls already. Another [diff] object is another difference: it opens at its top, with its runs folded.
+///
+/// With [onLine] a line of code is a button. The lines are one stop of Tab: Up and Down go from line to line, and Enter,
+/// Space or OK press.
 class DiffView extends StatefulWidget {
   const DiffView({
     super.key,
@@ -36,6 +41,8 @@ class DiffView extends StatefulWidget {
     this.wrap = true,
     this.contextLines = 3,
     this.style,
+    this.onLine,
+    this.marks,
   }) : maxHeight = null,
        assert(contextLines == null || contextLines >= 0);
 
@@ -49,6 +56,8 @@ class DiffView extends StatefulWidget {
     this.wrap = true,
     this.contextLines = 3,
     this.style,
+    this.onLine,
+    this.marks,
     double this.maxHeight = 400,
   }) : assert(contextLines == null || contextLines >= 0),
        assert(maxHeight > 0);
@@ -72,6 +81,13 @@ class DiffView extends StatefulWidget {
 
   /// The height of the lines of [DiffView.inline] before its button is pressed.
   final double? maxHeight;
+
+  /// Told the added, removed or kept line that was pressed; its file is [DiffLine.file]. Null, no line is pressed.
+  final void Function(DiffLine line)? onLine;
+
+  /// What a line of code carries of the app's, said as its tooltip says it (`2 comments`); null for nothing. Asked each
+  /// time the line is built.
+  final String? Function(DiffLine line)? marks;
 
   @override
   State<DiffView> createState() => _DiffViewState();
@@ -97,6 +113,15 @@ class _DiffViewState extends State<DiffView> {
   late List<int> _changes;
   late DiffCode _code;
   late int _digits;
+
+  /// Where lines can be pressed: the one the keys are at, by its place in the diff, and those that are built.
+  final _current = ValueNotifier<int?>(null);
+  final _built = <int, BuildContext>{};
+  final _text = GlobalKey<SelectedLinesState>(debugLabel: 'difference text');
+
+  /// Whether a pointer is down on the lines, and whether it came down with something selected.
+  bool _pointing = false, _unselects = false;
+  bool _had = false;
 
   /// The change that was gone to last, and where that left the list; while [_going] it is still on the way there.
   int? _at;
@@ -127,6 +152,7 @@ class _DiffViewState extends State<DiffView> {
   @override
   void initState() {
     super.initState();
+    _node.addListener(_focusTurned);
     _read();
   }
 
@@ -140,6 +166,7 @@ class _DiffViewState extends State<DiffView> {
       _at = null;
       _there = null;
       _stop = null;
+      _current.value = null;
       _anchor = 0;
       _times = 1;
       _fit = null;
@@ -178,6 +205,7 @@ class _DiffViewState extends State<DiffView> {
   @override
   void dispose() {
     _node.dispose();
+    _current.dispose();
     for (final node in _folds.values) {
       node.dispose();
     }
@@ -189,6 +217,8 @@ class _DiffViewState extends State<DiffView> {
   void _open(int row) {
     final (:at, :hidden) = _rows[row];
     final held = _folds[at]?.hasFocus ?? false;
+    // The focus goes where the button was: to the first of the lines it hid.
+    if (held && widget.onLine != null) _current.value = at;
     setState(() {
       _opened.add(at);
       if (row < _anchor) _anchor += hidden - 1;
@@ -197,7 +227,9 @@ class _DiffViewState extends State<DiffView> {
       _fold();
     });
     // The button is gone: the lines have the focus it had.
-    if (held && widget.maxHeight == null) _node.requestFocus();
+    if (held && (widget.maxHeight == null || widget.onLine != null)) {
+      _node.requestFocus();
+    }
   }
 
   // Getting about.
@@ -249,6 +281,7 @@ class _DiffViewState extends State<DiffView> {
   bool _goTo(int change) {
     if (change < 0 || change >= _changes.length) return false;
     _at = change;
+    if (widget.onLine != null) _current.value = _rows[_changes[change]].at;
     // Two lines of what is before it stay in sight.
     _jump(_changes[change], _lineHeight * 2, toChange: true);
     return true;
@@ -355,6 +388,248 @@ class _DiffViewState extends State<DiffView> {
     return true;
   }
 
+  // The lines that can be pressed.
+
+  static bool _isCode(DiffLine line) => switch (line.kind) {
+    DiffKind.added || DiffKind.removed || DiffKind.kept => true,
+    _ => false,
+  };
+
+  /// What scrolls the lines up and down: the view's own list, or for [DiffView.inline] what is around it.
+  ScrollPosition? get _position => widget.maxHeight != null
+      ? Scrollable.maybeOf(context, axis: Axis.vertical)?.position
+      : _vertical.hasClients
+      ? _vertical.position
+      : null;
+
+  /// Where the line or the button built at [of] stands in what is seen of them: null where it is not built.
+  ({double top, double height, double view})? _place(BuildContext? of) {
+    if (of == null || !of.mounted) return null;
+    final box = of.findRenderObject();
+    if (box is! RenderBox || !box.attached) return null;
+    final seen = widget.maxHeight == null
+        ? _list.currentContext?.findRenderObject()
+        : Scrollable.maybeOf(
+            context,
+            axis: Axis.vertical,
+          )?.context.findRenderObject();
+    if (seen is! RenderBox) {
+      return (top: 0, height: box.size.height, view: double.infinity);
+    }
+    return (
+      top: box.localToGlobal(Offset.zero, ancestor: seen).dy,
+      height: box.size.height,
+      view: seen.size.height,
+    );
+  }
+
+  static bool _inView(({double top, double height, double view}) at) =>
+      at.top < at.view - .5 && at.top + at.height > .5;
+
+  /// The first line wholly in view, or the [last]; else one that is partly in it.
+  int? _seen({bool last = false}) {
+    final built = _built.keys.toList()..sort();
+    // Inline, what is built past the bound is cut off.
+    final fit = widget.maxHeight == null ? null : _fit;
+    if (fit != null && fit < _rows.length) {
+      built.removeWhere((at) => at >= _rows[fit].at);
+    }
+    int? partly;
+    for (final at in last ? built.reversed : built) {
+      final place = _place(_built[at]);
+      if (place == null || !_inView(place)) continue;
+      if (place.top >= -.5 && place.top + place.height <= place.view + .5) {
+        return at;
+      }
+      partly ??= at;
+    }
+    return partly;
+  }
+
+  /// The first line of code of the difference, or the [last], folded ones aside.
+  int? _outermost({bool last = false}) {
+    for (final row in last ? _rows.reversed : _rows) {
+      if (row.hidden == 0 && _isCode(_lines[row.at])) return row.at;
+    }
+    return null;
+  }
+
+  int? get _currentRow {
+    final at = _current.value;
+    if (at == null) return null;
+    final row = _rows.indexWhere((row) => row.hidden == 0 && row.at == at);
+    return row < 0 ? null : row;
+  }
+
+  /// Scrolls by the least that shows what is built at [of]; of one higher than the view, the end it is come to at.
+  void _reveal(BuildContext? of, {bool down = true}) {
+    final place = _place(of);
+    final position = _position;
+    if (place == null || position == null || !place.view.isFinite) return;
+    final over = -place.top, under = place.top + place.height - place.view;
+    final by = place.height > place.view
+        ? (down ? -over : under)
+        : over > .5
+        ? -over
+        : under > .5
+        ? under
+        : 0.0;
+    if (by != 0) _scrollBy(position, by);
+  }
+
+  /// [by] pixels down what is read, whichever way [position] counts.
+  bool _scrollBy(ScrollPosition position, double by) {
+    final to =
+        (position.pixels +
+                (position.axisDirection == AxisDirection.up ? -by : by))
+            .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((to - position.pixels).abs() < .5) return false;
+    position.jumpTo(to);
+    return true;
+  }
+
+  /// The keys come to the lines: to the one they were at last, else the first in view.
+  void _arrive() {
+    if (!mounted || !_node.hasPrimaryFocus) return;
+    final at = _current.value;
+    if (at == null && widget.maxHeight == null) {
+      _current.value = _seen();
+    } else if (at == null) {
+      // A Tab has already scrolled what is around to the end of the whole difference, so it says nothing of what was in
+      // view: the first line is come to.
+      final first = _current.value = _outermost();
+      _reveal(_built[first]);
+    } else if (_built[at] case final line?) {
+      _reveal(line);
+    } else if (_currentRow case final row? when widget.maxHeight == null) {
+      _jump(row, _lineHeight * 2);
+    }
+  }
+
+  void _focusTurned() {
+    final has = _node.hasPrimaryFocus;
+    final pressing = widget.onLine != null;
+    // A remote at a fold does not take the lines around it for something beside it.
+    _node.skipTraversal =
+        pressing && !has && _node.hasFocus && byArrows(context);
+    if (has == _had) return;
+    _had = has;
+    // A pointer brings the focus to where it is, and nothing is to move under it.
+    if (!has || !pressing || _pointing) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _arrive())
+      ..ensureVisualUpdate();
+  }
+
+  /// After a scroll by the keys: the line they are at is one that is seen.
+  void _keep() {
+    final at = _current.value;
+    final place = at == null ? null : _place(_built[at]);
+    if (place == null || !_inView(place)) _current.value = _seen();
+  }
+
+  /// Up or Down where lines can be pressed: on to the next line or fold. [from] is the fold that has the focus. False
+  /// where there is nowhere to go that way.
+  bool _go(bool down, int? from) {
+    var row = from;
+    if (row == null) {
+      final at = _current.value;
+      final place = at == null ? null : _place(_built[at]);
+      if (place != null && _inView(place)) {
+        row = _currentRow;
+        // The rest of a line that is higher than the view, before the next one.
+        final rest = down ? place.top + place.height - place.view : -place.top;
+        final position = _position;
+        if (place.height > place.view && rest > .5 && position != null) {
+          final step = math.min(rest, 3 * _lineHeight);
+          if (_scrollBy(position, down ? step : -step)) return true;
+        }
+      }
+    }
+    // Inline, the rows that are cut off are none to go to.
+    final count = widget.maxHeight == null
+        ? _rows.length
+        : math.min(_fit ?? _rows.length, _rows.length);
+    int? next;
+    if (row == null) {
+      final at = _seen(last: !down);
+      final found = at == null
+          ? -1
+          : _rows.indexWhere((row) => row.hidden == 0 && row.at == at);
+      if (found >= 0) next = found;
+    } else {
+      for (
+        var i = row + (down ? 1 : -1);
+        i >= 0 && i < count;
+        i += down ? 1 : -1
+      ) {
+        if (_rows[i].hidden > 0 || _isCode(_lines[_rows[i].at])) {
+          next = i;
+          break;
+        }
+      }
+    }
+    if (next == null) {
+      // What stands before the first line and after the last is still to be read.
+      if (widget.maxHeight != null) return false;
+      return _scroll(_vertical, (down ? 3 : -3) * _lineHeight);
+    }
+    final (:at, :hidden) = _rows[next];
+    if (hidden > 0) {
+      final node = _folds[at];
+      if (node?.context == null) {
+        return _scroll(_vertical, (down ? 3 : -3) * _lineHeight);
+      }
+      node!.requestFocus();
+      _reveal(node.context, down: down);
+    } else {
+      _current.value = at;
+      if (!_node.hasPrimaryFocus) _node.requestFocus();
+      _reveal(_built[at], down: down);
+    }
+    return true;
+  }
+
+  /// Enter, Space or OK. A line that is not seen is shown, and not pressed.
+  void _press() {
+    final at = _current.value;
+    final place = at == null ? null : _place(_built[at]);
+    if (at == null || place == null || !_inView(place)) return _arrive();
+    widget.onLine?.call(_lines[at]);
+  }
+
+  /// A tap on line [at].
+  void _tapped(int at) {
+    _current.value = at;
+    _node.requestFocus();
+    if (_unselects) {
+      // This press was to end the selection, and does no more.
+      _text.currentContext?.findAncestorStateOfType<SelectableRegionState>()
+        ?..clearSelection()
+        ..hideToolbar();
+      return;
+    }
+    widget.onLine?.call(_lines[at]);
+  }
+
+  /// A screen reader's tap on line [at].
+  void _asked(int at) {
+    _current.value = at;
+    _node.requestFocus();
+    widget.onLine?.call(_lines[at]);
+  }
+
+  /// [child] with the pointer's part in the focus of the lines.
+  Widget _pointed(Widget child) => Listener(
+    onPointerDown: (_) {
+      _pointing = true;
+      if (!_node.hasFocus) _node.requestFocus();
+    },
+    onPointerUp: (_) => _pointing = false,
+    onPointerCancel: (_) => _pointing = false,
+    child: MetaData(metaData: TakesKeys(_node.requestFocus), child: child),
+  );
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
@@ -365,22 +640,34 @@ class _DiffViewState extends State<DiffView> {
     KeyEventResult did(bool done) =>
         done ? KeyEventResult.handled : KeyEventResult.ignored;
     final shift = keys.isShiftPressed;
-    if (key == LogicalKeyboardKey.f7 ||
-        !shift &&
-            (key == LogicalKeyboardKey.keyN ||
-                key == LogicalKeyboardKey.keyP)) {
+    final page = widget.maxHeight == null;
+    final pressing = widget.onLine != null;
+    if (page &&
+        (key == LogicalKeyboardKey.f7 ||
+            !shift &&
+                (key == LogicalKeyboardKey.keyN ||
+                    key == LogicalKeyboardKey.keyP))) {
       if (_changes.isEmpty) return KeyEventResult.ignored;
       (key == LogicalKeyboardKey.keyP || shift) ? _previous() : _next();
       return KeyEventResult.handled;
     }
-    if (shift || !_vertical.hasClients) return KeyEventResult.ignored;
+    if (shift || page && !_vertical.hasClients) return KeyEventResult.ignored;
     final up = key == LogicalKeyboardKey.arrowUp;
-    if (byArrows(context) && (up || key == LogicalKeyboardKey.arrowDown)) {
+    if ((pressing || byArrows(context)) &&
+        (up || key == LogicalKeyboardKey.arrowDown)) {
       final fold = node.hasPrimaryFocus ? null : _foldFocused();
-      if (node.hasPrimaryFocus || fold != null) return did(_step(!up, fold));
+      if (node.hasPrimaryFocus || fold != null) {
+        return did(pressing ? _go(!up, fold) : _step(!up, fold));
+      }
     }
     // The rest is the list's own, and not a button's in it.
     if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
+    if (pressing && (isOk(key) || key == LogicalKeyboardKey.space)) {
+      // Held down, it presses once.
+      if (event is KeyDownEvent) _press();
+      return KeyEventResult.handled;
+    }
+    if (!page) return KeyEventResult.ignored;
     // A remote's OK; a keyboard's Enter only where the arrows are a remote's.
     if (isOk(key) &&
         (byArrows(context) ||
@@ -391,19 +678,31 @@ class _DiffViewState extends State<DiffView> {
       return KeyEventResult.handled;
     }
     final line = _lineHeight;
-    final page = _vertical.position.viewportDimension * .9;
+    final screen = _vertical.position.viewportDimension * .9;
+    bool paged(double by) {
+      final done = _scroll(_vertical, by);
+      if (done && pressing) _after(_keep);
+      return done;
+    }
+
+    void end({required bool last}) {
+      if (pressing) _current.value = _outermost(last: last);
+    }
+
     switch (key) {
       case LogicalKeyboardKey.arrowUp:
         return did(_scroll(_vertical, -line * 3));
       case LogicalKeyboardKey.arrowDown:
         return did(_scroll(_vertical, line * 3));
       case LogicalKeyboardKey.pageUp:
-        return did(_scroll(_vertical, -page));
+        return did(paged(-screen));
       case LogicalKeyboardKey.pageDown:
-        return did(_scroll(_vertical, page));
+        return did(paged(screen));
       case LogicalKeyboardKey.home:
+        end(last: false);
         _jump(0, 0);
       case LogicalKeyboardKey.end:
+        end(last: true);
         _jump(_rows.length, _vertical.position.viewportDimension);
       // Where lines wrap, left and right are for what is beside the view.
       case LogicalKeyboardKey.arrowLeft when !widget.wrap:
@@ -564,7 +863,7 @@ class _DiffViewState extends State<DiffView> {
   }
 
   /// The changed parts of line [at], which another took the place of or whose place it took.
-  List<(int, int)> _marks(int at) {
+  List<(int, int)> _changed(int at) {
     final line = _lines[at];
     final other = line.pair;
     if (other == null || line.only == DiffOnly.ending) return const [];
@@ -610,7 +909,8 @@ class _DiffViewState extends State<DiffView> {
     softWrap: widget.wrap,
   );
 
-  Widget _gutter(DiffLine line, Color ground) {
+  /// The numbers and the sign; in the room after the sign, [mark]'s, or with [add] that one can be made.
+  Widget _gutter(DiffLine line, Color ground, String? mark, bool add) {
     final colors = _colors!;
     final numbers = _style.copyWith(color: colors.muted(ground));
     Widget number(int? value) => SizedBox(
@@ -629,48 +929,124 @@ class _DiffViewState extends State<DiffView> {
       DiffKind.removed => ('-', colors.danger(ground)),
       _ => null,
     };
-    return SelectionContainer.disabled(
-      child: ColoredBox(
-        color: ground,
-        child: SizedBox(
-          width: _gutterWidth,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              textDirection: TextDirection.ltr,
-              children: [
-                number(line.oldNumber),
-                const SizedBox(width: 8),
-                number(line.newNumber),
-                const SizedBox(width: 6),
-                if (sign case (final mark, final color))
-                  Text(
-                    mark,
-                    style: _style.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+    Widget gutter = SizedBox(
+      width: _gutterWidth,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          textDirection: TextDirection.ltr,
+          children: [
+            number(line.oldNumber),
+            const SizedBox(width: 8),
+            number(line.newNumber),
+            const SizedBox(width: 6),
+            if (sign case (final glyph, final color))
+              Text(
+                glyph,
+                style: _style.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
         ),
       ),
     );
+    if (mark != null || add) {
+      // The sign has two characters' room and takes one: the other and the margin are free.
+      final room = _charWidth + 4;
+      gutter = Stack(
+        children: [
+          gutter,
+          Positioned(
+            right: 0,
+            top: 0,
+            width: room,
+            height: _lineHeight,
+            child: Icon(
+              mark != null ? Icons.bookmark : Icons.add_circle_outline,
+              size: math.min(room, _lineHeight),
+              color: mark != null ? colors.text(ground) : colors.muted(ground),
+            ),
+          ),
+        ],
+      );
+    }
+    if (mark != null) {
+      gutter = Tooltip(message: mark, child: gutter);
+    }
+    return SelectionContainer.disabled(
+      child: ColoredBox(color: ground, child: gutter),
+    );
   }
 
-  /// A line of the text or of the diff.
-  Widget _line(BuildContext context, int at, ShellWords words) {
+  /// A line of the text or of the diff, with what a screen reader hears of it, and where it can be pressed, a button.
+  Widget _line(int at, ShellWords words) {
+    final line = _lines[at];
+    final (:shown, :cut) = diffShown(line.text, _most);
+    final notes = _notes(at, cut, words);
+    final code = _isCode(line);
+    final mark = code ? widget.marks?.call(line) : null;
+    final said = shown.isEmpty ? words.diffBlank : shown;
+    final label = [
+      switch (line.kind) {
+        DiffKind.added => words.diffAdded(line.newNumber ?? 0, said),
+        DiffKind.removed => words.diffRemoved(line.oldNumber ?? 0, said),
+        DiffKind.kept => words.diffKept(line.newNumber ?? 0, said),
+        _ => said,
+      },
+      ...notes,
+      ?mark,
+    ].join(', ');
+    Widget drawn({bool hovered = false, bool add = false}) =>
+        _drawn(at, shown, notes, mark, hovered: hovered, add: add);
+    if (code && widget.onLine != null) {
+      return DiffPressable(
+        key: ValueKey(('line', at)),
+        at: at,
+        built: _built,
+        current: _current,
+        lines: _node,
+        label: label,
+        onDown: () => _unselects = _text.currentState?.selected ?? false,
+        onTap: () => _tapped(at),
+        onRead: () => _asked(at),
+        builder: (hovered, ringed) =>
+            drawn(hovered: hovered, add: mark == null && (hovered || ringed)),
+      );
+    }
+    return Semantics(
+      container: true,
+      label: label,
+      excludeSemantics: true,
+      child: drawn(),
+    );
+  }
+
+  /// Line [at] as it is seen: [shown] of its text, its [notes] under it, its [mark] in the gutter.
+  Widget _drawn(
+    int at,
+    String shown,
+    List<String> notes,
+    String? mark, {
+    required bool hovered,
+    required bool add,
+  }) {
     final colors = _colors!;
     final line = _lines[at];
-    final (ground, mark) = switch (line.kind) {
+    var (ground, changed) = switch (line.kind) {
       DiffKind.added => (colors.added, colors.addedMark),
       DiffKind.removed => (colors.removed, colors.removedMark),
       _ => (colors.look.surface, null),
     };
-    final (:shown, :cut) = diffShown(line.text, _most);
-    final notes = _notes(at, cut, words);
+    // Every colour over it is chosen for the ground it is on.
+    if (hovered) {
+      ground = Color.alphaBlend(
+        colors.look.text.withValues(alpha: .07),
+        ground,
+      );
+    }
     final spans = line.kind == DiffKind.other
         ? [
             TextSpan(
@@ -681,17 +1057,10 @@ class _DiffViewState extends State<DiffView> {
         : _spans(
             shown,
             _code.spans(at, shown),
-            mark == null ? const [] : _marks(at),
-            mark,
+            changed == null ? const [] : _changed(at),
+            changed,
             ground,
           );
-    final said = shown.isEmpty ? words.diffBlank : shown;
-    final label = switch (line.kind) {
-      DiffKind.added => words.diffAdded(line.newNumber ?? 0, said),
-      DiffKind.removed => words.diffRemoved(line.oldNumber ?? 0, said),
-      DiffKind.kept => words.diffKept(line.newNumber ?? 0, said),
-      _ => said,
-    };
     final noted = notes.isEmpty
         ? null
         : SelectionContainer.disabled(
@@ -716,48 +1085,43 @@ class _DiffViewState extends State<DiffView> {
         children: [_codeText(shown, spans), ?noted],
       ),
     );
-    return Semantics(
-      container: true,
-      label: [label, ...notes].join(', '),
-      excludeSemantics: true,
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: ColoredBox(
-          color: ground,
-          child: widget.wrap
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _gutter(line, ground),
-                    Expanded(child: body),
-                  ],
-                )
-              // The numbers and the sign stay where they are while the code goes by under them.
-              : Stack(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(left: _gutterWidth),
-                      child: body,
-                    ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      child: ListenableBuilder(
-                        listenable: _sideways,
-                        builder: (context, child) => Transform.translate(
-                          offset: Offset(
-                            _sideways.hasClients ? _sideways.offset : 0,
-                            0,
-                          ),
-                          child: child,
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: ground,
+        child: widget.wrap
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _gutter(line, ground, mark, add),
+                  Expanded(child: body),
+                ],
+              )
+            // The numbers and the sign stay where they are while the code goes by under them.
+            : Stack(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(left: _gutterWidth),
+                    child: body,
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: ListenableBuilder(
+                      listenable: _sideways,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(
+                          _sideways.hasClients ? _sideways.offset : 0,
+                          0,
                         ),
-                        child: _gutter(line, ground),
+                        child: child,
                       ),
+                      child: _gutter(line, ground, mark, add),
                     ),
-                  ],
-                ),
-        ),
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -867,7 +1231,7 @@ class _DiffViewState extends State<DiffView> {
     );
   }
 
-  Widget _row(BuildContext context, int row, ShellWords words) {
+  Widget _row(int row, ShellWords words) {
     final (:at, :hidden) = _rows[row];
     final line = _lines[at];
     final child = hidden > 0
@@ -879,7 +1243,7 @@ class _DiffViewState extends State<DiffView> {
             DiffKind.gap => SelectionContainer.disabled(
               child: _skipped(line, words),
             ),
-            _ => _line(context, at, words),
+            _ => _line(at, words),
           };
     if (widget.maxHeight != null) return child;
     final marked = MetaData(
@@ -921,12 +1285,12 @@ class _DiffViewState extends State<DiffView> {
       slivers: [
         SliverList.builder(
           itemCount: _anchor,
-          itemBuilder: (context, i) => _row(context, _anchor - 1 - i, words),
+          itemBuilder: (context, i) => _row(_anchor - 1 - i, words),
         ),
         SliverList.builder(
           key: const ValueKey('anchor'),
           itemCount: _rows.length - _anchor,
-          itemBuilder: (context, i) => _row(context, _anchor + i, words),
+          itemBuilder: (context, i) => _row(_anchor + i, words),
         ),
       ],
     );
@@ -936,32 +1300,29 @@ class _DiffViewState extends State<DiffView> {
       label: widget.label ?? words.diffLabel,
       explicitChildNodes: true,
       child: ListenableBuilder(
-        listenable: _node,
+        listenable: Listenable.merge([_node, _current]),
         builder: (context, child) => FocusRing(
           radius: BorderRadius.zero,
-          shown: _node.hasPrimaryFocus,
+          // Where a line has the ring, the lines around it have none.
+          shown:
+              _node.hasPrimaryFocus &&
+              (widget.onLine == null || _current.value == null),
           child: child!,
         ),
         child: Focus(
           focusNode: _node,
           autofocus: byArrows(context),
           onKeyEvent: _key,
-          child: Listener(
-            onPointerDown: (_) {
-              if (!_node.hasFocus) _node.requestFocus();
-            },
-            child: MetaData(
-              metaData: TakesKeys(_node.requestFocus),
-              child: SelectedLines(
-                child: Scrollbar(
-                  controller: _vertical,
-                  notificationPredicate: (note) =>
-                      note.metrics.axis == Axis.vertical,
-                  child: ScrollConfiguration(
-                    behavior: quiet,
-                    child: _wide(list),
-                  ),
-                ),
+          // A screen reader's focus is the line's then.
+          includeSemantics: widget.onLine == null,
+          child: _pointed(
+            SelectedLines(
+              key: _text,
+              child: Scrollbar(
+                controller: _vertical,
+                notificationPredicate: (note) =>
+                    note.metrics.axis == Axis.vertical,
+                child: ScrollConfiguration(behavior: quiet, child: _wide(list)),
               ),
             ),
           ),
@@ -986,6 +1347,36 @@ class _DiffViewState extends State<DiffView> {
     final height = widget.maxHeight! * _times;
     // No row is lower than a line, so these fill the height and the others need not be built.
     final built = math.min(_rows.length, (height / _lineHeight).ceil() + 1);
+    Widget lines = SelectedLines(
+      key: _text,
+      child: _wide(
+        _Bounded(
+          height: height,
+          onFit: _bound,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var row = 0; row < built; row++)
+                // A button that is cut off is none to go to.
+                ExcludeFocus(
+                  excluding: _fit != null && row >= _fit!,
+                  child: _row(row, words),
+                ),
+            ],
+          ),
+        ),
+        bounded: false,
+      ),
+    );
+    if (widget.onLine != null) {
+      lines = Focus(
+        focusNode: _node,
+        onKeyEvent: _key,
+        includeSemantics: false,
+        child: _pointed(lines),
+      );
+    }
     return Semantics(
       container: true,
       label: widget.label ?? words.diffLabel,
@@ -994,27 +1385,7 @@ class _DiffViewState extends State<DiffView> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SelectedLines(
-            child: _wide(
-              _Bounded(
-                height: height,
-                onFit: _bound,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var row = 0; row < built; row++)
-                      // A button that is cut off is none to go to.
-                      ExcludeFocus(
-                        excluding: _fit != null && row >= _fit!,
-                        child: _row(context, row, words),
-                      ),
-                  ],
-                ),
-              ),
-              bounded: false,
-            ),
-          ),
+          lines,
           if (_cut || built < _rows.length)
             SelectionContainer.disabled(
               child: Align(

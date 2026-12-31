@@ -7,7 +7,8 @@ and `DiffView`. A program without Flutter depends on `caney_core` alone.
 ```dart
 class DiffView extends StatefulWidget {
   const DiffView({required TextDiff diff, String? path, String? label, bool wrap = true, int? contextLines = 3,
-      TextStyle? style});                                          // a page: scrolls itself, needs a bounded height
+      TextStyle? style, void Function(DiffLine line)? onLine,
+      String? Function(DiffLine line)? marks});                    // a page: scrolls itself, needs a bounded height
   const DiffView.inline({..., double maxHeight = 400});            // a chat, a card: as high as its lines, up to that
 }
 ```
@@ -41,7 +42,7 @@ DiffView.inline(diff: readDiff(output))                            // the diff n
   text**: a hidden character is copied as `<U+200B>`, a line over the length drawn is copied short with nothing to mark it,
   and in a page a selection holds what is built, so a select all of a long one is not all of it. Offer the text itself by a
   button of the app's (`CopyButton`).
-- **Keys** (a page, the focus in the lines): `n` and `p`, `F7` and `Shift+F7` for the next and the previous change; arrows,
+- **Keys** (a page without `onLine`, the focus in the lines): `n` and `p`, `F7` and `Shift+F7` for the next and the previous change; arrows,
   page keys, `Home` and `End` scroll; with `wrap: false` left and right scroll sideways, and with `wrap` they are for what is
   beside the view. A remote's `OK` is the next change, round again after the last.
 - **With `Steering.arrows`** the lines have the focus where nothing else has. Up and Down stop at a fold in view, as at a
@@ -51,4 +52,34 @@ DiffView.inline(diff: readDiff(output))                            // the diff n
 - **Colours** are `LookTokens`'s: a wash of `success` and `danger` over `surface`, and every foreground moved as far as it takes
   to read on it, 4.5:1, or 7:1 in a look whose `muted` reads so on `surface`.
 - **Words** are `ShellWords`' `diff` members, in English and Spanish.
+
+## Lines that can be pressed, and marks
+
+```dart
+DiffView(
+  diff: diff,                                   // kept: a new one in each build loses the place
+  onLine: (line) => comment(line.file?.text ?? path, line),   // line.newNumber ?? line.oldNumber, line.kind, line.text
+  marks: (line) => switch (notes[line]) { final n? => '$n comments', null => null },
+)
+```
+
+- **`onLine`** is told an added, removed or kept line; no other row. Null: no line is a button, has a cursor or takes the
+  focus. **A line's file** is `line.file`, the `file` line it is under (`line.file?.text` is its name); null in what
+  `compareTexts` gives and in a diff without names, where the app names the file itself.
+- **A pointer** presses anywhere on the line, gutter and the room after the text too, with a faint wash under it. A mouse
+  that moves more than 4 pixels selects instead, and so does a finger that is held. **A press that comes while text of the
+  lines is selected ends the selection and presses nothing.**
+- **`marks`** says which lines of code carry something of the app's: null for none, else what a screen reader and the
+  tooltip say. It is drawn as a bookmark in the gutter, in the room beside the sign, so the code does not move. It is asked
+  as the line is built: after a change of the app's, build the `DiffView` again (`setState`). With `onLine`, a line with no
+  mark shows a circled `+` there under the pointer or the keys.
+- **Keys.** The lines are one stop of Tab, a page's and a chat's alike. Tab comes to the line it was at last, else the
+  first in view (in a chat that has none yet, the difference's first line). Up and Down go from line to line, and stop at
+  a fold in view; the line is scrolled into view, and one higher than the view is read through first. `Enter`, `Space`
+  or `OK` press; a line scrolled out of sight is brought back, not pressed. Folds are stops of Tab of their own.
+- **In a page** `n`, `p`, `F7`, the page keys, `Home` and `End` work as without `onLine`, and the lines' focus goes along:
+  to the change, the first or last line, or one that is in view. `OK` presses the line and is not the next change.
+- **A remote** (`Steering.arrows`): the same Up and Down; past the first and the last an arrow leaves the view.
+- **After a dialog** that the press opened, the focus is on that line again.
+- **A screen reader** hears each line as a button, its notes and its mark in the label.
 - Tests: `test/diff_view_test.dart`; the comparing and the reading in `packages/caney_core/test/diff_test.dart`.

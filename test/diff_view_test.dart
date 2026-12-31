@@ -9,6 +9,7 @@ import 'package:caney/diff.dart';
 import 'package:caney/shell.dart';
 import 'package:caney/src/diff/diff_colors.dart';
 import 'package:caney/src/look/contrast.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -633,6 +634,365 @@ void main() {
     );
     expect(find.text('1 línea añadida, 1 quitada'), findsOneWidget);
     expect(find.byTooltip('Cambio siguiente'), findsOneWidget);
+  });
+
+  group('lines that can be pressed', () {
+    // Rows: 'Line 1: a', 'Removed, line 2: b', 'Added, line 2: B', 'Line 3: c'.
+    final diff = compareTexts('a\nb\nc\n', 'a\nB\nc\n');
+
+    /// A button above and one below, and [view] between them.
+    Widget between(Widget view, {Steering steering = Steering.pointer}) => host(
+      Column(
+        children: [
+          TextButton(onPressed: () {}, child: const Text('before')),
+          Expanded(child: view),
+          TextButton(onPressed: () {}, child: const Text('after')),
+        ],
+      ),
+      steering: steering,
+    );
+
+    Future<void> from(WidgetTester tester, Finder button) async {
+      Focus.of(tester.element(button)).requestFocus();
+      await tester.pumpAndSettle();
+    }
+
+    final before = find.text('before'), after = find.text('after');
+    // The last of what stands above the lines of a page.
+    final nextChange = find.byIcon(Icons.keyboard_arrow_down);
+
+    /// That the line a screen reader hears as [label] is a button, and has the focus or not.
+    void at(WidgetTester tester, String label, {bool it = true}) => expect(
+      tester.getSemantics(find.bySemanticsLabel(label)),
+      isSemantics(isButton: true, isFocused: it),
+      reason: label,
+    );
+
+    testWidgets('by mouse and touch the whole line, and no other row', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      final patch = readDiff(
+        'diff --git a/x.txt b/x.txt\n--- a/x.txt\n+++ b/x.txt\n@@ -5 +5 @@\n-b\n+B\n'
+        'diff --git a/y.txt b/y.txt\n--- a/y.txt\n+++ b/y.txt\n@@ -1 +1 @@\n-d\n+D\n',
+      );
+      await tester.pumpWidget(
+        host(
+          DiffView(
+            diff: patch,
+            onLine: (line) => pressed.add('${line.file?.text} ${line.text}'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('B'), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      // The room past the text is the line too.
+      await tester.tapAt(
+        Offset(560, tester.getCenter(find.text('d')).dy),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pumpAndSettle();
+      expect(pressed, ['x.txt B', 'y.txt d']);
+      await tester.tap(find.text('y.txt'));
+      await tester.tap(find.text('4 lines not in this diff'));
+      await tester.pumpAndSettle();
+      expect(pressed.length, 2);
+    });
+
+    testWidgets('without onLine no line is a button, and nothing is added', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(host(DiffView(diff: diff)));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Added, line 2: B')),
+        isSemantics(isButton: false),
+      );
+      await tester.pumpWidget(
+        host(SingleChildScrollView(child: DiffView.inline(diff: diff))),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(DiffView),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Focus &&
+                widget.focusNode?.debugLabel == 'differences',
+          ),
+        ),
+        findsNothing,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'a drag selects, and a press that ends a selection presses no line',
+      (tester) async {
+        final copies = Copies(tester);
+        final pressed = <String>[];
+        await tester.pumpWidget(
+          host(
+            DiffView(
+              diff: compareTexts('', 'one two three\nfour five six\n'),
+              onLine: (line) => pressed.add(line.text),
+            ),
+          ),
+        );
+        await dragOver(tester, find.text('one two three'));
+        expect(pressed, isEmpty);
+        await copyKeys(tester);
+        expect(copies.last, startsWith('one two'));
+        await click(tester, tester.getCenter(find.text('four five six')));
+        expect(pressed, isEmpty);
+        await click(tester, tester.getCenter(find.text('four five six')));
+        expect(pressed, ['four five six']);
+        // A finger held on a line selects there too.
+        await tester.longPressAt(
+          tester.getTopLeft(find.text('one two three')) + const Offset(4, 4),
+        );
+        await tester.pumpAndSettle();
+        expect(pressed.length, 1);
+        await copyKeys(tester);
+        expect(copies.last, 'one');
+      },
+    );
+
+    testWidgets('a mark is drawn, said and in a tooltip, asked at each build', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final notes = <String, String>{};
+      Widget view() =>
+          host(DiffView(diff: diff, marks: (line) => notes[line.text]));
+      await tester.pumpWidget(view());
+      await tester.pumpAndSettle();
+      final text = tester.getRect(find.text('B'));
+      expect(find.byTooltip('2 comments'), findsNothing);
+      notes['B'] = '2 comments';
+      await tester.pumpWidget(view());
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Added, line 2: B, 2 comments'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('2 comments'), findsOneWidget);
+      expect(find.byIcon(Icons.bookmark), findsOneWidget);
+      // It takes no room from the code.
+      expect(tester.getRect(find.text('B')), text);
+      // Without onLine there is nothing to add.
+      expect(find.byIcon(Icons.add_circle_outline), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('the line under the pointer shows that a note can be added', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          DiffView(
+            diff: diff,
+            onLine: (_) {},
+            marks: (line) => line.text == 'c' ? '1 comment' : null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.add_circle_outline), findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(find.text('B')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
+      await mouse.moveTo(tester.getCenter(find.text('c')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.add_circle_outline), findsNothing);
+      expect(find.byIcon(Icons.bookmark), findsOneWidget);
+    });
+
+    testWidgets(
+      'one stop of Tab, line by line by Up and Down, pressed by key',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final pressed = <String>[];
+        await tester.pumpWidget(
+          between(
+            DiffView(diff: diff, onLine: (line) => pressed.add(line.text)),
+          ),
+        );
+        await from(tester, nextChange);
+        await key(tester, LogicalKeyboardKey.tab);
+        at(tester, 'Line 1: a');
+        await key(tester, LogicalKeyboardKey.arrowDown);
+        at(tester, 'Removed, line 2: b');
+        at(tester, 'Line 1: a', it: false);
+        await key(tester, LogicalKeyboardKey.enter);
+        await key(tester, LogicalKeyboardKey.arrowDown);
+        await key(tester, LogicalKeyboardKey.space);
+        await key(tester, LogicalKeyboardKey.select);
+        expect(pressed, ['b', 'B', 'B']);
+        await key(tester, LogicalKeyboardKey.tab);
+        expect(focused(tester, 'after'), isTrue);
+        // Back to the line that was last at.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await key(tester, LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        at(tester, 'Added, line 2: B');
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('after a dialog the focus is on the line again', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        between(
+          Builder(
+            builder: (context) => DiffView(
+              diff: diff,
+              onLine: (line) => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  actions: [
+                    TextButton(
+                      autofocus: true,
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('close'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await from(tester, nextChange);
+      await key(tester, LogicalKeyboardKey.tab);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.text('close'), findsNothing);
+      at(tester, 'Removed, line 2: b');
+      // By mouse, from elsewhere.
+      await from(tester, after);
+      await click(tester, tester.getCenter(find.text('c')));
+      await tester.tap(find.text('close'));
+      await tester.pumpAndSettle();
+      at(tester, 'Line 3: c');
+      semantics.dispose();
+    });
+
+    testWidgets('a remote goes line by line, stops at folds and leaves', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        between(
+          DiffView(
+            diff: compareTexts(numbered(12), numbered(12, changed: 6)),
+            contextLines: 1,
+            onLine: (line) => pressed.add(line.text),
+          ),
+          steering: Steering.arrows,
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The lines begin, at the first in view.
+      at(tester, 'Line 5: line 5');
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.select);
+      expect(pressed, ['line 6']);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(focused(tester, '4 lines the same'), isTrue);
+      // Nothing of the lines is further up: the arrow leaves them.
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(focused(tester, '4 lines the same'), isFalse);
+      at(tester, 'Line 5: line 5', it: false);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      if (!focused(tester, '4 lines the same')) {
+        await key(tester, LogicalKeyboardKey.arrowUp);
+      }
+      // Opening a fold leaves the focus at the first of its lines.
+      await key(tester, LogicalKeyboardKey.select);
+      at(tester, 'Line 1: line 1');
+      for (var i = 0; i < 7; i++) {
+        await key(tester, LogicalKeyboardKey.arrowDown);
+      }
+      at(tester, 'Line 7: line 7');
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, '5 lines the same'), isTrue);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, 'after'), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'the line with the focus stays in view, and the page keys work',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final pressed = <String>[];
+        await tester.pumpWidget(
+          host(
+            DiffView(
+              diff: compareTexts(numbered(200), numbered(200, changed: 100)),
+              contextLines: null,
+              onLine: (line) => pressed.add(line.text),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await click(tester, tester.getCenter(find.text('line 3')));
+        pressed.clear();
+        for (var i = 0; i < 40; i++) {
+          await key(tester, LogicalKeyboardKey.arrowDown);
+        }
+        expect(find.text('line 43').hitTestable(), findsOneWidget);
+        at(tester, 'Line 43: line 43');
+        await key(tester, LogicalKeyboardKey.end);
+        at(tester, 'Line 200: line 200');
+        await key(tester, LogicalKeyboardKey.home);
+        at(tester, 'Line 1: line 1');
+        await key(tester, LogicalKeyboardKey.keyN);
+        at(tester, 'Removed, line 100: line 100');
+        await key(tester, LogicalKeyboardKey.pageDown);
+        await key(tester, LogicalKeyboardKey.enter);
+        // The line pressed is one that is seen.
+        expect(find.text(pressed.single).hitTestable(), findsOneWidget);
+        expect(pressed.single, isNot('line 100'));
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('in a chat the lines are one stop too', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        between(
+          SingleChildScrollView(
+            child: DiffView.inline(
+              diff: diff,
+              onLine: (line) => pressed.add(line.text),
+            ),
+          ),
+        ),
+      );
+      await from(tester, before);
+      await key(tester, LogicalKeyboardKey.tab);
+      at(tester, 'Line 1: a');
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.enter);
+      await click(tester, tester.getCenter(find.text('c')));
+      expect(pressed, ['b', 'c']);
+      at(tester, 'Line 3: c');
+      await key(tester, LogicalKeyboardKey.tab);
+      expect(focused(tester, 'after'), isTrue);
+      semantics.dispose();
+    });
   });
 
   test('every colour reads on every line in the looks caney has', () {

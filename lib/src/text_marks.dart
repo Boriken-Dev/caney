@@ -15,6 +15,9 @@ enum TextMark {
 
   /// Just outside a region of caney's own, which this tells from one of the app's.
   part,
+
+  /// A line of words that a tap presses: a drag from it, or a finger held on it, selects them.
+  line,
 }
 
 /// A list with keys of its own: they are its still after its words were selected.

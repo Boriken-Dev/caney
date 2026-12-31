@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that a screen reader hears as added or removed, the changed words, code colours, folded runs, next and previous change, and a
   selection that copies the lines alone. `DiffView.inline` is for a chat. An app that `implements` `ShellWords` has to add its
   `diff` members.
+- `DiffView(onLine:)` makes each line of code a button, by mouse, touch, keys, a remote and a screen reader, with the lines
+  one stop of Tab; `marks:` shows which lines carry something of the app's.
 - `DiffLine.file` in `package:caney_core/diff.dart`: the file a line of a unified diff is under.
 - `package:caney_core/diff.dart`, plain Dart: `compareTexts` compares the lines of two texts and `readDiff` reads a unified diff, both to
   one list of `DiffLine`s; `changedParts` is what changed within a line. Bounded by `DiffLimits` (256 KiB and 5,000 lines to

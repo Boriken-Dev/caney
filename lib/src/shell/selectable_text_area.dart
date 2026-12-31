@@ -148,6 +148,9 @@ class _Press {
   bool words = false;
   bool menu = false;
 
+  /// The row pressed is a line of words ([TextMark.line]).
+  bool line = false;
+
   /// Further than a press goes: a drag from here on, the first of which [sent] says was passed on.
   bool moved = false, sent = false;
 
@@ -255,7 +258,14 @@ class _AreaState extends State<_Area> {
     for (final entry in hit.path) {
       switch (entry.target) {
         case RenderMetaData(:final TextMark metaData):
-          metaData == TextMark.menu ? press.menu = true : press.blocked = true;
+          switch (metaData) {
+            case TextMark.menu:
+              press.menu = true;
+            case TextMark.line:
+              press.pressed = press.line = true;
+            case TextMark.none || TextMark.area || TextMark.part:
+              press.blocked = true;
+          }
         case RenderMetaData(:final TakesKeys metaData):
           press.keys ??= metaData.take;
         case RenderEditable():
@@ -347,9 +357,14 @@ class _AreaState extends State<_Area> {
   void _move(PointerMoveEvent event) {
     final press = _presses[event.pointer];
     if (press == null || press.moved) return;
-    final slop = press.mouse && !press.pressed
-        ? kPrecisePointerPanSlop
-        : kTouchSlop;
+    // A mouse's click on a line may waver, and a short word of it is still to be dragged over.
+    final slop = !press.mouse
+        ? kTouchSlop
+        : press.line
+        ? kPrecisePointerPanSlop * 2
+        : press.pressed
+        ? kTouchSlop
+        : kPrecisePointerPanSlop;
     press.moved = (event.position - press.origin).distance > slop;
   }
 
@@ -932,7 +947,7 @@ class _Held extends LongPressGestureRecognizer {
     final down = area._presses[event.pointer];
     return down != null &&
         down.words &&
-        !down.pressed &&
+        (!down.pressed || down.line) &&
         !down.blocked &&
         super.isPointerAllowed(event);
   }
