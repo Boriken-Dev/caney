@@ -440,6 +440,65 @@ void main() {
     expect(focusIn(row('sources')), isTrue);
   });
 
+  testWidgets('a remote starts inside a page when Save had focus before', (
+    tester,
+  ) async {
+    final model = draftOf({
+      ...schema,
+      'properties': {
+        ...schema['properties'] as Map<String, Object?>,
+        'tls': {
+          'type': 'object',
+          'title': 'TLS',
+          'properties': {
+            'ca': {'type': 'string', 'title': 'Authority'},
+            'key': {'type': 'string', 'title': 'Key'},
+          },
+        },
+      },
+    }, form: hints);
+    await pushPage(
+      tester,
+      (_) => CaneyForm(
+        model: model,
+        fills: true,
+        onSave: (_) => null,
+        unavailable: const {'tls.ca': 'Managed elsewhere', 'tags': 'Locked'},
+      ),
+      tv: true,
+    );
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    final save = find.widgetWithText(FilledButton, 'Save');
+    Focus.of(tester.element(find.text('Save'))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(focusIn(save), isTrue);
+    Future<void> open(String title) async {
+      Focus.of(tester.element(find.text(title))).requestFocus();
+      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.select);
+    }
+
+    await open('Sources');
+    final addSources = find.byKey(const Key('form-add-sources'));
+    expect(addSources, findsOneWidget);
+    expect(
+      focusIn(addSources),
+      isTrue,
+      reason: '${FocusManager.instance.primaryFocus}',
+    );
+    await back(tester);
+    await open('TLS');
+    expect(focusIn(field('tls.key')), isTrue);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await back(tester);
+    await open('Profiles');
+    expect(focusIn(find.byKey(const Key('form-add-profiles'))), isTrue);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await back(tester);
+    await open('Tags');
+    expect(focusIn(save) || focusIn(head), isTrue);
+  });
+
   testWidgets('in a dialog the pages turn inside it', (tester) async {
     final model = draft();
     var saves = 0;

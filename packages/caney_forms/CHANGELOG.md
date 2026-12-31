@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With a remote, opening a form page gives its first available control the
+  focus, including Add on an empty list or map.
 - **Breaking:** guatiao at `2a2a4cd8`: an app's two `dependency_overrides` move
   with it. A written form now lies over the one the schema implies, so password
   and file widgets need no naming.

@@ -137,12 +137,15 @@ mixin _Pages on State<CaneyForm> {
   }
 
   void _open(String path, {required bool entry}) {
-    // With arrows the first focus is the page's own (`FirstFocus`).
-    final focus = _hasFocus && !_byArrows;
+    final arrows = _byArrows;
+    final hadFocus = _hasFocus;
+    // Clear the route's focus history before hiding the old page. Otherwise
+    // Flutter can restore Save and FirstFocus leaves that control alone.
+    if (arrows && hadFocus) FocusManager.instance.primaryFocus?.unfocus();
     final page = _pageOf(path, entry: entry);
     setState(() => _pages.add(page));
     _turned();
-    unawaited(_opened(page, focus: focus));
+    unawaited(_opened(page, focus: hadFocus && !arrows));
   }
 
   Future<void> _opened(_FormPage page, {required bool focus}) async {

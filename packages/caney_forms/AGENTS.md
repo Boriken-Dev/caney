@@ -515,7 +515,9 @@ a password or a file keeps its widget unless another is written.
   is: that Back goes up a page.
 - A refusal, the form's check's or `onSave`'s, opens the pages on the way to its
   field and gives it the focus. `problems` mark the rows.
-- With keys or `Steering.arrows` a page begins at its first control, and Back
+- With keys or `Steering.arrows` a page begins at its first control, including
+  the add control of an empty list or map. With arrows and no available
+  control in the page, focus goes to an action such as Back or Save. Back
   gives the focus to the row come from.
 - `above` and `below` are the first page's. No page has an address. A wide
   place shows one page at a time, not the list beside the entry.
