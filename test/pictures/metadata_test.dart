@@ -29,13 +29,16 @@ Uint8List _stripped(Uint8List source) => withoutMetadata(source)!.bytes;
 Future<FittedPicture> _fit(
   Uint8List source, {
   int maxBytes = 100000,
+  int maxEdge = 100,
   bool keepMetadata = false,
+  bool upright = false,
 }) async {
   final answer = await fitPicture(
     source,
     maxBytes: maxBytes,
-    maxEdge: 100,
+    maxEdge: maxEdge,
     keepMetadata: keepMetadata,
+    upright: upright,
   );
   expect(answer, isA<FittedPicture>());
   return answer as FittedPicture;
@@ -173,6 +176,87 @@ void main() {
       final fitted = await _fit(source, maxBytes: length);
       expect(fitted.type, 'image/jpeg');
       expect(fitted.bytes, hasLength(length));
+    });
+  });
+
+  // Where each pixel of the upright picture stands in the stored one, by EXIF orientation.
+  (int, int) stored(int orientation, int x, int y) => switch (orientation) {
+    2 => (15 - x, y),
+    3 => (15 - x, 7 - y),
+    4 => (x, 7 - y),
+    5 => (y, x),
+    6 => (y, 7 - x),
+    7 => (15 - y, 7 - x),
+    8 => (15 - y, x),
+    _ => (x, y),
+  };
+
+  testWidgets('upright writes a turned picture anew, turned', (tester) async {
+    await tester.runAsync(() async {
+      int value(int x, int y) => y * 16 + x;
+      for (var orientation = 2; orientation <= 8; orientation++) {
+        final source = greyPng(
+          at: value,
+          before: pngChunk('eXIf', exifTiff(orientation, 'PLACE')),
+        );
+        final fitted = await _fit(source, upright: true, keepMetadata: true);
+        final side = orientation >= 5;
+        final (width, height) = side ? (8, 16) : (16, 8);
+        expect((fitted.width, fitted.height), (width, height));
+        expect(withoutMetadata(fitted.bytes)!.orientation, 1);
+        expect(_says(fitted.bytes, 'PLACE'), isFalse);
+        final pixels = (await _drawn(fitted.bytes)).single[2] as List<int>;
+        expect(
+          [for (var i = 0; i < pixels.length; i += 4) pixels[i]],
+          [
+            for (var y = 0; y < height; y++)
+              for (var x = 0; x < width; x++)
+                value(
+                  stored(orientation, x, y).$1,
+                  stored(orientation, x, y).$2,
+                ),
+          ],
+          reason: 'orientation $orientation',
+        );
+      }
+    });
+  });
+
+  testWidgets('upright turns a JPEG and a WebP, within the edge asked', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      for (final source in [
+        taggedJpeg(orientation: 6),
+        taggedWebp(orientation: 6),
+      ]) {
+        final fitted = await _fit(source, upright: true);
+        expect(fitted.type, 'image/png');
+        expect((fitted.width, fitted.height), (8, 16));
+        expect(withoutMetadata(fitted.bytes)!.orientation, 1);
+        final small = await _fit(source, upright: true, maxEdge: 8);
+        expect((small.width, small.height), (4, 8));
+      }
+      // Without it, a scaled WebP is turned all the same: what is written anew has no EXIF to say so.
+      final scaled = await _fit(taggedPng(orientation: 6), maxEdge: 8);
+      expect((scaled.width, scaled.height), (4, 8));
+    });
+  });
+
+  testWidgets('upright leaves one that is not turned as without it', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      for (final source in tagged.values) {
+        expect(
+          (await _fit(source, upright: true)).bytes,
+          (await _fit(source)).bytes,
+        );
+        expect(
+          (await _fit(source, upright: true, keepMetadata: true)).bytes,
+          same(source),
+        );
+      }
     });
   });
 

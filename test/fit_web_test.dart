@@ -85,6 +85,26 @@ void main() {
     }
   });
 
+  test('upright turns every kind, whether the browser would or not', () async {
+    for (final source in [
+      taggedJpeg(orientation: 6),
+      taggedPng(orientation: 6),
+      taggedWebp(orientation: 6),
+    ]) {
+      final fitted = await fitPicture(
+        source,
+        maxBytes: 100000,
+        maxEdge: 100,
+        upright: true,
+      ) as FittedPicture;
+      expect((fitted.width, fitted.height), (8, 16));
+      final codec = await ui.instantiateImageCodec(fitted.bytes);
+      final image = (await codec.getNextFrame()).image;
+      expect((image.width, image.height), (8, 16));
+      image.dispose();
+    }
+  });
+
   test('a PNG too large as one is written as a JPEG', () async {
     final source = await _noise(300);
     final answer = await fitPicture(source, maxBytes: 150000, maxEdge: 300);

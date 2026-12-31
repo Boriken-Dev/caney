@@ -145,7 +145,8 @@ Future<({List<NamedPicture> pictures, List<({String name, PictureUnfit why})> ot
 typedef NamedPicture = ({String name, Uint8List bytes});
 
 Future<FitAnswer> fitPicture(Uint8List bytes, {required int maxBytes, required int maxEdge,
-    bool keepMetadata = false, PictureLimits limits = const PictureLimits()});   // ArgumentError: a limit that is not above 0
+    bool keepMetadata = false, bool upright = false,
+    PictureLimits limits = const PictureLimits()});          // ArgumentError: a limit that is not above 0
 sealed class FitAnswer {}
 final class FittedPicture implements FitAnswer { Uint8List bytes; String type; int width, height; }
 enum PictureUnfit implements FitAnswer { notAPicture, tooLargeToOpen, tooLargeToFit;
@@ -176,6 +177,10 @@ for (final picture in found.pictures) {
 
 - **It stays upright**: where the EXIF turned it, an EXIF with the orientation alone takes its place. Engines differ (measured: Windows turns a WebP by it
   and not a PNG, Chrome a PNG and not a WebP), so both keep it.
+- **`upright: true`**, for a receiver that does not heed an EXIF orientation: one that is turned by it (orientation 2 to 8) is written anew with its pixels turned and
+  no EXIF, within `maxBytes` and `maxEdge`, even with `keepMetadata`; so is one whose parts cannot be walked. All others are as without it. It costs the decode,
+  and an animation's later frames. A browser writes a turned photograph as JPEG again; **elsewhere it is PNG, several times a JPEG's size, so it is scaled further for
+  the same `maxBytes`**.
 - **Further pictures after a JPEG's end go too**, an HDR photograph's gain map among them.
 - **What a receiver may still learn**: the file's name, which is the app's to choose; the size; the colour profile, which may name a display or a camera; how a JPEG was
   compressed, which hints at what wrote it; chunks of a PNG or a WebP that are none of the above; and what is in the picture.
@@ -184,7 +189,7 @@ for (final picture in found.pictures) {
 - **Refused before it is decoded**: what `limits` refuses by its header (`tooLargeToOpen`), and what the engine says is over them.
 - **Scaled**: the longest edge is `maxEdge`, or the picture's own if that is less, then less until the bytes fit, down to 256 (or the first edge, if that is
   less); then `tooLargeToFit`. Its shape is kept and it is never scaled up. One scaled copy at a time is held. What is written anew has no metadata.
-- **`width` and `height`** are as it is drawn. A photograph that lies on its side by its EXIF is turned when scaled.
+- **`width` and `height`** are as it is drawn. A picture its EXIF turns is turned in what is written anew.
 - **An animation** that fits comes back as it is. One that is scaled keeps its first frame.
 - **Transparency** is kept: what has it is never written as JPEG.
 - **What comes out.** `dart:ui` writes PNG alone, and JPEG is written only where the platform does it without a plugin of its own: a browser's canvas.

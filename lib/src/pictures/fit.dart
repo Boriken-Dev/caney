@@ -65,17 +65,19 @@ const _least = 256;
 
 /// [bytes] as a picture of at most [maxBytes] and [maxEdge] pixels on its longest side: the source where it is one
 /// already, else scaled down, its shape kept. Its metadata, a photograph's place among it, is taken out unless
-/// [keepMetadata], which gives a source that fits as it is. See `AGENTS.md` beside this file for what comes out.
+/// [keepMetadata], which gives a source that fits as it is. With [upright], for a receiver that does not heed an EXIF
+/// orientation, one that is turned by it is written anew, turned. See `AGENTS.md` beside this file for what comes out.
 Future<FitAnswer> fitPicture(
   Uint8List bytes, {
   required int maxBytes,
   required int maxEdge,
   bool keepMetadata = false,
+  bool upright = false,
   PictureLimits limits = const PictureLimits(),
 }) {
   if (maxBytes <= 0) throw ArgumentError.value(maxBytes, 'maxBytes');
   if (maxEdge <= 0) throw ArgumentError.value(maxEdge, 'maxEdge');
-  return _fit(bytes, maxBytes, maxEdge, keepMetadata, limits);
+  return _fit(bytes, maxBytes, maxEdge, keepMetadata, upright, limits);
 }
 
 Future<FitAnswer> _fit(
@@ -83,6 +85,7 @@ Future<FitAnswer> _fit(
   int maxBytes,
   int maxEdge,
   bool keepMetadata,
+  bool upright,
   PictureLimits limits,
 ) async {
   final type = pictureTypeOf(bytes);
@@ -102,28 +105,37 @@ Future<FitAnswer> _fit(
     return PictureUnfit.tooLargeToOpen;
   }
   final long = header == null ? null : math.max(header.width, header.height);
-  if (header != null && long! <= maxEdge && _kept.contains(type)) {
-    final walked = withoutMetadata(bytes);
-    // One that cannot be walked has no such form, and is written anew.
+  final walked = withoutMetadata(bytes);
+  final orientation = walked?.orientation ?? 1;
+  // Upright, one that cannot be walked is written anew too: it may be turned.
+  final anew = upright && (walked == null || orientation > 1);
+  if (header != null && long! <= maxEdge && _kept.contains(type) && !anew) {
+    // One that cannot be walked has no stripped form, and is written anew.
     final out = keepMetadata ? bytes : walked?.bytes;
     if (out != null && out.length <= maxBytes) {
       var size = (header.width, header.height);
       if (type == 'image/jpeg') {
         if (pictureOnItsSide(bytes)) size = (header.height, header.width);
-      } else if ((walked?.orientation ?? 1) >= 5) {
+      } else if (orientation >= 5) {
         size = await _drawnSize(out, long, limits) ?? size;
       }
       return FittedPicture._(out, type, size.$1, size.$2);
     }
   }
 
+  // Every engine turns a JPEG by its EXIF, and only some a PNG or a WebP: those are turned here, from the pixels as
+  // they are stored.
+  final turn = type == 'image/jpeg' ? 1 : orientation;
+  final source = turn > 1
+      ? withoutMetadata(bytes, orient: false)!.bytes
+      : bytes;
   var edge = math.min(maxEdge, long ?? maxEdge);
   final least = math.min(edge, _least);
   try {
     // One scaled copy at a time: each try decodes straight to its size and is let go before the next.
     while (true) {
       final codec = await decodeSafeBytes(
-        bytes: bytes,
+        bytes: source,
         limits: limits,
         targetWidth: edge,
         targetHeight: edge,
@@ -132,7 +144,8 @@ Future<FitAnswer> _fit(
       );
       final ui.Image image;
       try {
-        image = (await codec.getNextFrame()).image;
+        final stored = (await codec.getNextFrame()).image;
+        image = turn > 1 ? await _turned(stored, turn) : stored;
       } finally {
         codec.dispose();
       }
@@ -188,6 +201,37 @@ Future<(int, int)?> _drawnSize(
     }
   } on Object {
     return null;
+  }
+}
+
+/// [image] turned and mirrored as the EXIF [orientation], 2 to 8, says. [image] is let go of.
+Future<ui.Image> _turned(ui.Image image, int orientation) async {
+  final w = image.width.toDouble();
+  final h = image.height.toDouble();
+  // Where x goes, where y goes, and the move: x' = a x + c y + e, y' = b x + d y + f.
+  final (a, b, c, d, e, f) = switch (orientation) {
+    2 => (-1.0, 0.0, 0.0, 1.0, w, 0.0),
+    3 => (-1.0, 0.0, 0.0, -1.0, w, h),
+    4 => (1.0, 0.0, 0.0, -1.0, 0.0, h),
+    5 => (0.0, 1.0, 1.0, 0.0, 0.0, 0.0),
+    6 => (0.0, 1.0, -1.0, 0.0, h, 0.0),
+    7 => (0.0, -1.0, -1.0, 0.0, h, w),
+    _ => (0.0, -1.0, 1.0, 0.0, 0.0, w),
+  };
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder)
+    ..transform(
+      Float64List.fromList([a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1]),
+    )
+    ..drawImage(image, Offset.zero, ui.Paint()..isAntiAlias = false);
+  final picture = recorder.endRecording();
+  try {
+    return orientation >= 5
+        ? await picture.toImage(image.height, image.width)
+        : await picture.toImage(image.width, image.height);
+  } finally {
+    picture.dispose();
+    image.dispose();
   }
 }
 

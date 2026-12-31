@@ -295,9 +295,10 @@ List<int> _zlib(List<int> data) {
   ];
 }
 
-/// A grey PNG of 16x8, the left half dark and the right light, with [before] ahead of its pixels and [after] behind
-/// them.
+/// A grey PNG of 16x8, the left half dark and the right light or as [at] says, with [before] ahead of its pixels and
+/// [after] behind them.
 Uint8List greyPng({
+  int Function(int x, int y)? at,
   List<int> before = const [],
   List<int> after = const [],
   List<int> beyond = const [],
@@ -310,7 +311,7 @@ Uint8List greyPng({
     _zlib([
       for (var y = 0; y < 8; y++) ...[
         0,
-        for (var x = 0; x < 16; x++) x < 8 ? 64 : 192,
+        for (var x = 0; x < 16; x++) at?.call(x, y) ?? (x < 8 ? 64 : 192),
       ],
     ]),
   ),

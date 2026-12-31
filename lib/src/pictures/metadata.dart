@@ -8,20 +8,26 @@ import 'header.dart';
 typedef Walked = ({Uint8List bytes, int orientation});
 
 /// [b], a JPEG, PNG, WebP or GIF, without its metadata; null for another format and for one whose parts cannot be
-/// walked to its end. Every step goes forward, so the work is bounded by the length.
-Walked? withoutMetadata(Uint8List b) => switch (pictureFormatOf(b)) {
-  PictureFormat.jpeg => _jpeg(b),
-  PictureFormat.png => _png(b),
-  PictureFormat.webp => _webp(b),
-  PictureFormat.gif => _gif(b),
-  _ => null,
-};
+/// walked to its end. Without [orient] no EXIF is left to say an orientation: the pixels as they are stored.
+/// Every step goes forward, so the work is bounded by the length.
+Walked? withoutMetadata(Uint8List b, {bool orient = true}) {
+  final walk = switch (pictureFormatOf(b)) {
+    PictureFormat.jpeg => _jpeg,
+    PictureFormat.png => _png,
+    PictureFormat.webp => _webp,
+    PictureFormat.gif => _gif,
+    _ => null,
+  };
+  return walk?.call(_Out(b, orient: orient));
+}
 
 /// The result as it is put together: never longer than the source and one orientation block.
 final class _Out {
-  _Out(this.source) : bytes = Uint8List(source.length + 64);
+  _Out(this.source, {required this.orient})
+    : bytes = Uint8List(source.length + 64);
 
   final Uint8List source;
+  final bool orient;
   final Uint8List bytes;
   int length = 0;
   int orientation = 1;
@@ -33,6 +39,9 @@ final class _Out {
   void put(List<int> added) {
     bytes.setRange(length, length += added.length, added);
   }
+
+  /// Whether an EXIF that says the orientation is to stand in the result.
+  bool get turns => orient && orientation > 1;
 
   Walked done() {
     final made = Uint8List.sublistView(bytes, 0, length);
@@ -63,8 +72,9 @@ List<int> _tiff(int orientation) => [
   0, 0, 0, 0, // no further list
 ];
 
-Walked? _jpeg(Uint8List b) {
-  final out = _Out(b)..keep(0, 2);
+Walked? _jpeg(_Out out) {
+  final b = out.source;
+  out.keep(0, 2);
   var at = 2;
   var exif = false;
   var scanned = false;
@@ -98,7 +108,7 @@ Walked? _jpeg(Uint8List b) {
       out.orientation = tiffOrientation(
         Uint8List.sublistView(b, data + 6, end),
       );
-      if (out.orientation > 1) {
+      if (out.turns) {
         out.put([0xff, 0xe1, 0, 34, ...'Exif'.codeUnits, 0, 0]);
         out.put(_tiff(out.orientation));
       }
@@ -142,9 +152,10 @@ int _afterScan(Uint8List b, int at) {
   }
 }
 
-Walked? _png(Uint8List b) {
+Walked? _png(_Out out) {
+  final b = out.source;
   if (b.length < 8) return null;
-  final out = _Out(b)..keep(0, 8);
+  out.keep(0, 8);
   var at = 8;
   var exif = false;
   var pixels = false;
@@ -159,7 +170,7 @@ Walked? _png(Uint8List b) {
         out.orientation = tiffOrientation(
           Uint8List.sublistView(b, at + 8, end - 4),
         );
-        if (out.orientation > 1) out.put(_pngExif(out.orientation));
+        if (out.turns) out.put(_pngExif(out.orientation));
       case 'eXIf' || 'tEXt' || 'zTXt' || 'iTXt' || 'tIME':
         break;
       default:
@@ -188,11 +199,12 @@ List<int> _pngExif(int orientation) {
   ];
 }
 
-Walked? _webp(Uint8List b) {
+Walked? _webp(_Out out) {
+  final b = out.source;
   if (b.length < 12) return null;
   final total = 8 + _le32(b, 4);
   if (total < 12 || total > b.length) return null;
-  final out = _Out(b)..keep(0, 12);
+  out.keep(0, 12);
   var at = 12;
   int? flags;
   var says = false;
@@ -214,7 +226,7 @@ Walked? _webp(Uint8List b) {
         out.orientation = tiffOrientation(
           Uint8List.sublistView(b, at + 8, at + 8 + size),
         );
-        if (out.orientation > 1) {
+        if (out.turns) {
           out.put([...'EXIF'.codeUnits, 26, 0, 0, 0]);
           out.put(_tiff(out.orientation));
         }
@@ -226,19 +238,19 @@ Walked? _webp(Uint8List b) {
     at = next;
   }
   if (flags != null) {
-    out.bytes[flags] =
-        (out.bytes[flags] & ~0x0c) | (out.orientation > 1 ? 0x08 : 0);
+    out.bytes[flags] = (out.bytes[flags] & ~0x0c) | (out.turns ? 0x08 : 0);
   }
   ByteData.sublistView(out.bytes).setUint32(4, out.length - 8, Endian.little);
   return out.done();
 }
 
-Walked? _gif(Uint8List b) {
+Walked? _gif(_Out out) {
+  final b = out.source;
   if (b.length < 13) return null;
   var at = 13;
   if (b[10] & 0x80 != 0) at += 3 << ((b[10] & 7) + 1);
   if (at > b.length) return null;
-  final out = _Out(b)..keep(0, at);
+  out.keep(0, at);
   while (at < b.length) {
     final from = at;
     final block = b[at++];
