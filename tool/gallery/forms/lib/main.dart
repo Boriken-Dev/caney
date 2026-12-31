@@ -54,8 +54,8 @@ class _FormsGalleryState extends State<FormsGallery> {
   Map<String, String> _save(FormModel model) =>
       model.read('name') == 'reserved' ? {'name': 'This name is in use.'} : {};
 
-  // Refused at a field two pages down.
   Map<String, String> _keepSources(FormModel model) => {
+    if (model.read('name') == 'offline') '': 'The server is offline.',
     for (var i = 0; i < model.lengthOf('sources'); i++)
       if (model.read('sources[$i].address') == 'reserved')
         'sources[$i].address': 'Nothing answers there.',

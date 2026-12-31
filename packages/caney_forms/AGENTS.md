@@ -397,7 +397,7 @@ its own, or `fieldBuilder`'s, not that of the widget that builds the
   again.
 - A name the app's own box holds and `onSave` will not take: show that at the
   box, give it the focus and answer null. Under the empty path the message
-  would stay until the draft changes, and the form goes to its own fields.
+  is about the whole form and stays until the draft changes.
 - For other fields, give the form another `model` where it stands: the dialog
   stays, and `above` keeps its state and focus. Nothing is carried over: not
   values, add boxes, refusals or the focus in a field. The app writes into the
@@ -514,7 +514,10 @@ a password or a file keeps its widget unless another is written.
   `Scaffold` over the form draws a Back itself, the page says only where one
   is: that Back goes up a page.
 - A refusal, the form's check's or `onSave`'s, opens the pages on the way to its
-  field and gives it the focus. `problems` mark the rows.
+  field and gives it the focus. A refusal under the empty path is brought
+  into view over the current page in a page or a dialog, and the button that
+  saved keeps the focus. A screen reader hears it, and it goes when the draft
+  changes. `problems` mark the rows.
 - With keys or `Steering.arrows` a page begins at its first control, including
   the add control of an empty list or map. With arrows and no available
   control in the page, focus goes to an action such as Back or Save. Back

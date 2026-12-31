@@ -388,6 +388,86 @@ void main() {
     );
   });
 
+  for (final inDialog in [false, true]) {
+    testWidgets(
+      'a whole-form refusal stays on the open ${inDialog ? 'dialog page' : 'page'}',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final model = draft({
+          'sources': [
+            {
+              'id': 'satellite',
+              'recorders': [
+                {'name': 'Library'},
+              ],
+            },
+          ],
+        });
+        const message = 'Settings could not be saved';
+        Map<String, String> refuse(FormModel _) => {'': message};
+        if (inDialog) {
+          await dialog(tester, model, onSave: refuse);
+        } else {
+          await page(tester, model, onSave: refuse);
+        }
+        await press(tester, row('sources'));
+        await press(tester, row('sources[0]'));
+        await press(tester, row('sources[0].recorders'));
+        await press(tester, row('sources[0].recorders[0]'));
+        final recorder = field('sources[0].recorders[0].name');
+        await press(tester, find.text('Save'));
+
+        final banner = find.text(message);
+        expect(recorder, findsOneWidget);
+        expect(field('name'), findsNothing);
+        expect(banner.hitTestable(), findsOneWidget);
+        expect(
+          tester.getBottomLeft(banner).dy,
+          lessThan(tester.getTopLeft(recorder).dy),
+        );
+        expect(
+          tester.getSemantics(banner),
+          isSemantics(label: message, isLiveRegion: true),
+        );
+
+        await back(tester);
+        expect(row('sources[0].recorders[0]'), findsOneWidget);
+        expect(banner, findsOneWidget);
+        await press(tester, row('sources[0].recorders[0]'));
+        await tester.enterText(recorder, 'Archive');
+        await tester.pumpAndSettle();
+        expect(banner, findsNothing);
+        semantics.dispose();
+      },
+    );
+  }
+
+  testWidgets('by a remote a whole-form refusal leaves the focus on Save', (
+    tester,
+  ) async {
+    final model = draft();
+    await page(
+      tester,
+      model,
+      onSave: (_) => {'': 'The server is offline.'},
+      tv: true,
+    );
+    await press(tester, row('sources'));
+    await press(tester, row('sources[0]'));
+    final save = find.widgetWithText(FilledButton, 'Save');
+    // After a touch the first key of a remote only marks the focus.
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    Focus.of(tester.element(find.text('Save'))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(focusIn(save), isTrue);
+    await key(tester, LogicalKeyboardKey.select);
+
+    expect(field('sources[0].id'), findsOneWidget);
+    expect(find.text('The server is offline.').hitTestable(), findsOneWidget);
+    expect(focusIn(save), isTrue);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('what the check refuses deep inside is gone to', (tester) async {
     final model = draft({
       'sources': [

@@ -13,6 +13,9 @@ hosts" a list of texts written in one box.
 With arrow steering, open a source's empty Recorders list. Its Add button
 gets the focus, ready for OK.
 
+Set the server name to `offline`, open Recorders and save. The refusal appears
+above the open page, in the dialog too.
+
 From this folder, add a desktop runner with
 `flutter create --empty --platforms=windows,macos,linux .`, then run with
 `flutter run -d windows` (or `macos` or `linux`). This gallery needs Rust

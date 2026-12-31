@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A whole-form refusal is shown and announced on the page that is open, in
+  a dialog too.
 - With a remote, opening a form page gives its first available control the
   focus, including Add on an empty list or map.
 - **Breaking:** guatiao at `2a2a4cd8`: an app's two `dependency_overrides` move

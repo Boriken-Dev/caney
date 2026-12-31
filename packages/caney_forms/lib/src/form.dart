@@ -313,6 +313,7 @@ class _CaneyFormState extends State<CaneyForm>
 
   @override
   final _focus = FormFocusController();
+  final _pageProblem = GlobalKey();
   final _pathFields = <PathFieldState>{};
   // By path: what the app proposes, and what has to be typed.
   @override
@@ -709,7 +710,19 @@ class _CaneyFormState extends State<CaneyForm>
     _changed();
     if (refused) {
       widget.onRefused?.call(Map.of(problems));
-      return _show(problems.keys);
+      await _show(problems.keys);
+      // Over a page nothing is gone to, so a button pressed keeps the focus. A
+      // box is left alone: focusing it would scroll the message away.
+      final at = had?.context;
+      if (mounted &&
+          _deep &&
+          problems.containsKey('') &&
+          at != null &&
+          at.mounted &&
+          at.findAncestorStateOfType<EditableTextState>() == null) {
+        await _giveBack(had);
+      }
+      return;
     }
     if (_dialog == null) {
       _saySaved();
@@ -814,8 +827,18 @@ class _CaneyFormState extends State<CaneyForm>
     // A frame first: what takes the focus for a remote as the form comes free
     // would take it back from a field gone to before.
     await WidgetsBinding.instance.endOfFrame;
-    for (final path in [if (paths.contains('')) '', ...paths]) {
+    for (final path in [
+      if (paths.contains('')) '',
+      ...paths.where((path) => path.isNotEmpty),
+    ]) {
       if (!mounted || !identical(_problems, shown)) return;
+      if (path.isEmpty && _deep) {
+        if (_pageProblem.currentContext case final above? when above.mounted) {
+          await Scrollable.ensureVisible(above);
+          return;
+        }
+        continue;
+      }
       final box = boxes.contains(path);
       if (_turnTo(_way(path, box: box))) {
         // The page is drawn, and a remote's first focus on it given.
@@ -857,6 +880,27 @@ class _CaneyFormState extends State<CaneyForm>
     } else {
       _announce(said);
     }
+  }
+
+  Widget _wholeProblem(BuildContext context) {
+    // The first page's view draws this itself. Use its judgement on deeper
+    // pages too, so any change that mends the message removes it everywhere.
+    if (!_deep || !_problems.containsKey('')) return const SizedBox.shrink();
+    final message = widget.model.problemsIn('', _problems)[''];
+    if (message == null) return const SizedBox.shrink();
+    return Padding(
+      key: _pageProblem,
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Text(
+          message,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: LookTokens.of(context).danger),
+        ),
+      ),
+    );
   }
 
   @override
@@ -982,7 +1026,10 @@ class _CaneyFormState extends State<CaneyForm>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [for (var at = 0; at < _pages.length; at++) kept(at)],
+          children: [
+            _wholeProblem(context),
+            for (var at = 0; at < _pages.length; at++) kept(at),
+          ],
         ),
       ),
     );
