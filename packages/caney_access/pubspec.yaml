@@ -18,7 +18,7 @@ dependencies:
     git:
       url: https://github.com/Boriken-Dev/coqui-access.git
       path: bindings/dart/coqui_access
-      ref: 7fd0eeb90aba927061b65bcd54edf3fc0be79f80
+      ref: ff0f8f358da0566ab9e99a4d926ab29ab0615e19
   flutter:
     sdk: flutter
 
