@@ -53,6 +53,8 @@ class CaneyForm extends StatefulWidget {
     this.unavailable = const {},
     this.unavailableChoices = const {},
     this.problems = const {},
+    this.unchecked = const {},
+    this.onUnchecked,
     this.unsetChoice = false,
     this.prose,
     this.placeholder,
@@ -65,6 +67,10 @@ class CaneyForm extends StatefulWidget {
          above == null && below == null || onSave == null || ownChanged != null,
          'above and below need ownChanged where there is a Save, or what they '
          'hold is left without a question',
+       ),
+       assert(
+         unchecked.length == 0 || onUnchecked != null,
+         'unchecked needs onUnchecked, or a problem there is told to nobody',
        );
 
   /// The caller owns this draft and disposes it after the view leaves. One put
@@ -125,6 +131,15 @@ class CaneyForm extends StatefulWidget {
   /// a Save takes these away, and a map of other content the refusals of a
   /// Save. They do not keep Save from running.
   final Map<String, String> problems;
+
+  /// Paths the check leaves out, each with all under it: a problem there
+  /// neither stops Save nor is shown. For a part of the form the app draws
+  /// elsewhere.
+  final Set<String> unchecked;
+
+  /// Told at each check what is wrong at [unchecked], by path; empty when
+  /// nothing is.
+  final ValueChanged<Map<String, String>>? onUnchecked;
 
   /// Draws an optional boolean as on, off or not set.
   final bool unsetChoice;
@@ -633,21 +648,7 @@ class _CaneyFormState extends State<CaneyForm>
       _starting = false;
       if (!mounted || !identical(model, widget.model)) return;
     }
-    final pending = model.commitPendingEntries();
-    // What follows is brought up to date, drawn or not, before it is read.
-    _look(atSave: true);
-    final checked = model.check(placeholder: widget.placeholder);
-    if (checked.isNotEmpty || pending.isNotEmpty) {
-      final shown = {
-        for (final MapEntry(:key, :value) in checked.entries)
-          if (!pending.containsKey(key)) key: value,
-      };
-      final paths = [...shown.keys, ...pending.keys];
-      setState(() => _problems = shown);
-      widget.onRefused?.call({...shown, ...pending});
-      await _show(paths, boxes: pending.keys);
-      return;
-    }
+    if (!await _check()) return;
 
     setState(() {
       _saving = true;
@@ -725,6 +726,49 @@ class _CaneyFormState extends State<CaneyForm>
     } else if (route.isActive) {
       Navigator.of(context).removeRoute(route, true);
     }
+  }
+
+  /// Checks the draft as a Save does: shows what is wrong, goes to the first
+  /// of it, and answers whether nothing is.
+  Future<bool> _check() async {
+    final model = widget.model;
+    final pending = model.commitPendingEntries();
+    // What follows is brought up to date, drawn or not, before it is read.
+    _look(atSave: true);
+    final checked = model.check(placeholder: widget.placeholder);
+    // What is left out is the app's to hear of, and nothing of the form's.
+    final left = <String, String>{};
+    final wrong = <String, String>{};
+    final refused = <String, String>{};
+    for (final MapEntry(:key, :value) in checked.entries) {
+      (_isUnchecked(key) ? left : wrong)[key] = value;
+    }
+    for (final MapEntry(:key, :value) in pending.entries) {
+      (_isUnchecked(key) ? left : refused)[key] = value;
+    }
+    widget.onUnchecked?.call(left);
+    if (wrong.isEmpty && refused.isEmpty) return true;
+    final shown = {
+      for (final MapEntry(:key, :value) in wrong.entries)
+        if (!refused.containsKey(key)) key: value,
+    };
+    final paths = [...shown.keys, ...refused.keys];
+    setState(() => _problems = shown);
+    widget.onRefused?.call({...shown, ...refused});
+    await _show(paths, boxes: refused.keys);
+    return false;
+  }
+
+  bool _isUnchecked(String path) {
+    if (widget.unchecked.isEmpty) return false;
+    try {
+      for (var at = path; at.isNotEmpty; at = ownerPath(at)) {
+        if (widget.unchecked.contains(at)) return true;
+      }
+    } on FormatException {
+      return false;
+    }
+    return false;
   }
 
   /// A refusal nobody is there to see. The report leaves out its words, which

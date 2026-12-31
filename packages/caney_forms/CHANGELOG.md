@@ -28,6 +28,8 @@
 - A list whose entries are one or two short fields is drawn an entry a line,
   the fields named and explained once above it; `oneLine` in the form's hints
   has it or not.
+- `unchecked` leaves fields out of the form's check, and `onUnchecked` is told
+  what is wrong there.
 - `onSave` answers null when nothing was saved and nothing is refused.
 - `busy`: the form is held, as while a save runs, while the app works with it.
 - `onRefused`: told once for each refused Save, with the messages shown.

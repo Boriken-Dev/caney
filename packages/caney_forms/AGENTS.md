@@ -42,6 +42,8 @@ CaneyForm({
   Map<String, String> unavailable = const {},
   Map<String, Map<Object, String>> unavailableChoices = const {},   // by path, then the choice's value
   Map<String, String> problems = const {},                          // the app's own, beside a refused save's
+  Set<String> unchecked = const {},                                 // paths Save's check leaves out
+  ValueChanged<Map<String, String>>? onUnchecked,                   // told what is wrong there; needed with them
   bool unsetChoice = false,
   FormProseBuilder? prose,          // helps, notes and reasons, drawn by the app
   String? placeholder,
@@ -228,6 +230,23 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   interprets the reference. A scalar secret string has no way to describe a
   separate provider and reference with the literal masked. That would
   need a schema and renderer contract in guatiao.
+
+## A part the app draws elsewhere
+
+`unchecked` names fields the form's check leaves out, each path with all under
+it: a problem there neither stops Save, nor shows, nor marks a page, nor
+counts in `onRefused`. `onUnchecked` is told at each check what is wrong there,
+by path, and an empty map when nothing is, so that the app says it at its own
+control. What `onSave` refuses is shown as ever.
+
+```dart
+CaneyForm(
+  model: draft,
+  unchecked: const {'key'},
+  onUnchecked: (problems) => setState(() => keyProblem = problems['key']),
+  onSave: save,
+)
+```
 
 ## Busy, refused, and not yet read
 
