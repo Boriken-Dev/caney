@@ -4,6 +4,9 @@ The standalone Forms entry shows `CaneyForm` and `showCaneyFormDialog`.
 Use the appearance button to change the look, language and brightness.
 Enter `reserved` as the connection name to see a save refusal at its field.
 Change the credential choice to see the password or file reference.
+The two "Sources on pages" buttons show a list of a dozen entries on pages of
+its own (`widget: pages`), in a dialog and as a page. Give a source the
+address `reserved` to see a refusal open the pages on the way to it.
 
 From this folder, add a desktop runner with
 `flutter create --empty --platforms=windows,macos,linux .`, then run with

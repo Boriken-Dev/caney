@@ -19,10 +19,16 @@ class _FormsGalleryState extends State<FormsGallery> {
     words: const WordPack(strings: {'en': {}, 'es': {}}),
   );
   final _inline = FormModel(schema: schema);
+  final _sources = FormModel(
+    schema: sourcesSchema,
+    form: sourcesForm,
+    value: sourcesValue(),
+  );
 
   @override
   void dispose() {
     _inline.dispose();
+    _sources.dispose();
     _appearance.dispose();
     super.dispose();
   }
@@ -47,6 +53,35 @@ class _FormsGalleryState extends State<FormsGallery> {
 
   Map<String, String> _save(FormModel model) =>
       model.read('name') == 'reserved' ? {'name': 'This name is in use.'} : {};
+
+  // Refused at a field two pages down.
+  Map<String, String> _keepSources(FormModel model) => {
+    for (var i = 0; i < model.lengthOf('sources'); i++)
+      if (model.read('sources[$i].address') == 'reserved')
+        'sources[$i].address': 'Nothing answers there.',
+  };
+
+  Future<void> _sourcesDialog(BuildContext context) => showCaneyFormDialog(
+    context,
+    title: 'Server',
+    builder: (_) => CaneyForm(model: _sources, onSave: _keepSources),
+  );
+
+  void _sourcesPage(BuildContext context) => unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('Server')),
+          body: CaneyForm(
+            model: _sources,
+            fills: true,
+            padding: const EdgeInsets.all(16),
+            onSave: _keepSources,
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// The output file follows the connection's name until another is written.
   String? _propose(String path, Map<String, Object?> draft) {
@@ -80,6 +115,21 @@ class _FormsGalleryState extends State<FormsGallery> {
                   onPressed: () => unawaited(_open(context)),
                   child: const Text('Open form dialog'),
                 ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => unawaited(_sourcesDialog(context)),
+                    child: const Text('Sources on pages, in a dialog'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _sourcesPage(context),
+                    child: const Text('Sources on pages, a page'),
+                  ),
+                ],
               ),
               const SizedBox(height: 24),
               CaneyForm(
@@ -143,4 +193,99 @@ const schema = {
       ],
     },
   },
+};
+
+/// A list of a dozen entries, each with a list of its own, on pages.
+const sourcesSchema = {
+  'type': 'object',
+  'properties': {
+    'name': {'type': 'string', 'title': 'Server name'},
+    'sources': {
+      'type': 'array',
+      'title': 'Sources',
+      'description': 'Where the channels come from.',
+      'items': {
+        'type': 'object',
+        'required': ['name', 'address'],
+        'properties': {
+          'name': {'type': 'string', 'title': 'Name'},
+          'kind': {
+            'type': 'string',
+            'title': 'Kind',
+            'enum': ['aerial', 'network'],
+            'x-enum-labels': {'aerial': 'Aerial', 'network': 'Network'},
+          },
+          'address': {'type': 'string', 'title': 'Address'},
+          'user': {'type': 'string', 'title': 'User name'},
+          'password': {
+            'type': 'string',
+            'title': 'Password',
+            'x-sensitive': true,
+          },
+          'on': {'type': 'boolean', 'title': 'In use', 'default': true},
+          'agents': {
+            'type': 'array',
+            'title': 'Recorders',
+            'items': {
+              'type': 'object',
+              'properties': {
+                'name': {'type': 'string', 'title': 'Name'},
+                'folder': {'type': 'string', 'title': 'Folder'},
+              },
+            },
+          },
+        },
+      },
+    },
+    'tls': {
+      'type': 'object',
+      'title': 'Certificates',
+      'properties': {
+        'certificate': {'type': 'string', 'title': 'Certificate file'},
+        'key': {'type': 'string', 'title': 'Key file'},
+      },
+    },
+  },
+};
+
+const sourcesForm = {
+  'fields': {
+    'sources': {
+      'widget': 'pages',
+      'rowTitle': 'name',
+      'rowDetail': 'kind',
+      'form': {
+        'fields': {
+          'password': {'widget': 'password'},
+          'agents': {'widget': 'pages', 'rowTitle': 'name'},
+        },
+      },
+    },
+    'tls': {'widget': 'pages'},
+  },
+};
+
+Map<String, Object?> sourcesValue() => {
+  'name': 'Home',
+  'sources': [
+    for (final (i, name) in const [
+      'Roof aerial',
+      'Attic aerial',
+      'Cable box',
+      'Studio feed',
+      'Garden camera',
+      'Door camera',
+      'Archive',
+      'News relay',
+      'Sports relay',
+      'Kitchen radio',
+      'Spare tuner',
+      'A source with a name long enough to need two lines on a phone',
+    ].indexed)
+      {
+        'name': name,
+        'kind': i < 3 ? 'aerial' : 'network',
+        'address': 'source-${i + 1}.local',
+      },
+  ],
 };

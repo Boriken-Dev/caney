@@ -13,5 +13,6 @@ width, the look (its own colours, or one of the basic ones), the room for a fing
   With `CANEY_GALLERY_ALL=<folder>` it writes every entry in six looks (two with text at 200%) there instead: look at those after a change to a widget. No window is opened.
 - In a browser the code is in the browser's own font, since the page has no `monospace` one.
 
-The Forms entry in `forms/` shows `CaneyForm` and its shell dialog in a
-standalone gallery app. Its README gives the command to run it with guatiao.
+The Forms entry in `forms/` shows `CaneyForm`, its shell dialog and a list on
+pages of its own in a standalone gallery app. Its README gives the command to
+run it with guatiao.
