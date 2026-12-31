@@ -21,12 +21,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: 3a2ddfea6abf03adaffed57d4c5fa0b9f2f2bfbe
+      ref: 0f8ef9acf2ef1baa42c2e353cda02d13a5797597
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: 3a2ddfea6abf03adaffed57d4c5fa0b9f2f2bfbe
+      ref: 0f8ef9acf2ef1baa42c2e353cda02d13a5797597
 ```
 
 An app needs the two overrides because guatiao_flutter refers to the

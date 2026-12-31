@@ -30,5 +30,5 @@
 - `title` on the form for a dialog's title that changes, and `CaneyFormWaiting`
   for a dialog before its form.
 - The app's `AppWords` replace the form's words, the limits' messages among them.
-- guatiao at `3a2ddfea`: a group emptied again goes out of the draft, so it is
+- guatiao at `0f8ef9ac`: a group emptied again goes out of the draft, so it is
   no change to lose.
