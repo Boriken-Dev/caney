@@ -36,6 +36,7 @@ BriefCard _card({
   Widget? menu,
   bool startsOpen = false,
   double briefBelow = 600,
+  FocusNode? focusNode,
   ItemBrief brief = const ItemBrief(
     name: 'Borealis',
     wrong: 'Disk almost full',
@@ -51,6 +52,7 @@ BriefCard _card({
   menu: menu,
   startsOpen: startsOpen,
   briefBelow: briefBelow,
+  focusNode: focusNode,
   child: const Text('All of it'),
 );
 
@@ -75,6 +77,36 @@ Color _border(WidgetTester tester, Finder inside) {
 }
 
 void main() {
+  testWidgets('an app gives the focus back by a node of its own', (
+    tester,
+  ) async {
+    final first = FocusNode(), second = FocusNode();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    var opened = 0;
+    Future<void> show(FocusNode? node) =>
+        _pump(tester, _card(focusNode: node, onOpen: () => opened++));
+    await show(first);
+    first.requestFocus();
+    await tester.pump();
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(opened, 1);
+    // Another node, and then the card's own, which goes with the card.
+    await show(second);
+    second.requestFocus();
+    await tester.pump();
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(opened, 2);
+    await show(null);
+    await _key(tester, LogicalKeyboardKey.tab);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(opened, 3);
+    await tester.pumpWidget(const SizedBox());
+    first.requestFocus();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('says the brief, and unfolds by its arrow', (tester) async {
     await _pump(tester, ListView(children: [_card()]));
 

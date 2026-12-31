@@ -22,6 +22,7 @@ class BriefCard extends StatefulWidget implements ShowsFocusMark {
     this.wide,
     this.startsOpen = false,
     this.briefBelow = 600,
+    this.focusNode,
   });
 
   /// Its own among the cards of a page: whether it is unfolded is kept by it.
@@ -51,13 +52,17 @@ class BriefCard extends StatefulWidget implements ShowsFocusMark {
   /// The width of its own room under which it is brief.
   final double briefBelow;
 
+  /// The brief card's focus, for an app that gives it back after a page of its own. It is in no tree while the card is
+  /// whole. The app disposes it.
+  final FocusNode? focusNode;
+
   @override
   State<BriefCard> createState() => _BriefCardState();
 }
 
 class _BriefCardState extends State<BriefCard> {
-  late final _node = FocusNode(debugLabel: 'BriefCard', onKeyEvent: _key)
-    ..addListener(_focusMoved);
+  FocusNode? _own;
+  late FocusNode _node;
   bool _open = false, _focused = false;
 
   Object get _slot => ('caney.BriefCard', widget.id);
@@ -65,18 +70,29 @@ class _BriefCardState extends State<BriefCard> {
   @override
   void initState() {
     super.initState();
+    _takeNode();
     _restore();
   }
+
+  void _takeNode() => _node =
+      (widget.focusNode ?? (_own ??= FocusNode(debugLabel: 'BriefCard')))
+        ..addListener(_focusMoved);
 
   @override
   void didUpdateWidget(BriefCard old) {
     super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      _node.removeListener(_focusMoved);
+      _takeNode();
+      _focused = _node.hasPrimaryFocus;
+    }
     if (old.id != widget.id || old.startsOpen != widget.startsOpen) _restore();
   }
 
   @override
   void dispose() {
-    _node.dispose();
+    _node.removeListener(_focusMoved);
+    _own?.dispose();
     super.dispose();
   }
 
@@ -231,6 +247,7 @@ class _BriefCardState extends State<BriefCard> {
                   Expanded(
                     child: Focus(
                       focusNode: _node,
+                      onKeyEvent: _key,
                       includeSemantics: false,
                       child: head,
                     ),

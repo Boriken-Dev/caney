@@ -50,7 +50,7 @@ ItemTable<Host>(
 
 ```dart
 class BriefCard extends StatefulWidget {
-  const BriefCard({required String id, required ItemBrief brief, required Widget child, Widget? footer, Widget? menu,
+  const BriefCard({required String id, required ItemBrief brief, required Widget child, Widget? footer, Widget? menu, FocusNode? focusNode,
       VoidCallback? onOpen, Widget? wide, bool startsOpen = false, double briefBelow = 600});
 }
 ```
@@ -74,6 +74,8 @@ A table's brief row, for a list of cards of the app's own: the same lines and ar
 
 - Narrower than `briefBelow`, by its own room, it is brief and `child` unfolds under it, then `footer`, a line of buttons as under a table's row.
 - With room it is `wide`, the app's whole card. With no `wide` it is `child` and `footer` in a card of the look, so `child` then has to name what it is.
+- `focusNode` is the brief card's focus, for an app that gives it back after a page of its own closed; the app disposes it. It is in no tree while
+  the card is whole.
 - `menu` is a `ToolMenu` or another small control at the card's end, after the arrow. A press on it is its own, not the card's. It is a stop of its own
   for Tab and a screen reader; where arrows steer, the arrow to the line's end unfolds first and then comes to it, and the other one goes back. With no `wide`
   it is at the top end of the whole card too; a `wide` of the app's has its own. A table's brief row has no such place: its menu is `ItemTable.menu`. For the
