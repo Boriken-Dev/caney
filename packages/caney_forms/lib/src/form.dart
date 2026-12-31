@@ -39,6 +39,7 @@ class CaneyForm extends StatefulWidget {
     super.key,
     required this.model,
     this.onSave,
+    this.onEnter,
     this.onRefused,
     this.busy = false,
     this.title,
@@ -80,6 +81,11 @@ class CaneyForm extends StatefulWidget {
   /// Show Save and guard route dismissal. Omit for an app that keeps edits
   /// as they are made.
   final FormSave? onSave;
+
+  /// What Enter in a one-line box of the first page does, given a context below
+  /// the form: `CaneyForm.save` to save, or the app's own step. Null saves in
+  /// a dialog and does nothing elsewhere.
+  final ValueChanged<BuildContext>? onEnter;
 
   /// Told once for each refused Save, with the messages it shows by path,
   /// whether the form's check, an entry not added or [onSave] refused. Not
@@ -729,6 +735,17 @@ class _CaneyFormState extends State<CaneyForm>
     }
   }
 
+  /// Enter in a box of [page], the first.
+  void _entered(_FormPage page) {
+    final below = page.node.context;
+    if (below == null || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (widget.onEnter case final enter?) {
+      enter(below);
+    } else {
+      unawaited(_save());
+    }
+  }
+
   /// Checks the draft as a Save does: shows what is wrong, goes to the first
   /// of it, and answers whether nothing is.
   bool _check() {
@@ -885,13 +902,10 @@ class _CaneyFormState extends State<CaneyForm>
         focusController: lines?.focus ?? page.focus,
         // Not from a group's own dialog, which would stay over what is saved,
         // nor from a page of the form, whose other fields are not in sight.
-        onSubmitted: _dialog == null || page.path.isNotEmpty
+        onSubmitted:
+            page.path.isNotEmpty || _dialog == null && widget.onEnter == null
             ? null
-            : (_) {
-                if (ModalRoute.of(context)?.isCurrent ?? false) {
-                  unawaited(_save());
-                }
-              },
+            : (_) => _entered(page),
         onPickPath: _pickPath(model, pickers),
         // The list of a view of lines was the app's to draw already.
         fieldBuilder: (context, slot, standard) => slot.path == lines?.path

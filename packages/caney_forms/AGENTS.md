@@ -28,6 +28,7 @@ Future<bool?> showCaneyFormDialog(
 CaneyForm({
   required FormModel model,
   FormSave? onSave,
+  ValueChanged<BuildContext>? onEnter,                              // Enter in a one-line box: CaneyForm.save, say
   ValueChanged<Map<String, String>>? onRefused,
   bool busy = false,                // the app is at work with the form
   String? title,                    // the dialog's, where it changes
@@ -88,7 +89,9 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   the form. With stored secret placeholders, pass the placeholder to the host
   and also when reading the model in your save function. In a dialog, Enter in
   a one-line field saves; in a page, or in a group's own dialog
-  (`widget: dialog`), it does not. A box of the app's own saves where it asks
+  (`widget: dialog`), it does not, unless `onEnter` says what it does there:
+  `onEnter: CaneyForm.save` saves, and a form under the app's own button names
+  its step. It hears the boxes of the first page. A box of the app's own saves where it asks
   to, with `CaneyForm.save`. While a save is not answered, nothing of the form
   takes a press or a key.
 - A default is never written into the draft: a member left out takes it, and
