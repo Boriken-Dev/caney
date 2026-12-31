@@ -242,6 +242,21 @@ void main() {
       expect(source.count, 0);
     });
 
+    testWidgets('wide, its buttons are at the end; a search it is given is at '
+        'its first match', (tester) async {
+      final source = list(['a a'], [])..search(const FindQuery('a'));
+      addTearDown(source.dispose);
+      await tester.pumpWidget(
+        host(FindBar(find: source, onClose: () {}), width: 800),
+      );
+      await tester.pumpAndSettle();
+      expect(said('1 of 2'), findsOneWidget);
+      expect(
+        tester.getTopRight(tooltip('Close')).dx,
+        closeTo(tester.getTopRight(find.byType(FindBar)).dx - 4, 1),
+      );
+    });
+
     testWidgets('fits a panel 300 wide, by finger too', (tester) async {
       final source = list(['a a a'], []);
       addTearDown(source.dispose);

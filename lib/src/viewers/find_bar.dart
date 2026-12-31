@@ -49,6 +49,10 @@ class _FindBarState extends State<FindBar> {
   void initState() {
     super.initState();
     widget.find.addListener(_told);
+    // A search it was given with is at its first match too.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _told();
+    });
     if (!widget.autofocus) return;
     _before = FocusManager.instance.primaryFocus;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -248,14 +252,21 @@ class _FindBarState extends State<FindBar> {
                       )
                     : Row(
                         children: [
-                          Flexible(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 320),
-                              child: field,
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 320,
+                                    ),
+                                    child: field,
+                                  ),
+                                ),
+                                count,
+                              ],
                             ),
                           ),
-                          count,
-                          const Spacer(),
                           buttons,
                         ],
                       ),

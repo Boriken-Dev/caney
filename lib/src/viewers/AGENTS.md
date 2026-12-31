@@ -34,7 +34,7 @@ class ViewedFile {                                           // what a kind is g
 - **What it is** comes from its first bytes (PDF, zip, gzip, pictures), then `mimeType`, then the name, then how the text begins (a diff, JSON). `application/octet-stream` and `text/plain` say nothing.
 - **Text** is UTF-8, or UTF-16 with its mark. Bytes with a zero, many control characters or much that is no UTF-8 are no text, and get details: name, type, size and the `actions`. A PDF gets those.
 - It fills its room and scrolls itself, so it needs a bounded height. Two files of one name are told apart by a `key`.
-- **In part** (`cut`, or `size` above what is here) says so above the file, with `onRest` as "Read the rest".
+- **In part** (`cut`, or `size` above what is here) says so above the file, with `onRest` as "Read the rest". Not above the details, which show nothing of the content.
 - `actions` with an icon are buttons with it in the bar; each runs in the click itself.
 
 ### The text

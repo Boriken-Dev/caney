@@ -97,7 +97,9 @@ void main() {
     await pump(tester, host(view()));
     expect(find.text('paper.pdf'), findsOneWidget);
     expect(find.textContaining('application/pdf'), findsOneWidget);
-    expect(find.textContaining('3 MiB'), findsWidgets);
+    expect(find.textContaining('3 MiB'), findsOneWidget);
+    // Nothing of its content is shown, so nothing is said to be shown in part.
+    expect(find.textContaining('Read in part'), findsNothing);
     expect(row('obj'), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, 'Open'));
     expect(opened, 1);

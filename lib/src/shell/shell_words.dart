@@ -404,8 +404,7 @@ class ShellWords {
   String get viewShowSource => 'Show the source';
   String get viewCopyValue => 'Copy the value';
   String get viewCopyPath => 'Copy the path';
-  String viewPartly(String read, String size) =>
-      'Only the first $read of $size was read';
+  String viewPartly(String read, String size) => 'Read in part: $read of $size';
   String viewLine(int line, String text) => 'Line $line: $text';
   String viewUnreadable(String format, String reason) =>
       'Not read as $format: $reason';

@@ -599,7 +599,9 @@ class _FileViewState extends State<FileView> {
                     )
                   : const SizedBox.shrink(),
             ),
-            if (_file.cut) _partly(context),
+            // The details show nothing of the content, so none of it is missing there.
+            if (_file.cut && !identical(kind, FileKind.details))
+              _partly(context),
             Expanded(
               child: kind == null
                   ? const SizedBox()
