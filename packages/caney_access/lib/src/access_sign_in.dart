@@ -144,8 +144,12 @@ class AccessSignIn extends SignInBackend {
   /// A sign-in was kept here, and the host has not said since that nobody is signed in: its session is not ended.
   bool _held = false;
 
+  /// What the app named in `kinds`, else every kind but [SignInMethodKind.negotiate]: `coqui_access` has no call for a
+  /// ticket, so an app that does one overrides [negotiate] and names it.
   @override
-  Set<SignInMethodKind> get kinds => _kinds ?? super.kinds;
+  Set<SignInMethodKind> get kinds =>
+      _kinds ??
+      (SignInMethodKind.values.toSet()..remove(SignInMethodKind.negotiate));
 
   @override
   Future<SignInOffer?> offer() async {

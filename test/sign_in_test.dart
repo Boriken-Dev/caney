@@ -1316,6 +1316,7 @@ void main() {
         'recovery_code',
         'passkey',
         'proxy',
+        'negotiate',
         'access_key',
         'account',
       ],

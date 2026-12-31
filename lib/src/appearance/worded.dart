@@ -48,8 +48,11 @@ extension CaneyWords on AppWords {
       startAgain: word('startAgain'),
       proxyNote: word('proxyNote'),
       proxyButton: word('proxyButton'),
+      negotiateNote: word('negotiateNote'),
+      negotiateButton: word('negotiateButton'),
       certificateMethod: word('certificateMethod'),
       proxyMethod: word('proxyMethod'),
+      negotiateMethod: word('negotiateMethod'),
       passkeyMethod: word('passkeyMethod'),
       loading: word('loading'),
       unreachable: word('unreachable'),
@@ -80,6 +83,7 @@ extension CaneyWords on AppWords {
           SignInMethodKind.passkey => word('refused.passkey'),
           SignInMethodKind.certificate => word('refused.certificate'),
           SignInMethodKind.proxy => word('refused.proxy'),
+          SignInMethodKind.negotiate => word('refused.negotiate'),
           SignInMethodKind.accessKey => word('refused.accessKey'),
           SignInMethodKind.account => word('refused.account'),
         },
@@ -91,7 +95,11 @@ extension CaneyWords on AppWords {
         'no_certificate' ||
         'certificate_expired' ||
         'certificate_not_enrolled' ||
-        'disabled' => word(reason),
+        'disabled' ||
+        'no_ticket' ||
+        'ticket_not_sent' ||
+        'ticket_refused' ||
+        'server_unproven' => word(reason),
         _ => null,
       },
     );

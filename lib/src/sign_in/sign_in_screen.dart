@@ -139,6 +139,7 @@ class _SignInScreenState extends State<SignInScreen> {
     SignInMethodKind.certificate ||
     SignInMethodKind.passkey ||
     SignInMethodKind.proxy ||
+    SignInMethodKind.negotiate ||
     SignInMethodKind.account => false,
   };
 
@@ -221,6 +222,7 @@ class _SignInScreenState extends State<SignInScreen> {
       SignInMethodKind.certificate ||
       SignInMethodKind.passkey ||
       SignInMethodKind.proxy ||
+      SignInMethodKind.negotiate ||
       SignInMethodKind.account => true,
     };
   }
@@ -290,6 +292,7 @@ class _SignInScreenState extends State<SignInScreen> {
         SignInMethodKind.certificate ||
         SignInMethodKind.passkey ||
         SignInMethodKind.proxy ||
+        SignInMethodKind.negotiate ||
         SignInMethodKind.accessKey => false,
       };
 
@@ -381,6 +384,8 @@ class _SignInScreenState extends State<SignInScreen> {
           return callbacks.passkey!(_knownAccount, _passkeys);
         case SignInMethodKind.proxy:
           return callbacks.proxy!(_knownAccount);
+        case SignInMethodKind.negotiate:
+          return callbacks.negotiate!(_knownAccount);
         case SignInMethodKind.accessKey:
           return callbacks.accessKey!(_knownAccount, secret);
         case SignInMethodKind.account:
@@ -726,6 +731,8 @@ class _SignInScreenState extends State<SignInScreen> {
         );
       case SignInMethodKind.proxy:
         children.add(Text(strings.proxyNote, textAlign: TextAlign.center));
+      case SignInMethodKind.negotiate:
+        children.add(Text(strings.negotiateNote, textAlign: TextAlign.center));
       case SignInMethodKind.accessKey:
         children.add(
           _secretField(
@@ -761,6 +768,7 @@ class _SignInScreenState extends State<SignInScreen> {
             : strings.certificateButton,
       SignInMethodKind.passkey => strings.passkeyButton,
       SignInMethodKind.proxy => strings.proxyButton,
+      SignInMethodKind.negotiate => strings.negotiateButton,
       _ => strings.submit,
     };
     pressed(

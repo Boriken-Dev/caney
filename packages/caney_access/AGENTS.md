@@ -22,7 +22,7 @@ class AccessSignIn extends SignInBackend {
     required Uri address,       // the server's, as the app knows it; http or https
     required AccessSend send,   // the app's requests: answers the decoded reply, throws when there is none
     required FutureOr<void> Function(Object? data) onDone,   // what the host sent with `done`, or null
-    Set<SignInMethodKind>? kinds,   // what the app can do; all when null
+    Set<SignInMethodKind>? kinds,   // what the app can do; when null, all but negotiate: coqui_access has no call for a ticket
     String? passwordLabel,          // on every offer: SignInOffer.passwordLabel and passwordTab
     String? passwordTab,
     Duration timeLimit = const Duration(seconds: 30),   // how long a request of the flow is waited for; a certificate's five minutes at least

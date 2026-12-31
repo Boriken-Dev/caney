@@ -516,7 +516,11 @@ void main() {
   });
 
   test('can do every kind unless told', () {
-    expect(Kept(Host()).backend.kinds, SignInMethodKind.values.toSet());
+    // No call for a ticket in the binding: an offered one is left out, not a button that does nothing.
+    expect(
+      Kept(Host()).backend.kinds,
+      SignInMethodKind.values.toSet()..remove(SignInMethodKind.negotiate),
+    );
     expect(Kept(Host(), kinds: {SignInMethodKind.password}).backend.kinds, {
       SignInMethodKind.password,
     });

@@ -384,6 +384,7 @@ class _SignInFlowState extends State<SignInFlow> {
           SignInMethodKind.recoveryCode => strings.recoveryCode,
           SignInMethodKind.certificate => strings.certificateMethod,
           SignInMethodKind.proxy => strings.proxyMethod,
+          SignInMethodKind.negotiate => strings.negotiateMethod,
           SignInMethodKind.passkey => strings.passkeyMethod,
           SignInMethodKind.accessKey => strings.accessKey,
           SignInMethodKind.account => strings.accountMethod,
@@ -574,6 +575,8 @@ class _SignInFlowState extends State<SignInFlow> {
     certificate: (account) =>
         _call(SignInMethodKind.certificate, (b) => b.certificate()),
     proxy: (account) => _call(SignInMethodKind.proxy, (b) => b.proxy()),
+    negotiate: (account) =>
+        _call(SignInMethodKind.negotiate, (b) => b.negotiate()),
     accessKey: (account, key) =>
         _call(SignInMethodKind.accessKey, (b) => b.accessKey(key)),
     account: (account) =>

@@ -378,8 +378,12 @@ const _english = <String, String>{
   'signin.startAgain': 'Start again',
   'signin.proxyNote': 'Continue as the account your organisation says you are.',
   'signin.proxyButton': 'Continue with your organisation',
+  'signin.negotiateNote':
+      'Continue with the account you are signed in to this computer with.',
+  'signin.negotiateButton': "Use this computer's account",
   'signin.certificateMethod': 'Certificate',
   'signin.proxyMethod': 'Organisation',
+  'signin.negotiateMethod': 'This computer',
   'signin.passkeyMethod': 'Passkey',
   'signin.loading': 'Loading',
   'signin.unreachable': 'Cannot reach the server.',
@@ -411,6 +415,7 @@ const _english = <String, String>{
   'signin.refused.passkey': 'That passkey was not accepted.',
   'signin.refused.certificate': 'That certificate was not accepted.',
   'signin.refused.proxy': "Your organisation's sign-in was not accepted.",
+  'signin.refused.negotiate': "This computer's account was not accepted.",
   'signin.refused.accessKey': 'That key was not accepted.',
   'signin.refused.account': 'That account was not accepted.',
   'signin.ended': 'This sign in has ended. Start again.',
@@ -423,6 +428,10 @@ const _english = <String, String>{
   'signin.certificate_not_enrolled':
       'This certificate is not set up for any account.',
   'signin.disabled': 'This account is disabled. Ask an administrator.',
+  'signin.no_ticket': "This computer has no ticket to sign in with. Check that you are signed in to your organisation's domain and can reach it, or sign in another way.",
+  'signin.ticket_not_sent': "This browser did not send this computer's account: it does so only for addresses it is told to trust. Sign in another way, or ask an administrator to allow this address.",
+  'signin.ticket_refused': "The server did not accept this computer's account. Sign in another way, or ask an administrator.",
+  'signin.server_unproven': 'The server did not prove who it is, so the sign-in was dropped. Ask an administrator.',
   'elsewhere.button': 'Play on a device',
   'elsewhere.playingOn': 'Playing on {device}',
   'elsewhere.pausedOn': 'Paused on {device}',
@@ -861,8 +870,12 @@ const _spanish = <String, String>{
   'signin.proxyNote':
       'Continúa con la cuenta que tu organización dice que eres.',
   'signin.proxyButton': 'Continuar con tu organización',
+  'signin.negotiateNote':
+      'Continúa con la cuenta con la que iniciaste sesión en este equipo.',
+  'signin.negotiateButton': 'Usar la cuenta de este equipo',
   'signin.certificateMethod': 'Certificado',
   'signin.proxyMethod': 'Organización',
+  'signin.negotiateMethod': 'Este equipo',
   'signin.passkeyMethod': 'Llave de acceso',
   'signin.loading': 'Cargando',
   'signin.unreachable': 'No se puede conectar con el servidor.',
@@ -897,6 +910,7 @@ const _spanish = <String, String>{
   'signin.refused.account': 'No se aceptó esa cuenta.',
   'signin.refused.proxy':
       'No se aceptó el inicio de sesión de tu organización.',
+  'signin.refused.negotiate': 'No se aceptó la cuenta de este equipo.',
   'signin.ended': 'Este inicio de sesión terminó. Empieza de nuevo.',
   'signin.not_offered': 'Aquí no se ofrece esa forma de entrar.',
   'signin.too_many_attempts': 'Demasiados intentos.',
@@ -908,6 +922,10 @@ const _spanish = <String, String>{
       'Este certificado no está configurado para ninguna cuenta.',
   'signin.disabled':
       'Esta cuenta está desactivada. Pregunta a un administrador.',
+  'signin.no_ticket': 'Este equipo no tiene un ticket con el que entrar. Comprueba que iniciaste sesión en el dominio de tu organización y que puedes llegar a él, o entra de otra forma.',
+  'signin.ticket_not_sent': 'Este navegador no envió la cuenta de este equipo: solo lo hace para las direcciones en las que se le dice que confíe. Entra de otra forma, o pide a un administrador que permita esta dirección.',
+  'signin.ticket_refused': 'El servidor no aceptó la cuenta de este equipo. Entra de otra forma, o pregunta a un administrador.',
+  'signin.server_unproven': 'El servidor no probó quién es, así que se descartó el inicio de sesión. Pregunta a un administrador.',
   'elsewhere.button': 'Reproducir en un dispositivo',
   'elsewhere.playingOn': 'Se reproduce en {device}',
   'elsewhere.pausedOn': 'En pausa en {device}',

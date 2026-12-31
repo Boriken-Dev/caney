@@ -22,7 +22,8 @@ class SignInScreen extends StatefulWidget {
     SignInWait? initialWait,                         // counted down before the first attempt; read once, when the screen is made
   });
 }
-enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey, proxy, accessKey, account }   // .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy', 'access_key', 'account'; static fromId(String) -> kind or null
+enum SignInMethodKind { password, certificate, totp, recoveryCode, passkey, proxy, negotiate, accessKey, account }
+// .id: 'password', 'certificate', 'totp', 'recovery_code', 'passkey', 'proxy', 'negotiate', 'access_key', 'account'; static fromId(String) -> kind or null
 class SignInField {
   const SignInField({required String id, required String label, required ValueChanged<String> onChanged,
       String value = '', bool optional = false, List<String> autofillHints = const []});
@@ -41,6 +42,7 @@ class SignInCallbacks {   // one per method; each returns (or Futures) a SignInR
     FutureOr<SignInResult> Function(String? account)? certificate,                      // "try again": nothing is entered
     FutureOr<SignInResult> Function(String? account, PasskeyAuthenticator auth)? passkey,
     FutureOr<SignInResult> Function(String? account)? proxy,                            // "continue as who your organisation says": nothing is entered; shown as certificate is
+    FutureOr<SignInResult> Function(String? account)? negotiate,                        // the computer's Kerberos ticket: a note and a button, as proxy
     FutureOr<SignInResult> Function(String? account, String key)? accessKey,            // one secret alone: an access key, a token
     FutureOr<SignInResult> Function(String account)? account,                           // a name alone, no secret
     VoidCallback? startAgain,   // when set, a "start again" action shows on a SignInStep.next step
@@ -183,6 +185,7 @@ abstract class SignInBackend {        // what fails throws; only `offer` must be
   Future<SignInAnswer> code(String code, {required bool recovery});   // no account: it belongs to the sign-in that waits
   Future<SignInAnswer> certificate();
   Future<SignInAnswer> proxy();
+  Future<SignInAnswer> negotiate();  // with the computer's ticket
   Future<SignInAnswer> passkey(PasskeyAuthenticator authenticator);   // asks its server, then the device, then posts
   Future<SignInAnswer> accessKey(String key);
   Future<SignInAnswer> account(String account);
@@ -202,7 +205,8 @@ class SignInFlow extends StatefulWidget {
 
 - Reasons are words a program compares: `failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `unreadable`
   (a server that answered what could not be read), `no_certificate`,
-  `certificate_expired`, `certificate_not_enrolled`, `disabled`; any other word is the app's own and reads `SignInStrings.unknownReason`
+  `certificate_expired`, `certificate_not_enrolled`, `disabled`, and of the ticket `no_ticket` (none to send), `ticket_not_sent` (a
+  browser sent none), `ticket_refused`, `server_unproven` (the server's answer did not prove who it is); any other word is the app's own and reads `SignInStrings.unknownReason`
   unless `reasonText` says otherwise. `reasonText` is given the method just tried, so "wrong code" and "that passkey was not accepted"
   differ while the server says `failed`; without it `SignInStrings.refusal` has English words for each reason and method.
   A reason that ends up as `unknownReason` is also named by `debugPrint` in a debug build: the reason alone, nothing else of the answer.

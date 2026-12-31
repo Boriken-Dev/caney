@@ -13,6 +13,9 @@ enum SignInMethodKind {
   passkey('passkey'),
   proxy('proxy'),
 
+  /// The computer's own Kerberos ticket: nothing is entered, as with [proxy].
+  negotiate('negotiate'),
+
   /// One secret and nothing else: an access key, a token.
   accessKey('access_key'),
 
@@ -49,7 +52,7 @@ class SignInMethod {
   int get hashCode => Object.hash(kind, label);
 }
 
-/// Where the sign-in is: asking who and how ([first]), or the account already named and a further proof wanted ([next]).
+/// Where the sign-in is: asking who and how ([first]), or a proof already accepted and a further one wanted ([next]).
 @immutable
 class SignInStep {
   /// Nothing known yet: the screen asks for the account where the method needs one.
@@ -211,6 +214,7 @@ class SignInCallbacks {
     this.certificate,
     this.passkey,
     this.proxy,
+    this.negotiate,
     this.accessKey,
     this.account,
     this.startAgain,
@@ -245,6 +249,10 @@ class SignInCallbacks {
   /// step's account, if one is named.
   final FutureOr<SignInResult> Function(String? account)? proxy;
 
+  /// The person asked to continue with the computer's own ticket: nothing is entered. `account` is the step's account, if one
+  /// is named.
+  final FutureOr<SignInResult> Function(String? account)? negotiate;
+
   /// `(account, key)`: the step's account, if one is named, and the one secret asked for.
   final FutureOr<SignInResult> Function(String? account, String key)? accessKey;
 
@@ -258,6 +266,7 @@ class SignInCallbacks {
     SignInMethodKind.certificate => certificate != null,
     SignInMethodKind.passkey => passkey != null,
     SignInMethodKind.proxy => proxy != null,
+    SignInMethodKind.negotiate => negotiate != null,
     SignInMethodKind.accessKey => accessKey != null,
     SignInMethodKind.account => account != null,
   };
@@ -293,8 +302,12 @@ class SignInStrings {
     this.startAgain = 'Start again',
     this.proxyNote = 'Continue as the account your organisation says you are.',
     this.proxyButton = 'Continue with your organisation',
+    this.negotiateNote =
+        'Continue with the account you are signed in to this computer with.',
+    this.negotiateButton = 'Use this computer\'s account',
     this.certificateMethod = 'Certificate',
     this.proxyMethod = 'Organisation',
+    this.negotiateMethod = 'This computer',
     this.passkeyMethod = 'Passkey',
     this.loading = 'Loading',
     this.unreachable = 'Cannot reach the server.',
@@ -360,9 +373,14 @@ class SignInStrings {
   final String proxyNote;
   final String proxyButton;
 
+  /// The note of a [SignInMethodKind.negotiate] panel, and its button.
+  final String negotiateNote;
+  final String negotiateButton;
+
   /// What a tab or picker entry says when the app gives no label for the method.
   final String certificateMethod;
   final String proxyMethod;
+  final String negotiateMethod;
   final String passkeyMethod;
 
   /// [SignInFlow]'s loading panel, its "cannot reach the server" panel and the button that asks again.
@@ -406,7 +424,8 @@ class SignInStrings {
   final String signOutFailed;
 
   /// The words for a refusal reason (`failed`, `ended`, `not_offered`, `too_many_attempts`, `unavailable`, `unreadable`,
-  /// `no_certificate`, `certificate_expired`, `certificate_not_enrolled`, `disabled`) of the method just tried; null for a
+  /// `no_certificate`, `certificate_expired`, `certificate_not_enrolled`, `disabled`, and of the ticket `no_ticket`,
+  /// `ticket_not_sent`, `ticket_refused`, `server_unproven`) of the method just tried; null for a
   /// reason it does not know, which [unknownReason] then says.
   final String? Function(String reason, SignInMethodKind? method) refusal;
 
@@ -444,8 +463,11 @@ class SignInStrings {
     startAgain: startAgain,
     proxyNote: proxyNote,
     proxyButton: proxyButton,
+    negotiateNote: negotiateNote,
+    negotiateButton: negotiateButton,
     certificateMethod: certificateMethod,
     proxyMethod: proxyMethod,
+    negotiateMethod: negotiateMethod,
     passkeyMethod: passkeyMethod,
     loading: loading ?? this.loading,
     unreachable: unreachable,
@@ -489,6 +511,8 @@ class SignInStrings {
       SignInMethodKind.certificate => 'That certificate was not accepted.',
       SignInMethodKind.proxy =>
         'Your organisation\'s sign-in was not accepted.',
+      SignInMethodKind.negotiate =>
+        'This computer\'s account was not accepted.',
       SignInMethodKind.accessKey => 'That key was not accepted.',
       SignInMethodKind.account => 'That account was not accepted.',
       null => 'Sign in failed. Try again.',
@@ -503,6 +527,10 @@ class SignInStrings {
     'certificate_not_enrolled' =>
       'This certificate is not set up for any account.',
     'disabled' => 'This account is disabled. Ask an administrator.',
+    'no_ticket' => 'This computer has no ticket to sign in with. Check that you are signed in to your organisation\'s domain and can reach it, or sign in another way.',
+    'ticket_not_sent' => 'This browser did not send this computer\'s account: it does so only for addresses it is told to trust. Sign in another way, or ask an administrator to allow this address.',
+    'ticket_refused' => 'The server did not accept this computer\'s account. Sign in another way, or ask an administrator.',
+    'server_unproven' => 'The server did not prove who it is, so the sign-in was dropped. Ask an administrator.',
     _ => null,
   };
 }

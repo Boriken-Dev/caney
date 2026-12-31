@@ -19,6 +19,7 @@ final class FakeBackend extends SignInBackend {
   Future<SignInAnswer> Function(String code, bool recovery)? onCode;
   Future<SignInAnswer> Function()? onCertificate;
   Future<SignInAnswer> Function()? onProxy;
+  Future<SignInAnswer> Function()? onNegotiate;
   Future<SignInAnswer> Function(PasskeyAuthenticator)? onPasskey;
   Future<void> Function()? onStartAgain;
 
@@ -66,6 +67,12 @@ final class FakeBackend extends SignInBackend {
   Future<SignInAnswer> proxy() {
     calls.add('proxy');
     return onProxy?.call() ?? super.proxy();
+  }
+
+  @override
+  Future<SignInAnswer> negotiate() {
+    calls.add('negotiate');
+    return onNegotiate?.call() ?? super.negotiate();
   }
 
   @override

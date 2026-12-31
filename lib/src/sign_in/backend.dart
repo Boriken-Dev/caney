@@ -113,7 +113,8 @@ abstract class SignInBackend {
   /// The methods this backend can do. Another the server offers is left out, as one the app does not know is.
   Set<SignInMethodKind> get kinds => SignInMethodKind.values.toSet();
 
-  /// What is offered now; null when somebody is signed in already.
+  /// What is offered now; null when somebody is signed in already. With null the flow stays on "Signed in." until the app takes
+  /// the page away.
   ///
   /// A server that answers but offers nothing now is a thrown [SignInDenied] or [SignInHeld]: the flow shows its reason with a
   /// retry, for a [SignInHeld] once its seconds have passed. Anything else thrown reads as a server that cannot be reached.
@@ -142,6 +143,11 @@ abstract class SignInBackend {
 
   /// "Continue as who your organisation says".
   Future<SignInAnswer> proxy() async => const SignInDenied('not_offered');
+
+  /// Signs in with the computer's own Kerberos ticket: a `negotiate` the server offers. No account is given. A refusal the
+  /// client works out itself is `no_ticket` (none to send), `ticket_not_sent` (a browser sent none), `ticket_refused` or
+  /// `server_unproven`; each has words in [SignInStrings.refusal].
+  Future<SignInAnswer> negotiate() async => const SignInDenied('not_offered');
 
   /// Asks its server for a challenge, then [authenticator], then posts the assertion: any step may be refused.
   Future<SignInAnswer> passkey(PasskeyAuthenticator authenticator) async =>
