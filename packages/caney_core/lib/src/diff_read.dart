@@ -66,6 +66,9 @@ class _Reader {
   DiffMove? _move;
   final _under = <String>[];
 
+  /// The line of the file the lines read now are under.
+  DiffLine? _of;
+
   bool _inHunk = false;
   int _oldAt = 1, _newAt = 1, _oldLeft = 0, _newLeft = 0;
 
@@ -99,6 +102,7 @@ class _Reader {
       oldNumber: last.oldNumber,
       newNumber: last.newNumber,
       ending: DiffEnding.none,
+      file: last.file,
     );
     return true;
   }
@@ -120,7 +124,7 @@ class _Reader {
       if (line.isEmpty || spent && (line.trimRight() == '--' || _namesAt(at))) {
         return false;
       }
-      lines.add(DiffLine(DiffKind.other, line, uncounted: true));
+      lines.add(DiffLine(DiffKind.other, line, uncounted: true, file: _of));
       _inHunk = false;
       return true;
     }
@@ -130,12 +134,24 @@ class _Reader {
       case '+':
         _newLeft--;
         lines.add(
-          DiffLine(DiffKind.added, text, newNumber: _newAt++, ending: ending),
+          DiffLine(
+            DiffKind.added,
+            text,
+            newNumber: _newAt++,
+            ending: ending,
+            file: _of,
+          ),
         );
       case '-':
         _oldLeft--;
         lines.add(
-          DiffLine(DiffKind.removed, text, oldNumber: _oldAt++, ending: ending),
+          DiffLine(
+            DiffKind.removed,
+            text,
+            oldNumber: _oldAt++,
+            ending: ending,
+            file: _of,
+          ),
         );
       default:
         _oldLeft--;
@@ -147,6 +163,7 @@ class _Reader {
             oldNumber: _oldAt++,
             newNumber: _newAt++,
             ending: ending,
+            file: _of,
           ),
         );
     }
@@ -211,7 +228,7 @@ class _Reader {
       if (_file) {
         _under.add(line);
       } else {
-        lines.add(DiffLine(DiffKind.other, line));
+        lines.add(DiffLine(DiffKind.other, line, file: _of));
       }
       return at;
     }
@@ -250,17 +267,17 @@ class _Reader {
       if (old != null && old.startsWith(a)) old = old.substring(2);
       if (now != null && now.startsWith(b)) now = now.substring(2);
     }
-    lines.add(
-      DiffLine(
-        DiffKind.file,
-        now ?? old ?? '',
-        oldName: old,
-        newName: now,
-        move: _move,
-      ),
+    final file = DiffLine(
+      DiffKind.file,
+      now ?? old ?? '',
+      oldName: old,
+      newName: now,
+      move: _move,
     );
+    lines.add(file);
+    _of = file;
     for (final line in _under) {
-      lines.add(DiffLine(DiffKind.other, line));
+      lines.add(DiffLine(DiffKind.other, line, file: file));
     }
     _under.clear();
   }
@@ -279,7 +296,12 @@ class _Reader {
     final heading = found[5]!;
     if (skipped > 0 || heading.isNotEmpty) {
       lines.add(
-        DiffLine(DiffKind.gap, heading, count: skipped > 0 ? skipped : 0),
+        DiffLine(
+          DiffKind.gap,
+          heading,
+          count: skipped > 0 ? skipped : 0,
+          file: _of,
+        ),
       );
     }
     _oldSeen = _oldAt + _oldLeft;

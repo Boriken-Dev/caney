@@ -46,7 +46,8 @@ TextDiff readDiff(String text, {DiffLimits limits = const DiffLimits(chars: 1024
 final class TextDiff { const TextDiff(List<DiffLine> lines, {DiffLimit? limit}); int get added, removed; }
 final class DiffLine {
   const DiffLine(DiffKind kind, String text, {int? oldNumber, int? newNumber, DiffEnding ending = DiffEnding.lf,
-      DiffOnly? only, int? pair, String? oldName, String? newName, DiffMove? move, int? count, bool uncounted = false});
+      DiffOnly? only, int? pair, String? oldName, String? newName, DiffMove? move, int? count, bool uncounted = false,
+      DiffLine? file});
 }
 enum DiffKind { kept, added, removed, gap, file, other }
 enum DiffEnding { lf, crlf, none }     // none: the last line, with no line end after it
@@ -67,6 +68,8 @@ final class DiffLimits { const DiffLimits({int chars = 256 * 1024, int lines = 5
   what the diff leaves out before a part (`count` lines, `text` the part's heading). The `\ No newline at end of file` is
   `DiffEnding.none` of the line before. Every line that is none of the diff's own is `other`, as it stands: a patch's letter,
   a mode change, `Binary files ... differ`, a combined (`--cc`) diff. The bytes of a `GIT binary patch` are left out.
+- **A line's file**: `line.file` is the `file` line it is under, so `line.file?.text` names it in a diff of several. Null
+  before the first file, in a diff without names, of a `file` line itself and in what `compareTexts` gives.
 - **A part is read by its header's counts**, whatever its lines look like. A `+`, `-` or space line that the counts do not
   hold ends the part and is `other` with `uncounted`, as are the lines after it.
 - **The bounds** (`DiffLimits`), so that no text holds a program up. A text of `compareTexts` over `chars` or `lines` is not

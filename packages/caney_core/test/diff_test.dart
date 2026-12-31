@@ -405,6 +405,42 @@ new mode 100755
       expect(diff.lines.first.text, 'café "1".txt');
     });
 
+    test('every line under a file leads to it', () {
+      final diff = readDiff(
+        'a letter\n'
+        'diff --git a/x b/x\n'
+        'old mode 100644\n'
+        '--- a/x\n'
+        '+++ b/x\n'
+        '@@ -2,2 +2,2 @@\n'
+        ' a\n'
+        '-b\n'
+        '+B\n'
+        r'\ No newline at end of file'
+        '\n'
+        '--- y\n'
+        '+++ y\n'
+        '@@ -1 +1 @@\n'
+        '-c\n'
+        '+d\n',
+      );
+      String? of(DiffLine line) => line.file?.text;
+      expect(diff.lines.map(of), [
+        null,
+        null,
+        'x',
+        'x',
+        'x',
+        'x',
+        'x',
+        null,
+        'y',
+        'y',
+      ]);
+      expect(diff.lines[5].file, same(diff.lines[1]));
+      expect(compareTexts('a\n', 'b\n').lines.map(of), [null, null]);
+    });
+
     test('a part is read by the counts of its header', () {
       final diff = readDiff(
         '--- a/x.sql\n'

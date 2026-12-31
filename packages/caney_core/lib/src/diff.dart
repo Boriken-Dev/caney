@@ -52,6 +52,7 @@ final class DiffLine {
     this.move,
     this.count,
     this.uncounted = false,
+    this.file,
   });
 
   final DiffKind kind;
@@ -82,6 +83,9 @@ final class DiffLine {
 
   /// Of a [DiffKind.other], that the counts of a part's header do not hold this line: the part was read no further.
   final bool uncounted;
+
+  /// The [DiffKind.file] line this one is under; null where the diff names no file above it, and of a file line itself.
+  final DiffLine? file;
 }
 
 /// The difference between two texts, or what a unified diff says of some.
@@ -260,6 +264,7 @@ void _pair(List<DiffLine> lines, List<int> removed, List<int> added) {
       ending: line.ending,
       only: only,
       pair: other,
+      file: line.file,
     );
     final a = removed[i], b = added[j];
     lines[a] = paired(lines[a], b);
