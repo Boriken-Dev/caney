@@ -8,7 +8,7 @@
   a dialog too.
 - With a remote, opening a form page gives its first available control the
   focus, including Add on an empty list or map.
-- **Breaking:** guatiao at `2a2a4cd8`: an app's two `dependency_overrides` move
+- **Breaking:** guatiao at `825fe35a`: an app's two `dependency_overrides` move
   with it. A written form now lies over the one the schema implies, so password
   and file widgets need no naming.
 - A change of language is drawn in the frame it comes in, and a form's first
@@ -18,8 +18,9 @@
 - An entry is called the same in its row, its buttons, the page's head and a
   problem: by the app's `FormWords.entryOf`, else by `rowTitle`.
 - A box of lines shows its default or placeholder without the focus.
-- A required list on lines is titled as guatiao titles other lists, without
-  "(required)".
+- "(required)" is on what would be refused as it stands, a list short of its
+  least number of entries too.
+- Radio buttons say the default in its own row, "TCP (default)".
 - Host guatiao forms with caney's look, words, path choosers and private
   secret copying. Edit on a page or in a shell dialog with Save, server
   field errors, remote focus and a discard question, on closing the window too,

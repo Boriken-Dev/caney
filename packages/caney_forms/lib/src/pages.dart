@@ -100,8 +100,9 @@ mixin _Pages on State<CaneyForm> {
   // The model's fields by path, until it changes: a list asks of each entry.
   Map<String, FormFieldSlot>? _slotsNow;
 
-  Map<String, FormFieldSlot> _slots() =>
-      _slotsNow ??= {for (final slot in widget.model.fields()) slot.path: slot};
+  Map<String, FormFieldSlot> _slots() => _slotsNow ??= {
+    for (final slot in widget.model.fields(words: _words)) slot.path: slot,
+  };
 
   /// The entries of the list or map at [path], by what stays theirs as they
   /// move: the path of each.
@@ -266,20 +267,7 @@ mixin _Pages on State<CaneyForm> {
         !_entriesOnPages(list)) {
       return;
     }
-    final typed =
-        list.schema.isOpenMap && list.schema.propertyNames?.choices == null;
-    if (!typed || _inAddBox(page.path)) _open(path, entry: true);
-  }
-
-  /// Whether the focus is in the add box of the map at [path], or its button.
-  bool _inAddBox(String path) {
-    final key = ValueKey('form-add-$path');
-    var found = false;
-    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((each) {
-      found = each.widget.key == key;
-      return !found;
-    });
-    return found;
+    _open(path, entry: true);
   }
 
   /// The value of the member [name] of the entry at [path] as a row says it;

@@ -95,6 +95,10 @@ class HostedWords extends FormWords {
   String defaultIs(String shown) => _say('form.defaultIs', {'shown': shown});
 
   @override
+  String defaultChoice(String label) =>
+      _say('form.defaultChoice', {'label': label});
+
+  @override
   String get switchedOn => _say('form.switchedOn');
 
   @override
@@ -242,6 +246,7 @@ const _pack = WordPack(
       'form.partPending': 'Being asked for; wait for it.',
       'form.requiredTitle': '{title} (required)',
       'form.defaultIs': 'Default: {shown}',
+      'form.defaultChoice': '{label} (default)',
       'form.switchedOn': 'on',
       'form.switchedOff': 'off',
       'form.notSet': 'Not set',
@@ -336,6 +341,7 @@ const _pack = WordPack(
       'form.partPending': 'Se está solicitando. Espera un momento.',
       'form.requiredTitle': '{title} (obligatorio)',
       'form.defaultIs': 'Valor predeterminado: {shown}',
+      'form.defaultChoice': '{label} (predeterminado)',
       'form.switchedOn': 'activado',
       'form.switchedOff': 'desactivado',
       'form.notSet': 'Sin configurar',

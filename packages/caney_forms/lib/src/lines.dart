@@ -222,7 +222,9 @@ mixin _Lines on State<CaneyForm> {
     final look = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
     final muted = text.bodySmall?.copyWith(color: look.muted);
-    final slots = {for (final slot in widget.model.fields()) slot.path: slot};
+    final slots = {
+      for (final slot in widget.model.fields(words: _words)) slot.path: slot,
+    };
     Widget said(FormFieldSlot slot) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(

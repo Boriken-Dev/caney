@@ -970,7 +970,9 @@ class _CaneyFormState extends State<CaneyForm>
           page.lines.contains(entry.ownerPath)
           ? _lineEntry(context, entry)
           : _entryRow(context, page, entry, standard),
-      onAdded: (path) => _added(page, path),
+      onAdded: (path, {required pressed}) {
+        if (pressed) _added(page, path);
+      },
     );
     // One view a page, over one model. Those under the one shown are kept, so
     // that what was folded open and the row come from are there again.
