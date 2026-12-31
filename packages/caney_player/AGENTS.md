@@ -251,6 +251,8 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
   counts nothing. An app that covers the picture while a way opens uncovers it on `pictureThere`.
   - `stream`: it begins once about two seconds are in the element, at once if the stream has ended with less, or three seconds after its picture with
     what there is; the patience counts anew after that. Sound alone, as the element finds it or `hasPicture: false` says, does not wait; nor does `file`.
+    A server sends such a stream in short fragments, a quarter of a second or so: Chrome shows the picture of a fragmented MP4 about one fragment
+    late, so on a channel just tuned fragments of a second begin it most of a second later. Seen in Chrome only, headless on Windows.
   - `hls`: a list that names one piece when first read is begun once a later one is in the element, opened paused too; one that names more, or a
     way with `liveEdge.behind`, at once.
   - `dash`, segments sent whole: a live manifest that has less than its delay to show when it opens, as of a channel just tuned, is begun once
