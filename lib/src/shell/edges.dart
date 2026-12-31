@@ -176,6 +176,27 @@ FocusNode? nearestTo(
   return best;
 }
 
+/// Of what is seen of [nodes] under [from]: what is least to the side in the row at the top. Null where anything there is in
+/// line with [from].
+FocusNode? inTopRowBelow(FocusNode from, Iterable<FocusNode> nodes) {
+  final start = placeOf(from);
+  final below = <({FocusNode node, Rect at, double aside})>[];
+  for (final node in nodes) {
+    if (entryOf([node]) == null) continue;
+    final at = seenPlace(node, from: from, place: placeInRow);
+    if (at.isEmpty || at.center.dy < start.bottom) continue;
+    final aside = _apart(start.left, start.right, at.left, at.right);
+    if (aside == 0) return null;
+    below.add((node: node, at: at, aside: aside));
+  }
+  if (below.isEmpty) return null;
+  final top = below.reduce((a, b) => b.at.top < a.at.top ? b : a).at;
+  return below
+      .where((each) => each.at.top < top.bottom)
+      .reduce((a, b) => b.aside < a.aside ? b : a)
+      .node;
+}
+
 /// How far two stretches are from being level: zero where they overlap. Two that only touch are a row above and a row below.
 double _apart(double start, double end, double from, double to) {
   final gap = math.max(from - end, start - to);

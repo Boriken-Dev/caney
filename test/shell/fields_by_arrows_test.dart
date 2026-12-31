@@ -97,6 +97,57 @@ void main() {
     expect(text.text, 'abc');
   });
 
+  testWidgets('Down from app bar Back enters the top of a centred column', (
+    tester,
+  ) async {
+    final first = FocusNode(), second = FocusNode();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    for (final direction in TextDirection.values) {
+      await tester.pumpWidget(
+        _app(
+          Directionality(
+            textDirection: direction,
+            child: Scaffold(
+              appBar: AppBar(
+                leading: const BackButton(),
+                title: const Text('Settings'),
+              ),
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: 380,
+                  child: Column(
+                    children: [
+                      // Its focus is inset from what stands under it, more so
+                      // with a box around the text.
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 32),
+                        child: TextField(focusNode: first),
+                      ),
+                      TextField(focusNode: second),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final back = Focus.of(tester.element(find.byType(BackButtonIcon)));
+      back.requestFocus();
+      await tester.pumpAndSettle();
+      expect(back.hasPrimaryFocus, isTrue);
+
+      await _press(tester, [_down]);
+      expect(first.hasPrimaryFocus, isTrue, reason: '$direction');
+      expect(tester.testTextInput.isVisible, isFalse);
+      await _press(tester, [_down]);
+      expect(second.hasPrimaryFocus, isTrue, reason: '$direction');
+    }
+  });
+
   testWidgets('OK begins to type: left and right are the caret\'s, up and down '
       'leave', (tester) async {
     await tester.pumpWidget(_app(_page(text)));

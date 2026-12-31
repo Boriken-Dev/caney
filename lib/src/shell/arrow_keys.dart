@@ -429,7 +429,9 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   bool _leave(FocusNode from, TraversalDirection direction) =>
       _atEdge(from, direction, (edge) => edge.before) ||
       isFarAway(from, direction) && scrollAround(from, direction) ||
-      (_byRow(from, direction) ?? _byPlace(from, direction)) &&
+      (_underBar(from, direction) ??
+              _byRow(from, direction) ??
+              _byPlace(from, direction)) &&
           _landed(from, direction) ||
       scrollAround(from, direction) ||
       scrollBeside(from, direction) ||
@@ -476,6 +478,20 @@ class ArrowKeysState extends State<ArrowKeys> with WidgetsBindingObserver {
   bool _toScrolledAway(FocusNode from, TraversalDirection direction) {
     final to = nearestScrolledAway(from, _others(from), direction);
     if (to == null || _held && _partOf(from) != _partOf(to)) return false;
+    _forget(from);
+    to.requestFocus();
+    return true;
+  }
+
+  /// Down from an app bar with nothing in line below, into the page at its top. Flutter would take what is least to the side
+  /// however far down, and so pass by a text field, which lies inset in its box. Null where neither is so.
+  bool? _underBar(FocusNode from, TraversalDirection direction) {
+    if (direction != TraversalDirection.down ||
+        from.context!.findAncestorWidgetOfExactType<AppBar>() == null) {
+      return null;
+    }
+    final to = inTopRowBelow(from, _others(from));
+    if (to == null) return null;
     _forget(from);
     to.requestFocus();
     return true;

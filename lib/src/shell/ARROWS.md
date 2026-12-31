@@ -161,6 +161,7 @@ The channel notice leaves on its own. Arrows and Tab pass by it, and presses go 
 - caney puts the focus on nothing as a page opens, so OK does nothing there until an arrow has been pressed. Put a [`FirstFocus`](#the-first-focus-firstfocus) around what a person begins in, or
   give the control wanted first `autofocus`: a button or a row, since a text field of no `FirstFocus` opens the keyboard so.
 - A divider takes no focus, so a size stays as it is there.
+- Down from an `AppBar` with nothing in line below it, as from a Back over a column in the middle of a wide page, comes to the top of what is under the bar: of the topmost row, what is least to the side.
 - Where the focus is left on what is no longer seen (a kept panel behind another section, a panel the app closed), the next arrow begins in the section that is seen. OK,
   Enter and the space bar do the same and press nothing, with a pointer too; where no frame is around, the next one is for the app's own shortcuts.
 - Under a drawer, a sheet, a menu, a dialog or a page over the whole app nothing is come to.

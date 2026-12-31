@@ -708,6 +708,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With a remote, Down from an app bar's Back over a column in the middle of the page passed by its first text field. It
+  now comes to the top of the page.
 - What is selected stays on its words as the text around it grows or scrolls, in a list that follows its end too; it could
   slide to other words.
 - A `ShellFrame.dock` that draws nothing takes no room. Where nothing else lay under it, it left a strip of the screen's edge.
