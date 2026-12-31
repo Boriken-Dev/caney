@@ -140,11 +140,13 @@ void main() {
       ('a table', '| a | b |\n|--|--|\n| c | d |', 'a\tb\nc\td'),
       ('a quote of two paragraphs', '> one\n>\n> two', 'one\ntwo'),
       ('a footnote', 'n[^1]\n\n[^1]: note', 'n1\nnote'),
+      ('indented code', 'c\n\n```\n    a\n  b\n```', 'c\n    a\n  b'),
     ]) {
       testWidgets('of $name', (tester) async {
         final copies = Copies(tester);
         await tester.pumpWidget(page(SelectionArea(child: MarkdownView(text))));
         expect(await _all(tester, copies, copied.substring(0, 1)), copied);
+        expect(plainMarkdown(text), copied);
       });
     }
 

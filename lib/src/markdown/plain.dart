@@ -8,7 +8,7 @@ import 'inline.dart';
 /// of Markdown are left, code is as it is, and a picture is its words. [showHidden] as `MarkdownView`'s.
 String plainMarkdown(String text, {bool showHidden = true}) {
   final lines = <String>[];
-  String words(List<md.Node> nodes, {bool literal = false}) {
+  String words(List<md.Node> nodes, {bool literal = false, bool code = false}) {
     final inline = Inline(
       lineBreaks: literal,
       showHidden: showHidden,
@@ -17,10 +17,12 @@ String plainMarkdown(String text, {bool showHidden = true}) {
       pictureWord: '',
       footnoteWord: (number) => '$number',
     )..read(nodes, const TextStyle());
-    return [
+    final said = [
       for (final run in inline.runs)
         for (final piece in run.pieces) piece.text,
-    ].join().trim();
+    ].join();
+    // The indent of code is part of it.
+    return code ? said : said.trim();
   }
 
   void add(List<md.Node> nodes, {bool item = false}) {
@@ -51,7 +53,9 @@ String plainMarkdown(String text, {bool showHidden = true}) {
           final shown = code.endsWith('\n')
               ? code.substring(0, code.length - 1)
               : code;
-          lines.add(words([md.Element.text('code', shown)], literal: true));
+          lines.add(
+            words([md.Element.text('code', shown)], literal: true, code: true),
+          );
         case 'p' || 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
           flush();
           final said = words(children);

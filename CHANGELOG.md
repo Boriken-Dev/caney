@@ -852,4 +852,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - On macOS a tray icon's menu could open a second time after two clicks that came before it, stay on the icon after an answer that came while it was open, or open for an icon that was taken away. An icon that is taken away closes its menu.
 - On macOS `QuickWindow.close` answered before the program before had the keyboard: a quick window opened right after it gave the keyboard back to nothing.
 - A brief row's or brief card's unfold arrow takes a finger's press in 48 by 48, drawn as before and nothing else moved. Beside a card's `menu` it stays at 40.
+- `plainMarkdown` keeps the indent of a code block's first line, so a message copied whole has it too.
 - Markdown: a link whose text holds a footnote mark, `[x[^a]](address)`, was drawn as its brackets and address in text. It is a link, with the mark in it.
