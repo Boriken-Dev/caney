@@ -149,7 +149,7 @@ class _Bare extends StatelessWidget {
         if (slot.problem case final problem?)
           ExcludeSemantics(
             child: Padding(
-              padding: const EdgeInsets.only(top: 4, left: 12),
+              padding: const EdgeInsetsDirectional.only(top: 4, start: 12),
               child: Text(
                 problem,
                 style: text.bodySmall?.copyWith(color: look.danger),
@@ -159,7 +159,7 @@ class _Bare extends StatelessWidget {
         if (note != null)
           ExcludeSemantics(
             child: Padding(
-              padding: const EdgeInsets.only(top: 4, left: 12),
+              padding: const EdgeInsetsDirectional.only(top: 4, start: 12),
               child:
                   prose?.call(context, note, said) ??
                   FormProse(note, style: said),
