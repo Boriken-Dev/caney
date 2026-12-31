@@ -215,7 +215,7 @@ mixin _Pages on State<CaneyForm> {
   FormFocusController _toward(String path) {
     final page = _pages.last;
     try {
-      for (var at = ownerPath(path); at.isNotEmpty; at = ownerPath(at)) {
+      for (var at = path; at.isNotEmpty; at = ownerPath(at)) {
         for (final within in page.within) {
           if (within.widget.path == at) return within.focus;
         }

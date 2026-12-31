@@ -45,7 +45,8 @@ CaneyForm({
   Map<String, String> problems = const {},                          // the app's own, beside a refused save's
   Set<String> unchecked = const {},                                 // paths Save's check leaves out
   ValueChanged<Map<String, String>>? onUnchecked,                   // told what is wrong there; needed with them
-  bool unsetChoice = false,
+  bool unsetChoice = false,                                          // an optional boolean as on, off, not set
+  bool unsetWithDefault = false,                                     // one with a default too
   FormProseBuilder? prose,          // helps, notes and reasons, drawn by the app
   String? placeholder,
   List<String> folders = const [],
@@ -174,7 +175,8 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   path"). `unavailable` disables fields by path with the reason shown, and no
   proposal is written there. `unavailableChoices` greys single choices with
   their reason; a field holding one keeps it. `unsetChoice` draws an optional boolean as on,
-  off or not set.
+  off or not set; one with a default stays a switch that shows it, unless
+  `unsetWithDefault`, for where leaving it unset means something else.
 - `problems` are what the app finds wrong itself, by path, as `onSave` answers
   them: from a check of its own, or known as the form opens. The latest
   judgement is shown: a Save takes them away, and a map of other content takes

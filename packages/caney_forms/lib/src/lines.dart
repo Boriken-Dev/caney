@@ -89,6 +89,15 @@ class _WithinState extends State<_Within> {
   Widget build(BuildContext context) => widget.view(focus);
 }
 
+/// A view inside a page: of what, who goes to a field in it, whether its
+/// controls are bare, and `unsetChoice` for it.
+typedef _Inner = ({
+  String path,
+  FormFocusController focus,
+  bool bare,
+  bool unsetChoice,
+});
+
 /// Whether the fields of a line's entry stand one under another.
 class _Stacked extends InheritedWidget {
   const _Stacked({required this.stacked, required super.child});

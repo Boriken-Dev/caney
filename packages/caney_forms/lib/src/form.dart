@@ -59,6 +59,7 @@ class CaneyForm extends StatefulWidget {
     this.unchecked = const {},
     this.onUnchecked,
     this.unsetChoice = false,
+    this.unsetWithDefault = false,
     this.prose,
     this.placeholder,
     this.folders = const [],
@@ -153,8 +154,13 @@ class CaneyForm extends StatefulWidget {
   /// nothing is.
   final ValueChanged<Map<String, String>>? onUnchecked;
 
-  /// Draws an optional boolean as on, off or not set.
+  /// Draws an optional boolean that has no default as on, off or not set. One
+  /// with a default stays a switch that shows it.
   final bool unsetChoice;
+
+  /// With [unsetChoice], draws one with a default as a choice too, for a form
+  /// where leaving it unset is not the same as its default.
+  final bool unsetWithDefault;
 
   /// Draws helps, notes and reasons in the app's way; null for [FormProse].
   final FormProseBuilder? prose;
@@ -902,20 +908,17 @@ class _CaneyFormState extends State<CaneyForm>
     }
     // Not seen until the model has the person's words, a frame after it.
     // A page's view, or inside it that of a list whose entries are on lines.
-    Widget view(
-      _FormPage page, [
-      ({String path, FormFocusController focus})? lines,
-    ]) => Visibility(
+    Widget view(_FormPage page, [_Inner? inner]) => Visibility(
       visible: _worded,
       maintainState: true,
       maintainAnimation: true,
       maintainSize: true,
       maintainFocusability: true,
       child: IntakeFormView(
-        key: lines == null ? ObjectKey(page.path.isEmpty ? model : page) : null,
+        key: inner == null ? ObjectKey(page.path.isEmpty ? model : page) : null,
         model: model,
-        at: lines?.path ?? page.path,
-        frame: lines == null ? null : _bare,
+        at: inner?.path ?? page.path,
+        frame: inner?.bare ?? false ? _bare : null,
         enabled: !_held,
         choicesFor: widget.choicesFor,
         copySecret: copyFieldSecret,
@@ -923,9 +926,9 @@ class _CaneyFormState extends State<CaneyForm>
         notes: notes,
         unavailable: widget.unavailable,
         unavailableChoices: widget.unavailableChoices,
-        unsetChoice: widget.unsetChoice,
+        unsetChoice: inner?.unsetChoice ?? widget.unsetChoice,
         prose: widget.prose,
-        focusController: lines?.focus ?? page.focus,
+        focusController: inner?.focus ?? page.focus,
         // Not from a group's own dialog, which would stay over what is saved,
         // nor from a page of the form, whose other fields are not in sight.
         onSubmitted:
@@ -933,8 +936,8 @@ class _CaneyFormState extends State<CaneyForm>
             ? null
             : (_) => _entered(page),
         onPickPath: _pickPath(model, pickers),
-        // The list of a view of lines was the app's to draw already.
-        fieldBuilder: (context, slot, standard) => slot.path == lines?.path
+        // What a view inside is of was the app's to draw already.
+        fieldBuilder: (context, slot, standard) => slot.path == inner?.path
             ? standard
             : _field(
                 context,
@@ -942,9 +945,10 @@ class _CaneyFormState extends State<CaneyForm>
                 slot,
                 standard,
                 pickers,
-                (lines) => view(page, lines),
+                (next) => view(page, next),
+                bare: inner?.bare ?? false,
               ),
-        entryBuilder: (context, entry, standard) => lines == null
+        entryBuilder: (context, entry, standard) => inner == null
             ? _entryRow(context, page, entry, standard)
             : _lineEntry(context, entry),
         newEntry: (list) => _newEntry(page, list),
@@ -1120,6 +1124,14 @@ class _CaneyFormState extends State<CaneyForm>
     );
   }
 
+  /// Whether [slot] is a flag [CaneyForm.unsetChoice] leaves a switch.
+  bool _isSwitch(FormFieldSlot slot) =>
+      widget.unsetChoice &&
+      !widget.unsetWithDefault &&
+      !slot.required &&
+      slot.schema.isBool &&
+      slot.schema.defaultValue is bool;
+
   /// A field as drawn: the app's way, given the form's own with its button, or
   /// the row that opens its pages.
   Widget _field(
@@ -1128,8 +1140,9 @@ class _CaneyFormState extends State<CaneyForm>
     FormFieldSlot slot,
     Widget standard,
     PathPickers pickers,
-    Widget Function(({String path, FormFocusController focus}) lines) within,
-  ) {
+    Widget Function(_Inner inner) within, {
+    required bool bare,
+  }) {
     var own = standard;
     final pages = _onPages(slot);
     // On its own page it is drawn; elsewhere it is the row that opens it.
@@ -1143,7 +1156,25 @@ class _CaneyFormState extends State<CaneyForm>
         context,
         page.within,
         slot,
-        (focus) => within((path: slot.path, focus: focus)),
+        (focus) => within((
+          path: slot.path,
+          focus: focus,
+          bare: true,
+          unsetChoice: widget.unsetChoice,
+        )),
+      );
+    } else if (_isSwitch(slot)) {
+      // guatiao draws a switch or a choice for a whole view: this one is of
+      // the flag alone.
+      own = _Within(
+        all: page.within,
+        path: slot.path,
+        view: (focus) => within((
+          path: slot.path,
+          focus: focus,
+          bare: bare,
+          unsetChoice: false,
+        )),
       );
     } else if (slot.sensitive) {
       own = SecretRoom(child: standard);
