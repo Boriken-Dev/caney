@@ -21,6 +21,15 @@ import 'shell_words.dart';
 double compactnessOf(BuildContext context) =>
     (-LookTokens.of(context).density.vertical / 2).clamp(0.0, 1.0);
 
+/// Round a bar which has the room a finger's press needs: a [ToolButton] below it that is a finger's size is pressed
+/// in 48 a side, and drawn as ever. caney's own: no library exports it.
+class FingerTargets extends InheritedWidget {
+  const FingerTargets({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(FingerTargets old) => false;
+}
+
 /// A small button for a bar of tools: an icon with a tooltip, 28 logical pixels a side for a pointer and 40 for
 /// a finger, by [LookTokens.density].
 ///
@@ -76,8 +85,13 @@ class ToolButton extends StatelessWidget {
     final side = math.max(size ?? sizeOf(context), icons + 4);
     final resting = color ?? look.muted;
     final radius = BorderRadius.circular(look.controlRadius * .75);
+    final roomy =
+        side >= 40 &&
+        context.dependOnInheritedWidgetOfExactType<FingerTargets>() != null;
     return FocusRing(
       radius: radius,
+      // Round what is drawn, not round all that takes a press.
+      inset: roomy ? math.max(0, (kMinInteractiveDimension - side) / 2) : 0,
       child: IconButton(
         focusNode: focusNode,
         autofocus: autofocus,
@@ -94,7 +108,9 @@ class ToolButton extends StatelessWidget {
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),
           iconSize: WidgetStatePropertyAll(icons),
           visualDensity: VisualDensity.standard,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          tapTargetSize: roomy
+              ? MaterialTapTargetSize.padded
+              : MaterialTapTargetSize.shrinkWrap,
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: radius),
           ),

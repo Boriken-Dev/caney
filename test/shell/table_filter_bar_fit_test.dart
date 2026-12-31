@@ -2,6 +2,7 @@
 // more lines where one is too few, and nothing lost as it turns from one into the other.
 import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -330,5 +331,102 @@ void main() {
       tester.getCenter(find.byTooltip(AppWords('en').shell.search)).dx,
       greaterThan(tester.getCenter(find.byTooltip('Tool 0')).dx),
     );
+  });
+
+  group('the bar\'s tools', () {
+    Finder button(String tooltip) => find.ancestor(
+      of: find.byTooltip(tooltip),
+      matching: find.byType(IconButton),
+    );
+
+    /// What is drawn of the button named [tooltip].
+    Size drawn(WidgetTester tester, String tooltip) => tester.getSize(
+      find.descendant(of: button(tooltip), matching: find.byType(Material)),
+    );
+    double rowTop(WidgetTester tester) =>
+        tester.getTopLeft(find.text('first row')).dy;
+
+    testWidgets('are pressed in 48 by a finger, drawn and as high as before', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      var pressed = 0;
+      await _pump(
+        tester,
+        width: 412,
+        tools: [
+          ToolButton(
+            icon: Icons.star,
+            tooltip: 'Star',
+            onPressed: () => pressed++,
+          ),
+        ],
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      for (final tooltip in ['Search', 'Filters', 'Star']) {
+        expect(drawn(tester, tooltip), const Size.square(40), reason: tooltip);
+      }
+      expect(rowTop(tester), 48);
+      final middle = tester.getCenter(find.byTooltip('Star'));
+      for (final away in const [
+        Offset(0, -23),
+        Offset(0, 23),
+        Offset(-23, 0),
+        Offset(23, 0),
+      ]) {
+        await tester.tapAt(middle + away);
+      }
+      expect(pressed, 4);
+      semantics.dispose();
+    });
+
+    testWidgets('have their ring round what is drawn', (tester) async {
+      await _pump(tester, width: 412, tools: _buttons(1), searchable: false);
+      // The filters' button, then the tool.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final ring = find
+          .ancestor(of: button('Tool 0'), matching: find.byType(DecoratedBox))
+          .first;
+      final radius = LookTokens.of(tester.element(ring)).controlRadius * .75;
+      expect(
+        ring,
+        paints..drrect(
+          outer: RRect.fromRectAndRadius(
+            const Rect.fromLTWH(4, 4, 40, 40),
+            Radius.circular(radius),
+          ),
+        ),
+      );
+    });
+
+    testWidgets('are as before for a pointer', (tester) async {
+      var pressed = 0;
+      await _pump(
+        tester,
+        width: 412,
+        tools: [
+          ToolButton(
+            icon: Icons.star,
+            tooltip: 'Star',
+            onPressed: () => pressed++,
+          ),
+        ],
+      );
+      expect(drawn(tester, 'Star'), const Size.square(28));
+      expect(tester.getSize(button('Star')), const Size.square(28));
+      expect(rowTop(tester), 48);
+      await tester.tapAt(
+        tester.getCenter(find.byTooltip('Star')) + const Offset(0, 19),
+      );
+      expect(pressed, 0);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('make a wide bar no higher', (tester) async {
+      await _pump(tester, width: 1600, tools: _buttons(2));
+      expect(rowTop(tester), 56);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    });
   });
 }

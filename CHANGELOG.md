@@ -61,7 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `TableFilters` and `TableFilterBar` in `shell.dart`: address-ready search and facet choices, with local or host counts,
   removable filters. Folded, on a phone and wherever its search and facets do not fit in `filterLines` lines (1), the bar
   is one row: the count, then icons for the search, the filters, the sort (`columns`, `sort`, `onSort`) and the page's own
-  `tools`, over chips of what holds; `folded` says which instead. Tools that do not fit a line take more. `TableSelection` gives bulk actions only the checked rows still shown.
+  `tools`, over chips of what holds; `folded` says which instead. Tools that do not fit a line take more. A finger presses
+  each button of the bar in 48 by 48. `TableSelection` gives bulk actions only the checked rows still shown.
   `tableFilterEmpty` distinguishes an empty table from a search with no matches. Apps that implement `ShellWords`
   need the new filter and selection words. A facet opens as a menu under its chip, and a long one is searched.
   `searchFocus` takes the app to the search from a key.

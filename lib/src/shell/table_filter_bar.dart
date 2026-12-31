@@ -465,8 +465,14 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
     most.dispose();
     Widget part(FilterPart part, Object key, Widget child) =>
         FilterSlot(part, key: ValueKey(key), child: child);
-    Widget button(FilterPart as, Object key, bool away, Widget child) =>
-        part(as, key, ExcludeFocus(excluding: away, child: child));
+    // A button of the line has a finger's room round it.
+    Widget button(FilterPart as, Object key, bool away, Widget child) => part(
+      as,
+      key,
+      FingerTargets(
+        child: ExcludeFocus(excluding: away, child: child),
+      ),
+    );
     final away = !folded || open;
     return FilterLine(
       folded: widget.folded,
@@ -482,7 +488,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
         math.max(40.0, ToolButton.sizeOf(context)),
         scaler.scale(20) + 16,
       ),
-      touch: 0,
+      touch: ToolButton.sizeOf(context) >= 40 ? kMinInteractiveDimension : 0,
       holdsBelow: holds,
       direction: Directionality.of(context),
       built: folded,

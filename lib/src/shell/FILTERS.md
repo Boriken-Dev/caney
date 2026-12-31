@@ -113,6 +113,9 @@ With `folded: null` it decides by itself, as it is laid out, at every width, tex
 `folded: true` for a table shown as cards at any width (`cardsBelow` above 600, or a choice of the person's): only the folded bar sorts. `false` never folds.
 Tools that are more than a line holds take more lines, in a wide bar and a folded one.
 
+Where a finger presses (`LookTokens.density` of a touch screen), each button of the bar, a `ToolButton` or `ToolMenu` of `tools` too, takes a press in 48 by 48
+and is drawn at 40 as ever; the line is no higher for it, though chips of what holds under a folded bar come 4 lower. A pointer's buttons are as they are.
+
 As the bar turns from one form into the other, a search field that has the focus stays: folded, it is open over the row, with its text and caret. A dialog of the
 filters stays open.
 

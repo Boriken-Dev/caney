@@ -39,6 +39,7 @@ class FocusRing extends StatefulWidget implements ShowsFocusMark {
     super.key,
     required this.radius,
     this.shown = true,
+    this.inset = 0,
     required this.child,
   });
 
@@ -46,6 +47,9 @@ class FocusRing extends StatefulWidget implements ShowsFocusMark {
 
   /// False to draw none, and keep what is inside where it is.
   final bool shown;
+
+  /// How far inside [child]'s edges it is drawn.
+  final double inset;
   final Widget child;
 
   @override
@@ -89,6 +93,10 @@ class _FocusRingState extends State<FocusRing> {
       LookTokens.of(context).focus,
       ShellReach.of(context).ring,
     );
+    final Decoration around = BoxDecoration(
+      borderRadius: widget.radius,
+      border: ring == null ? null : Border.fromBorderSide(ring),
+    );
     return Focus(
       focusNode: _node,
       // The focusable node inside reports its own.
@@ -96,12 +104,50 @@ class _FocusRingState extends State<FocusRing> {
       onFocusChange: _follow,
       child: DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: widget.radius,
-          border: ring == null ? null : Border.fromBorderSide(ring),
-        ),
+        decoration: widget.inset == 0 ? around : _Inside(around, widget.inset),
         child: widget.child,
       ),
     );
+  }
+}
+
+/// [decoration] drawn [by] inside the box on every side.
+class _Inside extends Decoration {
+  const _Inside(this.decoration, this.by);
+
+  final Decoration decoration;
+  final double by;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _InsidePainter(
+    onChanged == null
+        ? decoration.createBoxPainter()
+        : decoration.createBoxPainter(onChanged),
+    by,
+  );
+}
+
+class _InsidePainter extends BoxPainter {
+  _InsidePainter(this.painter, this.by);
+
+  final BoxPainter painter;
+  final double by;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size!;
+    painter.paint(
+      canvas,
+      offset + Offset(by, by),
+      configuration.copyWith(
+        size: Size(size.width - 2 * by, size.height - 2 * by),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    painter.dispose();
+    super.dispose();
   }
 }
