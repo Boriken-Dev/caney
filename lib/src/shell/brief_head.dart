@@ -121,34 +121,64 @@ class BriefHead extends StatelessWidget {
           ),
       ],
     );
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          lead != null && !rtl ? 0 : padding.left,
-          padding.top,
-          lead != null && rtl ? 0 : padding.right,
-          padding.bottom,
-        ),
-        child: Row(
-          children: [
-            ?lead,
-            Expanded(child: lines),
-            if (onUnfold != null)
-              MergeSemantics(
-                child: Semantics(
-                  expanded: open,
-                  child: ToolButton(
-                    icon: open ? Icons.expand_less : Icons.expand_more,
-                    tooltip: ShellWords.of(context)
-                        .briefArrow(brief.name, open: open),
-                    onPressed: onUnfold,
-                  ),
-                ),
+    final arrow = onUnfold == null
+        ? null
+        : MergeSemantics(
+            child: Semantics(
+              expanded: open,
+              child: ToolButton(
+                icon: open ? Icons.expand_less : Icons.expand_more,
+                tooltip: ShellWords.of(context)
+                    .briefArrow(brief.name, open: open),
+                onPressed: onUnfold,
               ),
-          ],
-        ),
+            ),
+          );
+    // A finger's 48 reaches into the room at the end, where there is enough: the arrow is then laid over that room,
+    // so nothing is drawn elsewhere for it.
+    final side = ToolButton.sizeOf(context);
+    final over = (kMinInteractiveDimension - side) / 2;
+    final atEnd = rtl ? padding.left : padding.right;
+    final roomy = arrow != null && side >= 40 && over > 0 && atEnd >= over;
+    final row = Padding(
+      padding: EdgeInsets.fromLTRB(
+        rtl
+            ? padding.left + (roomy ? side : 0)
+            : (lead != null ? 0 : padding.left),
+        padding.top,
+        rtl
+            ? (lead != null ? 0 : padding.right)
+            : padding.right + (roomy ? side : 0),
+        padding.bottom,
       ),
+      child: Row(
+        children: [
+          ?lead,
+          Expanded(child: lines),
+          if (!roomy) ?arrow,
+        ],
+      ),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: roomy
+            ? math.max(minHeight, side + padding.vertical)
+            : minHeight,
+      ),
+      child: !roomy
+          ? row
+          : Stack(
+              fit: StackFit.passthrough,
+              children: [
+                row,
+                PositionedDirectional(
+                  end: atEnd - over,
+                  top: math.max(0, padding.top - padding.bottom),
+                  bottom: math.max(0, padding.bottom - padding.top),
+                  child: Center(child: FingerTargets(child: arrow)),
+                ),
+              ],
+            ),
     );
   }
 }

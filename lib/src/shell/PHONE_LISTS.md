@@ -43,6 +43,7 @@ ItemTable<Host>(
 - **Keys.** The arrow to the row's end unfolds the keyboard's row and the one to its start folds it, as in a tree; Enter does it where the row neither opens nor selects.
   The arrow button is one of the row's controls for Tab. With `Steering.arrows` the arrow to the end unfolds first and goes to the controls after.
 - A screen reader hears the row by `rowName`, else by the brief's name, and the arrow as a button that is expanded or not (`ShellWords.briefArrow`).
+- A finger presses the arrow in 48 by 48, drawn at 40, with nothing moved. Not beside a brief card's `menu`, nor where `briefPadding` leaves under 4 at the end.
 - `briefPadding`, else `ShellLook.briefPadding`, is around what the row holds: 12 at the start, 6 above and below. Its start is also the sides of what unfolds.
 
 ## A brief card

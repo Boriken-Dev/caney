@@ -37,6 +37,7 @@ import 'shell/edge_bar_test.dart' as edge_bar;
 import 'shell/edges_by_arrows_test.dart' as edges_by_arrows;
 import 'shell/escape_leaves_test.dart' as escape_leaves;
 import 'shell/fields_by_arrows_test.dart' as fields_by_arrows;
+import 'shell/finger_reach_test.dart' as finger_reach;
 import 'shell/first_focus_test.dart' as first_focus;
 import 'shell/focus_back_test.dart' as focus_back;
 import 'shell/focus_mark_test.dart' as focus_mark;
@@ -138,6 +139,7 @@ void main() {
   group('edges_by_arrows', edges_by_arrows.main);
   group('escape_leaves', escape_leaves.main);
   group('fields_by_arrows', fields_by_arrows.main);
+  group('finger_reach', finger_reach.main);
   group('first_focus', first_focus.main);
   group('focus_back', focus_back.main);
   group('focus_mark', focus_mark.main);
