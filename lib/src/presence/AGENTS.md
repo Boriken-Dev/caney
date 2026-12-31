@@ -110,6 +110,6 @@ What was tried where: `tool/desktop_test/MEASURED.md` and `tool/browser_test/MEA
 - The rule is `AwayRule` (`away_rule.dart`), with no clock, timer or question of its own; `AwayWatch` brings it what is known and when; `WhenAway` only holds that.
   `test/away_orders_test.dart` plays every order of five events and touches, and long ones by chance, and judges each step by an account of its own, which
   can be wrong too: an order that matters has a test by its name as well.
-- `input.dart` needs the app's own touches alone: `appTouches` is in `flutter_touches.dart` and `browser_touches.dart`, away from what any system needs.
+- `lib/input.dart` needs the app's own touches alone: `appTouches` is in `flutter_touches.dart` and `browser_touches.dart`, away from what any system needs.
 - A system's count may leave out how long the computer slept: `SteadyTime.touch` says when a touch was at the earliest and the latest.
 - A system's part is a `PersonSystem` (`system_person.dart`), which may tell twice and throw: `SystemPersonHere` tells once and contains it.
