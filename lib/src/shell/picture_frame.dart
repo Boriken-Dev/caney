@@ -21,6 +21,7 @@ import 'key_claims.dart';
 import 'open_menus.dart';
 import 'reach.dart';
 import 'shell_words.dart';
+import 'wash.dart' show overPicture;
 
 /// Where a [PictureList] lies. In a window of a phone's width every one but [all] comes from the bottom.
 enum PictureEdge {
@@ -262,9 +263,7 @@ void _later(VoidCallback what) => WidgetsBinding.instance
   ..addPostFrameCallback((_) => what())
   ..ensureVisualUpdate();
 
-/// How much of a dark bar's ground is its own over a picture, and how far beyond the bar it fades. The least that lets
-/// the words of every look of caney's read over white.
-const _veil = .89;
+/// How far beyond a dark bar its ground fades into the picture.
 const _fade = 48.0;
 
 final _edits = {
@@ -965,7 +964,7 @@ class _PictureFrameState extends State<PictureFrame> implements OpenMenu {
       _later(_cover);
     }
     final raised = LookTokens.of(context).raised;
-    final color = veiled ? raised.withValues(alpha: _veil) : raised;
+    final color = veiled ? overPicture(raised) : raised;
     return Stack(
       clipBehavior: Clip.none,
       fit: StackFit.passthrough,

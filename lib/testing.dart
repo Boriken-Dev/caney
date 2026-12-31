@@ -7,6 +7,7 @@ import 'src/appearance/app_look.dart';
 import 'src/appearance/colors.dart';
 import 'src/look/look_tokens.dart';
 import 'src/shell/shell_look.dart';
+import 'src/shell/wash.dart' show overPicture;
 import 'src/sign_in/background.dart' show contrastRatio;
 
 export 'src/anywhere_keys/test_anywhere_keys.dart' show TestAnywhereKeys;
@@ -97,7 +98,8 @@ String _number(double value) =>
 /// contrast at 7:1: the pairs of [checkContrast] with the shell's grounds, and `accent`, `onSelected` and `muted` on a
 /// selected row under the pointer. The focus colour at 3:1 on every ground, and on the accent either that or the page's
 /// ground at 3:1 there (the gap a ring leaves); a focus colour the look gives not to be taken for the accent; the words
-/// over a scrim over any picture; a white mark and a black one at 3:1 on the plate, where the look gives one; the light
+/// over a scrim over any picture; `text`, `muted` and `accent` at 4.5:1 on the dark side's bar of a `PictureFrame` over
+/// any picture, which in high contrast lets none through; a white mark and a black one at 3:1 on the plate, where the look gives one; the light
 /// side light, the dark one dark; and both with the same types of extensions.
 List<String> checkLook(AppLook look, {double minimum = 4.5}) {
   final lines = <String>[];
@@ -186,6 +188,15 @@ List<String> checkLook(AppLook look, {double minimum = 4.5}) {
           under,
           highContrast ? 7 : 4.5,
         );
+        if (side == Brightness.light || highContrast) continue;
+        final bar = Color.alphaBlend(overPicture(tokens.raised), picture);
+        for (final (what, colour) in [
+          ('text', tokens.text),
+          ('muted', tokens.muted),
+          ('accent', tokens.accent),
+        ]) {
+          check('$what on a bar over $name', colour, bar, 4.5);
+        }
       }
       // A mark is a picture, not text: 3:1, whatever is asked of the text.
       if (tokens.plate case final plate?) {

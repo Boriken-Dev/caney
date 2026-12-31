@@ -1,4 +1,4 @@
-// The wash behind a selected row. caney's own: no library exports it.
+// The wash behind a selected row, and a bar's ground over a picture. caney's own: no library exports it.
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
@@ -11,6 +11,10 @@ Color underPointer(Color ground, Brightness side) => Color.alphaBlend(
       .withValues(alpha: .04),
   ground,
 );
+
+/// [raised] as a dark bar's ground over a picture, which it lets through a little: the least of it that lets the words
+/// of every look of caney's read over white.
+Color overPicture(Color raised) => raised.withValues(alpha: .89);
 
 /// [look]'s accent at 16 % over its surface.
 Color usualWash(LookTokens look) =>

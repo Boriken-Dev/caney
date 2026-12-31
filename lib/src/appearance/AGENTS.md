@@ -74,7 +74,8 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
   of one colour or a gradient, one of another kind (a picture, say) not being read; `focus` at 3:1 on `bg`, `surface`, `raised`,
   `rail`, `bar` and `selected`, and on `accent` unless `bg` is at 3:1 there (a filled button's ring stands off it by a gap); a
   `focus` the look gives that a person could take for the accent, by how far apart they are in lightness and hue; `onScrim` on
-  `scrim` over white and over black (4.5:1, in high contrast 7:1); a white mark and a black one at 3:1 on `plate` over `bg`,
+  `scrim` over white and over black (4.5:1, in high contrast 7:1); on the dark side `text`, `muted` and `accent` at 4.5:1 on a
+  `PictureFrame`'s bar over white and over black, not in high contrast, where that bar is solid; a white mark and a black one at 3:1 on `plate` over `bg`,
   `surface` and `raised`, where a look gives a plate; the light side light and the dark one dark; and both sides with
   the same types of extensions. An app's test calls it over its own looks, branded as it ships them.
 - **`toJson`**: `{"id", "label", "description"?, "light": side, "dark": side}`, a side `{"colors": {bg, surface, raised,
@@ -134,7 +135,8 @@ extension BrandWidgets on AppBrand { SignInBrand signIn(); }   // mark: an Image
 
 - `branded` takes `accent` for the light side and `accentOnDark` for the dark one, with black or white on it, whichever reads.
 - **The brand's accent wins.** One at 4.5:1 or better (7:1 on a `strict` side) on every ground of the side, its selected row and
-  that row under the pointer among them, is drawn exactly as given. One that is not is moved toward black or white, its hue kept,
+  that row under the pointer among them, and on the dark side at 4.5:1 on a `PictureFrame`'s bar over a white picture, is drawn
+  exactly as given. One that is not is moved toward black or white, its hue kept,
   no further than it takes; where no colour reads on all (a light page with a dark rail) it stays as given, and `checkLook` names
   the ground.
 - The side gives way to it: an accent's wash that would leave the accent, the text or `muted` below that figure on a selected row

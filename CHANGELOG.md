@@ -645,6 +645,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `checkLook` names `text`, `muted` and `accent` of a dark side that do not read at 4.5:1 on a `PictureFrame`'s bar over a white or a
+  black picture. An `AppBrand`'s accent is moved on the dark side until it reads there, by a little where it only just read before.
 - `TableFilterBar.foldBelow` is gone. The bar measures whether it fits: leave out a width set for that. `foldBelow: double.infinity`
   is `folded: true`, and `foldBelow: 0` is `folded: false`.
 - `SignInStep.next` takes a null account, and then asks for it. On `SignInScreen`, a `SignInNextStep` with no account after a method

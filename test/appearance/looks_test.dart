@@ -45,7 +45,7 @@ Color _usualWash(LookTokens tokens) =>
     Color.alphaBlend(tokens.accent.withValues(alpha: .16), tokens.surface);
 
 /// What a brand's [accent] is drawn as: the first of it and the steps from it toward black and white that reads on
-/// every ground of the side, the wash it makes among them.
+/// every ground of the side, the wash it makes among them, and a dark one's bar over a white picture.
 Color _nearest(LookSide side, Brightness brightness, Color accent) {
   final tokens = side.tokens, shell = side.shellLook;
   final pointer = brightness == Brightness.dark ? Colors.white : Colors.black;
@@ -60,6 +60,8 @@ Color _nearest(LookSide side, Brightness brightness, Color accent) {
       shell.bar,
       selected,
       Color.alphaBlend(pointer.withValues(alpha: .04), selected),
+      if (brightness == Brightness.dark)
+        Color.alphaBlend(tokens.raised.withValues(alpha: .89), Colors.white),
     ].every((ground) => _ratio(of, ground) >= 4.5);
   }
 
@@ -152,6 +154,38 @@ void main() {
         expect(checkLook(branded), isEmpty);
       });
     }
+
+    test('moves an accent that reads on the dark side but not on a bar over a '
+        'white picture', () {
+      const accent = Color(0xFF9A7FD6);
+      final tokens = _tokens(BasicLooks.neutral, Brightness.dark);
+      final bar = Color.alphaBlend(
+        tokens.raised.withValues(alpha: .89),
+        Colors.white,
+      );
+      expect(_ratio(accent, tokens.raised), greaterThanOrEqualTo(4.5));
+      expect(_ratio(accent, bar), lessThan(4.5));
+      final branded = BasicLooks.neutral.branded(
+        const AppBrand(name: 'x', accent: 0x9A7FD6),
+      );
+      expect(
+        _ratio(_tokens(branded, Brightness.dark).accent, bar),
+        greaterThanOrEqualTo(4.5),
+      );
+      // The same colour given by the look itself is named.
+      final own = AppLook(
+        id: 'own',
+        label: 'Own',
+        light: _side(Brightness.light),
+        dark: _side(Brightness.dark)
+            .copyWith(tokens: tokens.copyWith(accent: accent)),
+      );
+      expect(
+        checkLook(own),
+        contains(startsWith('own dark: accent on a bar over white: ')),
+      );
+      expect(checkLook(own).join(), isNot(contains('over black')));
+    });
 
     test('keeps every accent that reads, and moves the rest no further than '
         'it takes', () {

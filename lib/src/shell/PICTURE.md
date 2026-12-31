@@ -46,7 +46,7 @@ keyboard on the screen, and scrolls where there is no room for it: `top` has hal
 
 **Over a picture a dark ground lets it through.** Where the bar's theme is dark (an `AppLook`'s dark side, or a dark theme), the ground is `raised` at 0.89 and fades to nothing over 48 more
 pixels beyond the bar's inner edge. The fade takes no press, is no part of the bar's size, and is counted in `covered`, where there is one. 0.89 is the least at which `onSurface`, `muted` and `accent` of every one of
-`BasicLooks` read at 4.5:1 over white; a look of the app's own is its own to check. The ground is solid over `ground`, with a theme that has no dark side, in high contrast (the system's or the
+`BasicLooks` read at 4.5:1 over white; `checkLook` checks a look of the app's own, and an accent from an `AppBrand` is moved until it reads there. The ground is solid over `ground`, with a theme that has no dark side, in high contrast (the system's or the
 look's), and under a list always.
 
 - After `hideAfter` they go by themselves, and the time is counted anew at each key, tap, move of the mouse and change of the focus. They stay:

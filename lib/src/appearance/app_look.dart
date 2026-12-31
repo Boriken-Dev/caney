@@ -1,6 +1,7 @@
 import 'package:caney_core/caney_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../look/contrast.dart';
 import '../look/look_tokens.dart';
 import '../shell/wash.dart';
 import 'basic_looks.dart';
@@ -250,7 +251,19 @@ LookSide _withAccent(LookSide side, Color accent) {
   }
 
   // Where no colour reads on all of them, the brand's stays and `checkLook` names the ground.
-  final moved = readable(accent, grounds, minimum: minimum) ?? accent;
+  final bar = Color.alphaBlend(
+    overPicture(tokens.raised),
+    const Color(0xFFFFFFFF),
+  );
+  final moved =
+      readable(
+        accent,
+        grounds,
+        minimum: minimum,
+        also: (of) =>
+            brightness == Brightness.light || contrastRatio(of, bar) >= 4.5,
+      ) ??
+      accent;
 
   // A bright accent's wash can take the quiet text's contrast away: then the wash is thinner, not the accent other.
   final selected = washed ? reading(moved) : shell.selected;
