@@ -98,6 +98,7 @@ import 'shell/shortcuts_test.dart' as shortcuts;
 import 'shell/spent_keys_test.dart' as spent_keys;
 import 'shell/split_test.dart' as split;
 import 'shell/tab_strip_test.dart' as tab_strip;
+import 'shell/table_filter_bar_fit_test.dart' as table_filter_bar_fit;
 import 'shell/table_filter_bar_phone_test.dart' as table_filter_bar_phone;
 import 'shell/table_filter_bar_test.dart' as table_filter_bar;
 import 'shell/table_filters_test.dart' as table_filters;
@@ -197,6 +198,7 @@ void main() {
   group('spent_keys', spent_keys.main);
   group('split', split.main);
   group('tab_strip', tab_strip.main);
+  group('table_filter_bar_fit', table_filter_bar_fit.main);
   group('table_filter_bar_phone', table_filter_bar_phone.main);
   group('table_filter_bar', table_filter_bar.main);
   group('table_filters', table_filters.main);
