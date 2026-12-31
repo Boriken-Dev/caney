@@ -421,8 +421,9 @@ class _CaneyFormState extends State<CaneyForm>
   void didUpdateWidget(CaneyForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      if (oldWidget.controller?._form == this)
+      if (oldWidget.controller?._form == this) {
         oldWidget.controller!._form = null;
+      }
       widget.controller?._form = this;
     }
     if (!identical(oldWidget.model, widget.model)) {
@@ -752,6 +753,12 @@ class _CaneyFormState extends State<CaneyForm>
   void _showOwn(Map<String, String> problems) {
     setState(() => _problems = Map.of(problems));
     if (problems.isNotEmpty) unawaited(_show(problems.keys));
+  }
+
+  bool _checkOwn() {
+    if (_held || !_check()) return false;
+    setState(() => _problems = const {});
+    return true;
   }
 
   /// Enter in a box of [page], the first.

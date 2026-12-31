@@ -32,6 +32,7 @@
   what is wrong there.
 - `onEnter`: what Enter in a one-line box does, on a page too.
 - `CaneyFormController.show`: the app's problems shown, and gone to, again.
+  `check`: a Save's check without the save.
 - `onSave` answers null when nothing was saved and nothing is refused.
 - `busy`: the form is held, as while a save runs, while the app works with it.
 - `onRefused`: told once for each refused Save, with the messages shown.

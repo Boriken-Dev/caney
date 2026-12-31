@@ -244,7 +244,12 @@ final controller = CaneyFormController();   // nothing to dispose
 
 CaneyForm(model: draft, controller: controller)
 controller.show({'token': 'Enter it again.'});
+if (controller.check()) create(draft.value());
 ```
+
+`check` is what a Save does before it saves: the entries in add boxes are
+added, what is wrong is shown and gone to (and told to `onRefused`), and it
+answers whether nothing is.
 
 `show` puts the app's problems at their fields and goes to the first, opening
 pages on the way, again even where they are those of before, which the

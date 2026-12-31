@@ -45,6 +45,22 @@ Future<(FormModel, CaneyFormController)> _show(
 }
 
 void main() {
+  testWidgets('check says what a Save would, and goes to the first of it', (
+    tester,
+  ) async {
+    final (model, controller) = await _show(tester);
+    expect(controller.check(), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('This is needed.'), findsOneWidget);
+    expect(focusIn(_field('name')), isTrue);
+
+    model.setValue('name', 'a');
+    expect(controller.check(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('This is needed.'), findsNothing);
+    expect(CaneyFormController().check(), isFalse, reason: 'no form has it');
+  });
+
   testWidgets('the same problem shown again is shown again, and gone to', (
     tester,
   ) async {
