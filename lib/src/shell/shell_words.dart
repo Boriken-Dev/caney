@@ -411,9 +411,8 @@ class ShellWords {
       'Not read as $format: $reason';
   String viewTooLarge(String format) =>
       'Too large or too deep to show as $format';
-  String viewTreeCut(int count) => count == 1
-      ? 'The tree shows the first value; the source has all'
-      : 'The tree shows the first $count values; the source has all';
+  String get viewTreeCut =>
+      'Not all of this file is in the tree; the source has it';
   String viewTreeMore(int count) =>
       count == 1 ? '1 more not shown' : '$count more not shown';
   String viewRowsCut(int count) => count == 1

@@ -83,6 +83,16 @@ class ViewedFile {                                           // what a kind is g
 - **Bounds**: 200,000 cells and 100 columns are read. The page says what is left out, with the source. A cell draws 200 code units, the value below 20,000.
 - Tests: `test/viewers_table_test.dart`.
 
+### A tree
+
+- JSON, YAML and TOML (`application/json`, `application/yaml`, `application/toml`) open as a tree (`Tree`), an `ItemTree`: its keys, menu and words for a screen reader. YAML's documents are a list.
+- The chosen value stands below with its place (`$.hosts[0].name`) and a button that copies it; the menu of a row copies the value (what holds others as JSON) or the place.
+- Search goes through every value, opens what a match is in and brings it into view. **Copy all** copies the file's text.
+- **What is not a tree.** A file cut off is its text. A JSON that does not read as one (with comments, say) opens as its source. A YAML or TOML that does not says why, with the source.
+- **Bounds**: JSON to 8 MiB, YAML and TOML to 1 MiB; 1,000 values of each list or map and 100 levels become rows. The page says what is left out, with the source. Search looks at 100,000 rows.
+- `package:yaml` and `package:toml` are loaded as a file of theirs is first shown (deferred), so a page that shows none does not download them.
+- Tests: `test/viewers_tree_test.dart`.
+
 ### An app's own kind
 
 ```dart
@@ -94,7 +104,7 @@ class FileKind {
     required Widget Function(BuildContext context, ViewedFile file, FileViewing viewing) build,
     bool Function(ViewedFile file) opens,                    // false: offered, not opened with; true by itself
   });
-  static const FileKind markdown, diff, picture, table, text, details;   // each's id is its name
+  static const FileKind markdown, diff, picture, table, tree, text, details;   // each's id is its name
   static const List<FileKind> standard;
 }
 class FileViewing {                                          // what a kind's build is given

@@ -514,7 +514,7 @@ final class _Shell extends ShellWords {
   String viewTooLarge(String format) =>
       _word('viewTooLarge', {'format': format});
   @override
-  String viewTreeCut(int count) => _count('viewTreeCut', count);
+  String get viewTreeCut => _word('viewTreeCut');
   @override
   String viewTreeMore(int count) => _count('viewTreeMore', count);
   @override

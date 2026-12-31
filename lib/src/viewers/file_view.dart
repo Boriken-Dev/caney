@@ -20,6 +20,7 @@ import 'parts.dart';
 import 'picture_kind.dart';
 import 'table_kind.dart';
 import 'text_view.dart';
+import 'tree_kind.dart';
 
 /// One way to show a file.
 ///
@@ -89,6 +90,15 @@ final class FileKind {
     build: _buildTable,
   );
 
+  /// JSON, YAML and TOML as a tree.
+  static const tree = FileKind(
+    id: 'tree',
+    label: _treeLabel,
+    shows: isTree,
+    opens: opensAsTree,
+    build: _buildTree,
+  );
+
   /// The text as it is, with line numbers; code in colours.
   static const text = FileKind(
     id: 'text',
@@ -111,12 +121,13 @@ final class FileKind {
     diff,
     picture,
     table,
+    tree,
     text,
     details,
   ];
 
   /// caney's kinds that show no lines of the source.
-  static const _noLines = [markdown, diff, picture, table];
+  static const _noLines = [markdown, diff, picture, table, tree];
 }
 
 bool _isText(ViewedFile file) => file.text != null;
@@ -175,6 +186,16 @@ Widget _buildTable(
   tools: viewing.tools,
   onSource: () => viewing.show('text'),
 );
+
+String _treeLabel(BuildContext context) => ShellWords.of(context).viewTree;
+
+Widget _buildTree(BuildContext context, ViewedFile file, FileViewing viewing) =>
+    TreeKindView(
+      file: file,
+      find: viewing.find,
+      tools: viewing.tools,
+      onSource: () => viewing.show('text'),
+    );
 
 Widget _buildText(BuildContext context, ViewedFile file, FileViewing viewing) =>
     _Text(file: file, viewing: viewing);

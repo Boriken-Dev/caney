@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   matches over whatever text is under it. An app that `implements` `ShellWords` has to add its `find` members.
 - `FileView` in `viewers.dart`: a file the app read, shown for what it is. Text and code with line numbers, wrap, a line to
   open at and a log that follows its end, laid out only where in view, with a selection that outlasts scrolling; details and
-  the app's actions for what is not text. Markdown is drawn, with its headings to jump by and a section to open at, a unified diff as its changes, a picture to zoom and move, and CSV and TSV as a table.
+  the app's actions for what is not text. Markdown is drawn, with its headings to jump by and a section to open at, a unified diff as its changes, a picture to zoom and move, CSV and TSV as a table, and JSON, YAML and TOML as a tree (`yaml` and `toml` are new
+  dependencies, loaded as such a file is first shown).
 - `DiffView` takes a `find`, a `FindController`, that searches its lines and opens a folded run that holds a match.
   `FileKind` adds an app's own. An app that `implements` `ShellWords` has to add
   its `view` members.

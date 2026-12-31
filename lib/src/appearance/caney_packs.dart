@@ -114,9 +114,7 @@ const _english = <String, String>{
   'shell.viewLine': 'Line {line}: {text}',
   'shell.viewUnreadable': 'Not read as {format}: {reason}',
   'shell.viewTooLarge': 'Too large or too deep to show as {format}',
-  'shell.viewTreeCut.one': 'The tree shows the first value; the source has all',
-  'shell.viewTreeCut.other':
-      'The tree shows the first {count} values; the source has all',
+  'shell.viewTreeCut': 'Not all of this file is in the tree; the source has it',
   'shell.viewTreeMore.one': '1 more not shown',
   'shell.viewTreeMore.other': '{count} more not shown',
   'shell.viewRowsCut.one': 'The table shows the first row',
@@ -592,9 +590,8 @@ const _spanish = <String, String>{
   'shell.viewLine': 'Línea {line}: {text}',
   'shell.viewUnreadable': 'No se pudo leer como {format}: {reason}',
   'shell.viewTooLarge': 'Demasiado grande o profundo para verlo como {format}',
-  'shell.viewTreeCut.one':
-      'El árbol muestra el primer valor; el código los tiene todos',
-  'shell.viewTreeCut.other': 'El árbol muestra los primeros {count} valores; el código los tiene todos',
+  'shell.viewTreeCut':
+      'No todo el archivo está en el árbol; el código lo tiene entero',
   'shell.viewTreeMore.one': '1 más sin mostrar',
   'shell.viewTreeMore.other': '{count} más sin mostrar',
   'shell.viewRowsCut.one': 'La tabla muestra la primera fila',
