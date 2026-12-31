@@ -309,7 +309,7 @@ Future<int> runFonts(
       if (!target(path).existsSync()) path,
   ];
   if (missing.isEmpty) {
-    _writeLicences(folder, families);
+    if (request.yes) _writeLicences(folder, families);
     said.writeln('All ${wanted.length} font files are in $into.');
     return 0;
   }

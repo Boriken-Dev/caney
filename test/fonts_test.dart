@@ -151,8 +151,13 @@ String get _robotoUrl => Uri.parse(base).resolve('$_roboto').toString();
         contains('The Roboto Project Authors'),
       );
 
+      // Nothing is written without --yes, and with it a licence that is gone comes back.
+      final licence = File(fallback('Roboto font.txt'))..deleteSync();
       asked.clear();
       expect(await fonts(), 0, reason: '$err');
+      expect(licence.existsSync(), isFalse);
+      expect(await fonts(['--yes']), 0, reason: '$err');
+      expect(licence.existsSync(), isTrue);
       expect(asked, isEmpty);
 
       final said = StringBuffer();
