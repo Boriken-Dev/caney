@@ -13,11 +13,20 @@ AppWords _withForms(AppWords app) => AppWords(
 );
 
 class HostedWords extends FormWords {
-  HostedWords(this.app, this.schemaWords) : _say = _withForms(app);
+  HostedWords(this.app, this.schemaWords, {this.entryName})
+    : _say = _withForms(app);
 
   final AppWords app;
   final FormWords schemaWords;
   final AppWords _say;
+
+  /// The form's name for an entry, where the app's words give none.
+  final String? Function(String path, FieldSchema field)? entryName;
+
+  @override
+  String? entryOf(String path, String fieldPath, FieldSchema field) =>
+      schemaWords.entryOf(path, fieldPath, field) ??
+      entryName?.call(path, field);
 
   @override
   FieldText? textOf(String path, String fieldPath, FieldSchema field) =>

@@ -155,9 +155,10 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   `form.minLength`, `form.maxLength`, `form.minItems` and `form.maxItems`, each
   of these four as `.one` and `.other` (the key alone is not read). All the
   keys are in `lib/src/words.dart`. Schema titles and help can be given through the model's
-  `FormWords` metadata methods. The host sets the model's words after a
-  frame. It keeps the draft, opened sections and focus across a language
-  change. Use a model with one view at a time.
+  `FormWords` metadata methods. A change of language is drawn in the frame it
+  comes in, over what is typed, opened and focused. What the model answers
+  itself (`check()`, `issues`) is in the app's language from the frame after.
+  Use a model with one view at a time.
 - Where `pickersGivePaths` is true (Windows, macOS, Linux), `file-path` has
   the window's file chooser, `folder-path` its folder chooser, and
   `new-file-path` asks by `pickExistingOrNewFile`, in the words of the
@@ -435,7 +436,7 @@ its own, or `fieldBuilder`'s, not that of the widget that builds the
 A list of texts whose form says `widget: 'lines'`, and with `textLines: true`
 every such list, is one box of several lines in place of the list's add box:
 an entry a line, a line kept without the space around it, a blank one none.
-Enter makes the next line. A default is shown as the hint and not written; a
+Enter makes the next line. A default is shown in the empty box and not written; a
 box emptied writes an empty list. A problem of a line is said at the box with
 its number. Not for a list with choices or suggestions (the schema's or
 `choicesFor`'s), of secrets, of paths or another `format`, one the host holds
@@ -475,7 +476,6 @@ FormModel(
         'rowDetail': 'kind',    // and the one under it
         'form': {
           'fields': {
-            'password': {'widget': 'password'},
             'recorders': {'widget': 'pages', 'rowTitle': 'name'},
           },
         },
@@ -486,19 +486,22 @@ FormModel(
 );
 ```
 
-A written form takes the place of the one guatiao implies for the schema, whole:
-name every `widget` the fields need in it.
+A written form lies over the one guatiao implies for the schema, hint by hint:
+a password or a file keeps its widget unless another is written.
 
 - The row: the title, how many entries ("None", or that the host holds it; a
   group has none), its help, note, problem and reason, and a mark where a
   problem is anywhere inside.
 - A list's or map's page: a row an entry, the place to add, and move and remove
   at the row's end (one menu where the row is narrower than 480 and it moves).
-  Adding opens the new entry. A list of values has its own controls there.
+  Adding opens the new entry. A name left in a map's add box is added too, and
+  opens no page. A list of values has its own controls there.
 - `rowTitle` and `rowDetail` name members of an entry. A choice says its label,
   a switch on or off, a list its values; a secret says nothing. With no
   `rowTitle`, or an empty member, a map entry says its key and a list entry the
-  list's title with its number.
+  list's title with its number. The row, its buttons, the page's head and a
+  problem that names the entry all say the same. The app's `FormWords.entryOf`
+  names it instead where it answers.
 - An entry's page has its fields alone, and a `pages` list there is a row again.
   It says where one is: the list's name and the entry's.
 - One model and one Save. Save stands where it did on every page, so nobody

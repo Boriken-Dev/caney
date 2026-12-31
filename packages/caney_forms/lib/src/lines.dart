@@ -1,8 +1,8 @@
 part of 'form.dart';
 
 // A list whose entries are a few short fields, each entry on a line: the
-// fields are named and explained once, above the list. It is drawn by a view
-// of the list alone, whose controls are bare.
+// fields are named and explained once, above the list. The view draws their
+// controls bare, by `frame`.
 
 /// The most members an entry has for its list to be on lines unasked.
 const _shortEntry = 2;
@@ -57,47 +57,6 @@ bool _short(FieldSchema? member, Object? hints) =>
         (hints['visibleWhen'] != null ||
             const {'textarea', 'slider', 'radio'}.contains(hints['widget'])));
 
-/// A view of one path inside a page, with a focus controller of its own: what
-/// goes to a field in it asks here.
-class _Within extends StatefulWidget {
-  const _Within({required this.all, required this.path, required this.view});
-
-  final Set<_WithinState> all;
-  final String path;
-  final Widget Function(FormFocusController focus) view;
-
-  @override
-  State<_Within> createState() => _WithinState();
-}
-
-class _WithinState extends State<_Within> {
-  final focus = FormFocusController();
-
-  @override
-  void initState() {
-    super.initState();
-    widget.all.add(this);
-  }
-
-  @override
-  void dispose() {
-    widget.all.remove(this);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.view(focus);
-}
-
-/// A view inside a page: of what, who goes to a field in it, whether its
-/// controls are bare, and `unsetChoice` for it.
-typedef _Inner = ({
-  String path,
-  FormFocusController focus,
-  bool bare,
-  bool unsetChoice,
-});
-
 /// Whether the fields of a line's entry stand one under another.
 class _Stacked extends InheritedWidget {
   const _Stacked({required this.stacked, required super.child});
@@ -114,9 +73,15 @@ class _Stacked extends InheritedWidget {
 /// A bare control with what stays at it: its name where nothing else says it,
 /// and what is wrong. A screen reader hears these from the control.
 class _Bare extends StatelessWidget {
-  const _Bare({required this.slot, required this.prose, required this.control});
+  const _Bare({
+    required this.slot,
+    required this.words,
+    required this.prose,
+    required this.control,
+  });
 
   final FormFieldSlot slot;
+  final FormWords words;
   final FormProseBuilder? prose;
   final Widget control;
 
@@ -136,9 +101,7 @@ class _Bare extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                slot.required
-                    ? slot.model.words.requiredTitle(slot.title)
-                    : slot.title,
+                slot.required ? words.requiredTitle(slot.title) : slot.title,
                 style: text.bodySmall?.copyWith(color: look.text),
               ),
             ),
@@ -171,31 +134,10 @@ class _Bare extends StatelessWidget {
 }
 
 mixin _Lines on State<CaneyForm> {
-  /// The list [slot] describes under its title, drawn by [view].
-  Widget _lineList(
-    BuildContext context,
-    Set<_WithinState> all,
-    FormFieldSlot slot,
-    Widget Function(FormFocusController focus) view,
-  ) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Text(
-          slot.required
-              ? widget.model.words.requiredTitle(slot.title)
-              : slot.title,
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ),
-      _Within(all: all, path: slot.path, view: view),
-    ],
-  );
+  HostedWords get _words;
 
   Widget _bare(BuildContext context, FormFieldSlot slot, Widget control) =>
-      _Bare(slot: slot, prose: widget.prose, control: control);
+      _Bare(slot: slot, words: _words, prose: widget.prose, control: control);
 
   /// One entry: its members side by side where each has room, else under one
   /// another, and its buttons at the end.
@@ -288,9 +230,7 @@ mixin _Lines on State<CaneyForm> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            slot.required
-                ? widget.model.words.requiredTitle(slot.title)
-                : slot.title,
+            slot.required ? _words.requiredTitle(slot.title) : slot.title,
             style: text.bodyMedium?.copyWith(color: look.text),
           ),
           if (slot.help.isNotEmpty)

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Breaking:** guatiao at `2a2a4cd8`: an app's two `dependency_overrides` move
+  with it. A written form now lies over the one the schema implies, so password
+  and file widgets need no naming.
+- A change of language is drawn in the frame it comes in, and a form's first
+  frame is in the app's language; it is no longer hidden for a frame.
+- A new entry's page opens in the frame of the press. A name left in a map's add
+  box is added and opens no page.
+- An entry is called the same in its row, its buttons, the page's head and a
+  problem: by the app's `FormWords.entryOf`, else by `rowTitle`.
+- A box of lines shows its default or placeholder without the focus.
 - Host guatiao forms with caney's look, words, path choosers and private
   secret copying. Edit on a page or in a shell dialog with Save, server
   field errors, remote focus and a discard question, on closing the window too,

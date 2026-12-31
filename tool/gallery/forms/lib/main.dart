@@ -288,7 +288,6 @@ const sourcesForm = {
       'rowDetail': 'kind',
       'form': {
         'fields': {
-          'password': {'widget': 'password'},
           'agents': {'widget': 'pages', 'rowTitle': 'name'},
         },
       },

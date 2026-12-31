@@ -24,10 +24,6 @@ bool _isPart(FormFieldSlot slot) =>
 bool _entriesOnPages(FormFieldSlot slot) =>
     (slot.schema.items ?? slot.schema.values)?.hasMembers ?? false;
 
-/// [path] without list positions and map keys, what an app looks a choice's
-/// words up by. A quoted step stays.
-String _fieldPath(String path) => path.replaceAll(RegExp(r'\[[^\]"]*\]'), '');
-
 /// The first thing in [node], top to bottom, that takes the focus.
 FocusNode? _firstIn(FocusNode node) {
   FocusNode? first;
@@ -75,15 +71,15 @@ class _FormPage {
   /// The list or map it is the page of, as drawn.
   final lists = <String, FormFieldSlot>{};
 
-  /// The views drawn inside its own.
-  final within = <_WithinState>{};
+  /// The lists it draws an entry a line.
+  final lines = <String>{};
 }
 
 mixin _Pages on State<CaneyForm> {
   FormFocusController get _focus;
   Map<String, String> get _problems;
   bool get _held;
-  bool get _adds;
+  HostedWords get _words;
   void _turned();
 
   late final _pages = [_FormPage('', focus: _focus)];
@@ -101,9 +97,11 @@ mixin _Pages on State<CaneyForm> {
         focused?.context?.findAncestorStateOfType<_CaneyFormState>() == this;
   }
 
-  Map<String, FormFieldSlot> _slots() => {
-    for (final slot in widget.model.fields()) slot.path: slot,
-  };
+  // The model's fields by path, until it changes: a list asks of each entry.
+  Map<String, FormFieldSlot>? _slotsNow;
+
+  Map<String, FormFieldSlot> _slots() =>
+      _slotsNow ??= {for (final slot in widget.model.fields()) slot.path: slot};
 
   /// The entries of the list or map at [path], by what stays theirs as they
   /// move: the path of each.
@@ -211,47 +209,30 @@ mixin _Pages on State<CaneyForm> {
     _turned();
   }
 
-  /// Who goes to [path] on the page shown: the view inside that draws it.
-  FormFocusController _toward(String path) {
-    final page = _pages.last;
-    try {
-      for (var at = path; at.isNotEmpty; at = ownerPath(at)) {
-        for (final within in page.within) {
-          if (within.widget.path == at) return within.focus;
-        }
-      }
-    } on FormatException {
-      // No path of a field: the page's to say.
-    }
-    return page.focus;
-  }
-
   /// The pages on the way to [path], and whether each is an entry's. With
   /// [box] the way is to the add box at [path].
   List<(String, bool)> _way(String path, {required bool box}) {
-    final steps = <String>[];
+    final List<({String path, bool isEntry})> places;
     try {
-      for (var at = path; at.isNotEmpty; at = ownerPath(at)) {
-        steps.insert(0, at);
-      }
+      places = widget.model.placesTo(path);
     } on FormatException {
       return const [];
     }
     final slots = _slots();
-    final way = <(String, bool)>[];
-    for (final step in steps) {
-      if (slots[ownerPath(step)] case final list?
-          when _onPages(list) &&
-              _entriesOnPages(list) &&
-              _entries(list).containsValue(step)) {
-        way.add((step, true));
-      } else if (slots[step] case final here?
-          when _onPages(here) && (step != path || box)) {
-        // What is said of a whole list or group is said at its row.
-        way.add((step, false));
+    bool shown(({String path, bool isEntry}) place) {
+      if (place.isEntry) {
+        final list = slots[ownerPath(place.path)];
+        return list != null && _onPages(list) && _entriesOnPages(list);
       }
+      final here = slots[place.path];
+      // What is said of a whole list or group is said at its row.
+      return here != null && _onPages(here) && (place.path != path || box);
     }
-    return way;
+
+    return [
+      for (final place in places)
+        if (shown(place)) (place.path, place.isEntry),
+    ];
   }
 
   /// Turns to the pages of [way]; false where they are shown already.
@@ -273,20 +254,29 @@ mixin _Pages on State<CaneyForm> {
     return true;
   }
 
-  /// What the page of a list or a map being added to will open: nothing is
-  /// given the new entry.
-  Object? _newEntry(_FormPage page, FormFieldSlot list) {
-    if (!_adds || !_onPages(list) || page.path != list.path) return null;
-    final before = _entries(list).keys.toSet();
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        if (!mounted || _held || _pages.last != page) return;
-        for (final MapEntry(:key, :value) in _entries(list).entries) {
-          if (!before.contains(key)) return _open(value, entry: true);
-        }
-      })
-      ..ensureVisualUpdate();
-    return null;
+  /// Opens the page of an entry the person added, where entries have one. A
+  /// name left in a map's box is added too, and opens none: they went elsewhere.
+  void _added(_FormPage page, String path) {
+    final list = page.lists[page.path];
+    if (list == null ||
+        ownerPath(path) != page.path ||
+        !_entriesOnPages(list)) {
+      return;
+    }
+    final typed =
+        list.schema.isOpenMap && list.schema.propertyNames?.choices == null;
+    if (!typed || _inAddBox(page.path)) _open(path, entry: true);
+  }
+
+  /// Whether the focus is in the add box of the map at [path], or its button.
+  bool _inAddBox(String path) {
+    final key = ValueKey('form-add-$path');
+    var found = false;
+    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((each) {
+      found = each.widget.key == key;
+      return !found;
+    });
+    return found;
   }
 
   /// The value of the member [name] of the entry at [path] as a row says it;
@@ -309,9 +299,9 @@ mixin _Pages on State<CaneyForm> {
       String() when labels?[value] != null => labels![value],
       // Only what is a value: nothing there, or held, reads as neither.
       String() || num() || BigInt() || bool() when schema.choices != null =>
-        model.words.choiceOf(full, _fieldPath(full), schema, value)?.label ??
+        _words.choiceOf(full, model.fieldPath(full), schema, value)?.label ??
             schema.labelOf(value),
-      bool() => value ? model.words.switchedOn : model.words.switchedOff,
+      bool() => value ? _words.switchedOn : _words.switchedOff,
       String() || num() || BigInt() => '$value',
       _ => null,
     };
@@ -326,24 +316,32 @@ mixin _Pages on State<CaneyForm> {
     return said == null || said.trim().isEmpty ? null : said;
   }
 
-  /// What the entry at [path] of [list] is called.
+  /// The `rowTitle` of the entry at [path], of a list or a map on pages.
+  String? _rowTitle(String path, FieldSchema entry) {
+    if (!mounted) return null;
+    final list = _slots()[ownerPath(path)];
+    if (list == null || !_onPages(list)) return null;
+    return _said(entry, path, list.hints.node['rowTitle']);
+  }
+
+  /// What the entry at [path] of [list] is called, as the view calls it.
   String _entryName(FormFieldSlot list, String path) {
     final schema = list.schema.items ?? list.schema.values;
-    final named = schema == null
-        ? null
-        : _said(schema, path, list.hints.node['rowTitle']);
-    if (named != null) return named;
+    final fieldPath = widget.model.fieldPath(path);
+    if (schema != null) {
+      if (_words.entryOf(path, fieldPath, schema) case final named?) {
+        return named;
+      }
+    }
     final entries = _entries(list).entries.toList();
     final at = entries.indexWhere((each) => each.value == path);
     if (at < 0) return list.title;
-    final words = widget.model.words;
-    if (list.schema.isList) return words.entry(list.title, at + 1);
+    if (list.schema.isList) return _words.entry(list.title, at + 1);
     final key = entries[at].key as String;
     final names = list.schema.propertyNames;
     if (names == null) return key;
-    return words
-            .choiceOf(list.path, _fieldPath(list.path), list.schema, key)
-            ?.label ??
+    final listPath = widget.model.fieldPath(list.path);
+    return _words.choiceOf(list.path, listPath, list.schema, key)?.label ??
         names.labelOf(key);
   }
 
@@ -487,12 +485,11 @@ mixin _Pages on State<CaneyForm> {
         ? null
         : switch (count) {
             null when widget.model.holds(path) => words('form.held'),
-            null when _defaultCount(slot.schema) > 0 =>
-              widget.model.words.defaultIs(
-                words.count('form.entries', _defaultCount(slot.schema), {
-                  'count': _defaultCount(slot.schema),
-                }),
-              ),
+            null when _defaultCount(slot.schema) > 0 => _words.defaultIs(
+              words.count('form.entries', _defaultCount(slot.schema), {
+                'count': _defaultCount(slot.schema),
+              }),
+            ),
             null || 0 => words('form.none'),
             _ => words.count('form.entries', count, {'count': count}),
           };
@@ -510,9 +507,7 @@ mixin _Pages on State<CaneyForm> {
       page,
       path,
       SettingsRow(
-        title: slot.required
-            ? widget.model.words.requiredTitle(slot.title)
-            : slot.title,
+        title: slot.required ? _words.requiredTitle(slot.title) : slot.title,
         content: under.isEmpty
             ? null
             : Column(
@@ -534,16 +529,10 @@ mixin _Pages on State<CaneyForm> {
   ) {
     final list = page.lists[entry.ownerPath];
     if (list == null) return standard;
-    final words = widget.model.words;
     final say = formWords(context);
     final path = entry.path;
-    final name = _entryName(list, path);
+    final name = entry.title;
     final position = entry.position;
-    // A button keeps its focus as its entry moves.
-    Key button(String does) => _RowKey(
-      'form-$does-${entry.ownerPath}-${position ?? entry.entryKey}',
-      '$does ${widget.model.placeOf(path)}',
-    );
     final moves =
         position != null && widget.model.lengthOf(entry.ownerPath) > 1;
     final locked = switch (entry.lock) {
@@ -565,7 +554,11 @@ mixin _Pages on State<CaneyForm> {
           after: [
             if (moves && room.maxWidth < _roomForButtons)
               ToolMenu(
-                key: button('more'),
+                // It keeps its focus as its entry moves.
+                key: _RowKey(
+                  'form-more-${entry.ownerPath}-$position',
+                  'more ${widget.model.placeOf(path)}',
+                ),
                 icon: Icons.more_vert,
                 tooltip: say('form.entry.actions', {'what': name}),
                 items: () => [
@@ -586,28 +579,8 @@ mixin _Pages on State<CaneyForm> {
                   ),
                 ],
               )
-            else ...[
-              if (moves) ...[
-                IconButton(
-                  key: button('up'),
-                  tooltip: words.moveUp(name),
-                  icon: const Icon(Icons.arrow_upward),
-                  onPressed: entry.moveUp,
-                ),
-                IconButton(
-                  key: button('down'),
-                  tooltip: words.moveDown(name),
-                  icon: const Icon(Icons.arrow_downward),
-                  onPressed: entry.moveDown,
-                ),
-              ],
-              IconButton(
-                key: button('remove'),
-                tooltip: locked ?? words.remove(name),
-                icon: const Icon(Icons.delete_outline),
-                onPressed: entry.remove,
-              ),
-            ],
+            else
+              ...entry.buttons,
           ],
         ),
       ),

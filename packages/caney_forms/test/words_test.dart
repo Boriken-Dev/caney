@@ -29,10 +29,6 @@ void main() {
       'required': const ['name'],
     });
     await _show(tester, AppWords('es'), model);
-    bool seen() => Visibility.of(tester.element(field('name')));
-    expect(seen(), isFalse);
-    await tester.pump();
-    expect(seen(), isTrue);
     expect(find.textContaining('(required)'), findsNothing);
     expect(find.textContaining('(obligatorio)'), findsOneWidget);
   });

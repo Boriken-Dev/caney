@@ -9,9 +9,15 @@ bool _linesHold(Object? value) =>
     value.every((each) => each is String && !each.contains('\n'));
 
 class _TextLines extends StatefulWidget {
-  const _TextLines({super.key, required this.slot, required this.prose});
+  const _TextLines({
+    super.key,
+    required this.slot,
+    required this.words,
+    required this.prose,
+  });
 
   final FormFieldSlot slot;
+  final FormWords words;
 
   final FormProseBuilder? prose;
 
@@ -50,10 +56,12 @@ class _TextLinesState extends State<_TextLines> {
     }
     final said = [slot.help, ?slot.note].where((each) => each.isNotEmpty);
     final byDefault = switch (slot.schema.defaultValue) {
-      final List<Object?> list when list.isNotEmpty =>
-        slot.model.words.defaultIs(list.join(', ')),
+      final List<Object?> list when list.isNotEmpty => widget.words.defaultIs(
+        list.join(', '),
+      ),
       _ => null,
     };
+    final hint = slot.hints.placeholder ?? byDefault;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
@@ -65,9 +73,13 @@ class _TextLinesState extends State<_TextLines> {
         keyboardType: TextInputType.multiline,
         decoration: InputDecoration(
           labelText: slot.required
-              ? slot.model.words.requiredTitle(slot.title)
+              ? widget.words.requiredTitle(slot.title)
               : slot.title,
-          hintText: slot.hints.placeholder ?? byDefault,
+          hintText: hint,
+          // In the box, the label would hide the hint until the focus.
+          floatingLabelBehavior: hint == null
+              ? null
+              : FloatingLabelBehavior.always,
           helper: said.isEmpty
               ? null
               : Column(

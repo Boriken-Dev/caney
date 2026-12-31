@@ -321,9 +321,10 @@ class _CaneyFormState extends State<CaneyForm>
   bool _lookQueued = false;
   late final _canPop = _CanPop(() => _blocksLeaving);
   ModalRoute<Object?>? _route;
-  AppWords? _spoken;
-  bool _worded = false;
-  bool _wordsQueued = false;
+  // What the view draws with: one until the app's words or the model's change.
+  HostedWords? _hosted;
+  @override
+  HostedWords get _words => _hosted!;
   bool _saving = false;
   bool _asking = false;
   bool _letGo = false;
@@ -331,8 +332,6 @@ class _CaneyFormState extends State<CaneyForm>
   bool _starting = false;
   // A dialog that saved is on its way out, with nothing left to lose.
   bool _done = false;
-  // Out of the tree: the app may have disposed the draft already.
-  bool _gone = false;
   // What had the focus in the form as the app took it to work with.
   FocusNode? _beforeBusy;
   _InDialog? _dialog;
@@ -348,7 +347,8 @@ class _CaneyFormState extends State<CaneyForm>
   bool get _toLose =>
       widget.onSave != null &&
       !_done &&
-      !_gone &&
+      // The app may have disposed the draft of a form on its way out.
+      !widget.model.isClosed &&
       (_saving ||
           widget.model.isChanged ||
           widget.model.pendingEntries.isNotEmpty ||
@@ -364,10 +364,6 @@ class _CaneyFormState extends State<CaneyForm>
 
   @override
   bool get _held => _saving || widget.busy;
-
-  // What a box adds as Save leaves it opens no page.
-  @override
-  bool get _adds => !_starting && !_held;
 
   @override
   void _turned() => _canPop.changed();
@@ -426,7 +422,6 @@ class _CaneyFormState extends State<CaneyForm>
       _route?.unregisterPopEntry(this);
       _route = route?..registerPopEntry(this);
     }
-    _queueWords();
   }
 
   @override
@@ -448,8 +443,6 @@ class _CaneyFormState extends State<CaneyForm>
       _noPath.clear();
       _offered = const {};
       _toType = const {};
-      _worded = false;
-      _queueWords();
     } else if (!mapEquals(oldWidget.problems, widget.problems)) {
       _problems = Map.of(widget.problems);
     }
@@ -489,18 +482,6 @@ class _CaneyFormState extends State<CaneyForm>
   }
 
   @override
-  void deactivate() {
-    _gone = true;
-    super.deactivate();
-  }
-
-  @override
-  void activate() {
-    super.activate();
-    _gone = false;
-  }
-
-  @override
   void dispose() {
     widget.model.removeListener(_changed);
     widget.proposeAgain?.removeListener(_queueLook);
@@ -514,37 +495,13 @@ class _CaneyFormState extends State<CaneyForm>
     super.dispose();
   }
 
-  bool get _hosted {
-    final words = widget.model.words;
-    return words is HostedWords && identical(words.app, _spoken);
-  }
-
-  // The model tells its listeners of new words, so not while one is building.
-  void _queueWords() {
-    _spoken = context.words;
-    _worded = _worded || _hosted;
-    if (_wordsQueued) return;
-    _wordsQueued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _wordsQueued = false;
-      if (!mounted) return;
-      if (!_hosted) {
-        final current = widget.model.words;
-        widget.model.words = HostedWords(
-          _spoken!,
-          current is HostedWords ? current.schemaWords : current,
-        );
-      }
-      if (!_worded) setState(() => _worded = true);
-    });
-  }
-
   void _stateChanged() {
     updateKeepAlive();
     _canPop.changed();
   }
 
   void _changed() {
+    _slotsNow = null;
     _stateChanged();
     _queueLook();
   }
@@ -568,6 +525,11 @@ class _CaneyFormState extends State<CaneyForm>
     // A page may be gone, or be called something else now.
     if (_deep) {
       _prune();
+      setState(() {});
+    }
+    // The view hears new words of the app's only from the form.
+    final said = model.words;
+    if (said is! HostedWords && !identical(said, _words.schemaWords)) {
       setState(() {});
     }
     final drawn = {
@@ -861,7 +823,7 @@ class _CaneyFormState extends State<CaneyForm>
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted || !identical(_problems, shown)) return;
       }
-      final focus = _toward(path);
+      final focus = _pages.last.focus;
       if (await (box ? focus.focusField(path) : focus.focusProblem(path))) {
         return;
       }
@@ -902,6 +864,21 @@ class _CaneyFormState extends State<CaneyForm>
     super.build(context);
     final words = formWords(context);
     final model = widget.model;
+    final app = context.words;
+    final said = model.words;
+    final theirs = said is HostedWords ? said.schemaWords : said;
+    if (!identical(_hosted?.app, app) ||
+        !identical(_hosted?.schemaWords, theirs)) {
+      _hosted = HostedWords(app, theirs, entryName: _rowTitle);
+    }
+    // What the model answers itself follows, after the frame: it tells its
+    // listeners of new words.
+    if (!identical(said, _hosted)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.model.words = _words;
+      });
+    }
+    _slotsNow = null;
     final pickers = _pickers(model);
     final notes = Map.of(widget.notes);
     void note(String path, String said) =>
@@ -912,53 +889,44 @@ class _CaneyFormState extends State<CaneyForm>
     for (final MapEntry(:key, :value) in _noPath.entries) {
       if (model.text(key) == value) note(key, words('form.pickRefused'));
     }
-    // Not seen until the model has the person's words, a frame after it.
-    // A page's view, or inside it that of a list whose entries are on lines.
-    Widget view(_FormPage page, [_Inner? inner]) => Visibility(
-      visible: _worded,
-      maintainState: true,
-      maintainAnimation: true,
-      maintainSize: true,
-      maintainFocusability: true,
-      child: IntakeFormView(
-        key: inner == null ? ObjectKey(page.path.isEmpty ? model : page) : null,
-        model: model,
-        at: inner?.path ?? page.path,
-        frame: inner?.bare ?? false ? _bare : null,
-        enabled: !_held,
-        choicesFor: widget.choicesFor,
-        copySecret: copyFieldSecret,
-        problems: _problems,
-        notes: notes,
-        unavailable: widget.unavailable,
-        unavailableChoices: widget.unavailableChoices,
-        unsetChoice: inner?.unsetChoice ?? widget.unsetChoice ? (_) => true : null,
-        prose: widget.prose,
-        focusController: inner?.focus ?? page.focus,
-        // Not from a group's own dialog, which would stay over what is saved,
-        // nor from a page of the form, whose other fields are not in sight.
-        onSubmitted:
-            page.path.isNotEmpty || _dialog == null && widget.onEnter == null
-            ? null
-            : (_) => _entered(page),
-        onPickPath: _pickPath(model, pickers),
-        // What a view inside is of was the app's to draw already.
-        fieldBuilder: (context, slot, standard) => slot.path == inner?.path
-            ? standard
-            : _field(
-                context,
-                page,
-                slot,
-                standard,
-                pickers,
-                (next) => view(page, next),
-                bare: inner?.bare ?? false,
-              ),
-        entryBuilder: (context, entry, standard) => inner == null
-            ? _entryRow(context, page, entry, standard)
-            : _lineEntry(context, entry),
-        newEntry: (list) => _newEntry(page, list),
-      ),
+    // Whether [path] is a member of an entry of a list on lines.
+    bool onLine(_FormPage page, String path) =>
+        page.lines.contains(ownerPath(ownerPath(path)));
+    Widget view(_FormPage page) => IntakeFormView(
+      key: ObjectKey(page.path.isEmpty ? model : page),
+      model: model,
+      words: _words,
+      at: page.path,
+      frame: _bare,
+      framed: (slot) => onLine(page, slot.path),
+      enabled: !_held,
+      choicesFor: widget.choicesFor,
+      copySecret: copyFieldSecret,
+      problems: _problems,
+      notes: notes,
+      unavailable: widget.unavailable,
+      unavailableChoices: widget.unavailableChoices,
+      // One with a default stays a switch that shows it, unless asked.
+      unsetChoice: widget.unsetChoice
+          ? (slot) =>
+                widget.unsetWithDefault || slot.schema.defaultValue is! bool
+          : null,
+      prose: widget.prose,
+      focusController: page.focus,
+      // Not from a group's own dialog, which would stay over what is saved,
+      // nor from a page of the form, whose other fields are not in sight.
+      onSubmitted:
+          page.path.isNotEmpty || _dialog == null && widget.onEnter == null
+          ? null
+          : (_) => _entered(page),
+      onPickPath: _pickPath(model, pickers),
+      fieldBuilder: (context, slot, standard) =>
+          _field(context, page, slot, standard, pickers),
+      entryBuilder: (context, entry, standard) =>
+          page.lines.contains(entry.ownerPath)
+          ? _lineEntry(context, entry)
+          : _entryRow(context, page, entry, standard),
+      onAdded: (path) => _added(page, path),
     );
     // One view a page, over one model. Those under the one shown are kept, so
     // that what was folded open and the row come from are there again.
@@ -1130,14 +1098,6 @@ class _CaneyFormState extends State<CaneyForm>
     );
   }
 
-  /// Whether [slot] is a flag [CaneyForm.unsetChoice] leaves a switch.
-  bool _isSwitch(FormFieldSlot slot) =>
-      widget.unsetChoice &&
-      !widget.unsetWithDefault &&
-      !slot.required &&
-      slot.schema.isBool &&
-      slot.schema.defaultValue is bool;
-
   /// Whether [slot] is a list of texts to write a line at a time.
   bool _isTextLines(FormFieldSlot slot) {
     final items = slot.schema.items;
@@ -1164,10 +1124,10 @@ class _CaneyFormState extends State<CaneyForm>
     FormFieldSlot slot,
     Widget standard,
     PathPickers pickers,
-    Widget Function(_Inner inner) within, {
-    required bool bare,
-  }) {
+  ) {
     var own = standard;
+    // Its entries, drawn next, are bare and on lines.
+    if (_onLines(slot)) page.lines.add(slot.path);
     final pages = _onPages(slot);
     // On its own page it is drawn; elsewhere it is the row that opens it.
     final row = pages && slot.path != page.path;
@@ -1175,35 +1135,11 @@ class _CaneyFormState extends State<CaneyForm>
     final path = !pages && isPathField(slot, widget.choicesFor);
     if (row) {
       own = _fieldRow(context, page, slot);
-    } else if (_onLines(slot)) {
-      own = _lineList(
-        context,
-        page.within,
-        slot,
-        (focus) => within((
-          path: slot.path,
-          focus: focus,
-          bare: true,
-          unsetChoice: widget.unsetChoice,
-        )),
-      );
-    } else if (_isSwitch(slot)) {
-      // guatiao draws a switch or a choice for a whole view: this one is of
-      // the flag alone.
-      own = _Within(
-        all: page.within,
-        path: slot.path,
-        view: (focus) => within((
-          path: slot.path,
-          focus: focus,
-          bare: bare,
-          unsetChoice: false,
-        )),
-      );
     } else if (_isTextLines(slot)) {
       own = _TextLines(
         key: ValueKey(widget.model.placeOf(slot.path)),
         slot: slot,
+        words: _words,
         prose: widget.prose,
       );
     } else if (slot.sensitive) {
