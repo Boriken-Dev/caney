@@ -253,6 +253,10 @@ final class _Shell extends ShellWords {
   @override
   String get pictureDoesNotFit => _word('pictureDoesNotFit');
   @override
+  String pictureShow(String name) => _word('pictureShow', {'name': name});
+  @override
+  String pictureRemove(String name) => _word('pictureRemove', {'name': name});
+  @override
   String get copyCommand => _word('copyCommand');
   @override
   String get copy => _word('copy');

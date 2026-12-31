@@ -13,6 +13,13 @@ const pictureEntries = [
     builder: appPicture,
     size: Size(640, 360),
   ),
+  GalleryEntry(
+    'picture_row',
+    'Pictures before they are sent',
+    widgets: {'PictureRow'},
+    builder: pictureRow,
+    size: Size(640, 200),
+  ),
 ];
 
 //> app_picture
@@ -49,6 +56,25 @@ Widget appPicture(BuildContext context) => Wrap(
     const AppPicture.address('file:///photo.png', width: 64, height: 64),
   ],
 );
+//<
+
+//> picture_row
+Widget pictureRow(BuildContext context) {
+  // In an app: what `picturesAmong` found among the files picked, dropped or
+  // pasted. `fitPicture` makes each small enough to send.
+  final pictures = <NamedPicture>[
+    (name: 'evening.bmp', bytes: _evening),
+    (name: 'huge.bmp', bytes: _claimsTooMuch),
+    (name: 'evening again.bmp', bytes: _evening),
+  ];
+  return StatefulBuilder(
+    builder: (context, setState) => PictureRow(
+      pictures: pictures,
+      // A press on a thumbnail shows it large.
+      onRemove: (at) => setState(() => pictures.removeAt(at)),
+    ),
+  );
+}
 //<
 
 /// A bitmap made here, so the gallery fetches nothing.

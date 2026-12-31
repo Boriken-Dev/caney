@@ -184,3 +184,28 @@ for (final picture in found.pictures) {
 - AVIF and HEIF are opened only where the engine can: elsewhere `notAPicture`.
 - Tried: Windows (a widget test's engine) and Chrome (`test/pictures/fit_test.dart`, `test/fit_web_test.dart`). Not tried: Android, iOS, macOS, Linux,
   Firefox, Safari, AVIF and HEIF.
+
+## Shown before it is sent
+
+```dart
+class PictureRow extends StatefulWidget {
+  const PictureRow({required List<NamedPicture> pictures, ValueChanged<int>? onRemove,
+      double size = 64, PictureLimits limits = const PictureLimits()});    // size: 40 at least
+}
+
+PictureRow(
+  pictures: added,                                          // (name: ..., bytes: ...)
+  onRemove: (at) => setState(() => added.removeAt(at)),     // null: shown, not taken away
+)
+```
+
+- A square thumbnail of each, wrapping into lines, and nothing at all for no pictures. Each is decoded no larger than drawn, covers its square and stands still.
+  Keep a picture's list of bytes the same from one build to the next.
+- **A press shows it large** over the page, as `showShellDialog` does: the file viewer's picture, with its zoom, pan and keys ([../viewers/AGENTS.md](../viewers/AGENTS.md),
+  "A picture") and its animation playing. Escape, Back, its button and a press beside it close it, and the focus returns to the thumbnail.
+- **`onRemove`** gives each a control at its end corner and is told the place in `pictures`. The app takes it out, now or after asking. When that is done
+  from the keys, the focus goes to the picture now in that place, or to the last.
+- A screen reader hears "Show name larger" and "Remove name" (`ShellWords.pictureShow`, `pictureRemove`); the pointer is told the name. A name is made one line.
+- Tab and a remote's arrows go thumbnail, its control, the next thumbnail. From a field under the row, up comes to a thumbnail.
+- A picture that `limits` refuses, or that cannot be read, is a broken mark; the large view says why.
+- Tests: `test/pictures/row_test.dart`.

@@ -28,14 +28,21 @@ bool isPicture(ViewedFile file) =>
 /// The most a picture is enlarged: screen pixels to one of its own.
 const _most = 16.0;
 
-/// The picture of [file], in the room it is given.
+/// The picture of [file], in the room it is given: a [FileView]'s, and the large view of a picture not sent yet.
 class PictureKindView extends StatefulWidget {
   const PictureKindView({
     super.key,
     required this.file,
     required this.tools,
     required this.actions,
+    this.limits = const PictureLimits(),
+    this.autofocus = false,
   });
+
+  final PictureLimits limits;
+
+  /// Takes the focus as it appears, as it does anyway where arrows steer.
+  final bool autofocus;
 
   final ViewedFile file;
   final ValueNotifier<List<Widget>> tools;
@@ -88,7 +95,7 @@ class _PictureKindViewState extends State<PictureKindView> {
 
   Size? _read() {
     final bytes = widget.file.bytes!;
-    const limits = PictureLimits();
+    final limits = widget.limits;
     final header = inspectPictureHeader(bytes);
     if (header == null ||
         bytes.length > limits.maxBytes ||
@@ -267,6 +274,7 @@ class _PictureKindViewState extends State<PictureKindView> {
   Widget _picture(BoxFit fit) => AppPicture.bytes(
     widget.file.bytes,
     fit: fit,
+    limits: widget.limits,
     label: oneLine(widget.file.name, keepEnd: true),
     failed: (context, failure) => EmptyState(
       icon: Icons.broken_image_outlined,
@@ -301,7 +309,7 @@ class _PictureKindViewState extends State<PictureKindView> {
             ),
             child: Focus(
               focusNode: _node,
-              autofocus: byArrows(context),
+              autofocus: widget.autofocus || byArrows(context),
               onKeyEvent: _key,
               child: LayoutBuilder(
                 builder: (context, constraints) {

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   paste's files are pictures, by their first bytes. `fitPicture` makes one fit an app's bytes and longest edge: the source where
   it fits, else scaled, as PNG, or as JPEG in a browser. Apps that implement `ShellWords` need `pictureNotAPicture`,
   `pictureTooLargeToOpen` and `pictureDoesNotFit`.
+- `PictureRow`: thumbnails of the pictures a person added, each large over the page on a press, and taken away by its own
+  control. Apps that implement `ShellWords` need `pictureShow` and `pictureRemove`.
 - Signing in with the computer's Kerberos ticket: `SignInMethodKind.negotiate` (a note and a button), `SignInBackend.negotiate()`,
   `SignInCallbacks.negotiate`, `SignInStrings.negotiateMethod`, `negotiateNote` and `negotiateButton`, and words for the refusals
   `no_ticket`, `ticket_not_sent`, `ticket_refused` and `server_unproven`, in English and Spanish. An app's exhaustive `switch` over

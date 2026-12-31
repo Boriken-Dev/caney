@@ -170,6 +170,10 @@ class ShellWords {
   String get pictureTooLargeToOpen => 'Picture is too large to open';
   String get pictureDoesNotFit => 'Picture is too large, even scaled down';
 
+  /// On a thumbnail of a picture not sent yet: the press that shows it large, and what takes it away.
+  String pictureShow(String name) => 'Show $name larger';
+  String pictureRemove(String name) => 'Remove $name';
+
   String get copyCommand => 'Copy the command';
   String get copy => 'Copy';
   String get copied => 'Copied';
