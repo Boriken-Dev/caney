@@ -35,6 +35,9 @@ ItemTable<Host>(
   for nothing.
 - **What unfolds** in place: `card` if given, else the labelled cells of the columns after the first (the first is the name), then `footer` with the cells of the
   `actions` columns at the end of its line. A table of one column with none of these has no arrow. `below` is a row's still, under the card.
+- **The line of buttons** reaches as far as the arrow above. A `TextButton` there is 8 wide at each side, so that its words begin where the labels do and end where
+  the values do, and an icon button at the end is under the arrow. A `footer` with other text in it moves only for a button level with its middle, so that the text stays
+  in line. A dialog opened from the context of a widget in that line has those narrower text buttons too.
 - The table holds which rows are unfolded, by `rowId`, through a change of order and of width.
 - **A press** opens the row (`onOpen`); with none it selects where rows can be selected, else it unfolds. The arrow unfolds always. What unfolded is not pressed.
 - **Keys.** The arrow to the row's end unfolds the keyboard's row and the one to its start folds it, as in a tree; Enter does it where the row neither opens nor selects.

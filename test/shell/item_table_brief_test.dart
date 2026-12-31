@@ -93,6 +93,51 @@ Future<_PageState> _pump(
 Finder arrow(String name, {bool open = false}) =>
     find.byTooltip('${open ? 'Less' : 'More'} about $name');
 
+/// One unfolded row with [footer], and [action] in a column of actions.
+Future<void> _line(
+  WidgetTester tester, {
+  Widget? footer,
+  Widget? action,
+  TextDirection direction = TextDirection.ltr,
+}) async {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = const Size(412, 800);
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) =>
+          Directionality(textDirection: direction, child: child!),
+      home: Scaffold(
+        body: ItemTable<String>(
+          rows: const ['Atlas'],
+          rowId: (name) => name,
+          brief: (name) => ItemBrief(name: name),
+          footer: footer == null ? null : (_, _) => footer,
+          columns: [
+            ItemColumn(id: 'name', label: 'Name', cell: (_, n) => Text(n)),
+            ItemColumn(
+              id: 'system',
+              label: 'System',
+              cell: (_, _) => const Text('Linux'),
+            ),
+            if (action != null)
+              ItemColumn(
+                id: 'do',
+                label: 'Do',
+                actions: true,
+                cell: (_, _) => action,
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  await tester.tap(arrow('Atlas'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('a folded row says its name, what is wrong and one line', (
     tester,
@@ -255,6 +300,100 @@ void main() {
       ),
     );
     expect(tester.getTopLeft(find.text('Atlas')).dx, plain + 18);
+  });
+
+  testWidgets('a text button under a row has its words on the line', (
+    tester,
+  ) async {
+    double start(String words) => tester.getTopLeft(find.text(words)).dx;
+    final button = TextButton(onPressed: () {}, child: const Text('Open'));
+
+    await _line(tester, footer: button);
+    expect(start('Open'), start('System'));
+    // And it is pressed over all of itself, which starts before its words.
+    expect(
+      tester.getTopLeft(find.byType(TextButton)).dx,
+      lessThan(start('System')),
+    );
+
+    await _line(tester, footer: Wrap(children: [button, const Text('after')]));
+    expect(start('Open'), start('System'));
+
+    await _line(
+      tester,
+      footer: TextButton.icon(
+        onPressed: () {},
+        icon: const Icon(Icons.open_in_new),
+        label: const Text('Open'),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.byIcon(Icons.open_in_new)).dx,
+      start('System'),
+    );
+
+    // Buttons alone, on as many lines as they take.
+    TextButton long(String words) =>
+        TextButton(onPressed: () {}, child: Text(words));
+    await _line(
+      tester,
+      footer: Wrap(
+        children: [
+          long('Restart this machine now'),
+          long('Show what it has been doing'),
+        ],
+      ),
+    );
+    expect(start('Restart this machine now'), start('System'));
+    expect(start('Show what it has been doing'), start('System'));
+
+    // What is no text button stays on the line too, and a button under it does not move it.
+    await _line(tester, footer: const Text('A note'));
+    expect(start('A note'), start('System'));
+    await _line(
+      tester,
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [const Text('A note'), button],
+      ),
+    );
+    expect(start('A note'), start('System'));
+    await _line(
+      tester,
+      footer: FilledButton(onPressed: () {}, child: button),
+    );
+    expect(tester.getTopLeft(find.byType(FilledButton)).dx, start('System'));
+
+    await _line(tester, footer: button, direction: TextDirection.rtl);
+    expect(
+      tester.getTopRight(find.text('Open')).dx,
+      moreOrLessEquals(tester.getTopRight(find.text('System')).dx),
+    );
+  });
+
+  testWidgets('at the end of the line, words and icons are on their lines', (
+    tester,
+  ) async {
+    double end(Finder of) => tester.getTopRight(of).dx;
+    final button = TextButton(onPressed: () {}, child: const Text('Edit'));
+
+    await _line(tester, action: button);
+    // As far from the end as the labels are from the start.
+    final side = 412 - tester.getTopLeft(find.text('System')).dx;
+    expect(end(find.text('Edit')), side);
+    await _line(tester, footer: const Text('A note'), action: button);
+    expect(end(find.text('Edit')), side);
+    await _line(
+      tester,
+      footer: Row(mainAxisAlignment: MainAxisAlignment.end, children: [button]),
+    );
+    expect(end(find.text('Edit')), side);
+
+    await _line(
+      tester,
+      action: ToolButton(icon: Icons.edit, tooltip: 'Edit', onPressed: () {}),
+    );
+    expect(end(find.byIcon(Icons.edit)), end(find.byIcon(Icons.expand_less)));
   });
 
   testWidgets('wide, the rows are in columns as before', (tester) async {

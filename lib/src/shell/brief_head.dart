@@ -1,9 +1,12 @@
 // The head of a brief row and what unfolds under it, for an ItemTable's row and a BriefCard alike. caney's own: no
 // library exports it.
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
+import 'button_line.dart';
 import 'item_brief.dart';
 import 'line_end.dart';
 import 'shell_look.dart';
@@ -150,8 +153,8 @@ class BriefHead extends StatelessWidget {
   }
 }
 
-/// What unfolds under a [BriefHead]: [content] between the sides of [padding], then [footer] with [end] at the end of
-/// its line.
+/// What unfolds under a [BriefHead]: [content] between the sides of [padding], then a line of buttons, [footer] at its
+/// start and [end] at its end. A text button at the start of [footer] has its words on the content's line.
 class BriefBody extends StatelessWidget {
   const BriefBody({
     super.key,
@@ -169,19 +172,47 @@ class BriefBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final start = rtl ? padding.right : padding.left;
+    // The line of buttons reaches as far as the arrow, and starts early enough for a button's own side.
+    final room = math.min(ButtonLine.side, start);
+    final edge = math.min(rtl ? padding.left : padding.right, start);
+    final line = switch ((footer, end)) {
+      (null, null) => null,
+      (null, final end?) => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: ButtonLine.buttons(context, end),
+      ),
+      (final footer?, final end) => LineEnd(
+        main: ButtonLine(
+          start: room,
+          end: end == null ? start - edge : 0,
+          child: footer,
+        ),
+        end: end == null ? null : ButtonLine.buttons(context, end),
+      ),
+    };
     return Padding(
-      padding: EdgeInsets.fromLTRB(start, 0, start, padding.bottom),
+      padding: EdgeInsets.only(bottom: padding.bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          ...content,
-          if (footer != null || end != null)
+          if (content.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: footer == null
-                  ? Align(alignment: AlignmentDirectional.centerEnd, child: end)
-                  : LineEnd(main: footer!, end: end),
+              padding: EdgeInsets.symmetric(horizontal: start),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: content,
+              ),
+            ),
+          if (line != null)
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: start - room,
+                top: 6,
+                end: edge,
+              ),
+              child: line,
             ),
         ],
       ),
