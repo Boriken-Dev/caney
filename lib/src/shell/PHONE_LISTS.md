@@ -7,8 +7,10 @@ What makes a page of rows fit a narrow window: brief rows here, the other pieces
 
 ```dart
 final class ItemBrief {
-  const ItemBrief({required String name, Widget? sign, String? wrong, bool failed = false, List<String?> rest = const [], String? end});
+  const ItemBrief({required String name, int nameLines = 1, Widget? sign, String? wrong, ItemTone tone = ItemTone.warning,
+      List<String?> rest = const [], String? end});
 }
+enum ItemTone { warning, danger, muted }   // what `wrong` is
 // Of ItemTable<T>:
 //   ItemBrief Function(T row)? brief,
 //   Widget? Function(BuildContext context, T row)? footer,     // with brief
@@ -27,8 +29,10 @@ ItemTable<Host>(
 )
 ```
 
-- With `brief`, a row of a table narrower than `cardsBelow` says the name, what is wrong or wanted (`LookTokens.warning`, or `danger` with `failed`), and `rest` on
-  one line with dots between, and has an arrow. Without `brief`, the whole cards are as before.
+- With `brief`, a row of a table narrower than `cardsBelow` says the name (on `nameLines` lines at most, for rows named by a sentence), what is wrong or wanted,
+  and `rest` on one line with dots between, and has an arrow. Without `brief`, the whole cards are as before.
+- `wrong` is in `LookTokens.warning`; in `danger` with `ItemTone.danger`; in `muted` with `ItemTone.muted`, for what a person chose (stopped on purpose): said, and asking
+  for nothing.
 - **What unfolds** in place: `card` if given, else the labelled cells of the columns after the first (the first is the name), then `footer` with the cells of the
   `actions` columns at the end of its line. A table of one column with none of these has no arrow. `below` is a row's still, under the card.
 - The table holds which rows are unfolded, by `rowId`, through a change of order and of width.

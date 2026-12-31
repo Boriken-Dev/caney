@@ -853,7 +853,7 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
     ].join(' · ');
     final name = Text(
       brief.name,
-      maxLines: 1,
+      maxLines: brief.nameLines,
       overflow: TextOverflow.ellipsis,
       style: theme.titleSmall,
     );
@@ -881,7 +881,11 @@ class _ItemTableState<T> extends State<ItemTable<T>> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.bodySmall?.copyWith(
-              color: brief.failed ? look.danger : look.warning,
+              color: switch (brief.tone) {
+                ItemTone.warning => look.warning,
+                ItemTone.danger => look.danger,
+                ItemTone.muted => look.muted,
+              },
               fontWeight: FontWeight.w600,
             ),
           ),
