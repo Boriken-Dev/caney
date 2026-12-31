@@ -9,21 +9,25 @@
 // it and draws the glyphs it would have given as the missing-glyph box. `--strict` exits with 1 when any is lacking.
 import 'dart:io';
 
+/// The sources of the web engine of the Flutter at [flutterRoot].
+Directory webEngine(Directory flutterRoot) =>
+    ['_engine/engine', 'ui/src/engine']
+        .map(
+          (each) => Directory(
+            '${flutterRoot.path}/bin/cache/flutter_web_sdk/lib/$each',
+          ),
+        )
+        .firstWhere(
+          (each) => each.existsSync(),
+          orElse: () => throw FileSystemException(
+            'The web engine of this Flutter is not in the SDK; run `flutter precache --web`',
+            flutterRoot.path,
+          ),
+        );
+
 /// The relative paths of the font files the engine of the Flutter at [flutterRoot] can ask for.
 List<String> engineFontFiles(Directory flutterRoot) {
-  final engine = ['_engine/engine', 'ui/src/engine']
-      .map(
-        (each) => Directory(
-          '${flutterRoot.path}/bin/cache/flutter_web_sdk/lib/$each',
-        ),
-      )
-      .firstWhere(
-        (each) => each.existsSync(),
-        orElse: () => throw FileSystemException(
-          'The web engine of this Flutter is not in the SDK; run `flutter precache --web`',
-          flutterRoot.path,
-        ),
-      );
+  final engine = webEngine(flutterRoot);
   final paths = <String>{};
   final list = File('${engine.path}/font_fallback_data.dart')
       .readAsStringSync();

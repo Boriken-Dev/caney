@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `SignInOffer.asksAccount`: a next step whose password asks for the account, with the step's countdown and "Start again".
 - `dart run caney:notices` writes into an app's assets the licences of the crates its Rust core links, and of the texts the app
   keeps for its other native parts; `addLicenses` (`package:caney/licenses.dart`) puts that file on Flutter's licence page.
+- `dart run caney:fonts` fetches the web engine's fallback fonts into an app's `web/`: all, or some scripts and languages with
+  `--only`, and only with `--yes`. It writes their licence beside them.
 - `PageAction`: a page's one action, said once. On a narrow window a button at the thumb, which keeps clear of the last row, the
   keyboard and a notice; wider, and by arrows, at the end of the filter bar's row.
 - `HintButton`: a small "i" beside a name that opens the sentence explaining it. Apps that implement `ShellWords` need `hintAbout`.
