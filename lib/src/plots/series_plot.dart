@@ -22,6 +22,7 @@ typedef PlotRange = ({double start, double end});
 /// One series of numbers evenly apart, as a line or an area, with a position on it and a range of its axis that the person
 /// brushes and adjusts: a waveform to scrub, a curve of loudness, a clip to trim, a loop to choose.
 ///
+/// [SeriesPlot.band] is the room between two such series, a waveform's least and greatest sample or a value and its spread.
 /// Where there are more points than pixels each pixel shows the least and the greatest of its own, so a peak is never lost.
 /// Range and position are the app's: it is told of a change and gives the new one back, as with a `Slider`. With no bounded
 /// size it is 640 by 240.
@@ -39,16 +40,45 @@ class SeriesPlot extends StatefulWidget {
     this.position,
     this.onPosition,
     this.direction = TextDirection.ltr,
-  });
+  }) : high = null;
+
+  /// The room between [low] and [high], filled, with a line along each edge.
+  ///
+  /// The two lists are the same length. A point is missing where either value is NaN, and one whose low is above its high is
+  /// drawn the right way round. The scale is of both series, rounded outward, and does not force 0 into it. Range, position,
+  /// zoom and keys are a [SeriesPlot]'s.
+  const SeriesPlot.band({
+    super.key,
+    required this.label,
+    required List<double> low,
+    required List<double> high,
+    required this.axis,
+    required this.valueAxis,
+    this.range,
+    this.onRangeChanged,
+    this.onRangeSettled,
+    this.position,
+    this.onPosition,
+    this.direction = TextDirection.ltr,
+  }) : values = low,
+       high = high,
+       area = false,
+       assert(
+         low.length == high.length,
+         'a band has a low and a high for each point',
+       );
 
   /// What it shows, for a screen reader.
   final String label;
 
-  /// The points, evenly apart. NaN is a missing one, where the line stops.
+  /// The points, evenly apart. NaN is a missing one, where the line stops. For a band this is the low edge.
   ///
   /// A `Float32List` or a `Float64List` holds many. Another list object is new data; one changed in place is not looked at again, and
   /// a `sublistView` of it is another object without a copy.
   final List<double> values;
+
+  /// The other edge of a [SeriesPlot.band]; null for a series. Another list object is new data, as for [values].
+  final List<double>? high;
 
   /// What the first and the last point stand for, as 0 and the length of a recording.
   final PlotAxis axis;
@@ -95,6 +125,10 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
   };
 
   late SeriesSummary _summary;
+
+  /// The lists the summary was made from. A new object for either is new data.
+  List<double>? _seen, _seenHigh;
+
   late PlotScale _axis;
   PlotWindow _window = const PlotWindow();
   Size _plot = Size.zero;
@@ -142,7 +176,7 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
   @override
   void initState() {
     super.initState();
-    _summary = SeriesSummary(widget.values);
+    _measure();
     _axis = PlotScale.of(widget.axis, _count);
     for (final node in [_place, ..._handles.values]) {
       node.addListener(() => _focusChanged(node));
@@ -152,11 +186,20 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
   @override
   void didUpdateWidget(SeriesPlot old) {
     super.didUpdateWidget(old);
-    if (!identical(_summary.values, widget.values)) {
-      if (_summary.values.length != _count) _window = const PlotWindow();
-      _summary = SeriesSummary(widget.values);
-    }
+    _measure();
     _axis = PlotScale.of(widget.axis, _count);
+  }
+
+  /// Makes the summary again when either list is a new object. A band is the two edges as one series.
+  void _measure() {
+    final high = widget.high;
+    if (identical(_seen, widget.values) && identical(_seenHigh, high)) return;
+    if (_seen != null && _seen!.length != _count) _window = const PlotWindow();
+    _seen = widget.values;
+    _seenHigh = high;
+    _summary = high == null
+        ? SeriesSummary(widget.values)
+        : SeriesSummary(BandSamples(widget.values, high));
   }
 
   @override
@@ -470,9 +513,12 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
     if (_count == 0 || _plot.width <= 0) return (at: value, span: null);
     final bins = _bins;
     final (from, to) = bins.at(_axis.fraction(value));
+    final (start, end) = widget.high == null
+        ? (from, to)
+        : BandSamples.span(from, to);
     return (
       at: bins.binned || _count == 1 ? value : _axis.at(from / (_count - 1)),
-      span: _summary.between(from, to),
+      span: _summary.between(start, end),
     );
   }
 
@@ -716,7 +762,10 @@ class _SeriesPlotState extends State<SeriesPlot> implements PlotPointers {
     final (:at, :span) = _read(value);
     return (
       x: _xOf(at),
-      y: _bins.binned || span == null ? null : _yOf(span.low, values),
+      // One dot cannot say two values. A series' point has the same value twice.
+      y: _bins.binned || span == null || span.low != span.high
+          ? null
+          : _yOf(span.low, values),
     );
   }
 

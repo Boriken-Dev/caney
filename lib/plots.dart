@@ -1,5 +1,5 @@
-/// Plots over data the app holds: [IntensityGrid], a dense grid of cells drawn through a colour ramp, [SeriesPlot], a line or an
-/// area over one axis with a range the person brushes and adjusts, and [BarPlot], bars for labelled values. Colours come from the theme, words from [PlotWords].
+/// Plots over data the app holds: [IntensityGrid], a dense grid of cells drawn through a colour ramp, [SeriesPlot], a line, an
+/// area or a band between two series, with a range the person brushes and adjusts, and [BarPlot], bars for labelled values. Colours come from the theme, words from [PlotWords].
 library;
 
 export 'src/plots/bar_plot.dart' show BarPlot, BarSeries;

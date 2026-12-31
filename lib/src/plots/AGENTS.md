@@ -2,7 +2,7 @@
 
 ## Plots
 
-`package:caney/plots.dart` (also in `caney.dart`): a dense grid of cells drawn through a colour ramp, one series with a range to brush, and [bars](#bars). Numbers in, callbacks out; colours come
+`package:caney/plots.dart` (also in `caney.dart`): a dense grid of cells drawn through a colour ramp, one series or a band between two, with a range to brush, and [bars](#bars). Numbers in, callbacks out; colours come
 from `LookTokens`, words from `PlotWords`, and every value and label is written by the app's `format`.
 
 ```dart
@@ -19,6 +19,9 @@ class IntensityGrid extends StatefulWidget {
 typedef PlotRange = ({double start, double end});   // in the axis' values
 class SeriesPlot extends StatefulWidget {
   const SeriesPlot({required String label, required List<double> values, required PlotAxis axis, valueAxis, bool area = false,
+      PlotRange? range, ValueChanged<PlotRange>? onRangeChanged, onRangeSettled, double? position, ValueChanged<double>? onPosition,
+      TextDirection direction = TextDirection.ltr});
+  const SeriesPlot.band({required String label, required List<double> low, high, required PlotAxis axis, valueAxis,
       PlotRange? range, ValueChanged<PlotRange>? onRangeChanged, onRangeSettled, double? position, ValueChanged<double>? onPosition,
       TextDirection direction = TextDirection.ltr});
 }
@@ -40,6 +43,10 @@ class PlotWordsScope extends InheritedTheme { const PlotWordsScope({required Plo
   of 6 pixels and more have a gap between them. Where cells are smaller than pixels their colours are averaged, so a single one may be faint until it is zoomed to.
 - **A series** with more than two points a pixel is drawn by the least and the greatest of each pixel's, found in a summary made once when the data changes, so no peak is lost and no frame walks all of the points. The readout then
   says both ends.
+- **A band** (`SeriesPlot.band`) fills the room between `low` and `high`, two series of the same length: a waveform's least and greatest
+  sample, or a value and its spread. NaN in either stops the band. A pair given backwards is drawn the right way round, and an infinite
+  value lies at the end of the scale. The scale is of both, rounded outward, with no 0 forced in. Many points in one pixel show the least
+  of the lows and the greatest of the highs, and the readout says both with the words a pixel already uses. `high` is null on a series.
 - **Zoom and pan** belong to the plot, which tells nobody: Ctrl (Cmd) and the wheel, a pinch, or `+` and `-`, with `0` for all of it; the wheel (Shift for sideways), two fingers, or a drag that has no other use. A wheel or a drag the plot has no use
   for, up and down over a series or past the end of a pan, goes on to the page.
 - **Range.** `range` and `position` are the app's, as a `Slider`'s value: it is told and gives the new one back, rounded if it likes, or nothing moves. A drag over the plot brushes a new range; its handles are 24 pixels wide to a pointer, also when they

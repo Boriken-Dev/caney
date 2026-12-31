@@ -22,6 +22,13 @@ const plotEntries = [
     size: Size(760, 280),
   ),
   GalleryEntry(
+    'band',
+    'Band',
+    widgets: {'SeriesPlot'},
+    builder: band,
+    size: Size(760, 280),
+  ),
+  GalleryEntry(
     'bars',
     'Bars',
     widgets: {'BarPlot'},
@@ -91,6 +98,34 @@ Widget series(BuildContext context) => Held<PlotRange>(
 final _degrees = Float32List.fromList([
   for (var minute = 0; minute < 1440; minute++)
     12 + 6 * sin((minute - 500) / 229) + sin(minute / 17) * 0.6,
+]);
+//<
+
+//> band
+Widget band(BuildContext context) => SeriesPlot.band(
+  label: 'Recording',
+  low: _low,
+  high: _high,
+  axis: PlotAxis(
+    first: 0,
+    last: 2,
+    format: (seconds) => '${seconds.toStringAsFixed(1)} s',
+  ),
+  valueAxis: PlotAxis(format: (sample) => sample.toStringAsFixed(2)),
+);
+
+// A quiet stretch in the middle is where the two edges meet, and the line is still there.
+double _envelope(int i, int sign) {
+  final quiet = i >= 200 && i < 280;
+  final reach = 0.05 + 0.62 * sin(i / 24).abs() + 0.08 * sin(i / 9).abs();
+  return sign * (quiet ? 0.012 : reach);
+}
+
+final _low = Float32List.fromList([
+  for (var i = 0; i < 480; i++) _envelope(i, -1),
+]);
+final _high = Float32List.fromList([
+  for (var i = 0; i < 480; i++) _envelope(i, 1),
 ]);
 //<
 

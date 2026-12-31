@@ -42,7 +42,7 @@
 ///
 /// Pictures: [AppPicture] decodes pictures safely and no larger than drawn. See `pictures.dart`.
 ///
-/// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line or an area with a range to brush.
+/// Plots: [IntensityGrid], a grid of cells drawn through a colour ramp, and [SeriesPlot], a line, an area or a band, with a range to brush.
 /// See `plots.dart`.
 ///
 /// A link between two instances: [InstanceLink] links two running instances of the app over a [LinkChannel]. See

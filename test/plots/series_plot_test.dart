@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:caney/plots.dart';
-import 'package:caney/src/plots/plot_layout.dart' show PlotReadout;
+import 'package:caney/src/plots/plot_layout.dart' show AxesPainter, PlotReadout;
 import 'package:caney/src/plots/plot_region.dart';
 import 'package:caney/src/plots/series_painters.dart';
 import 'package:flutter/gestures.dart';
@@ -20,6 +20,7 @@ class _App extends StatefulWidget {
   const _App({
     super.key,
     this.values,
+    this.high,
     this.last = 100,
     this.first = 0,
     this.range = (start: 20, end: 60),
@@ -30,7 +31,7 @@ class _App extends StatefulWidget {
     this.snap,
   });
 
-  final List<double>? values;
+  final List<double>? values, high;
   final double first, last;
   final PlotRange? range;
   final bool brushes, positions;
@@ -55,28 +56,55 @@ class _AppState extends State<_App> {
   void moveTo(double value) => setState(() => position = value);
 
   @override
-  Widget build(BuildContext context) => SeriesPlot(
-    label: 'Recording',
-    values: widget.values ?? _data,
-    axis: PlotAxis(first: widget.first, last: widget.last, format: _said),
-    valueAxis: PlotAxis(format: (value) => value.toStringAsFixed(2)),
-    range: range,
-    onRangeChanged: widget.brushes
-        ? (now) => setState(() {
-            changed.add(now);
-            range = widget.snap?.call(now) ?? now;
-          })
-        : null,
-    onRangeSettled: settled.add,
-    position: position,
-    onPosition: widget.positions
-        ? (now) {
-            positions.add(now);
-            moveTo(now);
-          }
-        : null,
-    direction: widget.direction,
-  );
+  Widget build(BuildContext context) {
+    if (widget.high case final high?) {
+      return SeriesPlot.band(
+        label: 'Recording',
+        low: widget.values ?? _data,
+        high: high,
+        axis: PlotAxis(first: widget.first, last: widget.last, format: _said),
+        valueAxis: PlotAxis(format: (value) => value.toStringAsFixed(2)),
+        range: range,
+        onRangeChanged: widget.brushes
+            ? (now) => setState(() {
+                changed.add(now);
+                range = widget.snap?.call(now) ?? now;
+              })
+            : null,
+        onRangeSettled: settled.add,
+        position: position,
+        onPosition: widget.positions
+            ? (now) {
+                positions.add(now);
+                moveTo(now);
+              }
+            : null,
+        direction: widget.direction,
+      );
+    }
+    return SeriesPlot(
+      label: 'Recording',
+      values: widget.values ?? _data,
+      axis: PlotAxis(first: widget.first, last: widget.last, format: _said),
+      valueAxis: PlotAxis(format: (value) => value.toStringAsFixed(2)),
+      range: range,
+      onRangeChanged: widget.brushes
+          ? (now) => setState(() {
+              changed.add(now);
+              range = widget.snap?.call(now) ?? now;
+            })
+          : null,
+      onRangeSettled: settled.add,
+      position: position,
+      onPosition: widget.positions
+          ? (now) {
+              positions.add(now);
+              moveTo(now);
+            }
+          : null,
+      direction: widget.direction,
+    );
+  }
 }
 
 String _said(double value) {
@@ -816,6 +844,194 @@ void main() {
       _painter<CurvePainter>(tester).shape.line.getBounds().width,
       closeTo(_plot(tester).width, 0.01),
     );
+  });
+
+  test('a band whose edges differ in length is the caller\'s mistake', () {
+    expect(
+      () => SeriesPlot.band(
+        label: 'Wave',
+        low: const [1, 2],
+        high: const [1],
+        axis: const PlotAxis(format: whole),
+        valueAxis: const PlotAxis(format: whole),
+      ),
+      throwsA(
+        isA<AssertionError>().having(
+          (error) => '${error.message}',
+          'message',
+          contains('a band has a low and a high for each point'),
+        ),
+      ),
+    );
+  });
+
+  testWidgets('the readout and a screen reader say both edges', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      host(
+        const _App(
+          values: [1, 5, double.nan],
+          high: [4, 2, 3],
+          last: 2,
+          range: null,
+          brushes: false,
+        ),
+      ),
+    );
+    String position() =>
+        nodesOf(tester).singleWhere((each) => each.label == 'Position').value;
+
+    Future<void> at(int point) async {
+      final plot = _plot(tester);
+      await tester.tapAt(
+        Offset(plot.left + plot.width * point / 2, plot.center.dy),
+      );
+      await tester.pump();
+    }
+
+    await at(0);
+    expect(_readout(tester), '0: 1.00 to 4.00');
+    expect(position(), '0: 1.00 to 4.00');
+    await at(1);
+    // Given the wrong way round: the lesser is said first, as for a pixel.
+    expect(_readout(tester), '1: 2.00 to 5.00');
+    expect(position(), '1: 2.00 to 5.00');
+    await at(2);
+    expect(_readout(tester), '2: no value');
+    expect(position(), '2: no value');
+    semantics.dispose();
+  });
+
+  testWidgets('one pixel of a band says the least low and the greatest high', (
+    tester,
+  ) async {
+    final low = Float32List(100000);
+    final high = Float32List(100000);
+    for (var i = 0; i < low.length; i++) {
+      if (i.isEven) {
+        low[i] = 5;
+        high[i] = 1;
+      } else {
+        low[i] = 2;
+        high[i] = 3;
+      }
+    }
+    await tester.pumpWidget(host(_App(values: low, high: high, range: null)));
+    await tester.tapAt(_at(tester, 40));
+    await tester.pump();
+    expect(_readout(tester), '40: 1.00 to 5.00');
+  });
+
+  testWidgets('the scale is both edges, and no zero is forced in', (
+    tester,
+  ) async {
+    Widget band({double? first, double? last}) => host(
+      SeriesPlot.band(
+        label: 'Wave',
+        low: const [10, 12],
+        high: const [11, 14],
+        axis: const PlotAxis(format: whole),
+        valueAxis: PlotAxis(first: first, last: last, format: whole),
+      ),
+    );
+    List<String> labels() =>
+        _painter<AxesPainter>(tester).layout.marksDown
+            .map((mark) => mark.label)
+            .toList();
+
+    await tester.pumpWidget(band());
+    expect(labels(), containsAll(['10', '14']));
+    expect(labels(), isNot(contains('0')));
+    await tester.pumpWidget(band(first: 0, last: 20));
+    expect(labels(), containsAll(['0', '20']));
+  });
+
+  testWidgets('an infinite edge lies at the end of the scale', (tester) async {
+    await tester.pumpWidget(
+      host(
+        SeriesPlot.band(
+          label: 'Wave',
+          low: const [0, double.negativeInfinity],
+          high: const [double.infinity, 0],
+          axis: const PlotAxis(first: 0, last: 1, format: whole),
+          valueAxis: const PlotAxis(format: whole),
+        ),
+      ),
+    );
+    final bounds = _painter<CurvePainter>(tester).shape.line.getBounds();
+    expect(bounds.top, closeTo(1, 0.01));
+    expect(bounds.bottom, closeTo(_plot(tester).height - 1, 0.01));
+  });
+
+  testWidgets('a new list for either edge is new data', (tester) async {
+    final low = Float32List.fromList(const [1, 2, 3, 4]);
+    final high = Float32List.fromList(const [2, 3, 4, 5]);
+    Widget plot(List<double> low, List<double> high) => host(
+      SeriesPlot.band(
+        label: 'Wave',
+        low: low,
+        high: high,
+        axis: const PlotAxis(first: 0, last: 3, format: whole),
+        valueAxis: const PlotAxis(format: whole),
+        range: null,
+      ),
+    );
+    await tester.pumpWidget(plot(low, high));
+    final first = _painter<CurvePainter>(tester).shape;
+    high[3] = 40;
+    await tester.pumpWidget(plot(low, high));
+    expect(_painter<CurvePainter>(tester).shape, same(first));
+    final nextHigh = Float32List.fromList(high);
+    await tester.pumpWidget(plot(low, nextHigh));
+    final second = _painter<CurvePainter>(tester).shape;
+    expect(second, isNot(same(first)));
+    final plotRect = _plot(tester);
+    await tester.tapAt(Offset(plotRect.right - 1, plotRect.center.dy));
+    await tester.pump();
+    expect(_readout(tester), '3: 4 to 40');
+    await tester.pumpWidget(
+      plot(Float32List.fromList(const [1, 2, 3, 9]), nextHigh),
+    );
+    expect(_painter<CurvePainter>(tester).shape, isNot(same(second)));
+  });
+
+  testWidgets('a new position on a band draws no curve again', (tester) async {
+    final low = CountingList(Float32List(1000000));
+    final high = CountingList(Float32List(1000000)..fillRange(0, 1000000, 1));
+    await tester.pumpWidget(
+      host(
+        _App(values: low, high: high, position: 0, range: null, brushes: false),
+      ),
+    );
+    final before = _painter<CurvePainter>(tester);
+    low.reads = 0;
+    high.reads = 0;
+    for (var i = 1; i <= 60; i++) {
+      _app(tester).moveTo(i.toDouble());
+      await tester.pump();
+    }
+    final after = _painter<CurvePainter>(tester);
+    expect(after.shape, same(before.shape));
+    expect(after.shouldRepaint(before), isFalse);
+    expect(low.reads, lessThan(30000));
+    expect(high.reads, lessThan(30000));
+  });
+
+  testWidgets('a band is stepped by the same keys as a series', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const _App(
+          values: [1, 2, 3, 4, 5],
+          high: [2, 3, 4, 5, 6],
+          last: 4,
+          range: (start: 1, end: 3),
+        ),
+      ),
+    );
+    await _press(tester, LogicalKeyboardKey.tab);
+    await _press(tester, LogicalKeyboardKey.tab);
+    await _press(tester, LogicalKeyboardKey.arrowRight);
+    expect(_app(tester).range!.start, 2);
   });
 
   testWidgets('it goes in the middle of a drag and tells nobody', (

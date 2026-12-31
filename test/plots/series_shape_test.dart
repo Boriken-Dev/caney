@@ -16,13 +16,17 @@ SeriesShape _shape(
   double width = 800,
   bool mirrored = false,
   double? base,
-}) => SeriesShape(
-  summary,
-  SeriesBins(summary.values.length, window, width),
-  mirrored: mirrored,
-  y: (value) => (100 - value * 100).clamp(-1000.0, 1000.0),
-  base: base,
-);
+}) {
+  final values = summary.values;
+  final count = values is BandSamples ? values.low.length : values.length;
+  return SeriesShape(
+    summary,
+    SeriesBins(count, window, width),
+    mirrored: mirrored,
+    y: (value) => (100 - value * 100).clamp(-1000.0, 1000.0),
+    base: base,
+  );
+}
 
 void main() {
   group('labels', () {
@@ -200,6 +204,132 @@ void main() {
     final data = Float32List(80000)..fillRange(20000, 40000, double.nan);
     final shape = _shape(SeriesSummary(data));
     expect(shape.line.computeMetrics().length, 2);
+  });
+
+  test('a point of a band is there only where both values are', () {
+    const none = double.nan;
+    final summary = SeriesSummary(
+      BandSamples(const [none, 1, 5, double.infinity], const [100, 2, 1, -4]),
+    );
+    // A NaN on either edge drops the point, so 100 is not a value of it.
+    expect(summary.between(0, 2), isNull);
+    expect(summary.between(2, 4), (low: 1, high: 2));
+    // Given the wrong way round, the run is still the lesser and the greater.
+    expect(summary.between(4, 6), (low: 1, high: 5));
+    expect(summary.finite, (least: -4, greatest: 5));
+    final shape = _shape(
+      SeriesSummary(BandSamples(const [0.2, 0.9], const [0.8, 0.1])),
+      width: 100,
+    );
+    expect(shape.area.contains(const Offset(50, 50)), isTrue);
+    expect(shape.area.contains(const Offset(50, 5)), isFalse);
+    expect(shape.line.computeMetrics().length, 2);
+  });
+
+  test('a missing edge parts the band, and it is not filled down to zero', () {
+    const none = double.nan;
+    final summary = SeriesSummary(
+      BandSamples(const [0.2, 0.4, none, 0.5], const [0.8, 0.6, 0.0, 0.5]),
+    );
+    final shape = _shape(summary, width: 300);
+    expect(shape.area.contains(const Offset(50, 50)), isTrue);
+    expect(shape.area.contains(const Offset(50, 95)), isFalse);
+    expect(shape.area.contains(const Offset(200, 50)), isFalse);
+    expect(shape.line.computeMetrics().length, 2);
+    // The equal point has nothing beside it, and is still drawn.
+    expect(shape.alone, [const Offset(300, 50)]);
+    expect(_shape(summary, width: 300, mirrored: true).alone, [
+      const Offset(0, 50),
+    ]);
+    // A point with missing ones on both sides, and a spread, is still a line.
+    final spread = _shape(
+      SeriesSummary(
+        BandSamples(
+          const [double.nan, 0.2, double.nan],
+          const [double.nan, 0.8, double.nan],
+        ),
+      ),
+      width: 200,
+    );
+    expect(spread.alone, isEmpty);
+    expect(spread.line.getBounds().height, greaterThan(10));
+  });
+
+  test('equal edges are still a line', () {
+    final summary = SeriesSummary(
+      BandSamples(const [0.2, 0.2, 0.2], const [0.2, 0.2, 0.2]),
+    );
+    final shape = _shape(summary, width: 200);
+    expect(shape.line.computeMetrics().length, greaterThan(0));
+    expect(shape.line.getBounds().width, greaterThan(10));
+  });
+
+  test(
+    'a flat band of bins is still a line, and the fill stays between them',
+    () {
+      final low = Float32List(800)..fillRange(0, 800, 0.2);
+      final high = Float32List(800)..fillRange(0, 800, 0.8);
+      final shape = _shape(SeriesSummary(BandSamples(low, high)), width: 100);
+      expect(shape.area.contains(const Offset(50, 50)), isTrue);
+      expect(shape.area.contains(const Offset(50, 95)), isFalse);
+      final flat = Float32List(8000);
+      expect(
+        _shape(SeriesSummary(BandSamples(flat, flat))).line.getBounds().height,
+        greaterThanOrEqualTo(1),
+      );
+    },
+  );
+
+  test('a peak in either edge of a million points is drawn', () {
+    final low = Float32List(1000000);
+    final high = Float32List(1000000);
+    low[654321] = -1;
+    high[654321] = 1;
+    final summary = SeriesSummary(BandSamples(low, high));
+    final bounds = _shape(summary).line.getBounds();
+    expect(bounds.top, 0);
+    expect(bounds.bottom, greaterThanOrEqualTo(200));
+    for (var near = 1.0; near < 5000; near *= 1.7) {
+      final window = const PlotWindow().zoomed(near, 0.654321, 1e-6);
+      expect(
+        _shape(summary, window: window).line.getBounds().top,
+        0,
+        reason: '$near times',
+      );
+    }
+  });
+
+  test('a frame of a band reads the edges of its bins, not every point', () {
+    final low = CountingList(Float32List(1000000));
+    final high = CountingList(Float32List(1000000));
+    final summary = SeriesSummary(BandSamples(low, high));
+    // Each point is two samples, and each sample reads both edges.
+    expect(low.reads, 2000000);
+    expect(high.reads, 2000000);
+    var window = const PlotWindow().zoomed(3, 0.5, 1e-6);
+    for (var i = 0; i < 20; i++) {
+      low.reads = 0;
+      high.reads = 0;
+      _shape(summary, window: window);
+      expect(low.reads, lessThan(802 * 64));
+      expect(high.reads, lessThan(802 * 64));
+      window = window.panned(0.001);
+    }
+  });
+
+  test('no band is too small to draw', () {
+    const none = double.nan;
+    for (final (low, high) in [
+      (const <double>[], const <double>[]),
+      (const [0.5], const [0.5]),
+      (const [none], const [none]),
+      (const [double.infinity], const [double.negativeInfinity]),
+      (const [none, 1.0], const [2.0, none]),
+    ]) {
+      for (final width in [0.0, 0.5, 1.0, 800.0]) {
+        _shape(SeriesSummary(BandSamples(low, high)), width: width);
+      }
+    }
   });
 
   test('no number of points and no size of plot is too few', () {

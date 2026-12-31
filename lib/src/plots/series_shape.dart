@@ -1,9 +1,39 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
 import 'plot_window.dart';
+
+/// The two edges of a band as one series, so a [SeriesSummary] can find the least and the greatest of a run.
+///
+/// Each point is its lesser value and then its greater. A point with a NaN in either edge is two missing values, so the
+/// other edge is not a number there. [span] is that point range in these samples.
+class BandSamples extends ListBase<double> {
+  BandSamples(this.low, this.high);
+
+  final List<double> low, high;
+
+  /// The samples of points [from] to [to], for [SeriesSummary.between].
+  static (int, int) span(int from, int to) => (from * 2, to * 2);
+
+  @override
+  int get length => low.length * 2;
+
+  @override
+  set length(int _) => throw UnsupportedError('fixed');
+
+  @override
+  double operator [](int index) {
+    final a = low[index ~/ 2], b = high[index ~/ 2];
+    if (a.isNaN || b.isNaN) return double.nan;
+    return index.isEven ? math.min(a, b) : math.max(a, b);
+  }
+
+  @override
+  void operator []=(int index, double value) => throw UnsupportedError('fixed');
+}
 
 /// The least and the greatest of any run of a series, found without walking the run.
 ///
@@ -140,6 +170,9 @@ class SeriesBins {
 }
 
 /// The line and the area of the part of a series that is in view.
+///
+/// A summary of [BandSamples] is a band: the area is the room between the edges, and each edge is a line. A series fills
+/// down to [base] when it has one.
 class SeriesShape {
   /// [y] is where a value lies; the area is between the line and [base].
   SeriesShape(
@@ -151,8 +184,11 @@ class SeriesShape {
   }) {
     double flip(double x) => mirrored ? bins.width - x : x;
     if (bins.count < 1 || bins.width <= 0) return;
+    final band = summary.values is BandSamples;
     if (bins.binned) {
-      _bins(summary, bins, flip, y, base);
+      _bins(summary, bins, flip, y, base, band);
+    } else if (band) {
+      _edges(summary.values as BandSamples, bins, flip, y);
     } else {
       _points(summary.values, bins, flip, y, base);
     }
@@ -205,20 +241,64 @@ class SeriesShape {
     end();
   }
 
+  /// The two edges of a band, and the room between them. A point with none beside it is still drawn.
+  void _edges(
+    BandSamples samples,
+    SeriesBins bins,
+    double Function(double) flip,
+    double Function(double) y,
+  ) {
+    final last = bins.count - 1;
+    final from = (bins.window.from * last).floor().clamp(0, last);
+    final to = ((bins.window.from + bins.window.span) * last).ceil().clamp(
+      0,
+      last,
+    );
+    var top = <Offset>[], bottom = <Offset>[];
+    void end() {
+      if (top.length == 1) {
+        final upper = top.single, lower = bottom.single;
+        if ((upper.dy - lower.dy).abs() >= 1) {
+          line.addPolygon([upper, lower], false);
+        } else {
+          alone.add(upper);
+        }
+      } else if (top.length > 1) {
+        line.addPolygon(top, false);
+        line.addPolygon(bottom, false);
+        area.addPolygon([...top, ...bottom.reversed], true);
+      }
+      top = [];
+      bottom = [];
+    }
+
+    final low = samples.low, high = samples.high;
+    for (var i = from; i <= to; i++) {
+      final a = low[i], b = high[i];
+      if (a.isNaN || b.isNaN) {
+        end();
+      } else {
+        final x = flip(bins.x(i.toDouble()));
+        top.add(Offset(x, y(math.max(a, b))));
+        bottom.add(Offset(x, y(math.min(a, b))));
+      }
+    }
+    end();
+  }
+
   void _bins(
     SeriesSummary summary,
     SeriesBins bins,
     double Function(double) flip,
     double Function(double) y,
     double? base,
+    bool band,
   ) {
     var run = <Offset>[];
     var over = <Offset>[], under = <Offset>[];
     void end() {
       if (run.isNotEmpty) line.addPolygon(run, false);
-      if (base != null && over.length > 1) {
-        area.addPolygon([...over, ...under.reversed], true);
-      }
+      if (over.length > 1) area.addPolygon([...over, ...under.reversed], true);
       run = [];
       over = [];
       under = [];
@@ -227,7 +307,8 @@ class SeriesShape {
     for (var bin = bins._firstBin; bin <= bins._lastBin; bin++) {
       final (from, to) = bins._bin(bin);
       if (from >= bins.count) break;
-      final span = summary.between(from, to);
+      final (start, stop) = band ? BandSamples.span(from, to) : (from, to);
+      final span = summary.between(start, stop);
       if (span == null) {
         end();
         continue;
@@ -242,6 +323,9 @@ class SeriesShape {
       if (base != null) {
         over.add(Offset(x, math.min(high, base)));
         under.add(Offset(x, math.max(low, base)));
+      } else if (band) {
+        over.add(Offset(x, high));
+        under.add(Offset(x, math.max(low, high + 1)));
       }
     }
     end();

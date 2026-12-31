@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SeriesPlot.band`: the room between two series over one axis, for a waveform's least and greatest sample in each step, or a measured
+  value and its spread. The two lists are the same length. NaN in either is a missing point, where the band stops. The scale is of both
+  and does not have to hold 0.
 - A `monospace` face in a browser page. `dart run caney:fonts` also puts JetBrains Mono without ligatures, regular and bold
   (420 kB), into `web/assets/fonts/monospace/`; `--no-monospace` leaves it out. A page takes it with
   `caneyStart({ monospace: true })`, and then `fontFamily: 'monospace'` is monospace, with nothing named in Dart. caney is now
