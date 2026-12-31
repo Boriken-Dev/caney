@@ -23,6 +23,7 @@ for a program without Flutter.
 | `one_app.dart` | `OneApp`, `SecondStart`: one running app, and a second start's words handed over to it | `lib/src/one_app/AGENTS.md` |
 | `web.dart` | `servedBase`, `viewDocument`, `pageLink`, `browserLayoutStore`; how a browser page starts with windows (`caneyStart`) | `lib/src/windows/AGENTS.md`, "The web" |
 | (files copied to the app's `web/`) | the first paint, the splash, the engine's files, the content security policy: `dart run caney:web` | `tool/web/AGENTS.md` |
+| `licenses.dart` | `addLicenses`: the licences of an app's Rust crates and other native parts on Flutter's licence page, from the file `dart run caney:notices` writes | `tool/web/NOTICES.md` |
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), `SignOutFlow` (a sign-out that has to go through), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `appearance.dart` | `AppLook` (a theme with a light and a dark side), `BasicLooks`, `AppBrand`, `WordPack` and `AppWords`, the person's choice of look, mode and language, `AppearanceBuilder`, `AppearanceSettings`, `AppSymbol`, `LookScene`, `LookSideOf` | `lib/src/appearance/AGENTS.md` |

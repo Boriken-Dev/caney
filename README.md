@@ -30,6 +30,8 @@ do that, `open` returns null and the caller shows the content inline.
 - **A page that paints at once** — a loading splash (the app's mark, light and dark, reduced motion, a live region) that goes at the first
   frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
   content security policy such a page needs. See `tool/web/AGENTS.md`.
+- **Licences of the native parts** — `dart run caney:notices` writes the licences of a Rust core's crates and of the app's other native
+  parts, which `addLicenses` puts on Flutter's licence page. See `tool/web/NOTICES.md`.
 - **Files and links from any window** — `FileDropArea` and `FilePasteArea` take the files dropped or pasted in whichever window they are drawn, each file to one place, and `WindowsHost` makes a file dropped anywhere else never open in the browser; `pickFiles`, `openLink`, `openLinkWhen` and `saveFile` go through the window the person's click was in (a browser gives a chooser or a tab only to that window), refuse at once when the browser does not count the click, and are `file_selector` and `url_launcher` on a desktop.
 - **What a view of another computer needs** — `package:caney/input.dart`: the keys a system takes for itself (Alt+Tab, the Windows key) go to the app while its view has the focus, on Windows, Wayland and in Chrome's and Edge's full screen; the other side's pointer as the pointer; and the pointer locked while its motion is told. The person always gets them back with Ctrl+Alt+Shift+Escape, and a program that hangs keeps no key.
 - **Whether the person is there** — `WhenAway` and `personHere` (`package:caney/person_here.dart`): an app locks itself, or sends a notice, when nobody touched the computer for a time, at a lock of the screen or at a sleep, each told once; where a system cannot tell, it says so.
@@ -119,6 +121,7 @@ void openRun(BuildContext context, String id) {
 | `AppWindows` | Opens windows (`open`), lists them, and says why one did not open (`lastRefusal`) |
 | `WindowRequest`, `WindowPlacement` | What a window shows and where: `auto`, `window`, `tab` or `inline` |
 | `AppWindowHandle` | A window that opened: title, size, `setPlace`, `activate`, `close`, `closed` |
+| `addLicenses` | The file `dart run caney:notices` wrote, on Flutter's licence page |
 | `WindowPlace` | Where a window opens, or goes: a point in the work area of a display, where the system has a way |
 | `WindowsHost` | `wrap` an app with its windows, or `run` it, in a browser too |
 | `WindowPlaces`, `LastWindow` | The windows open again in the size and place they were left in, and, asked for, those of last time open again |

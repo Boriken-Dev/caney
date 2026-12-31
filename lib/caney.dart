@@ -50,6 +50,8 @@
 ///
 /// Links: [AppLink] opens here, in a new tab or in a window. See `links.dart`.
 ///
+/// Licences: [addLicenses] puts those of an app's native parts on Flutter's licence page. See `licenses.dart`.
+///
 /// A QR code: [QrPicture]. See `qr.dart`.
 ///
 /// A secret: [SecretText] shows and copies it, [copySecret] copies it for a while. See `secret.dart`.
@@ -64,6 +66,7 @@ export 'appearance.dart';
 export 'command_line.dart';
 export 'input.dart';
 export 'instance_link.dart';
+export 'licenses.dart';
 export 'links.dart';
 export 'login_start.dart';
 export 'look.dart';
