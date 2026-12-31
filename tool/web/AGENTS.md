@@ -57,6 +57,8 @@ app's own (`{{flutter_js}}`, `{{flutter_build_config}}` and `caneyStart();`), an
   and holds them to a list of digests ([FONTS.md](FONTS.md)). Where a file is absent the engine gets a 404, logs a warning, and
   the glyphs it would have given show as the missing-glyph box; text the app's own fonts cover is not affected. Font files are
   not in this package.
+- **The monospace face.** `caneyStart({ monospace: true })` gives the page the family `monospace` from the files
+  `dart run caney:fonts` puts into `web/` ([FONTS.md](FONTS.md), "The monospace face"). Without it nothing is asked.
 - **`servedBase()`.** `package:caney/web.dart` (also in `caney.dart`): `Uri? servedBase()`. On the web the document's base address
   (`document.baseURI`, so a `<base href>` counts) as a folder: ending in `/`, no query, no fragment (a base naming a file gives its
   folder). Null off the web.

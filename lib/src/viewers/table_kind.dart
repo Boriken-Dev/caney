@@ -7,6 +7,7 @@ import 'package:caney_core/text.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../font_changes.dart';
 import '../look/look_tokens.dart';
 import '../shell/copy.dart';
 import '../shell/focus_ring.dart';
@@ -62,7 +63,7 @@ class TableKindView extends StatefulWidget {
   State<TableKindView> createState() => _TableKindViewState();
 }
 
-class _TableKindViewState extends State<TableKindView> {
+class _TableKindViewState extends State<TableKindView> with FontChanges {
   final _node = FocusNode(debugLabel: 'table');
   final _vertical = ScrollController();
   final _sideways = ScrollController();
@@ -80,6 +81,8 @@ class _TableKindViewState extends State<TableKindView> {
   /// The widths of the columns, the numbers' first, and what they were measured with.
   List<double>? _widths;
   TextStyle? _measured;
+  @override
+  void forgetMeasures() => _widths = null;
   var _charWidth = 8.0, _rowHeight = 24.0;
   late TextStyle _style;
 

@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// The font and colours of a terminal, an extension of the app's theme. [dark] where the theme has none.
 ///
-/// The font has letters of one width. In a browser there is none but what the app brings: declare one in the app's `pubspec.yaml` and
-/// name it here, regular and bold.
+/// The font has letters of one width. A browser page has `monospace` where it starts with `caneyStart({ monospace: true })`
+/// (tool/web/FONTS.md); another face is declared in the app's `pubspec.yaml`, regular and bold, and named here.
 @immutable
 class TerminalLook extends ThemeExtension<TerminalLook> {
   const TerminalLook({

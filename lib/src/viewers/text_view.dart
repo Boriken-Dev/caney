@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../code/colours.dart' show codeStyle;
 import '../code/syntax.dart';
+import '../font_changes.dart';
 import '../look/look_tokens.dart';
 import '../shell/copy.dart';
 import '../shell/focus_ring.dart';
@@ -146,7 +147,7 @@ final _rightToLeft = RegExp(
   unicode: true,
 );
 
-class _TextViewState extends State<TextView> {
+class _TextViewState extends State<TextView> with FontChanges {
   final _node = FocusNode(debugLabel: 'text view');
   final _vertical = ScrollController();
   final _sideways = ScrollController();
@@ -197,6 +198,8 @@ class _TextViewState extends State<TextView> {
   late TextScaler _scaler;
   var _charWidth = 8.0, _lineHeight = 20.0;
   ({String text, TextStyle style, TextScaler scaler, double width})? _widest;
+  @override
+  void forgetMeasures() => _widest = null;
 
   (int, int)? get _range {
     final from = _from, to = _to;

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../code/syntax.dart' show CodeKind, CodeSpan;
+import '../font_changes.dart';
 import '../look/look_tokens.dart';
 import '../selected_lines.dart';
 import '../shell/focus_ring.dart';
@@ -113,7 +114,7 @@ class _RowAt {
   final int row;
 }
 
-class _DiffViewState extends State<DiffView> {
+class _DiffViewState extends State<DiffView> with FontChanges {
   final _node = FocusNode(debugLabel: 'differences');
   final _vertical = ScrollController();
   final _sideways = ScrollController();
@@ -159,6 +160,8 @@ class _DiffViewState extends State<DiffView> {
   final _words = <int, List<(int, int)>>{};
   DiffColors? _colors;
   ({TextStyle style, TextScaler scaler, double width})? _widest;
+  @override
+  void forgetMeasures() => _widest = null;
 
   List<DiffLine> get _lines => widget.diff.lines;
 

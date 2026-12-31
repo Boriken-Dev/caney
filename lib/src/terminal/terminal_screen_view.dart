@@ -20,7 +20,9 @@ import '../../window_files.dart'
 import '../files/listen_io.dart'
     if (dart.library.js_interop) '../files/listen_web.dart'
     show listenTextPastes, pastesByEvent;
+import '../font_changes.dart';
 import '../input/way_out.dart';
+import '../page_face.dart';
 import '../shell/arrow_keys.dart';
 import '../shell/focus_ring.dart';
 import '../shell/reach.dart';
@@ -103,7 +105,7 @@ class TerminalScreenView extends StatefulWidget {
 enum _Taker { terminal, app, program }
 
 class _TerminalScreenViewState extends State<TerminalScreenView>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, FontChanges {
   static const _padding = 6.0;
 
   /// The smallest text that a size of somebody else's makes, before the view scrolls sideways.
@@ -711,6 +713,8 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
   );
 
   (Object, Size)? _measured;
+  @override
+  void forgetMeasures() => _measured = null;
   Size _cell(double size, TextScaler scaler) {
     final asked = (
       size,
@@ -728,6 +732,8 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
 
   /// Says once, in a debug build, that letters of the look's font are not of one width.
   bool _saysOfFont() {
+    // Not before the page's face is here: there is a build again as it comes.
+    if (_look.fontFamily == 'monospace' && pageFaceComing) return true;
     if (!_checked.add(_look.fontFamily)) return true;
     double widthOf(String letter) {
       final painter = TextPainter(
@@ -749,7 +755,8 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
     if ((widthOf('i') - widthOf('m')).abs() > 1) {
       debugPrint(
         'caney: the font "${_look.fontFamily}" of the terminal is not here, or its letters are not of one width, so they stand in cells '
-        'of the widest. Bundle a monospace font and name it in TerminalLook.fontFamily.',
+        'of the widest. In a browser: `dart run caney:fonts` and caneyStart({ monospace: true }). Or bundle a monospace font '
+        'and name it in TerminalLook.fontFamily.',
       );
     }
     return true;

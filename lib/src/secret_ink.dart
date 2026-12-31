@@ -218,7 +218,7 @@ class SecretPicture extends LeafRenderObjectWidget {
 // Every letter to the right of the one before it, as they are typed, those of a language written the other way too: until the line's end.
 const _leftToRight = '\u202D';
 
-class RenderSecret extends RenderBox {
+class RenderSecret extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   // A secret reads from left to right in every language.
   final _painter = TextPainter(textDirection: TextDirection.ltr);
   AttributedString _said = AttributedString('');
@@ -256,6 +256,12 @@ class RenderSecret extends RenderBox {
         )
         .first
         .left;
+  }
+
+  @override
+  void systemFontsDidChange() {
+    super.systemFontsDidChange();
+    _painter.markNeedsLayout();
   }
 
   // It keeps its room until the next build.

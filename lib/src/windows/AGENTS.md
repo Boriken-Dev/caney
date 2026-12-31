@@ -294,6 +294,8 @@ abstract interface class PageAddress {
     what caney sets itself.
   - `engineFiles: "build" | "cdn"`: where the engine's own files come from, `"build"` by default (see Engine files); another value is an
     `Error` naming it. `config` goes over either.
+  - `monospace: true`: the page's `monospace` face, from the files `dart run caney:fonts` puts into `web/`
+    ([FONTS.md](../../../tool/web/FONTS.md)); another value than true or false is an `Error`.
   - `engines: [...]`: the engines to start views in, replacing `measuredEngines` (`["Chromium", "Gecko", "WebKit"]`: Chromium by
     `navigator.userAgentData.brands`, Gecko by `typeof window.mozInnerScreenX === "number" && CSS?.supports?.("-moz-orient", "vertical")`
     — Firefox and other Gecko browsers such as LibreWolf, Waterfox, Zen and Tor Browser; false in Chromium, WebKit/Safari and Firefox on iOS —

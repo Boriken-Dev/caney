@@ -53,9 +53,10 @@ List<String> checkLook(AppLook look, {double minimum = 4.5});   // one line per 
 - `refine` gets the finished theme, the high contrast ones too: a colour it sets there undoes them. Its extensions carry the look: keep them when adding to them
   (`theme.copyWith(extensions: [...theme.extensions.values, mine])`).
 - `fromSeed` draws both sides from a `ColorScheme.fromSeed`, the accent moved until it reads.
-- **A font.** `terminal`'s `monospace` is the system's. A browser page has no such face, so its text is not monospace there until
-  the app bundles one and names it, in a copy of the look: each side's `fontFamily`, and for a terminal screen a `TerminalLook`
-  among the side's extensions ([../terminal/AGENTS.md](../terminal/AGENTS.md)).
+- **A font.** `terminal`'s `monospace` is the system's. A browser page has none until it starts with
+  `caneyStart({ monospace: true })` ([FONTS.md](../../../tool/web/FONTS.md)). Another face is named in a copy of the look: each
+  side's `fontFamily`, and for a terminal screen a `TerminalLook` among the side's extensions
+  ([../terminal/AGENTS.md](../terminal/AGENTS.md)).
 - **High contrast** follows the system (`MaterialApp.highContrastTheme`): `BasicLooks.contrast`'s colours at the look's sizes, with
   the look's extensions, words and fonts, and no scene; a side's `highContrast` changes any of that (an app turns its wallpaper off
   there). A brand does not reach it.

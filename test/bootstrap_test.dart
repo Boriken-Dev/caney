@@ -147,6 +147,35 @@ void main() {
     }
   });
 
+  group('the monospace face', () {
+    final shared = File('tool/web/caney_bootstrap.js').readAsStringSync();
+
+    test('is fetched only where the page asks, below its base', () {
+      expect(shared, contains('"monospace"'));
+      expect(shared, contains('assets/fonts/monospace/'));
+      expect(shared, contains('"regular.ttf", "bold.ttf"'));
+      expect(shared, contains('opts.monospace ? monospaceFace() : undefined'));
+      expect(shared, contains('document.baseURI'));
+    });
+
+    test('holds the first frame back a bounded while', () {
+      expect(shared, matches(RegExp(r'faceWait = [1-9]\d\d;')));
+      final wait = shared.indexOf('Promise.race([face');
+      expect(wait, greaterThan(shared.indexOf('initializeEngine(')));
+      expect(shared.indexOf('engine.runApp()'), greaterThan(wait));
+    });
+
+    test('is taken in by caney\'s web plugin, under the name monospace', () {
+      final plugin = File('lib/src/web/caney_web.dart').readAsStringSync();
+      expect(shared, contains('window.caneyMonospace'));
+      expect(plugin, contains("@JS('caneyMonospace')"));
+      expect(plugin, contains("fontFamily: 'monospace'"));
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(pubspec, contains('pluginClass: CaneyWeb'));
+      expect(pubspec, contains('fileName: src/web/caney_web.dart'));
+    });
+  });
+
   group('the splash', () {
     final script = File('tool/web/caney_splash.js').readAsStringSync();
     final style = File('tool/web/caney_splash.css').readAsStringSync();
@@ -182,7 +211,9 @@ void main() {
       expect(shared, contains('"failed"'));
       expect(shared, isNot(contains('unhandledrejection')));
       expect(shared, isNot(contains("addEventListener('error'")));
-      expect(shared, isNot(contains('console.')));
+      expect(RegExp(r'console\.\w+').allMatches(shared).map((e) => e[0]), [
+        'console.warn',
+      ]);
       for (final name in ['slow', 'failed', 'reload']) {
         expect(script, contains('data-text-'), reason: name);
         expect(script, contains('"$name"'), reason: name);

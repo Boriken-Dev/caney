@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A `monospace` face in a browser page. `dart run caney:fonts` also puts JetBrains Mono without ligatures, regular and bold
+  (420 kB), into `web/assets/fonts/monospace/`; `--no-monospace` leaves it out. A page takes it with
+  `caneyStart({ monospace: true })`, and then `fontFamily: 'monospace'` is monospace, with nothing named in Dart. caney is now
+  a web plugin too. A run that checks the fonts, and a list of `--digests`, now include the face.
+- `dart run caney:notices --texts` passes over font files in a folder.
 - `packages/caney_libmpv`: libmpv for a Windows app with `media_kit`, x86-64 or Arm64, made from pinned sources by the app's
   build where the computer has none, and kept in its cache; named in place of `media_kit_libs_windows_video`. It holds the
   recipe that lay in `packages/caney_player/tool/libmpv`, which now also runs on a Windows computer.
