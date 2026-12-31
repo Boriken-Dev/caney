@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `pictureTooLargeToOpen` and `pictureDoesNotFit`.
 - `PictureRow`: thumbnails of the pictures a person added, each large over the page on a press, and taken away by its own
   control. Apps that implement `ShellWords` need `pictureShow` and `pictureRemove`.
+- `ToolButton` takes `size` (its side), `iconSize` and `color` (its icon at rest), for a button beside an app's own larger or
+  brighter ones.
 - Signing in with the computer's Kerberos ticket: `SignInMethodKind.negotiate` (a note and a button), `SignInBackend.negotiate()`,
   `SignInCallbacks.negotiate`, `SignInStrings.negotiateMethod`, `negotiateNote` and `negotiateButton`, and words for the refusals
   `no_ticket`, `ticket_not_sent`, `ticket_refused` and `server_unproven`, in English and Spanish. An app's exhaustive `switch` over

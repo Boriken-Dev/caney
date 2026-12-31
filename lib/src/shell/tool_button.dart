@@ -35,6 +35,9 @@ class ToolButton extends StatelessWidget {
     this.selected,
     this.focusNode,
     this.autofocus = false,
+    this.size,
+    this.iconSize,
+    this.color,
   });
 
   final IconData icon;
@@ -56,6 +59,12 @@ class ToolButton extends StatelessWidget {
   /// Whether it has the focus where nothing else has it yet, as [Focus.autofocus].
   final bool autofocus;
 
+  /// Its side, and its icon's size: null for [sizeOf] and [iconSizeOf]. It grows where the icon does not fit.
+  final double? size, iconSize;
+
+  /// The icon's colour while the button is not [selected], in place of [LookTokens.muted].
+  final Color? color;
+
   /// The side of one where [context] is.
   static double sizeOf(BuildContext context) =>
       math.max(40 - 12 * compactnessOf(context), iconSizeOf(context) + 4);
@@ -63,7 +72,9 @@ class ToolButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = LookTokens.of(context);
-    final side = sizeOf(context);
+    final icons = iconSize ?? iconSizeOf(context);
+    final side = math.max(size ?? sizeOf(context), icons + 4);
+    final resting = color ?? look.muted;
     final radius = BorderRadius.circular(look.controlRadius * .75);
     return FocusRing(
       radius: radius,
@@ -81,7 +92,7 @@ class ToolButton extends StatelessWidget {
           fixedSize: WidgetStatePropertyAll(Size.square(side)),
           minimumSize: WidgetStatePropertyAll(Size.square(side)),
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-          iconSize: WidgetStatePropertyAll(iconSizeOf(context)),
+          iconSize: WidgetStatePropertyAll(icons),
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: WidgetStatePropertyAll(
@@ -94,10 +105,10 @@ class ToolButton extends StatelessWidget {
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? look.muted.withValues(alpha: .5)
+                ? resting.withValues(alpha: .5)
                 : states.contains(WidgetState.selected)
                 ? look.accent
-                : look.muted,
+                : resting,
           ),
         ),
         icon: Icon(icon),

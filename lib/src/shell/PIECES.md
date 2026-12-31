@@ -20,7 +20,8 @@ class TabStrip extends StatefulWidget {
   static double heightOf(BuildContext context);
 }
 class ToolButton extends StatelessWidget {   // onPressed null: off
-  const ToolButton({required IconData icon, required String tooltip, required VoidCallback? onPressed, String? keys, bool? selected, FocusNode? focusNode, bool autofocus = false});
+  const ToolButton({required IconData icon, required String tooltip, required VoidCallback? onPressed, String? keys, bool? selected, FocusNode? focusNode, bool autofocus = false,
+      double? size, iconSize, Color? color});   // null: the shell's
   static double sizeOf(BuildContext context);
   static double iconSizeOf(BuildContext context);   // ShellLook.toolIconSize
 }
@@ -38,8 +39,7 @@ class ShellMenuItem {
 - **The strip never scrolls.** All labels whole (200 at most) where they fit; then labels of 76 at most; then icons alone; then labels of 44; then the rest is in a menu at the
   end, "+2", with the most urgent mark and the sum of the counts of what is in it. The selected tab always has its place and its whole label while there is room. A tab whose icon
   another tab has too is never its icon alone, nor one with a `symbol`.
-- **It stays still.** Titles, counts and marks that change never move the selected tab: what is before it keeps its width. Under the pointer nothing grows: tabs closed one after the
-  other keep their widths until the pointer leaves the strip.
+- **It stays still.** A changed title, count or mark never moves the selected tab. Tabs closed one after another under the pointer keep their widths until it leaves the strip.
 - The strip holds no list. `onClose` (the button of the selected tab and of the one under the pointer, the middle button, Delete, the menu), `onMove` and `onRename` ask, and it draws
   what the app gives next. `onMove`'s index is the tab's place in the list with it taken out. A tab is moved by a drag, by Ctrl+Shift (Cmd on a Mac) with Left and Right, and by its
   menu; the new place is said to a screen reader. F2 or the menu renames in place; Escape or an empty name changes nothing.
