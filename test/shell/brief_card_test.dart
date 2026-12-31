@@ -33,6 +33,7 @@ BriefCard _card({
   VoidCallback? onOpen,
   Widget? wide,
   Widget? footer,
+  Widget? menu,
   bool startsOpen = false,
   double briefBelow = 600,
   ItemBrief brief = const ItemBrief(
@@ -47,6 +48,7 @@ BriefCard _card({
   onOpen: onOpen,
   wide: wide,
   footer: footer,
+  menu: menu,
   startsOpen: startsOpen,
   briefBelow: briefBelow,
   child: const Text('All of it'),
@@ -293,6 +295,156 @@ void main() {
 
     await _pump(tester, ListView(children: [_card(briefBelow: 400)]));
     expect(_arrow, findsNothing);
+  });
+
+  group('a menu at the end', () {
+    Widget more(List<String> done) => ToolButton(
+      icon: Icons.more_vert,
+      tooltip: 'Actions',
+      onPressed: () => done.add('menu'),
+    );
+    final menu = find.byIcon(Icons.more_vert);
+    bool focused(WidgetTester tester, Finder on) =>
+        Focus.of(tester.element(on)).hasPrimaryFocus;
+
+    testWidgets('takes its own press', (tester) async {
+      final done = <String>[];
+      await _pump(
+        tester,
+        ListView(
+          children: [_card(onOpen: () => done.add('open'), menu: more(done))],
+        ),
+      );
+      expect(
+        tester.getCenter(menu).dx,
+        greaterThan(tester.getCenter(_arrow).dx),
+      );
+      await tester.tap(menu);
+      await tester.pump();
+      expect(done, ['menu']);
+      expect(_unfolded, findsNothing);
+      await tester.tap(find.text('Borealis'));
+      expect(done, ['menu', 'open']);
+    });
+
+    testWidgets('is a stop of its own for Tab and a screen reader', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final done = <String>[];
+      await _pump(
+        tester,
+        ListView(
+          children: [_card(onOpen: () => done.add('open'), menu: more(done))],
+        ),
+      );
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(focused(tester, _arrow), isTrue);
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(focused(tester, menu), isTrue);
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(done, ['menu']);
+      expect(
+        tester.getSemantics(menu),
+        isSemantics(tooltip: 'Actions', isButton: true, hasTapAction: true),
+      );
+      tester.semantics.tap(
+        find.semantics.byPredicate((node) => node.tooltip == 'Actions'),
+      );
+      expect(done, ['menu', 'menu']);
+      semantics.dispose();
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets('a remote comes to it past the arrow to the end, '
+          '${direction.name}', (tester) async {
+        final done = <String>[];
+        final rtl = direction == TextDirection.rtl;
+        final end = rtl
+            ? LogicalKeyboardKey.arrowLeft
+            : LogicalKeyboardKey.arrowRight;
+        final start = rtl
+            ? LogicalKeyboardKey.arrowRight
+            : LogicalKeyboardKey.arrowLeft;
+        await _pump(
+          tester,
+          ListView(
+            children: [
+              _card(menu: more(done)),
+              _card(id: 'other'),
+            ],
+          ),
+          reach: const ShellReach(steering: Steering.arrows),
+          direction: direction,
+        );
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        await _key(tester, end);
+        expect(_unfolded, findsOneWidget);
+        await _key(tester, end);
+        expect(focused(tester, menu), isTrue);
+        await _key(tester, LogicalKeyboardKey.select);
+        expect(done, ['menu']);
+        await _key(tester, start);
+        await _key(tester, LogicalKeyboardKey.select);
+        // Back on the card: the press folds it.
+        expect(_unfolded, findsNothing);
+      });
+    }
+
+    testWidgets('fits from 320 to 1600 at both text sizes', (tester) async {
+      for (final width in [320.0, 599.0, 600.0, 1600.0]) {
+        for (final scale in [1.0, 2.0]) {
+          for (final direction in TextDirection.values) {
+            final said = '$width, $scale, ${direction.name}';
+            await _pump(
+              tester,
+              MediaQuery(
+                data: MediaQueryData(
+                  size: Size(width, 800),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: ListView(
+                  children: [
+                    _card(
+                      startsOpen: true,
+                      menu: more([]),
+                      footer: TextButton(
+                        onPressed: () {},
+                        child: const Text('Restart'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              width: width,
+              direction: direction,
+            );
+            expect(tester.takeException(), isNull, reason: said);
+            final at = tester.getRect(find.byTooltip('Actions'));
+            expect(at.left, greaterThanOrEqualTo(0), reason: said);
+            expect(at.right, lessThanOrEqualTo(width), reason: said);
+            // At the line's end of the card.
+            expect(
+              direction == TextDirection.ltr ? width - at.right : at.left,
+              lessThanOrEqualTo(8),
+              reason: said,
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets('the app\'s own whole card has its own', (tester) async {
+      await _pump(
+        tester,
+        width: 1200,
+        ListView(
+          children: [_card(menu: more([]), wide: const Text('The whole card'))],
+        ),
+      );
+      expect(menu, findsNothing);
+    });
   });
 
   testWidgets('a name of two lines, and the tones of what is wrong', (

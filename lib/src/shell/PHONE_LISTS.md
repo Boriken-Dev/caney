@@ -49,8 +49,8 @@ ItemTable<Host>(
 
 ```dart
 class BriefCard extends StatefulWidget {
-  const BriefCard({required String id, required ItemBrief brief, required Widget child, Widget? footer, VoidCallback? onOpen,
-      Widget? wide, bool startsOpen = false, double briefBelow = 600});
+  const BriefCard({required String id, required ItemBrief brief, required Widget child, Widget? footer, Widget? menu,
+      VoidCallback? onOpen, Widget? wide, bool startsOpen = false, double briefBelow = 600});
 }
 ```
 
@@ -62,6 +62,7 @@ ListView(children: [
       startsOpen: job.id == asked,   // by a link
       brief: ItemBrief(name: job.name, wrong: job.fault, tone: ItemTone.danger),
       onOpen: () => open(job),
+      menu: ToolMenu(icon: Icons.more_vert, tooltip: 'Actions for ${job.name}', items: () => actionsOf(job)),
       wide: JobCard(job),
       child: JobDetails(job),
     ),
@@ -72,6 +73,10 @@ A table's brief row, for a list of cards of the app's own: the same lines and ar
 
 - Narrower than `briefBelow`, by its own room, it is brief and `child` unfolds under it, then `footer`, a line of buttons as under a table's row.
 - With room it is `wide`, the app's whole card. With no `wide` it is `child` and `footer` in a card of the look, so `child` then has to name what it is.
+- `menu` is a `ToolMenu` or another small control at the card's end, after the arrow. A press on it is its own, not the card's. It is a stop of its own
+  for Tab and a screen reader; where arrows steer, the arrow to the line's end unfolds first and then comes to it, and the other one goes back. With no `wide`
+  it is at the top end of the whole card too; a `wide` of the app's has its own. A table's brief row has no such place: its menu is `ItemTable.menu`. For the
+  right button, a held finger and the menu key on a card, put it in a `MenuArea`.
 - A press calls `onOpen`, else unfolds. Enter, OK and Space press it; the arrows to the line's end and start unfold and fold, and a remote's arrow down goes on into what
   unfolded.
 - Whether it is unfolded is kept in the page's `PageStorage` by `id`, so it outlasts a rebuild and a lazy list that drops it. `id` is its own among the cards of a page.

@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   rest, which an arrow, the keys and a remote unfold in place, with a `footer`. `briefPadding` and `ShellLook.briefPadding`
   set the room around it. Apps that implement `ShellWords` need `briefArrow`.
 - `BriefCard`: the same brief head on a card of an app's own list, unfolding a child, and the app's whole card where there is room.
+  Its `menu` is a menu button or another small control at its end, with a press and a focus of its own.
 - `ItemBrief.nameLines`, and `ItemBrief.tone` (`ItemTone`): what is wrong in the warning's colour, the danger's or the muted one.
 - `package:caney/viewers.dart`, not in `caney.dart`: `FindBar` ("2 of 7", next and previous, match case, Escape gives the
   focus back) over a `FindSource`, `ListFind` for an app's own rows, searched by pieces, and `FindMarked`, which paints the

@@ -495,6 +495,14 @@ Widget briefCards(BuildContext context) {
             end: job.ran,
           ),
           footer: open(job.name),
+          menu: ToolMenu(
+            icon: Icons.more_vert,
+            tooltip: 'Actions for ${job.name}',
+            items: () => [
+              ShellMenuItem(label: 'Run now', onPressed: () {}),
+              ShellMenuItem(label: 'Disable', onPressed: () {}),
+            ],
+          ),
           // The app's own card, where there is room.
           wide: Card.outlined(
             color: look.raised,

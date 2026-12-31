@@ -17,6 +17,7 @@ class BriefCard extends StatefulWidget implements ShowsFocusMark {
     required this.brief,
     required this.child,
     this.footer,
+    this.menu,
     this.onOpen,
     this.wide,
     this.startsOpen = false,
@@ -33,6 +34,10 @@ class BriefCard extends StatefulWidget implements ShowsFocusMark {
 
   /// Buttons under [child]; a text button at their start has its words on the line of [child].
   final Widget? footer;
+
+  /// A `ToolMenu` or another small control at the card's end. It takes its own press and is a stop of its own for Tab,
+  /// a remote and a screen reader. It is not drawn with [wide], which has its own.
+  final Widget? menu;
 
   /// A press of the card; null unfolds it.
   final VoidCallback? onOpen;
@@ -154,19 +159,33 @@ class _BriefCardState extends State<BriefCard> {
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: _card(
       context,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: BriefBody(
-          padding: const EdgeInsets.all(12),
-          content: [widget.child],
-          footer: widget.footer,
-        ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: BriefBody(
+                padding: const EdgeInsets.all(12),
+                content: [widget.child],
+                footer: widget.footer,
+              ),
+            ),
+          ),
+          if (widget.menu case final menu?)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: 4, end: 4),
+              child: menu,
+            ),
+        ],
       ),
     ),
   );
 
   Widget _brief(BuildContext context) {
     final padding = briefPaddingOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final menu = widget.menu;
     final head = InkWell(
       onTap: () {
         _node.requestFocus();
@@ -178,7 +197,13 @@ class _BriefCardState extends State<BriefCard> {
       excludeFromSemantics: true,
       child: BriefHead(
         brief: widget.brief,
-        padding: padding,
+        // The menu has the room at the end.
+        padding: menu == null
+            ? padding
+            : padding.copyWith(
+                left: rtl ? 0 : padding.left,
+                right: rtl ? padding.right : 0,
+              ),
         minHeight: 44 - 12 * compactnessOf(context),
         open: _open,
         onUnfold: _unfold,
@@ -200,8 +225,25 @@ class _BriefCardState extends State<BriefCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Around the head alone: the arrows go from it into what unfolded.
-              Focus(focusNode: _node, includeSemantics: false, child: head),
+              Row(
+                children: [
+                  // Around the head alone: the arrows go from it into what unfolded, and to the menu beside it.
+                  Expanded(
+                    child: Focus(
+                      focusNode: _node,
+                      includeSemantics: false,
+                      child: head,
+                    ),
+                  ),
+                  if (menu != null)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        end: rtl ? padding.left : padding.right,
+                      ),
+                      child: menu,
+                    ),
+                ],
+              ),
               if (_open)
                 BriefBody(
                   padding: padding,
