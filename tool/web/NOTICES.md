@@ -52,8 +52,26 @@ and is left out too; what it depends on is not.
   offers. Where it offers several and none of these, the command says so and ends. With `AND`, every part.
 - A file named for no licence (`LICENSE`, `COPYING`) serves for one that has no file of its own.
 - `NOTICE` and `COPYRIGHT` files, and others such as `LICENSE-THIRD-PARTY`, are kept whatever the choice.
-- A crate with no text is named and the command ends. **Many crates ship none**, and a crate from a git repository often has its
-  licence at the repository's root, outside the crate's folder. Give each as `<a texts folder>/<crate>.txt`.
+
+**A crate with no licence file of its own** (many ship none):
+
+- From git, or from a path in a workspace: the licence files of the nearest folder above it that has any, up to the root of its
+  checkout or of its workspace, never past it.
+- From a registry: the standard text of a licence it offers, the first of Apache-2.0, MIT, what `--prefer` names, ISC, 0BSD,
+  BSD-1-Clause, BSD-2-Clause, BSD-3-Clause, Zlib, Unlicense and MPL-2.0 (the MPL only where the crate says its repository, since
+  it asks where the source is). With `AND`, every part. Before the text one line a crate: that it comes without a licence file,
+  and the licence, authors and repository its `Cargo.toml` says. The texts are SPDX's, whole
+  ([standard_licences.dart](standard_licences.dart)), so `<year>` and `<copyright holders>` stay as they are: no copyright line
+  is made up.
+
+Anything else ends with a fault that names the crates: another licence or an exception (`WITH`), a crate offering only the GPL
+family, one that names no `license`, one with a file for one part of an `AND` and none named for another, one from git or a path
+with nothing above it. Give each as `<a texts folder>/<crate>.txt`.
+
+**What it says at the end.** How many crates had their own text, a text from above them and a standard text, and how many texts
+the app gave. Before that, a line `GPL family: <name> <version> (<licence>)` for each linked crate under the GPL, LGPL or AGPL:
+by the licence its text was taken for, or, where the app gives the text, one that offers nothing else. This is information and
+changes no exit code, with `--check` too.
 
 **Texts the app gives.** Every file directly in a `--texts` folder is one part, named as the file is without `.txt` or `.md`: a
 native library, a font. A file named for a linked crate is that crate's text, in place of its own.

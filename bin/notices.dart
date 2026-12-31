@@ -8,6 +8,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../tool/web/standard_licences.dart';
+
 const _usage = '''
 Usage: dart run caney:notices [options]
 
@@ -25,8 +27,11 @@ typedef _Crate = ({
   String name,
   String version,
   String folder,
+  String? source,
   String? license,
   String? licenseFile,
+  List<String> authors,
+  String? repository,
 });
 
 /// A fault to say, and the exit code it ends with.
@@ -92,8 +97,10 @@ Future<Map<String, Object?>> _metadata(
   _Request request,
   Directory app,
   String? target,
+  Map<String, String>? environment,
 ) async {
-  final cargo = Platform.environment['CARGO'] ?? 'cargo';
+  final cargo =
+      environment?['CARGO'] ?? Platform.environment['CARGO'] ?? 'cargo';
   final ProcessResult result;
   try {
     result = await Process.run(
@@ -109,6 +116,7 @@ Future<Map<String, Object?>> _metadata(
         for (final each in request.features) ...['--features', each],
         if (request.noDefaultFeatures) '--no-default-features',
       ],
+      environment: environment,
       stdoutEncoding: utf8,
       stderrEncoding: utf8,
     );
@@ -176,8 +184,11 @@ void _addLinked(
         name: package['name']! as String,
         version: package['version']! as String,
         folder: File(package['manifest_path']! as String).parent.path,
+        source: package['source'] as String?,
         license: package['license'] as String?,
         licenseFile: package['license_file'] as String?,
+        authors: (package['authors']! as List<Object?>).cast<String>(),
+        repository: package['repository'] as String?,
       );
     }
     for (final dependency in _objects(nodes[id]!['deps'])) {
@@ -320,12 +331,14 @@ String? _wordIn(String token) {
   return _words.contains(unversioned) ? unversioned : null;
 }
 
-/// The licence files of a crate, by what their names say they are.
+/// The licence files of a folder, by what their names say they are.
 class _Files {
-  _Files(_Crate crate) {
-    final folder = Directory(crate.folder);
+  _Files._();
+
+  /// Those of [folder], and the file [named] there by a manifest.
+  _Files(String folder, {String? named}) {
     final found = <String, File>{};
-    for (final entity in _sorted(folder.listSync())) {
+    for (final entity in _sorted(Directory(folder).listSync())) {
       final name = _fileName(entity.path);
       if (entity is File && _isLicenceName(name)) found[name] = entity;
       // The layout of REUSE: a folder of texts named for their licences.
@@ -337,8 +350,7 @@ class _Files {
       }
     }
     // What the manifest names counts whatever it is called, and wherever it is.
-    final named = crate.licenseFile;
-    final declared = named == null ? null : File('${crate.folder}/$named');
+    final declared = named == null ? null : File('$folder/$named');
     if (declared != null && declared.existsSync()) {
       final name = _fileName(declared.path);
       found.putIfAbsent(name, () => declared);
@@ -358,7 +370,7 @@ class _Files {
                 'licence',
                 'license',
               ].contains(tokens.single)) ||
-          (named != null && declared!.path == file.path)) {
+          (declared != null && declared.path == file.path)) {
         generic.add(text);
       } else {
         // Such as the licence of a part taken from elsewhere.
@@ -370,6 +382,15 @@ class _Files {
   final specific = <String, List<String>>{};
   final generic = <String>[];
   final always = <String>[];
+
+  /// Whether no file here is of a licence itself: notices and the licences of parts aside.
+  bool get none => specific.isEmpty && generic.isEmpty;
+
+  /// These, filled up with what [above] has and these lack.
+  _Files under(_Files above) => _Files._()
+    ..specific.addAll({...above.specific, ...specific})
+    ..generic.addAll(generic.isEmpty ? above.generic : generic)
+    ..always.addAll([...always, ...above.always]);
 
   static List<String> _tokens(String name) => name
       .toLowerCase()
@@ -387,18 +408,60 @@ class _Files {
       );
 }
 
-/// The texts to show for [crate], or why there are none to give.
-({List<String> texts, bool choose}) _textsFor(
-  _Crate crate,
+/// The folders above [crate] whose licence files cover it, the nearest first: up to the root of the checkout of one from git, of
+/// the workspace of one from a path. None for one from a registry, or where there is no such root.
+List<String> _above(_Crate crate) {
+  final git = crate.source?.startsWith('git+') ?? false;
+  if (!git && crate.source != null) return const [];
+  bool isRoot(String folder) {
+    // cargo's mark on a checkout it made; a vendored crate has none above it.
+    if (git) return File('$folder/.cargo-ok').existsSync();
+    final manifest = File('$folder/Cargo.toml');
+    return manifest.existsSync() &&
+        RegExp(r'^\s*\[\s*workspace\s*[\].]', multiLine: true).hasMatch(
+          utf8.decode(manifest.readAsBytesSync(), allowMalformed: true),
+        );
+  }
+
+  final above = <String>[];
+  var folder = Directory(crate.folder);
+  while (!isRoot(folder.path)) {
+    // A workspace is not looked for outside the crate's repository.
+    if (!git &&
+        FileSystemEntity.typeSync('${folder.path}/.git') !=
+            FileSystemEntityType.notFound) {
+      return const [];
+    }
+    if (folder.parent.path == folder.path) return const [];
+    folder = folder.parent;
+    above.add(folder.path);
+  }
+  return above;
+}
+
+/// The place of the set [ids] in [preference]: of the first of them it names.
+int _rank(Set<String> ids, List<String> preference) =>
+    ids.fold(preference.length, (best, id) {
+      final base = id.split(' WITH ').first.toLowerCase();
+      final at = preference.indexWhere((each) => each.toLowerCase() == base);
+      return at >= 0 && at < best ? at : best;
+    });
+
+/// [offered] by rank, and as written where the rank is the same: List.sort keeps no order.
+List<Set<String>> _ordered(
+  List<Set<String>> offered,
+  List<String> preference,
+) => [
+  for (var at = 0; at <= preference.length; at++)
+    ...offered.where((ids) => _rank(ids, preference) == at),
+];
+
+/// The texts of [files] to show for what is [offered], with the licences chosen, or that the app has to choose.
+({List<String> texts, Set<String>? chosen, bool choose}) _pick(
+  _Files files,
+  List<Set<String>>? offered,
   List<String> preference,
 ) {
-  final files = _Files(crate);
-  List<Set<String>>? offered;
-  try {
-    if (crate.license != null) offered = _alternatives(crate.license!);
-  } on FormatException {
-    // An older crate's own words: every text it has is shown.
-  }
   if (offered == null) {
     return (
       texts: [
@@ -406,29 +469,21 @@ class _Files {
         ...files.generic,
         ...files.always,
       ],
+      chosen: null,
       choose: false,
     );
   }
-  int rank(Set<String> ids) => ids.fold(preference.length, (best, id) {
-    final base = id.split(' WITH ').first.toLowerCase();
-    final at = preference.indexWhere((each) => each.toLowerCase() == base);
-    return at >= 0 && at < best ? at : best;
-  });
-  // By rank, and as written where the rank is the same: List.sort keeps no order.
-  final ordered = [
-    for (var at = 0; at <= preference.length; at++)
-      ...offered.where((ids) => rank(ids) == at),
-  ];
+  final ordered = _ordered(offered, preference);
   final complete = ordered
       .where((ids) => ids.every((id) => files.specific[_wordOf(id)] != null))
       .toList();
   final usable = complete.isNotEmpty
       ? complete
       : (files.generic.isEmpty ? const <Set<String>>[] : ordered);
-  if (usable.isEmpty) return (texts: const [], choose: false);
+  if (usable.isEmpty) return (texts: const [], chosen: null, choose: false);
   final chosen = usable.first;
-  if (usable.length > 1 && rank(chosen) == preference.length) {
-    return (texts: const [], choose: true);
+  if (usable.length > 1 && _rank(chosen, preference) == preference.length) {
+    return (texts: const [], chosen: null, choose: true);
   }
   final named = offered.expand((ids) => ids).map(_wordOf).toSet();
   return (
@@ -440,8 +495,112 @@ class _Files {
         if (!named.contains(word)) ...texts,
       ...files.always,
     ],
+    chosen: chosen,
     choose: false,
   );
+}
+
+final _standard = {
+  for (final MapEntry(key: id, value: text) in standardLicences.entries)
+    id.toLowerCase(): _clean(text),
+};
+
+/// The licences of [offered] whose standard texts serve for [crate], or null where none do.
+Set<String>? _byStandardText(
+  _Crate crate,
+  List<Set<String>> offered,
+  List<String> prefer,
+) {
+  final usable = offered.where(
+    (ids) => ids.every((id) {
+      final lower = id.toLowerCase();
+      // The MPL asks to be told where the source is.
+      return _standard.containsKey(lower) &&
+          (lower != 'mpl-2.0' || crate.repository != null);
+    }),
+  );
+  return _ordered(usable.toList(), [
+    'Apache-2.0',
+    'MIT',
+    ...prefer,
+    ...standardLicences.keys,
+  ]).firstOrNull;
+}
+
+/// What is known of a crate that brings no licence file, on one line.
+String _known(_Crate crate) => [
+  '${crate.name} ${crate.version} comes without a licence file. Its Cargo.toml says: licence ${crate.license}',
+  if (crate.authors.isNotEmpty) 'authors ${crate.authors.join(', ')}',
+  if (crate.repository != null) 'repository ${crate.repository}',
+].join('; ').replaceAll(RegExp(r'\s+'), ' ');
+
+enum _Origin { own, above, standard }
+
+/// The texts to show for a crate, where they came from, and under which licences.
+typedef _Found = ({
+  List<String> texts,
+  List<String> standard,
+  _Origin origin,
+  Set<String>? chosen,
+  bool choose,
+});
+
+List<Set<String>>? _offered(_Crate crate) {
+  try {
+    return crate.license == null ? null : _alternatives(crate.license!);
+  } on FormatException {
+    // An older crate's own words: every text it has is shown.
+    return null;
+  }
+}
+
+/// The texts of [crate], none where there are none to give.
+_Found _textsFor(_Crate crate, List<String> prefer) {
+  final own = _Files(crate.folder, named: crate.licenseFile);
+  final offered = _offered(crate);
+  final preference = ['MIT', 'Apache-2.0', ...prefer];
+  _Found found(
+    ({List<String> texts, Set<String>? chosen, bool choose}) picked,
+    _Origin origin,
+  ) => (
+    texts: picked.texts,
+    standard: const [],
+    origin: origin,
+    chosen: picked.chosen,
+    choose: picked.choose,
+  );
+
+  var result = found(_pick(own, offered, preference), _Origin.own);
+  if (result.choose || !own.none && result.texts.isNotEmpty) return result;
+  for (final folder in _above(crate)) {
+    final files = _Files(folder);
+    if (files.none) continue;
+    return found(_pick(own.under(files), offered, preference), _Origin.above);
+  }
+  final registry = crate.source != null && !crate.source!.startsWith('git+');
+  if (!registry || !own.none || offered == null) return result;
+  final ids = _byStandardText(crate, offered, prefer);
+  if (ids == null) return result;
+  return (
+    texts: own.always,
+    standard: [for (final id in ids) _standard[id.toLowerCase()]!],
+    origin: _Origin.standard,
+    chosen: ids,
+    choose: false,
+  );
+}
+
+bool _isGpl(String id) =>
+    RegExp('^[al]?gpl', caseSensitive: false).hasMatch(id);
+
+/// Whether what is shown for [crate] is under the GPL family: the licences [chosen] for its texts, or with none chosen, that it
+/// offers nothing else.
+bool _underGpl(_Crate crate, Set<String>? chosen) {
+  if (chosen != null) return chosen.any(_isGpl);
+  final offered = _offered(crate);
+  return offered == null
+      ? (crate.license ?? '').toLowerCase().contains('gpl')
+      : offered.every((ids) => ids.any(_isGpl));
 }
 
 /// The parts of [folders], by their names.
@@ -471,8 +630,8 @@ int _byName(String a, String b) {
   return lower != 0 ? lower : a.compareTo(b);
 }
 
-/// The file: each text of [parts] once, with the names it is for.
-String _write(Map<String, List<String>> parts) {
+/// The file: each text of [parts] once, with the names it is for, and before it the lines [known] has for it.
+String _write(Map<String, List<String>> parts, Map<String, Set<String>> known) {
   final names = <String, Set<String>>{};
   for (final MapEntry(key: name, value: texts) in parts.entries) {
     for (final text in texts) {
@@ -481,18 +640,28 @@ String _write(Map<String, List<String>> parts) {
   }
   final entries = [
     for (final MapEntry(key: text, value: each) in names.entries)
-      '${(each.toList()..sort(_byName)).join('\n')}\n\n$text',
+      [
+        (each.toList()..sort(_byName)).join('\n'),
+        if (known[text] case final lines?)
+          (lines.toList()..sort(_byName)).join('\n'),
+        text,
+      ].join('\n\n'),
   ]..sort(_byName);
   return entries.isEmpty ? '' : '${entries.join('\n${'-' * 80}\n')}\n';
 }
 
-Future<String> _notices(_Request request, Directory app) async {
+/// The file, and what there is to say of it.
+Future<({String text, List<String> summary})> _notices(
+  _Request request,
+  Directory app,
+  Map<String, String>? environment,
+) async {
   final given = _given(request.texts, app);
   final linked = <String, _Crate>{};
   if (request.manifest != null) {
     for (final target in request.targets.isEmpty ? [null] : request.targets) {
       _addLinked(
-        await _metadata(request, app, target),
+        await _metadata(request, app, target, environment),
         request.packages,
         linked,
       );
@@ -502,21 +671,39 @@ Future<String> _notices(_Request request, Directory app) async {
     ..sort(
       (a, b) => _byName('${a.name} ${a.version}', '${b.name} ${b.version}'),
     );
-  final preference = ['MIT', 'Apache-2.0', ...request.prefer];
   final parts = <String, List<String>>{};
+  final known = <String, Set<String>>{};
+  final from = {for (final origin in _Origin.values) origin: 0};
+  final gpl = <String>[];
   final missing = <String>[];
   final choices = <String>[];
   for (final crate in crates) {
-    if (given.containsKey(crate.name)) continue;
-    final found = _textsFor(crate, preference);
+    void underGpl(Set<String>? chosen) {
+      if (_underGpl(crate, chosen)) {
+        gpl.add(
+          'GPL family: ${crate.name} ${crate.version} (${crate.license})',
+        );
+      }
+    }
+
+    if (given.containsKey(crate.name)) {
+      underGpl(null);
+      continue;
+    }
+    final found = _textsFor(crate, request.prefer);
     if (found.choose) {
       choices.add('  ${crate.name} ${crate.version} offers "${crate.license}"');
-    } else if (found.texts.isEmpty) {
+    } else if (found.texts.isEmpty && found.standard.isEmpty) {
       missing.add(
         '  ${crate.name} ${crate.version} (${crate.license ?? 'no licence declared'}) in ${crate.folder}',
       );
     } else {
-      (parts[crate.name] ??= []).addAll(found.texts);
+      (parts[crate.name] ??= []).addAll([...found.standard, ...found.texts]);
+      for (final text in found.standard) {
+        (known[text] ??= {}).add(_known(crate));
+      }
+      from[found.origin] = from[found.origin]! + 1;
+      underGpl(found.chosen);
     }
   }
   if (missing.isNotEmpty || choices.isNotEmpty) {
@@ -538,12 +725,23 @@ Future<String> _notices(_Request request, Directory app) async {
   for (final MapEntry(key: name, value: texts) in given.entries) {
     (parts[name] ??= []).addAll(texts);
   }
-  return _write(parts);
+  return (
+    text: _write(parts, known),
+    summary: [
+      ...gpl,
+      'Crates with their own text: ${from[_Origin.own]}',
+      'Crates with the text from above them: ${from[_Origin.above]}',
+      'Crates with a standard text: ${from[_Origin.standard]}',
+      'Texts from the app: ${given.length}',
+    ],
+  );
 }
 
+/// [environment] is added to what `cargo` is run with.
 Future<int> runNotices(
   List<String> arguments, {
   Directory? app,
+  Map<String, String>? environment,
   StringSink? out,
   StringSink? err,
 }) async {
@@ -552,29 +750,28 @@ Future<int> runNotices(
   final faults = err ?? stderr;
   try {
     final request = _parse(arguments);
-    final text = await _notices(request, folder);
+    final (:text, :summary) = await _notices(request, folder, environment);
     final file = File(_in(folder, request.to));
-    if (request.check) {
-      final current =
-          file.existsSync() &&
-          utf8
-                  .decode(file.readAsBytesSync(), allowMalformed: true)
-                  .replaceAll('\r\n', '\n') ==
-              text;
-      if (current) {
-        said.writeln('${request.to} is current.');
-        return 0;
-      }
+    var code = 0;
+    if (!request.check) {
+      final bytes = utf8.encode(text);
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(bytes);
+      said.writeln('Wrote ${request.to}: ${bytes.length} bytes.');
+    } else if (file.existsSync() &&
+        utf8
+                .decode(file.readAsBytesSync(), allowMalformed: true)
+                .replaceAll('\r\n', '\n') ==
+            text) {
+      said.writeln('${request.to} is current.');
+    } else {
       faults.writeln(
         '${request.to} is not current: run this again without --check.',
       );
-      return 1;
+      code = 1;
     }
-    final bytes = utf8.encode(text);
-    file.parent.createSync(recursive: true);
-    file.writeAsBytesSync(bytes);
-    said.writeln('Wrote ${request.to}: ${bytes.length} bytes.');
-    return 0;
+    summary.forEach(said.writeln);
+    return code;
   } on _Fault catch (fault) {
     faults.writeln(fault.message);
     return fault.code;

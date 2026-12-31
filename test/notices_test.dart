@@ -1,4 +1,5 @@
-// `dart run caney:notices` over small crates made here. It needs `cargo`, and nothing from a registry.
+// `dart run caney:notices` over small crates made here. It needs `cargo` and `git`, and nothing from the network: the registry
+// crates are a folder that stands for crates.io, in a cargo home of the test's own.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -47,8 +48,58 @@ void main() {
     files.forEach((file, text) => write('crates/$name/$file', text));
   }
 
+  /// A crate as one from crates.io.
+  void published(
+    String name, {
+    String? license,
+    String more = '',
+    Map<String, String> files = const {},
+  }) {
+    write(
+      'registry/$name/Cargo.toml',
+      '[package]\nname = "$name"\nversion = "1.0.0"\nedition = "2021"\n'
+          '${license == null ? '' : 'license = "$license"\n'}$more',
+    );
+    write('registry/$name/src/lib.rs', '');
+    write(
+      'registry/$name/.cargo-checksum.json',
+      '{"files":{},"package":"${'0' * 64}"}',
+    );
+    files.forEach((file, text) => write('registry/$name/$file', text));
+  }
+
+  /// cargo's home for this test alone.
+  Map<String, String> environment() => {'CARGO_HOME': '${work.path}/home'};
+
+  void git(List<String> arguments) {
+    final result = Process.runSync('git', [
+      '-C',
+      '${work.path}/repo',
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.invalid',
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'core.autocrlf=false',
+      ...arguments,
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  }
+
+  /// What `[dependencies]` says to take [name] from the repository made of the folder `repo`.
+  String fromGit(String name) {
+    if (!Directory('${work.path}/repo/.git').existsSync()) {
+      git(['init', '--quiet']);
+    }
+    git(['add', '--all']);
+    git(['commit', '--quiet', '--message', 'the crates']);
+    return '$name = { git = "${Uri.directory('${work.path}/repo')}" }\n';
+  }
+
   /// The app's Rust core, of the crates [normal] and whatever [more] says.
-  void core(List<String> normal, {String more = ''}) {
+  void core(List<String> normal, {String more = '', bool offline = true}) {
     write(
       'app/rust/Cargo.toml',
       '[package]\nname = "core"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n\n'
@@ -59,10 +110,10 @@ void main() {
     write('app/rust/src/lib.rs', '');
     final lock = Process.runSync('cargo', [
       'generate-lockfile',
-      '--offline',
+      if (offline) '--offline',
       '--manifest-path',
       '${work.path}/app/rust/Cargo.toml',
-    ]);
+    ], environment: environment());
     expect(lock.exitCode, 0, reason: '${lock.stderr}');
   }
 
@@ -72,6 +123,7 @@ void main() {
     return runNotices(
       ['--manifest', 'rust/Cargo.toml', ...arguments],
       app: app,
+      environment: environment(),
       out: out,
       err: err,
     );
@@ -91,6 +143,12 @@ void main() {
   setUp(() {
     work = Directory.systemTemp.createTempSync('caney_notices_');
     app = Directory('${work.path}/app')..createSync();
+    write(
+      'home/config.toml',
+      '[source.crates-io]\nreplace-with = "made"\n\n'
+          '[source.made]\ndirectory = \'${work.path.replaceAll('\\', '/')}/registry\'\n',
+    );
+    Directory('${work.path}/registry').createSync();
     crate(
       'alpha',
       license: 'MIT OR Apache-2.0',
@@ -103,7 +161,13 @@ void main() {
     );
   });
 
-  tearDown(() => work.deleteSync(recursive: true));
+  tearDown(() {
+    // git's objects are read-only, which Windows does not delete.
+    if (Platform.isWindows) {
+      Process.runSync('attrib', ['-r', '${work.path}\\*', '/s', '/d']);
+    }
+    work.deleteSync(recursive: true);
+  });
 
   group('notices', skip: _hasCargo ? null : 'no cargo here', () {
     test('each text once, with the crates it is for, MIT first', () async {
@@ -223,6 +287,8 @@ void main() {
 
     test('a crate with no text is named, unless the app gives one', () async {
       crate('bare', license: 'MIT');
+      // No workspace holds it, so nothing above it is its own.
+      write('crates/LICENSE', 'of whatever lies above\n');
       core(['alpha', 'bare']);
       expect(await notices(), 1);
       expect('$err', contains('bare 1.0.0'));
@@ -235,6 +301,213 @@ void main() {
         'bare': 'bare, by hand',
         'libthing': 'a native library',
       });
+    });
+
+    test('a crate in a workspace takes the licence files above it', () async {
+      write('LICENSE', 'past the workspace\n');
+      write(
+        'space/Cargo.toml',
+        '[workspace]\nresolver = "2"\nmembers = ["group/bare"]\n',
+      );
+      write('space/LICENSE', 'the space\n');
+      write('space/group/LICENSE-MIT', 'the group\n');
+      write('space/group/NOTICE', 'the group\'s notice\n');
+      write(
+        'space/group/bare/Cargo.toml',
+        '[package]\nname = "bare"\nversion = "1.0.0"\nedition = "2021"\nlicense = "MIT"\n',
+      );
+      write('space/group/bare/src/lib.rs', '');
+      core([], more: 'bare = { path = "../../space/group/bare" }\n');
+
+      expect(await notices(), 0, reason: '$err');
+      expect(written(), contains('the group\n'));
+      expect(written(), contains('the group\'s notice'));
+      expect(written(), isNot(contains('the space')));
+      expect('$out', contains('Crates with the text from above them: 1'));
+
+      File('${work.path}/space/group/LICENSE-MIT').deleteSync();
+      expect(await notices(), 0, reason: '$err');
+      expect(entries(), {'bare': 'the space'});
+
+      // A notice is no licence: a crate with only that, and no `license`, still takes what is above.
+      write('space/group/bare/NOTICE', 'bare\'s own notice\n');
+      write(
+        'space/group/bare/Cargo.toml',
+        '[package]\nname = "bare"\nversion = "1.0.0"\nedition = "2021"\n',
+      );
+      expect(await notices(), 0, reason: '$err');
+      expect(written(), contains('the space'));
+      expect(written(), contains('bare\'s own notice'));
+      File('${work.path}/space/group/bare/NOTICE').deleteSync();
+
+      File('${work.path}/space/LICENSE').deleteSync();
+      expect(await notices(), 1);
+      expect('$err', contains('bare 1.0.0'));
+    });
+
+    test('a crate from git takes the licence of its checkout', () async {
+      write('repo/Cargo.toml', '[workspace]\nmembers = ["crates/deep"]\n');
+      write('repo/LICENSE', 'the repository\n');
+      write(
+        'repo/crates/deep/Cargo.toml',
+        '[package]\nname = "deep"\nversion = "1.0.0"\nedition = "2021"\nlicense = "MIT"\n',
+      );
+      write('repo/crates/deep/src/lib.rs', '');
+      core([], more: fromGit('deep'), offline: false);
+      expect(await notices(), 0, reason: '$err');
+      expect(entries(), {'deep': 'the repository'});
+    });
+
+    test('a crate from git is given nothing from past its checkout', () async {
+      write(
+        'repo/Cargo.toml',
+        '[package]\nname = "deep"\nversion = "1.0.0"\nedition = "2021"\nlicense = "MIT"\n',
+      );
+      write('repo/src/lib.rs', '');
+      write('LICENSE', 'far above\n');
+      write('home/git/LICENSE', 'above the checkout\n');
+      write('home/git/checkouts/LICENSE', 'above the checkout\n');
+      core([], more: fromGit('deep'), offline: false);
+      expect(await notices(), 1);
+      expect('$err', contains('deep 1.0.0'));
+    });
+
+    test('a registry crate with no file has the standard text, after what is known', () async {
+      published(
+        'dual',
+        license: 'MIT OR Apache-2.0',
+        more: 'authors = ["Ann <ann@example.org>", "Ben"]\nrepository = "https://example.org/dual"\n',
+      );
+      published('plain', license: 'Apache-2.0');
+      core([], more: 'dual = "1.0.0"\nplain = "1.0.0"\n');
+      expect(await notices(), 0, reason: '$err');
+      expect(entries().keys, ['dual plain']);
+      final text = entries().values.single;
+      expect(
+        text,
+        startsWith(
+          'dual 1.0.0 comes without a licence file. Its Cargo.toml says: licence MIT OR Apache-2.0; '
+          'authors Ann <ann@example.org>, Ben; repository https://example.org/dual\n'
+          'plain 1.0.0 comes without a licence file. Its Cargo.toml says: licence Apache-2.0\n\n',
+        ),
+      );
+      expect(text, contains('Apache License'));
+      expect(text, contains('END OF TERMS AND CONDITIONS'));
+      expect(text, isNot(contains('Permission is hereby granted')));
+      expect('$out', contains('Crates with a standard text: 2'));
+    });
+
+    test('which standard text a registry crate has', () async {
+      published('mit', license: 'Unlicense OR MIT');
+      published('both', license: 'ISC AND BSD-3-Clause');
+      published('small', license: 'Zlib OR 0BSD');
+      published(
+        'mpl',
+        license: 'MPL-2.0',
+        more: 'repository = "https://example.org/mpl"\n',
+      );
+      core(
+        [],
+        more: 'mit = "1.0.0"\nboth = "1.0.0"\nsmall = "1.0.0"\nmpl = "1.0.0"\n',
+      );
+      expect(await notices(), 0, reason: '$err');
+      final all = written();
+      expect(all, contains('MIT License'));
+      expect(all, contains('<copyright holders>'));
+      expect(all, contains('ISC License'));
+      expect(all, contains('Neither the name of'));
+      expect(all, contains('Mozilla Public License Version 2.0'));
+      expect(all, contains('repository https://example.org/mpl'));
+      // 0BSD comes before Zlib.
+      expect(
+        all,
+        contains(
+          'Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\n',
+        ),
+      );
+      expect(all, isNot(contains('zlib License')));
+      expect(all, isNot(contains('unlicense.org')));
+    });
+
+    test('a licence with no standard text here ends with a fault', () async {
+      published('where', license: 'MPL-2.0');
+      published('other', license: 'Unicode-3.0');
+      published('excepted', license: 'Apache-2.0 WITH LLVM-exception');
+      published(
+        'partly',
+        license: 'MIT AND Unicode-3.0',
+        files: {'LICENSE-UNICODE': 'unicode\n'},
+      );
+      published('gpl', license: 'GPL-3.0-only');
+      published('unsaid');
+      core(
+        [],
+        more:
+            'where = "1.0.0"\nother = "1.0.0"\nexcepted = "1.0.0"\npartly = "1.0.0"\n'
+            'gpl = "1.0.0"\nunsaid = "1.0.0"\n',
+      );
+      expect(await notices(), 1);
+      for (final name in [
+        'where',
+        'other',
+        'excepted',
+        'partly',
+        'gpl',
+        'unsaid',
+      ]) {
+        expect('$err', contains('$name 1.0.0'));
+      }
+    });
+
+    test(
+      'the GPL family is named at the end, and is no fault with a text',
+      () async {
+        crate(
+          'shipped',
+          license: 'GPL-3.0-only',
+          files: {'COPYING': 'the gpl\n'},
+        );
+        crate(
+          'chosen',
+          license: 'MIT OR GPL-2.0-only',
+          files: {'LICENSE-MIT': _mit},
+        );
+        published('byhand', license: 'LGPL-2.1-or-later');
+        published('free', license: 'AGPL-3.0-only OR MIT');
+        core(['shipped', 'chosen'], more: 'byhand = "1.0.0"\nfree = "1.0.0"\n');
+        write('app/licences/byhand.txt', 'the lgpl\n');
+        for (final check in [false, true]) {
+          expect(
+            await notices(['--texts', 'licences', if (check) '--check']),
+            0,
+            reason: '$err',
+          );
+          expect(
+            '$out'.split('\n').where((line) => line.startsWith('GPL family')),
+            [
+              'GPL family: byhand 1.0.0 (LGPL-2.1-or-later)',
+              'GPL family: shipped 1.0.0 (GPL-3.0-only)',
+            ],
+          );
+        }
+      },
+    );
+
+    test('it says where the texts came from', () async {
+      published('plain', license: 'MIT');
+      core(['alpha', 'gamma'], more: 'plain = "1.0.0"\n');
+      write('app/licences/gamma.txt', 'gamma, by hand\n');
+      write('app/licences/libthing.txt', 'a native library\n');
+      expect(await notices(['--texts', 'licences']), 0, reason: '$err');
+      expect(
+        '$out',
+        endsWith(
+          'Crates with their own text: 1\n'
+          'Crates with the text from above them: 0\n'
+          'Crates with a standard text: 1\n'
+          'Texts from the app: 2\n',
+        ),
+      );
     });
 
     test('a text that is a path to another, as git leaves a link', () async {
@@ -283,7 +556,7 @@ void main() {
         '--offline',
         '--manifest-path',
         '${work.path}/app/rust/Cargo.toml',
-      ]);
+      ], environment: environment());
       expect(await notices(), 2);
       expect('$err', contains('--package'));
       expect(await notices(['--package', 'core']), 0, reason: '$err');

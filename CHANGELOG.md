@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `SignInMethodKind` has to take the new kind.
 - `SignInOffer.asksAccount`: a next step whose password asks for the account, with the step's countdown and "Start again".
 - `dart run caney:notices` writes into an app's assets the licences of the crates its Rust core links, and of the texts the app
-  keeps for its other native parts; `addLicenses` (`package:caney/licenses.dart`) puts that file on Flutter's licence page.
+  keeps for its other native parts; `addLicenses` (`package:caney/licenses.dart`) puts that file on Flutter's licence page. A
+  crate with no licence file takes the one above it in its repository or workspace, or from a registry its licence's standard
+  text; the crates under the GPL family are named.
 - `dart run caney:fonts` fetches the web engine's fallback fonts into an app's `web/`: all, or some scripts and languages with
   `--only`, and only with `--yes`. It writes their licence beside them.
 - `PageAction`: a page's one action, said once. On a narrow window a button at the thumb, which keeps clear of the last row, the
