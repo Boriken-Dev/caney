@@ -12,6 +12,7 @@ class CaneyFormController {
 
   /// Checks the draft as a Save does, for going on without caney's: shows what
   /// is wrong, goes to the first of it, and answers whether nothing is. False
-  /// while the form is held, or none has this.
+  /// while the form is held, or none has this. For a press, as it moves the
+  /// focus; as the person types, ask [FormModel.check].
   bool check() => _form?._checkOwn() ?? false;
 }
