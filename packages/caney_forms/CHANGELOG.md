@@ -8,7 +8,7 @@
   a dialog too.
 - With a remote, opening a form page gives its first available control the
   focus, including Add on an empty list or map.
-- **Breaking:** guatiao at `825fe35a`: an app's two `dependency_overrides` move
+- **Breaking:** guatiao at `7dd8d3e2`: an app's two `dependency_overrides` move
   with it. A written form now lies over the one the schema implies, so password
   and file widgets need no naming.
 - A change of language is drawn in the frame it comes in, and a form's first
@@ -17,6 +17,8 @@
   box is added and opens no page.
 - An entry is called the same in its row, its buttons, the page's head and a
   problem: by the app's `FormWords.entryOf`, else by `rowTitle`.
+- Under `widget: pages`, an entry of variants (`oneOf`) has a page of its own too;
+  `rowTitle` and `rowDetail` may name its tag and the chosen arm's members.
 - A box of lines shows its default or placeholder without the focus.
 - "(required)" is on what would be refused as it stands, a list short of its
   least number of entries too.
