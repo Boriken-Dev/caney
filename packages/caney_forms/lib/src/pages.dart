@@ -321,7 +321,12 @@ mixin _Pages on State<CaneyForm> {
     if (!mounted) return null;
     final list = _slots()[ownerPath(path)];
     if (list == null || !_onPages(list)) return null;
-    return _said(entry, path, list.hints.node['rowTitle']);
+    final name = list.hints.node['rowTitle'];
+    // Entries that all take a default would all be called by it.
+    if (name is! String || !widget.model.holds(memberPath(path, name))) {
+      return null;
+    }
+    return _said(entry, path, name);
   }
 
   /// What the entry at [path] of [list] is called, as the view calls it.

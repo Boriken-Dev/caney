@@ -498,7 +498,7 @@ a password or a file keeps its widget unless another is written.
   opens no page. A list of values has its own controls there.
 - `rowTitle` and `rowDetail` name members of an entry. A choice says its label,
   a switch on or off, a list its values; a secret says nothing. With no
-  `rowTitle`, or an empty member, a map entry says its key and a list entry the
+  `rowTitle`, or an empty member or one left to its default, a map entry says its key and a list entry the
   list's title with its number. The row, its buttons, the page's head and a
   problem that names the entry all say the same. The app's `FormWords.entryOf`
   names it instead where it answers.

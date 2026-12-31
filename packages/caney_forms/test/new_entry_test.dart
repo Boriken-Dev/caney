@@ -108,8 +108,9 @@ void main() {
     await _press(tester, find.byKey(const Key('form-add-rows')));
     _showsDefaults(tester, 'rows[0]');
     await _press(tester, find.byTooltip('Back'));
-    // The entry is called and described by what it takes.
-    expect(_in(_page('rows[0]'), 'system'), findsOneWidget);
+    // Described by what it takes, but not called by a name all would share.
+    expect(_in(_page('rows[0]'), model.words.entry('Rows', 1)), findsOneWidget);
+    expect(_in(_page('rows[0]'), 'system'), findsNothing);
     expect(_in(_page('rows[0]'), 'Network'), findsOneWidget);
 
     await _press(tester, find.byTooltip('Back'));
