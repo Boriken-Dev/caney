@@ -12,6 +12,8 @@
 - An entry is called the same in its row, its buttons, the page's head and a
   problem: by the app's `FormWords.entryOf`, else by `rowTitle`.
 - A box of lines shows its default or placeholder without the focus.
+- A required list on lines is titled as guatiao titles other lists, without
+  "(required)".
 - Host guatiao forms with caney's look, words, path choosers and private
   secret copying. Edit on a page or in a shell dialog with Save, server
   field errors, remote focus and a discard question, on closing the window too,
