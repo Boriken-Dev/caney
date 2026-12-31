@@ -99,6 +99,21 @@ Map<String, Object?> filled() => {
 FormModel draft([Map<String, Object?>? value]) =>
     draftOf(schema, form: hints, value: value ?? filled());
 
+/// An app's name for a choice, looked up by the path without positions.
+class _AppWords extends FormWords {
+  const _AppWords();
+
+  @override
+  ChoiceText? choiceOf(
+    String path,
+    String fieldPath,
+    FieldSchema field,
+    Object? value,
+  ) => fieldPath == 'groups.limits' && value == 'cpu'
+      ? const ChoiceText(label: 'Processor')
+      : null;
+}
+
 Finder field(String path) => find.byKey(Key('form-field-$path'));
 Finder row(String path) => find.byKey(Key('form-page-$path'));
 final head = find.byKey(const Key('form-page-head'));
@@ -618,6 +633,66 @@ void main() {
       isSemantics(isHeader: true),
     );
     semantics.dispose();
+  });
+
+  testWidgets('a map inside an entry is named by the app\'s choices', (
+    tester,
+  ) async {
+    final model = draftOf(
+      {
+        'type': 'object',
+        'properties': {
+          'groups': {
+            'type': 'array',
+            'title': 'Groups',
+            'items': {
+              'type': 'object',
+              'properties': {
+                'limits': {
+                  'type': 'object',
+                  'title': 'Limits',
+                  'propertyNames': {
+                    'enum': ['cpu'],
+                  },
+                  'additionalProperties': {
+                    'type': 'object',
+                    'properties': {
+                      'max': {'type': 'integer', 'title': 'Most'},
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      form: {
+        'fields': {
+          'groups': {
+            'widget': 'pages',
+            'form': {
+              'fields': {
+                'limits': {'widget': 'pages'},
+              },
+            },
+          },
+        },
+      },
+      value: {
+        'groups': [
+          {
+            'limits': {
+              'cpu': {'max': 1},
+            },
+          },
+        ],
+      },
+    )..words = const _AppWords();
+    await page(tester, model);
+    await press(tester, row('groups'));
+    await press(tester, row('groups[0]'));
+    await press(tester, row('groups[0].limits'));
+    expect(find.text('Processor'), findsOneWidget);
   });
 
   testWidgets('in Spanish', (tester) async {

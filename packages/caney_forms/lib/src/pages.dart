@@ -24,6 +24,10 @@ bool _isPart(FormFieldSlot slot) =>
 bool _entriesOnPages(FormFieldSlot slot) =>
     (slot.schema.items ?? slot.schema.values)?.hasMembers ?? false;
 
+/// [path] without list positions and map keys, what an app looks a choice's
+/// words up by. A quoted step stays.
+String _fieldPath(String path) => path.replaceAll(RegExp(r'\[[^\]"]*\]'), '');
+
 /// The first thing in [node], top to bottom, that takes the focus.
 FocusNode? _firstIn(FocusNode node) {
   FocusNode? first;
@@ -280,14 +284,7 @@ mixin _Pages on State<CaneyForm> {
       String() when labels?[value] != null => labels![value],
       // Only what is a value: nothing there, or held, reads as neither.
       String() || num() || BigInt() || bool() when schema.choices != null =>
-        model.words
-                .choiceOf(
-                  full,
-                  full.replaceAll(RegExp(r'\[[^\]]*\]'), ''),
-                  schema,
-                  value,
-                )
-                ?.label ??
+        model.words.choiceOf(full, _fieldPath(full), schema, value)?.label ??
             schema.labelOf(value),
       bool() => value ? model.words.switchedOn : model.words.switchedOff,
       String() || num() || BigInt() => '$value',
@@ -318,7 +315,9 @@ mixin _Pages on State<CaneyForm> {
     final key = entries[at].key as String;
     final names = list.schema.propertyNames;
     if (names == null) return key;
-    return words.choiceOf(list.path, list.path, list.schema, key)?.label ??
+    return words
+            .choiceOf(list.path, _fieldPath(list.path), list.schema, key)
+            ?.label ??
         names.labelOf(key);
   }
 
