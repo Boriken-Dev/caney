@@ -47,6 +47,7 @@ class DiffView extends StatefulWidget {
     this.marks,
     this.find,
   }) : maxHeight = null,
+       counts = true,
        assert(contextLines == null || contextLines >= 0);
 
   /// As high as its lines, for a chat or a card: past [maxHeight] the rest is cut off under a button that doubles the
@@ -62,6 +63,7 @@ class DiffView extends StatefulWidget {
     this.onLine,
     this.marks,
     double this.maxHeight = 400,
+    this.counts = true,
   }) : find = null,
        assert(contextLines == null || contextLines >= 0),
        assert(maxHeight > 0);
@@ -88,6 +90,10 @@ class DiffView extends StatefulWidget {
 
   /// The height of the lines of [DiffView.inline] before its button is pressed.
   final double? maxHeight;
+
+  /// Whether [DiffView.inline] says above its lines how many were added and removed. False where there is room for few
+  /// lines.
+  final bool counts;
 
   /// Told the added, removed or kept line that was pressed; its file is [DiffLine.file]. Null, no line is pressed.
   final void Function(DiffLine line)? onLine;
@@ -1566,7 +1572,7 @@ class _DiffViewState extends State<DiffView> {
           mainAxisSize: page ? MainAxisSize.max : MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_rows.isNotEmpty) _bar(words, page),
+            if (_rows.isNotEmpty && widget.counts) _bar(words, page),
             if (message != null)
               Padding(
                 padding: const EdgeInsets.all(8),

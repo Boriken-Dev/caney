@@ -444,6 +444,30 @@ void main() {
     expect(find.textContaining('renamed'), findsNothing);
   });
 
+  testWidgets('without its counts an inline one begins with its lines', (
+    tester,
+  ) async {
+    final diff = compareTexts('a\n', 'b\n');
+    Future<double> top({required bool counts}) async {
+      await tester.pumpWidget(
+        host(
+          SingleChildScrollView(
+            child: DiffView.inline(diff: diff, maxHeight: 70, counts: counts),
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('1 removed'),
+        counts ? findsOneWidget : findsNothing,
+      );
+      expect(code(tester), containsAll(['a', 'b']));
+      return tester.getTopLeft(find.text('a', findRichText: true).first).dy;
+    }
+
+    expect(await top(counts: true), greaterThan(16));
+    expect(await top(counts: false), lessThan(8));
+  });
+
   testWidgets('a line that its header does not count says so', (tester) async {
     await tester.pumpWidget(
       host(DiffView(diff: readDiff('@@ -1 +1 @@\n-a\n+b\n+c\n'))),

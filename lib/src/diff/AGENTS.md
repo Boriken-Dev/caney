@@ -10,7 +10,7 @@ class DiffView extends StatefulWidget {
       TextStyle? style, void Function(DiffLine line)? onLine,
       String? Function(DiffLine line)? marks,
       FindController? find});                                      // a page: scrolls itself, needs a bounded height
-  const DiffView.inline({..., double maxHeight = 400});            // a chat, a card: as high as its lines, up to that
+  const DiffView.inline({..., double maxHeight = 400, bool counts = true});   // a chat, a card: as high as its lines, up to that; counts: how many were added and removed, above them
 }
 ```
 
