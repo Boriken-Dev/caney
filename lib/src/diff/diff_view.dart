@@ -19,6 +19,8 @@ import '../shell/shell_words.dart';
 import '../shell/tool_button.dart';
 import '../terminal/terminal_look.dart' show TerminalLook;
 import '../text_marks.dart';
+import '../viewers/find.dart';
+import '../viewers/find_marks.dart';
 import 'diff_colors.dart';
 import 'diff_press.dart';
 import 'diff_rows.dart';
@@ -43,6 +45,7 @@ class DiffView extends StatefulWidget {
     this.style,
     this.onLine,
     this.marks,
+    this.find,
   }) : maxHeight = null,
        assert(contextLines == null || contextLines >= 0);
 
@@ -59,10 +62,14 @@ class DiffView extends StatefulWidget {
     this.onLine,
     this.marks,
     double this.maxHeight = 400,
-  }) : assert(contextLines == null || contextLines >= 0),
+  }) : find = null,
+       assert(contextLines == null || contextLines >= 0),
        assert(maxHeight > 0);
 
   final TextDiff diff;
+
+  /// A `FindBar`'s way into the lines of a page: a match in a folded run opens it.
+  final FindController? find;
 
   /// Names the language of the code by its ending, where the diff names no file.
   final String? path;
@@ -149,16 +156,35 @@ class _DiffViewState extends State<DiffView> {
 
   List<DiffLine> get _lines => widget.diff.lines;
 
+  late final _search = ListFind(
+    length: () => _rows.isEmpty ? 0 : _lines.length,
+    text: (at) => switch (_lines[at].kind) {
+      DiffKind.file || DiffKind.gap => '',
+      _ => diffShown(_lines[at].text, _most).shown,
+    },
+    reveal: _revealMatch,
+  );
+
   @override
   void initState() {
     super.initState();
     _node.addListener(_focusTurned);
     _read();
+    _search.addListener(_drawAgain);
+    widget.find?.attach(_search);
+  }
+
+  void _drawAgain() {
+    if (mounted) setState(() {});
   }
 
   @override
   void didUpdateWidget(DiffView old) {
     super.didUpdateWidget(old);
+    if (old.find != widget.find) {
+      old.find?.detach(_search);
+      widget.find?.attach(_search);
+    }
     if (!identical(old.diff, widget.diff) ||
         old.path != widget.path ||
         old.contextLines != widget.contextLines) {
@@ -176,6 +202,10 @@ class _DiffViewState extends State<DiffView> {
         if (controller.hasClients) controller.position.correctPixels(0);
       }
       _read();
+      // Who is told may not be told in the middle of a build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _search.changed();
+      });
     }
   }
 
@@ -204,6 +234,9 @@ class _DiffViewState extends State<DiffView> {
 
   @override
   void dispose() {
+    _search.removeListener(_drawAgain);
+    widget.find?.detach(_search);
+    _search.dispose();
     _node.dispose();
     _current.dispose();
     for (final node in _folds.values) {
@@ -325,6 +358,39 @@ class _DiffViewState extends State<DiffView> {
     // From the top of an unread difference, round to the last.
     if (_at == null && top == 0) return _goTo(_changes.length - 1);
     return _goTo(_changes.lastIndexWhere((row) => row < top));
+  }
+
+  /// The row at the foot of what is in view.
+  int _bottomRow() {
+    final list = _list.currentContext?.findRenderObject();
+    if (list is! RenderBox) return 0;
+    final x = 1.0 + (_sideways.hasClients ? _sideways.offset : 0);
+    for (var y = list.size.height - 2; y > 0; y -= _lineHeight) {
+      final result = BoxHitTestResult();
+      list.hitTest(result, position: Offset(x, y));
+      for (final entry in result.path) {
+        if (entry.target case RenderMetaData(metaData: _RowAt(:final row))) {
+          return row;
+        }
+      }
+    }
+    return 0;
+  }
+
+  /// Brings line [at] into view, out of a folded run where it is in one.
+  void _revealMatch(int at, int nth) {
+    var row = _rows.indexWhere(
+      (row) => row.at <= at && at < row.at + math.max(1, row.hidden),
+    );
+    if (row < 0) return;
+    final folded = _rows[row].hidden > 0;
+    if (folded) {
+      _open(row);
+      row = _rows.indexWhere((row) => row.at == at && row.hidden == 0);
+    }
+    if (widget.maxHeight != null || !_vertical.hasClients) return;
+    if (!folded && row > _topRow() && row < _bottomRow()) return;
+    _jump(row, _vertical.position.viewportDimension / 3);
   }
 
   /// The folded rows whose button is wholly in view, from the top.
@@ -1082,7 +1148,18 @@ class _DiffViewState extends State<DiffView> {
       padding: const EdgeInsets.only(left: 4, right: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [_codeText(shown, spans), ?noted],
+        children: [
+          if (widget.find == null)
+            _codeText(shown, spans)
+          else
+            FindMarked(
+              query: _search.query,
+              current: _search.currentIn(at),
+              reveal: _search.shows,
+              child: _codeText(shown, spans),
+            ),
+          ?noted,
+        ],
       ),
     );
     return Directionality(

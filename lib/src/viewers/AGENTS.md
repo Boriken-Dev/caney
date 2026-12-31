@@ -59,6 +59,13 @@ class ViewedFile {                                           // what a kind is g
 - Over 512 KiB of text it is not drawn: the page says so, with the source.
 - Tests: `test/viewers_markdown_test.dart`.
 
+### A diff
+
+- A file of the type `text/x-diff` with a hunk or a git header in it opens as its changes (`Changes`), by `DiffView`: folded runs, the way from change to change, wrap, and search through
+  the folded lines too. **Copy all** and `Source` have the text as it is: a selection in the changes is of the lines as drawn.
+- It is read to 1 MiB and 20,000 lines; past that the view says so, and `Source` has all.
+- Tests: `test/viewers_diff_test.dart`.
+
 ### An app's own kind
 
 ```dart
@@ -70,7 +77,7 @@ class FileKind {
     required Widget Function(BuildContext context, ViewedFile file, FileViewing viewing) build,
     bool Function(ViewedFile file) opens,                    // false: offered, not opened with; true by itself
   });
-  static const FileKind markdown, text, details;             // 'markdown', 'text', 'details'
+  static const FileKind markdown, diff, text, details;       // 'markdown', 'diff', 'text', 'details'
   static const List<FileKind> standard;
 }
 class FileViewing {                                          // what a kind's build is given

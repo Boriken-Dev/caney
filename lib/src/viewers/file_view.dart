@@ -11,6 +11,7 @@ import '../shell/empty_state.dart';
 import '../shell/segmented_choice.dart';
 import '../shell/shell_words.dart';
 import '../shell/tool_button.dart';
+import 'diff_kind.dart';
 import 'file.dart';
 import 'find.dart';
 import 'find_bar.dart';
@@ -62,6 +63,14 @@ final class FileKind {
     build: _buildMarkdown,
   );
 
+  /// A unified diff drawn as its changes.
+  static const diff = FileKind(
+    id: 'diff',
+    label: _changesLabel,
+    shows: isDiff,
+    build: _buildDiff,
+  );
+
   /// The text as it is, with line numbers; code in colours.
   static const text = FileKind(
     id: 'text',
@@ -79,10 +88,10 @@ final class FileKind {
   );
 
   /// caney's kinds, in the order they are tried.
-  static const List<FileKind> standard = [markdown, text, details];
+  static const List<FileKind> standard = [markdown, diff, text, details];
 
   /// caney's kinds that show no lines of the source.
-  static const _noLines = [markdown];
+  static const _noLines = [markdown, diff];
 }
 
 bool _isText(ViewedFile file) => file.text != null;
@@ -112,6 +121,12 @@ Widget _buildMarkdown(
         tools: viewing.tools,
         section: viewing.section,
       );
+
+String _changesLabel(BuildContext context) =>
+    ShellWords.of(context).viewChanges;
+
+Widget _buildDiff(BuildContext context, ViewedFile file, FileViewing viewing) =>
+    DiffKindView(text: file.text!, find: viewing.find, tools: viewing.tools);
 
 Widget _buildText(BuildContext context, ViewedFile file, FileViewing viewing) =>
     _Text(file: file, viewing: viewing);

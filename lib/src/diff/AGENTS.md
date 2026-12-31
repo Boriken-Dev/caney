@@ -8,7 +8,8 @@ and `DiffView`. A program without Flutter depends on `caney_core` alone.
 class DiffView extends StatefulWidget {
   const DiffView({required TextDiff diff, String? path, String? label, bool wrap = true, int? contextLines = 3,
       TextStyle? style, void Function(DiffLine line)? onLine,
-      String? Function(DiffLine line)? marks});                    // a page: scrolls itself, needs a bounded height
+      String? Function(DiffLine line)? marks,
+      FindController? find});                                      // a page: scrolls itself, needs a bounded height
   const DiffView.inline({..., double maxHeight = 400});            // a chat, a card: as high as its lines, up to that
 }
 ```
@@ -38,6 +39,7 @@ DiffView.inline(diff: readDiff(output))                            // the diff n
 - **Inline** it has no scroll of its own up and down. Past `maxHeight` logical pixels the lines are cut off, over one button,
   `Show more`, that doubles the height at each press. Only the rows that can fit are built.
 - **Long lines** wrap. With `wrap: false` they scroll sideways and the numbers and signs stay in sight.
+- **Search** (a page): `find`, the `FindController` of `viewers.dart`, given to a `FindBar`, searches the lines; a match in a folded run opens it.
 - **Copying** a selection gives the lines as drawn, without numbers, signs or notes, one per line. **It is not always the
   text**: a hidden character is copied as `<U+200B>`, a line over the length drawn is copied short with nothing to mark it,
   and in a page a selection holds what is built, so a select all of a long one is not all of it. Offer the text itself by a
