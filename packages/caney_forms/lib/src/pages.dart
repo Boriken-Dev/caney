@@ -37,6 +37,13 @@ FocusNode? _firstIn(FocusNode node) {
   return first;
 }
 
+/// How many entries a list or a map holds by its default.
+int _defaultCount(FieldSchema schema) => switch (schema.defaultValue) {
+  final List<Object?> list => list.length,
+  final Map<Object?, Object?> map => map.length,
+  _ => 0,
+};
+
 /// One page: the form's first, or that of a list, a map, a group or an entry.
 class _FormPage {
   _FormPage(
@@ -290,7 +297,8 @@ mixin _Pages on State<CaneyForm> {
       String() || num() || BigInt() => '$value',
       _ => null,
     };
-    final value = model.read(full);
+    // What is left unset is what its schema says it is.
+    final value = model.holds(full) ? model.read(full) : member.defaultValue;
     final said = value is List
         ? [
             for (final each in value)
@@ -461,6 +469,12 @@ mixin _Pages on State<CaneyForm> {
         ? null
         : switch (count) {
             null when widget.model.holds(path) => words('form.held'),
+            null when _defaultCount(slot.schema) > 0 =>
+              widget.model.words.defaultIs(
+                words.count('form.entries', _defaultCount(slot.schema), {
+                  'count': _defaultCount(slot.schema),
+                }),
+              ),
             null || 0 => words('form.none'),
             _ => words.count('form.entries', count, {'count': count}),
           };

@@ -89,6 +89,9 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   (`widget: dialog`), it does not. A box of the app's own saves where it asks
   to, with `CaneyForm.save`. While a save is not answered, nothing of the form
   takes a press or a key.
+- A default is never written into the draft: a member left out takes it, and
+  the form shows it, in an added entry as in a form begun. A row that opens
+  pages says what its members and lists take by theirs.
 - A save reads the draft and returns an empty map on success, paths to
   messages on refusal, or null when nothing was saved and nothing is refused (a
   question of its own answered "Cancel"): the form stays open, changed and
