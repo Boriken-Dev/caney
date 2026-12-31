@@ -5,6 +5,7 @@ import 'package:caney/shell.dart';
 import 'package:caney/windows.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +14,7 @@ import 'proposals.dart';
 import 'secret_room.dart';
 import 'words.dart';
 
+part 'pages.dart';
 part 'path_buttons.dart';
 
 /// Saves a checked draft. Answer an empty map when saved; field paths to
@@ -177,10 +179,16 @@ Future<bool?> showCaneyFormDialog(
     context,
     maxWidth: maxWidth,
     selectableText: false,
-    dismissible: (_) {
+    dismissible: (cause) {
       final form = shown.form;
       // With no form there is nothing to lose.
       if (form == null) return true;
+      // Back and Escape go up a page first.
+      if (form._deep &&
+          (cause == ShellDismissal.back || cause == ShellDismissal.escape)) {
+        form._up();
+        return false;
+      }
       unawaited(form._leave());
       return false;
     },
@@ -259,10 +267,11 @@ class _InDialog extends InheritedWidget {
 }
 
 class _CaneyFormState extends State<CaneyForm>
-    with AutomaticKeepAliveClientMixin, _PathButtons
+    with AutomaticKeepAliveClientMixin, _PathButtons, _Pages
     implements PopEntry<Object?> {
   static final _built = <_CaneyFormState>{};
 
+  @override
   final _focus = FormFocusController();
   final _pathFields = <PathFieldState>{};
   // By path: what the app proposes, and what has to be typed.
@@ -282,6 +291,8 @@ class _CaneyFormState extends State<CaneyForm>
   bool _starting = false;
   // A dialog that saved is on its way out, with nothing left to lose.
   bool _done = false;
+  // Out of the tree: the app may have disposed the draft already.
+  bool _gone = false;
   // What had the focus in the form as the app took it to work with.
   FocusNode? _beforeBusy;
   _InDialog? _dialog;
@@ -290,12 +301,14 @@ class _CaneyFormState extends State<CaneyForm>
   int? _view;
   // The refusals of one judgement: one map until the next, as guatiao's view
   // takes another instance for another judgement. Never written into.
+  @override
   late Map<String, String> _problems = Map.of(widget.problems);
 
   /// Changes nobody saved, an entry not added yet, or a save not answered.
   bool get _toLose =>
       widget.onSave != null &&
       !_done &&
+      !_gone &&
       (_saving ||
           widget.model.isChanged ||
           widget.model.pendingEntries.isNotEmpty ||
@@ -312,13 +325,25 @@ class _CaneyFormState extends State<CaneyForm>
   @override
   bool get _held => _saving || widget.busy;
 
+  // What a box adds as Save leaves it opens no page.
+  @override
+  bool get _adds => !_starting && !_held;
+
+  @override
+  void _turned() => _canPop.changed();
+
   Iterable<_CaneyFormState> get _inWindow =>
       _built.where((form) => form._view == _view);
 
   bool get _asksForWindow => this == _asker(_inWindow);
 
   // The first route has nothing to go back to: Back is the system's there.
-  bool get _blocksLeaving => _route?.isFirst == false && _toLose && !_letGo;
+  // While a page of a form of the route is open, Back goes up a page.
+  bool get _blocksLeaving =>
+      _route?.isFirst == false &&
+      _toLose &&
+      !_letGo &&
+      !_built.any((form) => form._route == _route && form._deep);
 
   @override
   bool get wantKeepAlive => _toLose;
@@ -371,6 +396,7 @@ class _CaneyFormState extends State<CaneyForm>
       widget.model.addListener(_changed);
       _queueLook();
       // Nothing of the other draft is carried over. A save that runs goes on.
+      _drop(1);
       _problems = Map.of(widget.problems);
       _noPath.clear();
       _offered = const {};
@@ -416,6 +442,18 @@ class _CaneyFormState extends State<CaneyForm>
   }
 
   @override
+  void deactivate() {
+    _gone = true;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _gone = false;
+  }
+
+  @override
   void dispose() {
     widget.model.removeListener(_changed);
     widget.proposeAgain?.removeListener(_queueLook);
@@ -423,6 +461,7 @@ class _CaneyFormState extends State<CaneyForm>
     _built.remove(this);
     _route?.unregisterPopEntry(this);
     if (_dialog?.shown.form == this) _dialog!.shown.form = null;
+    _disposePages();
     _canPop.dispose();
     super.dispose();
   }
@@ -478,6 +517,11 @@ class _CaneyFormState extends State<CaneyForm>
   /// be typed. At a save the focus keeps no field from being written.
   void _look({bool atSave = false}) {
     final model = widget.model;
+    // A page may be gone, or be called something else now.
+    if (_deep) {
+      _prune();
+      setState(() {});
+    }
     final drawn = {
       for (final field in _pathFields)
         field.widget.slot.path: !atSave && field.node.hasFocus,
@@ -709,10 +753,17 @@ class _CaneyFormState extends State<CaneyForm>
     await WidgetsBinding.instance.endOfFrame;
     for (final path in [if (paths.contains('')) '', ...paths]) {
       if (!mounted || !identical(_problems, shown)) return;
-      final there = boxes.contains(path)
-          ? _focus.focusField(path)
-          : _focus.focusProblem(path);
-      if (await there) return;
+      final box = boxes.contains(path);
+      if (_turnTo(_way(path, box: box))) {
+        // The page is drawn, and a remote's first focus on it given.
+        await WidgetsBinding.instance.endOfFrame;
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !identical(_problems, shown)) return;
+      }
+      final focus = _pages.last.focus;
+      if (await (box ? focus.focusField(path) : focus.focusProblem(path))) {
+        return;
+      }
     }
   }
 
@@ -761,15 +812,16 @@ class _CaneyFormState extends State<CaneyForm>
       if (model.text(key) == value) note(key, words('form.pickRefused'));
     }
     // Not seen until the model has the person's words, a frame after it.
-    final view = Visibility(
+    Widget view(_FormPage page) => Visibility(
       visible: _worded,
       maintainState: true,
       maintainAnimation: true,
       maintainSize: true,
       maintainFocusability: true,
       child: IntakeFormView(
-        key: ObjectKey(model),
+        key: ObjectKey(page.path.isEmpty ? model : page),
         model: model,
+        at: page.path,
         enabled: !_held,
         choicesFor: widget.choicesFor,
         copySecret: copyFieldSecret,
@@ -779,9 +831,10 @@ class _CaneyFormState extends State<CaneyForm>
         unavailableChoices: widget.unavailableChoices,
         unsetChoice: widget.unsetChoice,
         prose: widget.prose,
-        focusController: _focus,
-        // Not from a group's own dialog, which would stay over what is saved.
-        onSubmitted: _dialog == null
+        focusController: page.focus,
+        // Not from a group's own dialog, which would stay over what is saved,
+        // nor from a page of the form, whose other fields are not in sight.
+        onSubmitted: _dialog == null || page.path.isNotEmpty
             ? null
             : (_) {
                 if (ModalRoute.of(context)?.isCurrent ?? false) {
@@ -790,34 +843,80 @@ class _CaneyFormState extends State<CaneyForm>
               },
         onPickPath: _pickPath(model, pickers),
         fieldBuilder: (context, slot, standard) =>
-            _field(context, slot, standard, pickers),
+            _field(context, page, slot, standard, pickers),
+        entryBuilder: (context, entry, standard) =>
+            _entryRow(context, page, entry, standard),
+        newEntry: (list) => _newEntry(page, list),
       ),
     );
+    // One view a page, over one model. Those under the one shown are kept, so
+    // that what was folded open and the row come from are there again.
+    Widget kept(int at) {
+      final page = _pages[at];
+      final here = at == _pages.length - 1;
+      final Widget drawn = at > 0
+          ? FirstFocus.here(child: view(page))
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The app's own controls are the first page's.
+                if (widget.above case final above?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: above,
+                  ),
+                view(page),
+                if (widget.below case final below?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: below,
+                  ),
+              ],
+            );
+      return Offstage(
+        key: ObjectKey(page),
+        offstage: !here,
+        child: TickerMode(
+          enabled: here,
+          child: ExcludeFocus(
+            excluding: !here,
+            child: Focus(
+              focusNode: page.node,
+              includeSemantics: false,
+              child: drawn,
+            ),
+          ),
+        ),
+      );
+    }
+
     // While a save runs, or the app works with the form, nothing of it takes a
     // press or a key, so nothing is written that was not read.
-    final body = ExcludeFocus(
+    Widget held(Widget child) => ExcludeFocus(
       excluding: _held,
-      child: AbsorbPointer(
-        absorbing: _held,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.above case final above?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: above,
-                ),
-              view,
-              if (widget.below case final below?)
-                Padding(padding: const EdgeInsets.only(top: 12), child: below),
-            ],
-          ),
+      child: AbsorbPointer(absorbing: _held, child: child),
+    );
+    final body = held(
+      Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (var at = 0; at < _pages.length; at++) kept(at)],
         ),
       ),
     );
+    final names = _names();
+    // A dialog says where one is in its title, and keeps the way back below.
+    final head = _deep && _dialog == null
+        ? held(
+            Material(
+              type: MaterialType.transparency,
+              child: _head(context, names),
+            ),
+          )
+        : const SizedBox.shrink();
     final save = FilledButton(
       onPressed: _held ? null : _save,
       child: Text(
@@ -827,10 +926,15 @@ class _CaneyFormState extends State<CaneyForm>
     Widget content;
     if (_dialog case final dialog?) {
       content = ShellDialog(
-        title: widget.title ?? dialog.title,
+        title: _deep ? names.join(' › ') : widget.title ?? dialog.title,
         leading: dialog.leading,
         body: body,
         actions: [
+          if (_deep)
+            TextButton(
+              onPressed: _held ? null : _up,
+              child: Text(words('form.back')),
+            ),
           TextButton(onPressed: _leave, child: Text(words('form.close'))),
           if (widget.onSave != null) save,
         ],
@@ -842,8 +946,17 @@ class _CaneyFormState extends State<CaneyForm>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Padding(
+              padding: _deep
+                  ? EdgeInsets.fromLTRB(sides.left, sides.top, sides.right, 0)
+                  : EdgeInsets.zero,
+              child: head,
+            ),
             Expanded(
-              child: SingleChildScrollView(padding: sides, child: body),
+              child: SingleChildScrollView(
+                padding: _deep ? sides.copyWith(top: 0) : sides,
+                child: body,
+              ),
             ),
             if (widget.onSave != null)
               DecoratedBox(
@@ -873,6 +986,7 @@ class _CaneyFormState extends State<CaneyForm>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            head,
             body,
             if (widget.onSave != null)
               Padding(
@@ -887,6 +1001,17 @@ class _CaneyFormState extends State<CaneyForm>
       );
       if (widget.onSave != null) content = EscapeLeaves(child: content);
     }
+    content = BackHandler(
+      onBack: _deep ? _up : null,
+      // No page has an address: a browser's Back goes up one too.
+      hasEntry: false,
+      child: CallbackShortcuts(
+        bindings: {
+          if (_deep) const SingleActivator(LogicalKeyboardKey.escape): _up,
+        },
+        child: content,
+      ),
+    );
     return CloseGuard(
       holds: () => _asksForWindow,
       ask: _mayClose,
@@ -894,16 +1019,24 @@ class _CaneyFormState extends State<CaneyForm>
     );
   }
 
-  /// A field as drawn: the app's way, given the form's own with its button.
+  /// A field as drawn: the app's way, given the form's own with its button, or
+  /// the row that opens its pages.
   Widget _field(
     BuildContext context,
+    _FormPage page,
     FormFieldSlot slot,
     Widget standard,
     PathPickers pickers,
   ) {
     var own = standard;
-    final path = isPathField(slot, widget.choicesFor);
-    if (slot.sensitive) {
+    final pages = _onPages(slot);
+    // On its own page it is drawn; elsewhere it is the row that opens it.
+    final row = pages && slot.path != page.path;
+    if (pages && !row) page.lists[slot.path] = slot;
+    final path = !pages && isPathField(slot, widget.choicesFor);
+    if (row) {
+      own = _fieldRow(context, page, slot);
+    } else if (slot.sensitive) {
       own = SecretRoom(child: standard);
     } else if (path) {
       own = Row(

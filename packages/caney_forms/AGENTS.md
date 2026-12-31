@@ -380,6 +380,65 @@ its own, or `fieldBuilder`'s, not that of the widget that builds the
 - What the drawing does at once as the focus leaves it is done before Save
   checks the draft. What it awaits first is not.
 
+## Pages of their own
+
+A list, a map, a group or a part whose **form** hints say `widget: pages` is one
+row in the form, and pages of its own drawn in the form's place:
+
+```dart
+FormModel(
+  schema: schema,
+  value: stored,
+  form: const {
+    'fields': {
+      'sources': {
+        'widget': 'pages',
+        'rowTitle': 'name',     // the member that names an entry
+        'rowDetail': 'kind',    // and the one under it
+        'form': {
+          'fields': {
+            'password': {'widget': 'password'},
+            'recorders': {'widget': 'pages', 'rowTitle': 'name'},
+          },
+        },
+      },
+      'tls': {'widget': 'pages'},
+    },
+  },
+);
+```
+
+A written form takes the place of the one guatiao implies for the schema, whole:
+name every `widget` the fields need in it.
+
+- The row: the title, how many entries ("None", or that the host holds it; a
+  group has none), its help, note, problem and reason, and a mark where a
+  problem is anywhere inside.
+- A list's or map's page: a row an entry, the place to add, and move and remove
+  at the row's end (one menu where the row is narrower than 480 and it moves).
+  Adding opens the new entry. A list of values has its own controls there.
+- `rowTitle` and `rowDetail` name members of an entry. A choice says its label,
+  a switch on or off, a list its values; a secret says nothing. With no
+  `rowTitle`, or an empty member, a map entry says its key and a list entry the
+  list's title with its number.
+- An entry's page has its fields alone, and a `pages` list there is a row again.
+  It says where one is: the list's name and the entry's.
+- One model and one Save. Save stands where it did on every page, so nobody
+  walks back up to reach it: in a dialog's actions, below a page that `fills`,
+  else after the fields. Enter in a box saves from the first page of a dialog
+  alone.
+- Back and Escape go up a page, asking nothing; the question about changes
+  comes at the first page. The way back is over the page, and in a dialog is a
+  button by Close, with where one is in the title.
+- A refusal, the form's check's or `onSave`'s, opens the pages on the way to its
+  field and gives it the focus. `problems` mark the rows.
+- With keys or `Steering.arrows` a page begins at its first control, and Back
+  gives the focus to the row come from.
+- `above` and `below` are the first page's. No page has an address. A wide
+  place shows one page at a time, not the list beside the entry.
+- `fieldBuilder` is asked for a field on a page as anywhere. For one that opens
+  pages `standard` is its row: a drawing without it has no way in.
+
 Use the same caney git URL and commit for both packages. For the full
 dependency example and guatiao's loading requirements, see the README.
 The form gallery is in `tool/gallery/forms`.

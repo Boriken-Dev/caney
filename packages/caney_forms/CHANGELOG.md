@@ -18,6 +18,9 @@
 - `CaneyForm.save`: a box of the app's own asks for the save, on Enter say.
 - `fills` and `padding`: a form that fills its page and scrolls its fields
   itself, with Save in sight below them.
+- `widget: pages` in the model's form: a list, a map or a group as one row with
+  pages of its own, under the form's one Save; `rowTitle` and `rowDetail` name
+  the entries. A refusal leads to its field through the pages.
 - A text that a `pattern` refuses is said not to be in the expected format, with
   the first of the schema's `examples`, in place of the pattern itself.
 - `onSave` answers null when nothing was saved and nothing is refused.
