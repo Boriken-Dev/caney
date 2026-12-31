@@ -41,6 +41,9 @@ jobs:
       - name: The words and the brand, in plain Dart
         run: dart pub get && dart analyze --fatal-infos && dart test
         working-directory: packages/caney_core
+      - name: A program in a terminal, in plain Dart
+        run: dart pub get && dart analyze --fatal-infos && dart test
+        working-directory: packages/caney_tui
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --fatal-infos
       - run: flutter test
