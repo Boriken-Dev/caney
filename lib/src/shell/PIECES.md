@@ -358,7 +358,7 @@ class ShellNotices extends ChangeNotifier {
   void dismiss();
   ShellNotice? get current;  int get waiting;  bool held;   // set by NoticeView
 }
-class ShellNoticesScope extends InheritedWidget { const ShellNoticesScope({required ShellNotices notices, required Widget child}); }
+class ShellNoticesScope extends InheritedTheme { const ShellNoticesScope({required ShellNotices notices, required Widget child}); }
 class NoticeView extends StatefulWidget {
   const NoticeView({required ShellNotices notices});
   const NoticeView.plain({required ShellNotices notices, TextStyle? style});
