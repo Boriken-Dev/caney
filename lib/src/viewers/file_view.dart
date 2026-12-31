@@ -322,6 +322,9 @@ class _FileViewState extends State<FileView> {
   String? _picked, _shown;
   FileKind? _kind;
 
+  /// Whether that one is the app's: its kind with the id of caney's is another view.
+  var _own = false;
+
   ViewedFile _read() => ViewedFile(
     widget.name,
     bytes: widget.bytes,
@@ -398,7 +401,8 @@ class _FileViewState extends State<FileView> {
     if (picked != null) return picked;
     final usual =
         of(widget.chosen?.call(_file.type)) ??
-        of(_shown) ??
+        // Details are for want of a kind, and give way to one.
+        of(_shown == FileKind.details.id ? null : _shown) ??
         fitting.where((kind) => kind.opens(_file)).firstOrNull ??
         fitting.firstOrNull;
     if (_shown != null) return usual;
@@ -542,10 +546,12 @@ class _FileViewState extends State<FileView> {
   Widget build(BuildContext context) {
     final fitting = _fitting();
     final kind = _choose(fitting);
-    if (kind?.id != _shown) {
+    final own = widget.kinds.any((each) => each.id == kind?.id);
+    if (kind?.id != _shown || own != _own) {
       // Before the new kind offers its own.
       _later(() => _tools.value = const []);
       _shown = kind?.id;
+      _own = own;
     }
     _kind = kind;
     final look = LookTokens.of(context);
@@ -598,7 +604,7 @@ class _FileViewState extends State<FileView> {
               child: kind == null
                   ? const SizedBox()
                   : KeyedSubtree(
-                      key: ValueKey((widget.name, kind.id)),
+                      key: ValueKey((widget.name, kind.id, own)),
                       child: Builder(
                         builder: (context) =>
                             kind.build(context, _file, viewing),

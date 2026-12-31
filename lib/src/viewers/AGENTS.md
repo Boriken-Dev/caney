@@ -118,6 +118,9 @@ class FileViewing {                                          // what a kind's bu
 The app's kinds are tried before caney's, and one with the id of one of caney's takes its place. The first that `opens` a file shows it, unless the person chose another: `onChoose` tells the app,
 which keeps it by type and gives it back by `chosen`. A `line` opens the source where the usual kind shows no lines, and a `section` the preview.
 
+`kinds` may be another list while a file is open (an extension come or gone). The kind shown stays, at its place; a new one is offered in the switch, and takes over where it is the one the person
+chose, or where only the details were shown. One taken away gives way to the next that fits. Tests: `test/viewers_kinds_test.dart`.
+
 ## Finding
 
 ```dart
