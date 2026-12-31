@@ -1,3 +1,4 @@
+import 'package:caney_core/chords.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -351,51 +352,27 @@ class ShortcutTable {
     final key = _nameOf(event.logicalKey);
     if (key == null) return null;
     final held = HardwareKeyboard.instance;
-    return [
-      if (held.isControlPressed) 'Ctrl',
-      if (held.isMetaPressed) 'Cmd',
-      if (held.isAltPressed) 'Alt',
-      if (held.isShiftPressed) 'Shift',
+    return Chord(
       key,
-    ].join('+');
+      control: held.isControlPressed,
+      meta: held.isMetaPressed,
+      alt: held.isAltPressed,
+      shift: held.isShiftPressed,
+    ).toString();
   }
 
   /// [text] as an activator, or null when it is not chord text (see [ShortcutSpec]).
   static SingleActivator? parse(String text) {
-    final parts = [
-      for (final part in text.split('+'))
-        if (part.trim().isNotEmpty) part.trim().toLowerCase(),
-    ];
-    if (parts.isEmpty) return null;
-    var control = false, meta = false, shift = false, alt = false;
-    for (final name in parts.take(parts.length - 1)) {
-      switch (name) {
-        case 'ctrl' || 'control':
-          control = true;
-        case 'cmd' || 'command' || 'meta' || '⌘':
-          meta = true;
-        case 'mod':
-          if (_onMac) {
-            meta = true;
-          } else {
-            control = true;
-          }
-        case 'shift' || '⇧':
-          shift = true;
-        case 'alt' || 'option':
-          alt = true;
-        default:
-          return null;
-      }
-    }
-    final key = _keyNamed(parts.last);
+    final chord = Chord.parse(text, apple: _onMac);
+    if (chord == null) return null;
+    final key = _keyOf(chord.key);
     if (key == null) return null;
     return SingleActivator(
       key,
-      control: control,
-      meta: meta,
-      shift: shift,
-      alt: alt,
+      control: chord.control,
+      meta: chord.meta,
+      shift: chord.shift,
+      alt: chord.alt,
     );
   }
 }
@@ -462,30 +439,7 @@ class _Entry {
   final String label;
 }
 
-String _label(String text) => _onMac
-    ? _apple(text)
-    : text.replaceAllMapped(RegExp(r'\bMod\b'), (_) => 'Ctrl');
-
-final _chordIn = RegExp(
-  r'((?:(?:\b(?:ctrl|control|cmd|command|meta|mod|shift|alt|option)|[⌘⇧])\s*\+\s*)+)([^\s+]+)',
-  caseSensitive: false,
-);
-
-/// [text] with each chord in it as Apple writes one: the modifiers' symbols in their order, then the
-/// key (`Ctrl+Mod+I` is `⌃⌘I`).
-String _apple(String text) => text.replaceAllMapped(_chordIn, (found) {
-  final names = {
-    for (final name in found[1]!.toLowerCase().split('+')) name.trim(),
-  };
-  final key = found[2]!;
-  return [
-    if (names.contains('ctrl') || names.contains('control')) '⌃',
-    if (names.contains('alt') || names.contains('option')) '⌥',
-    if (names.contains('shift') || names.contains('⇧')) '⇧',
-    if (names.any(const {'cmd', 'command', 'meta', 'mod', '⌘'}.contains)) '⌘',
-    key.length == 1 ? key.toUpperCase() : key,
-  ].join();
-});
+String _label(String text) => chordLabel(text, apple: _onMac);
 
 /// Whether a text field uses the key itself: with no Control, Command or Alt, one that types, edits, moves the
 /// caret or speaks to an input method. Escape, the function keys, and a remote's Channel Up or Guide do not.
@@ -740,41 +694,42 @@ String? _nameOf(LogicalKeyboardKey key) {
   final function = _functions.indexOf(key);
   if (function >= 0) return 'F${function + 1}';
   for (final name in _names) {
-    if (_keyNamed(name.toLowerCase()) == key) return name;
+    if (_keyOf(name) == key) return name;
   }
   return null;
 }
 
-LogicalKeyboardKey? _keyNamed(String name) {
+/// The key a canonical chord name names. Aliases are [Chord.parse]'s.
+LogicalKeyboardKey? _keyOf(String name) {
   if (name.length == 1) {
     final code = name.codeUnitAt(0);
-    if (code >= 0x61 && code <= 0x7a) return _letters[code - 0x61];
+    if (code >= 0x41 && code <= 0x5a) return _letters[code - 0x41];
     if (code >= 0x30 && code <= 0x39) return _digits[code - 0x30];
   }
-  if (RegExp(r'^f([1-9]|1[0-9]|2[0-4])$').hasMatch(name)) {
+  if (RegExp(r'^F([1-9]|1[0-9]|2[0-4])$').hasMatch(name)) {
     return _functions[int.parse(name.substring(1)) - 1];
   }
   return switch (name) {
-    'esc' || 'escape' => LogicalKeyboardKey.escape,
-    'tab' => LogicalKeyboardKey.tab,
-    'space' => LogicalKeyboardKey.space,
-    'enter' || 'return' => LogicalKeyboardKey.enter,
-    'backspace' => LogicalKeyboardKey.backspace,
-    'delete' || 'del' => LogicalKeyboardKey.delete,
-    'home' => LogicalKeyboardKey.home,
-    'end' => LogicalKeyboardKey.end,
-    'pageup' => LogicalKeyboardKey.pageUp,
-    'pagedown' => LogicalKeyboardKey.pageDown,
-    'up' || 'arrowup' => LogicalKeyboardKey.arrowUp,
-    'down' || 'arrowdown' => LogicalKeyboardKey.arrowDown,
-    'left' || 'arrowleft' => LogicalKeyboardKey.arrowLeft,
-    'right' || 'arrowright' => LogicalKeyboardKey.arrowRight,
-    ',' || 'comma' => LogicalKeyboardKey.comma,
-    '.' || 'period' => LogicalKeyboardKey.period,
-    '/' || 'slash' => LogicalKeyboardKey.slash,
-    '`' || 'backquote' => LogicalKeyboardKey.backquote,
-    '=' || 'equal' => LogicalKeyboardKey.equal,
-    '-' || 'minus' => LogicalKeyboardKey.minus,
+    'Esc' => LogicalKeyboardKey.escape,
+    'Tab' => LogicalKeyboardKey.tab,
+    'Space' => LogicalKeyboardKey.space,
+    'Enter' => LogicalKeyboardKey.enter,
+    'Backspace' => LogicalKeyboardKey.backspace,
+    'Delete' => LogicalKeyboardKey.delete,
+    'Home' => LogicalKeyboardKey.home,
+    'End' => LogicalKeyboardKey.end,
+    'PageUp' => LogicalKeyboardKey.pageUp,
+    'PageDown' => LogicalKeyboardKey.pageDown,
+    'Up' => LogicalKeyboardKey.arrowUp,
+    'Down' => LogicalKeyboardKey.arrowDown,
+    'Left' => LogicalKeyboardKey.arrowLeft,
+    'Right' => LogicalKeyboardKey.arrowRight,
+    ',' => LogicalKeyboardKey.comma,
+    '.' => LogicalKeyboardKey.period,
+    '/' => LogicalKeyboardKey.slash,
+    '`' => LogicalKeyboardKey.backquote,
+    '=' => LogicalKeyboardKey.equal,
+    '-' => LogicalKeyboardKey.minus,
     _ => null,
   };
 }

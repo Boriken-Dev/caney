@@ -258,6 +258,25 @@ PieceLength pieceLength({required PlayerLink link, required double bitrate, requ
   differs by more than one `fragment`, provided `inUse` lies in `[least, most]` and still satisfies
   `lag + L * bitrate / speed <= L`. Invalid arguments throw `ArgumentError`.
 
+## `package:caney_core/chords.dart`
+
+```dart
+final class Chord {
+  const Chord(String key, {bool control = false, bool meta = false, bool shift = false, bool alt = false});
+  final String key;   // K, Enter, PageUp, F5, comma as `,`
+  final bool control, meta, shift, alt;
+  bool get alone;     // none of the four
+  static Chord? parse(String text, {required bool apple});
+  String toString();  // Ctrl+Cmd+Alt+Shift+K, text that parse reads back
+}
+String chordLabel(String text, {required bool apple});
+```
+
+- **`parse`** is the chord text of a shortcut table. Modifiers and a key joined by `+`, any case, space around `+` ignored. Modifiers: `Ctrl`/`Control`, `Cmd`/`Command`/`Meta`/`⌘`, `Shift`/`⇧`, `Alt`/`Option`, and `Mod` (meta when `apple` is set, control otherwise). Keys: letters, digits, `,` `.` `/` `` ` `` `=` `-`, `Esc` (`escape`), `Tab`, `Space`, `Enter` (`return`), `Backspace`, `Delete` (`del`), `Home`, `End`, `PageUp`, `PageDown`, `Up` (`arrowup`), `Down`, `Left`, `Right` and `F1` to `F24`. Anything else is null. The key is stored by its canonical name, so `return` and `Enter` are one chord.
+- **`toString`** joins `Ctrl`, `Cmd`, `Alt`, `Shift` and the canonical key with `+`. A key alone is the name.
+- **`chordLabel`** is how keys are shown. With `apple` false, `Mod` is written `Ctrl` and the rest stays as written. With `apple` true, each chord in the text is Apple's symbols in the order control, alt, shift, command (`⌃⌥⇧⌘`), then the key (`Ctrl+Mod+I` is `⌃⌘I`); a letter is upper case. Words that are not a chord stay, so a sentence can be passed whole.
+- A `LogicalKeyboardKey` is not named here. A Flutter table keeps that map itself.
+
 ## Gotchas
 
 - `flutter analyze` at caney's root leaves this package's tests out: run `dart pub get` and `dart analyze` here.

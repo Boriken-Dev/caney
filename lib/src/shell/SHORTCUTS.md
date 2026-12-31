@@ -29,7 +29,7 @@ final class BoundShortcuts { Map<ShortcutActivator, VoidCallback> get bindings; 
 
 - Chord text is modifiers and a key joined by `+`: modifiers `Ctrl`/`Control`, `Cmd`/`Command`/`Meta`/`⌘`, `Shift`/`⇧`, `Alt`/`Option`, and `Mod` (Cmd on macOS, Ctrl elsewhere); keys are
   letters, digits, `, . / ` = -`, `Esc`, `Tab`, `Space`, `Enter`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `F1`..`F24`, in any case.
-  `parse` is null for anything else. A default that is not a chord, or two specs with one id, is an assertion.
+  `parse` is null for anything else. The text is `Chord` and `chordLabel` of `package:caney_core/chords.dart`; this table only turns a canonical name into a `LogicalKeyboardKey`. A default that is not a chord, or two specs with one id, is an assertion.
 - `overrides` map an id to chord text or to `ShortcutTable.none`; a blank one is the default. One that is not a chord, names no spec or names a note is skipped, its id is in `rejected`, and the default stays. `keys` shows
   `Mod` written as `Ctrl`, and the rest of an override as the person wrote it; on a Mac both in Apple's symbols and order (`⌃⌥⇧⌘` before the key: `⌃⌘I`), a chord
   inside a note's text too. A `note` is a line for the help sheet with no binding.

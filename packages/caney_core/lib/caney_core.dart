@@ -1,4 +1,5 @@
-/// Words and brand, in plain Dart. The names of languages are in `language_names.dart`.
+/// Words and brand, in plain Dart. The names of languages are in `language_names.dart`,
+/// and chord text is in `chords.dart`.
 library;
 
 export 'src/app_words.dart';
