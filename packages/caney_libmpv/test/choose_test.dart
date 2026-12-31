@@ -157,6 +157,14 @@ void main() {
     expect(builds, 1);
   });
 
+  test('what was built is older than the build that asked for it', () async {
+    final asked = DateTime.now();
+    final built = await choose();
+    for (final file in built.files) {
+      expect(file.lastModifiedSync().isBefore(asked), isTrue);
+    }
+  });
+
   test('a build that fails leaves nothing behind', () async {
     await expectLater(
       choose(

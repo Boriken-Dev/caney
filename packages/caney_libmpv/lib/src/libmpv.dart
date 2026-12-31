@@ -133,12 +133,19 @@ Future<LibmpvFolder> chooseLibmpv({
         'caney_libmpv: the build ended without ${missing.join(', ')}.',
       );
     }
+    for (final file in out.files) {
+      file.setLastModifiedSync(_recipeDate);
+    }
     _moveInto(out, kept);
     return kept;
   } finally {
     _deleteQuietly(work);
   }
 }
+
+/// The recipe's SOURCE_DATE_EPOCH. The hook names the files as what it depends on, and Flutter takes one newer than the
+/// start of the build for one changed under it: it logs an error and runs the hook again.
+final _recipeDate = DateTime.utc(2026, 12, 20);
 
 /// A build that was stopped leaves its folder, gigabytes of it: one begun half a day ago no longer runs.
 void _removeStopped(Directory cache) {
