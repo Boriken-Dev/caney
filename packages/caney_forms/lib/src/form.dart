@@ -480,10 +480,7 @@ class _CaneyFormState extends State<CaneyForm>
     final model = widget.model;
     final drawn = {
       for (final field in _pathFields)
-        field.widget.slot.path: (
-          required: field.widget.slot.required,
-          focused: !atSave && field.node.hasFocus,
-        ),
+        field.widget.slot.path: !atSave && field.node.hasFocus,
     };
     final proposals = widget.proposePath == null
         ? Proposals.maybe(model)
