@@ -132,7 +132,7 @@ are not asked. The other rules of a link hold: the long press and the address sh
 
 Headings, paragraphs, emphasis, struck text, code in a line, fenced and indented code, lists nested and loose, task lists (the boxes are not pressed), quotes, rules, tables,
 footnotes (numbered in the order of their use and drawn at the end; a number is no link; marks written one after another, `[^a][^b]`,
-are each a mark), autolinks, pictures.
+are each a mark, and a link whose text holds marks is a link with them in it), autolinks, pictures.
 
 - A code block and a table wider than their place scroll sideways; while one does it is a stop for Tab, and left and right scroll it. A cell's words wrap at 360.
 - Code is never wrapped, and runs left to right. The copy button copies the block as it is shown.

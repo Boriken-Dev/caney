@@ -592,16 +592,17 @@ class _Document extends md.Document {
   }
 }
 
-/// A footnote's mark with another right after it, read by itself: the parser takes the two for a link and its label, and
-/// draws the first as text.
+/// A footnote's mark, read by itself: read in place it closes the bracket of a link whose text holds it, and takes a
+/// mark right after it for its label. One with an address or a label of its own after it is a link, and is left.
 class _MarkSyntax extends md.InlineSyntax {
-  _MarkSyntax() : super(r'!?\[\^[^\]\[`<\\]*\](?=\[\^)');
+  _MarkSyntax() : super(r'!?\[\^[^\]\[`<\\]*\](?!\(|\[(?!\^))');
 
   @override
   bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
     final at = startMatchPos ?? parser.pos;
     final match = pattern.matchAsPrefix(parser.source, at);
-    if (match == null) return false;
+    // One that is all there is to read is read in place.
+    if (match == null || match[0] == parser.source) return false;
     final read = parser.document.parseInline(match[0]!);
     // Nothing defines it: it is read with what follows it.
     if (!read.any((node) => node is md.Element && node.tag == 'sup')) {
