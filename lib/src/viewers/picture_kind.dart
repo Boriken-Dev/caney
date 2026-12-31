@@ -28,41 +28,6 @@ bool isPicture(ViewedFile file) =>
 /// The most a picture is enlarged: screen pixels to one of its own.
 const _most = 16.0;
 
-/// Whether a JPEG says it lies on its side, so that its width is drawn as its height.
-bool _onItsSide(Uint8List b) {
-  if (b.length < 4 || b[0] != 0xff || b[1] != 0xd8) return false;
-  var at = 2;
-  while (at + 4 <= b.length && b[at] == 0xff && b[at + 1] != 0xda) {
-    final size = b[at + 2] << 8 | b[at + 3];
-    final tiff = at + 10;
-    if (b[at + 1] == 0xe1 &&
-        tiff + 8 <= b.length &&
-        String.fromCharCodes(b, at + 4, at + 8) == 'Exif') {
-      final little = b[tiff] == 0x49;
-      int short(int i) => i + 2 > b.length
-          ? 0
-          : little
-          ? b[i] | b[i + 1] << 8
-          : b[i] << 8 | b[i + 1];
-      int long(int i) => little
-          ? short(i) | short(i + 2) << 16
-          : short(i) << 16 | short(i + 2);
-      final list = tiff + long(tiff + 4);
-      for (var i = 0; i < short(list); i++) {
-        final entry = list + 2 + i * 12;
-        if (entry + 12 > b.length) break;
-        if (short(entry) == 0x0112) {
-          final turned = short(entry + 8);
-          return turned >= 5 && turned <= 8;
-        }
-      }
-      return false;
-    }
-    at += 2 + size;
-  }
-  return false;
-}
-
 /// The picture of [file], in the room it is given.
 class PictureKindView extends StatefulWidget {
   const PictureKindView({
@@ -133,7 +98,7 @@ class _PictureKindViewState extends State<PictureKindView> {
       return null;
     }
     final size = Size(header.width.toDouble(), header.height.toDouble());
-    return _onItsSide(bytes) ? size.flipped : size;
+    return pictureOnItsSide(bytes) ? size.flipped : size;
   }
 
   // Where it is.

@@ -1,7 +1,7 @@
 # Pictures from anywhere
 
-`package:caney/pictures.dart` (also in `caney.dart`). One widget: a picture from an address, from bytes or from any `ImageProvider`, refused when
-too large to decode and decoded no larger than it is drawn.
+`package:caney/pictures.dart` (also in `caney.dart`). `AppPicture`: a picture from an address, from bytes or from any `ImageProvider`, refused when
+too large to decode and decoded no larger than it is drawn. And for what a person adds to a message: "Before a picture is sent".
 
 ```dart
 const AppPicture.address(String? address, {Map<String, String>? headers, bool Function(Uri address)? allowsAlso,
@@ -136,3 +136,51 @@ class PictureFailure {
   own `WebHtmlElementStrategy.fallback` show in both (`tool/browser_test/MEASURED_PICTURES.md`; Safari not measured).
 - A content security policy must name other servers in `connect-src` (to read a picture) and in `img-src` (for the element): caney's own names
   neither (`tool/web/AGENTS.md`).
+
+## Before a picture is sent
+
+```dart
+Future<({List<NamedPicture> pictures, List<({String name, PictureUnfit why})> others})>
+    picturesAmong(List<WindowFile> files, {PictureLimits limits = const PictureLimits()});
+typedef NamedPicture = ({String name, Uint8List bytes});
+
+Future<FitAnswer> fitPicture(Uint8List bytes, {required int maxBytes, required int maxEdge,
+    PictureLimits limits = const PictureLimits()});          // ArgumentError: a limit that is not above 0
+sealed class FitAnswer {}
+final class FittedPicture implements FitAnswer { Uint8List bytes; String type; int width, height; }
+enum PictureUnfit implements FitAnswer { notAPicture, tooLargeToOpen, tooLargeToFit;
+    String message(BuildContext context); }                  // one sentence, through ShellWords
+```
+
+```dart
+final found = await picturesAmong(files);                    // from pickFiles, a drop or a paste
+for (final picture in found.pictures) {
+  switch (await fitPicture(picture.bytes, maxBytes: 5 * 1024 * 1024, maxEdge: 2048)) {
+    case FittedPicture(:final bytes, :final type): send(bytes, type);
+    case final PictureUnfit why: tell(picture.name, why);    // why.message(context)
+  }
+}
+```
+
+- **Which files are pictures** is told by their first bytes, never by name or type: PNG, JPEG, GIF, WebP, BMP, AVIF and HEIF; no SVG. Each file is read whole, one at a time.
+  One that cannot be read (a folder) is among `others`, as `notAPicture`. One whose size is known and is over `limits.maxBytes` is not read: `tooLargeToOpen`.
+- **The source itself** comes back, the same list, when it is a PNG, JPEG, GIF or WebP within `maxBytes` and `maxEdge`. It is not decoded, so one cut off after
+  its header passes. **It keeps its metadata**, a photograph's place among it.
+- **Refused before it is decoded**: what `limits` refuses by its header (`tooLargeToOpen`), and what the engine says is over them.
+- **Scaled**: the longest edge is `maxEdge`, or the picture's own if that is less, then less until the bytes fit, down to 256 (or the first edge, if that is
+  less); then `tooLargeToFit`. Its shape is kept and it is never scaled up. One scaled copy at a time is held. A scaled copy has no metadata.
+- **`width` and `height`** are as it is drawn. A photograph that lies on its side by its EXIF is turned when scaled.
+- **An animation** that fits comes back as it is. One that is scaled keeps its first frame.
+- **Transparency** is kept: what has it is never written as JPEG.
+- **What comes out.** `dart:ui` writes PNG alone, and JPEG is written only where the platform does it without a plugin of its own: a browser's canvas.
+
+  | Scaled, or a BMP, AVIF or HEIF | In a browser | Elsewhere |
+  | --- | --- | --- |
+  | from a JPEG | JPEG (quality 85, then 70) | PNG |
+  | from another, opaque | PNG; JPEG where that is over `maxBytes` | PNG |
+  | with transparency | PNG | PNG |
+
+  A photograph as PNG is several times its size as JPEG: off the web it is scaled further to fit the same `maxBytes`.
+- AVIF and HEIF are opened only where the engine can: elsewhere `notAPicture`.
+- Tried: Windows (a widget test's engine) and Chrome (`test/pictures/fit_test.dart`, `test/fit_web_test.dart`). Not tried: Android, iOS, macOS, Linux,
+  Firefox, Safari, AVIF and HEIF.

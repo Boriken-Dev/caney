@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `CopiedList` and `CopiedBlock` (`shell.dart`): a chat, or another list built as it is seen, is copied whole by a drag and by
   Select all, with a blank line between messages and a line saying whose each is. `SliverMarkdown(copiedAt:)` for Markdown in
   such a list.
+- Pictures a person adds to a message (`package:caney/pictures.dart`). `picturesAmong` tells which of the picker's, drop's or
+  paste's files are pictures, by their first bytes. `fitPicture` makes one fit an app's bytes and longest edge: the source where
+  it fits, else scaled, as PNG, or as JPEG in a browser. Apps that implement `ShellWords` need `pictureNotAPicture`,
+  `pictureTooLargeToOpen` and `pictureDoesNotFit`.
 - Signing in with the computer's Kerberos ticket: `SignInMethodKind.negotiate` (a note and a button), `SignInBackend.negotiate()`,
   `SignInCallbacks.negotiate`, `SignInStrings.negotiateMethod`, `negotiateNote` and `negotiateButton`, and words for the refusals
   `no_ticket`, `ticket_not_sent`, `ticket_refused` and `server_unproven`, in English and Spanish. An app's exhaustive `switch` over

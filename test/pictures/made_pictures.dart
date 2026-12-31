@@ -85,6 +85,61 @@ Uint8List manyChunkWebp(int chunks) {
   ]);
 }
 
+/// A grey JPEG of 16x8, the left half dark and the right light, with [orientation] in its EXIF where one is given.
+Uint8List greyJpeg({int? orientation}) => Uint8List.fromList([
+  0xff, 0xd8, //
+  if (orientation != null) ...[
+    0xff, 0xe1, ...be16(34), ...'Exif'.codeUnits, 0, 0, //
+    ...'II'.codeUnits, 42, 0, ...le32(8), ...le16(1), //
+    ...le16(0x0112), ...le16(3), ...le32(1), ...le32(orientation), ...le32(0),
+  ],
+  0xff, 0xdb, ...be16(67), 0, ...List.filled(64, 1), //
+  0xff, 0xc0, ...be16(11), 8, ...be16(8), ...be16(16), 1, 1, 0x11, 0, //
+  // One code each: a difference of ten bits, and the end of a block.
+  0xff, 0xc4, ...be16(20), 0x00, 1, ...List.filled(15, 0), 10, //
+  0xff, 0xc4, ...be16(20), 0x10, 1, ...List.filled(15, 0), 0, //
+  0xff, 0xda, ...be16(8), 1, 1, 0, 0, 63, 0, //
+  0x3f, 0xe7, 0xfe, //
+  0xff, 0xd9,
+]);
+
+/// A GIF of 2x1 with two frames.
+Uint8List twoFrameGif() => Uint8List.fromList([
+  ...'GIF89a'.codeUnits,
+  ...le16(2),
+  ...le16(1),
+  0x80,
+  0,
+  0,
+  0,
+  0,
+  0,
+  255,
+  255,
+  255,
+  for (var i = 0; i < 2; i++) ...[
+    0x2c,
+    ...le16(0),
+    ...le16(0),
+    ...le16(2),
+    ...le16(1),
+    0,
+    2,
+    2,
+    0x44,
+    0x0a,
+    0,
+  ],
+  0x3b,
+]);
+
+/// A PNG that says it is [width] by [height], with nothing in it.
+Uint8List claimingPng(int width, int height) => Uint8List.fromList([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, //
+  ..._chunk('IHDR', [...be32(width), ...be32(height), 8, 6, 0, 0, 0]),
+  ..._chunk('IEND', const []),
+]);
+
 /// An ISO base media box.
 List<int> madeBox(String type, List<int> body) => [
   ...be32(body.length + 8),

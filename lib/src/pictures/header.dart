@@ -79,6 +79,55 @@ PictureFormat? pictureFormatOf(Uint8List bytes) {
   return _isHeif(bytes) ? PictureFormat.heif : null;
 }
 
+/// The MIME type of the picture [bytes] begin as, whatever a name or a type said; null for what is none.
+String? pictureTypeOf(Uint8List bytes) => switch (pictureFormatOf(bytes)) {
+  PictureFormat.png => 'image/png',
+  PictureFormat.jpeg => 'image/jpeg',
+  PictureFormat.gif => 'image/gif',
+  PictureFormat.webp => 'image/webp',
+  // Two letters alone say little: a text may begin with them.
+  PictureFormat.bmp when bytes.take(64).any((byte) => byte < 9 || byte == 0) =>
+    'image/bmp',
+  PictureFormat.heif =>
+    _starts(bytes, 'avif'.codeUnits, 8) ? 'image/avif' : 'image/heic',
+  _ => null,
+};
+
+/// Whether a JPEG says it lies on its side, so that its width is drawn as its height.
+bool pictureOnItsSide(Uint8List b) {
+  if (b.length < 4 || b[0] != 0xff || b[1] != 0xd8) return false;
+  var at = 2;
+  while (at + 4 <= b.length && b[at] == 0xff && b[at + 1] != 0xda) {
+    final size = _be16(b, at + 2);
+    final tiff = at + 10;
+    if (b[at + 1] == 0xe1 &&
+        tiff + 8 <= b.length &&
+        String.fromCharCodes(b, at + 4, at + 8) == 'Exif') {
+      final little = b[tiff] == 0x49;
+      int short(int i) => i + 2 > b.length
+          ? 0
+          : little
+          ? _le16(b, i)
+          : _be16(b, i);
+      int long(int i) => little
+          ? short(i) | short(i + 2) << 16
+          : short(i) << 16 | short(i + 2);
+      final list = tiff + long(tiff + 4);
+      for (var i = 0; i < short(list); i++) {
+        final entry = list + 2 + i * 12;
+        if (entry + 12 > b.length) break;
+        if (short(entry) == 0x0112) {
+          final turned = short(entry + 8);
+          return turned >= 5 && turned <= 8;
+        }
+      }
+      return false;
+    }
+    at += 2 + size;
+  }
+  return false;
+}
+
 const _pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const _ihdr = [0x49, 0x48, 0x44, 0x52];
 const _actl = [0x61, 0x63, 0x54, 0x4c];

@@ -72,21 +72,8 @@ final class ViewedFile {
     if (_starts('%PDF-'.codeUnits)) return 'application/pdf';
     if (_starts(const [0x50, 0x4b, 0x03, 0x04])) return 'application/zip';
     if (_starts(const [0x1f, 0x8b])) return 'application/gzip';
-    return switch (pictureFormatOf(b)) {
-      PictureFormat.png => 'image/png',
-      PictureFormat.jpeg => 'image/jpeg',
-      PictureFormat.gif => 'image/gif',
-      PictureFormat.webp => 'image/webp',
-      // Two letters alone say little: a text may begin with them.
-      PictureFormat.bmp when _controls(b) => 'image/bmp',
-      PictureFormat.heif =>
-        _starts('avif'.codeUnits, 8) ? 'image/avif' : 'image/heic',
-      _ => null,
-    };
+    return pictureTypeOf(b);
   }();
-
-  static bool _controls(Uint8List b) =>
-      b.take(64).any((byte) => byte < 9 || byte == 0);
 
   bool get _utf16 => _starts(const [0xff, 0xfe]) || _starts(const [0xfe, 0xff]);
 

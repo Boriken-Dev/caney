@@ -247,6 +247,12 @@ final class _Shell extends ShellWords {
   @override
   String get pictureUnreadable => _word('pictureUnreadable');
   @override
+  String get pictureNotAPicture => _word('pictureNotAPicture');
+  @override
+  String get pictureTooLargeToOpen => _word('pictureTooLargeToOpen');
+  @override
+  String get pictureDoesNotFit => _word('pictureDoesNotFit');
+  @override
   String get copyCommand => _word('copyCommand');
   @override
   String get copy => _word('copy');

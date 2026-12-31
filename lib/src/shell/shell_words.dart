@@ -165,6 +165,11 @@ class ShellWords {
   String get pictureFailed => 'Picture could not be loaded';
   String get pictureUnreadable => 'Picture could not be read';
 
+  /// Why a picture the person gave cannot be sent.
+  String get pictureNotAPicture => 'This is not a picture that can be read';
+  String get pictureTooLargeToOpen => 'Picture is too large to open';
+  String get pictureDoesNotFit => 'Picture is too large, even scaled down';
+
   String get copyCommand => 'Copy the command';
   String get copy => 'Copy';
   String get copied => 'Copied';
