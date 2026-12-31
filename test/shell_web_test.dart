@@ -26,6 +26,7 @@ import 'shell/choice_strip_several_test.dart' as choice_strip_several;
 import 'shell/choice_strip_test.dart' as choice_strip;
 import 'shell/command_palette_test.dart' as command_palette;
 import 'shell/confirm_test.dart' as confirm;
+import 'shell/copied_blocks_test.dart' as copied_blocks;
 import 'shell/copy_test.dart' as copy;
 import 'shell/counting_text_test.dart' as counting_text;
 import 'shell/dead_ends_test.dart' as dead_ends;
@@ -124,6 +125,7 @@ void main() {
   group('choice_strip', choice_strip.main);
   group('command_palette', command_palette.main);
   group('confirm', confirm.main);
+  group('copied_blocks', copied_blocks.main);
   group('copy', copy.main);
   group('counting_text', counting_text.main);
   group('dead_ends', dead_ends.main);

@@ -30,6 +30,50 @@ The part costs what Flutter's own `SelectionArea` costs, for each text on the sc
 - **With `Steering.arrows`** a new part begins without selection ([ARROWS.md](ARROWS.md)). An existing area stays when steering changes, and with `Steering.automatic` it is always there.
   A table that began with arrows loses its rows' state the first time it turns to pointer.
 
+## A chat, or another long list of texts
+
+```dart
+class CopiedList extends StatefulWidget {                      // around the scroll view, below the selection's area
+  const CopiedList({required int count, required String Function(int at) textOf, String? Function(int at)? headOf, required Widget child});
+}
+class CopiedBlock extends StatefulWidget {
+  const CopiedBlock({String? head, required Widget child});    // a part of a text
+  const CopiedBlock.at(int at, {required Widget child});       // a part of message `at` of the CopiedList around it
+}
+SliverMarkdown(text, copiedAt: at)                             // package:caney/markdown.dart: each of its blocks is one
+
+SelectableTextArea(                                            // or a SelectionArea of the app's own
+  child: CopiedList(
+    count: messages.length,
+    textOf: (at) => messages[at].text,
+    headOf: (at) => messages[at].author,
+    child: ListView.builder(
+      itemCount: messages.length,
+      itemBuilder: (context, at) => CopiedBlock.at(at, child: MessageView(messages[at])),
+    ),
+  ),
+)
+```
+
+- **A part** is copied with a blank line between it and what is copied before and after it, and its head on a line before it. The head is written where the copy goes beyond the part: what is chosen
+  within one part is copied alone. Parts nest (a tool's output in a message), each with its own head. With no selection around it a part is its child alone, and `CopiedList` too.
+- **The whole range** is copied, by a drag that scrolls the list and by Select all: of the first message and the last what is chosen of them as drawn, and of each one between them `textOf`, built or
+  not. After Select all every message is `textOf`, until the person selects otherwise. So `textOf` says what a message is, what its widgets show or more; an empty one is left out.
+- **`at`** counts in reading order: a `reverse: true` list gives `count - 1 - index`. Several parts may have one `at` (the plan under the last message, the items of a `SliverMarkdown`).
+- **`textOf` is asked as something is copied**, not as the list grows. An app's own `SelectionArea` with `onSelectionChanged` asks at each change of the selection too.
+- **What is chosen stays** as messages arrive and as the last one grows, in a list that follows its end too. A paragraph whose words change keeps the selection where it was in it: words
+  added at its end leave it, words put in before it do not move it along.
+- **A row that is no message** (a date, "working") is copied while it is drawn and chosen, and not once it is let go of: put `SelectionContainer.disabled` around one that is never to be copied.
+- **Keep `addAutomaticKeepAlives`** true (Flutter's default): it keeps the first and last message built while they are selected. Without it only what is built is copied.
+
+What Flutter's selection does not do:
+
+- **Shift+click** after the start of the selection was scrolled out of sight starts anew instead of extending.
+- **A row built after Select all** is copied and not painted as selected.
+- **What the list jumps over under a held drag** is never built: of the first and last message only what was built is copied.
+- **In an app's own `SelectionArea`** a part is set apart from what is beside it in the same selection container (a `SelectionContainer`, or a scroll view): Flutter joins its containers with nothing,
+  so the words before a list run into its first message. In a `SelectableTextArea` they are on lines of their own.
+
 ## The hand
 
 - **Every press, hold and drag does what it does with `selectableText: false`**, but for two: a mouse's drag that starts on words, which selects them, and a finger held on words that nothing else takes,
@@ -55,7 +99,7 @@ The part costs what Flutter's own `SelectionArea` costs, for each text on the sc
 ## What is copied
 
 The words as they stand: a line for each line and for each row of a table or a list, a tab between what stands apart on one line (a table's cells, a setting's name and value). No icon, and none of what only a
-screen reader is told. The Markdown reader's text is copied so in an app's own `SelectionArea` too ([../markdown/AGENTS.md](../markdown/AGENTS.md)). A `SelectionContainer` of the app's that says other words than it shows is copied as it says.
+screen reader is told. A part (`CopiedBlock`, above) has a blank line around it. The Markdown reader's text is copied so in an app's own `SelectionArea` too ([../markdown/AGENTS.md](../markdown/AGENTS.md)). A `SelectionContainer` of the app's that says other words than it shows is copied as it says.
 
 ## The menu of a right press
 
@@ -79,5 +123,5 @@ screen reader is told. The Markdown reader's text is copied so in an app's own `
 - A `SelectableTextArea` inside something that is pressed (a card that opens) takes a drag and a held press on its words. Put the area around the card.
 - A `CommandLine` and a `SelectableText` keep a selection of their own, which a drag from outside does not enter.
 - Text that a widget paints itself (a `CustomPaint`, a plot's labels) is no text to a selection.
-- A list that builds its rows as they are seen copies the rows that are built: a selection by Ctrl+A does not reach the rest. A selected row stays built while it is selected (Flutter's own).
+- A list that builds its rows as they are seen, with no `CopiedList`, copies the rows that are built: a selection by Ctrl+A does not reach the rest. A selected row stays built while it is selected (Flutter's own).
 - The part reads how Flutter's `SelectableRegion` is built. With a Flutter whose region is built another way, its text is drawn and cannot be selected, and debug says so once.

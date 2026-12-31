@@ -23,7 +23,7 @@ class MarkdownView extends StatefulWidget {
   });
 }
 class SliverMarkdown extends StatefulWidget {             // the same, but no scrolls, controller or padding
-  const SliverMarkdown(String text, {onLink, followsAlso, onFile, onNetworkFile, opensLinks, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style});
+  const SliverMarkdown(String text, {onLink, followsAlso, onFile, onNetworkFile, opensLinks, picture, code, words, lineBreaks, showHidden, copyCode, selectableText, style, int? copiedAt});
 }
 ```
 
@@ -45,7 +45,8 @@ class SliverMarkdown extends StatefulWidget {             // the same, but no sc
 
 `code`, `picture` and the `words` are kept from one build to the next: a new function or object at each build builds every block again.
 
-`SliverMarkdown` is selected by an area above the scroll view: a caney page has one, elsewhere it is a `SelectableTextArea` (`lib/src/shell/TEXT.md`).
+`SliverMarkdown` is selected by an area above the scroll view: a caney page has one, elsewhere it is a `SelectableTextArea` (`lib/src/shell/TEXT.md`). `copiedAt` says which message of a `CopiedList` around
+the scroll view the text is, or is part of, so that it is copied whole though only some of its blocks are built (TEXT.md, "A chat").
 
 ```dart
 typedef MarkdownPicture = Widget? Function(BuildContext context, String address, String alt);

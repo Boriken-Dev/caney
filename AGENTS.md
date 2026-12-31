@@ -47,7 +47,7 @@ for a program without Flutter.
 | `shell.dart` | `ScreenAddress`, `AddressStep`, `PageStack`, `StackPage`: the address following the screen, pages with an address each; `BackHandler`: where the app's own Back goes | `lib/src/shell/ADDRESS.md` |
 | `shell.dart` | `ItemTree`, `TreeRow`, `TreeController` | `lib/src/shell/TREE.md` |
 | `shell.dart` | `PictureFrame`, `PictureLayers`, `PictureList`: a picture that fills the window, controls that go by themselves (also with focus by `hideWhileFocused`), lists over it, one Back | `lib/src/shell/PICTURE.md` |
-| `shell.dart` | text is selected and copied wherever caney shows it: `SelectableTextArea` for the rest, `selectableText: false` for where not | `lib/src/shell/TEXT.md` |
+| `shell.dart` | text is selected and copied wherever caney shows it: `SelectableTextArea` for the rest, `selectableText: false` for where not; `CopiedList`, `CopiedBlock`: a chat or another long list copied whole, its parts set apart | `lib/src/shell/TEXT.md` |
 | `anywhere_keys.dart` | `AnywhereKeys`: shortcuts that work while the person is in another program | `lib/src/anywhere_keys/AGENTS.md` |
 | `quick_window.dart` | `QuickWindow`: a small window over the others for a moment, with the keyboard | `lib/src/quick_window/AGENTS.md` |
 | `login_start.dart` | `LoginStart`: the app started as the person signs in | `lib/src/login_start/AGENTS.md` |

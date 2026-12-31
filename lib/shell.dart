@@ -5,6 +5,7 @@ library;
 // What `pickExistingOrNewFile` answers, for who imports this library alone.
 export 'src/files/window_file.dart'
     show NewFileAnswer, NewFileCancelled, NewFileRefused, PickedNewFile;
+export 'src/selected_lines.dart' show CopiedBlock, CopiedList;
 export 'src/shell/anywhere_key.dart' show AnywhereKey, AnywhereKeyState;
 export 'src/shell/back_handler.dart' show BackHandler;
 export 'src/shell/badge_row.dart';

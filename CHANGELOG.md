@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `CopiedList` and `CopiedBlock` (`shell.dart`): a chat, or another list built as it is seen, is copied whole by a drag and by
+  Select all, with a blank line between messages and a line saying whose each is. `SliverMarkdown(copiedAt:)` for Markdown in
+  such a list.
 - Signing in with the computer's Kerberos ticket: `SignInMethodKind.negotiate` (a note and a button), `SignInBackend.negotiate()`,
   `SignInCallbacks.negotiate`, `SignInStrings.negotiateMethod`, `negotiateNote` and `negotiateButton`, and words for the refusals
   `no_ticket`, `ticket_not_sent`, `ticket_refused` and `server_unproven`, in English and Spanish. An app's exhaustive `switch` over

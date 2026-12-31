@@ -240,7 +240,11 @@ class SliverMarkdown extends _Reader {
     super.copyCode,
     super.selectableText,
     super.style,
+    this.copiedAt,
   });
+
+  /// The message of the `CopiedList` around it that this text is, or a part of.
+  final int? copiedAt;
 
   @override
   Widget _setOut(List<_Entry> blocks, double gap) => SliverList.builder(
@@ -251,9 +255,13 @@ class SliverMarkdown extends _Reader {
         padding: EdgeInsets.only(top: i == 0 ? 0 : blocks[i].space(gap)),
         child: blocks[i].block,
       );
-      return selectableText
+      if (!selectableText) {
+        return SelectionContainer.disabled(key: block.key, child: block);
+      }
+      final at = copiedAt;
+      return at == null
           ? block
-          : SelectionContainer.disabled(key: block.key, child: block);
+          : CopiedBlock.at(at, key: block.key, child: block);
     },
   );
 }

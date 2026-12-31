@@ -69,6 +69,13 @@ const inputEntries = [
     size: Size(560, 160),
   ),
   GalleryEntry(
+    'copied_chat',
+    'A chat copied whole',
+    widgets: {'CopiedList', 'CopiedBlock'},
+    builder: copiedChat,
+    size: Size(560, 460),
+  ),
+  GalleryEntry(
     'command_line',
     'Command to copy',
     widgets: {'CommandLine'},
@@ -394,6 +401,48 @@ Widget selectable(BuildContext context) => const SelectableTextArea(
         SelectionContainer.disabled(child: Text('These are not selected.')),
       ],
     ),
+  ),
+);
+//<
+
+//> copied_chat
+String _who(int at) => at.isEven ? 'Ana' : 'Ben';
+String _said(int at) => at.isEven ? 'Is night $at done?' : 'Night $at is done.';
+
+// Drag over the messages and past the end of the list, or press Ctrl+A in it; then Ctrl+C, and paste below.
+Widget copiedChat(BuildContext context) => Padding(
+  padding: const EdgeInsets.all(16),
+  child: Column(
+    spacing: 12,
+    children: [
+      Expanded(
+        child: SelectableTextArea(
+          child: CopiedList(
+            count: 1000,
+            textOf: _said,
+            headOf: _who,
+            child: ListView.builder(
+              itemCount: 1000,
+              itemBuilder: (context, at) => CopiedBlock.at(
+                at,
+                child: ListTile(
+                  title: Text(_who(at)),
+                  subtitle: Text(_said(at)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      const TextField(
+        minLines: 4,
+        maxLines: 4,
+        decoration: InputDecoration(
+          border: OutlineInputBorder(),
+          hintText: 'Paste here',
+        ),
+      ),
+    ],
   ),
 );
 //<

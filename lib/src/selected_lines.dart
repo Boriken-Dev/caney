@@ -1,8 +1,11 @@
 // What a selection copies: a line for each row and a tab between what stands apart in one. Flutter joins the texts it
 // selected with nothing between. caney's own areas copy by this, and the Markdown reader inside an app's selection too.
+// Parts of a text are set apart here, and a long list is copied whole, the rows that are not built too.
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// The text in [child] is copied in lines, whatever selection is around it, and on lines apart from what is selected
@@ -37,6 +40,245 @@ class SelectedLinesState extends State<SelectedLines> {
     return SelectionContainer.maybeOf(context) == null
         ? child
         : SelectionContainer(delegate: _delegate, child: child);
+  }
+}
+
+/// A part of a text that is copied apart, with a blank line between it and what is copied before and after it, and
+/// its [head] on a line before it where the copy goes beyond the part. It may be in another part.
+///
+/// For a [SelectableTextArea] and for an app's own selection; with neither around it, it is its [child] alone.
+class CopiedBlock extends StatefulWidget {
+  const CopiedBlock({super.key, this.head, required this.child}) : at = null;
+
+  /// Message [at] of the [CopiedList] around it, counted from 0 in reading order, whichever way the list is built.
+  /// Its head is the list's. Several parts with one [at] are one message.
+  const CopiedBlock.at(int this.at, {super.key, required this.child})
+    : head = null;
+
+  /// Said before the part's text, as who wrote a message.
+  final String? head;
+
+  final int? at;
+  final Widget child;
+
+  @override
+  State<CopiedBlock> createState() => _CopiedBlockState();
+}
+
+class _CopiedBlockState extends State<CopiedBlock> {
+  late final _delegate = _BlockDelegate(context, this);
+  final _child = GlobalKey(debugLabel: 'copied block');
+  _CopiedListState? _list;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _list = context.dependOnInheritedWidgetOfExactType<_ListScope>()?.list;
+    assert(
+      widget.at == null || _list != null,
+      'CopiedBlock.at needs a CopiedList around it.',
+    );
+  }
+
+  _Mark get mark => switch ((_list, widget.at)) {
+    (final list?, final at?) => list.mark(at),
+    _ => _Mark(this, widget.head),
+  };
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final child = KeyedSubtree(key: _child, child: widget.child);
+    return SelectionContainer.maybeOf(context) == null
+        ? child
+        : SelectionContainer(delegate: _delegate, child: child);
+  }
+}
+
+/// A long list of messages, each a [CopiedBlock.at], that is copied whole though only some of it is built.
+///
+/// A selection over several messages copies what is chosen of the first and of the last, and [textOf] each one between
+/// them; after Select all, [textOf] every message. It goes around the scroll view and below the selection's area.
+class CopiedList extends StatefulWidget {
+  const CopiedList({
+    super.key,
+    required this.count,
+    required this.textOf,
+    this.headOf,
+    required this.child,
+  });
+
+  /// How many messages there are, built or not.
+  final int count;
+
+  /// The words of message [at] as a copy has them, without its head; empty to leave it out.
+  final String Function(int at) textOf;
+
+  /// The line before message [at] where more than one is copied, as who wrote it.
+  final String? Function(int at)? headOf;
+
+  final Widget child;
+
+  @override
+  State<CopiedList> createState() => _CopiedListState();
+}
+
+class _CopiedListState extends State<CopiedList> {
+  late final _delegate = _ListDelegate(context, this);
+  final _child = GlobalKey(debugLabel: 'copied list');
+  ValueListenable<SelectableRegionSelectionStatus>? _status;
+
+  _Mark mark(int at) => _Mark((this, at), widget.headOf?.call(at), this, at);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final status = SelectableRegionSelectionStatusScope.maybeOf(context);
+    if (status == _status) return;
+    _status?.removeListener(_statusChanged);
+    _status = status?..addListener(_statusChanged);
+  }
+
+  void _statusChanged() {
+    if (_status?.value == SelectableRegionSelectionStatus.changing) {
+      _delegate.changing();
+    }
+  }
+
+  @override
+  void dispose() {
+    _status?.removeListener(_statusChanged);
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final child = KeyedSubtree(key: _child, child: widget.child);
+    return _ListScope(
+      list: this,
+      child: SelectionContainer.maybeOf(context) == null
+          ? child
+          : SelectionContainer(delegate: _delegate, child: child),
+    );
+  }
+}
+
+class _ListScope extends InheritedWidget {
+  const _ListScope({required this.list, required super.child});
+
+  final _CopiedListState list;
+
+  @override
+  bool updateShouldNotify(_ListScope old) => old.list != list;
+}
+
+/// A part that a piece of text is in: equal by [id].
+@immutable
+class _Mark {
+  const _Mark(this.id, this.head, [this.list, this.at]);
+
+  final Object id;
+  final String? head;
+
+  /// The list whose message [at] this is.
+  final Object? list;
+  final int? at;
+
+  @override
+  bool operator ==(Object other) => other is _Mark && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+class _BlockDelegate extends _LinesDelegate {
+  _BlockDelegate(super.at, this.block);
+
+  final _CopiedBlockState block;
+
+  @override
+  String get _gap => '\n\n';
+
+  @override
+  List<_Mark> get _marks => [block.mark];
+}
+
+class _ListDelegate extends _LinesDelegate {
+  _ListDelegate(super.at, this.list);
+
+  final _CopiedListState list;
+
+  /// Select all was asked, and the person has changed nothing since.
+  bool _all = false, _asked = false;
+
+  @override
+  String get _gap => '\n\n';
+
+  @override
+  SelectionResult dispatchSelectionEvent(SelectionEvent event) {
+    if (event.type == SelectionEventType.selectAll) {
+      _all = _asked = true;
+    } else if (event.type == SelectionEventType.clear) {
+      _all = false;
+    }
+    return super.dispatchSelectionEvent(event);
+  }
+
+  /// The region says the person is changing the selection; it says so once for a Select all too, after it.
+  void changing() {
+    if (!_asked) _all = false;
+    _asked = false;
+  }
+
+  @override
+  List<_Piece> _filled(List<_Piece> found, List<_Mark> outer) {
+    final count = list.widget.count;
+    // The pieces of each message, and what is in none, after the message it follows.
+    final of = <int, List<_Piece>>{}, after = <int, List<_Piece>>{};
+    var last = -1;
+    for (final piece in found) {
+      int? at;
+      for (final mark in piece.marks) {
+        if (mark.list == list) at = mark.at;
+      }
+      if (at != null && at >= 0 && at < count) {
+        (of[last = at] ??= []).add(piece);
+      } else {
+        (after[last] ??= []).add(piece);
+      }
+    }
+    if (!_all && of.isEmpty) return found;
+    final from = _all ? 0 : of.keys.reduce(math.min);
+    final to = _all ? count - 1 : of.keys.reduce(math.max);
+    return [
+      ...?after[-1],
+      for (var at = from; at <= to; at++) ...[
+        if (!_all && (at == from || at == to))
+          ...of[at]!
+        else
+          ..._said(at, outer),
+        ...?after[at],
+      ],
+    ];
+  }
+
+  Iterable<_Piece> _said(int at, List<_Mark> outer) sync* {
+    final text = list.widget.textOf(at);
+    if (text.isEmpty) return;
+    yield (
+      of: null,
+      cell: null,
+      box: Rect.zero,
+      text: text,
+      direction: null,
+      marks: [...outer, list.mark(at)],
+    );
   }
 }
 
@@ -180,10 +422,22 @@ class _LinesDelegate extends StaticSelectionContainerDelegate
 
   final Set<Selectable> _added = Set.identity();
 
+  /// What stands between this one's text and what is beside it.
+  String get _gap => '\n';
+
+  /// The parts all of this one's text is in, by itself.
+  List<_Mark> get _marks => const [];
+
+  /// [found], the pieces below this one, as they are copied. [outer]: the parts around it.
+  List<_Piece> _filled(List<_Piece> found, List<_Mark> outer) => found;
+
+  // A container is made known to the one around it a level at a time, and every third level waits for a frame that
+  // Flutter does not ask for: on a page that stands still nothing could be selected.
   @override
   void add(Selectable selectable) {
     _added.add(selectable);
     super.add(selectable);
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   @override
@@ -208,13 +462,12 @@ class _LinesDelegate extends StaticSelectionContainerDelegate
     }
     _added.clear();
     super.didChangeSelectables();
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   @override
   SelectedContent? getSelectedContent() {
-    final text = selectedLines(this, at);
-    if (text.isEmpty) return null;
-    var before = '', after = '';
+    var before = '', after = '', beyond = false;
     // A container around this one that does not gather in lines joins with nothing: the line ends are written where
     // the selection goes on there. Found in the tree: the registrar a row of a lazy list is given only passes on to it.
     if (at.findAncestorWidgetOfExactType<SelectionContainer>()?.delegate
@@ -226,14 +479,24 @@ class _LinesDelegate extends StaticSelectionContainerDelegate
       final start = outer.currentSelectionStartIndex;
       final end = outer.currentSelectionEndIndex;
       if (index >= 0 && start >= 0 && end >= 0) {
-        if (math.max(start, end) > index) after = '\n';
-        // Lines before this one have written their own.
-        if (math.min(start, end) < index &&
-            (index == 0 || _linesOf(outer.selectables[index - 1]) == null)) {
-          before = '\n';
+        if (math.max(start, end) > index) {
+          after = _gap;
+          beyond = true;
+        }
+        if (math.min(start, end) < index) {
+          // One of these before this one has written its own.
+          final last = index == 0
+              ? null
+              : _linesOf(outer.selectables[index - 1]);
+          before = _gap.substring(
+            math.min(last?._gap.length ?? 0, _gap.length),
+          );
+          beyond = true;
         }
       }
     }
+    final text = selectedLines(this, at, beyond: beyond);
+    if (text.isEmpty) return null;
     return SelectedContent(plainText: '$before$text$after');
   }
 
@@ -249,24 +512,20 @@ class _LinesDelegate extends StaticSelectionContainerDelegate
 const heldLine = '\u200B';
 
 /// What is selected in [delegate], whose containers and paragraphs are below [at], in lines. [unseen]: a container that
-/// is left out.
+/// is left out. [beyond]: more is copied than [delegate] holds, so a part that is all of it says its head.
 String selectedLines(
   MultiSelectableSelectionContainerDelegate delegate,
   BuildContext at, {
   bool Function(Selectable container)? unseen,
+  bool beyond = false,
 }) {
   final root = at.findRenderObject();
   if (root == null) return '';
+  final own = delegate is _LinesDelegate ? delegate : null;
+  final marks = own?._marks ?? const <_Mark>[];
   final pieces = <_Piece>[];
-  _gather(
-    delegate,
-    at,
-    root,
-    unseen,
-    delegate is _LinesDelegate ? root : null,
-    pieces,
-  );
-  return _inLines(pieces);
+  _gather(delegate, at, root, unseen, own == null ? null : root, marks, pieces);
+  return _inLines(own?._filled(pieces, marks) ?? pieces, beyond: beyond);
 }
 
 /// The selected pieces of [delegate], which stands at [at], in the order it holds them: the order they are copied in.
@@ -276,6 +535,7 @@ void _gather(
   RenderObject root,
   bool Function(Selectable container)? unseen,
   RenderObject? own,
+  List<_Mark> marks,
   List<_Piece> into,
 ) {
   final within = at.findRenderObject()!;
@@ -290,7 +550,18 @@ void _gather(
         )
         when inner is _LinesDelegate) {
       if (unseen?.call(each) ?? false) continue;
-      _gather(inner, context, root, unseen, context.findRenderObject(), into);
+      final within = [...marks, ...inner._marks];
+      final below = <_Piece>[];
+      _gather(
+        inner,
+        context,
+        root,
+        unseen,
+        context.findRenderObject(),
+        within,
+        below,
+      );
+      into.addAll(inner._filled(below, within));
       continue;
     }
     final text = each.getSelectedContent()?.plainText ?? '';
@@ -304,7 +575,7 @@ void _gather(
       if (unseen?.call(each) ?? false) continue;
       // One that says other words than what is in it has, as an app's own may, is taken at its word.
       if (_joined(inner) == text) {
-        _gather(inner, context, root, unseen, own, into);
+        _gather(inner, context, root, unseen, own, marks, into);
         continue;
       }
     }
@@ -332,6 +603,7 @@ void _gather(
       direction: (found ?? at)
           .getInheritedWidgetOfExactType<Directionality>()
           ?.textDirection,
+      marks: marks,
     ));
   }
 }
@@ -405,21 +677,29 @@ _Cell? _cellOf(RenderObject object, RenderObject root) {
   return null;
 }
 
-/// A selected piece: [box] of [of] is where it stands.
+/// A selected piece: [box] of [of] is where it stands, and [marks] are the parts it is in, the outermost first. With no
+/// [of] it is text an app gave for what is not looked at, lines and all.
 typedef _Piece = ({
-  RenderObject of,
+  RenderObject? of,
   _Cell? cell,
   Rect box,
   String text,
   TextDirection? direction,
+  List<_Mark> marks,
 });
 
-/// [pieces] with a break between lines and a tab between what stands apart on one, each line read in the direction of
-/// its text.
-String _inLines(List<_Piece> pieces) {
+/// [pieces] with a break between lines, a blank line between parts, and a tab between what stands apart on one line,
+/// each line read in the direction of its text.
+String _inLines(List<_Piece> pieces, {required bool beyond}) {
   final lines = <List<_Piece>>[];
   for (final piece in pieces) {
-    final line = lines.lastOrNull;
+    var line = lines.lastOrNull;
+    if (line != null &&
+        (piece.of == null ||
+            line.last.of == null ||
+            !listEquals(line.last.marks, piece.marks))) {
+      line = null;
+    }
     if (line != null &&
         line.last.of == piece.of &&
         piece.of is RenderParagraph) {
@@ -430,17 +710,40 @@ String _inLines(List<_Piece> pieces) {
         box: piece.box,
         text: line.last.text + piece.text,
         direction: piece.direction,
+        marks: piece.marks,
       );
-    } else if (line != null && _gap(line.last, piece) != null) {
+    } else if (line != null && _gapOf(line.last, piece) != null) {
       line.add(piece);
     } else {
       lines.add([piece]);
     }
   }
-  return [
-    for (final (i, line) in lines.indexed)
-      _written(line, first: i == 0, last: i == lines.length - 1),
-  ].join('\n');
+  if (lines.isEmpty) return '';
+  // A part that every line is in is all that is copied, and says no head.
+  final everywhere = lines.first.first.marks.toSet();
+  for (final line in lines) {
+    everywhere.removeWhere((mark) => !line.first.marks.contains(mark));
+  }
+  final text = StringBuffer();
+  var before = const <_Mark>[];
+  for (final (i, line) in lines.indexed) {
+    final marks = line.first.marks;
+    if (i > 0) text.write(listEquals(before, marks) ? '\n' : '\n\n');
+    for (final mark in marks) {
+      if (mark.head case final head?
+          when !before.contains(mark) &&
+              (beyond || !everywhere.contains(mark))) {
+        text.writeln(head);
+      }
+    }
+    text.write(
+      line.first.of == null
+          ? line.first.text
+          : _written(line, first: i == 0, last: i == lines.length - 1),
+    );
+    before = marks;
+  }
+  return text.toString();
 }
 
 /// The words of one [line]. A table's row has a tab for each column, those of its empty cells too, but none before the
@@ -459,7 +762,7 @@ String _written(List<_Piece> line, {required bool first, required bool last}) {
     final gap = switch ((before.cell, next.cell)) {
       (final a?, final b?) when a.table == b.table && a.column != b.column =>
         '\t' * (b.column - a.column).abs(),
-      _ => _gap(before, next)!,
+      _ => _gapOf(before, next)!,
     };
     final spaced = before.text.endsWith(' ') || before.text.endsWith('\n');
     text
@@ -473,17 +776,17 @@ String _written(List<_Piece> line, {required bool first, required bool last}) {
 }
 
 /// What stands between [a] and [b] on one line, or null where they are on two.
-String? _gap(_Piece a, _Piece b) {
+String? _gapOf(_Piece a, _Piece b) {
   final above = <RenderObject>{};
   for (RenderObject? up = a.of; up != null; up = up.parent) {
     above.add(up);
   }
-  var common = b.of;
+  var common = b.of!;
   while (!above.contains(common)) {
     common = common.parent!;
   }
   Rect place(_Piece piece) =>
-      MatrixUtils.transformRect(piece.of.getTransformTo(common), piece.box);
+      MatrixUtils.transformRect(piece.of!.getTransformTo(common), piece.box);
   final first = place(a), second = place(b);
   // A row of a list that is out of sight stands nowhere, and is a line of its own.
   if (!first.isFinite || !second.isFinite) return null;
