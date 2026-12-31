@@ -66,6 +66,13 @@ class ViewedFile {                                           // what a kind is g
 - It is read to 1 MiB and 20,000 lines; past that the view says so, and `Source` has all.
 - Tests: `test/viewers_diff_test.dart`.
 
+### A picture
+
+- Bytes of a PNG, JPEG, GIF, WebP, BMP, AVIF or HEIF open as the picture, by `AppPicture`: fitted in the room and never enlarged to fit. **Actual size** is one pixel of the picture to one of the screen.
+- Zoom in and out (to 16 times) by the buttons, the wheel, a pinch and `+` `-`; `0` fits, `1` is actual size, a double tap or a remote's OK turns between the two. A drag and the arrows move it.
+- What the default `PictureLimits` refuse, and what cannot be read (a file cut off), says why, with the `actions`. A JPEG that lies on its side by its EXIF is measured as it is drawn.
+- An SVG is shown as its source. Tests: `test/viewers_picture_test.dart`.
+
 ### An app's own kind
 
 ```dart
@@ -77,7 +84,7 @@ class FileKind {
     required Widget Function(BuildContext context, ViewedFile file, FileViewing viewing) build,
     bool Function(ViewedFile file) opens,                    // false: offered, not opened with; true by itself
   });
-  static const FileKind markdown, diff, text, details;       // 'markdown', 'diff', 'text', 'details'
+  static const FileKind markdown, diff, picture, text, details;   // each's id is its name
   static const List<FileKind> standard;
 }
 class FileViewing {                                          // what a kind's build is given

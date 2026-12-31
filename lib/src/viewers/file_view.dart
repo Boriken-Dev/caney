@@ -17,6 +17,7 @@ import 'find.dart';
 import 'find_bar.dart';
 import 'markdown_view.dart';
 import 'parts.dart';
+import 'picture_kind.dart';
 import 'text_view.dart';
 
 /// One way to show a file.
@@ -71,6 +72,14 @@ final class FileKind {
     build: _buildDiff,
   );
 
+  /// A picture, fitted or at its own size, zoomed and moved.
+  static const picture = FileKind(
+    id: 'picture',
+    label: _pictureLabel,
+    shows: isPicture,
+    build: _buildPicture,
+  );
+
   /// The text as it is, with line numbers; code in colours.
   static const text = FileKind(
     id: 'text',
@@ -88,10 +97,16 @@ final class FileKind {
   );
 
   /// caney's kinds, in the order they are tried.
-  static const List<FileKind> standard = [markdown, diff, text, details];
+  static const List<FileKind> standard = [
+    markdown,
+    diff,
+    picture,
+    text,
+    details,
+  ];
 
   /// caney's kinds that show no lines of the source.
-  static const _noLines = [markdown, diff];
+  static const _noLines = [markdown, diff, picture];
 }
 
 bool _isText(ViewedFile file) => file.text != null;
@@ -127,6 +142,16 @@ String _changesLabel(BuildContext context) =>
 
 Widget _buildDiff(BuildContext context, ViewedFile file, FileViewing viewing) =>
     DiffKindView(text: file.text!, find: viewing.find, tools: viewing.tools);
+
+String _pictureLabel(BuildContext context) =>
+    ShellWords.of(context).viewPicture;
+
+Widget _buildPicture(
+  BuildContext context,
+  ViewedFile file,
+  FileViewing viewing,
+) =>
+    PictureKindView(file: file, tools: viewing.tools, actions: viewing.actions);
 
 Widget _buildText(BuildContext context, ViewedFile file, FileViewing viewing) =>
     _Text(file: file, viewing: viewing);
