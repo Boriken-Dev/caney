@@ -566,7 +566,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   style) that steps through the loader's stages and goes at `flutter-first-frame`.
 - `tool/web/flutter_bootstrap.js` takes CanvasKit from the build's `canvaskit/` and the fallback fonts from `assets/fonts/fallback/`, under
   the page's `<base href>`; Google's CDNs are opt-in with `caneyStart({ engineFiles: "cdn" })`; another value of `engineFiles` is an error naming it.
-- `tool/web/fallback_fonts.dart` puts the fallback fonts the engine asks for into a build from a folder the app names; it downloads nothing.
 - `servedBase()` in `package:caney/web.dart`: the document's base address as a folder, null off the web.
 - `tool/web/content_security_policy.txt`, the policy a page built with caney needs, and `tool/browser_test/first_paint.mjs`, which paints the
   test app under a path prefix with it and every outside request blocked.
@@ -671,6 +670,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- The command `tool/web/fallback_fonts.dart` is gone. Use `dart run caney:fonts --from <folder> --to build/web --yes`, which
+  ends with 1 when the folder lacks a file (there is no `--strict`).
 - `window.caneyViewEngines`: pass `engines` to `caneyStart` instead.
 - The second-copy window fallback: `WebWindowMode`, the `webMode` argument on `WindowsHost.run` and `WindowsHost.wrap`,
   `WindowRequest.location`, `AppWindowHandle.link`, `AppWindows.drawsWidgets`, `WebWindowFallback.asked`, `WindowLaunch`,
