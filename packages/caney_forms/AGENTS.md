@@ -496,10 +496,12 @@ a password or a file keeps its widget unless another is written.
   at the row's end (one menu where the row is narrower than 480 and it moves).
   Adding opens the new entry. A name left in a map's add box is added too, and
   opens no page. A list of values has its own controls there.
-- `rowTitle` and `rowDetail` name members of an entry. A choice says its label,
-  a switch on or off, a list its values; a secret says nothing. With no
-  `rowTitle`, or an empty member or one left to its default, a map entry says its key and a list entry the
-  list's title with its number. The row, its buttons, the page's head and a
+- `rowTitle` and `rowDetail` name a member of an entry, or a list of members:
+  those that say something, in that order, joined by commas. A choice says its
+  label, a switch on or off, a list its values; a secret says nothing. In a
+  title a member left to its default says nothing either. Where no member of
+  `rowTitle` says anything, or there is none, a map entry says its key and a
+  list entry the list's title with its number. The row, its buttons, the page's head and a
   problem that names the entry all say the same. The app's `FormWords.entryOf`
   names it instead where it answers.
 - An entry's page has its fields alone, and a `pages` list there is a row again.

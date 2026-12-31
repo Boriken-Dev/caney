@@ -284,8 +284,7 @@ mixin _Pages on State<CaneyForm> {
 
   /// The value of the member [name] of the entry at [path] as a row says it;
   /// null for none, and for a secret or what holds one.
-  String? _said(FieldSchema entry, String path, Object? name) {
-    if (name is! String) return null;
+  String? _said(FieldSchema entry, String path, String name) {
     final member = entry.member(name);
     final model = widget.model;
     if (member == null || model.holdsSecret(path, name, member, entry)) {
@@ -319,17 +318,31 @@ mixin _Pages on State<CaneyForm> {
     return said == null || said.trim().isEmpty ? null : said;
   }
 
+  /// What the members [names] say of the entry at [path], one name or a list
+  /// of them, joined by commas; null where none says anything. With [written],
+  /// a member left to its default says nothing.
+  String? _saidOf(
+    FieldSchema entry,
+    String path,
+    Object? names, {
+    bool written = false,
+  }) {
+    final said = [
+      for (final name in names is List ? names : [names])
+        if (name is String &&
+            (!written || widget.model.holds(memberPath(path, name))))
+          ?_said(entry, path, name),
+    ];
+    return said.isEmpty ? null : said.join(', ');
+  }
+
   /// The `rowTitle` of the entry at [path], of a list or a map on pages.
   String? _rowTitle(String path, FieldSchema entry) {
     if (!mounted) return null;
     final list = _slots()[ownerPath(path)];
     if (list == null || !_onPages(list)) return null;
-    final name = list.hints.node['rowTitle'];
     // Entries that all take a default would all be called by it.
-    if (name is! String || !widget.model.holds(memberPath(path, name))) {
-      return null;
-    }
-    return _said(entry, path, name);
+    return _saidOf(entry, path, list.hints.node['rowTitle'], written: true);
   }
 
   /// What the entry at [path] of [list] is called, as the view calls it.
@@ -548,7 +561,8 @@ mixin _Pages on State<CaneyForm> {
       null => null,
     };
     final description =
-        entry.reason ?? _said(entry.schema, path, list.hints.node['rowDetail']);
+        entry.reason ??
+        _saidOf(entry.schema, path, list.hints.node['rowDetail']);
     return _row(
       page,
       path,

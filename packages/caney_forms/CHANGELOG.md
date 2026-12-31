@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `rowTitle` and `rowDetail` also take a list of members, joined by commas:
+  those that say something.
 - A whole-form refusal is shown and announced on the page that is open, in
   a dialog too.
 - With a remote, opening a form page gives its first available control the

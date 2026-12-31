@@ -285,7 +285,8 @@ const sourcesForm = {
     'sources': {
       'widget': 'pages',
       'rowTitle': 'name',
-      'rowDetail': 'kind',
+      // Several members: those that say something, joined by commas.
+      'rowDetail': ['kind', 'address'],
       'form': {
         'fields': {
           'agents': {'widget': 'pages', 'rowTitle': 'name'},

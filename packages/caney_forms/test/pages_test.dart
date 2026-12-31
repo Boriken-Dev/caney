@@ -261,6 +261,45 @@ void main() {
     expect(find.text('Sources 1'), findsOneWidget);
   });
 
+  testWidgets('a row is named and described by several members at once', (
+    tester,
+  ) async {
+    final model = draftOf(
+      schema,
+      form: {
+        'fields': {
+          'sources': {
+            'widget': 'pages',
+            'rowTitle': ['host', 'token', 'id'],
+            'rowDetail': ['provider', 'token', 'host'],
+          },
+        },
+      },
+      value: {
+        'sources': [
+          {'id': 'satellite', 'provider': 'dvb', 'host': 'a', 'token': 'xyzzy'},
+          {'host': '', 'provider': 'iptv'},
+          {'token': 'xyzzy'},
+        ],
+      },
+    );
+    await page(tester, model);
+    await press(tester, row('sources'));
+
+    // Each that says something, in the order given; never a secret.
+    expect(find.text('a, satellite'), findsOneWidget);
+    expect(find.text('Aerial, a'), findsOneWidget);
+    expect(find.text('Sources 2'), findsOneWidget);
+    expect(find.text('Network'), findsOneWidget);
+    expect(find.text('Sources 3'), findsOneWidget);
+    expect(find.textContaining('xyzzy'), findsNothing);
+    await press(tester, row('sources[0]'));
+    expect(
+      find.descendant(of: head, matching: find.text('a, satellite')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the question before leaving comes at the form alone', (
     tester,
   ) async {
