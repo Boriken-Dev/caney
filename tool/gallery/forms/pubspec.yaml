@@ -20,12 +20,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: 59714ff29dde2e8a1213852ddb50d562cb200518
+      ref: 3a2ddfea6abf03adaffed57d4c5fa0b9f2f2bfbe
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: 59714ff29dde2e8a1213852ddb50d562cb200518
+      ref: 3a2ddfea6abf03adaffed57d4c5fa0b9f2f2bfbe
 
 dev_dependencies:
   flutter_lints: ^6.0.0
