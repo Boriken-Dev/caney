@@ -388,6 +388,8 @@ class _DiffViewState extends State<DiffView> {
       _open(row);
       row = _rows.indexWhere((row) => row.at == at && row.hidden == 0);
     }
+    // The lines' focus goes along, so that closing the bar does not scroll back from the match.
+    if (widget.onLine != null && _isCode(_lines[at])) _current.value = at;
     if (widget.maxHeight != null || !_vertical.hasClients) return;
     if (!folded && row > _topRow() && row < _bottomRow()) return;
     _jump(row, _vertical.position.viewportDimension / 3);

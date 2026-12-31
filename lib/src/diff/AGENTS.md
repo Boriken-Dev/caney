@@ -40,6 +40,7 @@ DiffView.inline(diff: readDiff(output))                            // the diff n
   `Show more`, that doubles the height at each press. Only the rows that can fit are built.
 - **Long lines** wrap. With `wrap: false` they scroll sideways and the numbers and signs stay in sight.
 - **Search** (a page): `find`, the `FindController` of `viewers.dart`, given to a `FindBar`, searches the lines; a match in a folded run opens it.
+  `Enter` in the bar goes to the next match and presses no line. With `onLine` the lines' focus goes along: closing the bar leaves the view at the match, and the next `Enter` presses it.
 - **Copying** a selection gives the lines as drawn, without numbers, signs or notes, one per line. **It is not always the
   text**: a hidden character is copied as `<U+200B>`, a line over the length drawn is copied short with nothing to mark it,
   and in a page a selection holds what is built, so a select all of a long one is not all of it. Offer the text itself by a

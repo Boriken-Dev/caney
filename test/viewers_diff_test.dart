@@ -121,6 +121,74 @@ void main() {
     expect(shown('sew it on'), findsOneWidget);
   });
 
+  testWidgets('with a find open, Enter goes on and presses no line; after it '
+      'the keys are at the match', (tester) async {
+    final diff = readDiff(
+      [
+        '--- a/x.txt',
+        '+++ b/x.txt',
+        '@@ -0,0 +1,300 @@',
+        for (var i = 0; i < 300; i++) '+row $i${i % 250 == 0 ? ' mark' : ''}',
+        '',
+      ].join('\n'),
+    );
+    final pressed = <String>[];
+    final controller = FindController();
+    addTearDown(controller.dispose);
+    var open = false;
+    late StateSetter set;
+    await pump(
+      tester,
+      host(
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return Column(
+              children: [
+                if (open)
+                  FindBar(
+                    find: controller,
+                    onClose: () => setState(() => open = false),
+                  ),
+                Expanded(
+                  child: DiffView(
+                    diff: diff,
+                    find: controller,
+                    onLine: (line) => pressed.add(line.text),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    // A line is pressed first, so that the lines have the focus to give back.
+    await tester.tap(shown('row 2'));
+    await tester.pumpAndSettle();
+    expect(pressed, ['row 2']);
+    set(() => open = true);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'mark');
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2'), findsOneWidget);
+    for (final said in ['2 of 2', '1 of 2', '2 of 2']) {
+      // Enter reaches a field as its input's action, and as a key.
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsOneWidget);
+    }
+    expect(pressed, ['row 2']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(FindBar), findsNothing);
+    expect(shown('row 250 mark'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(pressed, ['row 2', 'row 250 mark']);
+  });
+
   testWidgets('a diff past what is read says so, and has its source', (
     tester,
   ) async {
