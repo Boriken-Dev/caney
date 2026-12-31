@@ -26,6 +26,7 @@ export 'src/form.dart'
     show
         CaneyFieldBuilder,
         CaneyForm,
+        CaneyFormController,
         CaneyFormWaiting,
         FormSave,
         showCaneyFormDialog;

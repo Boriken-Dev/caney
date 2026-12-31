@@ -234,6 +234,22 @@ The schema as a whole is a record, with `properties`. A map, a variant without
   separate provider and reference with the literal masked. That would
   need a schema and renderer contract in guatiao.
 
+## The app's own button
+
+A form without `onSave` under a button of the app's takes a
+`CaneyFormController`:
+
+```dart
+final controller = CaneyFormController();   // nothing to dispose
+
+CaneyForm(model: draft, controller: controller)
+controller.show({'token': 'Enter it again.'});
+```
+
+`show` puts the app's problems at their fields and goes to the first, opening
+pages on the way, again even where they are those of before, which the
+`problems` argument does not: it is compared by what is in it.
+
 ## A part the app draws elsewhere
 
 `unchecked` names fields the form's check leaves out, each path with all under

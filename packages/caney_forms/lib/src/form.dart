@@ -14,6 +14,7 @@ import 'proposals.dart';
 import 'secret_room.dart';
 import 'words.dart';
 
+part 'controller.dart';
 part 'lines.dart';
 part 'pages.dart';
 part 'path_buttons.dart';
@@ -38,6 +39,7 @@ class CaneyForm extends StatefulWidget {
   const CaneyForm({
     super.key,
     required this.model,
+    this.controller,
     this.onSave,
     this.onEnter,
     this.onRefused,
@@ -77,6 +79,10 @@ class CaneyForm extends StatefulWidget {
   /// The caller owns this draft and disposes it after the view leaves. One put
   /// in another's place may be disposed after the frame that draws it.
   final FormModel model;
+
+  /// For an app whose own button shows or asks about what is wrong. One form
+  /// has it at a time.
+  final CaneyFormController? controller;
 
   /// Show Save and guard route dismissal. Omit for an app that keeps edits
   /// as they are made.
@@ -390,6 +396,7 @@ class _CaneyFormState extends State<CaneyForm>
     _queueLook();
     widget.model.addListener(_changed);
     widget.proposeAgain?.addListener(_queueLook);
+    widget.controller?._form = this;
     // Typing in an add box tells nobody, and it has to be kept from the moment
     // the focus moves on.
     FocusManager.instance.addListener(_stateChanged);
@@ -413,6 +420,11 @@ class _CaneyFormState extends State<CaneyForm>
   @override
   void didUpdateWidget(CaneyForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      if (oldWidget.controller?._form == this)
+        oldWidget.controller!._form = null;
+      widget.controller?._form = this;
+    }
     if (!identical(oldWidget.model, widget.model)) {
       oldWidget.model.removeListener(_changed);
       widget.model.addListener(_changed);
@@ -484,6 +496,7 @@ class _CaneyFormState extends State<CaneyForm>
     _route?.unregisterPopEntry(this);
     if (_dialog?.shown.form == this) _dialog!.shown.form = null;
     _disposePages();
+    if (widget.controller?._form == this) widget.controller!._form = null;
     _canPop.dispose();
     super.dispose();
   }
@@ -733,6 +746,12 @@ class _CaneyFormState extends State<CaneyForm>
     } else if (route.isActive) {
       Navigator.of(context).removeRoute(route, true);
     }
+  }
+
+  /// Judges anew, with [problems] of the app's.
+  void _showOwn(Map<String, String> problems) {
+    setState(() => _problems = Map.of(problems));
+    if (problems.isNotEmpty) unawaited(_show(problems.keys));
   }
 
   /// Enter in a box of [page], the first.
