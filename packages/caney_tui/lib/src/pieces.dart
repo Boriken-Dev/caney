@@ -100,7 +100,9 @@ final class InputLine {
   }
 
   /// What Enter confirmed, or null when [stroke] only edited.
-  String? press(Stroke stroke) {
+  ///
+  /// With [confirm] false Enter breaks the line, for while the app cannot take the text.
+  String? press(Stroke stroke, {bool confirm = true}) {
     final chord = stroke.chord;
     if (chord == null) {
       before += stroke.text;
@@ -108,6 +110,8 @@ final class InputLine {
     }
     switch (chord) {
       case const Chord('Enter', alt: true) || const Chord('Enter', shift: true):
+        before += '\n';
+      case const Chord('Enter') when !confirm:
         before += '\n';
       case const Chord('Enter'):
         final message = text;

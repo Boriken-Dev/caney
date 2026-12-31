@@ -9,5 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `rowsOf`: how many rows lines take, wrapped as the renderer wraps them.
+- `InputLine.press(confirm: false)`: Enter breaks the line, for while the app cannot take the text.
 - `PickList`: a long list narrowed by typing, with headings, on a few rows.
 - `TerminalProgram`, `Renderer`, `Stroke`, `KeyTable`, `Choice` and `InputLine`: a program in a terminal, in plain Dart.

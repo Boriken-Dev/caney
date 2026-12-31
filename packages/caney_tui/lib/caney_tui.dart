@@ -16,4 +16,5 @@ export 'src/renderer.dart'
         cells,
         clean,
         disclose,
-        oneRow;
+        oneRow,
+        rowsOf;

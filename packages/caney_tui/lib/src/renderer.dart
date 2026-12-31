@@ -94,7 +94,102 @@ final class Span {
 
 typedef Line = List<Span>;
 
+/// How many rows [lines] take on a screen of [columns], wrapped as [Renderer.draw] wraps them.
+int rowsOf(Iterable<Line> lines, int columns) {
+  var rows = 0;
+  for (final line in lines) {
+    rows += _rows(line, columns, color: false).length;
+  }
+  return rows;
+}
+
 typedef _Row = ({String text, int width});
+
+const _csi = '\x1b[';
+
+Iterable<_Row> _rows(Line line, int columns, {required bool color}) sync* {
+  final row = StringBuffer();
+  var column = 0;
+  var current = Style.normal;
+  void style(Style next) {
+    if (!color) next = Style.normal;
+    if (next == current) return;
+    if (current != Style.normal) row.write('${_csi}0m');
+    if (next != Style.normal) row.write('$_csi${next.value}m');
+    current = next;
+  }
+
+  _Row take() {
+    style(Style.normal);
+    final result = (text: row.toString(), width: column);
+    row.clear();
+    column = 0;
+    return result;
+  }
+
+  final prefix = RegExp(
+    r'^( *)(?:[•│>+-] |\d+[.)] )',
+  ).firstMatch(line.firstOrNull?.text ?? '');
+  final indent = (prefix?.end ?? 0) + 2 <= columns ? prefix?.end ?? 0 : 0;
+  final word = <(String, Style)>[];
+  var width = 0, spaces = 0;
+  Iterable<_Row> flush() sync* {
+    if (word.isEmpty) return;
+    if (column > 0 && column + spaces + width > columns) {
+      yield take();
+      spaces = indent;
+    }
+    if (spaces > 0) {
+      style(Style.normal);
+      row.write(' ' * spaces);
+      column += spaces;
+      spaces = 0;
+    }
+    for (final (glyph, face) in word) {
+      final n = cells(glyph);
+      if (n > columns) continue;
+      if (column + n > columns) {
+        yield take();
+        row.write(' ' * indent);
+        column = indent;
+      }
+      style(face);
+      row.write(glyph);
+      column += n;
+    }
+    word.clear();
+    width = 0;
+  }
+
+  for (final span in line) {
+    for (final glyph in clean(span.text).characters) {
+      if (glyph == '\n' || glyph == ' ' || glyph == '\t') {
+        yield* flush();
+        if (glyph == '\n') {
+          row.write(' ' * spaces);
+          column += spaces;
+          yield take();
+          spaces = 0;
+        } else {
+          spaces += glyph == '\t' ? 4 - (column + spaces) % 4 : 1;
+          if (column + spaces > columns) {
+            row.write(' ' * (columns - column));
+            column = columns;
+            yield take();
+            spaces = 0;
+          }
+        }
+      } else {
+        word.add((glyph, span.style));
+        width += cells(glyph);
+      }
+    }
+  }
+  yield* flush();
+  row.write(' ' * spaces);
+  column += spaces;
+  yield take();
+}
 
 /// Draws finished lines once and the live lines every frame, as terminal sequences.
 ///
@@ -134,7 +229,6 @@ final class Renderer {
   Timer? _hold;
   List<String> _pending = const [];
   List<String> _written = const [];
-  static const _csi = '\x1b[';
 
   /// Bracketed paste on, cursor hidden. Nothing, when [plain].
   void start() {
@@ -160,92 +254,6 @@ final class Renderer {
       width += cells(c);
     }
     return count;
-  }
-
-  Iterable<_Row> _rows(Line line) sync* {
-    final row = StringBuffer();
-    var column = 0;
-    var current = Style.normal;
-    void style(Style next) {
-      if (!color) next = Style.normal;
-      if (next == current) return;
-      if (current != Style.normal) row.write('${_csi}0m');
-      if (next != Style.normal) row.write('$_csi${next.value}m');
-      current = next;
-    }
-
-    _Row take() {
-      style(Style.normal);
-      final result = (text: row.toString(), width: column);
-      row.clear();
-      column = 0;
-      return result;
-    }
-
-    final prefix = RegExp(
-      r'^( *)(?:[•│>+-] |\d+[.)] )',
-    ).firstMatch(line.firstOrNull?.text ?? '');
-    final indent = (prefix?.end ?? 0) + 2 <= size.columns
-        ? prefix?.end ?? 0
-        : 0;
-    final word = <(String, Style)>[];
-    var width = 0, spaces = 0;
-    Iterable<_Row> flush() sync* {
-      if (word.isEmpty) return;
-      if (column > 0 && column + spaces + width > size.columns) {
-        yield take();
-        spaces = indent;
-      }
-      if (spaces > 0) {
-        style(Style.normal);
-        row.write(' ' * spaces);
-        column += spaces;
-        spaces = 0;
-      }
-      for (final (glyph, face) in word) {
-        final n = cells(glyph);
-        if (n > size.columns) continue;
-        if (column + n > size.columns) {
-          yield take();
-          row.write(' ' * indent);
-          column = indent;
-        }
-        style(face);
-        row.write(glyph);
-        column += n;
-      }
-      word.clear();
-      width = 0;
-    }
-
-    for (final span in line) {
-      for (final glyph in clean(span.text).characters) {
-        if (glyph == '\n' || glyph == ' ' || glyph == '\t') {
-          yield* flush();
-          if (glyph == '\n') {
-            row.write(' ' * spaces);
-            column += spaces;
-            yield take();
-            spaces = 0;
-          } else {
-            spaces += glyph == '\t' ? 4 - (column + spaces) % 4 : 1;
-            if (column + spaces > size.columns) {
-              row.write(' ' * (size.columns - column));
-              column = size.columns;
-              yield take();
-              spaces = 0;
-            }
-          }
-        } else {
-          word.add((glyph, span.style));
-          width += cells(glyph);
-        }
-      }
-    }
-    yield* flush();
-    row.write(' ' * spaces);
-    column += spaces;
-    yield take();
   }
 
   String _plainText(Line line) {
@@ -291,7 +299,7 @@ final class Renderer {
     final resized = _last != size;
     final next = Queue<_Row>();
     for (final line in live) {
-      for (final row in _rows(line)) {
+      for (final row in _rows(line, size.columns, color: color)) {
         if (next.length == size.rows) next.removeFirst();
         next.add(row);
       }
@@ -322,7 +330,7 @@ final class Renderer {
     }
 
     for (final line in finished) {
-      for (final row in _rows(line)) {
+      for (final row in _rows(line, size.columns, color: color)) {
         paint(row);
       }
     }

@@ -42,6 +42,34 @@ void main() {
     expect(screen.paste, isFalse);
   });
 
+  test('rowsOf is the rows that are drawn', () {
+    final cases = <List<Line>>[
+      [],
+      [line('')],
+      [line('aaaaaaa bbbbbb cc')],
+      [line('> one two three four five six')],
+      [line('a\n\nb'), line('c\td\te')],
+      [line('漢字漢字漢字漢字'), line('aaaaaaaaaaaaaaaaaaaaaaaaa')],
+      [
+        const [Span('bold wo', Style.bold), Span('rds that go on')],
+        line('ends in spaces        '),
+      ],
+    ];
+    for (final lines in cases) {
+      for (final columns in [1, 2, 5, 10, 11, 80]) {
+        final screen = Screen((columns: columns, rows: 60));
+        Renderer(screen.write, screen.size).draw([], lines);
+        expect(
+          rowsOf(lines, columns),
+          lines.isEmpty ? 0 : screen.row + 1,
+          reason: '$lines at $columns',
+        );
+      }
+    }
+    // Clipped rows would be two: 'aaaaaaa bb' and 'bbbb cc'.
+    expect(rowsOf([line('aaaaaaa bbbbbb cccc')], 10), 3);
+  });
+
   test('resize during a stream preserves history and clears old rows', () {
     final model = Screen((columns: 18, rows: 7));
     final renderer = Renderer(model.write, model.size);

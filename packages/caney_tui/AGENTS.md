@@ -13,6 +13,7 @@ String clean(String text);
 String disclose(String text);
 int cells(String cluster);
 String oneRow(String text, int columns);
+int rowsOf(Iterable<Line> lines, int columns);
 
 enum Style { normal, bold, italic, code, cursor }   // SGR 0, 1, 3, 36, 7
 final class Span { const Span(String text, [Style style = Style.normal]); }
@@ -33,7 +34,7 @@ final class Renderer {
 - **`clean`** takes out terminal sequences, other controls and direction marks. A tab and a line feed stay.
 - **`disclose`** spells every character that draws nothing, or nothing known, as `<U+XXXX>`: every `Cc` (a tab and a line end too), every `Cf` (a variation selector and a joiner too, including one that belongs to an emoji), private use, `Default_Ignorable_Code_Point`, U+2028 and U+2029. This is not `showHidden`, which leaves a tab, a line end, and a joiner or selector that belongs to a character, and does not spell private use. A name uses `oneLine`, which collapses; **`oneRow`** clips to `columns` by grapheme width after `clean`, and a tab or a line feed is a space.
 - **`cells`** is the columns of one extended grapheme. An ambiguous width is narrow. A combining mark is 0. An emoji presentation, a keycap and an emoji with a variation selector are 2.
-- A **line** is spans. The renderer wraps on spaces, keeps a hanging indent (`• `, `> `, `1. ` and the same family) and will not split a grapheme. Pass each finished line on the frame it joins the history, not again. Pass the whole live area every time.
+- A **line** is spans. The renderer wraps on spaces, keeps a hanging indent (`• `, `> `, `1. ` and the same family) and will not split a grapheme. Pass each finished line on the frame it joins the history, not again. Pass the whole live area every time. **`rowsOf`** is how many rows lines take at `columns`, by the same wrapping, for an app that has to know whether they fit.
 - **`color: false`** still writes movement and erase, and writes no colour. **`Renderer.plain`** writes no sequence at all: for a screen reader, `TERM=dumb`, or an output that is not a terminal. Finished lines are written at once, as cleaned text and a line feed. A live line is written once it has not changed for `settle` (300 ms), and only when that text was not among the live lines written last. Nothing is erased. `start` does nothing. `restore` drops a live line that has not been written yet.
 - **`start`** on a terminal turns bracketed paste on and hides the cursor. **`restore`** puts the modes back. Call both. `size` may be replaced between frames; the next `draw` clears the old rows.
 
@@ -98,7 +99,7 @@ final class InputLine {
   String after;
   String get text;               // before + after
   void clear();                  // the draft, gone; the history stays
-  String? press(Stroke stroke);  // the text Enter confirmed, or null
+  String? press(Stroke stroke, {bool confirm = true});  // the text Enter confirmed, or null
   List<Line> lines();            // prompt, text, and the cursor cell
 }
 
@@ -118,7 +119,7 @@ final class PickList<T> {
 ```
 
 - **`Choice`**: digits and the arrows move the mark. Enter confirms it. One stroke does one of those, so a repeat never both moves and confirms. A whole number typed in one stroke counts (`12` marks the 12th). A paste does not. Up from nothing marks the last row. The marked row is `Style.cursor`. `selected` is null until something is marked. Enter then returns null.
-- **`InputLine`** copies `history`. Enter confirms when the text is not only space, appends it to the history and clears the draft. Alt+Enter and Shift+Enter break the line. Left and Right move a grapheme; Ctrl+Left, Alt+Left and Alt+B move a word, and Ctrl+Right, Alt+Right and Alt+F the other way. Home and Ctrl+A go to the start, End and Ctrl+E to the end. Backspace and Delete erase a grapheme. Ctrl+W erases the word before, Ctrl+U back to the start, Ctrl+K on to the end. Tab inserts a tab. Up and Down recall the history and put the draft back. Typed and pasted text is inserted. Anything else is ignored. The cursor cell is a space at the end or before a line break, otherwise the grapheme under it, in `Style.cursor`.
+- **`InputLine`** copies `history`. Enter confirms when the text is not only space, appends it to the history and clears the draft. Alt+Enter and Shift+Enter break the line, and so does Enter with `confirm: false`, for while the app cannot take the text. Left and Right move a grapheme; Ctrl+Left, Alt+Left and Alt+B move a word, and Ctrl+Right, Alt+Right and Alt+F the other way. Home and Ctrl+A go to the start, End and Ctrl+E to the end. Backspace and Delete erase a grapheme. Ctrl+W erases the word before, Ctrl+U back to the start, Ctrl+K on to the end. Tab inserts a tab. Up and Down recall the history and put the draft back. Typed and pasted text is inserted. Anything else is ignored. The cursor cell is a space at the end or before a line break, otherwise the grapheme under it, in `Style.cursor`.
 - **`PickList`** is `Choice` for a list too long to number: what is typed or pasted narrows it, digits too, by the rules of `package:caney_core/search.dart` (`SearchWords.best`, then `inGroups`), which are the command palette's. The mark begins on `at`, and goes to the first row when the text changes. Up and Down go round; Page Up and Page Down move by the rows last drawn and stop at the ends. Enter picks the marked one. Tab, and Enter with a modifier, do nothing. Everything else is `InputLine`'s, for the text looked for. **Escape is the app's.** Setting `items` keeps the mark on its value (`==`) while that is still found.
   `lines` is the text looked for, then at most `rows` rows (one at least), each clipped to `columns`: a heading in `Style.bold`, the marked row in `Style.cursor` behind `> `. The marked row is always shown. When not all fit, the last of the rows is `3-9 / 40`. `nothing` is the app's word for when none is found.
 

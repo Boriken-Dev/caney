@@ -72,6 +72,17 @@ void main() {
     expect(line.text, '  ');
   });
 
+  test('Enter breaks the line while nothing is to be confirmed', () {
+    final line = InputLine();
+    const enter = Stroke.chord(Chord('Enter'));
+    line.press(const Stroke.typed('ab'));
+    line.press(const Stroke.chord(Chord('Left')));
+    expect(line.press(enter, confirm: false), isNull);
+    expect(line.before, 'a\n');
+    expect(line.after, 'b');
+    expect(line.press(enter), 'a\nb');
+  });
+
   test('word keys, line keys and a tab', () {
     final given = ['old'];
     final line = InputLine(prompt: '> ', history: given);
