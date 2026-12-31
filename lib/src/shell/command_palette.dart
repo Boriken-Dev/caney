@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:caney_core/search.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,7 +9,6 @@ import 'reach.dart';
 import 'reveal.dart';
 import 'shell_look.dart';
 import 'shell_words.dart';
-import 'table_filters.dart' show foldForSearch;
 import 'tool_button.dart' show compactnessOf;
 
 /// Something the palette can do.
@@ -190,45 +190,15 @@ class _CommandPaletteState extends State<CommandPalette> {
         .then(answer, onError: (Object _) => answer(null));
   }
 
-  static List<CommandItem> _filter(List<CommandItem> items, String query) {
-    final text = foldForSearch(query).trim();
-    // A copy: the app may change its list before it tells.
-    if (text.isEmpty) return List.of(items);
-    final words = text.split(RegExp(r'\s+'));
-    final ranked =
-        <(int, int, CommandItem)>[
-          for (final (index, item) in items.indexed)
-            if (words.every(
-              foldForSearch(
-                '${item.label} ${item.detail ?? ''} ${item.keywords.join(' ')}',
-              ).contains,
-            ))
-              (_rank(foldForSearch(item.label), text), index, item),
-        ]..sort(
-          (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2),
-        );
-    return [for (final (_, _, item) in ranked) item];
-  }
-
-  static int _rank(String label, String text) => label == text
-      ? 0
-      : label.startsWith(text)
-      ? 1
-      : 2;
+  static List<CommandItem> _filter(List<CommandItem> items, String query) =>
+      SearchWords(query).best(
+        items,
+        label: (item) => item.label,
+        also: (item) => '${item.detail ?? ''} ${item.keywords.join(' ')}',
+      );
 
   List<CommandItem> get _visible =>
-      _grouped(_results.take(widget.limit).toList());
-
-  /// [items] with the ungrouped first, then each group where its first row comes, the order kept
-  /// within each.
-  static List<CommandItem> _grouped(List<CommandItem> items) {
-    if (items.every((item) => item.group == null)) return items;
-    final groups = <String?, List<CommandItem>>{null: []};
-    for (final item in items) {
-      groups.putIfAbsent(item.group, () => []).add(item);
-    }
-    return [for (final rows in groups.values) ...rows];
-  }
+      inGroups(_results.take(widget.limit), (item) => item.group);
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;

@@ -1,9 +1,8 @@
 // What is looked for, what can be searched and a search over rows of text done by pieces.
 import 'dart:async';
 
+import 'package:caney_core/search.dart' show foldForSearch;
 import 'package:flutter/foundation.dart';
-
-import '../shell/table_filters.dart' show foldForSearch;
 
 /// The words looked for in a `FindBar`, and how.
 @immutable

@@ -277,6 +277,24 @@ String chordLabel(String text, {required bool apple});
 - **`chordLabel`** is how keys are shown. With `apple` false, `Mod` is written `Ctrl` and the rest stays as written. With `apple` true, each chord in the text is Apple's symbols in the order control, alt, shift, command (`⌃⌥⇧⌘`), then the key (`Ctrl+Mod+I` is `⌃⌘I`); a letter is upper case. Words that are not a chord stay, so a sentence can be passed whole.
 - A `LogicalKeyboardKey` is not named here. A Flutter table keeps that map itself.
 
+## `package:caney_core/search.dart`
+
+```dart
+String foldForSearch(String text);
+final class SearchWords {
+  SearchWords(String query);
+  bool get isEmpty;
+  bool areIn(String text);
+  List<T> best<T>(Iterable<T> items, {required String Function(T) label, String Function(T)? also});
+}
+List<T> inGroups<T>(Iterable<T> items, String? Function(T item) group);
+```
+
+- **`foldForSearch`**: lower case, without the marks of Latin letters: "camion" finds "Camión".
+- **`SearchWords`**: every word of the query has to be in the text, in any order. `best` keeps the items that have them in `label` or `also`, a
+  label equal to the query first, then labels that begin with it, then the rest, each in the order given. An empty query keeps all. The list is a new one.
+- **`inGroups`**: items of no group (null) first, then each group where its first item comes.
+
 ## Gotchas
 
 - `flutter analyze` at caney's root leaves this package's tests out: run `dart pub get` and `dart analyze` here.

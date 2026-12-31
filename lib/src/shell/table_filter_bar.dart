@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:caney_core/search.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1020,10 +1021,10 @@ class _FacetValuesState extends State<_FacetValues> {
 
   @override
   Widget build(BuildContext context) {
-    final words = foldForSearch(_query).trim().split(RegExp(r'\s+'));
+    final words = SearchWords(_query);
     final shown = [
       for (final value in _values.values)
-        if (words.every(foldForSearch(value.label).contains)) value,
+        if (words.areIn(value.label)) value,
     ];
     final Widget list = shown.isEmpty
         ? Padding(

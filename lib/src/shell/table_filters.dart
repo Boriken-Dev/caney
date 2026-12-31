@@ -1,45 +1,8 @@
 import 'dart:convert';
 
+import 'package:caney_core/search.dart';
+
 import 'item_table.dart' show ItemSort;
-
-/// [text] in lower case and without the marks of its Latin letters, so that "camion" finds "Camión" and "pina" finds
-/// "piña". What the searches of caney compare.
-String foldForSearch(String text) {
-  final folded = StringBuffer();
-  for (final rune in text.toLowerCase().runes) {
-    // A mark written after its letter.
-    if (rune >= 0x300 && rune <= 0x36f) continue;
-    folded.writeCharCode(_plain[rune] ?? rune);
-  }
-  return folded.toString();
-}
-
-const _marked = {
-  'a': 'àáâãäåāăąǎ',
-  'c': 'çćĉċč',
-  'd': 'ďđ',
-  'e': 'èéêëēĕėęě',
-  'g': 'ĝğġģǧ',
-  'h': 'ĥħ',
-  'i': 'ìíîïĩīĭįıǐ',
-  'j': 'ĵ',
-  'k': 'ķ',
-  'l': 'ĺļľŀł',
-  'n': 'ñńņňǹ',
-  'o': 'òóôõöøōŏőơǒ',
-  'r': 'ŕŗř',
-  's': 'śŝşšș',
-  't': 'ţťŧț',
-  'u': 'ùúûüũūŭůűųưǔ',
-  'w': 'ŵẁẃẅ',
-  'y': 'ýÿŷỳ',
-  'z': 'źżž',
-};
-
-final _plain = {
-  for (final MapEntry(key: plain, value: marked) in _marked.entries)
-    for (final rune in marked.runes) rune: plain.codeUnitAt(0),
-};
 
 /// One value offered by a facet, with its count in the current result.
 final class TableFacetValue {
@@ -188,8 +151,7 @@ final class TableFilters {
     List<TableFacet> facets = const [],
     Iterable<String> Function(T row, String facet)? valuesOf,
   }) {
-    final words = foldForSearch(query).trim().split(RegExp(r'\s+'));
-    final search = words.first.isNotEmpty;
+    final words = SearchWords(query);
     final counts = {
       for (final facet in facets)
         facet.id: {for (final value in facet.values) value.id: 0},
@@ -200,9 +162,7 @@ final class TableFilters {
     for (final row in rows) {
       total++;
       final matchesText =
-          !search ||
-          (searchText != null &&
-              words.every(foldForSearch(searchText(row)).contains));
+          words.isEmpty || (searchText != null && words.areIn(searchText(row)));
       final values = {
         for (final id in counts.keys)
           id: valuesOf?.call(row, id).toSet() ?? <String>{},

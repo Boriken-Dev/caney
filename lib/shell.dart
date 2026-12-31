@@ -2,6 +2,8 @@
 /// command palette, shortcuts and notices. Data and callbacks only; the app fills the slots.
 library;
 
+export 'package:caney_core/search.dart' show foldForSearch;
+
 // What `pickExistingOrNewFile` answers, for who imports this library alone.
 export 'src/files/window_file.dart'
     show NewFileAnswer, NewFileCancelled, NewFileRefused, PickedNewFile;
