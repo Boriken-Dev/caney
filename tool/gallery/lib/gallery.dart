@@ -13,6 +13,7 @@ import 'entries/plots.dart';
 import 'entries/shell.dart';
 import 'entries/sign_in.dart';
 import 'entries/terminal.dart';
+import 'entries/viewers.dart';
 import 'entries/windows.dart';
 import 'entry.dart';
 
@@ -43,6 +44,12 @@ const List<GalleryGroup> galleryGroups = [
     label: 'Markdown',
     icon: Icons.article_outlined,
     entries: markdownEntries,
+  ),
+  (
+    id: 'viewers',
+    label: 'Files',
+    icon: Icons.description_outlined,
+    entries: viewerEntries,
   ),
   (
     id: 'pictures',

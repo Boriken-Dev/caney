@@ -80,6 +80,7 @@ void main() {
         'lib/markdown.dart',
         'lib/code.dart',
         'lib/diff.dart',
+        'lib/viewers.dart',
         'packages/caney_player/lib/elsewhere_widgets.dart',
       ])
         ...widgetsOf(Directory.current.uri.resolve(library)),
