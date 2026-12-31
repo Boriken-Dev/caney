@@ -3,6 +3,7 @@
 import 'package:caney/markdown.dart';
 import 'package:caney/shell.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -583,6 +584,41 @@ void main() {
       variant: _desktop,
     );
   }
+  testWidgets(
+    'a new last text of a long part is placed without looking at each',
+    (tester) async {
+      await tester.pumpWidget(
+        _page(
+          const SelectionArea(child: CopiedBlock(child: SizedBox.expand())),
+        ),
+      );
+      final part =
+          tester
+                  .widget<SelectionContainer>(
+                    find.descendant(
+                      of: find.byType(CopiedBlock),
+                      matching: find.byType(SelectionContainer),
+                    ),
+                  )
+                  .delegate!
+              as MultiSelectableSelectionContainerDelegate;
+      final looked = <int>[];
+      final texts = [for (var i = 0; i < 200; i++) _Text(i, looked)];
+      texts.forEach(part.add);
+      await tester.pumpAndSettle();
+      looked.clear();
+      final last = _Text(200, looked);
+      part.add(last);
+      await tester.pumpAndSettle();
+      expect(part.selectables.last, last);
+      expect(looked.length, lessThan(20));
+      for (final text in [...texts, last]) {
+        part.remove(text);
+      }
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('a part with no selection around it is only its child', (
     tester,
   ) async {
@@ -592,4 +628,44 @@ void main() {
     expect(find.text('one'), findsOneWidget);
     expect(find.byType(SelectionContainer), findsNothing);
   });
+}
+
+/// A text as a selection knows it, the [at]th down a page, which notes each time it is asked where it is.
+class _Text extends ChangeNotifier with Selectable {
+  _Text(this.at, this.looked);
+
+  final int at;
+  final List<int> looked;
+
+  @override
+  Matrix4 getTransformTo(RenderObject? ancestor) {
+    looked.add(at);
+    return Matrix4.translationValues(0, at * 2, 0);
+  }
+
+  @override
+  Size get size => const Size(10, 1);
+
+  @override
+  List<Rect> get boundingBoxes => [Offset.zero & size];
+
+  @override
+  SelectionGeometry get value =>
+      const SelectionGeometry(status: SelectionStatus.none, hasContent: true);
+
+  @override
+  int get contentLength => 1;
+
+  @override
+  SelectedContent? getSelectedContent() => null;
+
+  @override
+  SelectedContentRange? getSelection() => null;
+
+  @override
+  SelectionResult dispatchSelectionEvent(SelectionEvent event) =>
+      SelectionResult.none;
+
+  @override
+  void pushHandleLayers(LayerLink? startHandle, LayerLink? endHandle) {}
 }

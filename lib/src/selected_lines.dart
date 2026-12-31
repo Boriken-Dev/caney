@@ -420,7 +420,12 @@ class _LinesDelegate extends StaticSelectionContainerDelegate
   /// Above all that is registered here, and below the container this one is registered with.
   final BuildContext at;
 
-  final Set<Selectable> _added = Set.identity();
+  /// The children not yet put in their place among the others, each with whether it comes after all of them once
+  /// that is known.
+  final Map<Selectable, bool?> _added = Map.identity();
+
+  /// The others, in order.
+  List<Selectable> _placed = const [];
 
   /// What stands between this one's text and what is beside it.
   String get _gap => '\n';
@@ -435,7 +440,7 @@ class _LinesDelegate extends StaticSelectionContainerDelegate
   // Flutter does not ask for: on a page that stands still nothing could be selected.
   @override
   void add(Selectable selectable) {
-    _added.add(selectable);
+    _added[selectable] = null;
     super.add(selectable);
     SchedulerBinding.instance.ensureVisualUpdate();
   }
@@ -458,11 +463,27 @@ class _LinesDelegate extends StaticSelectionContainerDelegate
       _added.isNotEmpty && edges.first >= 0 && at < edges.last;
       at++
     ) {
-      if (_added.contains(selectables[at])) ensureChildUpdated(selectables[at]);
+      if (_added.containsKey(selectables[at])) {
+        ensureChildUpdated(selectables[at]);
+      }
     }
     _added.clear();
+    _placed = selectables;
     super.didChangeSelectables();
     SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  // A new child is compared with each of the others, which finds where both are on the screen every time, and a long
+  // part has many. One that comes after the last comes after them all.
+  @override
+  Comparator<Selectable> get compareOrder {
+    final order = super.compareOrder;
+    return (a, b) {
+      if (_placed.isEmpty || !_added.containsKey(b) || _added.containsKey(a)) {
+        return order(a, b);
+      }
+      return (_added[b] ??= order(_placed.last, b) < 0) ? -1 : order(a, b);
+    };
   }
 
   @override
