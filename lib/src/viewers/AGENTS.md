@@ -73,6 +73,16 @@ class ViewedFile {                                           // what a kind is g
 - What the default `PictureLimits` refuse, and what cannot be read (a file cut off), says why, with the `actions`. A JPEG that lies on its side by its EXIF is measured as it is drawn.
 - An SVG is shown as its source. Tests: `test/viewers_picture_test.dart`.
 
+### A table
+
+- A CSV or TSV file (`text/csv`, `text/tab-separated-values`) opens as a table (`Table`): the first row held above, numbers at the start, one line a row. A CSV's separator is a comma, a
+  semicolon or a tab, by its first line. Quoted cells hold separators, line ends and doubled quotes.
+- One cell is current, by a press or the arrows (Home, End, Page Up and Down, Ctrl+Home and Ctrl+End), and its whole value stands below with a button that copies it. Ctrl+C and the menu
+  copy it; **Copy all** the file's text.
+- Search goes through every cell and brings the match into view, down and across.
+- **Bounds**: 200,000 cells and 100 columns are read. The page says what is left out, with the source. A cell draws 200 code units, the value below 20,000.
+- Tests: `test/viewers_table_test.dart`.
+
 ### An app's own kind
 
 ```dart
@@ -84,7 +94,7 @@ class FileKind {
     required Widget Function(BuildContext context, ViewedFile file, FileViewing viewing) build,
     bool Function(ViewedFile file) opens,                    // false: offered, not opened with; true by itself
   });
-  static const FileKind markdown, diff, picture, text, details;   // each's id is its name
+  static const FileKind markdown, diff, picture, table, text, details;   // each's id is its name
   static const List<FileKind> standard;
 }
 class FileViewing {                                          // what a kind's build is given

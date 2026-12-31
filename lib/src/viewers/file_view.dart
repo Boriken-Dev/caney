@@ -18,6 +18,7 @@ import 'find_bar.dart';
 import 'markdown_view.dart';
 import 'parts.dart';
 import 'picture_kind.dart';
+import 'table_kind.dart';
 import 'text_view.dart';
 
 /// One way to show a file.
@@ -80,6 +81,14 @@ final class FileKind {
     build: _buildPicture,
   );
 
+  /// CSV and TSV as a table.
+  static const table = FileKind(
+    id: 'table',
+    label: _tableLabel,
+    shows: isTable,
+    build: _buildTable,
+  );
+
   /// The text as it is, with line numbers; code in colours.
   static const text = FileKind(
     id: 'text',
@@ -101,12 +110,13 @@ final class FileKind {
     markdown,
     diff,
     picture,
+    table,
     text,
     details,
   ];
 
   /// caney's kinds that show no lines of the source.
-  static const _noLines = [markdown, diff, picture];
+  static const _noLines = [markdown, diff, picture, table];
 }
 
 bool _isText(ViewedFile file) => file.text != null;
@@ -152,6 +162,19 @@ Widget _buildPicture(
   FileViewing viewing,
 ) =>
     PictureKindView(file: file, tools: viewing.tools, actions: viewing.actions);
+
+String _tableLabel(BuildContext context) => ShellWords.of(context).viewTable;
+
+Widget _buildTable(
+  BuildContext context,
+  ViewedFile file,
+  FileViewing viewing,
+) => TableKindView(
+  file: file,
+  find: viewing.find,
+  tools: viewing.tools,
+  onSource: () => viewing.show('text'),
+);
 
 Widget _buildText(BuildContext context, ViewedFile file, FileViewing viewing) =>
     _Text(file: file, viewing: viewing);
