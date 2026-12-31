@@ -56,6 +56,12 @@ jobs:
           flutter pub get
           flutter analyze --fatal-infos
           flutter test
+      - name: Analyze and test the libmpv package (its build hook does nothing on Linux)
+        working-directory: packages/caney_libmpv
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
       - name: Analyze and test the forms package
         working-directory: packages/caney_forms
         run: |

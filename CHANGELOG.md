@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `packages/caney_libmpv`: libmpv for a Windows app with `media_kit`, x86-64 or Arm64, made from pinned sources by the app's
+  build where the computer has none, and kept in its cache; named in place of `media_kit_libs_windows_video`. It holds the
+  recipe that lay in `packages/caney_player/tool/libmpv`, which now also runs on a Windows computer.
 - `BriefCard.focusNode`, for an app that gives the focus back to the card.
 - `dart run caney:fonts --no-roboto`, for an app with a Roboto of its own.
 - `DiffView.inline(counts: false)`: the lines alone, for a card with room for few.

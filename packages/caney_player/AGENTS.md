@@ -6,7 +6,7 @@ next when one fails. The player itself has no page, no button and no text for a 
 
 | engine | where | by |
 | --- | --- | --- |
-| libmpv | Windows, Linux, macOS | `media_kit`, with a libmpv this package fetches by its SHA-256 |
+| libmpv | Windows, Linux, macOS | `media_kit`, with libmpv from `packages/caney_libmpv` on Windows |
 | the system's | Android, iOS | `video_player_android`, `video_player_avfoundation` |
 | the browser's element | web, for a file | `package:web` |
 | hls.js (the full build: the light one is silent where a list has its sound apart), dash.js | web, for a list or a manifest | pinned text, loaded when first needed, or ahead by `AppPlayer.prepare` |
