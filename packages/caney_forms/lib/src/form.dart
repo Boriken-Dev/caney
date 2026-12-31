@@ -648,7 +648,8 @@ class _CaneyFormState extends State<CaneyForm>
       _starting = false;
       if (!mounted || !identical(model, widget.model)) return;
     }
-    if (!await _check()) return;
+    // Nothing is waited for between the check and the save that reads it.
+    if (!_check()) return;
 
     setState(() {
       _saving = true;
@@ -730,7 +731,7 @@ class _CaneyFormState extends State<CaneyForm>
 
   /// Checks the draft as a Save does: shows what is wrong, goes to the first
   /// of it, and answers whether nothing is.
-  Future<bool> _check() async {
+  bool _check() {
     final model = widget.model;
     final pending = model.commitPendingEntries();
     // What follows is brought up to date, drawn or not, before it is read.
@@ -755,7 +756,7 @@ class _CaneyFormState extends State<CaneyForm>
     final paths = [...shown.keys, ...refused.keys];
     setState(() => _problems = shown);
     widget.onRefused?.call({...shown, ...refused});
-    await _show(paths, boxes: refused.keys);
+    unawaited(_show(paths, boxes: refused.keys));
     return false;
   }
 
