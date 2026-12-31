@@ -145,7 +145,7 @@ Future<({List<NamedPicture> pictures, List<({String name, PictureUnfit why})> ot
 typedef NamedPicture = ({String name, Uint8List bytes});
 
 Future<FitAnswer> fitPicture(Uint8List bytes, {required int maxBytes, required int maxEdge,
-    PictureLimits limits = const PictureLimits()});          // ArgumentError: a limit that is not above 0
+    bool keepMetadata = false, PictureLimits limits = const PictureLimits()});   // ArgumentError: a limit that is not above 0
 sealed class FitAnswer {}
 final class FittedPicture implements FitAnswer { Uint8List bytes; String type; int width, height; }
 enum PictureUnfit implements FitAnswer { notAPicture, tooLargeToOpen, tooLargeToFit;
@@ -164,11 +164,26 @@ for (final picture in found.pictures) {
 
 - **Which files are pictures** is told by their first bytes, never by name or type: PNG, JPEG, GIF, WebP, BMP, AVIF and HEIF; no SVG. Each file is read whole, one at a time.
   One that cannot be read (a folder) is among `others`, as `notAPicture`. One whose size is known and is over `limits.maxBytes` is not read: `tooLargeToOpen`.
-- **The source itself** comes back, the same list, when it is a PNG, JPEG, GIF or WebP within `maxBytes` and `maxEdge`. It is not decoded, so one cut off after
-  its header passes. **It keeps its metadata**, a photograph's place among it.
+- **A source that fits** (a PNG, JPEG, GIF or WebP within `maxEdge`, and within `maxBytes` once stripped) is not decoded or written anew: its metadata is cut out of its
+  bytes, so a photograph does not say where it was taken. With nothing to take out, the same list comes back. `keepMetadata: true` gives it as it is.
+
+  | Form | Taken out |
+  | --- | --- |
+  | JPEG | EXIF, XMP, IPTC, comments, every application segment but JFIF, the colour profile and Adobe's, and all after the picture's end |
+  | PNG | `eXIf`, `tEXt`, `zTXt`, `iTXt`, `tIME`, and all after `IEND` |
+  | WebP | `EXIF` and `XMP `, and all after the length `RIFF` says |
+  | GIF | comments, application extensions but the loop count, and all after the end mark |
+
+- **It stays upright**: where the EXIF turned it, an EXIF with the orientation alone takes its place. Engines differ (measured: Windows turns a WebP by it
+  and not a PNG, Chrome a PNG and not a WebP), so both keep it.
+- **Further pictures after a JPEG's end go too**, an HDR photograph's gain map among them.
+- **What a receiver may still learn**: the file's name, which is the app's to choose; the size; the colour profile, which may name a display or a camera; how a JPEG was
+  compressed, which hints at what wrote it; chunks of a PNG or a WebP that are none of the above; and what is in the picture.
+- **One whose parts cannot be walked to their end** (cut short, or a GIF without its end mark) is decoded and written anew, as below: an animation then keeps its
+  first frame. With `keepMetadata` it comes back as it is.
 - **Refused before it is decoded**: what `limits` refuses by its header (`tooLargeToOpen`), and what the engine says is over them.
 - **Scaled**: the longest edge is `maxEdge`, or the picture's own if that is less, then less until the bytes fit, down to 256 (or the first edge, if that is
-  less); then `tooLargeToFit`. Its shape is kept and it is never scaled up. One scaled copy at a time is held. A scaled copy has no metadata.
+  less); then `tooLargeToFit`. Its shape is kept and it is never scaled up. One scaled copy at a time is held. What is written anew has no metadata.
 - **`width` and `height`** are as it is drawn. A photograph that lies on its side by its EXIF is turned when scaled.
 - **An animation** that fits comes back as it is. One that is scaled keeps its first frame.
 - **Transparency** is kept: what has it is never written as JPEG.
@@ -182,7 +197,7 @@ for (final picture in found.pictures) {
 
   A photograph as PNG is several times its size as JPEG: off the web it is scaled further to fit the same `maxBytes`.
 - AVIF and HEIF are opened only where the engine can: elsewhere `notAPicture`.
-- Tried: Windows (a widget test's engine) and Chrome (`test/pictures/fit_test.dart`, `test/fit_web_test.dart`). Not tried: Android, iOS, macOS, Linux,
+- Tried: Windows (a widget test's engine) and Chrome (`test/pictures/fit_test.dart`, `test/pictures/metadata_test.dart`, `test/fit_web_test.dart`). Not tried: Android, iOS, macOS, Linux,
   Firefox, Safari, AVIF and HEIF.
 
 ## Shown before it is sent

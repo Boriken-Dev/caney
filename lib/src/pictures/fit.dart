@@ -11,6 +11,7 @@ import 'checks.dart';
 import 'header.dart';
 import 'jpeg_stub.dart' if (dart.library.js_interop) 'jpeg_web.dart';
 import 'limits.dart';
+import 'metadata.dart';
 import 'provider.dart';
 
 /// What [fitPicture] came back with.
@@ -20,7 +21,7 @@ sealed class FitAnswer {}
 final class FittedPicture implements FitAnswer {
   const FittedPicture._(this.bytes, this.type, this.width, this.height);
 
-  /// The source's own list where it fitted already.
+  /// The source's own list where it fitted already and there was nothing to take out.
   final Uint8List bytes;
 
   /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
@@ -62,23 +63,26 @@ const _kept = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'};
 /// A longest edge under which a picture is not shrunk to make its bytes fit: it would show too little.
 const _least = 256;
 
-/// [bytes] as a picture of at most [maxBytes] and [maxEdge] pixels on its longest side: the source itself where it is
-/// one already, else scaled down, its shape kept. See `AGENTS.md` beside this file for what comes out.
+/// [bytes] as a picture of at most [maxBytes] and [maxEdge] pixels on its longest side: the source where it is one
+/// already, else scaled down, its shape kept. Its metadata, a photograph's place among it, is taken out unless
+/// [keepMetadata], which gives a source that fits as it is. See `AGENTS.md` beside this file for what comes out.
 Future<FitAnswer> fitPicture(
   Uint8List bytes, {
   required int maxBytes,
   required int maxEdge,
+  bool keepMetadata = false,
   PictureLimits limits = const PictureLimits(),
 }) {
   if (maxBytes <= 0) throw ArgumentError.value(maxBytes, 'maxBytes');
   if (maxEdge <= 0) throw ArgumentError.value(maxEdge, 'maxEdge');
-  return _fit(bytes, maxBytes, maxEdge, limits);
+  return _fit(bytes, maxBytes, maxEdge, keepMetadata, limits);
 }
 
 Future<FitAnswer> _fit(
   Uint8List bytes,
   int maxBytes,
   int maxEdge,
+  bool keepMetadata,
   PictureLimits limits,
 ) async {
   final type = pictureTypeOf(bytes);
@@ -98,13 +102,19 @@ Future<FitAnswer> _fit(
     return PictureUnfit.tooLargeToOpen;
   }
   final long = header == null ? null : math.max(header.width, header.height);
-  if (long != null &&
-      long <= maxEdge &&
-      bytes.length <= maxBytes &&
-      _kept.contains(type)) {
-    return pictureOnItsSide(bytes)
-        ? FittedPicture._(bytes, type, header!.height, header.width)
-        : FittedPicture._(bytes, type, header!.width, header.height);
+  if (header != null && long! <= maxEdge && _kept.contains(type)) {
+    final walked = withoutMetadata(bytes);
+    // One that cannot be walked has no such form, and is written anew.
+    final out = keepMetadata ? bytes : walked?.bytes;
+    if (out != null && out.length <= maxBytes) {
+      var size = (header.width, header.height);
+      if (type == 'image/jpeg') {
+        if (pictureOnItsSide(bytes)) size = (header.height, header.width);
+      } else if ((walked?.orientation ?? 1) >= 5) {
+        size = await _drawnSize(out, long, limits) ?? size;
+      }
+      return FittedPicture._(out, type, size.$1, size.$2);
+    }
   }
 
   var edge = math.min(maxEdge, long ?? maxEdge);
@@ -149,6 +159,35 @@ Future<FitAnswer> _fit(
         : PictureUnfit.notAPicture;
   } on Object {
     return PictureUnfit.notAPicture;
+  }
+}
+
+/// The size [bytes], of [long] pixels on the longest side, are drawn at: whether an EXIF turns a PNG or a WebP is the
+/// engine's to say. Null where it cannot be opened.
+Future<(int, int)?> _drawnSize(
+  Uint8List bytes,
+  int long,
+  PictureLimits limits,
+) async {
+  try {
+    final codec = await decodeSafeBytes(
+      bytes: bytes,
+      limits: limits,
+      targetWidth: long,
+      targetHeight: long,
+      fit: BoxFit.contain,
+      decode: ui.instantiateImageCodecWithSize,
+    );
+    try {
+      final image = (await codec.getNextFrame()).image;
+      final size = (image.width, image.height);
+      image.dispose();
+      return size;
+    } finally {
+      codec.dispose();
+    }
+  } on Object {
+    return null;
   }
 }
 

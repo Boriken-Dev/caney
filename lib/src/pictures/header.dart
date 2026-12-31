@@ -103,29 +103,36 @@ bool pictureOnItsSide(Uint8List b) {
     if (b[at + 1] == 0xe1 &&
         tiff + 8 <= b.length &&
         String.fromCharCodes(b, at + 4, at + 8) == 'Exif') {
-      final little = b[tiff] == 0x49;
-      int short(int i) => i + 2 > b.length
-          ? 0
-          : little
-          ? _le16(b, i)
-          : _be16(b, i);
-      int long(int i) => little
-          ? short(i) | short(i + 2) << 16
-          : short(i) << 16 | short(i + 2);
-      final list = tiff + long(tiff + 4);
-      for (var i = 0; i < short(list); i++) {
-        final entry = list + 2 + i * 12;
-        if (entry + 12 > b.length) break;
-        if (short(entry) == 0x0112) {
-          final turned = short(entry + 8);
-          return turned >= 5 && turned <= 8;
-        }
-      }
-      return false;
+      return tiffOrientation(Uint8List.sublistView(b, tiff)) >= 5;
     }
     at += 2 + size;
   }
   return false;
+}
+
+/// The orientation, 1 to 8, that [b] says as the TIFF of an EXIF block; 1 where it says none or is no TIFF.
+int tiffOrientation(Uint8List b) {
+  if (b.length < 8) return 1;
+  final little = b[0] == 0x49;
+  if (b[1] != b[0] || (!little && b[0] != 0x4d)) return 1;
+  int short(int i) => i + 2 > b.length
+      ? 0
+      : little
+      ? _le16(b, i)
+      : _be16(b, i);
+  int long(int i) =>
+      little ? short(i) | short(i + 2) << 16 : short(i) << 16 | short(i + 2);
+  if (short(2) != 42) return 1;
+  final list = long(4);
+  for (var i = 0; i < short(list); i++) {
+    final entry = list + 2 + i * 12;
+    if (entry + 12 > b.length) break;
+    if (short(entry) == 0x0112) {
+      final turned = short(entry + 8);
+      return short(entry + 2) == 3 && turned >= 1 && turned <= 8 ? turned : 1;
+    }
+  }
+  return 1;
 }
 
 const _pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

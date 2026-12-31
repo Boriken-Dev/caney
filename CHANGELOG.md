@@ -15,8 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   such a list.
 - Pictures a person adds to a message (`package:caney/pictures.dart`). `picturesAmong` tells which of the picker's, drop's or
   paste's files are pictures, by their first bytes. `fitPicture` makes one fit an app's bytes and longest edge: the source where
-  it fits, else scaled, as PNG, or as JPEG in a browser. Apps that implement `ShellWords` need `pictureNotAPicture`,
-  `pictureTooLargeToOpen` and `pictureDoesNotFit`.
+  it fits, else scaled, as PNG, or as JPEG in a browser. By default it takes out the metadata, a photograph's place among it,
+  without writing anew a picture that fits; `keepMetadata: true` gives such a source as it is. A receiver may still learn the
+  file's name, which is the app's to choose, and what the page lists. Apps that implement `ShellWords` need
+  `pictureNotAPicture`, `pictureTooLargeToOpen` and `pictureDoesNotFit`.
 - `PictureRow`: thumbnails of the pictures a person added, each large over the page on a press, and taken away by its own
   control. Apps that implement `ShellWords` need `pictureShow` and `pictureRemove`.
 - `ToolButton` takes `size` (its side), `iconSize` and `color` (its icon at rest), for a button beside an app's own larger or

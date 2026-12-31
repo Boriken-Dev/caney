@@ -57,6 +57,34 @@ void main() {
     image.dispose();
   });
 
+  test('a picture without its metadata is drawn as it was', () async {
+    Future<(int, int, List<int>)> drawn(Uint8List bytes) async {
+      final codec = await ui.instantiateImageCodec(bytes);
+      final image = (await codec.getNextFrame()).image;
+      final data = await image.toByteData();
+      return (image.width, image.height, data!.buffer.asUint8List());
+    }
+
+    // A browser turns a PNG by its EXIF and not a WebP: each keeps what says so.
+    for (final source in [
+      taggedJpeg(orientation: 6),
+      taggedPng(orientation: 6),
+      taggedWebp(orientation: 6),
+    ]) {
+      final fitted = await fitPicture(
+        source,
+        maxBytes: 100000,
+        maxEdge: 100,
+      ) as FittedPicture;
+      expect(String.fromCharCodes(fitted.bytes), isNot(contains('PLACE')));
+      final before = await drawn(source);
+      final after = await drawn(fitted.bytes);
+      expect((fitted.width, fitted.height), (before.$1, before.$2));
+      expect((after.$1, after.$2), (before.$1, before.$2));
+      expect(after.$3, before.$3);
+    }
+  });
+
   test('a PNG too large as one is written as a JPEG', () async {
     final source = await _noise(300);
     final answer = await fitPicture(source, maxBytes: 150000, maxEdge: 300);
