@@ -7,7 +7,8 @@ Change the credential choice to see the password or file reference.
 The two "Sources on pages" buttons show a list of a dozen entries on pages of
 its own (`widget: pages`), in a dialog and as a page. Give a source the
 address `reserved` to see a refusal open the pages on the way to it. Its
-"Access rules" are a list of two short fields, an entry a line.
+"Access rules" are a list of two short fields, an entry a line, and "Allowed
+hosts" a list of texts written in one box.
 
 From this folder, add a desktop runner with
 `flutter create --empty --platforms=windows,macos,linux .`, then run with

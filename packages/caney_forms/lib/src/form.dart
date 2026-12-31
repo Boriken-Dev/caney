@@ -17,6 +17,7 @@ import 'words.dart';
 part 'controller.dart';
 part 'lines.dart';
 part 'pages.dart';
+part 'text_lines.dart';
 part 'path_buttons.dart';
 
 /// Saves a checked draft. Answer an empty map when saved; field paths to
@@ -60,6 +61,7 @@ class CaneyForm extends StatefulWidget {
     this.onUnchecked,
     this.unsetChoice = false,
     this.unsetWithDefault = false,
+    this.textLines = false,
     this.prose,
     this.placeholder,
     this.folders = const [],
@@ -161,6 +163,10 @@ class CaneyForm extends StatefulWidget {
   /// With [unsetChoice], draws one with a default as a choice too, for a form
   /// where leaving it unset is not the same as its default.
   final bool unsetWithDefault;
+
+  /// Writes each list of texts in one box, an entry a line, where nothing
+  /// offers its values. False: only those whose form says `widget: lines`.
+  final bool textLines;
 
   /// Draws helps, notes and reasons in the app's way; null for [FormProse].
   final FormProseBuilder? prose;
@@ -1132,6 +1138,24 @@ class _CaneyFormState extends State<CaneyForm>
       slot.schema.isBool &&
       slot.schema.defaultValue is bool;
 
+  /// Whether [slot] is a list of texts to write a line at a time.
+  bool _isTextLines(FormFieldSlot slot) {
+    final items = slot.schema.items;
+    return (widget.textLines || slot.widget == 'lines') &&
+        slot.schema.isList &&
+        items != null &&
+        items.isText &&
+        !items.hasMembers &&
+        items.choices == null &&
+        items.suggestions == null &&
+        items.format == null &&
+        !slot.sensitive &&
+        // A list the host holds is set or cleared, not written.
+        !(slot.isHeld && slot.value == null) &&
+        _linesHold(slot.value) &&
+        widget.choicesFor?.call(slot) == null;
+  }
+
   /// A field as drawn: the app's way, given the form's own with its button, or
   /// the row that opens its pages.
   Widget _field(
@@ -1175,6 +1199,12 @@ class _CaneyFormState extends State<CaneyForm>
           bare: bare,
           unsetChoice: false,
         )),
+      );
+    } else if (_isTextLines(slot)) {
+      own = _TextLines(
+        key: ValueKey(widget.model.placeOf(slot.path)),
+        slot: slot,
+        prose: widget.prose,
       );
     } else if (slot.sensitive) {
       own = SecretRoom(child: standard);

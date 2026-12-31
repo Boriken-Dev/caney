@@ -47,6 +47,7 @@ CaneyForm({
   ValueChanged<Map<String, String>>? onUnchecked,                   // told what is wrong there; needed with them
   bool unsetChoice = false,                                          // an optional boolean as on, off, not set
   bool unsetWithDefault = false,                                     // one with a default too
+  bool textLines = false,                                            // lists of texts written a line an entry
   FormProseBuilder? prose,          // helps, notes and reasons, drawn by the app
   String? placeholder,
   List<String> folders = const [],
@@ -427,6 +428,17 @@ its own, or `fieldBuilder`'s, not that of the widget that builds the
   it back.
 - What the drawing does at once as the focus leaves it is done before Save
   checks the draft. What it awaits first is not.
+
+## A list of texts in one box
+
+A list of texts whose form says `widget: 'lines'`, and with `textLines: true`
+every such list, is one box of several lines in place of the list's add box:
+an entry a line, a line kept without the space around it, a blank one none.
+Enter makes the next line. A default is shown as the hint and not written; a
+box emptied writes an empty list. A problem of a line is said at the box with
+its number. Not for a list with choices or suggestions (the schema's or
+`choicesFor`'s), of secrets, of paths or another `format`, one the host holds
+whole, or one with a line break in an entry.
 
 ## Entries on one line
 

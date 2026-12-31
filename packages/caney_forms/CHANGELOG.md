@@ -35,6 +35,8 @@
   `check`: a Save's check without the save.
 - With `unsetChoice`, a boolean with a default is a switch showing it, not a
   choice of three; `unsetWithDefault` asks for the choice.
+- A list of texts is one box of lines where its form says `widget: 'lines'`, or
+  with `textLines`.
 - `onSave` answers null when nothing was saved and nothing is refused.
 - `busy`: the form is held, as while a save runs, while the app works with it.
 - `onRefused`: told once for each refused Save, with the messages shown.

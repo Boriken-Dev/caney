@@ -200,6 +200,13 @@ const sourcesSchema = {
   'type': 'object',
   'properties': {
     'name': {'type': 'string', 'title': 'Server name'},
+    // Written a line at a time, by its `widget: lines`.
+    'allowed': {
+      'type': 'array',
+      'title': 'Allowed hosts',
+      'description': 'One to a line.',
+      'items': {'type': 'string'},
+    },
     // Two short fields: an entry a line.
     'rules': {
       'type': 'array',
@@ -287,6 +294,7 @@ const sourcesForm = {
       },
     },
     'tls': {'widget': 'pages'},
+    'allowed': {'widget': 'lines'},
   },
 };
 
