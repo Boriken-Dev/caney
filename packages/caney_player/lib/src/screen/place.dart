@@ -12,7 +12,8 @@ import 'play_elsewhere.dart';
 import 'said.dart';
 
 /// Where the picture is, for a page of [item]. [builder] is given null while the picture is to be shown here, and
-/// else what stands in its place: [picture], what the device does, "Play here" and "Stop there".
+/// else what stands in its place: [picture], what the device does, "Play here" and "Stop there". While a move is under
+/// way it offers to cancel that, over a picture that stays too.
 ///
 /// ```dart
 /// builder: (context, away) => away ?? PictureSurface(host: player.host)
@@ -75,27 +76,30 @@ class _OnItsWay<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = LookTokens.of(context);
-    return IgnorePointer(
-      child: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Material(
-              color: look.bg,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    movingSays(AppWords.of(context), elsewhere),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: look.text),
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Material(
+            color: look.bg,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      movingSays(AppWords.of(context), elsewhere),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: look.text),
+                    ),
                   ),
-                ),
+                  _CancelMove(elsewhere: elsewhere),
+                ],
               ),
             ),
           ),
@@ -103,6 +107,22 @@ class _OnItsWay<T extends Object> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Gives up the move under way, for as long as it can be.
+class _CancelMove extends StatelessWidget {
+  const _CancelMove({required this.elsewhere});
+
+  final PlayElsewhere<Object> elsewhere;
+
+  @override
+  Widget build(BuildContext context) => HeldBack(
+    // It comes where the press that began the move may have been.
+    child: TextButton(
+      onPressed: elsewhere.canCancel ? elsewhere.cancel : null,
+      child: Text(AppWords.of(context)('elsewhere.cancelMove')),
+    ),
+  );
 }
 
 class _Away<T extends Object> extends StatelessWidget {
@@ -197,6 +217,11 @@ class _Away<T extends Object> extends StatelessWidget {
                                   : null,
                             ),
                           ),
+                        ),
+                      if (elsewhere.moving && !elsewhere.stopping)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: _CancelMove(elsewhere: elsewhere),
                         ),
                       if (!elsewhere.moving)
                         Padding(

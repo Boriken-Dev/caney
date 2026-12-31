@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the app's, and the load is asked again with `replace` true, or the move is cancelled. `PlayMove.there` takes `mayReplace` for
   it, and `MoveLoad.inUse` is its side of it. An app takes out a question of its own after a refused move.
 - `PlayElsewhere.isElsewhere` is true only where there is no picture of the item here, also when nothing moves.
+- `ElsewherePlace` offers to cancel a move under way, in the picture's place and in the line over a picture that stays.
 - `ElsewhereButton` takes `size`, `iconSize`, `color`, `focusNode` and `autofocus`, as `ToolButton` does.
 - Up and Down that come to "Play here" and "Stop there" from outside come to "Play here".
 - Bars, menus and media keys can take `PlayerControls`. `AppPlayer` implements it and keeps picture and engine operations.

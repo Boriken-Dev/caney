@@ -427,6 +427,36 @@ void main() {
     expect(rig.elsewhere.current, isNull);
   });
 
+  testWidgets('the picture place offers to cancel, with a picture or without', (
+    tester,
+  ) async {
+    final cancel = find.descendant(
+      of: find.byType(ElsewherePlace<String>),
+      matching: find.widgetWithText(TextButton, 'Cancel the move'),
+    );
+    for (final playing in [true, false]) {
+      final rig = Rig();
+      await tester.pumpWidget(app(page(rig)));
+      if (playing) rig.playingHere();
+      await tester.pump();
+      expect(cancel, findsNothing);
+      unawaited(rig.elsewhere.playOn(living, 'film'));
+      await turn(tester);
+      expect(
+        find.text('the picture here'),
+        playing ? findsOneWidget : findsNothing,
+      );
+      // A second press of the one that began the move is not one here.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(cancel);
+      await turn(tester);
+      expect(rig.results.single.outcome, MoveOutcome.cancelled);
+      expect(rig.elsewhere.moving, isFalse);
+      expect(cancel, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('Cancel is not offered once the move cannot take it', (
     tester,
   ) async {
