@@ -1,9 +1,18 @@
-# libmpv for caney_player
+# The recipe of caney_libmpv
 
 A small libmpv built from pinned sources: the LGPL library alone, which plays what a player of http needs and hands its
-picture to `media_kit_video`. Windows x86-64 and Arm64 are built in a container on Linux; macOS has a script.
+picture to `media_kit_video`. Windows x86-64 and Arm64 are built on a Windows computer, by the package's build hook, or
+in a container on Linux; macOS has a script.
 
-## Build
+## Build on Windows
+
+The build hook does it (`../AGENTS.md`). It needs Windows' own `curl.exe` and `tar.exe` and nothing installed. The
+llvm-mingw of `pins.windows` holds the compiler, a shell (busybox), GNU make and a Python; that Python has no zlib,
+so meson runs on one of its own, pinned too, as are ninja, nasm and pkgconf, which is built. `windows-host.sh` sets
+these up and runs `windows.sh`, the same script the container runs. A path the tools cannot take (a space or a letter outside
+ASCII) makes the build work in a folder at the drive's root instead.
+
+## Build in a container
 
 On Linux with Podman or Docker, about 2 GB free; both processors take about 5 minutes on 16 cores:
 
@@ -12,6 +21,8 @@ sh build.sh /path/to/work                 # image, fetch, windows
 sh build.sh /path/to/work windows         # again, with no network
 ```
 
+To use the result in an app, name `work/out` as the package's `folder` (`../AGENTS.md`).
+
 The work folder must be empty or one this script made. `CONTAINER_ENGINE`, `CONTAINER_ARGS`, `JOBS` and `ARCHES` change
 how it runs. The result is `work/out`:
 
@@ -19,14 +30,16 @@ how it runs. The result is `work/out`:
 | --- | --- |
 | `windows-x86_64/`, `windows-aarch64/` | `libmpv-2.dll` (stripped), `libmpv.dll.a` (import library, MSVC links it too), `include/mpv/` |
 | `LIBRARIES.md`, `licenses/` | every library linked in, and the texts an app hands on |
+| `notices/` | the same texts, one file a library, for `dart run caney:notices --texts` |
 | `BUILD.txt` | the compiler, FFmpeg's and mpv's configuration, the DLLs each needs |
 | `SHA256SUMS` | of every file above |
 
 The build fails when mpv or FFmpeg says GPL or nonfree of itself, when the link holds a library that `pins` does not
 name, or when a DLL asks for one that is not in `windows-dlls`.
 
-Two builds from two empty work folders give the same `SHA256SUMS`. That was compared on one computer; the image takes
-its packages from a dated snapshot of Debian, so a build elsewhere needs that snapshot to still be served.
+Two builds in the container from two empty work folders give the same `SHA256SUMS`. That was compared on one computer;
+the image takes its packages from a dated snapshot of Debian, so a build elsewhere needs that snapshot to still be served.
+A build on Windows gives other bytes: another computer's compiler builds it.
 
 `libmpv-2.dll` is 19.3 MB for x86-64 and 14.0 MB for Arm64.
 
@@ -56,7 +69,8 @@ VapourSynth, capture or libcurl.
 when that fails. libmpv loads `libEGL.dll` by name when a picture is to be taken from the graphics chip; it does not
 link it. libmpv itself needs no C++ runtime: libc++ is linked in, and the C runtime is Windows' own UCRT.
 
-`media_kit_libs_windows_video` 1.0.12 brings ANGLE from `alexmercerind/flutter-windows-ANGLE-OpenGL-ES` v1.0.1:
+The package brings ANGLE (`../windows/CMakeLists.txt`) from the archive `media_kit_libs_windows_video` takes it from,
+`alexmercerind/flutter-windows-ANGLE-OpenGL-ES` v1.0.1. It holds:
 
 | file | whose | licence |
 | --- | --- | --- |
@@ -66,13 +80,14 @@ link it. libmpv itself needs no C++ runtime: libc++ is linked in, and the C runt
 | `vulkan-1.dll` | Vulkan loader (Khronos) | Apache-2.0 |
 | `zlib.dll` | zlib | Zlib |
 
-Two things to know of that archive. It is **x86-64 only**, whatever the app is built for: an Arm64 app needs an ANGLE
-of its own. And its `zlib.dll` is a debug build (it asks for `VCRUNTIME140D.dll` and `ucrtbased.dll`, which only a
-computer with Visual Studio has); neither ANGLE DLL imports it.
+The package ships the first two rows alone: neither ANGLE DLL imports the others. The archive is **x86-64 only**, and
+there is no ANGLE here for Arm64. (Its `zlib.dll` is a debug build, which asks for `VCRUNTIME140D.dll` and
+`ucrtbased.dll`.)
 
 ## Raise a version
 
-1. Change its line in `pins`: version, address, SHA-256 (compare with the publisher's where one is given).
+1. Change its line in `pins`, or in `pins.windows` for a tool of the build on Windows: version, address, SHA-256
+   (compare with the publisher's where one is given).
 2. Build twice from two empty work folders and compare `SHA256SUMS`.
 3. A library that is new in the link needs a line of its own, or the build stops at the licence check.
 
@@ -81,8 +96,8 @@ each beginning with a line saying why.
 
 ## Sources
 
-The LGPL asks whoever hands out the DLL to offer its sources: keep `work/dl` of the build that made it, with this
-folder.
+The LGPL asks whoever hands out the DLL to offer its sources: keep them with this folder. A build in the container keeps
+them in `work/dl`, a build on Windows in `%LOCALAPPDATA%\caney\libmpv\dl`.
 
 ## macOS
 

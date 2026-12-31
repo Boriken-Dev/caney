@@ -13,8 +13,8 @@ fail() { echo "licences.sh: $*" >&2; exit 1; }
 
 case $system in
     windows)
-        TC=/opt/llvm-mingw
-        export PATH="$TC/bin:$PATH"
+        TC=${TC:-/opt/llvm-mingw}
+        [ -n "${HOST:-}" ] || export PATH="$TC/bin:$PATH"
         STRINGS=llvm-strings
         ;;
     macos) STRINGS=strings ;;
@@ -26,7 +26,7 @@ linked_inputs() { # build folder
     if [ "$system" = windows ]; then
         # lld's --verbose names an object or an opened archive by its path, and a member it took as
         # "archive(member)" by the archive's file name alone: every path of that name counts.
-        sed -n 's/^ld\.lld: Reading //p' "$1/mpv.log" | awk '
+        tr -d '\r' < "$1/mpv.log" | sed -n 's/^ld\.lld: Reading //p' | awk '
             /\.a$/ { name = $0; sub(/.*\//, "", name); if (!seen[$0]++) at[name] = at[name] $0 "\n"; next }
             /\)$/ { sub(/\(.*/, ""); used[$0] = 1; next }
             { print }
@@ -35,7 +35,7 @@ linked_inputs() { # build folder
         # ld64's map: "[ n] path", an archive's member in brackets after it.
         sed -n '/^# Object files:/,/^# Sections:/s/^\[ *[0-9]*\] \(\/.*\)$/\1/p' "$1/libmpv.map" |
             sed 's/\(\.a\)[[(].*/\1/'
-    fi | sort -u
+    fi | tr '\\' '/' | sort -u
 }
 
 check_input() { # input, prefix
@@ -62,7 +62,7 @@ check_input() { # input, prefix
 
 check_imports() { # binary, list to write
     if [ "$system" = windows ]; then
-        llvm-readobj --coff-imports "$1" | sed -n 's/^ *Name: //p' | tr 'A-Z' 'a-z' | sort -u > "$2"
+        llvm-readobj --coff-imports "$1" | tr -d '\r' | sed -n 's/^ *Name: //p' | tr 'A-Z' 'a-z' | sort -u > "$2"
         while read -r imported; do
             case $imported in
                 api-ms-win-crt-*-l1-1-0.dll) ;;
@@ -143,7 +143,9 @@ fi
     if [ "$system" = windows ]; then
         # The versions of the runtime are the compiler archive's to say.
         llvm=$(echo "$compiler" | sed -n 's/.*clang version \([0-9.]*\).*/\1/p')
-        part() { sed -n "s/^#define __MINGW64_VERSION_$1 \([0-9]*\).*/\1/p" "$TC/generic-w64-mingw32/include/_mingw_mac.h"; }
+        headers=$TC/generic-w64-mingw32/include
+        [ -d "$headers" ] || headers=$TC/include # the archive for Windows keeps them there
+        part() { sed -n "s/^#define __MINGW64_VERSION_$1 \([0-9]*\).*/\1/p" "$headers/_mingw_mac.h"; }
         mingw=$(part MAJOR).$(part MINOR).$(part BUGFIX)
         toolchain=$(pins | awk '$1 == "llvm-mingw" { print $6 " | `" $5 "`" }')
         echo "| compiler-rt, libc++, libunwind (in llvm-mingw) | LLVM $llvm | Apache-2.0 WITH LLVM-exception | $toolchain |"
@@ -163,6 +165,17 @@ fi
     done
     [ -n "$found" ] || echo "- none"
 } > "$OUT/LIBRARIES.md"
+
+# The same texts one file a library, flat, for a tool that takes a folder of texts.
+mkdir -p "$OUT/notices"
+for dir in "$OUT/licenses"/*/; do
+    dir=${dir%/}
+    for file in "$dir"/*; do
+        cat "$file"
+        echo
+    done > "$OUT/notices/${dir##*/}.txt"
+done
+cp "$OUT/LIBRARIES.md" "$OUT/notices/libmpv.txt"
 
 {
     echo "$compiler"

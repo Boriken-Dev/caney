@@ -92,7 +92,7 @@ EOF
     mbuild freetype -Ddefault_library=static -Dzlib=system -Dharfbuzz=disabled
     mbuild fribidi -Ddefault_library=static -Ddocs=false -Dtests=false -Dbin=false
     mbuild harfbuzz -Ddefault_library=static -Dfreetype=enabled -Dsubset=disabled -Draster=disabled \
-        -Dvector=disabled -Dgpu=disabled
+        -Dvector=disabled -Dgpu=disabled -Dtests=disabled -Dutilities=disabled
     mbuild libass -Ddefault_library=static -Dcoretext=enabled -Dasm=enabled
     mbuild libplacebo -Ddefault_library=static -Ddemos=false -Ddovi=enabled
 
