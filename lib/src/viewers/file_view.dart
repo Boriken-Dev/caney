@@ -14,6 +14,8 @@ import '../shell/tool_button.dart';
 import 'file.dart';
 import 'find.dart';
 import 'find_bar.dart';
+import 'markdown_view.dart';
+import 'parts.dart';
 import 'text_view.dart';
 
 /// One way to show a file.
@@ -52,6 +54,14 @@ final class FileKind {
 
   static bool _always(ViewedFile file) => true;
 
+  /// Markdown drawn, with its headings to jump by.
+  static const markdown = FileKind(
+    id: 'markdown',
+    label: _previewLabel,
+    shows: _isMarkdown,
+    build: _buildMarkdown,
+  );
+
   /// The text as it is, with line numbers; code in colours.
   static const text = FileKind(
     id: 'text',
@@ -69,15 +79,39 @@ final class FileKind {
   );
 
   /// caney's kinds, in the order they are tried.
-  static const List<FileKind> standard = [text, details];
+  static const List<FileKind> standard = [markdown, text, details];
+
+  /// caney's kinds that show no lines of the source.
+  static const _noLines = [markdown];
 }
 
 bool _isText(ViewedFile file) => file.text != null;
 bool _isNotText(ViewedFile file) => file.text == null;
+bool _isMarkdown(ViewedFile file) =>
+    file.type == 'text/markdown' && (file.text?.isNotEmpty ?? false);
 
 String _sourceLabel(BuildContext context) => ShellWords.of(context).viewSource;
 String _detailsLabel(BuildContext context) =>
     ShellWords.of(context).viewDetails;
+
+String _previewLabel(BuildContext context) =>
+    ShellWords.of(context).viewPreview;
+
+Widget _buildMarkdown(
+  BuildContext context,
+  ViewedFile file,
+  FileViewing viewing,
+) => file.text!.length > mostMarkdown
+    ? NotShown(
+        why: ShellWords.of(context).viewTooLarge('Markdown'),
+        onSource: () => viewing.show('text'),
+      )
+    : MarkdownPreview(
+        text: file.text!,
+        find: viewing.find,
+        tools: viewing.tools,
+        section: viewing.section,
+      );
 
 Widget _buildText(BuildContext context, ViewedFile file, FileViewing viewing) =>
     _Text(file: file, viewing: viewing);
@@ -107,7 +141,7 @@ final class FileViewing {
   /// The kind's own buttons in the view's bar. Set them after a frame, not while building.
   final ValueNotifier<List<Widget>> tools;
 
-  /// Shows the file as another kind, by its id.
+  /// Shows the file as another kind, by its id. It is not told to `onChoose`: the person chose nothing.
   final void Function(String kind) show;
 
   /// The line to open at, from 1.
@@ -200,8 +234,9 @@ class _FileViewState extends State<FileView> {
   final _findNode = FocusNode(debugLabel: 'find in a file');
   var _finding = false;
 
-  /// The kind the person chose here, and the one that is shown.
+  /// The kind chosen here, and the one that is shown.
   String? _picked, _shown;
+  FileKind? _kind;
 
   ViewedFile _read() => ViewedFile(
     widget.name,
@@ -217,6 +252,7 @@ class _FileViewState extends State<FileView> {
     super.didUpdateWidget(old);
     if (old.name != widget.name) {
       _picked = _shown = null;
+      _kind = null;
       _finding = false;
       _later(() => _tools.value = const []);
     }
@@ -228,10 +264,16 @@ class _FileViewState extends State<FileView> {
         old.cut != widget.cut) {
       _file = _read();
     }
-    if (old.line != widget.line && widget.line != null ||
-        old.section != widget.section && widget.section != null) {
-      _picked = null;
-      _shown = null;
+    // A line is of the source, a heading of the preview; an app's own kind is told, and stays.
+    if (old.line != widget.line &&
+        widget.line != null &&
+        FileKind._noLines.contains(_kind)) {
+      _picked = FileKind.text.id;
+    }
+    if (old.section != widget.section &&
+        widget.section != null &&
+        identical(_kind, FileKind.text)) {
+      _picked = FileKind.markdown.id;
     }
   }
 
@@ -268,20 +310,30 @@ class _FileViewState extends State<FileView> {
   FileKind? _choose(List<FileKind> fitting) {
     FileKind? of(String? id) =>
         fitting.where((kind) => kind.id == id).firstOrNull;
-    return of(_picked) ??
-        // A line is of the source, a heading of the preview.
-        (_shown == null && widget.line != null ? of('text') : null) ??
-        (_shown == null && widget.section != null ? of('markdown') : null) ??
+    final picked = of(_picked);
+    if (picked != null) return picked;
+    final usual =
         of(widget.chosen?.call(_file.type)) ??
         of(_shown) ??
         fitting.where((kind) => kind.opens(_file)).firstOrNull ??
         fitting.firstOrNull;
+    if (_shown != null) return usual;
+    // As the file is opened: a line is of the source, a heading of the preview.
+    if (widget.line != null && FileKind._noLines.contains(usual)) {
+      return of(FileKind.text.id) ?? usual;
+    }
+    if (widget.section != null && identical(usual, FileKind.text)) {
+      return of(FileKind.markdown.id) ?? usual;
+    }
+    return usual;
   }
 
   void _pick(String kind) {
     setState(() => _picked = kind);
     widget.onChoose?.call(_file.type, kind);
   }
+
+  void _show(String kind) => setState(() => _picked = kind);
 
   void _search() {
     if (_finding) {
@@ -411,11 +463,12 @@ class _FileViewState extends State<FileView> {
       _later(() => _tools.value = const []);
       _shown = kind?.id;
     }
+    _kind = kind;
     final look = LookTokens.of(context);
     final viewing = FileViewing._(
       find: _find,
       tools: _tools,
-      show: _pick,
+      show: _show,
       text: _text,
       line: widget.line,
       section: widget.section,

@@ -258,6 +258,40 @@ class SliverMarkdown extends _Reader {
   );
 }
 
+/// A block as a viewer of caney's is given it: what was read, and the widget that draws it with the room above it.
+typedef ReadBlock = ({md.Node node, Widget block});
+
+/// [MarkdownView]'s blocks for a viewer of caney's that sets them out itself. Not part of `markdown.dart`.
+class MarkdownBlocks extends _Reader {
+  const MarkdownBlocks(
+    super.text, {
+    super.key,
+    required this.setOut,
+    super.onLink,
+    super.followsAlso,
+    super.code,
+  });
+
+  final Widget Function(List<ReadBlock> blocks) setOut;
+
+  @override
+  Widget _setOut(List<_Entry> blocks, double gap) => PartText(
+    child: SelectedLines(
+      child: setOut([
+        for (final (i, entry) in blocks.indexed)
+          (
+            node: entry.slice.node,
+            block: Padding(
+              key: entry.block.key,
+              padding: EdgeInsets.only(top: i == 0 ? 0 : entry.space(gap)),
+              child: entry.block,
+            ),
+          ),
+      ]),
+    ),
+  );
+}
+
 /// A block of the view, or a stretch of a long one, as a widget.
 class _Entry {
   _Entry(this.key, this.slice)

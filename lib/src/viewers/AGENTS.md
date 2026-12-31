@@ -50,6 +50,15 @@ class ViewedFile {                                           // what a kind is g
 - Code is coloured by the name, the type or how it begins (`lexLine`). Far from what was coloured, the lexer begins 300 rows above.
 - Tests: `test/viewers_text_test.dart`.
 
+### Markdown
+
+- A file of the type `text/markdown` opens drawn (`Preview`), by the reader of `markdown.dart`, code in colours; `Source` is one press away.
+- **Contents** lists the headings and goes to one. `section` opens at a heading, by its anchor as GitHub makes it (`usage-and-keys`, `-1` for the second of a name, with or without `#`) or
+  by its title; a link to `#anchor` in the file goes there too. Other links are as in the reader with no `onLink`.
+- Under 32 KiB every block is built, so a selection keeps all of it; above that only those in view are, and a selection loses what scrolls far away. **Copy all** and `Source` have the whole text.
+- Over 512 KiB of text it is not drawn: the page says so, with the source.
+- Tests: `test/viewers_markdown_test.dart`.
+
 ### An app's own kind
 
 ```dart
@@ -61,19 +70,19 @@ class FileKind {
     required Widget Function(BuildContext context, ViewedFile file, FileViewing viewing) build,
     bool Function(ViewedFile file) opens,                    // false: offered, not opened with; true by itself
   });
-  static const FileKind text, details;                       // 'text', 'details'
+  static const FileKind markdown, text, details;             // 'markdown', 'text', 'details'
   static const List<FileKind> standard;
 }
 class FileViewing {                                          // what a kind's build is given
   FindController get find;                                   // attach a FindSource: the bar is offered
   ValueNotifier<List<Widget>> get tools;                     // the kind's buttons; set after a frame
-  void Function(String kind) get show;
+  void Function(String kind) get show;                       // not told to onChoose
   int? get line;  String? get section;  bool get follow;  List<ShellMenuItem> get actions;
 }
 ```
 
 The app's kinds are tried before caney's, and one with the id of one of caney's takes its place. The first that `opens` a file shows it, unless the person chose another: `onChoose` tells the app,
-which keeps it by type and gives it back by `chosen`.
+which keeps it by type and gives it back by `chosen`. A `line` opens the source where the usual kind shows no lines, and a `section` the preview.
 
 ## Finding
 
