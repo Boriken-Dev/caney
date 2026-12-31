@@ -326,6 +326,8 @@ String? _wordIn(String token) {
   final name = token.replaceFirst(RegExp('^licen[cs]e'), '');
   if (_words.contains(name)) return name;
   if (name == 'boost') return 'bsl';
+  // The WHATWG's text is BSD-3-Clause; encoding_rs names its file so.
+  if (name == 'whatwg') return 'bsd';
   if (name == 'a2' || name == 'a2llvm') return 'apache';
   final unversioned = name.replaceFirst(RegExp(r'v?\d+$'), '');
   return _words.contains(unversioned) ? unversioned : null;

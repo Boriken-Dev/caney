@@ -58,7 +58,7 @@ and is left out too; what it depends on is not.
 - From git, or from a path in a workspace: the licence files of the nearest folder above it that has any, up to the root of its
   checkout or of its workspace, never past it.
 - From a registry: the standard text of a licence it offers, the first of Apache-2.0, MIT, what `--prefer` names, ISC, 0BSD,
-  BSD-1-Clause, BSD-2-Clause, BSD-3-Clause, Zlib, Unlicense and MPL-2.0 (the MPL only where the crate says its repository, since
+  BSD-1-Clause, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Zlib, Unlicense and MPL-2.0 (the MPL only where the crate says its repository, since
   it asks where the source is). With `AND`, every part. Before the text one line a crate: that it comes without a licence file,
   and the licence, authors and repository its `Cargo.toml` says. The texts are SPDX's, whole
   ([standard_licences.dart](standard_licences.dart)), so `<year>` and `<copyright holders>` stay as they are: no copyright line

@@ -429,6 +429,25 @@ void main() {
       expect(all, isNot(contains('unlicense.org')));
     });
 
+    test('Boost has a standard text, and a WHATWG file is of BSD', () async {
+      published('boost', license: 'BSL-1.0');
+      published(
+        'coding',
+        license: '(Apache-2.0 OR MIT) AND BSD-3-Clause',
+        files: {
+          'LICENSE-APACHE': 'apache\n',
+          'LICENSE-MIT': 'mit\n',
+          'LICENSE-WHATWG': 'whatwg\n',
+        },
+      );
+      core([], more: 'boost = "1.0.0"\ncoding = "1.0.0"\n');
+      expect(await notices(), 0, reason: '$err');
+      expect(written(), contains('Boost Software License'));
+      expect(written(), contains('coding\n\nmit\n'));
+      expect(written(), contains('coding\n\nwhatwg\n'));
+      expect(written(), isNot(contains('coding\n\napache\n')));
+    });
+
     test('a licence with no standard text here ends with a fault', () async {
       published('where', license: 'MPL-2.0');
       published('other', license: 'Unicode-3.0');
