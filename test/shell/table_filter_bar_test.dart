@@ -498,6 +498,8 @@ void main() {
         same(node),
       );
       expect(node.hasPrimaryFocus, isTrue);
+      // A bar folded from the start: a field typed in as it folds stays open.
+      await tester.pumpWidget(const SizedBox());
       await _pumpBar(tester, const [colors], searchFocus: node, width: 400);
       node.requestFocus();
       await tester.pumpAndSettle();

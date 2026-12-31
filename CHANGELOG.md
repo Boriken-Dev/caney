@@ -59,8 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `FileKind` adds an app's own. An app that `implements` `ShellWords` has to add
   its `view` members.
 - `TableFilters` and `TableFilterBar` in `shell.dart`: address-ready search and facet choices, with local or host counts,
-  removable filters. Folded, on a phone, the bar is one row: the count, then icons for the search, the filters, the sort
-  (`columns`, `sort`, `onSort`) and the page's own `tools`, over chips of what holds. `TableSelection` gives bulk actions only the checked rows still shown.
+  removable filters. Folded, on a phone and wherever its search and facets do not fit in `filterLines` lines (1), the bar
+  is one row: the count, then icons for the search, the filters, the sort (`columns`, `sort`, `onSort`) and the page's own
+  `tools`, over chips of what holds; `folded` says which instead. Tools that do not fit a line take more. `TableSelection` gives bulk actions only the checked rows still shown.
   `tableFilterEmpty` distinguishes an empty table from a search with no matches. Apps that implement `ShellWords`
   need the new filter and selection words. A facet opens as a menu under its chip, and a long one is searched.
   `searchFocus` takes the app to the search from a key.
@@ -627,6 +628,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `TableFilterBar.foldBelow` is gone. The bar measures whether it fits: leave out a width set for that. `foldBelow: double.infinity`
+  is `folded: true`, and `foldBelow: 0` is `folded: false`.
 - `SignInStep.next` takes a null account, and then asks for it. On `SignInScreen`, a `SignInNextStep` with no account after a method
   that asked none (a certificate, a passkey) now asks for it at the password: give `account: ''` where the server knows it.
 - `IntensityGrid` takes an infinite value for a missing one: it is not coloured, and `valueAxis.format` is not asked to write it.

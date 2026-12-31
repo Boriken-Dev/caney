@@ -9,6 +9,7 @@ import '../../look.dart';
 import 'back_handler.dart';
 import 'dialog.dart';
 import 'empty_state.dart';
+import 'filter_line.dart';
 import 'focus_ring.dart';
 import 'item_table.dart';
 import 'menu_back.dart';
@@ -22,6 +23,13 @@ import 'tool_button.dart';
 
 /// A facet with more values than this has a search field over them.
 const _manyValues = 12;
+
+/// The width of a phone's window, under which the bar is one row of buttons whatever would fit: a table there is
+/// cards, with no headers to sort by.
+const _phone = 600.0;
+
+/// The width of a wide bar's search field.
+const _searchWidth = 260.0;
 
 /// An action on the currently shown, checked rows.
 final class TableAction<T> {
@@ -82,14 +90,15 @@ class TableFilterBar<T> extends StatefulWidget {
     this.facets = const [],
     this.searchable = true,
     this.searchFocus,
-    this.foldBelow = 600,
+    this.folded,
+    this.filterLines = 1,
     this.selection,
     this.columns = const [],
     this.sort,
     this.onSort,
     this.tools = const [],
   }) : assert(shown >= 0 && total >= shown),
-       assert(foldBelow >= 0);
+       assert(filterLines > 0);
 
   final TableFilters filters;
   final ValueChanged<TableFilters> onChanged;
@@ -101,7 +110,15 @@ class TableFilterBar<T> extends StatefulWidget {
   /// The app's, to go to the search from a key of its own. Of a folded bar its search button has it, or the field
   /// while that is open; without a search, the filters' button.
   final FocusNode? searchFocus;
-  final double foldBelow;
+
+  /// Whether the bar is one row of buttons. Null: it is where it has a search, filters or a sort and either its room is
+  /// narrower than a phone's 600 or the search and the facets' chips do not fit beside what stands at the end in
+  /// [filterLines] lines. True for a table shown as cards at any width.
+  final bool? folded;
+
+  /// How many lines the search and the facets' chips may take before the bar folds. Chips of chosen values are not
+  /// counted: choosing never folds it.
+  final int filterLines;
   final TableSelection<T>? selection;
 
   /// The table's columns, its sort and what asks for another: folded, a button offers the sortable ones in a menu,
@@ -110,7 +127,8 @@ class TableFilterBar<T> extends StatefulWidget {
   final ItemSort? sort;
   final ValueChanged<String>? onSort;
 
-  /// The page's own few tools, at the end of the row: `ToolButton`s and `ToolMenu`s.
+  /// The page's own few tools, at the end of the row: `ToolButton`s and `ToolMenu`s. They take more lines where one
+  /// is too few.
   final List<Widget> tools;
 
   @override
@@ -122,6 +140,14 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
 
   /// The search field of a folded bar is open over its row.
   bool _searching = false;
+
+  /// The form last built, and the one the last layout found by what fits.
+  bool _built = false;
+  bool? _measured;
+  final _chipWidths = <int, double>{};
+
+  /// One search field, which keeps its text and caret as it goes from one form's place to the other's.
+  final _fieldKey = GlobalKey();
   FocusNode? _own;
 
   /// The search's node: its button's, and the field's while that is open.
@@ -132,6 +158,13 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
     // The field takes the button's node: one that has the focus already opens no keyboard.
     _search.unfocus();
     setState(() => _searching = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searching) _search.requestFocus();
+    });
+  }
+
+  void _laidOut(bool folded) {
+    if (mounted && folded != _measured) setState(() => _measured = folded);
   }
 
   void _closeSearch() {
@@ -247,7 +280,7 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
               // A long list scrolls under its search, in a height that stays as the values narrow.
               scrolls: !long,
               body: field == null
-                  ? _filters(context, data, bar: false)
+                  ? _dialogFilters(context, data)
                   : long
                   ? Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -306,42 +339,69 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
     );
   }
 
-  /// What narrows the rows: in the bar, where a facet opens under its chip, or in the folded bar's dialog.
-  Widget _filters(
-    BuildContext context,
-    TableFilterBar<T> data, {
-    required bool bar,
-  }) {
+  /// What narrows the rows, as the folded bar's dialog shows it.
+  Widget _dialogFilters(BuildContext context, TableFilterBar<T> data) => _wrap([
+    for (final facet in data.facets)
+      _FacetChip(
+        key: ValueKey(facet.id),
+        facet: facet,
+        chosen: data.filters.chosen[facet.id] ?? const <String>{},
+        menu: false,
+        onDialog: () => _open(context, facet),
+        onPick: (value) => _pick(facet, value),
+      ),
+    ..._valueChips(context, data),
+    if (data.filters.activeCount > 0)
+      _button(context, ShellWords.of(context).clearFilters, _clear),
+  ]);
+
+  /// A wide line's search and chips. They are built in a folded bar too, unseen, for the layout to measure.
+  Widget _wideFilters(BuildContext context, {required bool folded}) {
     final words = ShellWords.of(context);
-    final filters = data.filters;
-    return _wrap([
-      // The folded bar has a search of its own.
-      if (data.searchable && bar)
-        SizedBox(
-          width: 260,
-          child: _FilterSearch(
-            query: filters.query,
-            focusNode: data.searchFocus,
-            onChanged: (text) {
-              if (mounted) _change(widget.filters.withQuery(text));
-            },
+    final filters = widget.filters;
+    Widget away(Widget child) => ExcludeFocus(excluding: folded, child: child);
+    return SingleChildScrollView(
+      primary: false,
+      child: _wrap([
+        if (widget.searchable && !(folded && _searching))
+          SizedBox(
+            width: _searchWidth,
+            child: away(_field(folded: folded)),
           ),
-        ),
-      for (final facet in data.facets)
-        _FacetChip(
-          key: ValueKey(facet.id),
-          facet: facet,
-          chosen: filters.chosen[facet.id] ?? const <String>{},
-          menu: bar,
-          onDialog: () => _open(context, facet),
-          onPick: (value) => _pick(facet, value),
-        ),
-      if (!data.searchable && bar && filters.query.trim().isNotEmpty)
-        _queryChip(context, filters),
-      ..._valueChips(context, data),
-      if (filters.activeCount > 0) _button(context, words.clearFilters, _clear),
-    ]);
+        for (final (at, facet) in widget.facets.indexed)
+          MeasuredChip(
+            key: ValueKey(facet.id),
+            widths: _chipWidths,
+            at: at,
+            child: away(
+              _FacetChip(
+                facet: facet,
+                chosen: filters.chosen[facet.id] ?? const <String>{},
+                menu: true,
+                onDialog: () => _open(context, facet),
+                onPick: (value) => _pick(facet, value),
+              ),
+            ),
+          ),
+        if (!widget.searchable && filters.query.trim().isNotEmpty)
+          away(_queryChip(context, filters)),
+        for (final chip in _valueChips(context, widget)) away(chip),
+        if (filters.activeCount > 0)
+          away(_button(context, words.clearFilters, _clear)),
+      ]),
+    );
   }
+
+  Widget _field({required bool folded}) => _FilterSearch(
+    key: _fieldKey,
+    query: widget.filters.query,
+    // Folded and shut, the node is the search button's.
+    focusNode: folded && !_searching ? null : _search,
+    onSubmitted: folded ? _closeSearch : null,
+    onChanged: (text) {
+      if (mounted) _change(widget.filters.withQuery(text));
+    },
+  );
 
   Widget _queryChip(BuildContext context, TableFilters filters) {
     final words = ShellWords.of(context);
@@ -377,100 +437,169 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
     ];
   }
 
-  /// The one row of a folded bar: how many rows, then its buttons; or the search over it.
-  Widget _row(BuildContext context, Widget rows) {
+  /// The bar's line: the search, the chips, the count and the tools when wide; folded, the count and buttons, or the
+  /// search over them.
+  Widget _line(
+    BuildContext context,
+    double width, {
+    required bool folded,
+    required bool foldable,
+    required bool sorts,
+    required bool holds,
+  }) {
     final words = ShellWords.of(context);
     final filters = widget.filters;
     final chosen = filters.chosen.values.fold(0, (sum, v) => sum + v.length);
-    final sorts =
-        widget.onSort != null && widget.columns.any((each) => each.sortable);
-    // The same height with the search open and shut, so that no row of the table moves.
-    final height = math.max(
-      math.max(40.0, ToolButton.sizeOf(context)),
-      MediaQuery.textScalerOf(context).scale(20) + 16,
-    );
-    return SizedBox(
-      height: height,
-      child: _searching && widget.searchable
-          ? Row(
-              children: [
-                Expanded(
-                  child: Focus(
-                    canRequestFocus: false,
-                    skipTraversal: true,
-                    includeSemantics: false,
-                    // The field takes the Escape that empties it.
-                    onKeyEvent: (_, event) {
-                      if (event is! KeyDownEvent ||
-                          event.logicalKey != LogicalKeyboardKey.escape) {
-                        return KeyEventResult.ignored;
-                      }
-                      _closeSearch();
-                      return KeyEventResult.handled;
-                    },
-                    child: _FilterSearch(
-                      query: filters.query,
-                      focusNode: _search,
-                      autofocus: true,
-                      onSubmitted: _closeSearch,
-                      onChanged: (text) {
-                        if (mounted) _change(widget.filters.withQuery(text));
-                      },
-                    ),
-                  ),
-                ),
-                ToolButton(
-                  icon: Icons.check,
-                  tooltip: words.closeSearch,
-                  onPressed: _closeSearch,
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                Expanded(child: rows),
-                if (widget.searchable)
-                  ToolButton(
-                    icon: Icons.search,
-                    tooltip: words.search,
-                    focusNode: _search,
-                    onPressed: _openSearch,
-                  ),
-                if (widget.facets.isNotEmpty)
-                  ToolButton(
-                    icon: Icons.filter_list,
-                    tooltip: chosen == 0
-                        ? words.filters
-                        : words.filtersCount(chosen),
-                    selected: chosen > 0 ? true : null,
-                    focusNode: widget.searchable ? null : widget.searchFocus,
-                    onPressed: () => _open(context),
-                  ),
-                if (sorts)
-                  ToolMenu(
-                    icon: Icons.sort,
-                    tooltip: words.tableSort,
-                    items: () => _sortItems(words),
-                  ),
-                ...widget.tools,
-                if (_acts) _action!.button(context, folded: true),
-              ],
+    final open = folded && _searching && widget.searchable;
+    final scaler = MediaQuery.textScalerOf(context);
+    final most = TextPainter(
+      text: TextSpan(
+        text: words.filteredRows(widget.total, widget.total),
+        style: DefaultTextStyle.of(context).style
+            .merge(Theme.of(context).textTheme.bodySmall),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout();
+    final countWidth = most.width;
+    most.dispose();
+    Widget part(FilterPart part, Object key, Widget child) =>
+        FilterSlot(part, key: ValueKey(key), child: child);
+    Widget button(FilterPart as, Object key, bool away, Widget child) =>
+        part(as, key, ExcludeFocus(excluding: away, child: child));
+    final away = !folded || open;
+    return FilterLine(
+      folded: widget.folded,
+      foldable: foldable,
+      narrow: width < _phone,
+      filterLines: widget.filterLines,
+      searchWidth: widget.searchable ? _searchWidth : 0,
+      chips: widget.facets.length,
+      chipWidths: _chipWidths,
+      countWidth: countWidth,
+      // The same height with the search open and shut, so that no row of the table moves.
+      least: math.max(
+        math.max(40.0, ToolButton.sizeOf(context)),
+        scaler.scale(20) + 16,
+      ),
+      touch: 0,
+      holdsBelow: holds,
+      direction: Directionality.of(context),
+      built: folded,
+      onFold: _laidOut,
+      children: [
+        part(
+          FilterPart.filters,
+          'filters',
+          _wideFilters(context, folded: folded),
+        ),
+        part(
+          FilterPart.count,
+          'count',
+          _status(context, words.filteredRows(widget.shown, widget.total)),
+        ),
+        if (widget.searchable)
+          button(
+            FilterPart.button,
+            'search',
+            away,
+            ToolButton(
+              icon: Icons.search,
+              tooltip: words.search,
+              focusNode: folded && !open ? _search : null,
+              onPressed: _openSearch,
             ),
+          ),
+        if (widget.facets.isNotEmpty)
+          button(
+            FilterPart.button,
+            'facets',
+            away,
+            ToolButton(
+              icon: Icons.filter_list,
+              tooltip: chosen == 0 ? words.filters : words.filtersCount(chosen),
+              selected: chosen > 0 ? true : null,
+              focusNode: folded && !widget.searchable
+                  ? widget.searchFocus
+                  : null,
+              onPressed: () => _open(context),
+            ),
+          ),
+        if (sorts)
+          button(
+            FilterPart.button,
+            'sort',
+            away,
+            ToolMenu(
+              icon: Icons.sort,
+              tooltip: words.tableSort,
+              items: () => _sortItems(words),
+            ),
+          ),
+        for (final (at, tool) in widget.tools.indexed)
+          button(FilterPart.tool, ('tool', tool.key ?? at), open, tool),
+        if (_acts) ...[
+          part(
+            FilterPart.wideAction,
+            'action',
+            ExcludeFocus(
+              excluding: folded,
+              child: _action!.button(context, folded: false),
+            ),
+          ),
+          button(
+            FilterPart.foldedAction,
+            'folded action',
+            away,
+            _action!.button(context, folded: true),
+          ),
+        ],
+        if (open) ...[
+          part(
+            FilterPart.field,
+            'field',
+            Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              includeSemantics: false,
+              // The field takes the Escape that empties it.
+              onKeyEvent: (_, event) {
+                if (event is! KeyDownEvent ||
+                    event.logicalKey != LogicalKeyboardKey.escape) {
+                  return KeyEventResult.ignored;
+                }
+                _closeSearch();
+                return KeyEventResult.handled;
+              },
+              child: _field(folded: true),
+            ),
+          ),
+          button(
+            FilterPart.close,
+            'close',
+            false,
+            ToolButton(
+              icon: Icons.check,
+              tooltip: words.closeSearch,
+              onPressed: _closeSearch,
+            ),
+          ),
+        ],
+      ],
     );
   }
 
   /// What holds, under a folded bar's row.
-  Widget _holds(BuildContext context) {
+  List<Widget> _holds(BuildContext context) {
     final words = ShellWords.of(context);
     final filters = widget.filters;
     final open = _searching && widget.searchable;
-    final chips = [
+    return [
       if (!open && filters.query.trim().isNotEmpty)
         _queryChip(context, filters),
       ..._valueChips(context, widget),
       if (filters.activeCount > 1) _button(context, words.clearFilters, _clear),
     ];
-    return chips.isEmpty ? const SizedBox.shrink() : _wrap(chips);
   }
 
   /// [folded]: its buttons are no higher than the row whose place it takes, so that a tick moves no row.
@@ -507,44 +636,39 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final words = ShellWords.of(context);
     final look = LookTokens.of(context);
     final selection = widget.selection;
     return ColoredBox(
       color: look.surface,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: LayoutBuilder(
           builder: (context, room) {
-            final folded = room.maxWidth + 24 < widget.foldBelow;
+            final sorts =
+                widget.onSort != null &&
+                widget.columns.any((each) => each.sortable);
+            final foldable =
+                widget.searchable || widget.facets.isNotEmpty || sorts;
+            final width = room.maxWidth + 24;
+            final folded =
+                widget.folded ??
+                (foldable && (width < _phone || (_measured ?? false)));
+            if (folded != _built) {
+              // What is being typed stays in sight as the bar folds.
+              _searching = folded && widget.searchable && _search.hasFocus;
+              _built = folded;
+            }
             final selecting = selection != null && selection.rows.isNotEmpty;
-            final rows = _status(
+            final holds = folded ? _holds(context) : const <Widget>[];
+            final filtering = _line(
               context,
-              words.filteredRows(widget.shown, widget.total),
+              width,
+              folded: folded,
+              foldable: foldable,
+              sorts: sorts,
+              holds: holds.isNotEmpty,
             );
-            final filtering = folded
-                ? _row(context, rows)
-                : Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 144),
-                          child: SingleChildScrollView(
-                            primary: false,
-                            child: _filters(context, widget, bar: true),
-                          ),
-                        ),
-                      ),
-                      rows,
-                      if (widget.tools.isNotEmpty)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: widget.tools,
-                        ),
-                      if (_acts) _action!.button(context, folded: false),
-                    ],
-                  );
+            const under = EdgeInsets.only(bottom: 4);
             final column = Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -561,12 +685,19 @@ class _TableFilterBarState<T> extends State<TableFilterBar<T>> {
                       child: filtering,
                     ),
                     if (selecting)
-                      _selection(context, selection, folded: folded),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: _selection(context, selection, folded: folded),
+                      ),
                   ],
                 ),
-                if (folded) _holds(context),
+                if (holds.isNotEmpty)
+                  Padding(padding: under, child: _wrap(holds)),
                 if (!selecting && (selection?.hiddenCount ?? 0) > 0)
-                  _selection(context, selection!, folded: folded),
+                  Padding(
+                    padding: under,
+                    child: _selection(context, selection!, folded: folded),
+                  ),
               ],
             );
             return BackHandler(
@@ -968,17 +1099,16 @@ Widget _caretKeys(Widget field) {
 
 class _FilterSearch extends StatefulWidget {
   const _FilterSearch({
+    super.key,
     required this.query,
     required this.onChanged,
     this.focusNode,
-    this.autofocus = false,
     this.onSubmitted,
   });
 
   final String query;
   final ValueChanged<String> onChanged;
   final FocusNode? focusNode;
-  final bool autofocus;
   final VoidCallback? onSubmitted;
 
   @override
@@ -1009,7 +1139,6 @@ class _FilterSearchState extends State<_FilterSearch> {
   Widget build(BuildContext context) => SearchField(
     controller: _text,
     focusNode: widget.focusNode,
-    autofocus: widget.autofocus,
     onChanged: widget.onChanged,
     onSubmitted: widget.onSubmitted == null
         ? null

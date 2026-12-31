@@ -81,7 +81,7 @@ plain one with a mark (`ß`, `æ`, `þ`) stay, and so do those of other alphabet
 ```dart
 TableFilterBar<T>({required TableFilters filters, required ValueChanged<TableFilters> onChanged,
     required int shown, required int total, List<TableFacet> facets = const [], bool searchable = true,
-    FocusNode? searchFocus, double foldBelow = 600, TableSelection<T>? selection,
+    FocusNode? searchFocus, bool? folded, int filterLines = 1, TableSelection<T>? selection,
     List<ItemColumn<T>> columns = const [], ItemSort? sort, ValueChanged<String>? onSort, List<Widget> tools = const []})
 
 Widget tableFilterEmpty({required TableFilters filters, required int total,
@@ -98,15 +98,30 @@ stand first, and no value moves while it is open. A menu is as wide as its longe
 With `multiple: false`, picking an unchecked value replaces that facet's choice. Picking a checked value takes it away either way.
 Counts of zero can still be picked. Choices missing from the host's answer stay visible and removable, using their IDs as labels if needed.
 `searchable: false` leaves out the field. A search restored from an address can still be taken away.
-Wider than `foldBelow`, the controls take up to 144 logical pixels of height and scroll beyond that.
-Below `foldBelow` in available width the bar is one row: the count of rows, then buttons with names for a screen reader.
+
+### Wide or folded
+
+The bar is **wide** (the search field, the facets' chips, the count of rows, the `tools`) or **folded** (the count, then buttons with names for a screen reader).
+With `folded: null` it decides by itself, as it is laid out, at every width, text size and language:
+
+- It folds where the search field and the facets' chips do not fit in `filterLines` lines beside the count, the tools and the page's action.
+- It folds in less than 600 logical pixels of its own, a phone's width, fit or not: a table there is cards, with no headers to sort by.
+- A bar with no search, no facets and nothing to sort by has nothing to fold, and stays wide.
+- Chips of chosen values are not counted, and the count is given the room of its longest, so choosing, typing or a number that changes turns nothing.
+  Chips that do not fit go on to more lines, up to 144 logical pixels, and scroll beyond that.
+
+`folded: true` for a table shown as cards at any width (`cardsBelow` above 600, or a choice of the person's): only the folded bar sorts. `false` never folds.
+Tools that are more than a line holds take more lines, in a wide bar and a folded one.
+
+As the bar turns from one form into the other, a search field that has the focus stays: folded, it is open over the row, with its text and caret. A dialog of the
+filters stays open.
 
 - **Search** opens a field over the row. A button, Enter, Escape with nothing in it and Back close it, and the focus is back on
   the search button. Closed with a text, the text is a chip.
 - **Filters** opens the facets and their chips in a shell dialog. It is marked while a value is chosen, and its name says how many.
 - **Sort**, where `onSort` is given and a column of `columns` is `sortable`: a menu of those columns, the sorted one checked with
   its direction. It calls `onSort` as a header of the table does. Give it the table's `columns` and `sort`, since cards have no header.
-- **`tools`**, the page's own `ToolButton`s and `ToolMenu`s. Wide, they stand at the end of the bar.
+- **`tools`**, the page's own `ToolButton`s and `ToolMenu`s, or another small widget. Wide, they stand at the end of the bar.
 
 What holds is a line of chips under the row, only while something holds, with Clear filters where two or more do. A press on a
 chip takes it away. `columns`, `sort` and `onSort` draw nothing in the wide bar, whose table has headers.

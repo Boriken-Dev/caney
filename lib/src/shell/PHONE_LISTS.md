@@ -84,7 +84,7 @@ A table's brief row, for a list of cards of the app's own: the same lines and ar
 
 ## One row of tools
 
-`TableFilterBar` is the row. Below `foldBelow` (600) it is the count of rows, then search, filters, sort and the page's own
+`TableFilterBar` is the row. Folded, as it is on a phone and wherever its filters do not fit, it is the count of rows, then search, filters, sort and the page's own
 `tools`, with the chips of what holds under it. Give it the table's `columns`, `sort` and `onSort`, since cards have no header:
 
 ```dart
