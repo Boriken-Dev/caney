@@ -5,6 +5,7 @@ import 'package:caney/shell.dart';
 import 'package:caney/text.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ask.dart';
 import 'choices.dart';
 import 'devices.dart';
 import 'play_elsewhere.dart';
@@ -23,6 +24,8 @@ Future<void> showPlayDevices<T extends Object>(
   Duration? start,
 }) {
   elsewhere.listShown?.call(true);
+  // Where what is chosen here may have to be asked about, with no piece of its own on the page.
+  askableOn(elsewhere, Navigator.of(context, rootNavigator: true).context);
   return showShellDialog<void>(
     context,
     maxWidth: 480,
@@ -79,6 +82,7 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
         widget.item,
         title: widget.title,
         start: widget.start,
+        replace: ask,
       ),
     );
     if (!ask) {
@@ -86,39 +90,18 @@ class _DeviceListState<T extends Object> extends State<_DeviceList<T>> {
       take();
       return;
     }
-    final words = AppWords.of(context);
-    final name = oneLine(device.name);
-    final question = switch (device.shape) {
-      PlayDeviceShape.television ||
-      PlayDeviceShape.screen => 'elsewhere.replaceWatching',
-      PlayDeviceShape.speaker => 'elsewhere.replaceListening',
-      PlayDeviceShape.group ||
-      PlayDeviceShape.other => 'elsewhere.replaceUsing',
-    };
     unawaited(
       showShellDialog<void>(
         context,
-        builder: (context) => ShellDialog(
-          title: name,
-          body: Text(words(question, {'device': name})),
-          actions: [
-            TextButton(
-              autofocus: true,
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(words('elsewhere.keep')),
-            ),
-            HeldBack(
-              child: FilledButton(
-                onPressed: () {
-                  navigator
-                    ..pop()
-                    ..pop();
-                  take();
-                },
-                child: Text(words('elsewhere.replace')),
-              ),
-            ),
-          ],
+        builder: (context) => ReplaceDialog(
+          device: device,
+          onKeep: () => Navigator.of(context).pop(),
+          onReplace: () {
+            navigator
+              ..pop()
+              ..pop();
+            take();
+          },
         ),
       ),
     );

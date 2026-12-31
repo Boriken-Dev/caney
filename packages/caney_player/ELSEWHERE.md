@@ -19,14 +19,15 @@ final move = PlayMove<String>(                                   // the app's ow
   ),
   there: MoveEndpoint.elsewhere(tv,
     // The host loads the film, standing paused. A live one goes by place.behind: position means nothing to a device.
-    load: (film, place) => host.load(film, place),               // ElsewhereLoad.taken(), or .refused(why)
+    // ElsewhereLoad.taken(), .refused(why), or .inUse() where somebody else has the device and `replace` is false.
+    load: (film, place, {required replace}) => host.load(film, place, replace: replace),
     // The host ends this film there, and no other. A load asked before starts nothing afterwards.
     stop: (film) => host.stop(film),                             // null, or why not
   ),
 );
 
-// "Play on the TV". Where somebody else is watching it, ask before replacing that.
-final away = await move.there(film, feedsBoth: true);
+// "Play on the TV". `ask` puts the question where the load finds somebody else watching.
+final away = await move.there(film, feedsBoth: true, mayReplace: (over) => ask(over));
 
 // "Play here".
 final home = await move.back(film, feedsBoth: true);
@@ -124,7 +125,8 @@ and later states are ignored.
 final class PlayMove<T> {                        // T: the app's own id of an item
   PlayMove({required MoveEndpoint<T> here, required MoveEndpoint<T> there,
       Duration patience = const Duration(seconds: 30)});       // for each load and each going on; a stop has 2 s
-  Future<MoveResult> there(T item, {required bool feedsBoth});
+  Future<MoveResult> there(T item, {required bool feedsBoth,
+      FutureOr<bool?> Function(Future<void> over)? mayReplace});   // "A device in use", below
   Future<MoveResult> back(T item, {required bool feedsBoth});
   ValueListenable<MoveStage?> get stage;         // loading, stopping, starting, restoring; null: nothing under way
   bool cancel();                                 // false once it is too late: see "The order"
@@ -142,15 +144,17 @@ final class MoveEndpoint<T> {
       {required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open,
       bool Function(T item)? has});      // whether it has that item now; null: always
   factory MoveEndpoint.elsewhere(ElsewherePlayer device,
-      {required FutureOr<ElsewhereLoad> Function(T item, PlaybackPlace? place) load,
+      {required FutureOr<ElsewhereLoad> Function(T item, PlaybackPlace? place, {required bool replace}) load,
       required FutureOr<String?> Function(T item) stop});
 }
-final class MoveLoad { const MoveLoad.paused({bool atNewest = false}); const MoveLoad.playing(); const MoveLoad.refused(String reason); }
-final class ElsewhereLoad { const ElsewhereLoad.taken({int? from}); const ElsewhereLoad.refused(String reason); }
+final class MoveLoad { const MoveLoad.paused({bool atNewest = false}); const MoveLoad.playing(); const MoveLoad.refused(String reason);
+    const MoveLoad.inUse(FutureOr<MoveLoad> Function() replace); }   // nothing loaded; `replace` asks again
+final class ElsewhereLoad { const ElsewhereLoad.taken({int? from}); const ElsewhereLoad.refused(String reason);
+    const ElsewhereLoad.inUse(); }                                    // somebody else has the device
 
 final class MoveResult { final MoveOutcome outcome; final Set<MoveReason> reasons; final String? detail; final bool sourceGoesOn; }
 enum MoveOutcome { moved, cancelled, failed, busy }
-enum MoveReason { anotherItem, refused, noAnswer, error, stillThere, silenced, atNewest }
+enum MoveReason { anotherItem, refused, noAnswer, error, stillThere, silenced, atNewest, inUse }
 enum MoveStage { loading, stopping, starting, restoring }
 ```
 
@@ -175,6 +179,12 @@ people in the room would see it, and a lost unmute would leave it silent.
 again there. A live item goes as far behind its newest as it was. Where only the time of day is known (`shownAt`), `MoveEndpoint.player`
 goes that long ago, if the range here reaches so far; else it plays at the newest and says `atNewest`. What was paused arrives paused;
 `there` with `feedsBoth` also passes on a pause or a play pressed here meanwhile.
+
+**A device in use.** A host that finds somebody else on the device only at the load (they began in between) answers
+`ElsewhereLoad.inUse()` while `replace` is false, and nothing is loaded. `mayReplace` is then asked, for as long as the person
+takes: true loads again with `replace` true, false cancels the move, and the player here goes on. Null, or no `mayReplace`, is a
+failure with `MoveReason.inUse`, as is `inUse` again after a yes. `over` completes where the move no longer waits (a cancel, say):
+take the question away then. A source that was stopped first is loaded again, as after any failure.
 
 **Another item.** `has` false for the source means someone else's item is there. At the press the move fails with `anotherItem` and
 nothing is touched. Found later, the source is not stopped. A device that takes another item as it is told to go on fails the move too,

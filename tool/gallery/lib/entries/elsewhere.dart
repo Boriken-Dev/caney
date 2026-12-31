@@ -190,7 +190,7 @@ class _FilmState extends State<_Film> {
       return opened;
     },
     // An app makes these over its own protocol.
-    connect: (device) {
+    connect: (device, film) {
       final scripted = _device = ScriptedElsewhere();
       scripted.take = (command) {
         if (command is ElsewherePause) _say(PlayerPhase.paused);
@@ -199,7 +199,7 @@ class _FilmState extends State<_Film> {
       };
       return DeviceLink(
         player: scripted.player,
-        load: (film, place) {
+        load: (film, place, {required replace}) {
           // A device on its way says nothing yet.
           if (widget.does != _Does.starting) _say(PlayerPhase.playing);
           return const ElsewhereLoad.taken();

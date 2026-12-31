@@ -25,10 +25,11 @@ final PlayElsewhere<String> elsewhere = PlayElsewhere<String>(   // one, beside 
   // What `openHere` and a move open the player here with. The app itself calls `openHere`, never this.
   open: (film, {start, required paused}) => player.open(host.ways(film), start: start, paused: paused),
   onOpen: show,                                             // the bar, and "Play here" on another film's page
-  connect: (device) => DeviceLink(
+  connect: (device, film) => DeviceLink(
     // `states` gives the current one to each new listener; `inHandsOf` is null while the session is this person's own.
     player: ElsewherePlayer(states: host.states(device.id), take: (command) => host.take(device.id, command)),
-    load: (film, place) => host.load(device.id, film, place),     // ElsewhereLoad.taken(), or .refused(why)
+    // ElsewhereLoad.taken(), .refused(why), or .inUse() where somebody else has it and `replace` is false.
+    load: (film, place, {required replace}) => host.load(device.id, film, place, replace: replace),
     stop: (film) => host.stop(device.id, film),                   // null, or why not; null for a device that is gone
   ),
   onMoved: (result, device) => moveMessage(AppWords('en'), result, device: device.name, hear: player.hear)?.showIn(notices),
@@ -104,11 +105,11 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
     required AppPlayer here,
     required FutureOr<PlayerWay?> Function(T item, {Duration? start, required bool paused}) open,   // as MoveEndpoint.player's;
                                                // for openHere and the moves to call, not the app
-    required FutureOr<DeviceLink<T>> Function(PlayDevice device) connect,
+    required FutureOr<DeviceLink<T>> Function(PlayDevice device, T item) connect,   // a new link for this device and item
     required void Function(T item) onOpen,     // show the player's page of an item
     void Function(bool shown)? listShown,      // the list opened or closed: search only then, if you like
     void Function(MoveResult result, PlayDevice device)? onMoved,
-    bool feedsBoth = true,                     // PlayMove.there's
+    bool Function(PlayDevice device, T item)? feedsBoth,   // PlayMove's, asked as each move begins; null: true
     Duration patience = const Duration(seconds: 30),   // to connect, to load, to go on
   });
   PlayElsewhere.over({                         // a player of the app's own, that is no AppPlayer
@@ -125,7 +126,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
   bool get takingLong;                         // that move has taken 10 s
   bool isElsewhere(T item);                    // its picture's place says where it is, not the player here
   Future<void> openHere(T item, {Duration? start, bool paused = false});   // the one way the app opens the player here
-  Future<void> playOn(PlayDevice device, T item, {String? title, Duration? start});
+  Future<void> playOn(PlayDevice device, T item, {String? title, Duration? start, bool replace = false});
   Future<bool> takeUp(PlayDevice device, T item, {String? title});   // hold what the host still has there
   Future<void> playHere();                     // call it in the press itself
   Future<void> stopThere();
@@ -135,7 +136,7 @@ class PlayElsewhere<T extends Object> extends ChangeNotifier {   // T: the app's
 }
 final class DeviceLink<T> {
   const DeviceLink({required ElsewherePlayer player,          // a new one each time; PlayElsewhere disposes it
-      required FutureOr<ElsewhereLoad> Function(T item, PlaybackPlace? place) load,
+      required FutureOr<ElsewhereLoad> Function(T item, PlaybackPlace? place, {required bool replace}) load,
       required FutureOr<String?> Function(T item) stop});     // ends that item there and no other; null, or why not
 }
 final class PlayingOn<T> { PlayDevice device; T item; String? title; ElsewherePlayer player; bool get inOtherHands; }
@@ -149,6 +150,22 @@ final class PlayingOn<T> { PlayDevice device; T item; String? title; ElsewherePl
 - Neither: from `start`, or its beginning. The player here is left alone.
 - A move under way is cancelled first, or waited for where it is too late to cancel.
 - One device is held at a time. What another item leaves behind on the first one is stopped; the list says so before the press.
+
+**Whether both are fed** (`feedsBoth`). Asked as a move to a device or back begins, for the device of the move and the item. It
+answers at once, since `playHere` has to act in the press: what takes longer to know is learned in `connect`, which is told the item.
+
+**A device somebody else has.** The list asks before it replaces one it knows to be in use (`PlayDevice.inUse`), and the load is
+then asked with `replace` true. Where somebody began only afterwards, or `playOn` was called by the app without asking, `load`
+answers `ElsewhereLoad.inUse()`. The person is asked in the list's words, on a page that has a button, a picture's place or a bar
+of this `PlayElsewhere`, or that the list was opened from. Yes loads again with `replace` true; no cancels the move and the player
+here goes on. With no such page it fails with `MoveReason.inUse`, which `moveMessage` says. `replace: true` on `playOn` is for an
+app that has asked for itself.
+
+**Which of the two.** `isElsewhere(item)` is true only where there is no picture of the item here. So one that plays here while a
+device holds it too (`takeUp`) shows its picture, and an item that ended here and plays on there shows where it is.
+
+**`openHere` after a stop.** One the player here seems to have is looked at again a moment later, so that an item stopped and
+chosen again in one go is opened. One stopped while it was still opening is opened at once.
 
 **What is left alone.** A device that does not answer, is gone, or has something in somebody else's hands (the host names who has
 it, or it has another item) has nothing to stop: moving on, "Play here" and "Close" only take the place it had. This is looked at
@@ -182,7 +199,8 @@ device that already plays going.
 
 ```dart
 class ElsewhereButton<T extends Object> extends StatelessWidget {
-  const ElsewhereButton({required PlayElsewhere<T> elsewhere, required T item, String? title, Duration? start});
+  const ElsewhereButton({required PlayElsewhere<T> elsewhere, required T item, String? title, Duration? start,
+      double? size, double? iconSize, Color? color, FocusNode? focusNode, bool autofocus = false});   // as ToolButton's
 }
 Future<void> showPlayDevices<T extends Object>(BuildContext context, PlayElsewhere<T> elsewhere,
     {required T item, String? title, Duration? start});
@@ -207,6 +225,7 @@ class ElsewhereBar<T extends Object> extends StatelessWidget {
   there". While it moves, a picture the player here has stays, with a line over it that says where to, also where a page fills the
   window. Where there is none, the place says "Starting on NAME". `picture` is the item's poster, an `AppPicture`. In a
   `PictureFrame` give `away` as `ground` with a null `picture`, so that a remote reaches its buttons; it begins at "Play here".
+  Up and Down that come to the two buttons from outside come to "Play here", wherever they came from.
 - **A slow device.** After 10 s of a move to it the button, the bar and the list add that it may take a while to wake. No time is
   promised.
 - **Cancel** is offered only while the move still takes it (`PlayMove.canCancel`): going there until the device plays.

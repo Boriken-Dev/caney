@@ -117,7 +117,11 @@ Future<String?> _never() => Completer<String?>().future;
 PlayMove<String> example(
   AppPlayer player,
   ElsewherePlayer tv, {
-  required Future<ElsewhereLoad> Function(String film, PlaybackPlace? place)
+  required Future<ElsewhereLoad> Function(
+    String film,
+    PlaybackPlace? place, {
+    required bool replace,
+  })
   load,
   required Future<String?> Function(String film) stop,
 }) => PlayMove<String>(
@@ -157,9 +161,11 @@ final class _Rig {
     move = example(
       player,
       script.player,
-      load: (film, place) async {
+      load: (film, place, {required replace}) async {
         asked.add('load $film ${place?.position?.inSeconds ?? 0}');
-        return ElsewhereLoad.taken(from: from);
+        return inUse
+            ? const ElsewhereLoad.inUse()
+            : ElsewhereLoad.taken(from: from);
       },
       stop: (film) {
         asked.add('stop $film');
@@ -174,6 +180,7 @@ final class _Rig {
   late final PlayMove<String> move;
   Future<String?>? stopAnswer;
   int? from;
+  bool inUse = false;
 
   void show(
     PlayerPhase phase, {
@@ -599,6 +606,22 @@ void main() {
           expect(source.audible, isTrue, reason: '$i');
         }
       }
+    });
+  });
+
+  test('a device in use, with nobody to ask, is a refusal', () {
+    fakeAsync((time) {
+      final rig = _Rig()..inUse = true;
+      rig.player.show(const PlayerState(phase: PlayerPhase.playing));
+      MoveResult? result;
+      rig.move.there('film', feedsBoth: true).then((r) => result = r);
+      time.flushMicrotasks();
+      expect(result?.outcome, MoveOutcome.failed);
+      expect(result?.reasons, {MoveReason.inUse});
+      expect(result?.sourceGoesOn, isTrue);
+      // Nothing was loaded: nothing is stopped there.
+      expect(rig.asked, ['load film 0']);
+      rig.move.dispose();
     });
   });
 

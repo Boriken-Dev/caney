@@ -491,6 +491,7 @@ const _english = <String, String>{
   'elsewhere.refused': 'It could not be moved: {why}',
   'elsewhere.noAnswer': 'No answer in time, so it was not moved.',
   'elsewhere.error': 'Something went wrong, so it was not moved.',
+  'elsewhere.wasInUse': 'Somebody else is using {device}, so it was not moved.',
   'elsewhere.busy': 'It is already moving.',
   'elsewhere.mayHaveStopped': 'Playback may have stopped.',
 };
@@ -993,6 +994,8 @@ const _spanish = <String, String>{
   'elsewhere.noAnswer':
       'No hubo respuesta a tiempo y no se cambió de dispositivo.',
   'elsewhere.error': 'Algo falló y no se cambió de dispositivo.',
+  'elsewhere.wasInUse':
+      'Otra persona está usando {device}, así que no se cambió de dispositivo.',
   'elsewhere.busy': 'Ya se está cambiando de dispositivo.',
   'elsewhere.mayHaveStopped': 'Puede que la reproducción se haya detenido.',
 };

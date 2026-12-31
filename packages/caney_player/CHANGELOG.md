@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Playing elsewhere, for an app already over `elsewhere_widgets.dart`:
+  `connect` is `(device, item)`; `DeviceLink.load` and `MoveEndpoint.elsewhere`'s `load` take `{required bool replace}`, and
+  send it to the host in place of anything read from `PlayDevice.inUse`; `feedsBoth` is `bool Function(PlayDevice device,
+  T item)?`, not a `bool`. A `switch` over `MoveReason` names `inUse`.
+- A host that finds somebody else on the device at the load answers `ElsewhereLoad.inUse()`: the person is asked on a page of
+  the app's, and the load is asked again with `replace` true, or the move is cancelled. `PlayMove.there` takes `mayReplace` for
+  it, and `MoveLoad.inUse` is its side of it. An app takes out a question of its own after a refused move.
+- `PlayElsewhere.isElsewhere` is true only where there is no picture of the item here, also when nothing moves.
+- `ElsewhereButton` takes `size`, `iconSize`, `color`, `focusNode` and `autofocus`, as `ToolButton` does.
+- Up and Down that come to "Play here" and "Stop there" from outside come to "Play here".
 - Bars, menus and media keys can take `PlayerControls`. `AppPlayer` implements it and keeps picture and engine operations.
   Implementations and test doubles add `toNewest` and `setMuted`. Use `PlayerState.can` to show available commands and
   `PlayerState.muted` for the person's mute choice. Check `PlayerFailure.way` for null before reading a way's fields.
@@ -21,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `PlayElsewhere.openHere` opens an item that was stopped and chosen again at once, before the player had told of the stop.
 - In a browser, the time a server takes to make an HLS piece before its first byte no longer lowers the speed the link is
   taken to have (`PlayerState.bitsPerSecond`, the size chosen), as it already did not for DASH.
 - After `seek()` the position is the place asked for at once, not at the next tick, so that a second quick skip goes on from it.

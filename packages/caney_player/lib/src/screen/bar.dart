@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../player_controls.dart';
 import '../values.dart';
+import 'ask.dart';
 import 'choices.dart';
 import 'play_elsewhere.dart';
 import 'said.dart';
@@ -19,7 +20,10 @@ class ElsewhereBar<T extends Object> extends StatelessWidget {
   final PlayElsewhere<T> elsewhere;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      AskedOn(elsewhere: elsewhere, child: _bar(context));
+
+  Widget _bar(BuildContext context) => ListenableBuilder(
     listenable: elsewhere,
     builder: (context, _) {
       final on = elsewhere.current;

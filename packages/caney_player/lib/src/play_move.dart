@@ -15,31 +15,53 @@ final class MoveLoad {
   /// place could not be had stands at its newest.
   const MoveLoad.paused({this.atNewest = false})
     : plays = false,
-      refusal = null;
+      refusal = null,
+      replace = null;
 
   /// It could not be made to wait, and plays already.
-  const MoveLoad.playing() : plays = true, atNewest = false, refusal = null;
+  const MoveLoad.playing()
+    : plays = true,
+      atNewest = false,
+      refusal = null,
+      replace = null;
 
   /// It has nothing of it, and will not.
   const MoveLoad.refused(String reason)
     : plays = false,
       atNewest = false,
-      refusal = reason;
+      refusal = reason,
+      replace = null;
+
+  /// Somebody else has it, and nothing was loaded. [replace] asks again, once the person has agreed to replace what
+  /// is there.
+  const MoveLoad.inUse(FutureOr<MoveLoad> Function() this.replace)
+    : plays = false,
+      atNewest = false,
+      refusal = null;
 
   final bool plays, atNewest;
   final String? refusal;
+  final FutureOr<MoveLoad> Function()? replace;
 }
 
 /// A host's answer to a load asked of a device.
 final class ElsewhereLoad {
   /// It took it. [from]: the [ElsewhereState.order] of the first state that counts for this load, where the host
   /// tells it.
-  const ElsewhereLoad.taken({this.from}) : refusal = null;
+  const ElsewhereLoad.taken({this.from}) : refusal = null, inUse = false;
 
-  const ElsewhereLoad.refused(String reason) : refusal = reason, from = null;
+  const ElsewhereLoad.refused(String reason)
+    : refusal = reason,
+      from = null,
+      inUse = false;
+
+  /// Somebody else has the device, found only as it was asked, and nothing was loaded: the person is asked, and on
+  /// yes the load is asked again with `replace` true.
+  const ElsewhereLoad.inUse() : refusal = null, from = null, inUse = true;
 
   final int? from;
   final String? refusal;
+  final bool inUse;
 }
 
 const _another = 'the device has another item';
@@ -257,9 +279,15 @@ final class MoveEndpoint<T> {
 
   /// The device behind [device]. [load] asks the host for the item at the place, standing paused; [stop] has the
   /// host end that item there, and no other. How it stands is read from the device's states, which name the item.
+  /// `replace` of [load] is false until the person has agreed to replace what somebody else has there: a host that
+  /// finds the device in use then answers [ElsewhereLoad.inUse].
   factory MoveEndpoint.elsewhere(
     ElsewherePlayer device, {
-    required FutureOr<ElsewhereLoad> Function(T item, PlaybackPlace? place)
+    required FutureOr<ElsewhereLoad> Function(
+      T item,
+      PlaybackPlace? place, {
+      required bool replace,
+    })
     load,
     required FutureOr<String?> Function(T item) stop,
   }) {
@@ -329,64 +357,73 @@ final class MoveEndpoint<T> {
       }
     }
 
+    Future<MoveLoad> loaded(
+      T item,
+      PlaybackPlace? place, {
+      required bool replace,
+    }) async {
+      final since = clock.stopwatch()..start();
+      final stands = Completer<MoveLoad>();
+      void end(MoveLoad load) {
+        if (!stands.isCompleted) stands.complete(load);
+      }
+
+      ElsewhereState? said;
+      ElsewhereLoad? answer;
+      void judge() {
+        final report = said;
+        final taken = answer;
+        if (report == null || taken == null) return;
+        final first = taken.from;
+        if (first != null && (report.order ?? first) < first) return;
+        switch (report.phase) {
+          case PlayerPhase.paused:
+            end(const MoveLoad.paused());
+          case PlayerPhase.playing:
+            end(const MoveLoad.playing());
+          case PlayerPhase.failed:
+            end(MoveLoad.refused(report.reason ?? ''));
+          default:
+        }
+      }
+
+      void look() {
+        final report = device.reported.value;
+        if (report.presence == ElsewherePresence.gone) {
+          end(MoveLoad.refused(report.reason ?? ''));
+        } else if (report.presence == ElsewherePresence.present &&
+            report.item == item &&
+            // One made before the load was asked for says nothing of it.
+            report.age <= since.elapsed) {
+          said = report;
+          judge();
+        }
+      }
+
+      over = () {
+        device.reported.removeListener(look);
+        end(const MoveLoad.refused('stopped'));
+      };
+      device.reported.addListener(look);
+      try {
+        final taken = await load(item, place, replace: replace);
+        if (taken.inUse) {
+          return MoveLoad.inUse(() => loaded(item, place, replace: true));
+        }
+        final refusal = taken.refusal;
+        if (refusal != null) return MoveLoad.refused(refusal);
+        answer = taken;
+        judge();
+        return await stands.future;
+      } finally {
+        device.reported.removeListener(look);
+      }
+    }
+
     return MoveEndpoint._(
       place: () => device.playhead,
       has: device.has,
-      load: (item, place) async {
-        final since = clock.stopwatch()..start();
-        final stands = Completer<MoveLoad>();
-        void end(MoveLoad load) {
-          if (!stands.isCompleted) stands.complete(load);
-        }
-
-        ElsewhereState? said;
-        ElsewhereLoad? answer;
-        void judge() {
-          final report = said;
-          final taken = answer;
-          if (report == null || taken == null) return;
-          final first = taken.from;
-          if (first != null && (report.order ?? first) < first) return;
-          switch (report.phase) {
-            case PlayerPhase.paused:
-              end(const MoveLoad.paused());
-            case PlayerPhase.playing:
-              end(const MoveLoad.playing());
-            case PlayerPhase.failed:
-              end(MoveLoad.refused(report.reason ?? ''));
-            default:
-          }
-        }
-
-        void look() {
-          final report = device.reported.value;
-          if (report.presence == ElsewherePresence.gone) {
-            end(MoveLoad.refused(report.reason ?? ''));
-          } else if (report.presence == ElsewherePresence.present &&
-              report.item == item &&
-              // One made before the load was asked for says nothing of it.
-              report.age <= since.elapsed) {
-            said = report;
-            judge();
-          }
-        }
-
-        over = () {
-          device.reported.removeListener(look);
-          end(const MoveLoad.refused('stopped'));
-        };
-        device.reported.addListener(look);
-        try {
-          final taken = await load(item, place);
-          final refusal = taken.refusal;
-          if (refusal != null) return MoveLoad.refused(refusal);
-          answer = taken;
-          judge();
-          return await stands.future;
-        } finally {
-          device.reported.removeListener(look);
-        }
-      },
+      load: (item, place) => loaded(item, place, replace: false),
       goOn: (item, {required paused}) =>
           going(item, paused: paused, alone: false),
       goOnAlone: (item, {required paused}) =>
@@ -465,6 +502,9 @@ enum MoveReason {
 
   /// A live item plays at its newest: the place it was at could not be had.
   atNewest,
+
+  /// Somebody else has the device: nobody could be asked whether to replace that, or it was still in use after a yes.
+  inUse,
 }
 
 /// What a move is doing.
@@ -528,13 +568,20 @@ final class PlayMove<T> {
 
   /// From here to elsewhere. With [feedsBoth] the player here plays until the device says it plays; without, for a
   /// host that cannot send to both, it stops first and takes up again if the device fails.
-  Future<MoveResult> there(T item, {required bool feedsBoth}) =>
-      _run(item, _here, _there, feedsBoth);
+  ///
+  /// [mayReplace] is asked where the load finds somebody else on the device, for as long as the person takes: true
+  /// loads again over what is there, false cancels the move, and null, as with no [mayReplace], fails it with
+  /// [MoveReason.inUse]. Its `over` completes where the move stops waiting for the answer: take the question away.
+  Future<MoveResult> there(
+    T item, {
+    required bool feedsBoth,
+    FutureOr<bool?> Function(Future<void> over)? mayReplace,
+  }) => _run(item, _here, _there, feedsBoth, mayReplace);
 
   /// From elsewhere to here. A device that does not answer keeps nobody waiting: it plays here, and the result
   /// says [MoveReason.stillThere].
   Future<MoveResult> back(T item, {required bool feedsBoth}) =>
-      _run(item, _there, _here, feedsBoth);
+      _run(item, _there, _here, feedsBoth, null);
 
   /// The person thought better of it. False where nothing is under way, or it is too late: the destination plays,
   /// or the source is stopped and the destination was told to go on.
@@ -563,6 +610,7 @@ final class PlayMove<T> {
     MoveEndpoint<T> source,
     MoveEndpoint<T> destination,
     bool feedsBoth,
+    FutureOr<bool?> Function(Future<void> over)? mayReplace,
   ) async {
     if (_disposed) throw StateError('the move is disposed');
     if (_cancel != null) return const MoveResult(MoveOutcome.busy);
@@ -570,7 +618,14 @@ final class PlayMove<T> {
     _committed = false;
     _toHere = identical(destination, _here);
     try {
-      return await _move(cancel, item, source, destination, feedsBoth);
+      return await _move(
+        cancel,
+        item,
+        source,
+        destination,
+        feedsBoth,
+        mayReplace,
+      );
     } finally {
       _cancel = null;
       _set(null);
@@ -599,12 +654,28 @@ final class PlayMove<T> {
     if (refusal != null) throw _Stopped(MoveReason.refused, refusal);
   }
 
+  /// The person's answer, waited for as long as they take; false where the move is cancelled first.
+  Future<bool?> _answer(
+    FutureOr<bool?> Function(Future<void> over) ask,
+    Completer<void> cancel,
+  ) async {
+    try {
+      return await Future.any<bool?>([
+        Future.sync(() => ask(cancel.future)),
+        cancel.future.then((_) => false),
+      ]);
+    } on Object {
+      throw const _Stopped(MoveReason.error);
+    }
+  }
+
   Future<MoveResult> _move(
     Completer<void> cancel,
     T item,
     MoveEndpoint<T> source,
     MoveEndpoint<T> destination,
     bool feedsBoth,
+    FutureOr<bool?> Function(Future<void> over)? mayReplace,
   ) async {
     bool has() => source.has?.call(item) ?? true;
     PlaybackPlace? saved;
@@ -675,10 +746,33 @@ final class PlayMove<T> {
       if (!cancel.isCompleted && !_gone(destination)) {
         _set(MoveStage.loading);
         asked = true;
-        final load = await Future.any<MoveLoad?>([
-          _call(() => destination.load(item, saved), patience),
-          cancel.future.then((_) => null),
-        ]);
+        Future<MoveLoad?> loading(FutureOr<MoveLoad> Function() load) =>
+            Future.any<MoveLoad?>([
+              _call(load, patience),
+              cancel.future.then((_) => null),
+            ]);
+        var load = await loading(() => destination.load(item, saved));
+        if (load?.replace case final again?) {
+          // Nothing was loaded: there is nothing to stop.
+          asked = false;
+          load = null;
+          if (!cancel.isCompleted) {
+            final yes = mayReplace == null
+                ? null
+                : await _answer(mayReplace, cancel);
+            if (yes == null) throw const _Stopped(MoveReason.inUse);
+            if (!yes) {
+              if (!cancel.isCompleted) cancel.complete();
+            } else if (!cancel.isCompleted && !_gone(destination)) {
+              asked = true;
+              load = await loading(again);
+              if (load?.replace != null) {
+                asked = false;
+                throw const _Stopped(MoveReason.inUse);
+              }
+            }
+          }
+        }
         if (load?.refusal != null) {
           asked = false;
           throw _Stopped(MoveReason.refused, load!.refusal);
@@ -765,7 +859,8 @@ final class PlayMove<T> {
       _set(MoveStage.restoring);
       try {
         final load = await _call(() => source.load(item, saved), patience);
-        if (load.refusal == null) {
+        // One somebody else has taken meanwhile is left to them.
+        if (load.refusal == null && load.replace == null) {
           await goOn(source, paused: paused, alone: true);
           goesOn = true;
           atNewest = load.atNewest;

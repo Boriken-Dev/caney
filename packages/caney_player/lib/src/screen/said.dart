@@ -107,6 +107,8 @@ MoveMessage? moveMessage(
         say('noAnswer')
       else if (reasons.contains(MoveReason.error))
         say('error')
+      else if (reasons.contains(MoveReason.inUse))
+        say('wasInUse')
       else if (detail.isNotEmpty)
         say('refused', detail)
       else

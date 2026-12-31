@@ -4,6 +4,7 @@ import 'package:caney/appearance.dart';
 import 'package:caney/shell.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ask.dart';
 import 'device_list.dart';
 import 'devices.dart';
 import 'play_elsewhere.dart';
@@ -21,6 +22,11 @@ class ElsewhereButton<T extends Object> extends StatelessWidget {
     required this.item,
     this.title,
     this.start,
+    this.size,
+    this.iconSize,
+    this.color,
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final PlayElsewhere<T> elsewhere;
@@ -34,8 +40,17 @@ class ElsewhereButton<T extends Object> extends StatelessWidget {
   /// Where it begins on a device when the player here does not have it and no device does; null: at its beginning.
   final Duration? start;
 
+  /// As [ToolButton]'s: its side, its icon's size and its colour at rest, to be as the buttons beside it.
+  final double? size, iconSize;
+  final Color? color;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      AskedOn(elsewhere: elsewhere, child: _button(context));
+
+  Widget _button(BuildContext context) => ListenableBuilder(
     listenable: elsewhere,
     builder: (context, _) {
       final words = AppWords.of(context);
@@ -47,8 +62,14 @@ class ElsewhereButton<T extends Object> extends StatelessWidget {
         return const SizedBox.shrink();
       }
       return Stack(
+        alignment: Alignment.center,
         children: [
           ToolButton(
+            size: size,
+            iconSize: iconSize,
+            color: color,
+            focusNode: focusNode,
+            autofocus: autofocus,
             icon: on == null || elsewhere.movingTo != null
                 ? Icons.connected_tv_outlined
                 : Icons.connected_tv,

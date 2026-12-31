@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../elsewhere_state.dart';
 import '../values.dart';
+import 'ask.dart';
 import 'choices.dart';
 import 'play_elsewhere.dart';
 import 'said.dart';
@@ -36,7 +37,10 @@ class ElsewherePlace<T extends Object> extends StatelessWidget {
   final Widget Function(BuildContext context, Widget? away) builder;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      AskedOn(elsewhere: elsewhere, child: _place(context));
+
+  Widget _place(BuildContext context) => ListenableBuilder(
     listenable: elsewhere,
     builder: (context, _) {
       final away = elsewhere.isElsewhere(item)
