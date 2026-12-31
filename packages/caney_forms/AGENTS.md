@@ -27,6 +27,7 @@ Future<bool?> showCaneyFormDialog(
 
 CaneyForm({
   required FormModel model,
+  CaneyFormController? controller,
   FormSave? onSave,
   ValueChanged<BuildContext>? onEnter,                              // Enter in a one-line box: CaneyForm.save, say
   ValueChanged<Map<String, String>>? onRefused,

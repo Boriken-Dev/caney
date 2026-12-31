@@ -28,7 +28,7 @@ for a program without Flutter.
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), `SignOutFlow` (a sign-out that has to go through), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `appearance.dart` | `AppLook` (a theme with a light and a dark side), `BasicLooks`, `AppBrand`, `WordPack` and `AppWords`, the person's choice of look, mode and language, `AppearanceBuilder`, `AppearanceSettings`, `AppSymbol`, `LookScene`, `LookSideOf` | `lib/src/appearance/AGENTS.md` |
-| `language_names.dart` | `languageName`: the name of a language by its code | `packages/caney_core/AGENTS.md` |
+| `package:caney_core/language_names.dart`, plain Dart (also in `appearance.dart`) | `languageName`: the name of a language by its code | `packages/caney_core/AGENTS.md` |
 | `text.dart` | `showHidden`, `oneLine`: somebody else's text with what hides in it shown, or made one line for a name | `packages/caney_core/AGENTS.md` |
 | `measures.dart` | `clockText`, `ago`, `span`, `dayTime`, `byteSize`, `bitRate`, `compactCount` on `AppWords`; `AgeText`, `ElapsedText`, `CountingText`: texts that count on | `lib/src/measures/AGENTS.md` |
 | `timers.dart` | `ClockTimer`, `LongTimer`: waits of any length, past a browser's 24.8 days, by the time of day or by elapsed time | `lib/src/timers/AGENTS.md` |
@@ -71,7 +71,7 @@ for a program without Flutter.
 | `package:caney_access/`, a package of its own | `AccessSignIn`: the sign-in flow's backend over a host built on coqui-access, with the app's requests | `packages/caney_access/AGENTS.md` |
 | `package:caney_player/`, a package of its own | `AppPlayer`: one video and sound player over the ways to get an item, its picture in any window; on the web only so far; `ElsewherePlayer`: the same controls for a device that plays an item itself; `PlayMove`: there and back; `elsewhere_widgets.dart`: the button, device list and bar for it | `packages/caney_player/AGENTS.md` |
 | `package:caney_forms/`, a package of its own | `CaneyForm` and `showCaneyFormDialog`: guatiao forms in the app's look and words | `packages/caney_forms/AGENTS.md` |
-| `testing.dart` | for an app's own tests: `TestDesktopFiles`, `TestTray`, `TestOneApp`, `TestKeepAwake`, `TestNowPlaying`, `TestWindowOpening` (`lib/src/windows/AGENTS.md`), `TestPageAddress` with `addressRouteInformationProvider` (`lib/src/shell/ADDRESS.md`, "In a test"), `checkContrast`, `pageWithLookGrounds` (`lib/src/appearance/AGENTS.md`), `walkWithArrows` (`lib/src/shell/ARROWS.md`) | with the part each is for |
+| `testing.dart` | for an app's own tests: `TestDesktopFiles`, `TestTray`, `TestOneApp`, `TestKeepAwake`, `TestNowPlaying`, `TestAnywhereKeys`, `TestLoginStart`, `TestInput`, `TestPersonHere`, `TestWindowOpening` (`lib/src/windows/AGENTS.md`), `TestPageAddress` with `addressRouteInformationProvider` (`lib/src/shell/ADDRESS.md`, "In a test"), `checkContrast`, `checkLook`, `pageWithLookGrounds` (`lib/src/appearance/AGENTS.md`), `walkWithArrows` (`lib/src/shell/ARROWS.md`) | with the part each is for |
 
 Every widget with the code that makes it, and pictures of them: `tool/gallery/AGENTS.md`.
 

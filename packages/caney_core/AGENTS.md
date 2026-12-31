@@ -1,7 +1,7 @@
 # caney_core: API header
 
 Words, brand, text that cannot hide and link measurement in plain Dart (no Flutter, no `dart:ui`). A Flutter app gets words and
-brand through `package:caney/appearance.dart` and `package:caney/language_names.dart`, and the text functions through
+brand through `package:caney/appearance.dart`, and the text functions through
 `package:caney/text.dart`; a plain Dart program depends on this package (`path: packages/caney_core` of caney's repository).
 
 ## `package:caney_core/text.dart`

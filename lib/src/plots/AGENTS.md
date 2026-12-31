@@ -24,7 +24,7 @@ class SeriesPlot extends StatefulWidget {
 }
 class PlotRamp { const PlotRamp(List<Color> stops); factory PlotRamp.sequential(LookTokens look); factory PlotRamp.diverging(LookTokens look); Color at(double t); }
 class PlotWords { const PlotWords(); static PlotWords of(BuildContext context); /* English getters and methods */ }
-class PlotWordsScope extends InheritedWidget { const PlotWordsScope({required PlotWords words, required Widget child}); }
+class PlotWordsScope extends InheritedTheme { const PlotWordsScope({required PlotWords words, required Widget child}); }
 ```
 
 - **Data** is a list the plot reads and does not copy (`Float32List`, `Float64List`). A new list object is new data; one changed in place is not looked at again (`Float32List.sublistView(data)` is a new

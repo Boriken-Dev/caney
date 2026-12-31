@@ -94,7 +94,7 @@ final class ShellLook extends ThemeExtension<ShellLook> {
   static ShellLook of(BuildContext context);     // the theme's own, else fromLook(LookTokens.of(context))
 }
 class ShellWords { const ShellWords(); static ShellWords of(BuildContext context); /* English getters and methods */ }
-class ShellWordsScope extends InheritedWidget { const ShellWordsScope({required ShellWords words, required Widget child}); }
+class ShellWordsScope extends InheritedTheme { const ShellWordsScope({required ShellWords words, required Widget child}); }
 ```
 
 - `fromLook`'s `selected` is the accent at 16 % over `surface`, or thinner until `accent`, `text` and `muted` read on it at 4.5:1,
