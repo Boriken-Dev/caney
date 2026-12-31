@@ -857,6 +857,80 @@ void main() {
     timeout: long,
   );
 
+  test(
+    'a picture that runs out while the sound goes on is waited for',
+    () async {
+      final library = await loadScript(
+        PlayerScript.dash,
+        address: engine.scriptAddress,
+      );
+      final real = library['MediaPlayer'] as JSFunction;
+      addTearDown(() => library['MediaPlayer'] = real);
+      final delays = <num>[];
+      final wrapped = (() {
+        final factory = real.callAsFunction() as JSObject;
+        final create = factory['create'] as JSFunction;
+        factory['create'] = (() {
+          final made = create.callAsFunction(factory) as JSObject;
+          final update = made['updateSettings'] as JSFunction;
+          made['updateSettings'] = ((JSObject settings) {
+            final streaming = settings['streaming'] as JSObject?;
+            final delay = streaming?['delay'] as JSObject?;
+            if (delay != null) {
+              delays.add((delay['liveDelay'] as JSNumber).toDartDouble);
+            }
+            update.callAsFunction(made, settings);
+          }).toJS;
+          return made;
+        }).toJS;
+        return factory;
+      }).toJS;
+      wrapped['events'] = real['events'];
+      library['MediaPlayer'] = wrapped;
+      var waitings = 0;
+      video().addEventListener('waiting', ((web.Event _) => waitings++).toJS);
+
+      await web.window.fetch('$media/live/reset'.toJS).toDart;
+      await opens(
+        way(
+          '/nopicture/dlive/live.mpd',
+          packaging: Packaging.dash,
+          liveEdge: const LiveEdge(behind: Duration(seconds: 6)),
+        ),
+      );
+      final start = player.position.value;
+      await until(
+        () => player.position.value > start + const Duration(seconds: 2),
+      );
+      expect(player.stoodStill.value, Duration.zero);
+      final before = (delays.toList(), waitings);
+      await web.window.fetch('$media/nopicture/hold'.toJS).toDart;
+      await until(
+        () => player.stoodStill.value > Duration.zero,
+        what: () => '${player.state.value.phase} at ${video().currentTime}',
+      );
+      // The element says nothing of it itself, and goes on.
+      expect(waitings, before.$2);
+      expect(video().paused, isFalse);
+      expect(player.state.value.phase, PlayerPhase.waiting);
+      final at = video().currentTime;
+      expect(await loudness(video()), greaterThan(0.05));
+      expect(video().currentTime, greaterThan(at));
+
+      await web.window.fetch('$media/nopicture/go'.toJS).toDart;
+      await until(
+        () =>
+            player.state.value.phase == PlayerPhase.playing &&
+            player.stoodStill.value == Duration.zero,
+      );
+      await pass(1000);
+      expect(delays.skip(before.$1.length), [7]);
+      expect(player.state.value.failures, isEmpty);
+    },
+    skip: skip,
+    timeout: long,
+  );
+
   test('an address from inside a manifest leaves no ticket in a failure', () async {
     // What the scripts print themselves; the browser's own lines of a failed request are not a page's to take.
     final console = globalContext['console'] as JSObject;

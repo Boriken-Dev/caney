@@ -544,16 +544,18 @@ final class DashSource extends Source {
     'retryIntervals': {'lowLatencyReductionFactor': 2},
   };
 
+  /// Plays a live item a second further from its newest, as far as it may; null where it has no delay of its own.
+  void Function()? _back;
+
+  @override
+  void pictureStood() => _back?.call();
+
   /// A live item that stands is too near its end for the link: each time, a second further, up to [most].
   void _further(double wished, double most) {
     var at = wished;
     var moved = false;
-    session.listen(video, 'playing', (_) {
-      if (!video.paused) moved = true;
-    });
-    session.listen(video, 'waiting', (_) {
-      if (_destroyed || !moved || video.seeking || at >= most) return;
-      moved = false;
+    final back = _back = () {
+      if (_destroyed || at >= most) return;
       at = math.min(most, at + 1);
       _player?.updateSettings(
         {
@@ -563,6 +565,14 @@ final class DashSource extends Source {
             }.jsify()!
             as JSObject,
       );
+    };
+    session.listen(video, 'playing', (_) {
+      if (!video.paused) moved = true;
+    });
+    session.listen(video, 'waiting', (_) {
+      if (!moved || video.seeking) return;
+      moved = false;
+      back();
     });
   }
 

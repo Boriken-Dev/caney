@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- In a browser, an HLS list or a DASH manifest whose picture runs out while its sound goes on is now seen to stand: `phase` is
+  `waiting`, `stoodStill` counts and a live item's delay grows. The sound goes on. Before, the player said `playing`.
 - `PlayElsewhere.openHere` opens an item that was stopped and chosen again at once, before the player had told of the stop.
 - In a browser, the time a server takes to make an HLS piece before its first byte no longer lowers the speed the link is
   taken to have (`PlayerState.bitsPerSecond`, the size chosen), as it already did not for DASH.

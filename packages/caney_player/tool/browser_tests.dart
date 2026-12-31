@@ -67,6 +67,9 @@ var _hinted = true;
 var _stallFrom = 0;
 Completer<void>? _stall;
 
+/// Under /nopicture, while it has not completed, no piece of the first representation (dlive's picture) is answered.
+Completer<void>? _noPicture;
+
 /// Until when the live manifest's server drops every connection.
 DateTime? _goneUntil;
 
@@ -954,7 +957,22 @@ Future<void> _answer(
     _goneUntil = null;
     _stall?.complete();
     _stall = null;
+    _noPicture?.complete();
+    _noPicture = null;
     return say(200, 'text/plain', 'reset');
+  }
+  if (path == '/nopicture/hold') {
+    _noPicture = Completer<void>();
+    return say(200, 'text/plain', 'held');
+  }
+  if (path == '/nopicture/go') {
+    _noPicture?.complete();
+    _noPicture = null;
+    return say(200, 'text/plain', 'let go');
+  }
+  if (path.startsWith('/nopicture/')) {
+    path = path.substring('/nopicture'.length);
+    if (path.contains('/chunk-stream0-')) await _noPicture?.future;
   }
   if (path == '/stalls/from') {
     _stallFrom = int.parse(request.uri.queryParameters['piece']!);

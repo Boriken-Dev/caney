@@ -236,8 +236,13 @@ Under `flutter test` `AppPlayer()` throws a `StateError` that names `StandInPlay
 - **Loading again.** While an element loads its way again or HLS recovers from a media error, `position` keeps the last place it reported.
 - **What standing still means.** `stoodStill` counts only a picture (or sound, with `hasPicture: false`) that had begun, and is the app's to act on: the
   player changes no way because of it. A picture stands also where its place moves on with nothing to show there, or with the engine seeking unasked
-  (a library going after a live item's newest); sound alone goes by its place only. It counts in a hidden page too; counting starts again after a gap
-  of two seconds or more (the machine slept). An engine that gives up says `stalled`.
+  (a library going after a live item's newest); sound alone goes by its place only.
+  - In a browser, `hls` and `dash` can run out of picture while the sound goes on, and the element says nothing: its place goes on.
+    Once it is half a second past what the element has read, `phase` is `waiting` and `stoodStill` counts, until the element has that
+    place again. Nothing is paused. When it is over, `liveEdge.behind` grows as after any other stand. Not looked for in `file` and
+    `stream`. Seen in Chrome; **not tried in Firefox or Safari**.
+  - It counts in a hidden page too; counting starts again after a gap of two seconds or more (the machine slept). An engine
+    that gives up says `stalled`.
 - **A live list in parts that stands** is read by hls.js in whole pieces from then on: each part waits for a round trip of its own, so parts can
   come slower than they play on a link that carries the item. It is then some seconds further behind, and is no longer hurried to catch up. Not where
   the most `liveEdge` allows is under two whole pieces, nor for a list that names no part to come (`EXT-X-PRELOAD-HINT`).

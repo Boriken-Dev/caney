@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
 
 import '../engine.dart';
+import '../picture_gone.dart';
 import '../subtitle_text.dart';
 import '../values.dart';
 import 'dash_source.dart';
@@ -255,6 +256,10 @@ final class BrowserSession {
   }
 
   bool _waiting = false;
+
+  /// The picture stands while the sound goes on, which the element does not say; and the source is still to be told,
+  /// the element not having said `waiting` of it.
+  bool _gone = false, _untold = false;
   bool _played = false;
   bool _openingSeek = false;
 
@@ -392,6 +397,8 @@ final class BrowserSession {
     });
     listen(video, 'waiting', (_) {
       _waiting = true;
+      // A library hears this one itself.
+      _untold = false;
       report();
     });
     for (final type in const [
@@ -605,15 +612,44 @@ final class BrowserSession {
       }
       _anew = false;
     }
+    _lookAtPicture();
     // Below HAVE_CURRENT_DATA there is nothing at the place, and a library that seeks goes on to no picture.
     reports.position(
       _now,
-      blank: video.readyState < 2 || (video.seeking && !_sought),
+      blank: _gone || video.readyState < 2 || (video.seeking && !_sought),
     );
     reports.buffered(_stretch(video.buffered));
     reports.seekable(source?.seekable());
     _lines();
     report();
+  }
+
+  /// Where hls.js or dash.js feed it, the element holds to the sound and goes on past a picture that has run out.
+  void _lookAtPicture() {
+    final ranges = video.buffered;
+    final gone =
+        request.hasPicture &&
+        video.videoWidth > 0 &&
+        (request.way.packaging == Packaging.hls ||
+            request.way.packaging == Packaging.dash) &&
+        pictureGone(
+          at: video.currentTime,
+          read: [
+            for (var i = 0; i < ranges.length; i++)
+              (ranges.start(i), ranges.end(i)),
+          ],
+          stood: _gone,
+          paused: video.paused,
+          seeking: video.seeking,
+          ended: video.ended,
+        );
+    if (gone && !_gone) _untold = true;
+    _gone = gone;
+    // Once it is over: an element that gives up on it later says so itself, and that is one stand.
+    if (!gone && _untold) {
+      _untold = false;
+      source?.pictureStood();
+    }
   }
 
   /// The unbroken stretch around the position.
@@ -645,7 +681,7 @@ final class BrowserSession {
         ? StreamPhase.ended
         : video.paused
         ? StreamPhase.paused
-        : _waiting
+        : _waiting || _gone
         ? StreamPhase.waiting
         : StreamPhase.playing;
     _told = EngineFacts(
@@ -741,6 +777,7 @@ final class BrowserSession {
       _elsewhere = 0;
     }
     _sought = true;
+    _gone = _untold = false;
     video.currentTime = shown ? to.inMicroseconds / 1e6 : _held(to);
   }
 
@@ -798,6 +835,7 @@ final class BrowserSession {
     if (shown && !_anew) startAt = (source?.isLive ?? false) ? null : at;
     _anew = shown;
     _sought = false;
+    _gone = _untold = false;
     _elsewhere = 0;
   }
 

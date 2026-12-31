@@ -58,6 +58,9 @@ abstract class Source {
 
   Map<PlayerDetail, String> details();
 
+  /// The picture stood while the sound went on, and the element never said so: what a library does after a stand.
+  void pictureStood() {}
+
   /// The element itself gave up.
   void elementFailed(web.MediaError error) {}
 

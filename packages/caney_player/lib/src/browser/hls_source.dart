@@ -16,6 +16,7 @@ extension type _Hls._(JSObject _) implements JSObject {
   external void startLoad(num position);
   external void destroy();
   external void recoverMediaError();
+  external void trigger(String event, JSObject data);
   external void on(String event, JSFunction heard);
   external JSArray<_Level> get levels;
   external int get currentLevel;
@@ -86,6 +87,9 @@ final class HlsSource extends Source {
   HlsSource(super.session);
 
   _Hls? _hls;
+
+  /// hls.js's name of its error event.
+  String? _errorEvent;
   bool _destroyed = false;
   bool _measured = false;
   bool _recovered = false;
@@ -135,6 +139,7 @@ final class HlsSource extends Source {
     }
     final hls = _hls = (library as JSFunction).callAsConstructor<_Hls>(config);
     hls.subtitleDisplay = false;
+    _errorEvent = event('ERROR');
     void on(String name, void Function(JSObject? data) heard) {
       hls.on(
         event(name),
@@ -438,6 +443,24 @@ final class HlsSource extends Source {
     _readWhole(hls);
     // hls.js has chosen its place already, one for parts: in whole pieces the newest there is to ask for is further back.
     if (session.startAt == null) hls.startLoad(hls.liveSyncPosition ?? -1);
+  }
+
+  /// hls.js sees a stand by its place alone, which goes on here: it is told as it tells itself, so that it keeps further
+  /// from the newest and reads a list in parts in whole pieces.
+  @override
+  void pictureStood() {
+    final name = _errorEvent;
+    if (name == null) return;
+    _hls?.trigger(
+      name,
+      {
+            'type': 'mediaError',
+            'details': 'bufferStalledError',
+            'fatal': false,
+            'buffer': session.ahead,
+          }.jsify()!
+          as JSObject,
+    );
   }
 
   /// A list in parts that stands is read in whole pieces from then on: each part waits for a round trip of its own, so
