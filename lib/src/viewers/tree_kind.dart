@@ -154,6 +154,7 @@ class _TreeKindViewState extends State<TreeKindView> {
       } else if (file.type == 'application/yaml') {
         await yaml.loadLibrary();
         value = yaml.readYaml(text);
+        if (tooManyValues(value)) failed = '';
       } else {
         await toml.loadLibrary();
         value = toml.readToml(text);
@@ -297,8 +298,6 @@ class _TreeKindViewState extends State<TreeKindView> {
   Widget _whole(BuildContext context, TreeNode node) {
     final look = LookTokens.of(context);
     final words = ShellWords.of(context);
-    var value = node.text;
-    if (value.length > 20000) value = '${value.substring(0, 20000)}…';
     return ColoredBox(
       color: look.raised,
       child: ConstrainedBox(
@@ -320,7 +319,7 @@ class _TreeKindViewState extends State<TreeKindView> {
                       textDirection: TextDirection.ltr,
                       style: TextStyle(color: look.muted, fontSize: 12),
                     ),
-                    Text(value, style: viewerCode(context)),
+                    Text(node.preview, style: viewerCode(context)),
                   ],
                 ),
               ),

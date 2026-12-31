@@ -6,6 +6,9 @@ import 'package:caney_core/text.dart';
 /// The most values of one list or map that are rows, and the most levels.
 const mostTreeChildren = 1000, mostTreeDepth = 100;
 
+/// The most values of a file in which one place may stand for another.
+const mostTreeValues = 1000000;
+
 /// A value of the file, or where [left] is not 0 the row that says how many are not rows.
 final class TreeNode {
   TreeNode._(this.id, this.parent, this.key, this.value, this.depth) : left = 0;
@@ -102,22 +105,41 @@ final class TreeNode {
   /// Its value as text to copy: a string as it is, what holds others as JSON.
   String get text => switch (value) {
     final String text => text,
-    Map() ||
-    List() => const JsonEncoder.withIndent('  ').convert(_plain(value, 0)),
+    Map() || List() => _json(value),
     final value => '$value',
   };
+
+  /// The beginning of [text], for the page.
+  late final String preview = () {
+    final value = this.value;
+    final all = value is Map || value is List
+        ? _json(value, _Left(2000))
+        : text;
+    return all.length > 20000 ? '${all.substring(0, 20000)}…' : all;
+  }();
 }
 
-/// [value] as `jsonEncode` takes it.
-Object? _plain(Object? value, int depth) {
-  if (depth > mostTreeDepth) return '…';
+/// How many more values are written.
+class _Left {
+  _Left(this.count);
+
+  int count;
+}
+
+String _json(Object? value, [_Left? left]) =>
+    const JsonEncoder.withIndent('  ').convert(_plain(value, 0, left));
+
+/// [value] as `jsonEncode` takes it, to as many values as are [left].
+Object? _plain(Object? value, int depth, _Left? left) {
+  if (depth > mostTreeDepth || left != null && left.count-- <= 0) return '…';
+  bool more(Object? _) => left == null || left.count >= 0;
   return switch (value) {
     final Map<Object?, Object?> map => {
-      for (final MapEntry(:key, :value) in map.entries)
-        '$key': _plain(value, depth + 1),
+      for (final MapEntry(:key, :value) in map.entries.takeWhile(more))
+        '$key': _plain(value, depth + 1, left),
     },
     final List<Object?> list => [
-      for (final value in list) _plain(value, depth + 1),
+      for (final value in list.takeWhile(more)) _plain(value, depth + 1, left),
     ],
     null || bool() || String() => value,
     final num number when number.isFinite => number,
@@ -139,6 +161,24 @@ String _line(String text) {
         .replaceAll('\t', ' ⇥ '),
   );
   return end < text.length ? '$line…' : line;
+}
+
+/// Whether [value] holds more than [mostTreeValues], each counted at every place it stands: a small YAML whose lists
+/// name each other stands for as many as it likes.
+bool tooManyValues(Object? value) {
+  final left = [value];
+  var count = 0;
+  while (left.isNotEmpty) {
+    final held = switch (left.removeLast()) {
+      final Map<Object?, Object?> map => map.values,
+      final List<Object?> list => list,
+      _ => const <Object?>[],
+    };
+    count += held.length;
+    if (count > mostTreeValues) return true;
+    left.addAll(held.where((each) => each is Map || each is List));
+  }
+  return false;
 }
 
 /// Whether some list, map or level of [value] is past what becomes rows.

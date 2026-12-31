@@ -114,6 +114,23 @@ void main() {
     expect(find.text('Tree'), findsNothing);
   });
 
+  testWidgets('a small YAML that stands for very many values is its source', (
+    tester,
+  ) async {
+    final text = StringBuffer('a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n');
+    for (var n = 1; n <= 12; n++) {
+      text.writeln('a$n: &a$n [${List.filled(10, '*a${n - 1}').join(', ')}]');
+    }
+    await pump(tester, host(FileView(name: 'a.yaml', text: '$text')));
+    expect(find.textContaining('Too large'), findsOneWidget);
+    await press(tester, find.text('Show the source'));
+    expect(row('a0: &a0'), findsOneWidget);
+    // Fewer are a tree as any other.
+    const few = 'a: &a [1, 2]\nb: [*a, *a]\n';
+    await pump(tester, host(const FileView(name: 'b.yaml', text: few)));
+    expect(row('b: [ 2 ]'), findsOneWidget);
+  });
+
   testWidgets('a long list and a deep file say what is left out', (
     tester,
   ) async {

@@ -89,7 +89,7 @@ class ViewedFile {                                           // what a kind is g
 - The chosen value stands below with its place (`$.hosts[0].name`) and a button that copies it; the menu of a row copies the value (what holds others as JSON) or the place.
 - Search goes through every value, opens what a match is in and brings it into view. **Copy all** copies the file's text.
 - **What is not a tree.** A file cut off is its text. A JSON that does not read as one (with comments, say) opens as its source. A YAML or TOML that does not says why, with the source.
-- **Bounds**: JSON to 8 MiB, YAML and TOML to 1 MiB; 1,000 values of each list or map and 100 levels become rows. The page says what is left out, with the source. Search looks at 100,000 rows.
+- **Bounds**: JSON to 8 MiB, YAML and TOML to 1 MiB; 1,000 values of each list or map and 100 levels become rows. The page says what is left out, with the source. Search looks at 100,000 rows. A YAML whose values name each other (`*a`) to more than 1,000,000 is not made a tree.
 - `package:yaml` and `package:toml` are loaded as a file of theirs is first shown (deferred), so a page that shows none does not download them.
 - Tests: `test/viewers_tree_test.dart`.
 
