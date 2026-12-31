@@ -429,7 +429,9 @@ name every `widget` the fields need in it.
   alone.
 - Back and Escape go up a page, asking nothing; the question about changes
   comes at the first page. The way back is over the page, and in a dialog is a
-  button by Close, with where one is in the title.
+  button by Close, with where one is in the title. Where the `AppBar` of the
+  `Scaffold` over the form draws a Back itself, the page says only where one
+  is: that Back goes up a page.
 - A refusal, the form's check's or `onSave`'s, opens the pages on the way to its
   field and gives it the focus. `problems` mark the rows.
 - With keys or `Steering.arrows` a page begins at its first control, and Back

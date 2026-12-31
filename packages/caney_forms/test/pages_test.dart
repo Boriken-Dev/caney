@@ -695,6 +695,57 @@ void main() {
     expect(find.text('Processor'), findsOneWidget);
   });
 
+  testWidgets('under an app bar with a Back, the head leaves its arrow out', (
+    tester,
+  ) async {
+    final arrow = find.descendant(of: head, matching: find.byTooltip('Back'));
+
+    Future<void> show(AppBar bar, {bool first = false}) async {
+      await tester.pumpWidget(const SizedBox());
+      final model = draft();
+      Widget screen(BuildContext context) => Scaffold(
+        appBar: bar,
+        body: CaneyForm(model: model, fills: true),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: first
+              ? Builder(builder: screen)
+              : Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: screen)),
+                    child: const Text('Go'),
+                  ),
+                ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (!first) await press(tester, find.text('Go'));
+      await press(tester, row('sources'));
+    }
+
+    await show(AppBar(title: const Text('Server')));
+    expect(arrow, findsNothing);
+    expect(
+      find.descendant(of: head, matching: find.text('Sources')),
+      findsOneWidget,
+    );
+    // The one Back goes up a page.
+    await press(tester, find.byTooltip('Back'));
+    expect(head, findsNothing);
+    expect(row('sources'), findsOneWidget);
+
+    await show(AppBar(automaticallyImplyLeading: false));
+    expect(arrow, findsOneWidget);
+    await show(AppBar(leading: const Icon(Icons.menu)));
+    expect(arrow, findsOneWidget);
+    // Nothing below the first route: its bar draws no Back.
+    await show(AppBar(), first: true);
+    expect(arrow, findsOneWidget);
+  });
+
   testWidgets('in Spanish', (tester) async {
     await page(
       tester,

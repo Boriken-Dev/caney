@@ -336,7 +336,27 @@ mixin _Pages on State<CaneyForm> {
     ];
   }
 
-  /// Where one is, over a page: the way back and the page's name.
+  /// Whether an app bar over the form draws a Back, which goes up a page too.
+  bool _barGoesBack(BuildContext context) {
+    final scaffold = Scaffold.maybeOf(context);
+    final bar = scaffold?.widget.appBar;
+    if (scaffold == null ||
+        bar is! AppBar ||
+        bar.leading != null ||
+        !bar.automaticallyImplyLeading ||
+        scaffold.hasDrawer) {
+      return false;
+    }
+    final route = ModalRoute.of(scaffold.context);
+    // A full screen dialog's bar draws a Close instead.
+    return route != null &&
+        route == ModalRoute.of(context) &&
+        route.impliesAppBarDismissal &&
+        !(route is PageRoute && route.fullscreenDialog);
+  }
+
+  /// Where one is, over a page: the page's name, and the way back where no app
+  /// bar gives one.
   Widget _head(BuildContext context, List<String> names) {
     final look = LookTokens.of(context);
     final text = Theme.of(context).textTheme;
@@ -353,12 +373,14 @@ mixin _Pages on State<CaneyForm> {
         label: names.join(' › '),
         child: Row(
           children: [
-            IconButton(
-              onPressed: _up,
-              tooltip: words('form.back'),
-              icon: const Icon(Icons.arrow_back),
-            ),
-            SizedBox(width: look.gap),
+            if (!_barGoesBack(context)) ...[
+              IconButton(
+                onPressed: _up,
+                tooltip: words('form.back'),
+                icon: const Icon(Icons.arrow_back),
+              ),
+              SizedBox(width: look.gap),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
