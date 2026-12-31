@@ -317,7 +317,7 @@ class _SignInFlowState extends State<SignInFlow> {
       };
       _hold = null;
       _step = offer.next
-          ? const SignInStep.next(account: '')
+          ? SignInStep.next(account: offer.asksAccount ? null : '')
           : const SignInStep.first();
     });
     _watch(offer, epoch);
@@ -444,8 +444,10 @@ class _SignInFlowState extends State<SignInFlow> {
     return text;
   }
 
+  /// [account] is what the screen gave the method: empty or null where it names nobody.
   Future<SignInResult> _call(
     SignInMethodKind method,
+    String? account,
     Future<SignInAnswer> Function(SignInBackend backend) call,
   ) async {
     final epoch = _epoch;
@@ -464,12 +466,13 @@ class _SignInFlowState extends State<SignInFlow> {
       return SignInRefused(_text('unreachable', method));
     }
     if (!_current(epoch)) throw const _Superseded();
-    return _result(answer, method, epoch);
+    return _result(answer, method, account, epoch);
   }
 
   SignInResult _result(
     SignInAnswer answer,
     SignInMethodKind method,
+    String? account,
     int epoch,
   ) {
     switch (answer) {
@@ -479,7 +482,7 @@ class _SignInFlowState extends State<SignInFlow> {
         _signed = true;
         return const SignedIn();
       case SignInMore(:final offer):
-        return _more(offer, epoch);
+        return _more(offer, account, epoch);
       case SignInDenied(:final reason, :final ended):
         final text = _text(reason, method);
         var again = ended;
@@ -504,7 +507,7 @@ class _SignInFlowState extends State<SignInFlow> {
     }
   }
 
-  SignInResult _more(SignInOffer offer, int epoch) {
+  SignInResult _more(SignInOffer offer, String? account, int epoch) {
     final shape = _shape(offer);
     if (shape.mode != _Mode.screen) {
       setState(() => _mode = shape.mode);
@@ -526,7 +529,11 @@ class _SignInFlowState extends State<SignInFlow> {
       _transient = null;
     });
     _watch(offer, epoch);
-    return SignInNextStep(shape.methods);
+    // Empty where the server knows whose sign-in waits and nobody named it: nothing is shown or asked.
+    return SignInNextStep(
+      shape.methods,
+      account: offer.asksAccount ? null : account ?? '',
+    );
   }
 
   void _startAgain() {
@@ -564,25 +571,36 @@ class _SignInFlowState extends State<SignInFlow> {
   }
 
   SignInCallbacks get _callbacks => SignInCallbacks(
-    password: (account, secret) =>
-        _call(SignInMethodKind.password, (b) => b.password(account, secret)),
-    totp: (account, code) =>
-        _call(SignInMethodKind.totp, (b) => b.code(code, recovery: false)),
+    password: (account, secret) => _call(
+      SignInMethodKind.password,
+      account,
+      (b) => b.password(account, secret),
+    ),
+    totp: (account, code) => _call(
+      SignInMethodKind.totp,
+      account,
+      (b) => b.code(code, recovery: false),
+    ),
     recoveryCode: (account, code) => _call(
       SignInMethodKind.recoveryCode,
+      account,
       (b) => b.code(code, recovery: true),
     ),
     certificate: (account) =>
-        _call(SignInMethodKind.certificate, (b) => b.certificate()),
-    proxy: (account) => _call(SignInMethodKind.proxy, (b) => b.proxy()),
+        _call(SignInMethodKind.certificate, account, (b) => b.certificate()),
+    proxy: (account) =>
+        _call(SignInMethodKind.proxy, account, (b) => b.proxy()),
     negotiate: (account) =>
-        _call(SignInMethodKind.negotiate, (b) => b.negotiate()),
+        _call(SignInMethodKind.negotiate, account, (b) => b.negotiate()),
     accessKey: (account, key) =>
-        _call(SignInMethodKind.accessKey, (b) => b.accessKey(key)),
+        _call(SignInMethodKind.accessKey, account, (b) => b.accessKey(key)),
     account: (account) =>
-        _call(SignInMethodKind.account, (b) => b.account(account)),
-    passkey: (account, authenticator) =>
-        _call(SignInMethodKind.passkey, (b) => b.passkey(authenticator)),
+        _call(SignInMethodKind.account, account, (b) => b.account(account)),
+    passkey: (account, authenticator) => _call(
+      SignInMethodKind.passkey,
+      account,
+      (b) => b.passkey(authenticator),
+    ),
     startAgain: _startAgain,
   );
 

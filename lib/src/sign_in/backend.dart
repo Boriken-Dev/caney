@@ -18,6 +18,7 @@ class SignInOffer {
   const SignInOffer({
     required this.methods,
     this.next = false,
+    this.asksAccount = false,
     this.endsIn,
     this.setup,
     this.certificate,
@@ -30,6 +31,11 @@ class SignInOffer {
 
   /// A sign-in waits for this step; false: a sign-in begins.
   final bool next;
+
+  /// On a [next] step: the server needs the account and nobody has named it (a ticket, a certificate, a proxy went before), so
+  /// a password asks for it, under the step's own countdown and "Start again". False: the server knows whose sign-in waits, and
+  /// a password is called with the account typed before, or an empty one. Nothing on a step that begins.
+  final bool asksAccount;
 
   /// How long a waiting sign-in lasts from when this offer arrived. Not counted when null or not positive.
   final Duration? endsIn;
@@ -48,7 +54,7 @@ class SignInOffer {
 
   @override
   String toString() =>
-      'SignInOffer(methods: $methods, next: $next, endsIn: $endsIn, setup: $setup, certificate: $certificate)';
+      'SignInOffer(methods: $methods, next: $next, asksAccount: $asksAccount, endsIn: $endsIn, setup: $setup, certificate: $certificate)';
 }
 
 /// What a backend answers to a call.

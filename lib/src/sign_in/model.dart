@@ -56,21 +56,23 @@ class SignInMethod {
 @immutable
 class SignInStep {
   /// Nothing known yet: the screen asks for the account where the method needs one.
-  const SignInStep.first() : account = null;
+  const SignInStep.first() : account = null, isNext = false;
 
-  /// [account] is already named, as after a password: the screen shows it and does not ask again.
-  const SignInStep.next({required String this.account});
+  /// [account] is already named, as after a password: the screen shows it and does not ask again. Empty: the server knows
+  /// whose sign-in waits, so it is neither shown nor asked. Null: nobody named it, so a password (or a name alone) asks for
+  /// it. A code never asks on a next step: it belongs to the sign-in that waits.
+  const SignInStep.next({required this.account}) : isNext = true;
 
   final String? account;
 
-  bool get isNext => account != null;
+  final bool isNext;
 
   @override
   bool operator ==(Object other) =>
-      other is SignInStep && other.account == account;
+      other is SignInStep && other.account == account && other.isNext == isNext;
 
   @override
-  int get hashCode => account.hashCode;
+  int get hashCode => Object.hash(account, isNext);
 }
 
 /// A further field of the app's on the first step, below the method's own: what this device is called.
@@ -191,7 +193,9 @@ final class SignInWait extends SignInResult {
 }
 
 /// The first proof was accepted and another is wanted: the screen goes to [SignInStep.next] with [methods] to choose from.
-/// [account] names the account when the callback knows it more exactly than what was typed.
+/// [account] names the account when the callback knows it more exactly than what was typed. Null: the one typed for the method
+/// just tried, and where none was, the next step's password asks for it. Empty: the server knows whose sign-in waits, so it is
+/// neither shown nor asked.
 final class SignInNextStep extends SignInResult {
   const SignInNextStep(this.methods, {this.account});
 

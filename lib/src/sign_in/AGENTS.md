@@ -29,7 +29,8 @@ class SignInField {
       String value = '', bool optional = false, List<String> autofillHints = const []});
 }
 class SignInMethod { const SignInMethod(SignInMethodKind kind, String label); }
-class SignInStep { const SignInStep.first(); const SignInStep.next({required String account}); }
+class SignInStep { const SignInStep.first(); const SignInStep.next({required String? account}); }   // .account, .isNext; equal by both
+// account: named is shown, not asked; '' is neither shown nor asked (the server knows whose sign-in waits); null: a password asks for it
 class SignInBrand { const SignInBrand({required String name, ImageProvider? mark, Widget? wordmark, Color? accent}); }
 // mark: 56 px image; wordmark: a widget drawn under it in place of the visible name text (screen readers still read `name`);
 // the panel's heading is `strings.heading` ('Sign in'), a semantics header, under the brand.
@@ -54,7 +55,8 @@ final class SignInNotice { const SignInNotice({required String message, SignInNo
 final class SignInNoticeAction { const SignInNoticeAction({required String label, required VoidCallback onPressed}); }   // a text button inside the notice
 final class SignInRefused { const SignInRefused(String message, {SignInNoticeAction? action}); } // an inline notice above the button, secret cleared
 final class SignInWait { const SignInWait(int seconds, {String? message}); }   // counts down, takes no attempt meanwhile
-final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {String? account}); }   // account named, methods replaced
+final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {String? account}); }   // methods replaced
+// account: null is the one typed for the method just tried, and where none was, the step's password asks for it; '' as in SignInStep
 ```
 
 - Methods are centred tabs; a picker replaces them below `signInNarrowWidth` (480) logical pixels of screen or past `signInMostTabs` (4).
@@ -70,8 +72,9 @@ final class SignInNextStep { const SignInNextStep(List<SignInMethod> methods, {S
   told nothing (a device's name). What was typed stays when a secret is cleared.
 - A callback that throws shows `strings.failed`. A `PasskeyCancelled` thrown from the passkey callback shows `strings.passkeyCancelled`, not an error, and a `PasskeySiteRefused` `strings.passkeySite`.
 - Fields carry `AutofillHints` inside one `AutofillGroup`: the account field `accountHints`, the password `password`, a code
-  `oneTimeCode`; the account field is asked only in `SignInStep.first`, for password, code, recovery code and name alone. The password field has a
-  show/hide button (`strings.showPassword`, `hidePassword`).
+  `oneTimeCode`. The account field is asked for password, code, recovery code and name alone on `SignInStep.first`, and for password and name
+  alone on a next step with a null account; a code belongs to the sign-in that waits. An empty field names nobody: the button stays off.
+  The password field has a show/hide button (`strings.showPassword`, `hidePassword`).
 - A revealed key or password and a code are copied and cut as secrets, private and cleared after 30 seconds, and not at all on a phone: a `SecretField`
   (`lib/src/files/SECRETS.md`, "A field"). When the screen clears a secret (a refusal, another method, another step, starting again), it resets the reveal.
   Ctrl+Z does not bring back the cleared secret.
@@ -174,7 +177,8 @@ double contrastRatio(Color a, Color b);
 `SignInScreen` and the panels around it (loading, cannot reach the server, nothing set up, this app cannot use it) in one look.
 
 ```dart
-class SignInOffer { const SignInOffer({required List<String> methods, bool next = false, Duration? endsIn, SignInSetup? setup, bool? certificate, String? passwordLabel, String? passwordTab}); }
+class SignInOffer { const SignInOffer({required List<String> methods, bool next = false, bool asksAccount = false, Duration? endsIn,
+    SignInSetup? setup, bool? certificate, String? passwordLabel, String? passwordTab}); }
 enum SignInSetup { allowed, administrator }
 
 abstract class SignInBackend {        // what fails throws; only `offer` must be written, the rest answer SignInDenied('not_offered')
@@ -222,10 +226,12 @@ class SignInFlow extends StatefulWidget {
   `nothingSetUp`. A passkey this device cannot use, and a certificate when `certificate` is false, are left out unless nothing else
   remains, when they are shown and the screen says why. The password tab takes `passwordTab`; tab and field take `passwordLabel`, else `labels`, else
   `strings.password`; the other tabs take `labels`, else `strings`' method words (`accessKey`, `accountMethod`; the key's field takes `labels` too).
-  `proxy` is shown as `certificate` is. What was typed in the app's `fields` is kept from one screen of the flow to the next.
-- A later step (`next`) opens at it, the account not asked, under `strings.continuing`; `SignInMore` after a password moves on with the
-  account typed (after a certificate, passkey or proxy, with none: the step does not name an account nobody gave, and `password()` there is
-  called with an empty account). `notice` is the first
+  `proxy` and `negotiate` are shown as `certificate` is, each with its own words. A backend that can do no ticket leaves
+  `negotiate` out of `kinds`. What was typed in the app's `fields` is kept from one screen of the flow to the next.
+- A later step (`next`) opens at it, under `strings.continuing`; `SignInMore` after a password moves on with the
+  account typed (after a certificate, passkey, proxy or ticket, with none: the step does not name an account nobody gave, and `password()`
+  there is called with an empty account). Where the server needs the account and nothing named it, the offer says `asksAccount`: the
+  password then asks for it, under the step's own `endsIn` and "Start again". `notice` is the first
   step's alone. New `strings` or `labels` reach the screen shown, which keeps its step and what was typed. A step with `setup` has a notice: `allowed` with a button calling `onSetUp` (no button when null), `administrator`
   without one.
 - `endsIn` counts from the moment the offer arrived (one `Timer`, not restarted by a refused code); when it is up the flow goes back to
@@ -235,7 +241,8 @@ class SignInFlow extends StatefulWidget {
 - An answer with `ended` (a `SignInDenied` or a `SignInHeld`, whatever its reason; always for the reason `ended`) means the waiting sign-in is
   gone: the flow asks `offer()` again, not `startAgain()`, and says the reason on the screen that follows. For a `SignInHeld` that screen also
   counts what is left of its seconds and takes no attempt meanwhile (`initialWait`).
-- `SignInDone` finishes the autofill context, then calls `onSignedIn`; an `offer()` of null calls `onSignedIn` without finishing it.
+- `SignInDone` finishes the autofill context, then calls `onSignedIn`; an `offer()` of null calls `onSignedIn` without finishing it,
+  and the flow stays on "Signed in." until the app takes the page away.
   No browser is assumed.
 - `frame` wraps every panel, loading and unreachable included. A new `backend` begins again with its offer: keep it in a `State`.
   One made in `build`, with an `onSignedIn` or a kept session that rebuilds that widget, begins again each time, without end.

@@ -29,6 +29,14 @@ const signInEntries = [
     padded: false,
   ),
   GalleryEntry(
+    'ticket',
+    "The computer's ticket, then an account",
+    widgets: {'SignInFlow'},
+    builder: ticket,
+    size: Size(900, 640),
+    padded: false,
+  ),
+  GalleryEntry(
     'leaving',
     'A sign-out that did not go through',
     widgets: {'SignOutFlow'},
@@ -115,6 +123,39 @@ class Server extends SignInBackend {
   @override
   Future<SignInAnswer> code(String code, {required bool recovery}) async =>
       code == '000000' ? const SignInDone() : const SignInDenied('failed');
+}
+//<
+
+//> ticket
+Widget ticket(BuildContext context) => Held(
+  Domain.new,
+  builder: (context, domain, _) => SignInFlow(
+    backend: domain,
+    brand: const SignInBrand(name: 'Observatory'),
+    onSignedIn: () => ShellNotices.maybeOf(context)?.show('Signed in'),
+  ),
+);
+
+/// Takes the computer's ticket, then asks for the password of an account
+/// the ticket did not name.
+class Domain extends SignInBackend {
+  @override
+  Future<SignInOffer?> offer() async =>
+      const SignInOffer(methods: ['negotiate', 'proxy']);
+
+  @override
+  Future<SignInAnswer> negotiate() async => const SignInMore(
+    SignInOffer(
+      methods: ['password'],
+      next: true,
+      asksAccount: true,
+      endsIn: Duration(minutes: 5),
+    ),
+  );
+
+  @override
+  Future<SignInAnswer> password(String account, String password) async =>
+      const SignInDone();
 }
 //<
 

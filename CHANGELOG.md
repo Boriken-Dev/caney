@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `SignInCallbacks.negotiate`, `SignInStrings.negotiateMethod`, `negotiateNote` and `negotiateButton`, and words for the refusals
   `no_ticket`, `ticket_not_sent`, `ticket_refused` and `server_unproven`, in English and Spanish. An app's exhaustive `switch` over
   `SignInMethodKind` has to take the new kind.
+- `SignInOffer.asksAccount`: a next step whose password asks for the account, with the step's countdown and "Start again".
 - `PageAction`: a page's one action, said once. On a narrow window a button at the thumb, which keeps clear of the last row, the
   keyboard and a notice; wider, and by arrows, at the end of the filter bar's row.
 - `HintButton`: a small "i" beside a name that opens the sentence explaining it. Apps that implement `ShellWords` need `hintAbout`.
@@ -604,6 +605,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `SignInStep.next` takes a null account, and then asks for it. On `SignInScreen`, a `SignInNextStep` with no account after a method
+  that asked none (a certificate, a passkey) now asks for it at the password: give `account: ''` where the server knows it.
 - `IntensityGrid` takes an infinite value for a missing one: it is not coloured, and `valueAxis.format` is not asked to write it.
 - caney names cabuya 958a0b4f, whose Dart is the same as before: an app that names cabuya itself has to name the same commit. `caney_access` names coqui-access 0b5a8d1f.
 - A `ShellDialog` with no `dismissible` is popped as any dialog is: its route no longer refuses every pop to ask nobody, and a `PopScope(canPop: false)` in it now holds it against Back. Escape and a press on the

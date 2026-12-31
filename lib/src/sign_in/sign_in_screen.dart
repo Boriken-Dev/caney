@@ -285,10 +285,9 @@ class _SignInScreenState extends State<SignInScreen> {
   bool get _needsAccount =>
       _knownAccount == null &&
       switch (_method.kind) {
-        SignInMethodKind.password ||
-        SignInMethodKind.totp ||
-        SignInMethodKind.recoveryCode ||
-        SignInMethodKind.account => true,
+        SignInMethodKind.password || SignInMethodKind.account => true,
+        // A code on a later step belongs to the sign-in that waits.
+        SignInMethodKind.totp || SignInMethodKind.recoveryCode => !_step.isNext,
         SignInMethodKind.certificate ||
         SignInMethodKind.passkey ||
         SignInMethodKind.proxy ||
@@ -487,7 +486,10 @@ class _SignInScreenState extends State<SignInScreen> {
           } else {
             _methods = offered;
             _index = 0;
-            _step = SignInStep.next(account: account ?? bound);
+            // Nothing typed and nothing given: nobody has named the account.
+            _step = SignInStep.next(
+              account: account ?? (bound.isEmpty ? null : bound),
+            );
             _say(null);
           }
         });
@@ -513,10 +515,10 @@ class _SignInScreenState extends State<SignInScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ...signInHeader(widget.brand, strings, theme),
-          if (_knownAccount case final account?) ...[
+          if (_step.isNext) ...[
             const SizedBox(height: 4),
             Text(
-              strings.signingInAs(account),
+              strings.signingInAs(_knownAccount ?? ''),
               textAlign: TextAlign.center,
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
