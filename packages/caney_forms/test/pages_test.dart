@@ -300,6 +300,97 @@ void main() {
     );
   });
 
+  testWidgets('an entry of variants has a page, and its row says its choice', (
+    tester,
+  ) async {
+    Map<String, Object?> arm(
+      String kind,
+      String title,
+      Map<String, Object?> fields,
+    ) => {
+      'type': 'object',
+      'title': title,
+      'required': ['kind'],
+      'properties': {
+        'kind': {'const': kind},
+        ...fields,
+      },
+    };
+    final model = draftOf(
+      {
+        'type': 'object',
+        'properties': {
+          'steps': {
+            'type': 'array',
+            'title': 'Steps',
+            'items': {
+              'x-variant-tag': 'kind',
+              'oneOf': [
+                arm('run', 'Run a program', {
+                  'command': {'type': 'string', 'title': 'Command'},
+                }),
+                arm('call', 'Call an address', {
+                  'address': {'type': 'string', 'title': 'Address'},
+                  'token': {
+                    'type': 'string',
+                    'title': 'Token',
+                    'x-sensitive': true,
+                  },
+                }),
+              ],
+            },
+          },
+        },
+      },
+      form: {
+        'fields': {
+          'steps': {
+            'widget': 'pages',
+            'rowTitle': ['command', 'address', 'token'],
+            'rowDetail': 'kind',
+          },
+        },
+      },
+      value: {
+        'steps': [
+          {'kind': 'run', 'command': 'make'},
+          {'kind': 'call', 'address': 'here', 'token': 'xyzzy'},
+        ],
+      },
+    );
+    await page(tester, model);
+    await press(tester, row('steps'));
+    expect(find.text('make'), findsOneWidget);
+    expect(find.text('Run a program'), findsOneWidget);
+    expect(find.text('here'), findsOneWidget);
+    expect(find.text('Call an address'), findsOneWidget);
+    expect(find.textContaining('xyzzy'), findsNothing);
+
+    await press(tester, row('steps[0]'));
+    expect(
+      find.descendant(of: head, matching: find.text('make')),
+      findsOneWidget,
+    );
+    await tester.enterText(field('steps[0].command'), 'make all');
+    await tester.pumpAndSettle();
+    expect((model.value()['steps']! as List).first, {
+      'kind': 'run',
+      'command': 'make all',
+    });
+
+    await press(tester, find.byTooltip('Back'));
+    expect(find.text('make all'), findsOneWidget);
+    // A new entry opens its page, where its kind is chosen.
+    await press(tester, find.byKey(const Key('form-add-steps')));
+    expect(
+      find.descendant(of: head, matching: find.text('Steps 3')),
+      findsOneWidget,
+    );
+    await press(tester, field('steps[2]'));
+    await press(tester, find.text('Call an address').last);
+    expect(field('steps[2].address'), findsOneWidget);
+  });
+
   testWidgets('the question before leaving comes at the form alone', (
     tester,
   ) async {

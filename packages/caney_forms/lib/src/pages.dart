@@ -22,7 +22,10 @@ bool _isPart(FormFieldSlot slot) =>
 
 /// Whether each entry of the list or map [slot] describes has a page.
 bool _entriesOnPages(FormFieldSlot slot) =>
-    (slot.schema.items ?? slot.schema.values)?.hasMembers ?? false;
+    switch (slot.schema.items ?? slot.schema.values) {
+      final entry? => entry.hasMembers || entry.variantTag != null,
+      null => false,
+    };
 
 /// The first thing in [node], top to bottom, that takes the focus.
 FocusNode? _firstIn(FocusNode node) {
@@ -273,8 +276,16 @@ mixin _Pages on State<CaneyForm> {
   /// The value of the member [name] of the entry at [path] as a row says it;
   /// null for none, and for a secret or what holds one.
   String? _said(FieldSchema entry, String path, String name) {
-    final member = entry.member(name);
     final model = widget.model;
+    if (entry.variantTag case final tag?) {
+      // An entry of variants says its choice by the tag, and the chosen arm's members.
+      final arm = entry.variantArm(model.variantName(path, entry));
+      if (arm == null) return null;
+      if (name != tag) return _said(arm.schema, path, name);
+      return _words.armOf(path, model.fieldPath(path), entry, arm.name) ??
+          arm.label;
+    }
+    final member = entry.member(name);
     if (member == null || model.holdsSecret(path, name, member, entry)) {
       return null;
     }

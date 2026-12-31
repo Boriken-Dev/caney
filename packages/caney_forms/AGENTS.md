@@ -505,7 +505,8 @@ a password or a file keeps its widget unless another is written.
   `rowTitle` says anything, or there is none, a map entry says its key and a
   list entry the list's title with its number. The row, its buttons, the page's head and a
   problem that names the entry all say the same. The app's `FormWords.entryOf`
-  names it instead where it answers.
+  names it instead where it answers. In an entry of variants (`oneOf`) the tag's
+  name says the choice, and the other names are members of the chosen arm.
 - An entry's page has its fields alone, and a `pages` list there is a row again.
   It says where one is: the list's name and the entry's.
 - One model and one Save. Save stands where it did on every page, so nobody
