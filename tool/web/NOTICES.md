@@ -74,7 +74,8 @@ by the licence its text was taken for, or, where the app gives the text, one tha
 changes no exit code, with `--check` too.
 
 **Texts the app gives.** Every file directly in a `--texts` folder is one part, named as the file is without `.txt` or `.md`: a
-native library, a font. A file named for a linked crate is that crate's text, in place of its own.
+native library, a font. A file named for a linked crate is that crate's text, in place of its own. A font file there
+(`.ttf`, `.otf`, `.ttc`, `.woff`, `.woff2`) is passed over.
 
 **The file.** As Flutter writes its own `NOTICES`: entries with a line of 80 dashes between them, each the names, an empty line
 and the text. Each text is there once, with every name it is for. LF ends, the same bytes for the same input. `--check` reads CRLF

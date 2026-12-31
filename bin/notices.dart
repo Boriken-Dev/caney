@@ -605,6 +605,9 @@ bool _underGpl(_Crate crate, Set<String>? chosen) {
       : offered.every((ids) => ids.any(_isGpl));
 }
 
+bool _isFont(String name) =>
+    RegExp(r'\.(ttf|otf|ttc|woff2?)$', caseSensitive: false).hasMatch(name);
+
 /// The parts of [folders], by their names.
 Map<String, List<String>> _given(List<String> folders, Directory app) {
   final parts = <String, List<String>>{};
@@ -613,7 +616,8 @@ Map<String, List<String>> _given(List<String> folders, Directory app) {
     if (!folder.existsSync()) throw _Fault('No folder $path');
     for (final file in _sorted(folder.listSync().whereType<File>())) {
       final name = _fileName(file.path);
-      if (name.startsWith('.')) continue;
+      // A font lies beside its licence where `caney:fonts` puts one.
+      if (name.startsWith('.') || _isFont(name)) continue;
       final String text;
       try {
         text = _clean(utf8.decode(file.readAsBytesSync()));

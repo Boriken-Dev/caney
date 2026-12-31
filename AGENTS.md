@@ -24,7 +24,7 @@ for a program without Flutter.
 | `web.dart` | `servedBase`, `viewDocument`, `pageLink`, `browserLayoutStore`; how a browser page starts with windows (`caneyStart`) | `lib/src/windows/AGENTS.md`, "The web" |
 | (files copied to the app's `web/`) | the first paint, the splash, the engine's files, the content security policy: `dart run caney:web` | `tool/web/AGENTS.md` |
 | `licenses.dart` | `addLicenses`: the licences of an app's Rust crates and other native parts on Flutter's licence page, from the file `dart run caney:notices` writes | `tool/web/NOTICES.md` |
-| (command) | `dart run caney:fonts`: the web engine's fallback fonts put into the app's `web/`, fetched or copied from a folder and held to a list of digests, so a page asks Google for none | `tool/web/FONTS.md` |
+| (command) | `dart run caney:fonts`: the web engine's fallback fonts put into the app's `web/`, fetched or copied from a folder and held to a list of digests, so a page asks Google for none; and a `monospace` face for a page that starts with `caneyStart({ monospace: true })` | `tool/web/FONTS.md` |
 | `sign_in.dart` | `SignInScreen` (data and callbacks), `SignInFlow` (over a `SignInBackend`), `SignOutFlow` (a sign-out that has to go through), passkeys, backgrounds | `lib/src/sign_in/AGENTS.md` |
 | `look.dart` | `LookTokens`: the colours, corners and density all of caney draws with | `lib/src/shell/AGENTS.md` |
 | `appearance.dart` | `AppLook` (a theme with a light and a dark side), `BasicLooks`, `AppBrand`, `WordPack` and `AppWords`, the person's choice of look, mode and language, `AppearanceBuilder`, `AppearanceSettings`, `AppSymbol`, `LookScene`, `LookSideOf` | `lib/src/appearance/AGENTS.md` |

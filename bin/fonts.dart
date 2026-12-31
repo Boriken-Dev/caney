@@ -1,8 +1,9 @@
-// Puts the fonts the web engine falls back to into an app's `web/`, so its build has them and a page asks Google for none.
-// The list is that of the engine of the app's own Flutter. Files already there are left; nothing is written without --yes.
+// Puts the fonts the web engine falls back to into an app's `web/`, so its build has them and a page asks Google for none,
+// and a monospace face, which a page has not. The list is that of the engine of the app's own Flutter. Files already there
+// are left; nothing is written without --yes.
 //
-//   dart run caney:fonts [--to web] [--only <name>,...] [--no-roboto] [--from <address or folder>] [--flutter <root>]
-//                        [--digests <file> [--write-digests]] [--yes]
+//   dart run caney:fonts [--to web] [--only <name>,...] [--no-roboto] [--no-monospace] [--from <address or folder>]
+//                        [--flutter <root>] [--digests <file> [--write-digests]] [--yes]
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -12,14 +13,56 @@ import 'package:crypto/crypto.dart' show sha256;
 
 const _host = 'https://fonts.gstatic.com/s/';
 
+/// A monospace face for a page: its files by the names they have in the app, each with its name at [address] and its
+/// SHA-256.
+class MonoFace {
+  const MonoFace({
+    required this.name,
+    required this.holder,
+    required this.address,
+    required this.files,
+  });
+
+  final String name;
+
+  /// The copyright line of its licence, the SIL OFL 1.1.
+  final String holder;
+  final String address;
+  final Map<String, ({String name, String sha256})> files;
+}
+
+/// JetBrains Mono 2.304 without ligatures, at the commit of that tag.
+const monoFace = MonoFace(
+  name: 'JetBrains Mono',
+  holder: 'Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)',
+  address: 'https://raw.githubusercontent.com/JetBrains/JetBrainsMono/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9/fonts/ttf/',
+  files: {
+    'regular.ttf': (
+      name: 'JetBrainsMonoNL-Regular.ttf',
+      sha256:
+          'fb3b2575d7b0657359707993288f12a7360344d39387bb26050e276d61f6bd2a',
+    ),
+    'bold.ttf': (
+      name: 'JetBrainsMonoNL-Bold.ttf',
+      sha256:
+          '0198e841824025f8876e5c297f0b9b497ee8d6eb9969710a3328e1303f996ec3',
+    ),
+  },
+);
+
+/// The face's folder beside `fallback/`, and what its lines of a list of digests begin with.
+const _faceFolder = 'monospace/';
+
 const _usage =
     '''
 Usage: dart run caney:fonts [options]
 
   --to FOLDER       the app's web folder (default: web); the files go to FOLDER/assets/fonts/fallback/
-  --only NAMES      some scripts (arabic, jp, emoji) or languages (ja, zh-HK) of the list, and Roboto
+  --only NAMES      some scripts (arabic, jp, emoji) or languages (ja, zh-HK) of the list, and Roboto; monospace: none
   --no-roboto       without Roboto, for an app with a font family of that very name in its pubspec.yaml
-  --from SOURCE     an address, or a folder with the files by the same paths (default: $_host)
+  --no-monospace    without the monospace face, FOLDER/assets/fonts/monospace/, for an app that writes none
+  --from SOURCE     an address, or a folder with the files by the same paths (default: $_host,
+                    and the monospace face from where its own project keeps it)
   --flutter ROOT    the Flutter whose engine says which files there are (default: the app's)
   --digests FILE    their SHA-256 as sha256sum writes it: a file that differs or is not listed is not placed
   --write-digests   with --yes: writes FILE for the files taken, in place of checking them against it
@@ -39,6 +82,7 @@ class _Request {
   bool writeDigests = false;
   bool yes = false;
   bool roboto = true;
+  bool monospace = true;
   final only = <String>[];
 }
 
@@ -66,6 +110,8 @@ _Request _parse(List<String> arguments) {
         request.writeDigests = true;
       case '--no-roboto':
         request.roboto = false;
+      case '--no-monospace':
+        request.monospace = false;
       case '--yes':
         request.yes = true;
       default:
@@ -195,11 +241,12 @@ List<String> _wanted(
       ...?names[_key(name)],
       ...preferred.where(families.containsValue),
     ];
-    if (found.isEmpty) {
+    // The face alone: it goes with any name, and no font of the engine's list is called so.
+    if (found.isEmpty && _key(name) != 'monospace') {
       final scripts = families.values.toSet().map(_shortName).toList()..sort();
       throw _Fault(
         'The list has no fonts for $name.\n'
-        'Scripts: ${scripts.join(', ')}, emoji.\n'
+        'Scripts: ${scripts.join(', ')}, emoji, monospace.\n'
         'Languages: ${languages.keys.join(', ')}.',
       );
     }
@@ -336,20 +383,24 @@ void _store(File target, List<int> bytes) {
   }
 }
 
-/// Takes [path] from [source] to [target], which is left out if it is not whole or not of the digest [wanted].
+/// Takes [path] from [source] to [target], which is left out if it is not whole, or not of the digest of the face it is
+/// [pinned] to or of the one [listed].
 Future<void> _take(
   _Source source,
   String path,
   File target,
-  int length,
-  String? wanted,
-) async {
+  int length, {
+  String? pinned,
+  String? listed,
+}) async {
   final (bytes, said) = await source.read(path);
   final fault =
       _notWhole(path, bytes, length >= 0 ? length : said) ??
-      (wanted == null || _digest(bytes) == wanted
-          ? null
-          : 'not the SHA-256 of the list');
+      (pinned != null && _digest(bytes) != pinned
+          ? 'not the SHA-256 of the face'
+          : listed != null && _digest(bytes) != listed
+          ? 'not the SHA-256 of the list'
+          : null);
   if (fault != null) throw HttpException(fault);
   _store(target, bytes);
 }
@@ -375,17 +426,17 @@ Map<String, String> _readDigests(File file) {
   return digests;
 }
 
-/// Writes [list] for the files of [paths] in [folder], and says how it differs from [old].
+/// Writes [list] for the files of [paths], each where [placed] says, and says how it differs from [old].
 void _writeDigests(
   File list,
-  Directory folder,
+  File Function(String path) placed,
   List<String> paths,
   Map<String, String> old,
   StringSink said,
 ) {
   final digests = {
     for (final path in [...paths]..sort())
-      path: _digest(File('${folder.path}/$path').readAsBytesSync()),
+      path: _digest(placed(path).readAsBytesSync()),
   };
   _store(
     list,
@@ -410,6 +461,29 @@ void _writeDigests(
     changed.forEach(said.writeln);
   }
 }
+
+/// Writes the licence of [face] beside it, where a file of it is in [folder]: one of another face the app put there has a
+/// licence of its own.
+void _writeFaceLicence(Directory folder, MonoFace face) {
+  final there = face.files.entries.any((each) {
+    final file = File('${folder.path}/${each.key}');
+    return file.existsSync() &&
+        _digest(file.readAsBytesSync()) == each.value.sha256;
+  });
+  if (!there) return;
+  File('${folder.path}/${face.name} font.txt')
+      .writeAsStringSync('${face.holder}\n\n$_ofl');
+}
+
+/// Whether the page of [bootstrap], its `flutter_bootstrap.js`, asks for the face.
+bool _asksForFace(File bootstrap) =>
+    bootstrap.existsSync() &&
+    RegExp(r'\bmonospace\s*:\s*true\b').hasMatch(
+      bootstrap.readAsStringSync().replaceAll(
+        RegExp(r'^\s*//.*$', multiLine: true),
+        '',
+      ),
+    );
 
 String _why(Object error) => switch (error) {
   HttpException(:final message) => message,
@@ -450,6 +524,7 @@ Future<int> runFonts(
   Directory? app,
   StringSink? out,
   StringSink? err,
+  MonoFace face = monoFace,
 }) async {
   final said = out ?? stdout;
   final faults = err ?? stderr;
@@ -460,8 +535,12 @@ Future<int> runFonts(
   final Map<String, String> families;
   final List<String> wanted;
   final String into;
+  final String faceInto;
   late final Directory folder;
+  late final Directory faceFolder;
   final _Source source;
+  // The source itself, or the face's own address where --from names no other.
+  final _Source faceSource;
   final bool local;
   // The list of --digests; what a file has to match, nothing while the list is written anew; and what it said before that.
   File? list;
@@ -471,19 +550,31 @@ Future<int> runFonts(
   // Of the wanted: those the list does not name, and those there with other bytes than it says.
   var unlisted = <String>[];
   var other = <String>[];
-  File target(String path) => File('${folder.path}/$path');
+  bool isFace(String path) => path.startsWith(_faceFolder);
+  String nameOf(String path) => path.substring(_faceFolder.length);
+  File target(String path) => File(
+    isFace(path)
+        ? '${faceFolder.path}/${nameOf(path)}'
+        : '${folder.path}/$path',
+  );
   try {
     request = _parse(arguments);
     final flutter = await _flutterRoot(request.flutter);
     families = _families(flutter);
-    wanted = _wanted(
-      families,
-      _languages(flutter),
-      request.only,
-      roboto: request.roboto,
-    );
+    wanted = [
+      ..._wanted(
+        families,
+        _languages(flutter),
+        request.only,
+        roboto: request.roboto,
+      ),
+      if (request.monospace)
+        for (final name in face.files.keys) '$_faceFolder$name',
+    ];
     into = '${request.to}/assets/fonts/fallback/';
     folder = Directory(inApp(into));
+    faceInto = '${request.to}/assets/fonts/$_faceFolder';
+    faceFolder = Directory(inApp(faceInto));
     there.addAll(wanted.where((path) => target(path).existsSync()));
 
     if (request.digests case final named?) {
@@ -518,6 +609,9 @@ Future<int> runFonts(
       final from = request.from;
       source = _Host(Uri.parse(from.endsWith('/') ? from : '$from/'));
     }
+    faceSource = request.from == _host
+        ? _Host(Uri.parse(face.address))
+        : source;
   } on _Fault catch (fault) {
     faults.writeln(fault.message);
     return 2;
@@ -542,6 +636,14 @@ Future<int> runFonts(
       if (!there.contains(path) && !unlisted.contains(path)) path,
   ];
   final failed = <String>[];
+  // Where a file is asked, and by what name.
+  (_Source, String) asked(String path) => isFace(path) && faceSource != source
+      ? (faceSource, face.files[nameOf(path)]!.name)
+      : (source, path);
+  final verb = local ? 'copy' : 'fetch';
+  final fonts = missing.where((path) => !isFace(path)).toList();
+  final ofFace = missing.where(isFace).toList();
+  final allFonts = wanted.where((path) => !isFace(path)).length;
   try {
     if (missing.isNotEmpty) {
       // The sizes first: nothing is taken before they are said.
@@ -549,21 +651,37 @@ Future<int> runFonts(
       final silent = <String, String>{};
       await _eight(missing, (path) async {
         try {
-          sizes[path] = await source.size(path);
+          final (from, name) = asked(path);
+          sizes[path] = await from.size(name);
         } on Exception catch (error) {
           silent[path] = _why(error);
         }
       });
-      final known = sizes.values.where((size) => size >= 0);
-      final unknown = missing.length - known.length;
-      final without = local
-          ? ' and $unknown it does not have'
-          : ' and $unknown of a size the host did not say';
-      said.writeln(
-        '${missing.length} font files to ${local ? 'copy' : 'fetch'}, ${_size(known.fold(0, (a, b) => a + b))}'
-        '${unknown == 0 ? '' : without}, from ${request.from}\n'
-        'into $into (${there.length} of ${wanted.length} are there)',
-      );
+      String amount(List<String> paths) {
+        final known = [
+          for (final path in paths)
+            if (sizes[path] case final size? when size >= 0) size,
+        ];
+        final unknown = paths.length - known.length;
+        final without = local
+            ? ' and $unknown it does not have'
+            : ' and $unknown of a size the host did not say';
+        return '${_size(known.fold(0, (a, b) => a + b))}${unknown == 0 ? '' : without}';
+      }
+
+      if (fonts.isNotEmpty) {
+        said.writeln(
+          '${fonts.length} font files to $verb, ${amount(fonts)}, from ${request.from}\n'
+          'into $into (${allFonts - fonts.length} of $allFonts are there)',
+        );
+      }
+      if (ofFace.isNotEmpty) {
+        said.writeln(
+          'The monospace face ${face.name}: ${ofFace.length} files to $verb, ${amount(ofFace)}, '
+          'from ${faceSource == source ? request.from : face.address}\n'
+          'into $faceInto (--no-monospace leaves it out)',
+        );
+      }
       if (local) {
         // With --yes they are named below, as not copied.
         if (silent.isNotEmpty && !request.yes) {
@@ -576,12 +694,14 @@ Future<int> runFonts(
       if (request.yes) {
         await _eight(missing, (path) async {
           try {
+            final (from, name) = asked(path);
             await _take(
-              source,
-              path,
+              from,
+              name,
               target(path),
               sizes[path] ?? -1,
-              digests?[path],
+              pinned: isFace(path) ? face.files[nameOf(path)]!.sha256 : null,
+              listed: digests?[path],
             );
           } on Exception catch (error) {
             failed.add('$path: ${_why(error)}');
@@ -591,8 +711,21 @@ Future<int> runFonts(
           '${local ? 'Copied' : 'Fetched'} ${missing.length - failed.length} files.',
         );
       }
-    } else if (matches) {
-      said.writeln('All ${wanted.length} font files are in $into.');
+    }
+    if (matches) {
+      if (fonts.isEmpty && allFonts > 0) {
+        said.writeln('All $allFonts font files are in $into.');
+      }
+      if (ofFace.isEmpty && request.monospace) {
+        said.writeln('The monospace face is in $faceInto.');
+      }
+    }
+    if (request.monospace &&
+        !_asksForFace(File(inApp('${request.to}/flutter_bootstrap.js')))) {
+      said.writeln(
+        'A page takes the monospace face where ${request.to}/flutter_bootstrap.js says '
+        'caneyStart({ monospace: true }).',
+      );
     }
 
     if (!request.yes) {
@@ -610,13 +743,14 @@ Future<int> runFonts(
     }
 
     _writeLicences(folder, families);
+    if (request.monospace) _writeFaceLicence(faceFolder, face);
     if (failed.isNotEmpty) {
       faults.writeln('Not ${local ? 'copied' : 'fetched'}:');
       (failed..sort()).forEach(faults.writeln);
     }
     if (request.writeDigests) {
       if (failed.isEmpty) {
-        _writeDigests(list!, folder, wanted, old, said);
+        _writeDigests(list!, target, wanted, old, said);
       } else {
         said.writeln(
           '${request.digests} was not written: not every file was taken.',
@@ -629,6 +763,7 @@ Future<int> runFonts(
     return 1;
   } finally {
     source.close();
+    if (faceSource != source) faceSource.close();
   }
 }
 

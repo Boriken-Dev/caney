@@ -43,6 +43,7 @@ void main() {
         flutter.path,
         '--from',
         'http://127.0.0.1:${server.port}/s/',
+        '--no-monospace',
         ...arguments,
       ],
       app: app,
@@ -472,5 +473,202 @@ String get _robotoUrl => Uri.parse(base).resolve('$_roboto').toString();
       2,
     );
     expect(File('${app.path}/fonts.sha256').readAsStringSync(), 'mine\n');
+  });
+
+  group('the monospace face', () {
+    const regular = 'monospace/regular.ttf';
+    const bold = 'monospace/bold.ttf';
+    // Bytes that are no UTF-8, as a font's are not.
+    final made = {
+      'Regular.ttf': [0, 1, 0, 0, 0xff, ...'a regular face'.codeUnits],
+      'Bold.ttf': [0, 1, 0, 0, 0xfe, ...'a bold one'.codeUnits],
+    };
+
+    MonoFace face() => MonoFace(
+      name: 'Made Up Mono',
+      holder: 'Copyright 2000 The Made Up Authors',
+      address: 'http://127.0.0.1:${server.port}/face/',
+      files: {
+        'regular.ttf': (
+          name: 'Regular.ttf',
+          sha256: '${sha256.convert(made['Regular.ttf']!)}',
+        ),
+        'bold.ttf': (
+          name: 'Bold.ttf',
+          sha256: '${sha256.convert(made['Bold.ttf']!)}',
+        ),
+      },
+    );
+
+    String placed(String path) => '${app.path}/web/assets/fonts/$path';
+
+    /// A run that takes the face too, from the mirror.
+    Future<int> both([List<String> arguments = const []]) {
+      out = StringBuffer();
+      err = StringBuffer();
+      return runFonts(
+        [
+          '--flutter',
+          flutter.path,
+          '--from',
+          'http://127.0.0.1:${server.port}/s/',
+          ...arguments,
+        ],
+        app: app,
+        out: out,
+        err: err,
+        face: face(),
+      );
+    }
+
+    setUp(() {
+      files[regular] = made['Regular.ttf']!;
+      files[bold] = made['Bold.ttf']!;
+    });
+
+    test('is named apart with its size, and how a page takes it', () async {
+      expect(await both(), 1, reason: '$err');
+      expect(
+        '$out',
+        allOf(
+          contains('4 font files to fetch, 1.0 kB'),
+          contains('Made Up Mono'),
+          contains('2 files to fetch, 0.0 kB'),
+          contains('web/assets/fonts/monospace/'),
+          contains('--no-monospace'),
+          contains('caneyStart({ monospace: true })'),
+        ),
+      );
+      expect(asked.where((each) => each.startsWith('GET')), isEmpty);
+      expect(Directory('${app.path}/web').existsSync(), isFalse);
+    });
+
+    test('--yes places it with its licence, for caney:notices', () async {
+      expect(await both(['--yes']), 0, reason: '$out$err');
+      expect(File(placed(regular)).readAsBytesSync(), files[regular]);
+      expect(File(placed(bold)).readAsBytesSync(), files[bold]);
+      final licence = File(placed('monospace/Made Up Mono font.txt'))
+          .readAsStringSync();
+      expect(licence, startsWith('Copyright 2000 The Made Up Authors\n'));
+      expect(licence, contains('SIL OPEN FONT LICENSE Version 1.1'));
+
+      final said = StringBuffer();
+      expect(
+        await runNotices(
+          ['--texts', 'web/assets/fonts/monospace'],
+          app: app,
+          out: said,
+          err: said,
+        ),
+        0,
+        reason: '$said',
+      );
+      expect(
+        File('${app.path}/assets/native_notices.txt').readAsStringSync(),
+        startsWith('Made Up Mono font\n\n'),
+      );
+
+      // A page that asks for it is not told to; one that only mentions it in a comment is.
+      final bootstrap = File('${app.path}/web/flutter_bootstrap.js')
+        ..writeAsStringSync('  //   monospace: true\ncaneyStart();\n');
+      expect(await both(), 0, reason: '$err');
+      expect('$out', contains('caneyStart({ monospace: true })'));
+      bootstrap.writeAsStringSync('caneyStart({ monospace: true });\n');
+      asked.clear();
+      expect(await both(), 0, reason: '$err');
+      expect('$out', isNot(contains('caneyStart(')));
+      expect(asked, isEmpty);
+    });
+
+    test('comes from its own address where --from names none', () async {
+      // Neither a fallback font nor Roboto is asked for, so nothing goes to the font host.
+      out = StringBuffer();
+      err = StringBuffer();
+      files = {};
+      await server.close(force: true);
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) {
+        asked.add('${request.method} ${request.uri.path}');
+        final bytes = made[request.uri.pathSegments.last]!;
+        request.response.contentLength = bytes.length;
+        if (request.method == 'GET') request.response.add(bytes);
+        request.response.close();
+      });
+      expect(
+        await runFonts(
+          [
+            '--flutter',
+            flutter.path,
+            '--only',
+            'monospace',
+            '--no-roboto',
+            '--yes',
+          ],
+          app: app,
+          out: out,
+          err: err,
+          face: face(),
+        ),
+        0,
+        reason: '$out$err',
+      );
+      expect(asked.where((each) => each.startsWith('GET')).toSet(), {
+        'GET /face/Regular.ttf',
+        'GET /face/Bold.ttf',
+      });
+      expect(File(placed(regular)).existsSync(), isTrue);
+      expect(Directory(placed('fallback/roboto')).existsSync(), isFalse);
+    });
+
+    test('a file that is not that face is not placed', () async {
+      files[regular] = 'something else, whole'.codeUnits;
+      expect(await both(['--yes']), 1);
+      expect('$err', allOf(contains(regular), contains('SHA-256')));
+      expect(File(placed(regular)).existsSync(), isFalse);
+      expect(File('${placed(regular)}.part').existsSync(), isFalse);
+      expect(File(placed(bold)).existsSync(), isTrue);
+    });
+
+    test('a face of the app\'s own is left, with no licence of ours', () async {
+      for (final path in [regular, bold]) {
+        File(placed(path))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('mine');
+      }
+      expect(await both(['--yes']), 0, reason: '$err');
+      expect(File(placed(regular)).readAsStringSync(), 'mine');
+      expect(
+        File(placed('monospace/Made Up Mono font.txt')).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('--digests lists it and holds it to the list', () async {
+      final write = ['--digests', 'fonts.sha256', '--write-digests', '--yes'];
+      expect(await both(write), 0, reason: '$out$err');
+      final written = File('${app.path}/fonts.sha256').readAsStringSync();
+      expect(written, contains('${sha256.convert(files[bold]!)}  $bold\n'));
+      expect(await both(['--digests', 'fonts.sha256']), 0, reason: '$err');
+
+      File(placed(bold)).writeAsStringSync('other');
+      expect(await both(['--digests', 'fonts.sha256']), 1);
+      expect('$err', contains(bold));
+    });
+
+    test('--no-monospace leaves it out', () async {
+      expect(await both(['--yes', '--no-monospace']), 0, reason: '$err');
+      expect(Directory(placed('monospace')).existsSync(), isFalse);
+      expect(asked.where((each) => each.contains('monospace')), isEmpty);
+      expect('$out', isNot(contains('monospace')));
+    });
+
+    test('is pinned to one commit, each file to its digest', () {
+      expect(monoFace.address, matches(RegExp(r'/[0-9a-f]{40}/')));
+      expect(monoFace.files.keys, ['regular.ttf', 'bold.ttf']);
+      for (final (:name, sha256: digest) in monoFace.files.values) {
+        expect(name, endsWith('.ttf'));
+        expect(digest, matches(RegExp(r'^[0-9a-f]{64}$')));
+      }
+    });
   });
 }
