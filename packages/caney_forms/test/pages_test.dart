@@ -129,19 +129,6 @@ Future<void> key(WidgetTester tester, LogicalKeyboardKey which) async {
   await tester.pumpAndSettle();
 }
 
-/// Whether the focus is in what [at] finds.
-bool focusIn(Finder at) {
-  final context = FocusManager.instance.primaryFocus?.context;
-  if (context == null || at.evaluate().isEmpty) return false;
-  final wanted = at.evaluate().single;
-  var found = context == wanted;
-  context.visitAncestorElements((element) {
-    found = found || element == wanted;
-    return !found;
-  });
-  return found;
-}
-
 /// The form on a pushed page that fills it.
 Future<void> page(
   WidgetTester tester,

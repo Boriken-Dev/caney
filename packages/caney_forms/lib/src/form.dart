@@ -14,6 +14,7 @@ import 'proposals.dart';
 import 'secret_room.dart';
 import 'words.dart';
 
+part 'lines.dart';
 part 'pages.dart';
 part 'path_buttons.dart';
 
@@ -267,7 +268,7 @@ class _InDialog extends InheritedWidget {
 }
 
 class _CaneyFormState extends State<CaneyForm>
-    with AutomaticKeepAliveClientMixin, _PathButtons, _Pages
+    with AutomaticKeepAliveClientMixin, _PathButtons, _Pages, _Lines
     implements PopEntry<Object?> {
   static final _built = <_CaneyFormState>{};
 
@@ -760,7 +761,7 @@ class _CaneyFormState extends State<CaneyForm>
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted || !identical(_problems, shown)) return;
       }
-      final focus = _pages.last.focus;
+      final focus = _toward(path);
       if (await (box ? focus.focusField(path) : focus.focusProblem(path))) {
         return;
       }
@@ -812,16 +813,21 @@ class _CaneyFormState extends State<CaneyForm>
       if (model.text(key) == value) note(key, words('form.pickRefused'));
     }
     // Not seen until the model has the person's words, a frame after it.
-    Widget view(_FormPage page) => Visibility(
+    // A page's view, or inside it that of a list whose entries are on lines.
+    Widget view(
+      _FormPage page, [
+      ({String path, FormFocusController focus})? lines,
+    ]) => Visibility(
       visible: _worded,
       maintainState: true,
       maintainAnimation: true,
       maintainSize: true,
       maintainFocusability: true,
       child: IntakeFormView(
-        key: ObjectKey(page.path.isEmpty ? model : page),
+        key: lines == null ? ObjectKey(page.path.isEmpty ? model : page) : null,
         model: model,
-        at: page.path,
+        at: lines?.path ?? page.path,
+        frame: lines == null ? null : _bare,
         enabled: !_held,
         choicesFor: widget.choicesFor,
         copySecret: copyFieldSecret,
@@ -831,7 +837,7 @@ class _CaneyFormState extends State<CaneyForm>
         unavailableChoices: widget.unavailableChoices,
         unsetChoice: widget.unsetChoice,
         prose: widget.prose,
-        focusController: page.focus,
+        focusController: lines?.focus ?? page.focus,
         // Not from a group's own dialog, which would stay over what is saved,
         // nor from a page of the form, whose other fields are not in sight.
         onSubmitted: _dialog == null || page.path.isNotEmpty
@@ -842,10 +848,20 @@ class _CaneyFormState extends State<CaneyForm>
                 }
               },
         onPickPath: _pickPath(model, pickers),
-        fieldBuilder: (context, slot, standard) =>
-            _field(context, page, slot, standard, pickers),
-        entryBuilder: (context, entry, standard) =>
-            _entryRow(context, page, entry, standard),
+        // The list of a view of lines was the app's to draw already.
+        fieldBuilder: (context, slot, standard) => slot.path == lines?.path
+            ? standard
+            : _field(
+                context,
+                page,
+                slot,
+                standard,
+                pickers,
+                (lines) => view(page, lines),
+              ),
+        entryBuilder: (context, entry, standard) => lines == null
+            ? _entryRow(context, page, entry, standard)
+            : _lineEntry(context, entry),
         newEntry: (list) => _newEntry(page, list),
       ),
     );
@@ -1027,6 +1043,7 @@ class _CaneyFormState extends State<CaneyForm>
     FormFieldSlot slot,
     Widget standard,
     PathPickers pickers,
+    Widget Function(({String path, FormFocusController focus}) lines) within,
   ) {
     var own = standard;
     final pages = _onPages(slot);
@@ -1036,6 +1053,13 @@ class _CaneyFormState extends State<CaneyForm>
     final path = !pages && isPathField(slot, widget.choicesFor);
     if (row) {
       own = _fieldRow(context, page, slot);
+    } else if (_onLines(slot)) {
+      own = _lineList(
+        context,
+        page.within,
+        slot,
+        (focus) => within((path: slot.path, focus: focus)),
+      );
     } else if (slot.sensitive) {
       own = SecretRoom(child: standard);
     } else if (path) {

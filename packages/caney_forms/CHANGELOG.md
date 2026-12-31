@@ -25,6 +25,9 @@
   left out takes by its default.
 - A text that a `pattern` refuses is said not to be in the expected format, with
   the first of the schema's `examples`, in place of the pattern itself.
+- A list whose entries are one or two short fields is drawn an entry a line,
+  the fields named and explained once above it; `oneLine` in the form's hints
+  has it or not.
 - `onSave` answers null when nothing was saved and nothing is refused.
 - `busy`: the form is held, as while a save runs, while the app works with it.
 - `onRefused`: told once for each refused Save, with the messages shown.

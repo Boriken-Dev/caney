@@ -383,6 +383,23 @@ its own, or `fieldBuilder`'s, not that of the widget that builds the
 - What the drawing does at once as the focus leaves it is done before Save
   checks the draft. What it awaits first is not.
 
+## Entries on one line
+
+A list whose entries have one or two members of one line each (a text, a
+number, a switch, a choice) is drawn an entry a line. The members are named and
+their help said once, above the list; each control has no label and no help of
+its own, and a screen reader hears both at it. A problem, and a note, show
+under their field. Where the line has no room, the members stand one under
+another, each named.
+
+- `'oneLine': false` in the list's **form** hints draws the entries as other
+  lists. `true` puts an entry of more members on a line too.
+- `fieldBuilder`'s `standard` for a field on a line has neither label nor help:
+  a drawing of its own in its place adds none, and shows the problem itself.
+- Never: an entry with a group, a list or a map in it, a member behind
+  `visibleWhen`, under "more settings", deprecated or drawn as a `textarea`,
+  `slider` or `radio`, a form of `sections`, or `widget: pages`.
+
 ## Pages of their own
 
 A list, a map, a group or a part whose **form** hints say `widget: pages` is one

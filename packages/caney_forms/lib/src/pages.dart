@@ -74,6 +74,9 @@ class _FormPage {
 
   /// The list or map it is the page of, as drawn.
   final lists = <String, FormFieldSlot>{};
+
+  /// The views drawn inside its own.
+  final within = <_WithinState>{};
 }
 
 mixin _Pages on State<CaneyForm> {
@@ -206,6 +209,21 @@ mixin _Pages on State<CaneyForm> {
     if (keep == _pages.length) return;
     _drop(keep);
     _turned();
+  }
+
+  /// Who goes to [path] on the page shown: the view inside that draws it.
+  FormFocusController _toward(String path) {
+    final page = _pages.last;
+    try {
+      for (var at = ownerPath(path); at.isNotEmpty; at = ownerPath(at)) {
+        for (final within in page.within) {
+          if (within.widget.path == at) return within.focus;
+        }
+      }
+    } on FormatException {
+      // No path of a field: the page's to say.
+    }
+    return page.focus;
   }
 
   /// The pages on the way to [path], and whether each is an entry's. With

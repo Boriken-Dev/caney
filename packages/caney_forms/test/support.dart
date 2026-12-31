@@ -90,3 +90,16 @@ Future<void> answer(WidgetTester tester, String button) async {
   await tester.tap(find.text(button));
   await tester.pumpAndSettle();
 }
+
+/// Whether the focus is in what [at] finds.
+bool focusIn(Finder at) {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context == null || at.evaluate().isEmpty) return false;
+  final wanted = at.evaluate().single;
+  var found = context == wanted;
+  context.visitAncestorElements((element) {
+    found = found || element == wanted;
+    return !found;
+  });
+  return found;
+}

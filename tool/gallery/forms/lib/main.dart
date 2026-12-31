@@ -200,6 +200,31 @@ const sourcesSchema = {
   'type': 'object',
   'properties': {
     'name': {'type': 'string', 'title': 'Server name'},
+    // Two short fields: an entry a line.
+    'rules': {
+      'type': 'array',
+      'title': 'Access rules',
+      'description': 'The first that matches decides.',
+      'items': {
+        'type': 'object',
+        'required': ['match'],
+        'properties': {
+          'match': {
+            'type': 'string',
+            'title': 'Address',
+            'description':
+                'A host name, `*.example.com` for all under it, or `.*` for '
+                'every address.',
+          },
+          'use': {
+            'type': 'string',
+            'title': 'Key',
+            'description': 'Which key is shown to it.',
+            'default': 'system',
+          },
+        },
+      },
+    },
     'sources': {
       'type': 'array',
       'title': 'Sources',
@@ -267,6 +292,10 @@ const sourcesForm = {
 
 Map<String, Object?> sourcesValue() => {
   'name': 'Home',
+  'rules': [
+    {'match': '*.example.com', 'use': 'work'},
+    {'match': '.*'},
+  ],
   'sources': [
     for (final (i, name) in const [
       'Roof aerial',
