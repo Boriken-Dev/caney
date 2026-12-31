@@ -1,12 +1,14 @@
-// Fetches the fonts the web engine falls back to into an app's `web/`, so its build has them and a page asks Google for none.
-// The list is that of the engine of the app's own Flutter. Files already there are left; nothing is fetched without --yes.
+// Puts the fonts the web engine falls back to into an app's `web/`, so its build has them and a page asks Google for none.
+// The list is that of the engine of the app's own Flutter. Files already there are left; nothing is written without --yes.
 //
-//   dart run caney:fonts [--to web] [--only <name>,...] [--from <address>] [--flutter <root>] [--yes]
+//   dart run caney:fonts [--to web] [--only <name>,...] [--from <address or folder>] [--flutter <root>]
+//                        [--digests <file> [--write-digests]] [--yes]
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import '../tool/web/fallback_fonts.dart' show engineFontFiles, webEngine;
+import 'package:crypto/crypto.dart' show sha256;
 
 const _host = 'https://fonts.gstatic.com/s/';
 
@@ -16,9 +18,11 @@ Usage: dart run caney:fonts [options]
 
   --to FOLDER       the app's web folder (default: web); the files go to FOLDER/assets/fonts/fallback/
   --only NAMES      some scripts (arabic, jp, emoji) or languages (ja, zh-HK) of the list, and Roboto
-  --from ADDRESS    where the files are fetched from (default: $_host)
+  --from SOURCE     an address, or a folder with the files by the same paths (default: $_host)
   --flutter ROOT    the Flutter whose engine says which files there are (default: the app's)
-  --yes             fetch; without it the host is asked only how large each missing file is''';
+  --digests FILE    their SHA-256 as sha256sum writes it: a file that differs or is not listed is not placed
+  --write-digests   with --yes: writes FILE for the files taken, in place of checking them against it
+  --yes             fetch or copy; without it nothing is written''';
 
 class _Fault implements Exception {
   _Fault(this.message);
@@ -30,6 +34,8 @@ class _Request {
   String to = 'web';
   String from = _host;
   String? flutter;
+  String? digests;
+  bool writeDigests = false;
   bool yes = false;
   final only = <String>[];
 }
@@ -49,15 +55,21 @@ _Request _parse(List<String> arguments) {
           value().split(',').map((each) => each.trim()).where((e) => e != ''),
         );
       case '--from':
-        final from = value();
-        request.from = from.endsWith('/') ? from : '$from/';
+        request.from = value();
       case '--flutter':
         request.flutter = value();
+      case '--digests':
+        request.digests = value();
+      case '--write-digests':
+        request.writeDigests = true;
       case '--yes':
         request.yes = true;
       default:
         throw _Fault('Unknown argument $argument\n$_usage');
     }
+  }
+  if (request.writeDigests && request.digests == null) {
+    throw _Fault('--write-digests needs --digests FILE\n$_usage');
   }
   return request;
 }
@@ -74,11 +86,38 @@ Future<Directory> _flutterRoot(String? named) async {
   return Directory.fromUri(library.resolve('../../..'));
 }
 
-/// Each file of the engine's list, with the family it is of: `Noto Sans JP` for all its slices.
+/// The sources of the web engine of [flutter].
+Directory _webEngine(Directory flutter) => ['_engine/engine', 'ui/src/engine']
+    .map(
+      (each) =>
+          Directory('${flutter.path}/bin/cache/flutter_web_sdk/lib/$each'),
+    )
+    .firstWhere(
+      (each) => each.existsSync(),
+      orElse: () => throw FileSystemException(
+        'The web engine of this Flutter is not in the SDK; run `flutter precache --web`',
+        flutter.path,
+      ),
+    );
+
+/// Each file the engine of [flutter] can ask for, by its path and in that order, with the family it is of: `Noto Sans JP`
+/// for all its slices.
 Map<String, String> _families(Directory flutter) {
-  final files = engineFontFiles(flutter);
-  final data = File('${webEngine(flutter).path}/font_fallback_data.dart')
+  final engine = _webEngine(flutter).path;
+  final data = File('$engine/font_fallback_data.dart').readAsStringSync();
+  final roboto = File('$engine/primitives/font_collection.dart')
       .readAsStringSync();
+  final files = {
+    for (final match in RegExp(r"'([a-z0-9]+/v\d+/[^']+)'").allMatches(data))
+      match[1]!,
+    for (final match in RegExp(
+      r"resolve\('([a-z0-9]+/v\d+/[^']+)'\)",
+    ).allMatches(roboto))
+      match[1]!,
+  }.toList()..sort();
+  if (files.isEmpty) {
+    throw _Fault('No font files found in the engine of ${flutter.path}');
+  }
   final named = {
     for (final match in RegExp(
       r"NotoFont\(\s*'([^']+?)(?: \d+)?',\s*'([^']+)'",
@@ -102,7 +141,7 @@ String _shortName(String family) => family
 
 /// The languages the engine prefers some families for, as it says them itself; none where it does not.
 Map<String, List<String>> _languages(Directory flutter) {
-  final file = File('${webEngine(flutter).path}/font_fallback_service.dart');
+  final file = File('${_webEngine(flutter).path}/font_fallback_service.dart');
   if (!file.existsSync()) return const {};
   final table = RegExp(r'_kLanguageFontPreferences\b[^{]*\{([^}]*)\}')
       .firstMatch(file.readAsStringSync())?[1];
@@ -183,20 +222,81 @@ Future<void> _eight<T>(
 
 const _wait = Duration(seconds: 60);
 
-Future<HttpClientResponse> _ask(
-  HttpClient client,
-  String method,
-  Uri address,
-) async {
-  final request = await client.openUrl(method, address).timeout(_wait);
-  // The file's own bytes, so that its length is the one to check.
-  request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-  final response = await request.close().timeout(_wait);
-  if (response.statusCode != 200) {
-    await response.drain<void>().timeout(_wait);
-    throw HttpException('the host answered ${response.statusCode}');
+/// Where the files come from, by their paths in the engine's list.
+abstract interface class _Source {
+  /// The size of [path], -1 where it is not said; throws where the file cannot be had.
+  Future<int> size(String path);
+
+  /// The bytes of [path], and how long the source says they are, -1 where it does not.
+  Future<(Uint8List, int)> read(String path);
+
+  void close();
+}
+
+class _Host implements _Source {
+  _Host(this.address);
+
+  final Uri address;
+
+  final _client = HttpClient()
+    ..autoUncompress = false
+    ..connectionTimeout = const Duration(seconds: 30);
+
+  Future<HttpClientResponse> _ask(String method, String path) async {
+    final request = await _client
+        .openUrl(method, address.resolve(path))
+        .timeout(_wait);
+    // The file's own bytes, so that its length is the one to check.
+    request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+    final response = await request.close().timeout(_wait);
+    if (response.statusCode != 200) {
+      await response.drain<void>().timeout(_wait);
+      throw HttpException('the host answered ${response.statusCode}');
+    }
+    return response;
   }
-  return response;
+
+  @override
+  Future<int> size(String path) async {
+    final response = await _ask('HEAD', path);
+    await response.drain<void>().timeout(_wait);
+    return response.contentLength;
+  }
+
+  @override
+  Future<(Uint8List, int)> read(String path) async {
+    final response = await _ask('GET', path);
+    final read = BytesBuilder(copy: false);
+    await response.timeout(_wait).forEach(read.add);
+    return (read.takeBytes(), response.contentLength);
+  }
+
+  @override
+  void close() => _client.close(force: true);
+}
+
+class _Folder implements _Source {
+  _Folder(this.folder);
+
+  final String folder;
+
+  File _file(String path) {
+    final file = File('$folder/$path');
+    if (file.existsSync()) return file;
+    throw const FileSystemException('not in the folder');
+  }
+
+  @override
+  Future<int> size(String path) async => _file(path).lengthSync();
+
+  @override
+  Future<(Uint8List, int)> read(String path) async {
+    final bytes = await _file(path).readAsBytes();
+    return (bytes, bytes.length);
+  }
+
+  @override
+  void close() {}
 }
 
 /// Why [bytes] are not the whole file at [path], or null. A woff2 says its own length.
@@ -214,23 +314,8 @@ String? _notWhole(String path, Uint8List bytes, int length) {
       : '${bytes.length} bytes of the $declared it says it has';
 }
 
-/// Fetches [address] to [target], which is there whole or not at all.
-Future<void> _fetch(
-  HttpClient client,
-  Uri address,
-  File target,
-  int length,
-) async {
-  final response = await _ask(client, 'GET', address);
-  final read = BytesBuilder(copy: false);
-  await response.timeout(_wait).forEach(read.add);
-  final bytes = read.takeBytes();
-  final fault = _notWhole(
-    address.path,
-    bytes,
-    length >= 0 ? length : response.contentLength,
-  );
-  if (fault != null) throw HttpException(fault);
+/// Writes [target], which is there whole or not at all.
+void _store(File target, List<int> bytes) {
   final part = File('${target.path}.part');
   part.parent.createSync(recursive: true);
   try {
@@ -238,6 +323,81 @@ Future<void> _fetch(
     part.renameSync(target.path);
   } finally {
     if (part.existsSync()) part.deleteSync();
+  }
+}
+
+/// Takes [path] from [source] to [target], which is left out if it is not whole or not of the digest [wanted].
+Future<void> _take(
+  _Source source,
+  String path,
+  File target,
+  int length,
+  String? wanted,
+) async {
+  final (bytes, said) = await source.read(path);
+  final fault =
+      _notWhole(path, bytes, length >= 0 ? length : said) ??
+      (wanted == null || _digest(bytes) == wanted
+          ? null
+          : 'not the SHA-256 of the list');
+  if (fault != null) throw HttpException(fault);
+  _store(target, bytes);
+}
+
+String _digest(List<int> bytes) => sha256.convert(bytes).toString();
+
+/// A line as `sha256sum` writes it, in text or in binary mode.
+final _line = RegExp(r'^([0-9a-fA-F]{64}) [ *](?:\./)?(.+)$');
+
+/// The digest of each path [file] lists.
+Map<String, String> _readDigests(File file) {
+  final digests = <String, String>{};
+  for (final (index, line) in file.readAsLinesSync().indexed) {
+    if (line.trim().isEmpty) continue;
+    final match = _line.firstMatch(line.trimRight());
+    final where = '${file.path}, line ${index + 1}';
+    if (match == null) throw _Fault('$where: not a line of sha256sum');
+    final digest = match[1]!.toLowerCase();
+    if ((digests[match[2]!] ??= digest) != digest) {
+      throw _Fault('$where: ${match[2]} is above with another digest');
+    }
+  }
+  return digests;
+}
+
+/// Writes [list] for the files of [paths] in [folder], and says how it differs from [old].
+void _writeDigests(
+  File list,
+  Directory folder,
+  List<String> paths,
+  Map<String, String> old,
+  StringSink said,
+) {
+  final digests = {
+    for (final path in [...paths]..sort())
+      path: _digest(File('${folder.path}/$path').readAsBytesSync()),
+  };
+  _store(
+    list,
+    utf8.encode(
+      [
+        for (final MapEntry(key: path, value: digest) in digests.entries)
+          '$digest  $path\n',
+      ].join(),
+    ),
+  );
+  final added = digests.keys.where((path) => !old.containsKey(path)).length;
+  final dropped = old.keys.where((path) => !digests.containsKey(path)).length;
+  final changed = [
+    for (final MapEntry(key: path, value: digest) in digests.entries)
+      if (old[path] != null && old[path] != digest) path,
+  ];
+  said.writeln(
+    'Wrote ${list.path}: ${digests.length} files, $added new, $dropped dropped.',
+  );
+  if (changed.isNotEmpty) {
+    said.writeln('Other bytes under the same path than before:');
+    changed.forEach(said.writeln);
   }
 }
 
@@ -283,15 +443,66 @@ Future<int> runFonts(
 }) async {
   final said = out ?? stdout;
   final faults = err ?? stderr;
+  String inApp(String path) =>
+      File(path).isAbsolute ? path : '${(app ?? Directory.current).path}/$path';
+
   final _Request request;
   final Map<String, String> families;
   final List<String> wanted;
   final String into;
+  late final Directory folder;
+  final _Source source;
+  final bool local;
+  // The list of --digests; what a file has to match, nothing while the list is written anew; and what it said before that.
+  File? list;
+  Map<String, String>? digests;
+  var old = <String, String>{};
+  final there = <String>{};
+  // Of the wanted: those the list does not name, and those there with other bytes than it says.
+  var unlisted = <String>[];
+  var other = <String>[];
+  File target(String path) => File('${folder.path}/$path');
   try {
     request = _parse(arguments);
     final flutter = await _flutterRoot(request.flutter);
     families = _families(flutter);
     wanted = _wanted(families, _languages(flutter), request.only);
+    into = '${request.to}/assets/fonts/fallback/';
+    folder = Directory(inApp(into));
+    there.addAll(wanted.where((path) => target(path).existsSync()));
+
+    if (request.digests case final named?) {
+      list = File(inApp(named));
+      if (request.writeDigests) {
+        if (list.existsSync()) old = _readDigests(list);
+      } else if (!list.existsSync()) {
+        throw _Fault('No file $named: --write-digests with --yes writes it.');
+      } else {
+        final listed = digests = _readDigests(list);
+        unlisted = [
+          for (final path in wanted)
+            if (!listed.containsKey(path)) path,
+        ];
+        other = [
+          for (final path in there)
+            if (listed[path] != null &&
+                _digest(target(path).readAsBytesSync()) != listed[path])
+              path,
+        ];
+      }
+    }
+
+    local = !RegExp('^https?://', caseSensitive: false).hasMatch(request.from);
+    if (local) {
+      final from = inApp(request.from);
+      if (!Directory(from).existsSync()) {
+        throw _Fault('No folder ${request.from}');
+      }
+      source = _Folder(from);
+    } else {
+      final from = request.from;
+      source = _Host(Uri.parse(from.endsWith('/') ? from : '$from/'));
+    }
   } on _Fault catch (fault) {
     faults.writeln(fault.message);
     return 2;
@@ -299,71 +510,110 @@ Future<int> runFonts(
     faults.writeln('${error.message}: ${error.path}');
     return 2;
   }
-  into = '${request.to}/assets/fonts/fallback/';
-  final folder = Directory(
-    File(into).isAbsolute ? into : '${(app ?? Directory.current).path}/$into',
-  );
-  File target(String path) => File('${folder.path}/$path');
+
+  if (unlisted.isNotEmpty) {
+    faults.writeln('Not listed in ${request.digests}:');
+    unlisted.forEach(faults.writeln);
+  }
+  if (other.isNotEmpty) {
+    faults.writeln(
+      'There, but not as ${request.digests} says (remove them to take them again):',
+    );
+    other.forEach(faults.writeln);
+  }
+  final matches = unlisted.isEmpty && other.isEmpty;
   final missing = [
     for (final path in wanted)
-      if (!target(path).existsSync()) path,
+      if (!there.contains(path) && !unlisted.contains(path)) path,
   ];
-  if (missing.isEmpty) {
-    if (request.yes) _writeLicences(folder, families);
-    said.writeln('All ${wanted.length} font files are in $into.');
-    return 0;
-  }
-
-  final from = Uri.parse(request.from);
-  final client = HttpClient()
-    ..autoUncompress = false
-    ..connectionTimeout = const Duration(seconds: 30);
+  final failed = <String>[];
   try {
-    // The sizes first: nothing is fetched before they are said.
-    final sizes = <String, int>{};
-    String? silent;
-    await _eight(missing, (path) async {
-      try {
-        final response = await _ask(client, 'HEAD', from.resolve(path));
-        await response.drain<void>().timeout(_wait);
-        sizes[path] = response.contentLength;
-      } on Exception catch (error) {
-        silent ??= '$path: ${_why(error)}';
+    if (missing.isNotEmpty) {
+      // The sizes first: nothing is taken before they are said.
+      final sizes = <String, int>{};
+      final silent = <String, String>{};
+      await _eight(missing, (path) async {
+        try {
+          sizes[path] = await source.size(path);
+        } on Exception catch (error) {
+          silent[path] = _why(error);
+        }
+      });
+      final known = sizes.values.where((size) => size >= 0);
+      final unknown = missing.length - known.length;
+      final without = local
+          ? ' and $unknown it does not have'
+          : ' and $unknown of a size the host did not say';
+      said.writeln(
+        '${missing.length} font files to ${local ? 'copy' : 'fetch'}, ${_size(known.fold(0, (a, b) => a + b))}'
+        '${unknown == 0 ? '' : without}, from ${request.from}\n'
+        'into $into (${there.length} of ${wanted.length} are there)',
+      );
+      if (local) {
+        // With --yes they are named below, as not copied.
+        if (silent.isNotEmpty && !request.yes) {
+          faults.writeln('Not in ${request.from}:');
+          (silent.keys.toList()..sort()).forEach(faults.writeln);
+        }
+      } else if (silent.entries.firstOrNull case final first?) {
+        faults.writeln('No size for ${first.key}: ${first.value}');
       }
-    });
-    final known = sizes.values.where((size) => size >= 0);
-    final unknown = missing.length - known.length;
-    said.writeln(
-      '${missing.length} font files to fetch, ${_size(known.fold(0, (a, b) => a + b))}'
-      '${unknown == 0 ? '' : ' and $unknown of a size the host did not say'}, from ${request.from}\n'
-      'into $into (${wanted.length - missing.length} of ${wanted.length} are there)',
-    );
-    if (silent != null) faults.writeln('No size for $silent');
-    if (!request.yes) {
-      said.writeln('Nothing was fetched: run this again with --yes.');
-      return 1;
-    }
-    final failed = <String>[];
-    await _eight(missing, (path) async {
-      try {
-        await _fetch(
-          client,
-          from.resolve(path),
-          target(path),
-          sizes[path] ?? -1,
+      if (request.yes) {
+        await _eight(missing, (path) async {
+          try {
+            await _take(
+              source,
+              path,
+              target(path),
+              sizes[path] ?? -1,
+              digests?[path],
+            );
+          } on Exception catch (error) {
+            failed.add('$path: ${_why(error)}');
+          }
+        });
+        said.writeln(
+          '${local ? 'Copied' : 'Fetched'} ${missing.length - failed.length} files.',
         );
-      } on Exception catch (error) {
-        failed.add('$path: ${_why(error)}');
       }
-    });
+    } else if (matches) {
+      said.writeln('All ${wanted.length} font files are in $into.');
+    }
+
+    if (!request.yes) {
+      if (missing.isNotEmpty) {
+        said.writeln(
+          'Nothing was ${local ? 'copied' : 'fetched'}: run this again with --yes.',
+        );
+      }
+      if (request.writeDigests) {
+        said.writeln(
+          '${request.digests} was not written: run this again with --yes.',
+        );
+      }
+      return missing.isEmpty && matches && !request.writeDigests ? 0 : 1;
+    }
+
     _writeLicences(folder, families);
-    said.writeln('Fetched ${missing.length - failed.length} files.');
-    if (failed.isEmpty) return 0;
-    faults.writeln('Not fetched:');
-    (failed..sort()).forEach(faults.writeln);
+    if (failed.isNotEmpty) {
+      faults.writeln('Not ${local ? 'copied' : 'fetched'}:');
+      (failed..sort()).forEach(faults.writeln);
+    }
+    if (request.writeDigests) {
+      if (failed.isEmpty) {
+        _writeDigests(list!, folder, wanted, old, said);
+      } else {
+        said.writeln(
+          '${request.digests} was not written: not every file was taken.',
+        );
+      }
+    }
+    return failed.isEmpty && matches ? 0 : 1;
+  } on FileSystemException catch (error) {
+    faults.writeln('${error.message}: ${error.path}');
     return 1;
   } finally {
-    client.close(force: true);
+    source.close();
   }
 }
 

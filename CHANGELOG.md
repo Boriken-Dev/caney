@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   keeps for its other native parts; `addLicenses` (`package:caney/licenses.dart`) puts that file on Flutter's licence page. A
   crate with no licence file takes the one above it in its repository or workspace, or from a registry its licence's standard
   text; the crates under the GPL family are named.
-- `dart run caney:fonts` fetches the web engine's fallback fonts into an app's `web/`: all, or some scripts and languages with
-  `--only`, and only with `--yes`. It writes their licence beside them.
+- `dart run caney:fonts` puts the web engine's fallback fonts into an app's `web/`: all, or some scripts and languages with
+  `--only`, fetched from a host or copied from a folder (`--from`), and only with `--yes`. It writes their licence beside them.
+  With `--digests` every file is held to a list as `sha256sum` writes it, which `--write-digests` writes.
 - `PageAction`: a page's one action, said once. On a narrow window a button at the thumb, which keeps clear of the last row, the
   keyboard and a notice; wider, and by arrows, at the end of the filter bar's row.
 - `HintButton`: a small "i" beside a name that opens the sentence explaining it. Apps that implement `ShellWords` need `hintAbout`.

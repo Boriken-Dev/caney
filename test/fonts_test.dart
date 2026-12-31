@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../bin/fonts.dart';
@@ -263,5 +264,200 @@ String get _robotoUrl => Uri.parse(base).resolve('$_roboto').toString();
       File('${app.path}/build/web/assets/fonts/fallback/$_roboto').existsSync(),
       isTrue,
     );
+  });
+
+  test(
+    'a Flutter without its web engine, or with an empty list, is said',
+    () async {
+      expect(await fonts(['--flutter', '${work.path}/none']), 2);
+      expect('$err', contains('flutter precache --web'));
+
+      final engine =
+          '${flutter.path}/bin/cache/flutter_web_sdk/lib/_engine/engine';
+      File('$engine/font_fallback_data.dart').writeAsStringSync('');
+      File('$engine/primitives/font_collection.dart').writeAsStringSync('');
+      expect(await fonts(), 2);
+      expect('$err', contains('No font files'));
+    },
+  );
+
+  /// A folder of the app holding [files], by their paths.
+  Directory folder(String name) {
+    final from = Directory('${app.path}/$name');
+    for (final MapEntry(key: path, value: bytes) in files.entries) {
+      File('${from.path}/$path')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(bytes);
+    }
+    return from;
+  }
+
+  test('--from takes a folder, and asks no host', () async {
+    files.remove(_emoji);
+    files[_arabic] = _woff2(200).sublist(0, 60);
+    folder('mirror');
+
+    expect(await fonts(['--from', 'mirror']), 1, reason: '$err');
+    expect('$out', allOf(contains('4 font files'), contains('--yes')));
+    expect('$err', allOf(contains('Not in'), contains(_emoji)));
+    expect(Directory('${app.path}/web').existsSync(), isFalse);
+
+    expect(await fonts(['--from', '${app.path}/mirror', '--yes']), 1);
+    expect('$err', allOf(contains(_emoji), contains(_arabic)));
+    expect(File(fallback(_roboto)).readAsBytesSync(), files[_roboto]);
+    expect(File(fallback(_japanese)).readAsBytesSync(), files[_japanese]);
+    expect(File(fallback(_emoji)).existsSync(), isFalse);
+    expect(File(fallback(_arabic)).existsSync(), isFalse);
+
+    files[_emoji] = _woff2(100);
+    files[_arabic] = _woff2(200);
+    folder('mirror');
+    expect(await fonts(['--from', 'mirror', '--yes']), 0, reason: '$err');
+    expect(File(fallback(_emoji)).existsSync(), isTrue);
+    expect(asked, isEmpty);
+
+    expect(await fonts(['--from', 'nowhere']), 2);
+    expect('$err', contains('nowhere'));
+  });
+
+  String digest(List<int> bytes) => '${sha256.convert(bytes)}';
+
+  /// The list `sha256sum` would write of [files].
+  String listed() => [
+    for (final MapEntry(key: path, value: bytes) in files.entries)
+      '${digest(bytes)}  $path\n',
+  ].join();
+
+  void list(String text) =>
+      File('${app.path}/fonts.sha256').writeAsStringSync(text);
+
+  test('--digests places what matches, however sha256sum wrote it', () async {
+    list(
+      '${digest(files[_emoji]!).toUpperCase()}  $_emoji\r\n'
+      '${digest(files[_arabic]!)} *$_arabic\r\n'
+      '${digest(files[_japanese]!)}  ./$_japanese\n'
+      '\n'
+      '${digest(files[_roboto]!)}  $_roboto\n'
+      // Of another Flutter's list: not asked for, so not looked at.
+      '${'0' * 64}  notosans/v1/old.woff2\n',
+    );
+    expect(
+      await fonts(['--digests', 'fonts.sha256', '--yes']),
+      0,
+      reason: '$out$err',
+    );
+    for (final path in files.keys) {
+      expect(File(fallback(path)).existsSync(), isTrue);
+    }
+    expect(await fonts(['--digests', 'fonts.sha256']), 0, reason: '$err');
+  });
+
+  test('--digests names what does not match, and places none of it', () async {
+    final good = listed();
+    list(
+      good
+          .replaceFirst(digest(files[_emoji]!), '1' * 64)
+          .replaceFirst('${digest(files[_arabic]!)}  $_arabic\n', ''),
+    );
+    expect(await fonts(['--digests', 'fonts.sha256', '--yes']), 1);
+    expect('$err', allOf(contains(_emoji), contains(_arabic)));
+    expect(File(fallback(_emoji)).existsSync(), isFalse);
+    expect(File('${fallback(_emoji)}.part').existsSync(), isFalse);
+    expect(File(fallback(_arabic)).existsSync(), isFalse);
+    expect(asked.where((each) => each.contains(_arabic)), isEmpty);
+    expect(File(fallback(_roboto)).existsSync(), isTrue);
+
+    // One already there has to match too, with --yes or without, and is left.
+    list(good);
+    expect(await fonts(['--digests', 'fonts.sha256', '--yes']), 0);
+    File(fallback(_japanese)).writeAsStringSync('other');
+    for (final arguments in [
+      <String>[],
+      ['--yes'],
+    ]) {
+      expect(await fonts(['--digests', 'fonts.sha256', ...arguments]), 1);
+      expect('$err', contains(_japanese));
+      expect(File(fallback(_japanese)).readAsStringSync(), 'other');
+    }
+
+    // One there that the list does not have is named as well.
+    list(good.replaceFirst('${digest(files[_roboto]!)}  $_roboto\n', ''));
+    File(fallback(_japanese)).writeAsBytesSync(files[_japanese]!);
+    expect(await fonts(['--digests', 'fonts.sha256']), 1);
+    expect('$err', contains(_roboto));
+  });
+
+  test('a list of digests that is not there or not one is said', () async {
+    expect(await fonts(['--digests', 'none.sha256']), 2);
+    expect('$err', contains('none.sha256'));
+    list('${listed()}not a line of sha256sum\n');
+    expect(await fonts(['--digests', 'fonts.sha256']), 2);
+    expect('$err', contains('line 5'));
+    list('${listed()}${'1' * 64}  $_roboto\n');
+    expect(await fonts(['--digests', 'fonts.sha256']), 2);
+    expect('$err', contains(_roboto));
+    expect(await fonts(['--write-digests', '--yes']), 2);
+    expect('$err', contains('--digests'));
+    expect(asked, isEmpty);
+  });
+
+  test(
+    '--write-digests writes the list of what this Flutter asks for',
+    () async {
+      final write = ['--digests', 'fonts.sha256', '--write-digests'];
+      final written = File('${app.path}/fonts.sha256');
+      final sorted = [
+        for (final path in files.keys.toList()..sort())
+          '${digest(files[path]!)}  $path\n',
+      ].join();
+
+      expect(await fonts(write), 1);
+      expect('$out', contains('not written'));
+      expect(written.existsSync(), isFalse);
+
+      expect(await fonts([...write, '--yes']), 0, reason: '$out$err');
+      expect(written.readAsStringSync(), sorted);
+
+      // After an update: a line that is gone goes, and what changed under one path is said.
+      list(
+        '${sorted.replaceFirst(digest(files[_emoji]!), '1' * 64)}'
+        '${'0' * 64}  notosans/v1/old.woff2\n',
+      );
+      expect(await fonts([...write, '--yes']), 0, reason: '$out$err');
+      expect(written.readAsStringSync(), sorted);
+      expect('$out', allOf(contains('1 dropped'), contains(_emoji)));
+
+      // --only narrows the list with the files.
+      expect(await fonts([...write, '--yes', '--only', 'ja']), 0);
+      expect(written.readAsStringSync().trim().split('\n'), hasLength(2));
+    },
+  );
+
+  test('--write-digests leaves the list when a font was not taken', () async {
+    final before = '${'0' * 64}  old.woff2\n';
+    list(before);
+    files.remove(_emoji);
+    folder('mirror');
+    expect(
+      await fonts([
+        '--from',
+        'mirror',
+        '--digests',
+        'fonts.sha256',
+        '--write-digests',
+        '--yes',
+      ]),
+      1,
+    );
+    expect('$out', contains('not written'));
+    expect(File('${app.path}/fonts.sha256').readAsStringSync(), before);
+
+    // A file that is no list of digests is not written over.
+    list('mine\n');
+    expect(
+      await fonts(['--digests', 'fonts.sha256', '--write-digests', '--yes']),
+      2,
+    );
+    expect(File('${app.path}/fonts.sha256').readAsStringSync(), 'mine\n');
   });
 }

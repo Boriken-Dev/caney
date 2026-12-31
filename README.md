@@ -31,7 +31,7 @@ do that, `open` returns null and the caller shows the content inline.
   frame; CanvasKit and the fallback-font address taken from the build, not Google's CDNs; `servedBase()` for where the app is served; and the
   content security policy such a page needs. See `tool/web/AGENTS.md`.
 - **Two commands for a build** — `dart run caney:notices` writes the licences of a Rust core's crates and of the app's other native
-  parts, which `addLicenses` puts on Flutter's licence page; `dart run caney:fonts` fetches the web engine's fallback fonts into the
+  parts, which `addLicenses` puts on Flutter's licence page; `dart run caney:fonts` puts the web engine's fallback fonts into the
   app's `web/`. See `tool/web/NOTICES.md` and `tool/web/FONTS.md`.
 - **Files and links from any window** — `FileDropArea` and `FilePasteArea` take the files dropped or pasted in whichever window they are drawn, each file to one place, and `WindowsHost` makes a file dropped anywhere else never open in the browser; `pickFiles`, `openLink`, `openLinkWhen` and `saveFile` go through the window the person's click was in (a browser gives a chooser or a tab only to that window), refuse at once when the browser does not count the click, and are `file_selector` and `url_launcher` on a desktop.
 - **What a view of another computer needs** — `package:caney/input.dart`: the keys a system takes for itself (Alt+Tab, the Windows key) go to the app while its view has the focus, on Windows, Wayland and in Chrome's and Edge's full screen; the other side's pointer as the pointer; and the pointer locked while its motion is told. The person always gets them back with Ctrl+Alt+Shift+Escape, and a program that hangs keeps no key.

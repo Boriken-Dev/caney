@@ -23,6 +23,8 @@ dependencies:
   caney_core:
     path: packages/caney_core
   clock: ^1.1.1
+  # The digests `dart run caney:fonts --digests` checks fonts against.
+  crypto: ^3.0.0
   cupertino_ui: ^1.0.0
   flutter:
     sdk: flutter

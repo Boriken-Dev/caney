@@ -31,7 +31,7 @@ Usage: caney <command>
   create <folder>   makes a new app
   runner [folder]   makes the runners of `flutter create` start the engine with no window: the app makes its main window in Dart
   web               copies caney's files for the page into the app's web/ (run it where caney is a dependency)
-  fonts             fetches into web/ the fonts the web engine falls back to, so a build asks Google for none
+  fonts             puts into web/ the fonts the web engine falls back to, so a build asks Google for none
   notices           writes the licences of the app's native parts, for Flutter's licence page''',
       );
       exitCode = 2;
