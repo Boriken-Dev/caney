@@ -40,7 +40,139 @@ class SelectedLinesState extends State<SelectedLines> {
   }
 }
 
-class _LinesDelegate extends StaticSelectionContainerDelegate {
+/// Flutter keeps where on the screen the edges of a selection were, and puts them there again as the content changes,
+/// which takes the selection to other words once the text has scrolled or moved. [anchorEdges] puts them where their
+/// words are now, and is called before that.
+mixin AnchoredEdges on StaticSelectionContainerDelegate {
+  // Where each edge was told to be: -1 above this container, 1 below it, 0 in it; null before it was told.
+  int? _startSide, _endSide;
+
+  // What each edge in it is in, and where that was in this container, for when it is gone: a paragraph whose words
+  // change is made of new selectables.
+  Selectable? _startOf, _endOf;
+  Offset? _startLocal, _endLocal;
+
+  void anchorEdges() {
+    if (!hasSize) return;
+    _anchor(_startSide, _startOf, _startLocal, end: false);
+    _anchor(_endSide, _endOf, _endLocal, end: true);
+  }
+
+  void _anchor(int? side, Selectable? of, Offset? local, {required bool end}) {
+    if (side == null) return;
+    final Offset? at;
+    if (side != 0) {
+      // Far off on the same side, so that nothing that grows here reaches it.
+      final box = MatrixUtils.transformRect(
+        getTransformTo(null),
+        Offset.zero & containerSize,
+      );
+      const far = Offset(1e6, 1e6);
+      at = side < 0 ? box.topLeft - far : box.bottomRight + far;
+    } else if (selectables.contains(of)) {
+      at = _point(of!, end: end);
+    } else {
+      at = local == null
+          ? null
+          : MatrixUtils.transformPoint(getTransformTo(null), local);
+    }
+    if (at == null) return;
+    updateLastSelectionEdgeLocation(
+      globalSelectionEdgeLocation: at,
+      forEnd: end,
+    );
+  }
+
+  Selectable? _selected(int index) =>
+      index < 0 || index >= selectables.length ? null : selectables[index];
+
+  /// The middle of the line an edge of [of]'s selection is on, on the screen.
+  Offset? _point(Selectable of, {required bool end}) {
+    final point = end
+        ? of.value.endSelectionPoint
+        : of.value.startSelectionPoint;
+    if (point == null) return null;
+    final at = MatrixUtils.transformPoint(
+      of.getTransformTo(null),
+      point.localPosition - Offset(0, point.lineHeight / 2),
+    );
+    return at.isFinite ? at : null;
+  }
+
+  Offset? _here(Offset? global) {
+    if (global == null || !hasSize) return null;
+    final back = Matrix4.tryInvert(getTransformTo(null));
+    return back == null ? null : MatrixUtils.transformPoint(back, global);
+  }
+
+  @override
+  SelectionResult handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent event) {
+    var side = 0;
+    if (hasSize) {
+      final box = MatrixUtils.transformRect(
+        getTransformTo(null),
+        Offset.zero & containerSize,
+      );
+      final y = event.globalPosition.dy;
+      side = y < box.top ? -1 : (y > box.bottom ? 1 : 0);
+    }
+    final result = super.handleSelectionEdgeUpdate(event);
+    if (event.type == SelectionEventType.endEdgeUpdate) {
+      _endSide = side;
+      _endOf = _selected(currentSelectionEndIndex);
+      _endLocal = _here(event.globalPosition);
+    } else {
+      _startSide = side;
+      _startOf = _selected(currentSelectionStartIndex);
+      _startLocal = _here(event.globalPosition);
+    }
+    return result;
+  }
+
+  // What these select is in the containers it is selected in.
+  SelectionResult _within(SelectionResult result) {
+    _startSide = _endSide = 0;
+    _startOf = _selected(currentSelectionStartIndex);
+    _endOf = _selected(currentSelectionEndIndex);
+    _startLocal = _startOf == null
+        ? null
+        : _here(_point(_startOf!, end: false));
+    _endLocal = _endOf == null ? null : _here(_point(_endOf!, end: true));
+    return result;
+  }
+
+  @override
+  SelectionResult handleSelectAll(SelectAllSelectionEvent event) =>
+      _within(super.handleSelectAll(event));
+
+  @override
+  SelectionResult handleSelectWord(SelectWordSelectionEvent event) =>
+      _within(super.handleSelectWord(event));
+
+  @override
+  SelectionResult handleSelectParagraph(SelectParagraphSelectionEvent event) =>
+      _within(super.handleSelectParagraph(event));
+
+  @override
+  SelectionResult handleGranularlyExtendSelection(
+    GranularlyExtendSelectionEvent event,
+  ) => _within(super.handleGranularlyExtendSelection(event));
+
+  @override
+  SelectionResult handleDirectionallyExtendSelection(
+    DirectionallyExtendSelectionEvent event,
+  ) => _within(super.handleDirectionallyExtendSelection(event));
+
+  @override
+  SelectionResult handleClearSelection(ClearSelectionEvent event) {
+    _startSide = _endSide = null;
+    _startOf = _endOf = null;
+    return super.handleClearSelection(event);
+  }
+}
+
+class _LinesDelegate extends StaticSelectionContainerDelegate
+    with AnchoredEdges {
   _LinesDelegate(this.at);
 
   /// Above all that is registered here, and below the container this one is registered with.
@@ -63,6 +195,7 @@ class _LinesDelegate extends StaticSelectionContainerDelegate {
   // What is selected stays selected when a definition that arrives late reads a paragraph again.
   @override
   void didChangeSelectables() {
+    anchorEdges();
     // The class this extends leaves out of the selection a new child that is put right before the selection's last one.
     final edges = [currentSelectionStartIndex, currentSelectionEndIndex]
       ..sort();

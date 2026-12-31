@@ -87,6 +87,7 @@ import 'shell/selectable_text_edges_test.dart' as selectable_text_edges;
 import 'shell/selectable_text_off_test.dart' as selectable_text_off;
 import 'shell/selectable_text_same_test.dart' as selectable_text_same;
 import 'shell/selectable_text_test.dart' as selectable_text;
+import 'shell/selection_stays_test.dart' as selection_stays;
 import 'shell/semantics_test.dart' as semantics;
 import 'shell/settings_rows_test.dart' as settings_rows;
 import 'shell/shell_look_test.dart' as shell_look;
@@ -184,6 +185,7 @@ void main() {
   group('selectable_text_off', selectable_text_off.main);
   group('selectable_text_same', selectable_text_same.main);
   group('selectable_text', selectable_text.main);
+  group('selection_stays', selection_stays.main);
   group('semantics', semantics.main);
   group('settings_rows', settings_rows.main);
   group('shell_look', shell_look.main);

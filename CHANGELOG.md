@@ -683,6 +683,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- What is selected stays on its words as the text around it grows or scrolls, in a list that follows its end too; it could
+  slide to other words.
 - A `ShellFrame.dock` that draws nothing takes no room. Where nothing else lay under it, it left a strip of the screen's edge.
 - `caney_player`: in a browser, a live DASH item in pieces that has only just begun (its manifest keeping a window of which
   little is there) no longer begins with a few tenths of a second in hand and stands at the first late piece. It waits until it

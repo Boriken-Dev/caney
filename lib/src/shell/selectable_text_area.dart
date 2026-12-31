@@ -591,13 +591,19 @@ class _AreaState extends State<_Area> {
 }
 
 /// What the region holds, one container further from it than what a `SelectionArea` holds.
-class _Gathered extends StaticSelectionContainerDelegate {
+class _Gathered extends StaticSelectionContainerDelegate with AnchoredEdges {
   _Gathered(this.unseen);
 
   final bool Function(Selectable selectable) unseen;
 
   /// Out of sight when a selection last started, and so not selected from.
   final _aside = <Selectable>{};
+
+  @override
+  void didChangeSelectables() {
+    anchorEdges();
+    super.didChangeSelectables();
+  }
 
   // What arrives after a frame is taken in after the next one, which nothing else may ask for: a notice that appears
   // on a still screen could not be selected.
