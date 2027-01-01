@@ -76,16 +76,26 @@ String oneRow(String text, int columns) {
 }
 
 enum Style {
-  normal(0),
-  bold(1),
-  dim(2),
-  italic(3),
-  code(36),
-  warning(33),
-  cursor(7);
+  normal('0'),
+  bold('1'),
+  dim('2'),
+  italic('3'),
+  code('36'),
+  warning('33'),
+  cursor('7'),
 
-  const Style(this.value);
-  final int value;
+  /// A line that is added, and what of it changed.
+  added('32'),
+  addedPart('7;32'),
+
+  /// A line that is removed, and what of it changed.
+  removed('31'),
+  removedPart('7;31');
+
+  const Style(this.sgr);
+
+  /// What it is in the terminal's own writing.
+  final String sgr;
 }
 
 final class Span {
@@ -117,7 +127,7 @@ Iterable<_Row> _rows(Line line, int columns, {required bool color}) sync* {
     if (!color) next = Style.normal;
     if (next == current) return;
     if (current != Style.normal) row.write('${_csi}0m');
-    if (next != Style.normal) row.write('$_csi${next.value}m');
+    if (next != Style.normal) row.write('$_csi${next.sgr}m');
     current = next;
   }
 
@@ -130,16 +140,29 @@ Iterable<_Row> _rows(Line line, int columns, {required bool color}) sync* {
   }
 
   final prefix = RegExp(
-    r'^( *)(?:[•│>+-] |\d+[.)] )',
+    r'^( *)(?:│ (?:[+-] |@@ |  )|[•│>+-] |\d+[.)] )',
   ).firstMatch(line.firstOrNull?.text ?? '');
   final indent = (prefix?.end ?? 0) + 2 <= columns ? prefix?.end ?? 0 : 0;
+  final bar = prefix != null && prefix[0]!.startsWith('│', prefix[1]!.length);
+  // What a wrapped line goes on behind: a bar is drawn on every row, so that none looks like a line of its own.
+  void hang() {
+    if (indent == 0) return;
+    style(bar ? line.first.style : Style.normal);
+    row.write(bar ? '${prefix[1]}│'.padRight(indent) : ' ' * indent);
+    column = indent;
+  }
+
   final word = <(String, Style)>[];
   var width = 0, spaces = 0;
   Iterable<_Row> flush() sync* {
     if (word.isEmpty) return;
-    if (column > 0 && column + spaces + width > columns) {
+    // A word too long for a row begins beside the mark of its line, not under it.
+    if (column > 0 &&
+        column + spaces > indent &&
+        column + spaces + width > columns) {
       yield take();
-      spaces = indent;
+      hang();
+      spaces = 0;
     }
     if (spaces > 0) {
       style(Style.normal);
@@ -152,8 +175,7 @@ Iterable<_Row> _rows(Line line, int columns, {required bool color}) sync* {
       if (n > columns) continue;
       if (column + n > columns) {
         yield take();
-        row.write(' ' * indent);
-        column = indent;
+        hang();
       }
       style(face);
       row.write(glyph);
@@ -178,6 +200,7 @@ Iterable<_Row> _rows(Line line, int columns, {required bool color}) sync* {
             row.write(' ' * (columns - column));
             column = columns;
             yield take();
+            hang();
             spaces = 0;
           }
         }

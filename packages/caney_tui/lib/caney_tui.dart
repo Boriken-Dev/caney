@@ -2,6 +2,7 @@
 library;
 
 export 'src/completion_list.dart' show CompletionList;
+export 'src/diff_lines.dart' show DiffWords, diffLines;
 export 'src/key_table.dart' show KeySpec, KeyTable;
 export 'src/keys.dart' show Stroke, strokes;
 export 'src/numbered_list.dart' show NumberedList;

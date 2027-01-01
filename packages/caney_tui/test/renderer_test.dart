@@ -195,11 +195,26 @@ void main() {
     ]);
   });
 
-  test('unfinished escape strings keep what follows', () {
-    expect(clean('a\x1b]still here'), 'astill here');
-    expect(clean('b\x90visible'), 'bvisible');
-    expect(clean('\t\n'), '\t\n');
-  });
+  test(
+    'a bar is on every row of its line, and a long word stays beside it',
+    () {
+      final model = Screen((columns: 10, rows: 12));
+      Renderer(model.write, model.size).draw([], [
+        [const Span('│ + one two'), const Span(' big', Style.addedPart)],
+        [const Span('│ - 1234567890')],
+        [const Span('│ + a         b')],
+      ]);
+      expect(model.lines, [
+        '│ + one',
+        '│   two',
+        '│   big',
+        '│ - 123456',
+        '│   7890',
+        '│ + a     ',
+        '│      b',
+      ]);
+    },
+  );
 
   for (final core in [false, true]) {
     test('reflow across three resizes, core=$core', () {

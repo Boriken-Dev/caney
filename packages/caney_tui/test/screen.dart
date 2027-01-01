@@ -8,7 +8,7 @@ class Screen {
   final lines = <String>[''];
   int row = 0, column = 0, frames = 0, paints = 0;
   bool synced = false, visible = true, paste = false, focus = false;
-  final _escape = RegExp(r'\x1b\[(\??\d*)([A-Za-z])');
+  final _escape = RegExp(r'\x1b\[(\??[\d;]*)([A-Za-z])');
 
   final _soft = <int>{};
   bool wrap = true;

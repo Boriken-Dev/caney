@@ -15,7 +15,8 @@ int cells(String cluster);
 String oneRow(String text, int columns);
 int rowsOf(Iterable<Line> lines, int columns);
 
-enum Style { normal, bold, dim, italic, code, warning, cursor }   // SGR 0, 1, 2, 3, 36, 33, 7
+enum Style { normal, bold, dim, italic, code, warning, cursor,     // SGR 0, 1, 2, 3, 36, 33, 7
+    added, addedPart, removed, removedPart }                     // 32, 7;32, 31, 7;31
 final class Span { const Span(String text, [Style style = Style.normal]); }
 typedef Line = List<Span>;
 
@@ -34,7 +35,7 @@ final class Renderer {
 - **`clean`** takes out terminal sequences, other controls and direction marks. A tab and a line feed stay.
 - **`disclose`** spells every character that draws nothing, or nothing known, as `<U+XXXX>`: every `Cc` (a tab and a line end too), every `Cf` (a variation selector and a joiner too, including one that belongs to an emoji), private use, `Default_Ignorable_Code_Point`, U+2028 and U+2029. This is not `showHidden`, which leaves a tab, a line end, and a joiner or selector that belongs to a character, and does not spell private use. A name uses `oneLine`, which collapses; **`oneRow`** clips to `columns` by grapheme width after `clean`, and a tab or a line feed is a space.
 - **`cells`** is the columns of one extended grapheme. An ambiguous width is narrow. A combining mark is 0. An emoji presentation, a keycap and an emoji with a variation selector are 2.
-- A **line** is spans. The renderer wraps on spaces, keeps a hanging indent (`• `, `> `, `1. ` and the same family) and will not split a grapheme. Pass each finished line on the frame it joins the history, not again. Pass the whole live area every time. **`rowsOf`** is how many rows lines take at `columns`, by the same wrapping, for an app that has to know whether they fit.
+- A **line** is spans. The renderer wraps on spaces, keeps a hanging indent (`• `, `> `, `1. ` and the same family; the bar of a line that begins with `│ ` is drawn on each of its rows) and will not split a grapheme. Pass each finished line on the frame it joins the history, not again. Pass the whole live area every time. **`rowsOf`** is how many rows lines take at `columns`, by the same wrapping, for an app that has to know whether they fit.
 - **`color: false`** still writes movement and erase, and writes no colour. **`Renderer.plain`** writes no sequence at all: for a screen reader, `TERM=dumb`, or an output that is not a terminal. Finished lines are written at once, as cleaned text and a line feed. A live line is written once it has not changed for `settle` (300 ms), and only when that text was not among the live lines written last. Nothing is erased. `start` does nothing. `restore` drops a live line that has not been written yet.
 - **`start`** on a terminal turns bracketed paste and focus reports on and hides the cursor. **`restore`** puts the modes back. Call both. `size` may be replaced between frames; the next `draw` clears the old rows.
 
@@ -137,6 +138,10 @@ final class NumberedList<T> {          // plain lines
 
 final class StatusPart { const StatusPart(String text, {Style style = Style.normal, int priority = 0}); }
 List<Line> statusLine(Iterable<StatusPart> parts, {required int columns});   // one line, or none
+
+({List<Line> lines, bool whole}) diffLines(TextDiff diff, {required int columns, int? rows, int? around = 3,
+    String? path, DiffWords words = const DiffWords()});
+class DiffWords { const DiffWords(); /* none, folded(count), more(count, changed), ...: extend it for another language */ }
 ```
 
 - **`Choice`**: digits and the arrows move the mark. Enter confirms it. One stroke does one of those, so a repeat never both moves and confirms. A whole number typed in one stroke counts (`12` marks the 12th). A paste does not. Up from nothing marks the last row. The marked row is `Style.cursor`. `selected` is null until something is marked. Enter then returns null.
@@ -154,6 +159,32 @@ List<Line> statusLine(Iterable<StatusPart> parts, {required int columns});   // 
   While `open`, Up and Down move the mark and go round, Tab accepts and closes, Escape closes until `token` changes. **Enter is not used**: the program sends the line, or accepts `marked`. Closed, it uses nothing, so Tab and the arrows are the line's again. The mark stays on its value (`==`) while that is offered, if the person moved it or the token is the same; otherwise it is the first. Items keep the order given, those of one `group` together. `lines` is drawn as `PickList`'s, with the details in one column; `more`, how many the program left out, is in the count of the last row (`1-8 / 40`).
 - **`NumberedList`** is for plain lines, in the place of the other three: rows `1  label  detail`, each written once. Add `unwritten()` to the finished lines of every frame. A number and Enter answers, for an item on another page too. A number that is not in the list, and words nothing has, write `again` and the question stays. Words and Enter list the items that have them, in their order. Enter alone writes the next page of `rows` items, and the first after the last. **An item's number is the same on every page and in every search.** Setting `items` writes them again only when a row changed. Nothing is clipped. For a completion in plain lines, give it the items offered and do not ask it for strokes: the line is the message.
 - **`statusLine`** is `parts` in order on one row, ` · ` between. When they do not fit, the one of the lowest `priority` is left out, the later of equals, until they do; the last one left is cut. Parts without text are passed over, and none at all is no line. Colour is not read aloud nor always shown, so a part says in words what its style means. Plain lines write a live line again at each change: leave it out there and write it when asked.
+
+### A difference
+
+`diffLines` draws what `compareTexts` or `readDiff` of `package:caney_core/diff.dart` gives, for a person who says yes to it. One call for each file.
+
+```dart
+final change = diffLines(compareTexts(before, after), path: path, columns: size.columns, rows: 30);
+change.lines;    // with the question, or for the finished lines
+change.whole;    // false: offer a key that writes diffLines(...) without rows into the history
+```
+
+```text
+│ lib/a.dart
+… 12 lines the same
+│   void main() {
+│ -   run(1);
+│ +   run(2);··
+│   }
+… 40 more lines, 6 changed
+```
+
+- **Behind `│ ` is the text's own, and nothing else**: `+ `, `- `, two spaces for an unchanged line, `@@ ` for what a unified diff says itself (the heading of a part, a mode change, `Binary files ... differ`). The bar is on every row of a wrapped line, so no text can look like the program's. What has no bar is from `words`, in English unless the app extends `DiffWords`. `path` and a file's names in a unified diff are behind the bar, in bold.
+- **Nothing is left out without a word**: folded runs, what a unified diff leaves out, a comparison not done (`tooLarge`), not line by line (`rough`), or only the start of a diff (`cut`; first, before the lines). A larger comparison is asked for with `DiffLimits`.
+- **What is not seen is drawn**: a tab as `→` and three spaces, spaces at the end of a line as `·`, and every space where only spaces differ. All else is spelled as `disclose` does, and so is every space that is not the usual one (U+00A0). A line end that changed, an added line that ends in another way than the one above it, and a last line without a line end are said under the line.
+- **`rows`** is about how many rows all of it takes at `columns`, head and last line included; a head that is longer alone is not cut. One line takes at most a quarter of them, and the rest of it is counted in characters. Null is everything. It does not follow a resize: call it again then, not in every frame.
+- Changed words are in `addedPart` and `removedPart`, which is colour only. The signs are there without colour. Plain lines are the same lines once, for the finished ones. The terminal wraps those itself, without the bar.
 
 ## The program
 
