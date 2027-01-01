@@ -78,8 +78,10 @@ String oneRow(String text, int columns) {
 enum Style {
   normal(0),
   bold(1),
+  dim(2),
   italic(3),
   code(36),
+  warning(33),
   cursor(7);
 
   const Style(this.value);

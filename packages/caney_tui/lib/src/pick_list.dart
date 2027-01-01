@@ -4,29 +4,7 @@ import 'package:caney_core/search.dart';
 import 'keys.dart';
 import 'pieces.dart';
 import 'renderer.dart';
-
-/// One thing to pick in a [PickList].
-final class PickItem<T> {
-  const PickItem(
-    this.value, {
-    required this.label,
-    this.detail = '',
-    this.keywords = const [],
-    this.group,
-  });
-
-  final T value;
-  final String label;
-
-  /// Written after the label, and searched.
-  final String detail;
-
-  /// Searched, never shown.
-  final List<String> keywords;
-
-  /// The heading it is listed under.
-  final String? group;
-}
+import 'rows.dart';
 
 /// A long list narrowed by typing: the rules of caney's command palette, on a few rows of a terminal.
 ///
@@ -49,7 +27,8 @@ final class PickList<T> {
   final InputLine _query;
   List<PickItem<T>> _items;
   List<PickItem<T>> _found = const [];
-  int _marked = 0, _top = 0, _page = 1;
+  int _marked = 0;
+  final _window = RowWindow();
 
   String get query => _query.text;
 
@@ -74,9 +53,9 @@ final class PickList<T> {
       case const Chord('Down'):
         _marked = _marked < last ? _marked + 1 : 0;
       case const Chord('PageUp'):
-        _marked = (_marked - _page).clamp(0, last < 0 ? 0 : last);
+        _marked = (_marked - _window.page).clamp(0, last < 0 ? 0 : last);
       case const Chord('PageDown'):
-        _marked = (_marked + _page).clamp(0, last < 0 ? 0 : last);
+        _marked = (_marked + _window.page).clamp(0, last < 0 ? 0 : last);
       case Chord(key: 'Enter' || 'Tab'):
         break;
       default:
@@ -115,54 +94,9 @@ final class PickList<T> {
         if (nothing.isNotEmpty) [Span(oneRow(nothing, columns))],
       ];
     }
-    // The place of an item, or null and its heading.
-    final all = <(int?, String)>[];
-    var mark = 0;
-    for (final (index, item) in _found.indexed) {
-      if (item.group != null &&
-          (index == 0 || _found[index - 1].group != item.group)) {
-        all.add((null, item.group!));
-      }
-      if (index == _marked) mark = all.length;
-      all.add((
-        index,
-        item.detail.isEmpty ? item.label : '${item.label}  ${item.detail}',
-      ));
-    }
-    final cut = all.length > rows;
-    final room = cut && rows > 1 ? rows - 1 : (rows < 1 ? 1 : rows);
-    // The heading over the marked row is shown with it.
-    final first = mark > 0 && all[mark - 1].$1 == null && room > 1
-        ? mark - 1
-        : mark;
-    if (_top > first) _top = first;
-    if (_top <= mark - room) _top = mark - room + 1;
-    final furthest = all.length > room ? all.length - room : 0;
-    if (_top > furthest) _top = furthest;
-    final shown = all.skip(_top).take(room).toList();
-    final places = [for (final (place, _) in shown) ?place];
-    _page = places.length;
     return [
       ..._query.lines(),
-      for (final (place, text) in shown)
-        [
-          if (place == null)
-            Span(oneRow(text, columns), Style.bold)
-          else
-            Span(
-              oneRow('${place == _marked ? '> ' : '  '}$text', columns),
-              place == _marked ? Style.cursor : Style.normal,
-            ),
-        ],
-      if (cut && rows > 1)
-        [
-          Span(
-            oneRow(
-              '  ${places.first + 1}-${places.last + 1} / ${_found.length}',
-              columns,
-            ),
-          ),
-        ],
+      ..._window.lines(_found, _marked, columns: columns, rows: rows),
     ];
   }
 }

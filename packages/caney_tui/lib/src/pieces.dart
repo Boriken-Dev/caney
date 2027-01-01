@@ -86,6 +86,10 @@ final class InputLine {
     _at = _history.length;
   }
 
+  /// What is before the cursor from [start] on, replaced by [text]: a completion put in the place of the word it is for.
+  void replaceFrom(int start, String text) =>
+      before = before.replaceRange(start, null, text);
+
   /// The line as it is now: the prompt, the text, and the cursor cell.
   List<Line> lines() {
     final tail = after.characters;

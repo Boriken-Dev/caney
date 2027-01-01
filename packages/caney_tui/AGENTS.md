@@ -15,7 +15,7 @@ int cells(String cluster);
 String oneRow(String text, int columns);
 int rowsOf(Iterable<Line> lines, int columns);
 
-enum Style { normal, bold, italic, code, cursor }   // SGR 0, 1, 3, 36, 7
+enum Style { normal, bold, dim, italic, code, warning, cursor }   // SGR 0, 1, 2, 3, 36, 33, 7
 final class Span { const Span(String text, [Style style = Style.normal]); }
 typedef Line = List<Span>;
 
@@ -101,6 +101,7 @@ final class InputLine {
   String after;
   String get text;               // before + after
   void clear();                  // the draft, gone; the history stays
+  void replaceFrom(int start, String text);   // what is before the cursor from start on, replaced
   String? press(Stroke stroke, {bool confirm = true});  // the text Enter confirmed, or null
   List<Line> lines();            // prompt, text, and the cursor cell
 }
@@ -118,12 +119,41 @@ final class PickList<T> {
   PickItem<T>? press(Stroke stroke);    // the one Enter picked, or null
   List<Line> lines({required int columns, int rows = 10});
 }
+
+final class CompletionList<T> {
+  void offer(String? token, [List<PickItem<T>> items = const [], int more = 0]);
+  bool get open;
+  PickItem<T>? get marked;
+  ({bool used, PickItem<T>? accepted}) press(Stroke stroke);
+  List<Line> lines({required int columns, int rows = 8});   // none when not open
+}
+
+final class NumberedList<T> {          // plain lines
+  NumberedList(List<PickItem<T>> items, {required String again, int rows = 20});
+  set items(List<PickItem<T>> items);
+  PickItem<T>? press(Stroke stroke);   // the one whose number Enter confirmed, or null
+  List<Line> unwritten();              // for the finished lines; empty until there is more to say
+}
+
+final class StatusPart { const StatusPart(String text, {Style style = Style.normal, int priority = 0}); }
+List<Line> statusLine(Iterable<StatusPart> parts, {required int columns});   // one line, or none
 ```
 
 - **`Choice`**: digits and the arrows move the mark. Enter confirms it. One stroke does one of those, so a repeat never both moves and confirms. A whole number typed in one stroke counts (`12` marks the 12th). A paste does not. Up from nothing marks the last row. The marked row is `Style.cursor`. `selected` is null until something is marked. Enter then returns null.
 - **`InputLine`** copies `history`. Enter confirms when the text is not only space, appends it to the history and clears the draft. Alt+Enter and Shift+Enter break the line, and so does Enter with `confirm: false`, for while the app cannot take the text. Left and Right move a grapheme; Ctrl+Left, Alt+Left and Alt+B move a word, and Ctrl+Right, Alt+Right and Alt+F the other way. Home and Ctrl+A go to the start, End and Ctrl+E to the end. Backspace and Delete erase a grapheme. Ctrl+W erases the word before, Ctrl+U back to the start, Ctrl+K on to the end. Tab inserts a tab. Up and Down recall the history and put the draft back. Typed and pasted text is inserted. Anything else is ignored. The cursor cell is a space at the end or before a line break, otherwise the grapheme under it, in `Style.cursor`.
 - **`PickList`** is `Choice` for a list too long to number: what is typed or pasted narrows it, digits too, by the rules of `package:caney_core/search.dart` (`SearchWords.best`, then `inGroups`), which are the command palette's. The mark begins on `at`, and goes to the first row when the text changes. Up and Down go round; Page Up and Page Down move by the rows last drawn and stop at the ends. Enter picks the marked one. Tab, and Enter with a modifier, do nothing. Everything else is `InputLine`'s, for the text looked for. **Escape is the app's.** Setting `items` keeps the mark on its value (`==`) while that is still found.
   `lines` is the text looked for, then at most `rows` rows (one at least), each clipped to `columns`: a heading in `Style.bold`, the marked row in `Style.cursor` behind `> `. The marked row is always shown. When not all fit, the last of the rows is `3-9 / 40`. `nothing` is the app's word for when none is found.
+- **`CompletionList`** is what may complete the word being written. It reads no line and looks nothing up. The program finds the word and `offer`s what it has for it, at once or late (an answer for a word since changed is the program's to drop); a null `token` is no word. Ask it before the `InputLine`:
+
+  ```dart
+  final (:used, :accepted) = offers.press(stroke);
+  if (accepted != null) input.replaceFrom(wordStart, accepted.value);   // the value is the text to insert
+  if (used) return;
+  ```
+
+  While `open`, Up and Down move the mark and go round, Tab accepts and closes, Escape closes until `token` changes. **Enter is not used**: the program sends the line, or accepts `marked`. Closed, it uses nothing, so Tab and the arrows are the line's again. The mark stays on its value (`==`) while that is offered, if the person moved it or the token is the same; otherwise it is the first. Items keep the order given, those of one `group` together. `lines` is drawn as `PickList`'s, with the details in one column; `more`, how many the program left out, is in the count of the last row (`1-8 / 40`).
+- **`NumberedList`** is for plain lines, in the place of the other three: rows `1  label  detail`, each written once. Add `unwritten()` to the finished lines of every frame. A number and Enter answers, for an item on another page too. A number that is not in the list, and words nothing has, write `again` and the question stays. Words and Enter list the items that have them, in their order. Enter alone writes the next page of `rows` items, and the first after the last. **An item's number is the same on every page and in every search.** Setting `items` writes them again only when a row changed. Nothing is clipped. For a completion in plain lines, give it the items offered and do not ask it for strokes: the line is the message.
+- **`statusLine`** is `parts` in order on one row, ` · ` between. When they do not fit, the one of the lowest `priority` is left out, the later of equals, until they do; the last one left is cut. Parts without text are passed over, and none at all is no line. Colour is not read aloud nor always shown, so a part says in words what its style means. Plain lines write a live line again at each change: leave it out there and write it when asked.
 
 ## The program
 
@@ -200,4 +230,4 @@ A screen reader, Windows Terminal, and macOS were not tried. Keys, `suspend` wit
 - `flutter analyze` at caney's root leaves this package out: run `dart pub get` and `dart analyze` here.
 - `test/no_flutter_test.dart` fails when the library or a dependency reaches Flutter or `dart:ui`.
 - Pass each finished line once. The renderer writes what it is given.
-- `Choice`, `InputLine` and `PickList` do not read a `KeyTable`. The app decides which runs first. A key that is a shortcut and a digit is whichever the app asks first.
+- No piece reads a `KeyTable`. The app decides which runs first: an open `CompletionList` before the table, as Tab and Escape are its. A key that is a shortcut and a digit is whichever the app asks first.

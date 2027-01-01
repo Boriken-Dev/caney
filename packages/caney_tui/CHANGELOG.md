@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `CompletionList`: what may complete the word being written, under an `InputLine`, and `InputLine.replaceFrom` to put it in.
+- `statusLine` and `StatusPart`: parts on one row, the least important left out first.
+- `NumberedList`: a list in plain lines, answered by a number.
+- `Style.dim` and `Style.warning`. The detail of a `PickList` row is dim.
 - `TerminalProgram.suspend`: the terminal given to another program for a while, such as an editor.
 - `Stroke.focus`: the terminal's window coming to the front and leaving it.
 - `TerminalProgram.bell` and `osc`: the bell, a notice or the title, never inside a frame.
