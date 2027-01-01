@@ -14,4 +14,5 @@ export 'src/diff.dart'
         TextDiff,
         changedParts,
         compareTexts;
+export 'src/diff_fold.dart' show DiffRow, foldDiff;
 export 'src/diff_read.dart' show readDiff;

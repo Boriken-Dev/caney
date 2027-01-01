@@ -36,14 +36,16 @@ String oneLine(String text, {int most = 160, bool keepEnd = false, int marks = 5
 ## `package:caney_core/diff.dart`
 
 Two texts compared, or a unified diff (git's) read, both to the same list of lines. A Flutter app draws it with `DiffView` of
-`package:caney/diff.dart`.
+`package:caney/diff.dart`, a program in a terminal with `diffLines` of `packages/caney_tui`.
 
 ```dart
 TextDiff compareTexts(String before, String after, {DiffLimits limits = const DiffLimits()});
 TextDiff readDiff(String text, {DiffLimits limits = const DiffLimits(chars: 1024 * 1024, lines: 20000)});
 ({List<(int, int)> before, List<(int, int)> after}) changedParts(String before, String after);
 
-final class TextDiff { const TextDiff(List<DiffLine> lines, {DiffLimit? limit}); int get added, removed; }
+final class TextDiff { const TextDiff(List<DiffLine> lines, {DiffLimit? limit}); int get added, removed; bool get same; }
+typedef DiffRow = ({int at, int hidden});   // the line `at`, or `hidden` unchanged ones from it, folded
+List<DiffRow> foldDiff(List<DiffLine> lines, {int? around = 3, Set<int> opened = const {}});
 final class DiffLine {
   const DiffLine(DiffKind kind, String text, {int? oldNumber, int? newNumber, DiffEnding ending = DiffEnding.lf,
       DiffOnly? only, int? pair, String? oldName, String? newName, DiffMove? move, int? count, bool uncounted = false,
@@ -79,6 +81,8 @@ final class DiffLimits { const DiffLimits({int chars = 256 * 1024, int lines = 5
   lines, and says `cut`. None of it throws.
 - **Larger texts are compared off the UI thread.** The defaults keep the worst two texts near 16 ms on a desktop. A program
   that takes more passes larger limits and runs it apart (`Isolate.run`, `compute` in Flutter; a browser has one thread).
+- **`foldDiff`** leaves `around` unchanged lines at each side of a change (null: all) and folds a longer run to one row. `opened` holds
+  the `at` of folded rows that are open. Nothing is dropped: every line is in one row.
 - **`changedParts`**: the parts of each line that the other has not, word by word, in code units. Both empty for a line over
   2,000 units, and where the two share so little that all of each would be marked.
 

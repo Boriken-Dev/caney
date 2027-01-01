@@ -1,55 +1,14 @@
-// What a DiffView draws of a TextDiff: which lines are rows of their own, which are folded, and what each line reads as.
+// What a DiffView draws of a TextDiff: where its changes begin and what each line reads as.
 import 'package:caney_core/diff.dart';
 import 'package:caney_core/text.dart';
 
 import '../code/syntax.dart';
-
-/// The line [at] of a difference, or where [hidden] is more than 0 that many unchanged ones from [at], folded.
-typedef DiffRow = ({int at, int hidden});
 
 /// The most code units of a line that are drawn in a page, and inline, where one line must not fill the place.
 const diffLongest = 4000, diffLongestInline = 500;
 
 bool _changed(DiffLine line) =>
     line.kind == DiffKind.added || line.kind == DiffKind.removed;
-
-/// Whether nothing differs: every line is one both have.
-bool nothingChanged(TextDiff diff) =>
-    diff.limit == null &&
-    diff.lines.every((line) => line.kind == DiffKind.kept);
-
-/// The rows of [lines] with [context] unchanged ones left at each side of a change, null for all of them. A run that
-/// [opened] names by its first hidden line is not folded.
-List<DiffRow> diffRows(List<DiffLine> lines, int? context, Set<int> opened) {
-  final rows = <DiffRow>[];
-  var at = 0;
-  while (at < lines.length) {
-    if (lines[at].kind != DiffKind.kept) {
-      rows.add((at: at++, hidden: 0));
-      continue;
-    }
-    var end = at;
-    while (end < lines.length && lines[end].kind == DiffKind.kept) {
-      end++;
-    }
-    var from = end, to = end;
-    if (context != null) {
-      from = at + (at > 0 && _changed(lines[at - 1]) ? context : 0);
-      to = end - (end < lines.length && _changed(lines[end]) ? context : 0);
-    }
-    // One line is shorter than the words that would stand for it.
-    if (to - from < 2 || opened.contains(from)) from = to = end;
-    for (var i = at; i < from; i++) {
-      rows.add((at: i, hidden: 0));
-    }
-    if (to > from) rows.add((at: from, hidden: to - from));
-    for (var i = to; i < end; i++) {
-      rows.add((at: i, hidden: 0));
-    }
-    at = end;
-  }
-  return rows;
-}
 
 /// Where in [rows] each change begins: a run of removed and added lines.
 List<int> diffChangeRows(List<DiffLine> lines, List<DiffRow> rows) => [

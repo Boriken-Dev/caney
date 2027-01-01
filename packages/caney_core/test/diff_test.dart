@@ -67,6 +67,29 @@ void main() {
       expect(compareTexts('same\n', 'same\n').added, 0);
     });
 
+    test('the same is every line kept and all of it compared', () {
+      expect(compareTexts('a\n', 'a\n').same, isTrue);
+      expect(compareTexts('a\n', 'a\r\n').same, isFalse);
+      expect(const TextDiff([], limit: DiffLimit.tooLarge).same, isFalse);
+    });
+
+    test('unchanged lines away from a change are folded', () {
+      final before = [for (var i = 0; i < 12; i++) 'line $i\n'];
+      final lines = compareTexts(
+        before.join(),
+        ([...before]..[5] = 'new\n').join(),
+      ).lines;
+      List<(int, int)> rows(int? around, [Set<int> opened = const {}]) => [
+        for (final row in foldDiff(lines, around: around, opened: opened))
+          (row.at, row.hidden),
+      ];
+      expect(rows(1), [(0, 4), (4, 0), (5, 0), (6, 0), (7, 0), (8, 5)]);
+      // A run of one is shown.
+      expect(rows(4).first, (0, 0));
+      expect(rows(1, {8}), hasLength(10));
+      expect(rows(null), hasLength(13));
+    });
+
     test(
       'two snippets that end with no line end are compared as if both had one',
       () {

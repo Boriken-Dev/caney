@@ -97,6 +97,10 @@ final class TextDiff {
   /// What was not done; null where all of it was.
   final DiffLimit? limit;
 
+  /// Whether nothing differs: every line is one both have, and all was compared.
+  bool get same =>
+      limit == null && lines.every((line) => line.kind == DiffKind.kept);
+
   int get added => _count(DiffKind.added);
   int get removed => _count(DiffKind.removed);
 

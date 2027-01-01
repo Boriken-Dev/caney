@@ -234,9 +234,9 @@ class _DiffViewState extends State<DiffView> with FontChanges {
   }
 
   void _fold() {
-    _rows = nothingChanged(widget.diff)
+    _rows = widget.diff.same
         ? const []
-        : diffRows(_lines, widget.contextLines, _opened);
+        : foldDiff(_lines, around: widget.contextLines, opened: _opened);
     _changes = diffChangeRows(_lines, _rows);
     _anchor = math.min(_anchor, math.max(0, _rows.length - 1));
   }
@@ -1566,7 +1566,7 @@ class _DiffViewState extends State<DiffView> with FontChanges {
       DiffLimit.tooLarge => words.diffTooLarge,
       DiffLimit.rough => words.diffRough,
       DiffLimit.cut => words.diffCut,
-      null => nothingChanged(widget.diff) ? words.diffNone : null,
+      null => widget.diff.same ? words.diffNone : null,
     };
     return SelectableTextArea(
       child: Material(
