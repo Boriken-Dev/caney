@@ -280,6 +280,79 @@ void main() {
     });
   }
 
+  testWidgets('is one piece for Tab beside a control as high as the page, '
+      'whose row of reading is all of it', (tester) async {
+    for (final chosen in [1, 2, 3]) {
+      await tester.pumpWidget(
+        host(
+          Material(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextButton(
+                          onPressed: () {},
+                          child: const Text('Above'),
+                        ),
+                        SegmentedChoice<int>(
+                          label: 'Show',
+                          options: const [
+                            SegmentOption(value: 1, label: 'One'),
+                            SegmentOption(value: 2, label: 'Two'),
+                            SegmentOption(value: 3, label: 'Three'),
+                          ],
+                          selected: chosen,
+                          onChanged: (_) {},
+                        ),
+                        // It begins between the first part and the second.
+                        Padding(
+                          padding: const EdgeInsets.only(left: 60),
+                          child: TextButton(
+                            onPressed: () {},
+                            child: const Text('Below'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: () {},
+                  child: const SizedBox(
+                    width: 100,
+                    height: 500,
+                    child: Text('Panel'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_segments, findsOneWidget);
+      for (final shift in [false, true]) {
+        Focus.of(tester.element(find.text('Above'))).requestFocus();
+        await tester.pump();
+        final met = <String>{};
+        for (var i = 0; i < 10; i++) {
+          await send(tester, LogicalKeyboardKey.tab, shift: shift);
+          met.add(at());
+        }
+        expect(
+          met,
+          containsAll(['Above', 'Below', 'Panel']),
+          reason: '$chosen chosen, ${shift ? 'backwards' : 'forwards'}',
+        );
+      }
+    }
+  });
+
   testWidgets('leaves the focus where an app puts it, and where the keys go '
       'if the chosen one is off', (tester) async {
     await between(tester, Steering.pointer, 2);
