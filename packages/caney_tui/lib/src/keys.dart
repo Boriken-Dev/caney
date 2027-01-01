@@ -4,31 +4,40 @@ import 'dart:convert';
 import 'package:caney_core/chords.dart';
 import 'package:characters/characters.dart';
 
-/// One thing the person did: characters ([typed] or [pasted]), or a [chord].
+/// One thing the person did: characters ([typed] or [pasted]), a [chord], or the window brought to
+/// the front or left ([focus]).
 ///
-/// [text] is empty for a chord. [chord] is null for text. A paste is one stroke, never a shortcut
-/// by itself.
+/// [text] is empty for a chord and for the focus. [chord] is null for both others. A paste is one
+/// stroke, never a shortcut by itself.
 final class Stroke {
-  const Stroke.typed(this.text) : pasted = false, chord = null;
-  const Stroke.pasted(this.text) : pasted = true, chord = null;
-  const Stroke.chord(this.chord) : text = '', pasted = false;
+  const Stroke.typed(this.text) : pasted = false, chord = null, focus = null;
+  const Stroke.pasted(this.text) : pasted = true, chord = null, focus = null;
+  const Stroke.chord(this.chord) : text = '', pasted = false, focus = null;
+  const Stroke.focus(bool this.focus) : text = '', pasted = false, chord = null;
 
   final String text;
   final bool pasted;
   final Chord? chord;
+
+  /// True when the terminal says it has the focus now, false when it lost it. Null for every other
+  /// stroke. A terminal that does not report it never sends one.
+  final bool? focus;
 
   @override
   bool operator ==(Object other) =>
       other is Stroke &&
       other.text == text &&
       other.pasted == pasted &&
-      other.chord == chord;
+      other.chord == chord &&
+      other.focus == focus;
 
   @override
-  int get hashCode => Object.hash(text, pasted, chord);
+  int get hashCode => Object.hash(text, pasted, chord, focus);
 
   @override
-  String toString() => chord != null
+  String toString() => focus != null
+      ? 'Stroke.focus($focus)'
+      : chord != null
       ? 'Stroke.chord($chord)'
       : pasted
       ? 'Stroke.pasted($text)'
@@ -38,6 +47,8 @@ final class Stroke {
 /// Key strokes from the bytes a terminal writes. UTF-8 may arrive split. A lone Escape waits 40 ms,
 /// in case the rest of a sequence is still coming. An unfinished sequence is dropped after 100 ms.
 /// A release (`:3`) is nothing. A press and a repeat are the chord.
+///
+/// Pausing the listener pauses [input], and what was read of an unfinished sequence is dropped.
 Stream<Stroke> strokes(Stream<List<int>> input) {
   late StreamController<Stroke> output;
   late StreamSubscription<String> source;
@@ -127,6 +138,13 @@ Stream<Stroke> strokes(Stream<List<int>> input) {
             },
           );
     },
+    onPause: () {
+      timer?.cancel();
+      buffer = '';
+      pasting = false;
+      source.pause();
+    },
+    onResume: () => source.resume(),
     onCancel: () {
       timer?.cancel();
       return source.cancel();
@@ -199,6 +217,8 @@ Chord _modified(String key, int mod) {
 
 Stroke? _sequence(String code) {
   if (code.isEmpty) return null;
+  if (code == 'I') return const Stroke.focus(true);
+  if (code == 'O') return const Stroke.focus(false);
   final end = code[code.length - 1];
   final body = code.substring(0, code.length - 1);
   final fields = body.isEmpty ? const <String>[] : body.split(';');

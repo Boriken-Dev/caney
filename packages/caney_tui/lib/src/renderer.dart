@@ -230,10 +230,10 @@ final class Renderer {
   List<String> _pending = const [];
   List<String> _written = const [];
 
-  /// Bracketed paste on, cursor hidden. Nothing, when [plain].
+  /// Bracketed paste and the reports of focus on, cursor hidden. Nothing, when [plain].
   void start() {
     if (plain) return;
-    write('$_csi?2004h$_csi?25l\r');
+    write('$_csi?2004h$_csi?1004h$_csi?25l\r');
   }
 
   /// The modes put back, and a pending plain line dropped. Nothing, when [plain].
@@ -241,7 +241,7 @@ final class Renderer {
     _hold?.cancel();
     _hold = null;
     if (plain) return;
-    write('$_csi?7h${_csi}0m$_csi?2004l$_csi?25h$_csi?2026l');
+    write('$_csi?7h${_csi}0m$_csi?1004l$_csi?2004l$_csi?25h$_csi?2026l');
   }
 
   int _reflow(String text) {

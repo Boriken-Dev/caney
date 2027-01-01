@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `TerminalProgram.suspend`: the terminal given to another program for a while, such as an editor.
+- `Stroke.focus`: the terminal's window coming to the front and leaving it.
+- `TerminalProgram.bell` and `osc`: the bell, a notice or the title, never inside a frame.
 - `rowsOf`: how many rows lines take, wrapped as the renderer wraps them.
 - `InputLine.press(confirm: false)`: Enter breaks the line, for while the app cannot take the text.
 - `PickList`: a long list narrowed by typing, with headings, on a few rows.

@@ -36,7 +36,7 @@ final class Renderer {
 - **`cells`** is the columns of one extended grapheme. An ambiguous width is narrow. A combining mark is 0. An emoji presentation, a keycap and an emoji with a variation selector are 2.
 - A **line** is spans. The renderer wraps on spaces, keeps a hanging indent (`• `, `> `, `1. ` and the same family) and will not split a grapheme. Pass each finished line on the frame it joins the history, not again. Pass the whole live area every time. **`rowsOf`** is how many rows lines take at `columns`, by the same wrapping, for an app that has to know whether they fit.
 - **`color: false`** still writes movement and erase, and writes no colour. **`Renderer.plain`** writes no sequence at all: for a screen reader, `TERM=dumb`, or an output that is not a terminal. Finished lines are written at once, as cleaned text and a line feed. A live line is written once it has not changed for `settle` (300 ms), and only when that text was not among the live lines written last. Nothing is erased. `start` does nothing. `restore` drops a live line that has not been written yet.
-- **`start`** on a terminal turns bracketed paste on and hides the cursor. **`restore`** puts the modes back. Call both. `size` may be replaced between frames; the next `draw` clears the old rows.
+- **`start`** on a terminal turns bracketed paste and focus reports on and hides the cursor. **`restore`** puts the modes back. Call both. `size` may be replaced between frames; the next `draw` clears the old rows.
 
 ## Keys
 
@@ -45,15 +45,17 @@ final class Stroke {
   const Stroke.typed(String text);    // pasted false, chord null
   const Stroke.pasted(String text);   // pasted true, chord null
   const Stroke.chord(Chord chord);    // text ''
+  const Stroke.focus(bool focus);     // text '', chord null: the terminal's window came to the front, or left it
   final String text;
   final bool pasted;
   final Chord? chord;
+  final bool? focus;
 }
 
 Stream<Stroke> strokes(Stream<List<int>> input);
 ```
 
-- UTF-8 may arrive split. A lone Escape waits 40 ms, then it is `Esc`. An unfinished sequence is dropped after 100 ms. A paste bracket (`CSI 200~` … `CSI 201~`) is one `Stroke.pasted`, and CR or CRLF inside it is a line feed. A release (`:3`) is nothing. A press and a repeat are the chord.
+- UTF-8 may arrive split. A lone Escape waits 40 ms, then it is `Esc`. An unfinished sequence is dropped after 100 ms. A paste bracket (`CSI 200~` … `CSI 201~`) is one `Stroke.pasted`, and CR or CRLF inside it is a line feed. A release (`:3`) is nothing. A press and a repeat are the chord. A pause of the stream drops what had begun.
 - A byte 0 is Ctrl+Space. A byte 1 to 26 is Ctrl and that letter, except the bytes a terminal sends as Backspace, Tab and Enter (Ctrl+H, Ctrl+I, Ctrl+J, Ctrl+M). Escape then a character is Alt and that key. Tab, Shift+Tab, Page Up, Page Down, F1 to F12, and the arrows, Home, End, Delete, Page Up and Page Down with Shift, Alt, Ctrl or Command, come from the CSI modifier (1, then shift, alt, control and meta as bits), from SS3, from CSI-u and from `27;modifier;key~`. Any key `Chord` can name. A Ctrl+C is `Chord('C', control: true)`. A Ctrl+D is `Chord('D', control: true)`.
 
 ## A key table
@@ -137,6 +139,7 @@ final class TerminalDrive {
     required void Function(String text) write,
     required void Function() Function() raw,
     required TerminalSize Function() measure,
+    Future<void> Function()? still,      // completes once a paused `bytes` is read by nobody
     Stream<void> sigint = const Stream<void>.empty(),
     Stream<void> sigterm = const Stream<void>.empty(),
     Stream<void> sighup = const Stream<void>.empty(),
@@ -159,6 +162,9 @@ final class TerminalProgram {
   TerminalProgram.drive(TerminalDrive drive, {draw, press, farewell, bool plain = false});
   void redraw();
   void leave([int code = 0]);
+  Future<T> suspend<T>(FutureOr<T> Function() work);
+  bool bell();
+  bool osc(String command);
   Future<int> run({FutureOr<void> Function()? start});
 }
 ```
@@ -179,12 +185,15 @@ exit(await program.run(start: () async {}));   // redraw() and leave([code]) fro
 - **`redraw`** paints on the next frame, at most once per frame (16 ms). The first paint is immediate, and so is a resize whose size changed. A resize that is not a terminal, or a plain run, is not watched.
 - **`press`** runs for each stroke. After it finishes, a frame is scheduled. A throw, sync or async, ends with code 1. **`leave`** ends with `code`; the first call wins, so a throw after it does not replace the code. What was not painted yet is painted first, so a line finished in the press that leaves is not lost; a stroke still waiting is dropped. **The end of the input** leaves with 0 once `start` and every press begun have finished, so a piped question gets its answer.
 - Ctrl+C (the interrupt signal) is delivered as `Chord('C', control: true)`. The app decides. It does not end the run by itself. Where the system has them, the terminate and hang-up signals call `leave()` with 0. They are not watched on Windows.
+- **`suspend`** gives the terminal to another program, an editor for example, and takes it back when `work` is done, whether it returned or threw: `await program.suspend(() async => (await Process.start(editor, [path], mode: ProcessStartMode.inheritStdio)).exitCode)`. Before `work` the live lines are off the screen, the modes are as before `run`, and nothing reads the keys. Meanwhile nothing is painted, a stroke already read waits, and an interrupt is the other program's alone. Afterwards the size is measured again and a frame painted. A `leave` or an error meanwhile ends `run` once `work` is done; a terminate or hang-up signal ends it at once, and the screen and modes are left to the other program. A `StateError` when it is not running or given away already. It may be called from `press`. In plain mode too; a line the person has half typed is then still this program's.
+- **Focus**: a raw run asks the terminal to say when its window comes to the front and leaves it (`CSI ?1004`), and each is a `Stroke` whose `focus` is true or false. Until the first one the app does not know: not every terminal says it. `InputLine`, `Choice`, `PickList` and `KeyTable` do nothing with it.
+- **`bell`** rings, and **`osc`** writes one operating system command, always between two frames: `osc('9;text')` and `osc('777;notify;title;text')` are notices, `osc('2;text')` is the title. The text is cleaned, so it cannot end the command early. Which terminal knows which is not asked. False, with nothing written, in plain mode, while suspended, and when not running. Writing to `stdout` beside the program can land inside a frame.
 - **`farewell`** draws the last lines. With none, an error is its own first line, cleaned, and a clean exit draws nothing (the live area goes). An empty cleaned line draws nothing.
 - An error while starting, while painting, or from the input, ends with 1 the same way. `start` runs after the screen is up and before the first paint. `leave` from `start` skips that paint, and a `leave` from a press does not wait for a `start` that is still going.
 
 ## Not tried
 
-A screen reader, Windows Terminal, and macOS were not tried. The console modes were not run on a real console. What a particular terminal sends was not compared with a live one.
+A screen reader, Windows Terminal, and macOS were not tried. Keys, `suspend` with a child that reads lines, one that does not start, and the modes afterwards were tried on a Windows 11 console without a window, raw and plain, and raw on a Linux pseudo-terminal. No editor was tried. What a particular terminal sends was not compared with a live one.
 
 ## Gotchas
 

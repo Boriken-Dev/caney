@@ -187,4 +187,35 @@ void main() {
     await input.close();
     expect(await result, [const Stroke.chord(Chord('Esc'))]);
   });
+
+  test('the focus coming and going is a stroke with nothing typed', () async {
+    final found = await decode('a\x1b[O\x1b[Ib');
+    expect(found, [
+      const Stroke.typed('a'),
+      const Stroke.focus(false),
+      const Stroke.focus(true),
+      const Stroke.typed('b'),
+    ]);
+    expect(
+      [for (final stroke in found) stroke.focus],
+      [null, false, true, null],
+    );
+    expect((found[1].text, found[1].chord), ('', null));
+  });
+
+  test('a pause drops a sequence that had begun', () async {
+    final input = StreamController<List<int>>();
+    final found = <Stroke>[];
+    final keys = strokes(input.stream).listen(found.add);
+    input.add(utf8.encode('a\x1b[200~half'));
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    keys.pause();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect(input.isPaused, isTrue);
+    keys.resume();
+    input.add(utf8.encode('b'));
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect(found, [const Stroke.typed('a'), const Stroke.typed('b')]);
+    await keys.cancel();
+  });
 }

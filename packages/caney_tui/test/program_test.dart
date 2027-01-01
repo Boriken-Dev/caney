@@ -5,6 +5,8 @@ import 'package:caney_core/chords.dart';
 import 'package:caney_tui/caney_tui.dart';
 import 'package:test/test.dart';
 
+import 'screen.dart';
+
 /// A console stood in for. Nothing here reads or writes the real one.
 class Rig {
   Rig({
@@ -16,6 +18,8 @@ class Rig {
     this.frame = Duration.zero,
   }) {
     input = StreamController<List<int>>(
+      onPause: () => order.add('pause'),
+      onResume: () => order.add('resume'),
       onCancel: () {
         order.add('cancel');
         if (hang) return Completer<void>().future;
@@ -375,5 +379,185 @@ void main() {
     program.leave();
     expect(await pending, 0);
     expect(rig.order, isNot(contains('raw')));
+  });
+
+  group('suspend', () {
+    late Rig rig;
+    late List<Line> done;
+    late Future<void> Function() work;
+    late TerminalProgram program;
+    Object? thrown;
+
+    setUp(() {
+      rig = Rig();
+      done = [];
+      thrown = null;
+      program = rig.program(
+        draw: (screen) {
+          screen.draw(
+            [...done],
+            [
+              [Span('draft ${screen.size.columns}')],
+            ],
+          );
+          done.clear();
+        },
+        press: (stroke) async {
+          rig.seen.add(stroke);
+          if (stroke.text != 'e') return;
+          try {
+            await program.suspend(work);
+          } catch (error) {
+            thrown = error;
+          }
+        },
+      );
+    });
+
+    test('gives the terminal away and takes it back', () async {
+      final finish = Completer<void>();
+      var given = '';
+      work = () {
+        rig.order.add('work');
+        given = rig.out.toString();
+        return finish.future;
+      };
+      final pending = program.run();
+      await until(() => rig.out.isNotEmpty);
+      rig.input.add([0x65, 0x78]);
+      await until(() => rig.order.contains('work'));
+      expect(rig.order, ['raw', 'pause', 'restore', 'work']);
+      final screen = Screen((columns: 20, rows: 6))..write(given);
+      expect(screen.lines.join(), isEmpty);
+      expect(
+        (screen.visible, screen.paste, screen.focus),
+        (true, false, false),
+      );
+
+      // Nothing is written or pressed meanwhile, and the size is read again after it.
+      done.add([const Span('kept')]);
+      program.redraw();
+      rig.sigint.add(null);
+      rig.columns = 30;
+      rig.resized.add(null);
+      expect(program.bell(), isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(rig.out.toString(), given);
+      expect(rig.seen, [const Stroke.typed('e')]);
+
+      rig.out.clear();
+      finish.complete();
+      await until(() => rig.seen.length > 1);
+      expect(rig.order.skip(4), ['restore', 'raw', 'resume']);
+      expect(rig.seen.last, const Stroke.typed('x'));
+      final back = Screen((columns: 30, rows: 6))..write(rig.out.toString());
+      expect(back.lines, ['kept', 'draft 30']);
+      expect((back.visible, back.paste, back.focus), (false, true, true));
+      program.leave(3);
+      expect(await pending, 3);
+    });
+
+    test('takes it back when the work throws', () async {
+      work = () => throw StateError('no such program');
+      final pending = program.run();
+      rig.input.add([0x65]);
+      await until(() => rig.order.contains('resume'));
+      expect('$thrown', contains('no such program'));
+      rig.input.add([0x79]);
+      await until(() => rig.seen.length > 1);
+      expect(rig.seen.last, const Stroke.typed('y'));
+      program.leave();
+      expect(await pending, 0);
+    });
+
+    test('a leave waits for the work, a stop signal does not', () async {
+      for (final signal in [false, true]) {
+        rig = Rig();
+        final finish = Completer<void>();
+        work = () {
+          rig.order.add('work');
+          return finish.future;
+        };
+        final own = rig;
+        late final TerminalProgram given;
+        given = own.program(
+          press: (_) => given.suspend(work),
+          farewell: (_) => [
+            [const Span('bye')],
+          ],
+        );
+        var ended = false;
+        final pending = given.run()..then((_) => ended = true).ignore();
+        own.input.add([0x65]);
+        await until(() => own.order.contains('work'));
+        final before = own.out.toString();
+        signal ? own.sigterm.add(null) : given.leave(4);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(ended, signal);
+        expect(own.out.toString(), before);
+        expect(own.restores, 1);
+        finish.complete();
+        expect(await pending, signal ? 0 : 4);
+        await until(() => false);
+        expect(own.out.toString().contains('bye'), !signal);
+        expect(own.order.where((step) => step == 'raw').length, 1);
+      }
+    });
+
+    test('once at a time, and only while running', () async {
+      work = () => program.suspend(() {});
+      await expectLater(program.suspend(() {}), throwsStateError);
+      final pending = program.run();
+      rig.input.add([0x65]);
+      await until(() => thrown != null);
+      expect('$thrown', contains('given away already'));
+      program.leave();
+      expect(await pending, 0);
+    });
+  });
+
+  test('a bell and a command are written whole, and plain has none', () async {
+    final rig = Rig();
+    final program = rig.program();
+    expect(program.bell(), isFalse);
+    final pending = program.run();
+    await until(() => rig.input.hasListener);
+    rig.out.clear();
+    expect(program.bell(), isTrue);
+    expect(program.osc('9;a\x07b\x1b]2;no\x07\x1b\\c\u009c\nd'), isTrue);
+    expect(rig.out.toString(), '\x07\x1b]9;abc d\x07');
+    program.leave();
+    expect(await pending, 0);
+
+    final flat = Rig(terminal: false);
+    final plain = flat.program();
+    final other = plain.run();
+    expect(plain.osc('9;a'), isFalse);
+    expect(flat.out.toString(), isEmpty);
+    plain.leave();
+    expect(await other, 0);
+  });
+
+  test('a plain program gives its input away too', () async {
+    final rig = Rig(terminal: false);
+    late final TerminalProgram program;
+    program = rig.program(
+      press: (stroke) async {
+        rig.seen.add(stroke);
+        if (stroke.text == 'edit') {
+          await program.suspend(() => rig.order.add('work'));
+        }
+      },
+    );
+    final pending = program.run();
+    rig.input.add(utf8.encode('edit\n'));
+    await until(() => rig.order.contains('resume'));
+    expect(rig.order, ['pause', 'work', 'resume']);
+    rig.input.add(utf8.encode('next\n'));
+    await until(() => rig.seen.contains(const Stroke.typed('next')));
+    expect(rig.seen, contains(const Stroke.typed('next')));
+    expect(rig.out.toString(), isNot(contains('\x1b')));
+    program.leave();
+    expect(await pending, 0);
   });
 }

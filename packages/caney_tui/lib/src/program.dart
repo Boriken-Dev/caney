@@ -27,6 +27,7 @@ final class TerminalDrive {
     required this.write,
     required this.raw,
     required this.measure,
+    this.still,
     this.sigint = const Stream<void>.empty(),
     this.sigterm = const Stream<void>.empty(),
     this.sighup = const Stream<void>.empty(),
@@ -40,6 +41,9 @@ final class TerminalDrive {
 
   /// The bytes the person types.
   final Stream<List<int>> bytes;
+
+  /// Completes once [bytes] is paused and nothing reads any more. Null when a pause does that at once.
+  final Future<void> Function()? still;
 
   final void Function(String text) write;
 
@@ -106,6 +110,16 @@ final class TerminalProgram {
   var _frameEvery = const Duration(milliseconds: 16);
   var _ended = false;
 
+  TerminalDrive? _drive;
+  StreamSubscription<Object?>? _input;
+  void Function()? _restore;
+
+  /// Set while another program has the terminal ([suspend]).
+  Completer<void>? _away;
+
+  /// A terminate or hang-up signal came: nothing is waited for.
+  var _stopped = Completer<void>();
+
   /// Something may have changed since the last paint.
   var _stale = false;
 
@@ -120,14 +134,84 @@ final class TerminalProgram {
   void redraw() {
     if (_ended || _renderer == null) return;
     _stale = true;
+    if (_away != null) return;
     _frame ??= Timer(_frameEvery, () {
       _frame = null;
       _paint();
     });
   }
 
-  /// Ends [run] with [code], 0 unless another end won already.
+  /// Ends [run] with [code], 0 unless another end won already. While [suspend] has given the terminal
+  /// away, [run] ends when it is back.
   void leave([int code = 0]) => _end(code);
+
+  /// Gives the terminal to [work], an editor for example, and takes it back when that is done,
+  /// whether it returned or threw.
+  ///
+  /// Before [work] begins the live lines are off the screen, the modes are as they were before [run],
+  /// and nothing reads the keys. Until it is done nothing is painted, a stroke already read waits, and
+  /// an interrupt is only the other program's. Throws a [StateError] when the program is not running
+  /// or the terminal is given away already.
+  Future<T> suspend<T>(FutureOr<T> Function() work) async {
+    final renderer = _renderer, drive = _drive;
+    if (_ended || renderer == null || drive == null) {
+      throw StateError('The program is not running.');
+    }
+    if (_away != null) throw StateError('The terminal is given away already.');
+    final away = _away = Completer<void>();
+    _frame?.cancel();
+    _frame = null;
+    _stale = true;
+    try {
+      renderer.draw(const [], const []);
+      renderer.restore();
+      _input?.pause();
+      await drive.still?.call();
+      if (_given == null) await stdout.flush();
+      _restore?.call();
+      if (_stopped.isCompleted) throw StateError('The program is not running.');
+      return await work();
+    } finally {
+      if (!_stopped.isCompleted) {
+        try {
+          // The other program may have left modes of its own.
+          _restore?.call();
+          if (!_ended) {
+            if (!renderer.plain) _restore = drive.raw();
+            renderer.size = drive.measure();
+            renderer.start();
+            _input?.resume();
+          }
+        } catch (error) {
+          _end(1, error);
+        }
+      }
+      _away = null;
+      away.complete();
+      _paint();
+    }
+  }
+
+  /// Rings the terminal's bell. False where [osc] would be.
+  bool bell() => _send('\x07');
+
+  /// Writes one operating system command, between two frames: `9;text` and `777;notify;title;text`
+  /// are notices, `2;text` is the window's title. What could end the command early is taken out of
+  /// [command]. A terminal that does not know it ignores it.
+  ///
+  /// False, and nothing written, in plain mode, while the terminal is given away ([suspend]), and when
+  /// the program is not running.
+  bool osc(String command) =>
+      _send('\x1b]${clean(command).replaceAll(RegExp(r'[\t\n]'), ' ')}\x07');
+
+  bool _send(String sequence) {
+    final renderer = _renderer;
+    if (_ended || renderer == null || renderer.plain || _away != null) {
+      return false;
+    }
+    renderer.write(sequence);
+    return true;
+  }
 
   void _end(int code, [Object? error]) {
     if (_ended) return;
@@ -140,7 +224,7 @@ final class TerminalProgram {
 
   void _paint() {
     final screen = _screen;
-    if (_ended || screen == null) return;
+    if (_ended || screen == null || _away != null) return;
     _stale = false;
     try {
       _draw(screen);
@@ -190,26 +274,25 @@ final class TerminalProgram {
     final screen = ProgramScreen._(renderer);
     _renderer = renderer;
     _screen = screen;
+    _drive = drive;
     _frameEvery = drive.frame;
     _done = Completer<void>();
+    _stopped = Completer<void>();
     _ended = false;
     _stale = false;
     _working = 0;
     _inputEnded = false;
     _code = 0;
     _error = null;
-    StreamSubscription<Stroke>? keys;
-    StreamSubscription<String>? lines;
     final signals = <StreamSubscription<void>>[];
     Timer? resize;
-    void Function()? restore;
     try {
-      if (!plain) restore = drive.raw();
+      if (!plain) _restore = drive.raw();
       renderer.start();
       if (plain) {
-        lines = _lines(drive);
+        _input = _lines(drive);
       } else {
-        keys = strokes(drive.bytes).listen(
+        _input = strokes(drive.bytes).listen(
           _deliver,
           onError: (Object error) => _end(1, error),
           onDone: _inputDone,
@@ -217,6 +300,7 @@ final class TerminalProgram {
       }
       signals.add(
         drive.sigint.listen((_) {
+          if (_away != null) return;
           _deliver(const Stroke.chord(Chord('C', control: true)));
         }),
       );
@@ -231,8 +315,8 @@ final class TerminalProgram {
       }
       // Windows has no SIGTERM, SIGHUP or SIGWINCH to watch.
       if (!drive.windows) {
-        signals.add(drive.sigterm.listen((_) => _end(0)));
-        signals.add(drive.sighup.listen((_) => _end(0)));
+        signals.add(drive.sigterm.listen((_) => _stop()));
+        signals.add(drive.sighup.listen((_) => _stop()));
       }
       if (start != null) {
         // A start that never ends must not keep the person in.
@@ -245,28 +329,33 @@ final class TerminalProgram {
     } catch (error) {
       _end(1, error);
     } finally {
+      _ended = true;
+      if (_away case final away?) {
+        await Future.any([away.future, _stopped.future]);
+      }
+      // Another program still has the terminal: its modes and its screen are not touched.
+      final gone = _away != null;
       _frame?.cancel();
       _frame = null;
-      _ended = true;
       resize?.cancel();
       for (final signal in signals) {
         unawaited(signal.cancel());
       }
       try {
-        if (_stale) _draw(screen);
+        if (_stale && !gone) _draw(screen);
       } catch (_) {
         // The way it ended is settled already.
       }
       try {
-        renderer.draw(_closing(), const []);
+        if (!gone) renderer.draw(_closing(), const []);
       } catch (_) {
         // The screen is still put back.
       } finally {
-        renderer.restore();
+        if (!gone) renderer.restore();
         try {
-          restore?.call();
+          if (!gone) _restore?.call();
         } finally {
-          await _cancel(keys ?? lines);
+          await _cancel(_input);
           if (real) {
             try {
               await stdout.flush().timeout(const Duration(milliseconds: 200));
@@ -278,6 +367,9 @@ final class TerminalProgram {
       }
       _renderer = null;
       _screen = null;
+      _drive = null;
+      _input = null;
+      _restore = null;
     }
     return _code;
   }
@@ -310,10 +402,13 @@ final class TerminalProgram {
     if (_ended) return;
     _working++;
     unawaited(
-      Future<void>(() {
-            if (_ended) return null;
+      Future<void>(() async {
+            while (_away != null) {
+              await _away!.future;
+            }
+            if (_ended) return;
             _stale = true;
-            return _press(stroke);
+            await _press(stroke);
           })
           .then<void>((_) {
             redraw();
@@ -323,6 +418,11 @@ final class TerminalProgram {
             _end(1, error);
           }),
     );
+  }
+
+  void _stop() {
+    _end(0);
+    if (!_stopped.isCompleted) _stopped.complete();
   }
 
   void _inputDone() {
@@ -337,7 +437,7 @@ final class TerminalProgram {
 
   void _resize(TerminalDrive drive) {
     final renderer = _renderer;
-    if (_ended || renderer == null) return;
+    if (_ended || renderer == null || _away != null) return;
     final next = drive.measure();
     if (next == renderer.size) return;
     renderer.size = next;
@@ -358,8 +458,10 @@ final class TerminalProgram {
 TerminalDrive _realDrive() {
   final windows = Platform.isWindows;
   Stream<void> watch(ProcessSignal signal) => signal.watch().map((_) {});
+  final input = consoleInput();
   return TerminalDrive(
-    bytes: consoleBytes(),
+    bytes: input.bytes,
+    still: input.still,
     write: stdout.write,
     raw: rawConsole,
     measure: _measure,

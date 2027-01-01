@@ -6,47 +6,98 @@ import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 
-/// The bytes the person types. On Windows the read is our own, so it can be cancelled: a read that
-/// Dart still owns can put the console modes back after they were restored.
-Stream<List<int>> consoleBytes() {
-  if (!Platform.isWindows || !stdin.hasTerminal) return stdin;
-  final port = ReceivePort();
+/// The bytes the person types, and a function that completes once they are paused and no read is
+/// under way: until then a key meant for another program could be taken here.
+///
+/// On Windows the read is our own, so it can be stopped: a read that Dart still owns can put the
+/// console modes back after they were restored, and goes on through a pause.
+({Stream<List<int>> bytes, Future<void> Function() still}) consoleInput() {
+  if (!Platform.isWindows || !stdin.hasTerminal) {
+    return (bytes: stdin, still: () async {});
+  }
   final kernel = _kernel();
-  final cancel = kernel
+  final event = kernel
       .lookupFunction<
-        Int32 Function(IntPtr, Pointer<Void>),
-        int Function(int, Pointer<Void>)
-      >('CancelIoEx');
-  final handle = kernel
-      .lookupFunction<IntPtr Function(Int32), int Function(int)>(
-        'GetStdHandle',
-      );
-  late Future<Isolate> reader;
-  late StreamController<String> chunks;
-  chunks = StreamController<String>(
-    onListen: () {
-      reader = Isolate.spawn(_readConsole, port.sendPort);
-      port.listen((value) {
-        if (value is String) {
-          chunks.add(value);
-        } else {
-          chunks.close();
-        }
-      });
-    },
-    onCancel: () async {
-      port.close();
-      final isolate = await reader;
-      isolate.kill(priority: Isolate.immediate);
-      cancel(handle(-10), nullptr);
-    },
+        IntPtr Function(Pointer<Void>, Int32, Int32, Pointer<Void>),
+        int Function(Pointer<Void>, int, int, Pointer<Void>)
+      >('CreateEventW');
+  final set = kernel.lookupFunction<Int32 Function(IntPtr), int Function(int)>(
+    'SetEvent',
   );
-  return chunks.stream.transform(utf8.encoder);
+  final close = kernel
+      .lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
+  late StreamController<String> chunks;
+  Future<void> Function()? stop;
+  var stopped = Future<void>.value();
+
+  void start() {
+    final port = ReceivePort();
+    final ended = Completer<void>();
+    final enough = event(nullptr, 1, 0, nullptr);
+    var wanted = true;
+    Isolate.spawn(_readConsole, (port.sendPort, enough), onExit: port.sendPort);
+    port.listen((value) {
+      if (value is String) {
+        // What was typed before a pause is kept by the paused stream.
+        if (chunks.hasListener) chunks.add(value);
+        return;
+      }
+      port.close();
+      close(enough);
+      ended.complete();
+      if (wanted) chunks.close();
+    });
+    stop = () {
+      wanted = false;
+      if (!ended.isCompleted) set(enough);
+      // A line begun in a plain run is read to its end.
+      return Future.any([
+        ended.future,
+        Future<void>.delayed(const Duration(milliseconds: 500)),
+      ]);
+    };
+  }
+
+  Future<void> end() {
+    final now = stop;
+    stop = null;
+    return now == null ? stopped : stopped = now();
+  }
+
+  chunks = StreamController<String>(
+    onListen: start,
+    onPause: end,
+    onResume: () => stopped.then((_) {
+      if (stop == null && chunks.hasListener && !chunks.isPaused) start();
+    }),
+    onCancel: end,
+  );
+  return (bytes: chunks.stream.transform(utf8.encoder), still: () => stopped);
 }
 
-void _readConsole(SendPort sink) {
+/// Ends with its isolate: when the input does, or when the event it is given is set.
+///
+/// Nothing is read before a key is there. ReadConsole would wait inside the system, and after
+/// CancelIoEx the system still gives the next key to the read that was cancelled. Where the console
+/// makes lines (a plain run), the system's own read takes over at a line's first key.
+void _readConsole((SendPort, int) given) {
+  final (sink, enough) = given;
   final kernel = _kernel();
-  final read = kernel
+  final wait = kernel
+      .lookupFunction<
+        Uint32 Function(Uint32, Pointer<IntPtr>, Int32, Uint32),
+        int Function(int, Pointer<IntPtr>, int, int)
+      >('WaitForMultipleObjects');
+  int Function(int, Pointer<Uint16>, int, Pointer<Uint32>) records(
+    String name,
+  ) =>
+      kernel.lookupFunction<
+        Int32 Function(IntPtr, Pointer<Uint16>, Uint32, Pointer<Uint32>),
+        int Function(int, Pointer<Uint16>, int, Pointer<Uint32>)
+      >(name);
+  final peek = records('PeekConsoleInputW');
+  final take = records('ReadConsoleInputW');
+  final line = kernel
       .lookupFunction<
         Int32 Function(
           IntPtr,
@@ -57,18 +108,64 @@ void _readConsole(SendPort sink) {
         ),
         int Function(int, Pointer<Uint16>, int, Pointer<Uint32>, Pointer<Void>)
       >('ReadConsoleW');
+  final mode = kernel
+      .lookupFunction<
+        Int32 Function(IntPtr, Pointer<Uint32>),
+        int Function(int, Pointer<Uint32>)
+      >('GetConsoleMode');
   final input = kernel
       .lookupFunction<IntPtr Function(Int32), int Function(int)>(
         'GetStdHandle',
       )(-10);
+  // A Ctrl+Space comes as the key that this names, with no character.
+  final keyOf = DynamicLibrary.open(
+    'user32.dll',
+  ).lookupFunction<Int16 Function(Uint16), int Function(int)>('VkKeyScanW');
+  final zero = keyOf(0) & 0xff;
   using((arena) {
-    const length = 1024;
-    final data = arena<Uint16>(length);
+    // INPUT_RECORD in 16-bit units: the kind at 0, then for a key whether it is down at 2, how
+    // often at 4, which at 5, its UTF-16 unit at 7 and what is held with it at 8.
+    const length = 512, size = 10, key = 1, alt = 0x12, control = 0xc;
+    const held = {0x10, 0x11, alt, 0x14};
+    final buffer = arena<Uint16>(length * size);
+    final data = buffer.asTypedList(length * size);
     final count = arena<Uint32>();
-    while (read(input, data, length, count, nullptr) != 0 && count.value > 0) {
-      sink.send(String.fromCharCodes(data.asTypedList(count.value)));
+    final handles = arena<IntPtr>(2)
+      ..[0] = enough
+      ..[1] = input;
+    while (wait(2, handles, 0, 0xffffffff) == 1) {
+      if (mode(input, count) == 0) return;
+      if (count.value & 2 != 0) {
+        if (peek(input, buffer, 1, count) == 0) return;
+        if (count.value == 0) continue;
+        if (data[0] != key || data[2] == 0 || held.contains(data[5])) {
+          take(input, buffer, 1, count);
+          continue;
+        }
+        if (line(input, buffer, length * size, count, nullptr) == 0) return;
+        if (count.value > 0) {
+          sink.send(String.fromCharCodes(data.take(count.value)));
+        }
+        continue;
+      }
+      if (take(input, buffer, length, count) == 0) return;
+      final units = <int>[];
+      for (var at = 0; at < count.value * size; at += size) {
+        if (data[at] != key) continue;
+        final which = data[at + 5], unit = data[at + 7];
+        // A character written by its number comes as Alt goes up. Key 0 is text of the terminal's.
+        final typed = data[at + 2] != 0
+            ? unit != 0 ||
+                  which == 0 ||
+                  (which == zero && data[at + 8] & control != 0)
+            : which == alt && unit != 0;
+        if (!typed) continue;
+        for (var i = data[at + 4]; i > 0; i--) {
+          units.add(unit);
+        }
+      }
+      if (units.isNotEmpty) sink.send(String.fromCharCodes(units));
     }
-    sink.send(null);
   });
 }
 
